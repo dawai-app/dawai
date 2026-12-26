@@ -77,7 +77,7 @@ fn a_song_is_saved_and_opened_again() {
         notes,
         ..
     } = make(&folder, all_nodes()).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     let before = fs::read(folder.join("song.jsonl")).unwrap();
     let first = rename(&mut song, "One");
     saver.save(&song);
@@ -100,7 +100,7 @@ fn a_song_is_saved_and_opened_again() {
         notes,
         ..
     } = open(&folder, all_nodes()).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     super::is_same(&song, &opened);
     // Dropping it saves too.
     let mut song = opened;
@@ -150,7 +150,7 @@ fn a_song_made_before_its_saved_has_an_empty_history() {
         notes,
         ..
     } = open(&place.song(), all_nodes()).unwrap();
-    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(notes, []);
     is_as_made(&song);
     assert!(song.new_id(Kind::Note).number() > next_id.number());
     // From here on it's like any other.
@@ -459,7 +459,7 @@ fn killing_it_loses_nothing_that_was_saved() {
             .last()
             .unwrap_or(last);
         let mut opened = open(&folder, all_nodes()).unwrap();
-        assert_eq!(opened.notes, Vec::<String>::new());
+        assert_eq!(opened.notes, []);
         let song = &mut opened.song;
         let newest = song.since(0).next_back().unwrap().number;
         assert!(newest >= last[0], "{newest}: {last:?}");
@@ -660,7 +660,7 @@ fn a_copy_has_the_song_and_its_recordings_and_no_history() {
     let song = opened.song.clone();
     let copied = song::saving::copy(&to, song, &opened.samples, || true).unwrap();
     assert_eq!(copied.notes.len(), 1, "{:?}", copied.notes);
-    assert!(copied.notes[0].contains("Gone"), "{:?}", copied.notes);
+    assert!(copied.notes[0].says.contains("Gone"), "{:?}", copied.notes);
     assert_eq!(fs::read(to.join("samples").join(&kick)).unwrap(), b"a kick");
     assert_eq!(names(&to.join("samples")), [kick]);
     assert_eq!(copied.song.since(0).count(), 0);

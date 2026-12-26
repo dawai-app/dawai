@@ -8,6 +8,7 @@
 //! - `rounds` works out where a clip's loops begin.
 //! - `ahead` looks for those that come soon, and makes what their players are given.
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
+//! - `as_notes` is what "Keep as notes" writes.
 //! - `left_out` is which of them a file misses.
 //! - `settings` is what loops give for settings, and who's heard on each.
 use crate::log::Ran;
@@ -22,6 +23,7 @@ use time::Ticks;
 use translator::{ByPlayer, Given, IsSet, Note};
 
 mod ahead;
+mod as_notes;
 mod first;
 mod going;
 mod left_out;
@@ -31,6 +33,7 @@ mod settings;
 mod tracks;
 
 pub(crate) use ahead::Expected;
+pub use as_notes::NoNotes;
 pub use first::FirstLoops;
 pub use left_out::LeftOut;
 use line::Line;
@@ -134,6 +137,8 @@ struct Runs {
     number: u64,
     /// The highest is the one that was started last.
     start: u64,
+    /// The running tick on which it began to run.
+    since: Ticks,
     /// How many loops have begun.
     n: u64,
     now: Option<Now>,

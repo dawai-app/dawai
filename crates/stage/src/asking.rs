@@ -38,9 +38,12 @@ impl Stage {
                 self.stays_for(which, number);
             }
         }
-        let asked = number.map(|number| self.add_edit(number, &ask, moment));
+        let mut asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
         self.settings_moved_by_hand(&were);
+        if let (Some(player), Some(asked)) = (ask.ends, &mut asked) {
+            asked.landed = self.ends_with_an_edit(player, asked.landed.take(), &ask.by.who);
+        }
         if number.is_some() {
             self.notes(number, None, What::Edit);
         }

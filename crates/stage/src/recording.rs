@@ -136,7 +136,11 @@ pub struct LetGo {
 /// What came of turning recording off.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecordingOver {
+    /// The edit that wrote what was left, if anything was.
     pub asked: Option<Asked>,
+    /// A change of the recording's group: undoing it takes back all that was recorded. Nothing if the song is as it was.
+    pub number: Option<u64>,
+    /// Empty if there's no number.
     pub recorded: Vec<Recorded>,
 }
 
@@ -202,8 +206,17 @@ impl Stage {
             let is_held = knob.is_turned && knob.is_written && knob.of == count;
             knob.waits.is_some() || is_held
         });
-        let recorded = on.map_or(vec![], |on| on.wrote);
-        asked.map(|asked| RecordingOver { asked, recorded })
+        let asked = asked?;
+        // Without a first change its lines had just these values already.
+        let wrote = on.and_then(|on| Some((on.first?, on.wrote)));
+        let (first, recorded) = wrote.unzip();
+        // The newest one if there is one, so that a window has the answer inside it.
+        let number = asked.as_ref().map(|asked| asked.number).or(first);
+        Ok(RecordingOver {
+            asked,
+            number,
+            recorded: recorded.unwrap_or_default(),
+        })
     }
 
     /// Whether it's on, whose it is, and what's being written. It goes off by itself when what it wrote is undone.

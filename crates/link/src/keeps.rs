@@ -1,10 +1,12 @@
 //! "Keep what I'm hearing", as a window asks for it: what it would do, or do it. `stage` works all of it out. Here it's only
-//! put into messages, with the designer's words for why it didn't.
+//! put into messages, with the designer's words for why it didn't. "Keep as notes", for one player on a clip, is here too.
 use crate::messages::Answer;
 use crate::{Dawai, Someone};
 use serde_json::{Map, Value as Json, json};
 use song::{Id, Who};
-use stage::{Ask, CantKeep, GoesRound, Keep, KeepPress, NotKept, ToKeep, WhichBars};
+use stage::{
+    Act, Ask, CantKeep, GoesRound, Keep, KeepPress, NoNotes, NotKept, ToKeep, When, WhichBars,
+};
 use std::collections::BTreeMap;
 use time::Ticks;
 
@@ -308,4 +310,68 @@ fn cannot(number: u64, press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -
         answer.by_itself["needs_place"] = true.into();
     }
     answer
+}
+
+/// "Keep as notes": writes the last full loop of a clip's player into its clip, and stops the player at the same moment. If the
+/// clip has just those notes already, it only stops, and there's no change.
+pub fn keep_notes(
+    number: u64,
+    player: Option<Id>,
+    mut by: song::By,
+    you: &Who,
+    dawai: &mut impl Dawai,
+) -> Answer {
+    let there = player.filter(|player| dawai.stage().song().records().get(*player).is_some());
+    let Some(player) = there else {
+        return Answer::cannot(number, "that player isn't in the song");
+    };
+    let change = match dawai.stage().notes_to_keep(player) {
+        Ok(change) => change,
+        Err(why) => {
+            let why = match why {
+                NoNotes::NotYet => "It hasn’t finished a loop yet.",
+                NoNotes::OnlySettings => "It only moves settings, so it has no notes to keep.",
+                NoNotes::NotRunning => "It isn’t running.",
+                NoNotes::NotOnAClip => "It isn’t on a clip.",
+                NoNotes::ClipIsGone => "Its clip isn’t in the song any more.",
+            };
+            return Answer::not_kept(number, why, None);
+        }
+    };
+    let records = dawai.stage().song().records();
+    let name = |id: Id| records.name(id).unwrap_or_default().to_string();
+    let (its_name, clip) = (name(player), name(change.clip));
+    by.title = Some(format!("kept {its_name} as notes in {clip}"));
+    let mut made = None;
+    dawai.draft(&mut |song| {
+        let mut draft = song.draft();
+        let done = draft.replace_notes(change.clone());
+        made = Some(done.map(|()| draft.done().0));
+    });
+    let steps = match made.expect("a draft is made at once") {
+        Ok(steps) => steps,
+        Err(refusal) => {
+            return Answer::refused(
+                number,
+                &refusal.into(),
+                &Default::default(),
+                you,
+                dawai.people(),
+            );
+        }
+    };
+    let ask = Ask::person(by.clone()).at(When::Now);
+    let went = match dawai.edit(steps, ask.ending(player)) {
+        Ok(None) => {
+            let stop = vec![Act::EndPlayer { player }];
+            let stopped = dawai.performs(&format!("Stop {its_name}"), stop, Some(When::Now), by);
+            stopped.map(|_| None)
+        }
+        Ok(Some(asked)) => Ok(Some(asked.number)),
+        Err(refused) => Err(refused),
+    };
+    match went {
+        Ok(change) => Answer::done(number, change, &Default::default()),
+        Err(refused) => Answer::refused(number, &refused, &Default::default(), you, dawai.people()),
+    }
 }

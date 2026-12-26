@@ -19,6 +19,8 @@ pub struct Ask {
     pub cuts: Vec<(Id, Id)>,
     /// The settings that a keep writes automation for and that stay where they are: [`Keep::stay`](crate::Keep::stay).
     pub holds: Vec<(Id, String)>,
+    /// A player that stops at the same moment, once the edit is made. If the edit changes nothing, the player isn't stopped.
+    pub ends: Option<Id>,
     /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
     pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
@@ -36,6 +38,7 @@ impl Ask {
             group: None,
             cuts: vec![],
             holds: vec![],
+            ends: None,
             again: false,
             deed: None,
             moved_bars: vec![],
@@ -73,6 +76,14 @@ impl Ask {
     pub fn holding<'a>(self, holds: impl Iterator<Item = &'a (Id, String)>) -> Ask {
         Ask {
             holds: holds.cloned().collect(),
+            ..self
+        }
+    }
+
+    /// For "Keep as notes": see [`Stage::notes_to_keep`](crate::Stage::notes_to_keep).
+    pub fn ending(self, player: Id) -> Ask {
+        Ask {
+            ends: Some(player),
             ..self
         }
     }

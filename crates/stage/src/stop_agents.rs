@@ -302,7 +302,7 @@ impl Stage {
     }
 
     /// What landed, together with what sounds otherwise since.
-    fn sounds_since(
+    pub(crate) fn sounds_since(
         &self,
         landed: Option<Landed>,
         turned: Turned,
