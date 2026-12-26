@@ -185,6 +185,84 @@ fn a_samplers_list_can_be_turned_while_it_sounds() {
     }
 }
 
+/// A sampler outside a Notes box, which nothing fades but itself. A note begins in each of these blocks, so many seconds into
+/// itself. In the others that are named, the song jumps.
+fn sampler_outside(notes: &[(usize, f64)], jumps: &[usize]) -> Vec<f32> {
+    let audio: &'static Audio = Box::leak(Box::new(Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: (0..48_000).map(|i| [loud_and_low(i); 2]).collect(),
+    }));
+    blocks("sampler", 100, |b, io, values| {
+        values[0] = Cell::Sample(Some(audio));
+        let begins = notes.iter().find(|(block, _)| *block == b);
+        io.started = Which([begins.is_some()]);
+        io.note.since = [begins.map_or(0.0, |note| note.1)];
+        io.jumped = jumps.contains(&b);
+    })
+}
+
+/// 100 Hz, at its loudest where it begins, so a click has nothing to hide behind.
+fn loud_and_low(i: usize) -> f32 {
+    (i as f32 / 480.0 * TAU).cos()
+}
+
+#[test]
+fn outside_a_notes_box_a_sampler_fades_what_a_new_note_cuts_off() {
+    // Also with notes far closer together than a fade is long.
+    let notes = [
+        (0, 0.0),
+        (20, 0.0),
+        (47, 0.0),
+        (48, 0.0),
+        (49, 0.0),
+        (52, 0.0),
+    ];
+    let sound = sampler_outside(&notes, &[]);
+    for (i, x) in sound.iter().enumerate() {
+        // Each is whole from its first sample until the next, and then goes on for 240 samples.
+        let mut wants = 0.0;
+        for (n, (block, _)) in notes.iter().enumerate().filter(|(_, n)| n.0 * BLOCK <= i) {
+            let cut = notes.get(n + 1).map_or(usize::MAX, |next| next.0 * BLOCK);
+            let left = if i < cut {
+                1.0
+            } else {
+                1.0 - (i - cut + 1) as f32 / 240.0
+            };
+            wants += loud_and_low(i - block * BLOCK) * left.max(0.0);
+        }
+        assert!((x - wants).abs() < 1e-4, "at {i} it's {x}, not {wants}");
+    }
+}
+
+#[test]
+fn outside_a_notes_box_a_sampler_fades_when_the_song_jumps() {
+    // Nothing begins there, so there's silence after the fade.
+    let sound = sampler_outside(&[(0, 0.0)], &[20]);
+    let step = |sound: &[f32]| {
+        let steps = sound.windows(2).map(|w| (w[1] - w[0]).abs());
+        steps.fold(0.0, f32::max)
+    };
+    assert!(step(&sound) < 0.02 && sound[640] < -0.4, "{}", sound[640]);
+    assert!(sound[640 + 240..].iter().all(|x| *x == 0.0));
+    // A held note goes on elsewhere: one fades while the other comes in, and that one is where it should be.
+    for jumps in [&[20][..], &[]] {
+        let sound = sampler_outside(&[(0, 0.0), (20, 0.25)], jumps);
+        assert!(step(&sound) < 0.03, "{}", step(&sound));
+        for i in 240..1000 {
+            assert!((sound[640 + i] - loud_and_low(12_000 + i)).abs() < 1e-4);
+        }
+    }
+    // The song starts in the middle of one.
+    let sound = sampler_outside(&[(0, 0.25)], &[0]);
+    for (i, x) in sound.iter().enumerate().take(1000) {
+        let wants = loud_and_low(12_000 + i) * ((i + 1) as f32 / 240.0).min(1.0);
+        assert!((x - wants).abs() < 1e-4, "at {i} it's {x}, not {wants}");
+    }
+}
+
 #[test]
 fn a_saw_outside_a_notes_box_carries_on_through_a_new_note() {
     let saw = |again: usize| {
