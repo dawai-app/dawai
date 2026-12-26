@@ -131,7 +131,7 @@ test("the form names the running players that these bars leave out, and the Done
     const main = [...p.song.values()].find((t) => t.kind === "node" && t.is === "level" && t.in === "main")!, clip = [...p.song.values()].find((t) => t.kind === "clip")!;
     const made = [["y901", "Gaps", clip.id, { from: 0, to: 16 }], ["y902", "Fills", clip.id, { from: 16, to: 32 }], ["y903", "Swell", main.id, true], ["y904", "Drift", "song", true]] as const;
     p.by("a2", ...made.map(([id, name, on]): Step => ({ make: { id: id as Id, kind: "player", name, on, code: "", seed: 1, by: "Moss", ...(name === "Swell" && { setting: "level" }) } }) as Step));
-    p.say({ is: "players", players: (p.players = made.map(([player, , , left_out]) => ({ player: player as Id, state: "running" as const, by: "a2", left_out }))) });
+    p.say({ is: "players", players: (p.players = made.map(([, name, , left_out]) => ({ player: [...p.song.values()].find((t) => t.kind === "player" && t.name === name)!.id as Id, state: "running" as const, by: "a2", left_out }))) });
   });
   await button(page, "Export WAV…").click();
   const end = " are running. The file only has what they give where you’ve kept it. To have them there, use “Keep what I’m hearing” first.";

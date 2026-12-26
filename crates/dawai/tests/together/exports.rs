@@ -547,7 +547,6 @@ fn a_running_player_that_a_file_leaves_out_is_named_to_both() {
     window.until(ask);
     goes_on(2);
     let said = export("4-5");
-    println!("{said}\n");
     let gaps = "\ngaps is running on Lead/Hook. The file has what's written, so what gaps gives is only in it where it was \
                 kept. To keep it, see \"keep\" in find, then export again.";
     assert!(said.contains(gaps), "{said}");
@@ -558,9 +557,8 @@ fn a_running_player_that_a_file_leaves_out_is_named_to_both() {
         fern.does("edit", json!({"steps": [step]}))
     };
     let said = record("Chop", "lead");
-    println!("{said}\n");
     let gaps = "gaps is running on Lead/Hook. The recording has what's written, so what gaps gives is only in it where it \
-                was kept. To keep it, see \"keep\" in find, then record again.";
+                was kept. To keep it, see \"keep\" in find, then record again\n";
     assert!(said.contains(gaps), "{said}");
 
     // It's still true once it was kept, and the player runs on.
@@ -572,14 +570,12 @@ fn a_running_player_that_a_file_leaves_out_is_named_to_both() {
         json!({"steps": [{"keep": "last 1 bars", "at": "9|1"}]}),
     );
     let said = export("9-9");
-    println!("{said}\n");
     let fills = "\nfills is running on the song. The file has what's written, so what fills gives is only in it where it \
                  was kept.";
     assert!(said.contains(fills), "{said}");
     cue(json!({"start": "swell"}));
     goes_on(4);
     let said = export("20-20");
-    println!("{said}\n");
     let both = "\nswell and fills are running. The file has what's written, so what they give is only in it where it was \
                 kept.";
     assert!(said.contains(both), "{said}");
