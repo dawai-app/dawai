@@ -172,7 +172,7 @@ test("the menu on selected bars duplicates, copies and deletes them, by mouse an
     await answered();
     await pretend(page, (p) => { p.acts = { did: [] }; });
   };
-  const choose = async (name: string) => { await menu.locator("button", { hasText: name }).click(); await menu.waitFor({ state: "detached" }); };
+  const choose = async (name: string) => { await menu.getByRole("menuitem", { name, exact: true }).click(); await menu.waitFor({ state: "detached" }); };
   await page.mouse.click(x(4.5), await y("Bass"), { button: "right" });
   await menu.waitFor();
   assert.deepEqual(await menu.locator("button").evaluateAll((all) => all.map((e) => [e.querySelectorAll("span")[1]!.textContent, e.querySelector("kbd")?.textContent])), [["Loop these bars", "L"], ["Duplicate", "⌘D"], ["Copy", "⌘C"], ["Delete", "⌫"], ["Insert empty bars before", undefined], ["Delete and close the gap", undefined]]);
