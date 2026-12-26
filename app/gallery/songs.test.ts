@@ -131,6 +131,7 @@ test("a copy: asked for on the open song’s row, under a free name, and the not
   await focused(page, `${was} copy`); // it's selected
   await panel(page).getByText(`This opens the copy. “${was}” stays as it is.`).waitFor();
   assert.deepEqual(await problems(page), []);
+  await field.focus(); // the check above left the keyboard elsewhere
   await page.keyboard.press("Escape");
   await focused(page, "Make a copy"); // back on the row's button
   await page.keyboard.press("Enter");

@@ -313,20 +313,21 @@ fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
     fern.does("project", opens("First song"));
     let rains = rain();
     fern.does("look", json!({}));
-    // How loud the track is that's called Drums: a setting of its own level node.
-    let drums = |song: Value| {
-        let all = song.as_array().expect("records");
-        let track = |one: &&Value| one["kind"] == "track" && one["name"] == "Drums";
-        let track = all.iter().find(track).expect("First song has drums");
-        let level = |one: &&Value| one["is"] == "level" && one["in"] == track["id"];
-        all.iter().find(level).expect("it has a level")["level"].clone()
+    // All of a song but its name.
+    let all_of_it = |mut song: Value| {
+        let all = song.as_array_mut().expect("records");
+        all.retain(|one| one["kind"] != "song");
+        song
     };
+    let before = all_of_it(song(&dawai, &place));
     let (mut window, _) = person(&dawai, &place);
     let ask = window.asks(json!({"is": "play"}));
     window.until(ask);
     let edit = json!({"steps": [{"set": {"drums.level": -9}}], "when": "bar 9"});
     let said = fern.does("edit", edit);
     assert!(said.contains("bar 9"), "it waits: {said}");
+    let waiting = all_of_it(song(&dawai, &place));
+    assert_ne!(waiting, before);
 
     // A name that's taken, however it's written, changes nothing there.
     let ask = window.asks(json!({"is": "copy_song", "name": "rain"}));
@@ -342,12 +343,12 @@ fn a_person_copies_the_song_that_plays_with_what_waits_to_land() {
     while window.hear().is_some() {}
     let copy = song(&dawai, &place);
     assert!(has(&copy, "Try"), "{copy}");
-    assert_eq!(drums(copy), -9);
+    assert_eq!(all_of_it(copy), waiting);
     let (mut window, _) = person(&dawai, &place);
     window.asks(json!({"is": "open_song", "name": "First song"}));
     while window.hear().is_some() {}
     let first = song(&dawai, &place);
     assert!(has(&first, "First song"), "{first}");
-    assert_eq!(drums(first), -9);
+    assert_eq!(all_of_it(first), waiting);
     assert_eq!(rain(), rains);
 }
