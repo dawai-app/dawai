@@ -171,8 +171,9 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   assert.equal(await panel(page).isVisible(), false);
   assert.deepEqual(await edits(), [["tempo", 10]]);
   await list.getByText("up to +10 bpm").waitFor();
-  await page.getByRole("button", { name: "Energy: moves 2 things" }).waitFor();
   assert.deepEqual(await problems(page), []);
+  // The check of the screen puts the notice away with Escape, and that closes the list first.
+  await page.getByRole("button", { name: "Energy: moves 2 things" }).click();
   // Typed, it goes further than the slider.
   await row.focus();
   await page.keyboard.press("Enter");
