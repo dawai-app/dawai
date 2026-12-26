@@ -14,7 +14,7 @@ use stage::{
     Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NotKept,
     OnTrack, ToKeep, When, WhichBars,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 
 const BAR: i64 = 3_840;
@@ -3116,8 +3116,26 @@ mod moved_settings {
         all.collect()
     }
 
-    /// Someone does something to a setting, and it's given back now and then.
-    fn moves(jam: &mut Jam, dice: &mut Dice, says: [Id; 2], players: &[Id], tried: &mut Tried) {
+    /// A setting that a hand turned: from which running tick to which, and the number the song had for it before.
+    struct Turned {
+        node: Id,
+        during: std::ops::Range<i64>,
+        before: Value,
+    }
+
+    fn number_of(song: &Song, node: Id) -> Value {
+        song.records().value(node, "set.more").unwrap()
+    }
+
+    /// Someone does something to a setting, and it's given back now and then. It tells what a hand turned.
+    fn moves(
+        jam: &mut Jam,
+        dice: &mut Dice,
+        says: [Id; 2],
+        players: &[Id],
+        tried: &mut Tried,
+    ) -> Option<Turned> {
+        let mut turned = None;
         let node = says[dice.whole(0, 1) as usize];
         let setting = "more".to_string();
         let when = [When::Now, When::Beat, When::Bar][dice.whole(0, 2) as usize];
@@ -3129,7 +3147,13 @@ mod moved_settings {
                     at as f64
                 });
                 let turns: Vec<f64> = turns.collect();
+                let (from, before) = (running(&jam.open), number_of(&jam.song(), node));
                 hand(jam, node, turns);
+                turned = Some(Turned {
+                    node,
+                    during: from..running(&jam.open),
+                    before,
+                });
                 "a hand"
             }
             4 | 5 => {
@@ -3161,34 +3185,61 @@ mod moved_settings {
             }
         };
         *tried.entry(what).or_default() += 1;
+        turned
     }
 
-    fn a_jam(seed: u64, (many, apart): Length, tried: &mut Tried) -> (Jam, [Id; 2], Dice) {
+    fn a_jam(
+        seed: u64,
+        (many, apart): Length,
+        tried: &mut Tried,
+    ) -> (Jam, [Id; 2], Vec<Turned>, Dice) {
         // The seed as it is: times what the dice step by, one seed would throw what the one before it throws, a throw later.
         let mut dice = Dice::new(seed);
         let (song, tracks, grid, players) = a_song(&mut dice);
         let says = tracks.map(|track| says_of(&song, track));
         let mut jam = Jam::new(song);
+        let mut turned = vec![];
         jam.plays();
         for _ in 0..dice.whole(many[0], many[1]) {
             jam.goes(STEP * dice.whole(apart[0], apart[1]));
-            moves(&mut jam, &mut dice, says, &players, tried);
+            turned.extend(moves(&mut jam, &mut dice, says, &players, tried));
             if dice.one_in(2) {
                 jam.goes(STEP * dice.whole(0, 400));
                 performs(&mut jam, &mut dice, tracks, &grid, false);
             }
         }
         jam.goes(STEP * dice.whole(960, 2_000));
-        (jam, says, dice)
+        (jam, says, turned, dice)
+    }
+
+    /// The song now, with the numbers it had when the kept bars ended. A hand that turns a setting without automation edits its
+    /// number, and one that's edited after those bars isn't written: it counts as it is now.
+    fn as_it_was(jam: &Jam, turned: &[Turned], end: i64) -> Song {
+        let mut song = jam.song();
+        for node in turned.iter().map(|one| one.node).collect::<BTreeSet<_>>() {
+            let mut its = turned.iter().filter(|one| one.node == node);
+            // A hand that was still on it at the end had it in the bars, so that's written.
+            let first = its.find(|one| one.during.end > end);
+            let Some(first) = first.filter(|one| one.during.start >= end) else {
+                continue;
+            };
+            if number_of(&song, node) != first.before {
+                edit(
+                    &mut song,
+                    vec![Step::set(node, "set.more", first.before.clone())],
+                );
+            }
+        }
+        song
     }
 
     /// What the one note sounds like, with the setting anywhere from 0 to 100.
     const NOTE_SOUNDS: std::ops::Range<f32> = 3.034e-5..3.061e-5;
 
     /// As [`sounds_the_same`], but only while the note sounds: the jams above are about the notes. How many ticks were compared.
-    fn settings_are_the_same(jam: &Jam, keep: &Keep, what: &str) -> usize {
+    fn settings_are_the_same(jam: &Jam, keep: &Keep, turned: &[Turned], what: &str) -> usize {
         let (from, to) = (keep.heard.0.0, keep.heard.1.0);
-        let kept = plays_from(jam.song(), keep.at, to - from);
+        let kept = plays_from(as_it_was(jam, turned, to), keep.at, to - from);
         let mut count = 0;
         for tick in from + 16..to - 16 {
             for side in 0..2 {
@@ -3222,7 +3273,7 @@ mod moved_settings {
         let (mut kept, mut moved, mut left_out, mut tried) = (0, 0, 0, Tried::new());
         let mut compared = 0;
         for seed in seeds {
-            let (mut jam, says, mut dice) = a_jam(seed, length, &mut tried);
+            let (mut jam, says, turned, mut dice) = a_jam(seed, length, &mut tried);
             let bars = dice.whole(1, 4) as usize;
             let place = dice.one_in(3).then_some(30 * BAR);
             let keep = match jam.would(bars, place) {
@@ -3240,13 +3291,14 @@ mod moved_settings {
             let is_here = (keep.at..keep.until).contains(&here);
             let is_heard = |node| is_here && keep.moved.get(&(node, "more".into())) == Some(&false);
             for ((node, now), before) in says.into_iter().zip(all_at(&jam)).zip(before) {
+                // A line that's cut at the end of the bars gets a point there, and the song keeps six digits of it.
                 assert!(
-                    now == before || is_heard(node),
+                    (now - before).abs() < 0.001 || is_heard(node),
                     "the press moves {node} from {before} to {now}\n{what}"
                 );
             }
             if keep.left_out.is_empty() {
-                compared += settings_are_the_same(&jam, &keep, &what);
+                compared += settings_are_the_same(&jam, &keep, &turned, &what);
             }
             jam.open.undo(number, person()).unwrap();
             assert_eq!(all_at(&jam), before, "undoing it moves something");
