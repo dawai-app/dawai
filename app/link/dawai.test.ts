@@ -864,7 +864,7 @@ test("how far a cable moves a setting shows what's heard too, until an edit land
   assert.notEqual(later, was);
   pretend.place(9, 9, undefined, {}, { [w]: { amount: 12 } }, { [w]: { amount: { does: "waits", next: { change: 415, to: 1 } } } });
   assert.equal(text(), was);
-  assert.equal(link().coming!()?.text, later);
+  assert.equal(`up to ${link().coming!()?.text}`, later, "it's said after “to”");
   pretend.place(9);
   assert.equal(text(), later, "it has landed");
 });

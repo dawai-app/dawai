@@ -722,7 +722,7 @@ export class Shown {
     const n = this.#held.is(w.to, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === w.into);
     if (!n || !s) return undefined;
     const scale = s.amount && { unit: s.unit, moves: s.moves, ...s.amount }, x = w.amount ?? (s.moves === "times" ? 1 : 0);
-    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, coming: () => { const next = this.#next?.(w.id, "amount"); return next?.to === undefined ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: `up to ${amountWords(scale, next.to)}` }; } }) };
+    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, coming: () => { const next = this.#next?.(w.id, "amount"); return next?.to === undefined ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
     if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     const on = at === own ? "" : `${track}: `;
