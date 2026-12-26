@@ -261,9 +261,23 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
         };
         (swap, names.name(id), all_it_has(&reading, id))
     };
+    let set = fields.get("set").filter(|set| !set.is_null());
+    // A source is about as loud as the one that was there, unless the agent says how loud. It's asked before the swap.
+    let says_level = set.and_then(|set| set.get("level")).is_some();
+    let song = draft.records();
+    let was = song.value(id, "is");
+    let level = was
+        .as_ref()
+        .and_then(Value::text)
+        .filter(|_| !says_level)
+        .and_then(|was| levels::Level::of(song, id, was, &swap.is));
     let before = draft.draft.steps().len();
     let added = from_draft(draft, |draft| draft.swap(swap))?;
-    if let Some(set) = fields.get("set").filter(|set| !set.is_null()) {
+    let new_level = match level {
+        Some(level) => made_as_loud(draft, id, &level)?,
+        None => None,
+    };
+    if let Some(set) = set {
         settings(draft, id, set)?;
     }
     let steps = draft.draft.steps()[before..].to_vec();
@@ -282,7 +296,41 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
     if !lost.is_empty() {
         says.push_str(&format!(". It couldn't keep {}", few(&lost)));
     }
+    if let Some(points) = new_level
+        && let Some(level) = info(reading.song, id).and_then(|kind| kind.setting("level"))
+    {
+        let name = names.setting(id, "level");
+        let now = reading.before(id, level);
+        says.push_str(&format!(". {name} is {now} now, to be no louder"));
+        if points > 0 {
+            let curve = if points == 1 { "point" } else { "points" };
+            says.push_str(&format!(
+                ", and {points} {curve} of its curves moved with it"
+            ));
+        }
+    }
     Ok(says)
+}
+
+/// Sets the level a source has in another's place. Gives how many points of its curves moved with it, or nothing if it's
+/// as loud as it would have been anyway.
+fn made_as_loud(
+    draft: &mut Making,
+    node: Id,
+    level: &levels::Level,
+) -> Result<Option<usize>, Refusal> {
+    let song = draft.records();
+    let set = song
+        .value(node, "set.level")
+        .and_then(|level| level.number());
+    let start = info(song, node)
+        .and_then(|kind| kind.setting("level"))
+        .and_then(|level| level.start.as_ref()?.number());
+    let would_be = set.or(start);
+    let points = from_draft(draft, |draft| level.put(draft, node))?;
+    let is = draft.records().value(node, "set.level");
+    let same = is.and_then(|level| level.number()) == would_be;
+    Ok((points > 0 || !same).then_some(points))
 }
 
 /// A cable that moves a setting, with the names at both ends while they're still there.

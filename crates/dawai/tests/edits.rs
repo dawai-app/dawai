@@ -1813,3 +1813,25 @@ fn a_try_never_goes_past_what_a_person_put_in_its_place() {
         }
     }
 }
+
+/// A Saw that kept a Pluck's level would be far louder. A level the agent gives is its own.
+#[test]
+fn a_source_an_agent_puts_in_the_place_of_another_is_no_louder() {
+    let level = |desk: &Desk| {
+        let id = desk.id(Kind::Node, "Source");
+        let level = desk.records().value(id, "set.level");
+        level.and_then(|level| level.number()).unwrap()
+    };
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "pluck", "name": "Source", "to": "lead", "set": {"level": "-3.5 dB"}}]));
+    let says = desk.does(json!([{"swap": "lead/source", "is": "saw"}]));
+    assert!((level(&desk) - -25.1).abs() < 0.01, "{}", level(&desk));
+    assert!(says.contains("Lead/Source.level is -25.1 dB now"), "{says}");
+    desk.undoes(None);
+    assert_eq!(level(&desk), -3.5);
+    let says = desk.does(json!([{"swap": "lead/source", "is": "saw", "set": {"level": "-12 dB"}}]));
+    assert_eq!(level(&desk), -12.0);
+    assert!(!says.contains("to be no louder"), "{says}");
+}
