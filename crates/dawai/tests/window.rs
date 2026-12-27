@@ -724,3 +724,53 @@ fn a_window_tries_a_note_and_it_ends_when_the_window_goes() {
     });
     assert!(ended, "it goes on without its window");
 }
+
+#[test]
+fn a_picked_folder_comes_with_the_apps_secret_and_never_with_the_windows() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let (window, app) = (secret(&place), common::app_secret(&place.at("data")));
+    for folder in ["Drums", "dawai-safe-copies", "Library"] {
+        std::fs::create_dir(place.at(folder)).expect("a folder");
+    }
+    let brings = |secret: &str, what: &str, folder: &str| {
+        let mut brings = Window::at(dawai.window, None).expect("it's let in");
+        let picked = json!({"for": what, "path": place.at(folder)});
+        brings.say(&json!({"is": "hello", "version": 1, "secret": secret, "picked": picked}));
+        let first = brings.hear().expect("an answer");
+        assert!(!first.to_string().contains(folder), "where it is: {first}");
+        first
+    };
+    let one = brings(&app, "browse", "Drums");
+    assert_eq!(one, json!({"is": "picked", "folder": 1}));
+    assert_eq!(brings(&app, "exports", "Drums")["folder"], 2);
+    assert_eq!(brings(&app, "browse", "Drums"), one);
+    assert_eq!(brings(&app, "browse", "dawai-safe-copies")["folder"], 3);
+    for (what, folder, why) in [
+        ("exports", "dawai-safe-copies", "another_app"),
+        ("browse", "Library", "library"),
+        ("browse", "", "home"),
+        ("browse", "gone", "not_there"),
+    ] {
+        let mut says = Window::at(dawai.window, None).expect("it's let in");
+        let picked = json!({"for": what, "path": place.at(folder)});
+        says.say(&json!({"is": "hello", "version": 1, "secret": app, "picked": picked}));
+        let no = says.hears("no");
+        assert_eq!(no["why"], why, "{no}");
+        assert!(!no.to_string().contains(place.at("").to_str().unwrap()));
+    }
+    // With the window's it's only a window, and what it asks for later isn't known either.
+    let mut as_window = Window::at(dawai.window, None).expect("it's let in");
+    let picked = json!({"for": "browse", "path": place.at("Drums")});
+    as_window
+        .say(&json!({"is": "hello", "version": 1, "secret": window, "picked": picked.clone()}));
+    as_window.hears("hello");
+    as_window.hears("nodes");
+    as_window.hears("whole");
+    let ask = as_window.asks(json!({"is": "picked", "picked": picked}));
+    assert_eq!(as_window.hears("refused")["ask"], ask);
+    dawai.stops("TERM");
+    // Neither the secret nor a folder is in anything it said.
+    let said = dawai.said.clone() + &dawai.rest();
+    assert!(!said.contains(&app) && !said.contains("Drums"), "{said}");
+}

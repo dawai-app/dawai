@@ -40,7 +40,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 
 ## 4. Choosing a folder
 
-- **The Mac app opens the dialog,** on its window, with Electron's `showOpenDialog`. It opens in Music the first time, then where the last pick was. A window that isn't in the Mac app has no "+ Folder…" button.
+- **The Mac app opens the dialog,** on its window, with Electron's `showOpenDialog`. It opens in Music the first time, then where the last pick was. macOS remembers that itself, so the app keeps no path [guess]. A window that isn't in the Mac app has no "+ Folder…" button.
 - **The way of the path:** the page asks the app with `POST /pick`, as it does `/start`, and says only what for: `browse` or `exports`. The app gives the path to dawai itself, over the port it already uses. dawai answers with a number, and only that goes to the page.
 - **A secret of its own:** the page knows `window_secret`, so with that alone a page could send any path. `running.json` gets a second one, `app_secret`, that `/where` never gives out. Only it may bring a path. A connection with it can bring a picked folder and do nothing else that a window or an agent can.
 - **#186 uses the same,** with `exports`. That folder may be written to, one for `browse` never.
