@@ -41,7 +41,7 @@ test("where the open panel and a row and a half of clips don't both fit, the mix
   await settled(page);
   assert.equal(await gave.count(), 0);
 
-  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.setViewportSize({ width: 1080, height: 600 });
   await gave.waitFor();
   await bar.waitFor();
   await clean(page, "given way");
