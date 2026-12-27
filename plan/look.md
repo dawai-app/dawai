@@ -161,6 +161,79 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 ![A patch, with changes on their way and a box that failed](look/patch.png)
 ![Connecting an LFO to a knob](look/connecting.png)
 
+## Words
+
+**The rule:** a name is a plain term that says what the thing is, the one musicians know from other music programs where there is one. A label is one to three words. An explanation goes in the hint on pointing, in one short sentence. Nothing that isn't needed is said. Warnings about loudness, lost work and what gets replaced stay whole. A thing has one name everywhere: button, notice, hint, menu, the page with the keys, what a screen reader reads, and what agents are told a person sees. Names in song files and in the agents' tools don't change.
+
+The names, where they differ from what the app said before this design, or are new with it. `{…}` is filled in by dawai.
+
+| Today | New |
+|---|---|
+| Keep what I’m hearing, Keep | **Capture** |
+| Record moves | **Record automation** (while on: **Recording**) |
+| Turn automation back on | **Re-enable automation** |
+| Back to the song | **Back to Song** |
+| Hear it (the Play button while an agent plays with the sound off) | **Unmute** |
+| Only {tracks} are heard | **Solo: {tracks}** |
+| Not heard yet | **Restart to hear** |
+| the big knobs at the left | **Pinned** (the macros, and rack knobs pinned there) |
+| + Macro | **+ Macro** (read as “Add a macro”) |
+| Moves {n} things, Moves nothing yet | **{n} mappings**, **Not mapped** |
+| moved by {macro} | **Mapped: {macro}** |
+| What it moves, What moves this | **Mappings** |
+| Move this with… | **Map to…** |
+| Ramp, Ramp… | **Fade**, **Fade to…** |
+| Show its automation | **Automation…** |
+| Held (a hand or a ramp has a setting) | **Overridden** |
+| the Sounds tab | **Browser** |
+| Find a sound | **Search sounds** |
+| Recordings | **Samples** |
+| In this song | **This song** |
+| the Master tab | **Loudness** (the button with the LUFS) |
+| Aim for | **Target** |
+| Set Push to reach {n} | **Match {n} LUFS** |
+| the About tab | **About this song…** (in the song’s menu) |
+| About to land | **Upcoming changes** |
+| What’s happened | **History** |
+| Keep as notes | **Convert to notes** |
+| Start again, Start it again | **Restart** |
+| Add a row, Row {n}, Launch row {n} | **+ Scene**, **Scene {n}**, **Launch scene {n}** |
+| Put in the song | **Add to Song** |
+| Add a track after | **Add track below** |
+| Fills | **Stutter** |
+| Snap to grid | **Quantize** |
+| Turn into a sample | **Bounce to sample** |
+| box, node, module | **device** |
+| Find a box, Change to… | **Find a device**, **Replace…** |
+| (new) a group of devices with its own knobs | **Rack**: **Group into rack**, **Ungroup**, **+ Knob**, **Fold**, **Open**, **Save to browser** |
+| (new) keeping a rack’s knob in Pinned | **Pin**, **Unpin** |
+| Notes box | **Voice group** |
+| Listens to {track} | **Sidechain: {track}** |
+| To {track}, Where a track goes, Send it to… | **Output**, **Add send…** |
+| After its level, Before its level, Even when muted | **Post-fader**, **Pre-fader**, **Ignore mute** |
+| Back from | **Return from** |
+| Connect to… | **Connect…** |
+| (new) the panel under the view | the chosen track’s name, and **Mixer** |
+| (new) the two graphs in Sound | **Track**, **Whole song** |
+| (new) a send with nothing in it | **Unused send** |
+| (new) a button that waits until its track is pointed at | **Dim button** |
+| (new) how an unused send shows in the mixer | **Faint ring** |
+
+Knobs a musician would look for under another name:
+
+| Device | Today | New |
+|---|---|---|
+| Filter | Reso | Resonance |
+| Room | Wait | Pre-delay |
+| Saw | Copies, Spread | Voices, Detune spread |
+| LFO, Free LFO | Cycle, Speed | Rate |
+| Random | Every, Pace | Sync, Rate |
+| Grains | Place, Scatter | Position, Spray |
+| Phaser | Dips | Stages |
+| FM pair | Bite, Bite decay | FM amount, FM decay |
+| Echo | Sides, Motion | Ping-pong, Time change |
+| Drums | Group, Cuts off | Choke group, Chokes |
+
 ## The controls
 
 ![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
