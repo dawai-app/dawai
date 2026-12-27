@@ -913,6 +913,34 @@ fn a_rack_can_be_off_where_only_others_split_and_join() {
     line.desk.does(|draft| draft.send(send));
 }
 
+/// It would be the first track that's refused otherwise, and not the rack.
+#[test]
+fn a_rack_cannot_be_off_on_a_final_mix_that_splits_before_any_track_comes_in() {
+    let mut desk = Desk::new(nodes_with_a_macro());
+    let one = desk.adds(Place::In(Id::MAIN), "wobbler", "One");
+    let own = |desk: &Desk, part| desk.song.records().own_node(Id::MAIN, part).unwrap();
+    let (first, mute) = (own(&desk, Part::In), own(&desk, Part::Mute));
+    let rack = desk.does(|draft| draft.group(&[one], "Growl")).0;
+    desk.does(|draft| draft.switch_rack(rack, false));
+    let mut draft = desk.song.draft();
+    sound(&mut draft, first, mute).unwrap();
+    let steps = draft.done().0;
+    let no = desk.song.edit(steps, by("anna")).unwrap_err();
+    assert!(
+        no.wrong.contains("the sound of In would get to Mute twice"),
+        "{no}"
+    );
+    // And with the way past it, it stays on, and a track can come.
+    desk.does(|draft| draft.switch_rack(rack, true));
+    desk.does(|draft| sound(draft, first, mute));
+    desk.track("Bass");
+    // An instrument in the rack is something that sounds, though not while it's off. So this one can be.
+    let mut line = line();
+    line.wire(line.one, line.three);
+    let rack = line.group(&[line.tape, line.one, line.two, line.three]);
+    line.switch(rack, false);
+}
+
 /// A loop is never refused for being loud. But a way past one is a way like any other.
 #[test]
 fn sound_that_goes_round_through_a_delay_is_not_a_way_round_a_rack() {

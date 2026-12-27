@@ -6,7 +6,7 @@
 use super::loops::joins_sound;
 use crate::lookup::{is_own, node};
 use crate::value::Field;
-use crate::{Fact, Id, Kind, Record, Records, Refusal, Value};
+use crate::{Fact, Id, Kind, Part, Record, Records, Refusal, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn is_off(rack: &Record) -> bool {
@@ -90,12 +90,18 @@ fn twice(records: &Records, rack: Id) -> Option<Twice> {
     let cables = named.flat_map(|id| records.naming_of(id, Kind::Cable));
     let cables: BTreeSet<Id> = cables.collect();
     let elsewhere = |id: Id| records.track_of(id).unwrap_or(id);
+    let sounds = |id: &Id| !here.contains(id) || !passes(id);
+    let mut has_sound = false;
     let mut all: Vec<Way> = vec![];
     for cable in cables {
         let Some((mut from, mut to)) = joins_sound(records, cable) else {
             continue;
         };
-        if is_silent(&from) || is_silent(&to) || !here.contains(&from) && !here.contains(&to) {
+        if !here.contains(&from) && !here.contains(&to) {
+            continue;
+        }
+        has_sound |= sounds(&from);
+        if is_silent(&from) || is_silent(&to) {
             continue;
         }
         // Another track's own nodes all have the same sound, and whatever gets there comes out there.
@@ -108,8 +114,12 @@ fn twice(records: &Records, rack: Id) -> Option<Twice> {
         all.push(Way { cable, from, to });
     }
     // Only what some sound gets to, and what's heard outside the rack.
-    let sounds = |id: &Id| !here.contains(id) || !passes(id);
-    let sources: Vec<Id> = all.iter().map(|way| way.from).filter(sounds).collect();
+    let mut sources: Vec<Id> = all.iter().map(|way| way.from).filter(sounds).collect();
+    // Where nothing sounds yet, it's as if something came in from another track. Else the first thing that does, such as a new
+    // track that goes to the final mix, would be what's refused.
+    if !has_sound {
+        sources.extend(records.own_node(track, Part::In));
+    }
     let ways = Ways::new(&all, here.clone());
     let heard = ways.reached(sources, true, None);
     let out = all.iter().map(|way| way.to).filter(|id| !is_in(id));
