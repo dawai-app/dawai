@@ -17,7 +17,7 @@ const LAYOUT = {
   pops: { log: () => agentsPanel() },
   window() {
     const snd = S.view === "sound"; if (snd && S.was === undefined) { S.was = S.sel; S.goto = S.sel; }
-    return topbar({ end: `<span class="ics pan2">${ibtn("browser", "Browser", "browser", "Sounds, effects and folders").replace("<button", `<button aria-pressed="${S.browser}"`)}${ibtn("agents", "Agents", "pop:log", "Upcoming changes and history", "", song.waiting.length || "")}</span>` }) + `<div class="mid">${S.browser ? browser() : ""}<main>${snd ? inRows() : `${next8()}
+    return topbar({ end: `<span class="ics pan2">${ibtn("browser", "Browser", "browser", "Sounds, effects and folders").replace("<button", `<button aria-pressed="${S.browser}"`)}${ibtn("agents", "Agents", "pop:log", "Upcoming changes and history")}</span>` }) + `<div class="mid">${S.browser ? browser() : ""}<main>${snd ? inRows() : `${next8()}
 ${S.view === "song" ? songView({ master: false, inPlace: LAYOUT.inPlace }) : `<div class="cols" data-scroll="cols"><section class="col rowsc"><span class="tn"></span><div class="cl">${song.rows.map((r, i) => `<button type="button" class="clip row" data-do="none" data-f="row:${i}" aria-label="Launch scene ${i + 1}">${r || i + 1}</button>`).join("")}${btn("Stop all", "none", "s")}</div>${btn("+ Scene", "none", "s q")}</section>${song.tracks.map(col).join("")}<section class="col addc" data-newtrack>${btn("+ Track", "newtrack", "s")}<span class="dim">or drop a sound</span></section></div>`}${sendKey()}`}</main>${snd ? "" : masterCol()}</div>${pinned("foot")}`;
   },
 };

@@ -20,3 +20,4 @@
 .umaster { flex: none; border-top: 1px solid var(--edge); background: var(--ground); } .umaster .gmain { height: 330px; } .small .umaster .gmain { height: 250px; }
 .sound .grow1 > .urow:last-child { border-bottom: 1px solid transparent; }
 .small .top { gap: 2px; }
+.grow1.open .urow .addto { display: none; }

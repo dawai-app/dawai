@@ -316,7 +316,7 @@ input { user-select: text; -webkit-user-select: text; }
 .l1, .l2 { display: flex; align-items: center; gap: 2px; min-width: 0; } .l1 .tn { flex: 1; } .l2 .lv { margin-right: 6px; }
 .nu { flex: none; width: 24px; height: 24px; padding: 0; font-size: 12px; background: color-mix(in srgb, var(--c) 36%, var(--ground)); } .nu.on { background: var(--c); color: var(--dark); font-weight: 620; }
 .srow.mrow .shead .lufs { margin-left: 6px; }
-[data-track="main"] .tn:not(.lit, .tile) { color: var(--ink); }
+[data-track="main"] .tn:not(.lit, .tile, .inp .tn) { color: var(--ink); }
 .srow.sub .slane { height: 56px; overflow: hidden; }
 .srow.sub .slane > .roll { position: absolute; inset: 0; }
 .b.out { display: block; text-overflow: ellipsis; overflow: hidden; text-align: left; line-height: 24px; }
@@ -341,7 +341,7 @@ input { user-select: text; -webkit-user-select: text; }
 .rail2 .tn[aria-pressed="true"] { background: var(--lifted); box-shadow: inset 3px 0 var(--ink); }
 .rail2 .mas { position: sticky; bottom: -6px; margin-top: auto; min-height: 34px; background: var(--ground); border-top: 1px solid var(--edge); border-radius: 0; font-size: 13px; }
 .rail2 .mas .dim { font-size: 12px; }
-.gmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gmain { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .gtools { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; background: var(--ground); border-bottom: 1px solid var(--line); white-space: nowrap; }
 .gtools .sp { flex: 1; } .gtools .who-is { font-size: 14px; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; } .gtools .addto { margin-left: 4px; } .gtools .dim { font-size: 12px; } .gtools .b.rest { background: none; color: var(--dim); } .b.on { background: var(--ink); color: var(--dark); }
 .zm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; } .zm > span { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -374,7 +374,7 @@ input { user-select: text; -webkit-user-select: text; }
 .mapping { font-size: 13px; padding: 3px 9px; border-radius: 3px; background: var(--raised); }
 .graph:has(.rkf) .dv .kn { z-index: 1; }
 .sidec { min-height: 26px; padding: 0 9px; font-size: 12px; text-align: left; } .sidec b { color: var(--c); } .sidec:hover { background: var(--lifted); }
-.inp ul { max-height: 210px; overflow: auto; padding: 0 8px; } .inp li { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.inp ul { max-height: 420px; overflow: auto; padding: 0 8px; } .inp li { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
 .end { padding: 0 8px; } .end > header { padding: 0; justify-content: space-between; } .end .bts { margin: 4px 0; } .end .sds { display: flex; margin: 6px 0; gap: 8px; } .end .out { width: 100%; justify-content: flex-start; background: var(--lifted); }
 .far .gn > header { padding: 0 6px; height: 34px; } .far .gn .grip { font-size: 13px; }
 .tr1 { position: absolute; height: 26px; display: flex; align-items: center; gap: 12px; } .tr1 > .tn { flex: 0 0 128px; padding: 0 8px; min-height: 26px; } .whole .tile { background: color-mix(in srgb, var(--c) 36%, var(--ground)); color: var(--ink); } .whole .lit { background: var(--c); color: var(--dark); } .whole .lit .lt { color: inherit; }
@@ -387,6 +387,7 @@ input { user-select: text; -webkit-user-select: text; }
 .far .gn .pic { margin-bottom: 0; } .far .gn .port { display: none; } .far .gn:not(.hub) > header { height: 34px; }
 .foot { flex: none; height: 62px; border-top: 1px solid var(--edge); display: flex; align-items: center; gap: 8px; padding: 0 12px; position: relative; } .foot > .dim { font-size: 12px; margin-right: 6px; } .foot .mend { margin-left: auto; }
 .foot .kn { grid-template-columns: 38px 1fr; align-items: center; justify-items: start; text-align: left; gap: 12px; width: 132px; } .foot .kn .fc { width: 38px; height: 38px; } .small .foot .kn { width: 124px; }
+.gmain::after, .gmain::before { content: ""; position: absolute; z-index: 3; pointer-events: none; opacity: 0; } .gmain::after { right: 0; top: 44px; bottom: 0; width: 34px; background: linear-gradient(90deg, transparent, #050b0a); } .gmain::before { left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, #050b0a); } .gmain.more-r::after, .gmain.more-b::before { opacity: 1; }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mid { flex: 1; min-height: 0; display: flex; } main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 0; }
@@ -409,6 +410,7 @@ input { user-select: text; -webkit-user-select: text; }
 .umaster { flex: none; border-top: 1px solid var(--edge); background: var(--ground); } .umaster .gmain { height: 330px; } .small .umaster .gmain { height: 250px; }
 .sound .grow1 > .urow:last-child { border-bottom: 1px solid transparent; }
 .small .top { gap: 2px; }
+.grow1.open .urow .addto { display: none; }
 </style>
 <div id="strip"><b>Drawing C: tracks open where they are</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>Also <button data-state="">Ordinary</button><button data-state="live">Looping, solo</button><button data-state="unsaved">Not saved</button><button data-state="stopped">dawai stopped</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master. Right-click anything.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>
@@ -669,7 +671,7 @@ function popover(id) {
   if (k === "cut") return cutPop(a);
   if (k === "side") { const { b } = boxOf(a); return heading("Sidechain", `${esc(b.name)} follows this track.`) + `<div class="mn tall" data-scroll="mn">${btn((b.side ? "" : "✓ ") + "None", `sidec:${a}:`, "q")}${song.tracks.filter((t) => !t.letter && t !== rootOf(a)).map((t) => btn(`${b.side === t.id ? "✓ " : ""}<span style="${tint(t)}" class="tc">${esc(t.name)}</span>`, `sidec:${a}:${t.id}`, "q")).join("")}</div>`; }
   if (k === "unsaved") return heading("Not saved", "The disk is full. Your last changes are only in memory: free some space before you quit.") + btn("Try again", "none", "main");
-  if (k === "menu") { const [what, id, r, r2] = a.split("~"), t = what === "box" ? boxOf(id)?.t : track(id), moved = what === "set" && id === "knob" && (boxOf(r)?.b ?? modOf(r))?.knobs[r2]?.moved, items = { track: ["Rename", "Duplicate", "Add track below", "Automation…", "Add player…", "Freeze to audio", "Remove"], clip: ["Open", "Rename", "Duplicate", "Split", "Copy to Clips", "Bounce to sample", "Add player…", "Remove"], box: ["Rename", "Replace…", "Duplicate", "Group into rack", "Save as preset…", "Sidechain…", "Bounce to sample", "Remove"], rack: [boxOf(id)?.b.open ? "Fold" : "Open", "Add a knob", "Rename", "Duplicate", "Save to browser", "Ungroup", "Remove"], rknob: [song.macros.some((m) => m.pin === id + ":" + r) ? "Unpin" : "Pin to the top", "Map to…", "Rename", "Fade to…", "Type a value…", "Automation…", "Remove"], mod: ["Map to…", "Rename", "Duplicate", "Remove"], set: ["Fade to…", "Type a value…", "Map to macro…", "Automation…", "Reset", ...(moved ? ["Disconnect"] : [])], main: ["Automation…", "Loudness…", "Export…"] }[id === "main" && what === "track" ? "main" : what], go = { Fold: "rack:" + id, Open: what === "rack" ? "rack:" + id : "none", "Add a knob": "rackknob:" + id, "Save to browser": "saverack:" + id, Ungroup: "ungroup:" + id, "Group into rack": "group:" + id, "Pin to the top": `pin:${id}:${r}`, Unpin: `pin:${id}:${r}`, "Map to…": what === "mod" ? "mapfrom:mod:" + id : `mapfrom:rk:${id}:${r}`, "Sidechain…": "pop:side-" + id, Disconnect: `uncable:${r}:${r2}` }; return heading(esc(what === "box" || what === "rack" ? boxOf(id)?.b.name : what === "mod" ? modOf(id)?.name : what === "rknob" ? boxOf(id)?.b.knobs[r].n : what === "set" ? "Setting" : t?.name ?? "")) + `<div class="mn">${items.filter((i) => i !== "Freeze to audio").map((i) => btn(i, i === "Remove" && (what === "box" || what === "rack") ? "boxgone:" + id : go[i] && go[i] !== "none" ? go[i] : i === "Loudness…" ? "pop:loud" : i === "Export…" ? "pop:export" : "none", "q")).join("")}</div>`; }
+  if (k === "menu") { const [what, id, r, r2] = a.split("~"), t = what === "box" ? boxOf(id)?.t : track(id), moved = what === "set" && id === "knob" && (boxOf(r)?.b ?? modOf(r))?.knobs[r2]?.moved, items = { track: ["Rename", "Duplicate", "Add track below", "Automation…", "Add player…", "Freeze to audio", "Remove"], clip: ["Open", "Rename", "Duplicate", "Split", "Copy to Clips", "Bounce to sample", "Add player…", "Remove"], box: ["Rename", "Replace…", "Duplicate", "Group into rack", "Save to browser", "Sidechain…", "Bounce to sample", "Remove"], rack: [boxOf(id)?.b.open ? "Fold" : "Open", "Add a knob", "Rename", "Duplicate", "Save to browser", "Ungroup", "Remove"], rknob: [song.macros.some((m) => m.pin === id + ":" + r) ? "Unpin" : "Pin", "Map to…", "Rename", "Fade to…", "Type a value…", "Automation…", "Remove"], mod: ["Map to…", "Rename", "Duplicate", "Remove"], set: ["Fade to…", "Type a value…", "Map to…", "Automation…", "Reset", ...(moved ? ["Disconnect"] : [])], main: ["Automation…", "Loudness…", "Export…"] }[id === "main" && what === "track" ? "main" : what], go = { Fold: "rack:" + id, Open: what === "rack" ? "rack:" + id : "none", "Add a knob": "rackknob:" + id, "Save to browser": what === "rack" ? "saverack:" + id : "none", Ungroup: "ungroup:" + id, "Group into rack": "group:" + id, "Pin": `pin:${id}:${r}`, Unpin: `pin:${id}:${r}`, "Map to…": what === "mod" ? "mapfrom:mod:" + id : `mapfrom:rk:${id}:${r}`, "Sidechain…": "pop:side-" + id, Disconnect: `uncable:${r}:${r2}` }; return heading(esc(what === "box" || what === "rack" ? boxOf(id)?.b.name : what === "mod" ? modOf(id)?.name : what === "rknob" ? boxOf(id)?.b.knobs[r].n : what === "set" ? (id === "knob" ? (boxOf(r)?.b ?? modOf(r)).knobs[r2].n : ({ level: "Level of ", pan: "Pan of ", send: "Send of " }[id] ?? "") + (track(r)?.name ?? "")) : t?.name ?? "")) + `<div class="mn">${items.filter((i) => i !== "Freeze to audio").map((i) => btn(i, i === "Remove" && (what === "box" || what === "rack") ? "boxgone:" + id : go[i] && go[i] !== "none" ? go[i] : i === "Loudness…" ? "pop:loud" : i === "Export…" ? "pop:export" : "none", "q")).join("")}</div>`; }
   if (k === "ramp") { const m = song.macros[a]; return heading(`Fade ${m.n}`) + `<p class="fr"><label>To <input value="90 %" size="5"></label><label>Over <input value="4" size="3"> bars</label></p>${btn("Start on next bar", "rampgo:" + a, "main")}`; }
   if (k === "knob") { const m = song.macros[a]; return heading(m.n, `Mapped: ${esc(m.moves)}`) + `<div class="mn">${m.off ? btn("Re-enable automation", "macroon:" + a, "q") : ""}${btn("Fade to…", "pop:ramp-" + a, "q")}${btn("Type a value…", "none", "q")}${m.pin ? btn("Show its rack", `mapshow:${m.pin}`, "q") + btn("Unpin", `pin:${m.pin}`, "q") : btn("Map to…", "none", "q") + btn("Rename", "none", "q") + btn("Remove", "none", "q")}</div>`; }
   if (k === "macros") return `${heading(`All ${song.macros.length} macros`, song.macros.some((m) => m.off) ? `Automation off: ${song.macros.filter((m) => m.off).length}` : "")}<div class="mgrid">${song.macros.map((m, i) => macroKnob(m, i, "tall")).join("")}</div>`;
@@ -700,7 +702,7 @@ function putOn(kind, name, id, i) {
     put(t, at, add); S.box = add.id; S.sel = t.rack ? rootOf(t.id).id : id;
     notice(`${name} added to ${t.name}, ${where}.`);
   } else if (kind === "irack") { t.boxes.splice(0, makes(t.boxes[0]) ? Math.max(1, t.note ?? 1) : 0, rackFrom(name)); t.note = 0; t.mods = []; S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); } else if (kind === "sound") { t.boxes.splice(0, 1, box(name === "Saw bass" ? "Saw" : K[name] ? name : "Two oscillators")); S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); }
-  else { t.boxes.splice(0, 1, box("Sampler")); S.sel = id; notice(`${t.name} now plays “${name}”.`); }
+  else { t.boxes.splice(0, 1, box("Sampler")); S.sel = id; notice(`${t.name} now plays “${name.replace(/\.wav$/, "")}”.`); }
 }
 function newTrack(kind, name) {
   keepPast();
@@ -710,7 +712,7 @@ function newTrack(kind, name) {
   song.tracks.splice(at < 0 ? song.tracks.length : at, 0, t); S.sel = t.id; notice(`New track: ${n}.`);
 }
 function moveBox(id, to, i) {
-  const from = boxOf(id), t = track(to); keepPast();
+  const from = boxOf(id), t = track(to); if (from.t === t && (i === from.i || i === from.i + 1)) return; keepPast();
   take(from.t, from.i); if (from.t === t && i > from.i) i--;
   i = placeIn(t, i); const where = between(t, i); put(t, i, from.b); S.sel = t.rack ? rootOf(t.id).id : to; S.box = id; notice(`${from.b.name} moved to ${t.name}, ${where}.`);
 }
@@ -744,6 +746,8 @@ function tipFor(el) { const tip = $("#tip"); if (!el) { clearTimeout(tipAt); tip
 // ——— drawing it ———
 function render(focus) {
   const win = $("#win"), had = focus ?? S.focus ?? document.activeElement?.dataset?.f, caret = document.activeElement?.selectionStart, scrolls = Object.fromEntries($$("[data-scroll]", win).map((e) => [e.dataset.scroll, [e.scrollLeft, e.scrollTop]]));
+  // A menu gives back the place it was opened from.
+  const inPop = document.activeElement?.closest?.("#pop"), back = S.wasOpen && !S.open && (inPop || document.activeElement === document.body) ? S.back : null; if (S.open && !S.wasOpen) S.back = document.activeElement?.closest?.("#body") ? document.activeElement.dataset.f ?? focus : focus; S.wasOpen = !!S.open;
   S.focus = null;
   if (!track(S.sel)) S.sel = (song.tracks.find((t) => t.name === "Bass") ?? song.tracks[0]).id;
   marks(); win.className = `${LAYOUT.name} ${S.size} ${S.browser ? "hasb" : ""} ${S.agents ? "hasa" : ""} ${S.drawer ? "hasd" : ""} v-${S.view} ${S.play && S.state !== "stopped" ? "" : "paused"} ${S.state ? "st-" + S.state : ""}`;
@@ -752,10 +756,10 @@ function render(focus) {
   $("#note").innerHTML = S.notice ? `<p role="status">${esc(S.notice.text)}</p>${S.notice.undo ? btn("Undo", "undo", "s") : ""}${ibtn("close", "Close", "closenotice")}` : ""; $("#note").hidden = !S.notice;
   const pop = $("#pop"), html = S.open && popover(S.open); pop.hidden = !html;
   if (html) { pop.innerHTML = html; const from = $(`[data-f="pop:${S.open}"]`, $("#body")) ?? $(S.at ?? "#nothing") ?? null, w = win.getBoundingClientRect(), r = (from ?? win).getBoundingClientRect(), q = pop.getBoundingClientRect(); let y = r.bottom - w.top + 6; if (y + q.height > w.height - 6) y = Math.max(6, r.top - w.top - q.height - 6); pop.style.left = Math.max(6, Math.min(w.width - q.width - 6, r.left - w.left)) + "px"; pop.style.top = Math.min(y, Math.max(6, w.height - q.height - 6)) + "px"; }
-  const f = had && $$("[data-f]").find((e) => e.dataset.f === had); if (f) { f.focus({ preventScroll: true }); if (f.matches("input") && caret != null) f.setSelectionRange(caret, caret); }
+  const seek = back ?? had, f = seek && ($$("[data-f]").find((e) => e.dataset.f === seek) ?? (S.open ? null : $(".addto, .add, .playb", $("#body")))); if (f) { f.focus({ preventScroll: true }); if (f.matches("input") && caret != null) f.setSelectionRange(caret, caret); }
   $$("#strip [data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === S.kind)); $$("#strip [data-state]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.state === (S.state ?? ""))); $$("#strip [data-size]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === S.size));
-  if (S.goto) { $$(`.cols [data-track="${S.goto}"], .song [data-track="${S.goto}"], .sound [data-track="${S.goto}"]`)[0]?.scrollIntoView({ block: "nearest", inline: "nearest" }); S.goto = null; }
-  tipFor(); wires(); sides(); lightSends();
+  if (S.goto) { $$(`.cols [data-track="${S.goto}"], .song [data-track="${S.goto}"], .sound [data-track="${S.goto}"]`)[0]?.scrollIntoView({ block: "nearest", inline: "nearest" }); $(".sound .grow1.open")?.scrollIntoView({ block: "start" }); S.goto = null; }
+  $$("[data-item]").forEach((e, i) => (e.tabIndex = i ? -1 : 0)); tipFor(); wires(); sides(); lightSends(); edges();
 }
 /** What a macro moves, brought out while it's pointed at. */
 const MOVES = [["Bass", "Filter"], ["Chords", "Filter"], ["Closed hats", "Filter"], ["Percussion loop, dusty", "Filter"], ["Big hall", "Reverb"], ["Lead", "Echo"], ["Sub", "Filter"], ["Bass", "Saw"]];
@@ -832,6 +836,7 @@ addEventListener("scroll", (e) => { const w = e.target.dataset?.sync; if (w) for
 // ——— the keyboard ———
 addEventListener("keydown", (e) => {
   const at = document.activeElement, typing = at?.matches("input"), s = at?.dataset?.set, up = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+  if (S.open && (e.key === "Tab" || (at?.closest("#pop .mn") && (e.key === "ArrowDown" || e.key === "ArrowUp")))) { const l = $$("#pop button, #pop input, #pop [tabindex]"), n = l.indexOf(at) + (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey) ? -1 : 1); e.preventDefault(); l.at(n % l.length)?.focus(); return; }
   if (e.key === "Escape") { if (press?.on) { press = null; endDrag(); } else if (S.open) { const id = S.open; S.open = null; render("pop:" + id); } else if (LAYOUT.esc?.()) render(); else if (typing && S.find) { S.find = ""; render("find"); } else tipFor(); return; }
   if (e.metaKey && e.key === ".") { e.preventDefault(); DO.stopagents(); return render(); }
   if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); DO.undo(); return render(); }
@@ -896,8 +901,8 @@ function lay(holder, x, y, out, mods = holder.mods ?? []) {
   const one = (b, bx, by) => {
     const p = S.pos[b.id] ?? [0, 0], X = bx + p[0], Y = by + p[1];
     if (b.rack && b.open) {
-      const kn = S.z < 1 ? 0 : ROW + 8, at = { x: X, y: Y, frame: true, b, kn }; out.frames.push(at);
-      const inner = lay(b, X + 10, Y + HEAD + kn + (b.note ? 50 : 22), out); at.w = Math.max(inner.right - X + 10, S.z < 1 ? 150 : b.knobs.length * COL + 96); at.h = inner.bottom - Y + 14;
+      const kn = S.z < 1 ? 0 : b.knobs.length ? ROW + 8 : 34, at = { x: X, y: Y, frame: true, b, kn }; out.frames.push(at);
+      const inner = lay(b, X + 10, Y + HEAD + kn + (b.note ? 50 : 22), out); at.w = Math.max(inner.right - X + 10, S.z < 1 ? 150 : b.knobs.length * COL + 96); at.h = inner.bottom - Y + (b.boxes.length ? 14 : 34);
       if (inner.first && !b.note) out.cables.push({ from: [X, Y + 14], to: [inner.first.x, inner.first.y + 14], inside: true }); if (inner.first) out.cables.push( { from: [inner.last.x + inner.last.w, inner.last.y + 14], to: [X + at.w, Y + 14], inside: true });
       return at;
     }
@@ -927,7 +932,7 @@ function graph(t) {
   const out = { frames: [], nodes: [], cables: [], notes: [] }, thin = [];
   let x = 14; const y = t.note ? 48 : 18, from = sendersTo(t.id), inputs = from.length && (!t.clips.length);
   let ins = "";
-  if (inputs) { const h = Math.min(8, from.length) * 26 + 40; ins = `<section class="gn inp" style="left:${x}px;top:${y}px;width:196px;height:${h}px"><header><b>Inputs ${from.length}</b></header><ul data-scroll="inp">${from.map((f) => `<li style="${tint(f)}"><button type="button" class="tn" data-do="sel:${f.id}" data-f="in:${f.id}"><span>${esc(f.name)}</span></button>${t.letter ? sendKnob(f, t.id).replace('data-f="', 'data-f="gin:') : ""}</li>`).join("")}</ul></section>`; x += 196 + GAP; }
+  if (inputs) { const h = Math.min(16, from.length) * 26 + 40; ins = `<section class="gn inp" style="left:${x}px;top:${y}px;width:${t.letter ? 184 : 150}px;height:${h}px"><header><b>Inputs ${from.length}</b></header><ul data-scroll="inp">${from.map((f) => `<li style="${tint(f)}"><button type="button" class="tn" data-do="sel:${f.id}" data-f="in:${f.id}"><span>${esc(f.name)}</span></button>${t.letter ? sendKnob(f, t.id).replace('data-f="', 'data-f="gin:') : ""}</li>`).join("")}</ul></section>`; x += (t.letter ? 184 : 150) + GAP; }
   let last = inputs ? [x - GAP, y + 14] : null; const l = lay(t, x, y, out); if (l.first && last) out.cables.push({ from: last, to: [l.first.x, l.first.y + 14] }); if (l.last) { last = [l.last.x + l.last.w, l.last.y + 14]; x = l.right + GAP; }
   const frame = out.notes.map((f) => `<div class="fr1" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px"><b>Notes</b></div>`).join("");
   const end = { x, y, w: 160, h: S.z < 1 ? 68 : t.id === "main" ? 96 : song.sends.length ? 196 : 146 }; if (last) out.cables.push({ from: last, to: [x, y + 14] });
@@ -944,13 +949,13 @@ function graph(t) {
 const kn3 = (b) => `<div class="kns g" style="grid-template-columns:repeat(${colsOf(b)},1fr)">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}</div>`;
 const gknob = (b, k, i) => `<span class="gk${k.moved ? " mv" : ""}"${k.moved ? ` data-mod="${k.moved}"` : ""}>${knob(`knob:${b.id}:${i}`, k.n, k.v, k.t, "", k.off ? OFFMARK : k.moved ? `<i class="wavem">${icon("wavy")}</i>` : "")}${b.rack ? `<button type="button" class="port dn" data-port="rk:${b.id}:${i}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</span>`;
 const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : picture(b)}${far(b) ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
-const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|Then click what it should move.")}</div>`}</section>`; };
+const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|Then click what it should move.")}</div>`}${b.boxes.length ? "" : `<p class="inrk">Empty. Drop a device here.</p>`}</section>`; };
 
 // ——— the whole song: every track, where it goes, and what feeds what ———
 const canvasW = () => LAYOUT.room ? LAYOUT.room() : (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - (S.agents2 ? 236 : 0) - 14;
 function songGraph() {
-  const hub = (id) => hubs.findIndex((h) => h.id === id), own = song.tracks.filter((t) => t.clips.length), hubs = song.tracks.filter((t) => !t.clips.length), R = 33, H = Math.max(own.length * R + 20, 760), x1 = 24, W = Math.max(canvasW(), 860), hx = W - 324, mx = W - 122, rowW = hx - 100 - x1;
-  const ay = (i) => 12 + i * R, tall = hubs.map((h) => 44 + h.boxes.length * 27), hy = (i) => 12 + tall.slice(0, i).reduce((a, b) => a + b, 0), my = hubs.length ? hy(hubs.length) + 14 : 12, straight = own.filter((t) => hub(t.out) < 0); let p = "";
+  const hub = (id) => hubs.findIndex((h) => h.id === id), own = song.tracks.filter((t) => t.clips.length), hubs = song.tracks.filter((t) => !t.clips.length), R = 33, H = Math.max(own.length * R + 20, 730), x1 = 24, W = Math.max(canvasW(), 860), hx = W - 324, mx = W - 122, rowW = hx - 100 - x1;
+  const ay = (i) => 12 + i * R, tall = hubs.map((h) => 44 + h.boxes.length * 27), hy = (i) => 12 + tall.slice(0, i).reduce((a, b) => a + b, 0), my = hubs.length ? hy(hubs.length) - 8 : 12, straight = own.filter((t) => hub(t.out) < 0); let p = "";
   const end = x1 + rowW;
   own.forEach((t, i) => { const y = ay(i) + 13, h = hub(t.out), to = [hx, hy(h < 0 ? 0 : h) + 13], q0 = hubs.length ? my + 13 + (straight.indexOf(t) - straight.length / 2) * 4 : y; p += h < 0 ? `<path class="out${t.playing < 0 ? " idle" : ""}" data-a="${t.id}" style="stroke:${t.colour}" d="M${x1 + 20} ${y}H${end}C${end + 60} ${y} ${hx - 70} ${q0} ${hx - 10} ${q0}H${mx - 60}C${mx - 25} ${q0} ${mx - 25} ${my + 13} ${mx} ${my + 13}"/>` : `<path class="out${t.playing < 0 ? " idle" : ""}" data-a="${t.id}" style="stroke:${t.colour}" d="M${x1 + 20} ${y}H${end}C${end + 50} ${y} ${to[0] - 50} ${to[1]} ${to[0]} ${to[1]}"/>`; for (const [id] of song.sends) if (t.sends[id] > 0) { const q = hy(hub(id)) + 20; p += `<path class="send" data-a="${t.id}" data-b="${id}" style="stroke:${t.colour}" d="M${end} ${y}C${end + 55} ${y} ${hx - 55} ${q} ${hx} ${q}"/>`; } });
   hubs.forEach((h, i) => { p += `<path class="out" data-a="${h.id}" style="stroke:${h.colour}" d="${bend([hx + 160, hy(i) + 13], [mx, my + 13])}"/>`; });
@@ -979,6 +984,8 @@ const aRack = (name, boxes, knobs = [], open = false) => ({ id: "x" + ++made, na
 const modOf = (id) => { for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { const m = (h.mods ?? []).find((m) => m.id === id); if (m) return m; } };
 /** Which knobs something else moves, worked out again after each change. A pinned knob is the one on its rack. */
 function marks() {
+  // What a rack's knobs move outside it stays behind.
+  for (const t of all()) for (const h of t.boxes) if (h.rack) for (const k of h.knobs) if (k.to) k.to = k.to.filter(([id]) => h.boxes.some((b) => b.id === id));
   for (const t of all()) { const every = flat(t); every.forEach((b) => b.knobs.forEach((k) => delete k.moved)); for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { const say = (to, name) => to.forEach(([id, i]) => { const k = every.find((b) => b.id === id)?.knobs[i]; if (k) k.moved = k.moved ? `${k.moved}, ${name}` : name; }); for (const m of h.mods ?? []) say(m.to, m.name); if (h.rack) for (const q of h.knobs) say(q.to ?? [], q.n); } }
   song.macros = song.macros.filter((m) => !m.pin || boxOf(m.pin.split(":")[0])); for (const m of song.macros) if (m.pin) { const [id, i] = m.pin.split(":"), k = boxOf(id).b.knobs[i]; m.n = k.n; m.v = k.v; m.t = k.t; }
   S.pick = S.pick.filter((id) => boxOf(id)); if (S.map && !(S.map[0] === "mod" ? modOf(S.map[1]) : boxOf(S.map[1])?.b.knobs[S.map[2]])) S.map = null;
@@ -1007,7 +1014,7 @@ Object.assign(DO, {
   cut(what, id, a, b) { keepPast(); if (what === "cut") modOf(id).to.splice(+a, 1); else boxOf(id).b.knobs[a].to.splice(+b, 1); S.open = null; notice("Disconnected"); },
   uncable(id, i) { keepPast(); const drop1 = (l) => { const j = l.findIndex(([a, b]) => a === id && b === +i); if (j >= 0) l.splice(j, 1); }; for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { (h.mods ?? []).forEach((m) => drop1(m.to)); if (h.rack) h.knobs.forEach((k) => k.to && drop1(k.to)); } S.open = null; notice("Disconnected"); },
   saverack(id) { const { b } = boxOf(id), l = LIBRARY.find(([n]) => n === "Racks")[1], src = b.boxes.some((x) => SOURCES.includes(x.name)); if (!l.some((x) => x[0] === b.name)) l.unshift([b.name, b.boxes.map((x) => x.name).join(", "), src ? "irack" : "chain", "yours"]); SAVED[b.name] = JSON.stringify(b); S.cat = "Racks"; S.browser = true; S.open = null; notice(`${b.name} saved to Racks`, false); },
-  pin(id, i) { const pin = id + ":" + i; keepPast(); S.open = null; if (song.macros.some((m) => m.pin === pin)) { song.macros = song.macros.filter((m) => m.pin !== pin); return notice("Unpinned"); } song.macros.push({ n: "", v: 0, t: "", moves: `${boxOf(id).b.name} on ${rootOf(id).name}`, pin }); notice("Pinned to the top"); },
+  pin(id, i) { const pin = id + ":" + i; keepPast(); S.open = null; if (song.macros.some((m) => m.pin === pin)) { song.macros = song.macros.filter((m) => m.pin !== pin); return notice("Unpinned"); } song.macros.push({ n: "", v: 0, t: "", moves: `${boxOf(id).b.name} on ${rootOf(id).name}`, pin }); notice("Pinned"); },
   sidec(id, to) { keepPast(); const { b } = boxOf(id); if (to) b.side = to; else delete b.side; S.open = null; },
 });
 const SAVED = {};
@@ -1027,6 +1034,10 @@ addEventListener("pointerdown", (e) => { S.shift = e.shiftKey; if (S.map && !e.b
 addEventListener("pointermove", (e) => { const o = e.target.closest?.("[data-over]")?.dataset.over; if (S.whole && !press && o !== S.over) { S.over = o; lightSends(); } if (!pull) return; const w = $("#win").getBoundingClientRect(), k = document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('.graph [data-set^="knob:"]')).find(Boolean); $$(".hitk").forEach((x) => x.classList.remove("hitk")); k?.classList.add("hitk"); pull.k = k?.dataset.set; $("#wires").innerHTML = `<path d="${drop(pull.a, [e.clientX - w.left, e.clientY - w.top])}" stroke-dasharray="4 4"/>`; });
 addEventListener("pointerup", () => { if (!pull) return; const { p, k } = pull; pull = null; $("#wires").innerHTML = ""; if (k) { S.map = p.split(":"); DO.mapto(k); S.map = null; } render(); });
 addEventListener("keydown", (e) => { const k = document.activeElement?.closest?.('.graph .dv [data-set^="knob:"]'); S.shift = e.shiftKey; if (S.map && k && e.key === "Enter" && !e.metaKey) { e.preventDefault(); DO.mapto(k.dataset.set); render(); } if ((e.metaKey || e.ctrlKey) && e.key === "g") { e.preventDefault(); DO.group(); render(); } if (e.key === "Escape" && S.map) { S.map = null; render(); } });
+
+/** A shade at an edge of the graph with more behind it. */
+function edges() { for (const c of $$(".canvas")) { const m = c.parentElement; m.classList.toggle("more-r", c.scrollLeft + c.clientWidth < c.scrollWidth - 6); m.classList.toggle("more-b", c.scrollTop + c.clientHeight < c.scrollHeight - 6); } }
+addEventListener("scroll", (e) => { if (e.target.matches?.(".canvas")) edges(); }, true);
 // C: nothing opens at the bottom. Every track opens where it stands: as a wider column in Clips, a taller row in Song, and in
 // Sound with its whole graph. Master stands at the right in Clips and Song, and is the last row in Sound.
 const col = (t) => { const on = S.sel === t.id; return `<section class="col${on ? " sel" : ""}" data-track="${t.id}" style="${tint(t)}" aria-label="${esc(t.name)}">${nameOf(t)}${t.clips.length ? `<div class="cl">${t.clips.map((_, r) => clip(t, r)).join("")}${btn("Stop", `launch:${t.id}:${t.playing}`, "s")}</div>` : `<div class="cl gets"><span class="dim">${sendersTo(t.id).length} inputs</span>${sendersTo(t.id).slice(0, 5).map((f) => `<span class="tn" style="${tint(f)}"><span>${esc(f.name)}</span></span>`).join("")}</div>`}
@@ -1046,7 +1057,7 @@ const LAYOUT = {
   pops: { log: () => agentsPanel() },
   window() {
     const snd = S.view === "sound"; if (snd && S.was === undefined) { S.was = S.sel; S.goto = S.sel; }
-    return topbar({ end: `<span class="ics pan2">${ibtn("browser", "Browser", "browser", "Sounds, effects and folders").replace("<button", `<button aria-pressed="${S.browser}"`)}${ibtn("agents", "Agents", "pop:log", "Upcoming changes and history", "", song.waiting.length || "")}</span>` }) + `<div class="mid">${S.browser ? browser() : ""}<main>${snd ? inRows() : `${next8()}
+    return topbar({ end: `<span class="ics pan2">${ibtn("browser", "Browser", "browser", "Sounds, effects and folders").replace("<button", `<button aria-pressed="${S.browser}"`)}${ibtn("agents", "Agents", "pop:log", "Upcoming changes and history")}</span>` }) + `<div class="mid">${S.browser ? browser() : ""}<main>${snd ? inRows() : `${next8()}
 ${S.view === "song" ? songView({ master: false, inPlace: LAYOUT.inPlace }) : `<div class="cols" data-scroll="cols"><section class="col rowsc"><span class="tn"></span><div class="cl">${song.rows.map((r, i) => `<button type="button" class="clip row" data-do="none" data-f="row:${i}" aria-label="Launch scene ${i + 1}">${r || i + 1}</button>`).join("")}${btn("Stop all", "none", "s")}</div>${btn("+ Scene", "none", "s q")}</section>${song.tracks.map(col).join("")}<section class="col addc" data-newtrack>${btn("+ Track", "newtrack", "s")}<span class="dim">or drop a sound</span></section></div>`}${sendKey()}`}</main>${snd ? "" : masterCol()}</div>${pinned("foot")}`;
   },
 };

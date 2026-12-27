@@ -13,5 +13,5 @@
 .cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) 60px; gap: 3px; align-items: center; padding: 1px 6px 1px 0; } .cells .clip { height: 24px; } .cells .b { padding: 0 4px; } .rh .row { background: var(--raised); height: 28px; }
 .cells2 { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; } .cells2 .chip { min-height: 24px; } .cells2 .chips.x { min-height: 24px; overflow: hidden; } .D .soon .mark { bottom: 0; }
 .dmas { flex: none; min-height: 36px; border: 0; border-top: 1px solid var(--edge); }
-.dlow { flex: 0 0 470px; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--edge); background: var(--well); } .small .dlow { flex-basis: 256px; } .dlow.shut { flex-basis: 44px; } .dlow .edit { flex: 1; min-height: 0; padding: 10px; }
+.dlow { flex: 0 0 494px; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--edge); background: var(--well); } .small .dlow { flex-basis: 256px; } .dlow.shut { flex-basis: 44px; } .dlow .edit { flex: 1; min-height: 0; padding: 10px; }
 .small .gtools kbd { display: none; } .small .gtools { gap: 5px; padding: 0 8px; } .small .dlow .ch button { padding: 0 7px; }

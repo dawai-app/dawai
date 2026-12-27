@@ -8,7 +8,7 @@ ${t.id === "main" ? `<div class="iout">${reading()}</div>` : `${song.sends.lengt
 <div class="itabs">${editorHead(t).replace(/^<span class="who-is".*?<\/span>/, "")}</div><div class="ibody" data-scroll="insp${t.id}">${S.tab === "Sound" || (!t.clips.length && S.tab !== "Automation") ? comesFrom(t) + devices(t, "y") : editor(t)}</div></aside>`;
 const LAYOUT = {
   name: "E", graph: true, peek: true,
-  first() { S.browser = false; S.agents = false; S.agents2 = false; S.insp = false; S.z = 0.6; },
+  first() { S.browser = false; S.agents = false; S.agents2 = false; S.insp = false; S.z = small() ? 0.6 : 1; },
   onSel(id, open) { if (S.view === "sound") { S.whole = false; S.pick = []; return; } S.insp = open || !(S.insp && S.was === id); S.was = id; },
   onAdd() { S.agents = S.agents2 = false; }, esc() { if (S.insp) { S.insp = false; return true; } },
   pops: { pins: () => song.macros.length ? heading("Pinned") + `<div class="mgrid five">${song.macros.map((m, i) => macroKnob(m, i, "tall")).join("")}</div>` + btn("+ Macro", "none", "s") : heading("Pinned", "Nothing pinned. Right-click a rack’s knob to pin it.") },

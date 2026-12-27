@@ -16,7 +16,7 @@ const LAYOUT = {
     const t = selected(), snd = S.view === "sound", tabs = snd ? "" : editorHead(t), other = !snd && S.tab !== "Sound" && !(t.id === "main" && S.tab !== "Automation") && (t.clips.length || S.tab === "Automation");
     const bar = `<div class="gtools dtab">${tabs}<span class="sp"></span>${btn(S.shutD ? "Show" : "Hide", "shutd", "s q")}</div>`;
     const below = snd ? gmain() : `<section class="dlow${S.shutD ? " shut" : ""}" aria-label="${esc(t.name)}">${S.shutD ? bar : other ? bar + editor(t) : gmain({ both: false, extra: `${tabs.replace(/^<span class="who-is".*?<\/span>/, "")}${btn("Hide", "shutd", "s q")}` })}</section>`;
-    return topbar({ end: `<span class="ics pan2">${[["browser", "Browser", "Sounds, effects and folders"], ["agents", "Agents", "Upcoming changes and history"]].map(([k, n, p]) => ibtn(k, n, "side:" + k, p, "", k === "agents" && song.waiting.length ? song.waiting.length : "").replace("<button", `<button aria-pressed="${S.side === k}"`)).join("")}</span>` }) + `<div class="mid"><main>${snd && S.whole ? "" : `<div class="tracks">${tracksOf(snd)}</div>`}${below}</main>${S.side === "browser" ? browser() : S.side === "agents" ? agentsPanel() : ""}</div>${pinned("foot")}`;
+    return topbar({ end: `<span class="ics pan2">${[["browser", "Browser", "Sounds, effects and folders"], ["agents", "Agents", "Upcoming changes and history"]].map(([k, n, p]) => ibtn(k, n, "side:" + k, p).replace("<button", `<button aria-pressed="${S.side === k}"`)).join("")}</span>` }) + `<div class="mid"><main>${snd && S.whole ? "" : `<div class="tracks">${tracksOf(snd)}</div>`}${below}</main>${S.side === "browser" ? browser() : S.side === "agents" ? agentsPanel() : ""}</div>${pinned("foot")}`;
   },
 };
 DO.shutd = () => (S.shutD = !S.shutD);
