@@ -1,8 +1,22 @@
 /* Where things go. How they look comes from look/. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) auto / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side" "macros view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) auto / var(--browser-wide) 124px minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top top" "browser macros road side" "browser macros view side" "browser macros view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
 .frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
+/* What each panel takes, while it's open. The small window's browser is narrower. */
+.frame { --browser-wide: 0px; --side-wide: 0px; }
+.frame.has-browser { --browser-wide: 256px; }
+.frame.has-side { --side-wide: 236px; }
+@media (width < 1200px) { .frame.has-browser { --browser-wide: 206px; } }
+.browser { grid-area: browser; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
+.browser > .scrolls { flex: 1; padding: 6px 10px 20px; }
+/* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
+@media (width < 1200px) { .browser .sounds .finds { flex-wrap: wrap; } .browser .sounds .finds .field { flex-basis: 100%; } }
+.topbar .sides { display: flex; gap: 4px; margin-left: auto; }
+/* Late among the steps the icons stand as close as can still be pressed. */
+.topbar[data-step~="5"] .icon-button { min-width: 24px; padding: 0 4px; }
+.topbar[data-step~="5"] .sides { gap: 2px; margin-left: auto; }
+.button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
 .scrolls, .bigs, .box-panel { position: relative; }
@@ -169,11 +183,15 @@ html { overscroll-behavior: none; }
 .keep-box .says { margin: 0; min-height: 2lh; }
 .keep-box .newest .button { max-width: 100%; white-space: normal; }
 .keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
-/* The notices are under the panel at the right, and take their room from it: nothing in it is ever under one. */
+/* With Agents open the notices are at the foot of that panel, and take their room from it: nothing in it is ever under one. */
 .frame > .notices { grid-area: notices; max-height: calc(100vh - 200px); overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .frame > .notices:not(:empty) { padding: 6px 12px 12px; }
 /* What a notice's "Change" opens stands beside where it was, left of that panel. */
-.put-at { position: fixed; right: 284px; bottom: 16px; }
+.put-at { position: fixed; right: var(--side-wide); bottom: 16px; }
+/* With it shut they float at the bottom right of the view, above the editor's panel, so they never cover its knobs. */
+.view .editor { anchor-name: --editor; }
+.frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 8px) + 8px); width: 284px; border: 0; padding: 0; }
+.frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 8px) + 8px); }
 .put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
@@ -194,7 +212,7 @@ html { overscroll-behavior: none; }
 .no-song { height: 100vh; display: grid; place-content: center; }
 
 .view { grid-area: view; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; }
-.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
+.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
 .side > .choices { margin-right: 14px; }
 /* Four tabs: each as wide as its word needs. */
 .side > .choices button { flex: auto; padding: 0 6px; }
@@ -514,7 +532,7 @@ html { overscroll-behavior: none; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }
 
-/* The Sounds tab. Where a sound will go stays at the top while the list scrolls under it. */
+/* The browser. Where a sound will go stays at the top while the list scrolls under it. */
 .sounds { min-width: 0; }
 /* The headings of these two lists are those of the other tabs, and what one belongs to stands dim beside it. */
 :is(.sounds, .modules) .day { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: var(--text-body); font-weight: var(--weight-strong); }
@@ -542,7 +560,7 @@ html { overscroll-behavior: none; }
 .sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
 .sounds .found .what > * { max-width: 100%; }
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
-/* "+ Add": rows as in Sounds, with what a node does under its name, so why it can't go there is all there. */
+/* "+ Add": rows as in the browser, with what a node does under its name, so why it can't go there is all there. */
 /* As tall as there's room for, at most 420px, and above the button when there's more room there. */
 .popover:has(> .modules) { position-try-order: most-height; width: 320px; max-width: none; max-height: min(420px, calc(100% - 12px)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popover > p[tabindex="-1"]:focus { outline: none; } /* words that only have the keyboard so that they’re read out */

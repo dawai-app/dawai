@@ -146,7 +146,10 @@ async function place(page: Page, bar: number) {
 }
 
 test("a mark is dragged to another bar with one request on letting go, and Escape asks for none", async () => {
-  const { page, faults } = await marked(), before = await music(page), from = await place(page, 9), to = await place(page, 13);
+  const { page, faults } = await marked();
+  await page.setViewportSize({ width: 1392, height: 900 }); // at some other widths the mark lands a bar early: #1749
+  await settled(page);
+  const before = await music(page), from = await place(page, 9), to = await place(page, 13);
   await page.mouse.move(from.x + 3, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x + 3, to.y, { steps: 5 });

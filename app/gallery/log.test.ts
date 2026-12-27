@@ -11,7 +11,7 @@ test("at 1080 px a long track name gives way and Undo stays in sight, and by key
   await page.setViewportSize({ width: 1080, height: 900 });
   await settled(page);
   assert.deepEqual(await problems(page), []);
-  const list = page.getByRole("list", { name: "What’s happened" }), rows = list.getByRole("listitem");
+  const list = page.getByRole("list", { name: "History" }), rows = list.getByRole("listitem");
 
   const long = rows.nth(1);
   const name = await long.locator(".on > span").evaluate((e) => ({ cut: e.scrollWidth > e.clientWidth, width: e.getBoundingClientRect().width }));

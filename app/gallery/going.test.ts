@@ -77,7 +77,7 @@ test("in Clips: Stop asks for the stop, the name's menu has Cancel, and when it 
   assert.equal(await page.locator(".clips .names button").count(), 2);
   assert.equal(await page.locator(".notice").count(), 0);
   // Undoing it brings the track back.
-  await page.getByRole("list", { name: "What’s happened" }).getByRole("button", { name: /^Undo/ }).press("Enter");
+  await page.getByRole("list", { name: "History" }).getByRole("button", { name: /^Undo/ }).press("Enter");
   await answered(page);
   await page.locator(".clips .names button", { hasText: "Bass" }).waitFor();
   assert.equal(await page.locator(".leaving").count(), 0);

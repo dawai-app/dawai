@@ -7,7 +7,7 @@ import { problems } from "../look/check-screen.ts";
 import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
-const panel = (page: Page) => page.getByRole("complementary", { name: "Sounds" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
 const names = (page: Page) => panel(page).locator(".what .name").allInnerTexts();
 const sent = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])));
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.querySelector(".what .name")?.textContent ?? document.activeElement?.textContent);
@@ -18,8 +18,8 @@ test("a recording can be renamed and removed, and one that's played says why it 
   const { page, faults } = await gallery.open("view=Song&pretend=");
   await page.setViewportSize({ width: 1080, height: 700 });
   await pretend(page, (p) => p.by("a2", ...["Rain on a tin roof, recorded from the kitchen window", "Chop", "Clang"].map((name, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
-  await page.getByText("Sounds", { exact: true }).click();
-  await panel(page).getByText("In this song").waitFor();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await panel(page).getByText("This song").waitFor();
   await panel(page).getByRole("button", { name: "Clang menu" }).scrollIntoViewIfNeeded();
 
   // Its own button, and the name is typed where it stood. Enter adds nothing.
@@ -50,7 +50,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
   const said = (await panel(page).getByRole("alert").boundingBox())!;
   assert.ok(said.y + said.height <= 700, `it ends at ${said.y + said.height}`);
   // Only the recordings from here, so that nothing lies under the panel's top while it's looked over.
-  await panel(page).getByRole("combobox", { name: "Show" }).selectOption("Recordings");
+  await panel(page).getByRole("combobox", { name: "Show" }).selectOption("Samples");
   assert.deepEqual(await names(page), [long, "Break", "Clang"]);
   await clean(page);
 

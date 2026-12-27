@@ -105,3 +105,9 @@ input[type="search"]::-webkit-search-cancel-button:hover { background: var(--ink
 /* A hint, for the keyboard: on a menu's dark ground, as it comes at nearly every stop. The words are in a child, so that the padding shows no third line. */
 .key-hint { position: fixed; inset: auto; margin: 0; border: 0; overflow: hidden; padding: 2px 7px; border-radius: var(--size-radius); background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; font-size: var(--text-small); width: max-content; max-width: 300px; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none; }
 .key-hint > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* A button with only an icon. Pressed, it keeps its ground and gets a line at its foot: it says that something is open. */
+.button.icon-button { flex: none; min-width: 32px; padding: 0 7px; gap: 5px; }
+.button.icon-button[aria-pressed="true"] { background: var(--lifted); color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
+.icon-button .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button .count { font-size: var(--text-small); font-weight: 620; font-variant-numeric: tabular-nums; }

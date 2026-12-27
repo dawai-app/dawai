@@ -7,7 +7,7 @@ import { frames, knob, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 
-test("Ramp in a knob's menu fills the box, the ramp is stopped from About to land, and a hand's knob is given back", async () => {
+test("Ramp in a knob's menu fills the box, the ramp is stopped from Upcoming changes, and a hand's knob is given back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "ramp" || m.is === "stop_ramp" || m.is === "give_back" ? [(({ ask: _, ...rest }) => rest)(m)] : [])));
   const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
@@ -22,7 +22,7 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from About to lan
   await to.fill("90");
   await to.press("Enter");
   await answered();
-  const coming = page.getByRole("list", { name: "About to land" });
+  const coming = page.getByRole("list", { name: "Upcoming changes" });
   await coming.getByRole("button", { name: /^Cancel: Ramp/ }).waitFor();
   // It begins, and is under way for four bars.
   await pretend(page, (p) => p.land());
