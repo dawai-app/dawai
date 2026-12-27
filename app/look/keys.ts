@@ -18,7 +18,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Cmd T", does: "Add a track" },
     { keys: "Cmd O", does: "Open another song, or start a new one" },
     { keys: "Cmd S", does: "Save now" },
-    { keys: "K", does: "Go to the macros" },
+    { keys: "K", does: "Open Pinned and go there" },
     { keys: "/", does: "Search sounds" },
     { keys: "Tab", does: "Next group of controls" },
     { keys: "Enter", does: "Press what’s focused" },

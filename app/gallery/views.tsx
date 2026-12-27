@@ -196,7 +196,7 @@ const LIVE: Record<string, () => Partial<Song>> = {
   ] }),
 };
 
-/** Keep and the ramp box. What's pressed and typed to get there, as a person would: ["Capture"] presses it, ["to", "140"] types. */
+/** Keep and "Fade to…". What's pressed and typed to get there, as a person would: ["Capture"] presses it, ["To", "140"] types. */
 const DOES: Record<string, ([press: string] | [field: string, words: string])[]> = {
   "keep-box": [["Change: "]],
   "keep-elsewhere": [["Change: "], ["From a bar"], ["How many", "16"], ["From bar", "33"]],
@@ -211,18 +211,16 @@ const DOES: Record<string, ([press: string] | [field: string, words: string])[]>
   "keep-newer": [["Change: "]],
   "keep-newest": [["Change: "], ["Use the newest 8 bars"]],
   "keep-newest-after": [["Change: "]],
-  "ramp-range": [["to", "140"], ["Start"]],
-  "ramp-there": [["Start"]],
-  "ramp-held": [["Start"]],
-  "ramp-over": [["over", "2.5"], ["Start"]],
+  "ramp-range": [["To", "140"], ["Start on next bar"]],
+  "ramp-there": [["Start on next bar"]],
+  "ramp-held": [["Start on next bar"]],
+  "ramp-over": [["Over", "2.5"], ["Start on next bar"]],
 };
 async function does(steps: (typeof DOES)[string]) {
+  if (state.startsWith("ramp")) await fades();
   for (const [what, words] of steps) {
     await new Promise((done) => setTimeout(done, 30));
-    // In a low window the Ramp box is folded to a button.
-    const fold = document.querySelector<HTMLElement>(".ramp-fold button");
-    if (fold) { fold.click(); await new Promise((done) => setTimeout(done, 30)); }
-    const within = document.querySelector(".keep-box") ?? document.querySelector(".ramp-box")!;
+    const within = document.querySelector(".keep-box") ?? document.querySelector(".fade") ?? document.body;
     if (words === undefined) {
       const named = (b: Element) => { const name = b.getAttribute("aria-label") ?? b.textContent!; return what.endsWith(" ") ? name.startsWith(what) : name === what; };
       ([...within.querySelectorAll<HTMLElement>("button")].find(named) ?? [...document.querySelectorAll<HTMLElement>("button")].find(named))!.click();
@@ -232,6 +230,18 @@ async function does(steps: (typeof DOES)[string]) {
       field.dispatchEvent(new window.Event("input", { bubbles: true }));
     }
   }
+}
+
+/** "Fade to…" in Energy's menu, once its knob is there. */
+async function fades() {
+  const soon = () => new Promise((done) => setTimeout(done, 30));
+  let knob: Element | null = null;
+  while (!(knob = document.querySelector('.pinned [role=slider][aria-label="Energy"]'))) await soon();
+  const r = knob.getBoundingClientRect();
+  knob.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.x + 8, clientY: r.y + 8 }));
+  await soon();
+  [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent!.startsWith("Fade to…"))!.click();
+  while (!document.querySelector(".fade")) await soon();
 }
 
 /** Its line in What's happened, which has Change. */
@@ -599,6 +609,7 @@ export function Views() {
   Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, say, unsay, seek: act.seek, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
   if (ask.has("connect")) act.connect = async () => ({ address: "http://127.0.0.1:7373/mcp/a-key", key: "a-key", instructions: "# Making music in dawai" });
   if (ask.has("connect")) act.newKey = async () => ({ address: "http://127.0.0.1:7373/mcp/another-key", key: "another-key", made: Date.now(), instructions: "# Making music in dawai" });
+  if (ask.has("songs")) act.songs = async () => [];
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;

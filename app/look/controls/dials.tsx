@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
@@ -20,13 +20,21 @@ const arc = (r: number, a: number, b: number) => {
   return y - x < 0.002 ? "" : `M${point(r, x)}A${r} ${r} 0 ${(y - x) * SWEEP > 180 ? 1 : 0} 1 ${point(r, y)}`;
 };
 
+/** The names of the song's macros. The window gives them: what one of them moves is "Mapped", and anything else "moved by". */
+export const MappedNames = createContext<ReadonlySet<string>>(new Set());
+function useMapped<T extends Setting>(s: T): T {
+  const names = useContext(MappedNames);
+  return s.movedBy && names.has(s.movedBy) ? { ...s, mapped: true } : s;
+}
+
 /** While choosing what to connect: it can be, it can't, or it will be when the pointer is let go. */
 export type Picked = "can" | "cannot" | "over";
 /** What the knobs inside are for whoever is choosing, by their names. A patch says it for the knobs on its boxes. */
 export const PickIn = createContext<((knob: string) => Picked | undefined) | undefined>(undefined);
 
 export interface KnobProps extends Setting {
-  size?: "small" | "normal" | "large"; // on a node, on its own, a macro
+  size?: "small" | "normal" | "large" | "row"; // on a node, on its own, big, and lying in a row with its words beside it
+  naming?: ReactNode; // what stands as its name, such as a button that opens something
   centre?: boolean; // zero is in the middle
   ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
   changed?: { by: Person; what: string }; // someone else set it, a moment ago. `what`: the line about that
@@ -101,7 +109,8 @@ export function HeardNumber(s: Setting) {
 }
 /** The line under such a control: what moves it, as far as that's known, and while something does, where it was left. */
 export function LeftAt(s: Setting) {
-  const ref = useRef<HTMLSpanElement>(null), by = s.movedBy && !s.back ? `Moved by ${s.movedBy}` : undefined, left = `left at ${s.text}`;
+  const { mapped } = useMapped(s);
+  const ref = useRef<HTMLSpanElement>(null), by = s.movedBy && !s.back ? (mapped ? `Mapped: ${s.movedBy}` : `Moved by ${s.movedBy}`) : undefined, left = `left at ${s.text}`;
   const rest = by ?? `Left at ${s.text}`;
   useLive(s, false, (_, at) => {
     rewrite(ref.current, at === undefined ? rest : by ? `${by}, ${left}` : rest);
@@ -142,14 +151,17 @@ function withTyping(s: Setting, items: MenuItem[] | undefined, open: () => void)
 }
 
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
-export function Knob(p: KnobProps) {
-  const { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
+export function Knob(given: KnobProps) {
+  const p = useMapped(given), { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
   const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), coming = useComing(p, dial.turning), said = useId();
   const dashes = useRef<SVGPathElement>(null), tick = useRef<SVGPathElement>(null), whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
   const { props: opens, menu } = useBackMenu(p.name, withTyping(p, p.disabled ? undefined : p.menu, dial.startTyping), p.back);
-  const small = size === "small", off = isOff(p);
+  const small = size === "small", row = size === "row", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const note = p.ramp?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (coming && size === "large" ? comingLine(coming) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Overridden" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
+  const roomy = size === "large" || row, mapped = p.movedBy && (movedNow(has) || !p.mapped ? `moved by ${movedNow(has) ?? p.movedBy}` : `Mapped: ${p.movedBy}`);
+  const full = p.ramp?.text ?? (has && roomy ? moverLine(has) : undefined) ?? (coming && roomy ? comingLine(coming) : undefined) ?? mapped ?? (p.back && !small ? (!off ? "Overridden" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
+  // In a row there's one short line. The face has the shape of whoever's fade it is.
+  const note = row && (p.ramp || has?.does === "ramp" || (!has && coming)) ? /* who is in the hint */ full?.replace(/^[^:]+: /, "").replace(/\sleft$/, "") : full;
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
@@ -187,14 +199,14 @@ export function Knob(p: KnobProps) {
           {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
         </svg>
         {p.changed && <span className="by changed" title={p.changed.what} aria-hidden><Mark who={p.changed.by} /></span>}
-        {small && off && <OffMark setting={p} />}
+        {(small || row) && off && <OffMark setting={p} />}
         {p.at && <Has m={has} />}
       </div>
-      {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
+      {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : p.naming ? <div className="name">{p.naming}</div> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
-      {/* "moved by" has room for who has it, so nothing below shifts. Under a big knob the macro keeps the room. */}
-      {note && <span className={p.movedBy ? "note moved" : "note"} title={note}>{note}</span>}
-      {p.back && !small && <Way setting={p} back={p.back} home=".knob" />}
+      {/* "moved by" has room for who has it, so nothing below shifts. Under a large knob the macro keeps the room. */}
+      {(note || row) && <span className={p.movedBy ? "note moved" : "note"} title={full}>{note}</span>}
+      {p.back && !small && !row && <Way setting={p} back={p.back} home=".knob" />}
       {p.changed && <span id={said} hidden>{`${p.name}, just changed by ${p.changed.by.name}`}</span>}
       {menu}
     </div>
@@ -293,7 +305,7 @@ const hollow = (s: Setting) => (s.movedBy ? " hollow" : "");
 
 /** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. Without a `meter`
  *  nobody knows what's sounding, so it's a line and not an empty well, which would say that nothing is. */
-export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items, noMark, ...s }: Setting & {
+export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items, noMark, ...given }: Setting & {
   along?: "up" | "right";
   menu?: MenuItem[];
   noMark?: boolean; // what's round it says it's off, such as a strip in Clips with its button
@@ -302,7 +314,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   clipped?: boolean; // Master has been over 0 dB. It stays until it's pressed
   onSeen?: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), s = useMapped<Setting>(given);
   const dial = useDial(s, { along, reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, withTyping(s, items, dial.startTyping), s.back);
   useMeter(ref, muted ? undefined : meter);
   const ramping = useRamping(s, dial.turning);
@@ -329,7 +341,8 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
 }
 
 /** A signed amount with zero in the middle: pan, or how far one thing moves another. `text` such as "+7 semitones". */
-export function Amount({ ends, showText = true, menu: items, ...s }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
+export function Amount({ ends, showText = true, menu: items, ...given }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
+  const s = useMapped<Setting>(given);
   const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, withTyping(s, items, dial.startTyping), s.back);
   // With its words under it, as a send, they say it. A pan has no room, and gets the "A" as a level does.
   const ramping = useRamping(s, dial.turning), mark = !showText && isOff(s) && !dial.turning && !ramping;

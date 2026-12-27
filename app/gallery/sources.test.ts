@@ -24,7 +24,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await panel.getByRole("slider", { name: "How far LFO moves Filter cutoff" }).waitFor();
   assert.deepEqual(await rows.allInnerTexts(), ["Filter cutoff"]);
   assert.equal(await panel.getByRole("button", { name: /^Remove / }).count(), 0);
-  await panel.getByRole("button", { name: "+ Move something else…" }).focus();
+  await panel.getByRole("button", { name: "+ Map to…" }).focus();
   await page.keyboard.press("Enter");
   await page.locator(".pickbar", { hasText: "Pick what LFO should move" }).waitFor();
   await threshold.focus();
@@ -58,17 +58,17 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   // A knob's own menu opens what moves it: a control's panel, or a macro's list.
   await threshold.focus();
   await page.keyboard.press("Meta+Enter");
-  await page.getByRole("menuitem", { name: "What moves this" }).focus();
+  await page.getByRole("menuitem", { name: "Mappings" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("menu", { name: "What moves this" }).getByRole("menuitem", { name: "LFO" }).waitFor();
+  await page.getByRole("menu", { name: "Mappings" }).getByRole("menuitem", { name: "LFO" }).waitFor();
   await page.keyboard.press("Enter");
   await on(page, "How far LFO moves Compressor threshold");
   await panel.locator(".back button").click();
   await page.locator(`[data-box-id="${boxed().filter}"]`).getByRole("slider", { name: "Cutoff" }).focus();
   await page.keyboard.press("Meta+Enter");
-  await page.getByRole("menuitem", { name: "What moves this" }).focus();
+  await page.getByRole("menuitem", { name: "Mappings" }).focus();
   await page.keyboard.press("Enter");
-  const movers = page.getByRole("menu", { name: "What moves this" });
+  const movers = page.getByRole("menu", { name: "Mappings" });
   await movers.getByRole("menuitem", { name: "Energy" }).waitFor();
   assert.deepEqual(await movers.getByRole("menuitem").allInnerTexts().then((all) => all.map((x) => x.trim()).sort()), ["Energy", "LFO"]);
   await movers.getByRole("menuitem", { name: "Energy" }).focus();
@@ -82,7 +82,7 @@ test("an agent removes the LFO while its panel is open", async () => {
   await page.locator(`[data-box-id="${boxed().lfo}"] [aria-pressed]`).focus();
   await page.keyboard.press("Enter");
   await page.locator(".box-panel .move").waitFor();
-  await page.locator(".box-panel").getByRole("button", { name: "+ Move something else…" }).focus();
+  await page.locator(".box-panel").getByRole("button", { name: "+ Map to…" }).focus();
   await page.evaluate((lfo) => {
     const p = (window as unknown as Its).pretend, cables = [...p.song.values()].filter((x) => x.kind === "cable" && x.from === lfo);
     p.by("a2", ...cables.map((c) => ({ remove: c.id as never })), { remove: lfo as never });

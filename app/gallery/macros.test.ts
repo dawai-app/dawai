@@ -15,20 +15,20 @@ const bar = (page: Page) => page.locator(".pickbar");
 
 test("from the keyboard alone: a macro is added, named, connected to a knob, and undone", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend");
-  await press(page, "+ Macro");
+  await press(page, "Add a macro");
   const name = page.getByRole("textbox", { name: "Name of Macro 1" });
   await name.waitFor();
   await page.keyboard.type("Dirt");
   await page.keyboard.press("Enter");
-  await press(page, "Moves nothing yet: Dirt");
-  await press(page, "+ Move something else…");
+  await press(page, "Not mapped: Dirt");
+  await press(page, "+ Map to…");
   await bar(page).getByText("Pick what Dirt should move").waitFor();
   // A box in Sound asks which of its settings.
   await page.locator(".sound-row").getByRole("button", { name: /^Filter/ }).first().focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Cutoff" }).focus();
   await page.keyboard.press("Enter");
-  const list = page.getByRole("dialog", { name: "What Dirt moves" });
+  const list = page.getByRole("dialog", { name: "Mappings of Dirt" });
   await list.getByRole("slider", { name: /^How far Dirt moves .*cutoff$/i }).waitFor();
   await answered(page);
   assert.match((await focused(page))!, /^How far Dirt moves .*cutoff$/i, "the keyboard is on the new amount");
@@ -42,7 +42,7 @@ test("from the keyboard alone: a macro is added, named, connected to a knob, and
   const macro = page.locator(".macro", { hasText: "Dirt" });
   await page.keyboard.press("Meta+z");
   await answered(page);
-  await page.getByRole("button", { name: "Moves nothing yet: Dirt" }).waitFor();
+  await page.getByRole("button", { name: "Not mapped: Dirt" }).waitFor();
   await page.keyboard.press("Meta+z"); // the macro and its name, as one
   await answered(page);
   assert.equal(await macro.count(), 0);
@@ -53,8 +53,8 @@ test("from the keyboard alone: a macro is added, named, connected to a knob, and
 test("picking: in the Sound view, the Sound tab and a full panel, refused, and with no tracks", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend");
   const start = async () => {
-    await page.getByRole("button", { name: /^Moves .*: Energy$/ }).click();
-    await page.getByRole("button", { name: "+ Move something else…" }).click();
+    await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).click();
+    await page.getByRole("button", { name: "+ Map to…" }).click();
     await bar(page).waitFor();
   };
   await start();
@@ -110,11 +110,11 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   await bar(page).waitFor({ state: "detached" });
   // A knob's own menu, and a level's.
   await page.locator(".patch .knob .face").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move this with…" }).click();
+  await page.getByRole("menuitem", { name: "Map to…" }).click();
   await page.getByRole("menuitem", { name: "A new macro" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".sound-row .level .slot").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move this with…" }).click();
+  await page.getByRole("menuitem", { name: "Map to…" }).click();
   await page.getByRole("menuitem", { name: "A new macro" }).click();
   await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
   await answered(page);
@@ -142,12 +142,12 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
     const p = (window as unknown as Its).pretend;
     p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "track" && x.id !== ("main" as never) ? [{ remove: x.id as never }] : [])));
   });
-  await press(page, "+ Macro");
+  await press(page, "Add a macro");
   await page.getByRole("textbox", { name: /^Name of/ }).waitFor();
   await page.keyboard.press("Enter");
   await answered(page);
-  await page.getByRole("button", { name: "Moves 1 thing: Macro 1" }).click();
-  await page.getByRole("button", { name: "+ Move something else…" }).click();
+  await page.getByRole("button", { name: "1 mapping: Macro 1" }).click();
+  await page.getByRole("button", { name: "+ Map to…" }).click();
   await page.locator(".macro .knob[data-pick=can]").first().waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);

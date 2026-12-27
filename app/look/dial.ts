@@ -17,6 +17,7 @@ export interface Setting {
   start?: number; // where Delete and double-click put it back
   notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
   movedBy?: string; // "Energy", or "3 things"
+  mapped?: boolean; // `movedBy` is a macro, so it's said as "Mapped: Energy"
   disabled?: boolean;
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
   onTurn: (value: number) => void; // while it moves
@@ -46,7 +47,7 @@ export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefin
 /** Why it isn't following its automation: "automation off since Moss’s ramp", or "automation back at bar 17". */
 export const offWords = (b: Back) => (b.again ? `automation back ${b.again}` : `automation off${b.since ? ` since ${b.since}` : ""}`);
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
-export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, ${offWords(s.back!)}` : "");
+export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "mapped" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, ${s.mapped ? "mapped:" : "moved by"} ${s.movedBy}` : "") + (isOff(s) ? `, ${offWords(s.back!)}` : "");
 
 /** What a screen reader is told of it. */
 export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, peaks: undefined } : s);

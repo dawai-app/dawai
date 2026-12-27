@@ -7,14 +7,14 @@ import { frames, knob, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 
-test("Ramp in a knob's menu fills the box, the ramp is stopped from Upcoming changes, and a hand's knob is given back", async () => {
+test("\"Fade to…\" in a knob's menu asks, the fade is stopped from Upcoming changes, and a hand's knob is given back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "ramp" || m.is === "stop_ramp" || m.is === "give_back" ? [(({ ask: _, ...rest }) => rest)(m)] : [])));
   const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
   await knob(page).press("ControlOrMeta+Enter");
   await page.getByRole("menuitem", { name: "Fade to…" }).click();
-  const box = page.locator(".ramp-box"), to = box.getByRole("textbox", { name: "to" });
-  await page.waitForFunction(() => document.activeElement?.closest(".ramp-box") !== null);
+  const box = page.locator(".fade"), to = box.getByRole("textbox", { name: "To" });
+  await page.waitForFunction(() => document.activeElement?.closest(".fade") !== null);
   await page.keyboard.type("140");
   await page.keyboard.press("Enter");
   await box.getByText("Use 0 to 100.").waitFor();
@@ -37,10 +37,9 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from Upcoming cha
   await knob(page).press("ArrowUp");
   await answered();
   await pretend(page, (p) => p.say({ is: "taken", taken: (p.taken = p.taken.map((t) => ({ set: t.set, field: t.field, by: "p1", back: "curve" as const, does: "hand" as const, on: false }))) }));
-  const back = page.locator(".macros").getByRole("button", { name: "Re-enable: Energy" });
-  await back.press("Enter");
+  await knob(page).press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Re-enable automation" }).press("Enter");
   await answered();
-  await back.waitFor({ state: "detached" });
   const all = await asked(), set = (all[0] as { set: string }).set;
   assert.deepEqual(all, [{ is: "ramp", set, field: "set.value", to: 90, bars: 4 }, { is: "stop_ramp", set, field: "set.value" }, { is: "give_back", set, field: "set.value" }]);
   assert.deepEqual(faults, []);

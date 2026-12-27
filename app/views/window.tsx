@@ -2,11 +2,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AboutPanel } from "./about.tsx";
 import { AboutText } from "./about-text.ts";
-import { DropHere, gone, Notices, useFrame } from "../look/index.ts";
+import { DropHere, gone, MappedNames, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { openAutomation } from "./tabs/automation.tsx";
-import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, goingTo, toHappened, type AskRamp, type Panel } from "./frame.tsx";
+import { AgentsPanel, Frame, Road, SoundTrouble, TopBar, changeRow, goingTo, toHappened, type Panel } from "./frame.tsx";
+import { FadeBox, type AskFade } from "./fade.tsx";
+import { Pinned } from "./pinned.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { Export, NO_EXPORT } from "./export.tsx";
@@ -18,7 +20,7 @@ import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
-import { useSides, type Sides } from "./layout.ts";
+import { usePinned, useSides, type Sides } from "./layout.ts";
 import { pressLoop } from "./loop.ts";
 import { clipId, Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
@@ -155,7 +157,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   if (kept(measured, live.song.measuring) !== measured) setMeasured(kept(measured, live.song.measuring));
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
-  useEffect(() => { if (trouble) { setKeepBox(undefined); setPutBox(undefined); } }, [trouble]); // nothing can be changed, and Keep's button is gone
+  useEffect(() => { if (trouble) { setKeepBox(undefined); setPutBox(undefined); setFading(undefined); } }, [trouble]); // nothing can be changed, and Keep's button is gone
   const [about] = useState(() => given ?? new AboutText());
   useSyncExternalStore(about.watch, about.version);
   const songAbout = live.song.about ?? "";
@@ -165,7 +167,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
-  const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>(), [ramping, setRamping] = useState<AskRamp>();
+  const [pinned, setPinned] = usePinned();
+  const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>(), [fading, setFading] = useState<AskFade>(), fades = useRef(0);
+  const macroNames = useMemo(() => new Set(live.song.macros.map((m) => m.name)), [live.song.macros]);
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   // Most songs have loaded before anyone could read how far it is, so the notice waits half a second.
@@ -224,7 +228,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const showInSong = useCallback((at: InSong) => shown.current!(at), []);
   const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
-  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: setAddedMacro, onRamp: (target) => setRamping((was) => ({ target, n: (was?.n ?? 0) + 1 })), onList: (macro, link) => setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })) });
+  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: (made) => { setPinned(true); setAddedMacro(made); }, onFade: (asked) => setFading({ ...asked, n: ++fades.current }), onList: (macro, link) => { setPinned(true); setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })); } });
 
   // The panel below shows a track also before the person has selected one: the first, and when the selected one is removed,
   // the one after it, or the one before. The window picks it, so agents aren't told of it. A new track that's selected
@@ -301,7 +305,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (key === "s" && selected) act.solo(selected);
       else if (key === "/") findSound();
       else if (key === "l") pressLoop(song, act, now.beat(), view === "Song" ? picked.bars : undefined);
-      else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
+      else if (key === "k") {
+        setPinned(true);
+        // It's there a frame or two later.
+        requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(".pinned [role=slider], .pinned .add-macro button")?.focus({ focusVisible: true } as FocusOptions)));
+      }
       else return;
       e.preventDefault();
     };
@@ -436,7 +444,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
-  // "Show it" on the notice after recording. A big knob and Master are on no track, and every track shows their lanes.
+  // "Show it" on the notice after recording. A macro and Master are on no track, and every track shows their lanes.
   const inLane = (m: Said) => (trouble || !m.lane ? [] : [{ name: "Show it", onPress: () => {
     const { id, track } = m.lane!, on = song.tracks.find((t) => t.id === track) ?? song.tracks.find((t) => t.id === selected) ?? song.tracks[0];
     onSaid(m.id);
@@ -489,10 +497,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   ];
   const closed = (id: string) => (id === "about unsaved" ? about.hush() : id === "about lost" ? about.closeLost() : onSaid(id));
   return (
-    <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
+    <MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
-      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} />}
-      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
+      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} pinned={pinned} onPinned={setPinned} />}
+      pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
@@ -501,6 +509,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
         <span ref={putAt} className="put-at" />
         {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} now={now} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
         {menus}
+        {fading && <FadeBox key={fading.n} asked={fading} song={song} act={act} onClose={() => setFading(undefined)} />}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
       panel={panel}
@@ -515,10 +524,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     >
       {!none && view === "Song" && <SongView {...shared} {...editor} open={open} onOpen={setOpen} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
-      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
+      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} pinned={pinned} />}
     </Frame>
       {listing && <Shortcuts view={view} soundTab={tab === "sound" && (view !== "Song" || open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
-    </Connects></Tools></Selected>
+    </Connects></Tools></Selected></MappedNames>
   );
 }

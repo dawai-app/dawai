@@ -63,13 +63,15 @@ test("Capture asks how many bars, says what they replace, and its own button doe
 });
 
 test("with all that can stand in it at once, at 1080, the bar doesn't run over and what matters stays", async () => {
-  const { page, faults } = await gallery.open("view=Song&state=tempo-agent&loop=on&soloed=bass&launched&unheard&unsaved=failing");
+  const { page, faults } = await gallery.open("view=Song&state=tempo-agent&loop=on&soloed=bass&launched&unheard&unsaved=failing&connect&songs");
   await page.setViewportSize({ width: 1080, height: 600 });
   const bar = page.locator(".topbar");
   await bar.locator(".not-heard button").waitFor();
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: { master: object }) => object) => void }).agent((s) => ({ master: { ...s.master, clipped: true } })));
+  await bar.locator(".master-clipped").waitFor();
   await settled(page);
   assert.equal(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
-  const stays = [".button.main", ".position", ".not-saved", ".solo-note .button", ".loops button", ".tempo .bpm", ".tempo-back button", ".back-to-song button", ".not-heard button"];
+  const stays = [".button.main", ".position", ".not-saved", ".solo-note .button", ".loops button", ".tempo .bpm", ".tempo-back button", ".back-to-song button", ".not-heard button", ".connect button", ".pins-button button", ".master-clipped"];
   assert.deepEqual(await Promise.all(stays.map((at) => bar.locator(at).isVisible())), stays.map(() => true));
   // What had to give way last: the buttons keep their whole names, and the speaker opens the level.
   for (const name of ["Back to Song", "Back to 122", "Restart to hear"]) assert.equal(await bar.getByRole("button", { name, exact: true }).count(), 1, name);
@@ -78,4 +80,14 @@ test("with all that can stand in it at once, at 1080, the bar doesn't run over a
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
+});
+
+test("\"Not saved\" stands the bar's gap from \"Clear solo\"", async () => {
+  const { page } = await gallery.open("view=Song&loop=on&soloed=bass&unsaved=failing&songs");
+  const bar = page.locator(".topbar");
+  await bar.locator(".not-saved").waitFor();
+  await settled(page);
+  const clear = (await bar.locator(".solo-note .button").boundingBox())!, saved = (await bar.getByRole("button", { name: /Not saved/ }).boundingBox())!;
+  assert.ok(saved.x - clear.x - clear.width >= 6, `${saved.x - clear.x - clear.width}`);
+  await gallery.done(page);
 });

@@ -23,7 +23,7 @@ export function Graph({ song: sent, now, act, trouble, said = [], onSaid = () =>
   });
   const open = useCallback<Open>((what) => { select(what.track); setOpened({ ...what }); }, []);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]);
-  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onRamp() {} });
+  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
   return (
     <Connects value={connecting}>

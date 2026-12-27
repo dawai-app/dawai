@@ -2,6 +2,7 @@ import { cannotYet } from "./basic.tsx";
 
 /** Each icon's lines, on a 16 px square, as drawn in the design. */
 const ICONS = {
+  macros: <><circle cx="8" cy="8" r="5.5" /><path d="M8 8l3-3.2" /></>,
   browser: <><path d="M2.5 3h11M2.5 8h5M2.5 13h5" /><circle cx="11" cy="10" r="2.6" /><path d="M13 12l2 2" /></>,
   agents: <path d="M2.5 3h11v8h-6l-3 2.5V11h-2z" />,
   stop: <><path d="M8 2.5l5.5 10h-11z" /><path d="M2 2.5l12 11.5" /></>,

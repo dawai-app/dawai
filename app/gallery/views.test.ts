@@ -54,7 +54,8 @@ test("a waiting change on the strip shows its own row, whichever panel is open",
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;
-  await full.getByRole("button", { name: "5 more" }).click();
+  await full.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
+  await full.locator("button.waiting-label", { hasText: "5 more" }).click(); // the names have a “5 more” too
   await settled(full);
   assert.match((await focused(full)).id, /^change-c\d/);
   assert.ok(!(await full.getByRole("group", { name: "The next 8 bars" }).textContent())!.includes((await full.locator(":focus .what").textContent())!), "one that isn't on the strip");
@@ -71,20 +72,22 @@ test("keys held down act once, and caps lock doesn't matter", async () => {
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
 });
 
-test("cables stay on their knobs when the macros or the window scroll", async () => {
+test("cables stay on their knobs when the pinned row or the window scroll", async () => {
   const { page } = await open("view=Sound");
-  await page.setViewportSize({ width: 900, height: 560 });
+  await page.setViewportSize({ width: 900, height: 700 });
+  // Three rows of knobs, so that the pinned row scrolls.
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 18 }, (_, i) => (i < 3 ? s.macros[i]! : { ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
   const off = async () => { await settled(page); return page.evaluate(() => {
-    const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
+    const knobs = [...document.querySelectorAll(".pinned .face")].map((k) => k.getBoundingClientRect());
     const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
-    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
+    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.left - 1 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
   }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
-  await page.locator(".macros .bigs").evaluate((e) => e.scrollTo(0, 20));
-  assert.equal(await page.locator(".macros .bigs").evaluate((e) => e.scrollTop), 20);
-  assert.ok((await off()) < 1, "after the macros scroll");
+  await page.locator(".pins").evaluate((e) => e.scrollTo(0, 20));
+  assert.equal(await page.locator(".pins").evaluate((e) => e.scrollTop), 20);
+  assert.ok((await off()) < 1, "after the pinned row scrolls");
   await page.evaluate(() => scrollTo(100, 0));
   assert.equal(await page.evaluate(() => scrollX), 100);
   assert.ok((await off()) < 1, "after the window scrolls");
@@ -104,15 +107,15 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   const after = async () => { await settled(page); return bright(); };
   await page.locator(".sound-rows .cable").first().waitFor();
   const usual = await bright();
-  await page.locator(".macros [aria-label=Energy]").hover();
+  await page.locator(".pinned [aria-label=Energy]").hover();
   const energy = await after();
   assert.equal(energy.split(", ").length, 4, energy); // two of its own, two through Dirt
   assert.ok(await page.locator(".sound-rows .cable.faded").count() > 0);
   await page.mouse.move(700, 850);
   assert.equal(await after(), usual);
-  await page.locator(".macros [aria-label=Dirt]").focus();
+  await page.locator(".pinned [aria-label=Dirt]").focus();
   // Back over Energy's button for what it moves, which brings out the same, to its knob.
-  for (const at of ["Moves 2 things: Energy", "Energy"]) {
+  for (const at of ["2 mappings: Energy", "Energy"]) {
     await page.keyboard.press("Shift+Tab");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), at);
     assert.equal(await after(), energy);
@@ -120,7 +123,7 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
   await page.mouse.move(720, 840);
   assert.equal(await after(), energy);
-  const space = page.locator(".macros [aria-label=Space]");
+  const space = page.locator(".pinned [aria-label=Space]");
   await space.hover();
   assert.notEqual(await after(), energy);
   await space.dispatchEvent("pointerout", { bubbles: true });
@@ -129,10 +132,10 @@ test("a macro shows what it moves, also through another macro, when it's pointed
 
 test("turning a macro turns the macro it moves", async () => {
   const { page } = await open("view=Sound");
-  const dirt = page.locator(".macros [aria-label=Dirt]"), was = await dirt.getAttribute("aria-valuetext") ?? await dirt.getAttribute("aria-valuenow");
-  await page.locator(".macros [aria-label=Energy]").focus();
+  const dirt = page.locator(".pinned [aria-label=Dirt]"), was = await dirt.getAttribute("aria-valuetext") ?? await dirt.getAttribute("aria-valuenow");
+  await page.locator(".pinned [aria-label=Energy]").focus();
   await page.keyboard.press("End");
-  await page.waitForFunction((w) => { const d = document.querySelector(".macros [aria-label=Dirt]")!; return (d.getAttribute("aria-valuetext") ?? d.getAttribute("aria-valuenow")) !== w; }, was);
+  await page.waitForFunction((w) => { const d = document.querySelector(".pinned [aria-label=Dirt]")!; return (d.getAttribute("aria-valuetext") ?? d.getAttribute("aria-valuenow")) !== w; }, was);
 });
 
 test("a name opens a panel about that person, also from “more”, by keyboard", async () => {
@@ -211,14 +214,16 @@ test("when the person whose name panel is open leaves, the names are in order ag
 
 test("Cmd . stops the agents, also while typing", async () => {
   const { page } = await open("view=Song");
-  await page.getByRole("textbox", { name: /over/ }).focus();
+  await page.getByRole("slider", { name: "Energy" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Fade to…" }).click();
+  await page.getByRole("textbox", { name: "Over" }).focus();
   await page.keyboard.press("Meta+.");
   await page.getByText("Nothing is waiting").waitFor();
 });
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
-  await page.setViewportSize({ width: 1392, height: 900 }); // at some other widths one is covered: #1749
+  await page.setViewportSize({ width: 1268, height: 900 }); // at some other widths one is covered: #1749
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
   const covered = () => page.evaluate(() => {
     const e = document.activeElement!, r = e.getBoundingClientRect();
@@ -406,7 +411,7 @@ test("the editor: the Grid button's name stays still when another clip is shown"
 test("the sound is lost partway: launched clips go dark, a drag stops counting, and the keyboard's place comes back", async () => {
   const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing");
   assert.equal(await lit.count(), 5);
-  const knob = page.locator(".macros [aria-label=Energy]"), box = (await knob.boundingBox())!, reached = () => page.evaluate(() => (window as unknown as { reached: () => number }).reached());
+  const knob = page.locator(".pinned [aria-label=Energy]"), box = (await knob.boundingBox())!, reached = () => page.evaluate(() => (window as unknown as { reached: () => number }).reached());
   await knob.focus();
   await page.mouse.move(box.x + 30, box.y + 30);
   await page.mouse.down();

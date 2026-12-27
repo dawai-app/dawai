@@ -280,7 +280,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     // On the day it works nothing moves.
     const moved = await page.locator("[data-cannot]").evaluateAll((all) => { const at = () => all.map((e) => JSON.stringify(e.getBoundingClientRect())).join(); const was = at(); all.forEach((e) => e.removeAttribute("data-cannot")); const now = at(); all.forEach((e) => e.setAttribute("data-cannot", "true")); return was !== now; });
     assert.equal(moved, false);
-    for (const gone of [page.locator(".ramp-box"), page.getByRole("button", { name: "Record automation" })]) assert.equal(await gone.count(), 0);
+    for (const gone of [page.locator(".fade"), page.getByRole("button", { name: "Record automation" })]) assert.equal(await gone.count(), 0);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
     // Their keys name them, since nobody points at a button then. Twice is still one notice.
     const notice = page.locator(".notice");
@@ -300,7 +300,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
   }
 });
 
-test("Ramp in a knob's menu is off, and without macros the column says there are none", async () => {
+test("\"Fade to…\" in a knob's menu is off, and without macros the pinned row says nothing is pinned", async () => {
   const { page } = await open();
   await knob(page).waitFor();
   // A dawai from before it took ramps.
@@ -311,7 +311,7 @@ test("Ramp in a knob's menu is off, and without macros the column says there are
   assert.equal(await page.getByRole("menuitem", { name: "Fade to…" }).getAttribute("title"), "dawai can’t do this yet.");
   await page.keyboard.press("Escape");
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "macro" ? [{ remove: x.id }] : []))));
-  await page.locator(".macros").getByText("No macros yet.").waitFor();
+  await page.locator(".pinned").getByText("Nothing pinned.").waitFor();
 });
 
 test("the next 8 bars say what they're for until something has waited there", async () => {
@@ -616,7 +616,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
-  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
+  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", mapped", "")));
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
   assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");

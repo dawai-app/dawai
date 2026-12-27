@@ -1,7 +1,8 @@
-// Connecting by hand: "Move this with…" in a knob's menu gives it to a macro. Picking what a macro should move, or an LFO or
+// Connecting by hand: "Map to…" in a knob's menu gives it to a macro. Picking what a macro should move, or an LFO or
 // envelope that moves nothing: "Connect to…" in its box's menu. And where a box's sound should go: "Send it to…".
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
+import type { AskFade } from "./fade.tsx";
 import { channels, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
@@ -56,7 +57,7 @@ const FIXED = "This can be set, but not moved.";
 const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .source, .box-panel .back, [data-nodes]";
 const nodesOf = (song: Song) => channels(song).flatMap((t) => [...t.nodes, ...t.controls]);
 
-/** The track a setting is on. A big knob and Master are on none, and every track shows their lanes: the selected one, or the first. */
+/** The track a setting is on. A macro and Master are on none, and every track shows their lanes: the selected one, or the first. */
 function trackFor(song: Song, to: MoveTarget, selected?: string) {
   if ("tempo" in to) return undefined;
   const on = "box" in to
@@ -97,10 +98,11 @@ function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
 
 interface Asked { x: number; y: number; target: MoveTarget }
 /** `onList`: show what was connected. `onNamed`: a new macro's name is to be typed. `over`: nothing can be changed. */
-export function useConnecting({ song, act, over, open, selected, onList, onNamed, onRamp }: { song: Song; act: Act; over: boolean; open: Open; selected?: string; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void; onRamp: (target: MoveTarget) => void }) {
+export function useConnecting({ song, act, over, open, selected, onList, onNamed, onFade }: { song: Song; act: Act; over: boolean; open: Open; selected?: string; onList: (macro: string, link: string) => void; onNamed: (made: NewMacro) => void; onFade: (asked: Omit<AskFade, "n">) => void }) {
   const [picking, pick] = useState<{ from: string; name: string; sound?: { was?: string } }>(), [refused, refuse] = useState<string>();
   const [choosing, choose] = useState<Asked>(), [moving, listMovers] = useState<Asked>(), [boxAt, ask] = useState<{ x: number; y: number; box: string; more: boolean }>();
   const where = useRef({ x: 0, y: 0 }), asks = useRef(0);
+  const under = useRef<HTMLElement>(undefined); // the control last right-clicked or given Enter, outside a menu
   const stop = () => { asks.current++; pick(undefined); refuse(undefined); ask(undefined); };
   const macro = song.macros.find((m) => m.id === picking?.from), control = nodesOf(song).find((n) => n.id === picking?.from), source = macro ?? control;
   useEffect(() => {
@@ -145,8 +147,12 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
 
   // Where a menu that's asked for next goes: at what was right-clicked, or had the keyboard.
   useEffect(() => {
-    const at = (e: MouseEvent) => { where.current = { x: e.clientX, y: e.clientY }; };
-    const key = (e: KeyboardEvent) => { const r = (e.target as Element).getBoundingClientRect?.(); if (e.key === "Enter" && r) where.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    const on = (e: Event) => {
+      const found = (e.target as Element).closest?.<HTMLElement>("[role=slider], button");
+      if (found && !found.closest("[role=menu]")) under.current = found;
+    };
+    const at = (e: MouseEvent) => { where.current = { x: e.clientX, y: e.clientY }; on(e); };
+    const key = (e: KeyboardEvent) => { const r = (e.target as Element).getBoundingClientRect?.(); if (e.key === "Enter" && r) { where.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; on(e); } };
     addEventListener("contextmenu", at, true);
     addEventListener("keydown", key, true);
     return () => { removeEventListener("contextmenu", at, true); removeEventListener("keydown", key, true); };
@@ -180,7 +186,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
         if (!presses || command || key.repeat || e.type !== "keydown") return;
       } else {
         // A part's own scrollbar is still dragged.
-        if ((on.closest(GOES) && !onTempo(on)) || on.matches(".scrolls, .bigs")) return;
+        if ((on.closest(GOES) && !onTempo(on)) || on.matches(".scrolls, .pins")) return;
         take();
         if (e.type !== "click") return;
       }
@@ -206,10 +212,11 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     const lane = act.laneOf?.(target), track = lane === undefined ? undefined : trackFor(song, target, selected);
     return track === undefined ? [] : [{ name: "Automation…", onPress: () => show(track, lane!) }];
   };
-  /** A send's amount is in a list that stands over the view: it goes, so the Ramp box is in reach. */
+  /** A send's amount is in a list that stands over the view: it goes, and the panel stands where the amount was. */
   const ramps = (target: MoveTarget): MenuItem[] => (!act.rampOf?.(target) ? [] : [{ name: "Fade to…", cannot: notYet(act, "ramp"), onPress: () => {
+    const on = under.current, r = (on?.closest(".macro") ?? on)?.getBoundingClientRect() /* a macro's knob has its name beside it */, { x, y } = where.current;
     hidePopovers();
-    onRamp(target);
+    onFade({ target, on, at: r?.width ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: x, top: y, width: 1, height: 1 } });
   } }]);
   const to = picking?.sound ? places(song, picking.from) : undefined;
   const takes = (box: string) => !!picking && (to ? to.into(box) : reaches(song, picking.from, box));
@@ -231,8 +238,8 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       pick({ from: box, name: node.name, sound: { was } });
       openSound(open, track.id, { box });
     },
-    menu: (target, fixed, at = () => where.current) => [{ name: "Move this with…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...at(), target }) },
-      ...(movers(song, target).length ? [{ name: "What moves this", onPress: () => listMovers({ ...at(), target }) }] : []), ...ramps(target), ...shows(target)],
+    menu: (target, fixed, at = () => where.current) => [{ name: "Map to…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...at(), target }) },
+      ...(movers(song, target).length ? [{ name: "Mappings", onPress: () => listMovers({ ...at(), target }) }] : []), ...ramps(target), ...shows(target)],
     start: (id) => { stop(); const is = song.macros.find((m) => m.id === id) ?? nodesOf(song).find((n) => n.id === id); if (is) pick({ from: id, name: is.name }); },
   };
   const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {
@@ -242,12 +249,12 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   });
   const box = boxAt && nodesOf(song).find((n) => n.id === boxAt.box);
   const menus = !over && (<>
-    {choosing && <ActionsAt at={choosing} label="Move this with" onClose={() => choose(undefined)}
+    {choosing && <ActionsAt at={choosing} label="Map to" onClose={() => choose(undefined)}
       items={[
         ...song.macros.filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
         { name: "A new macro", onPress: () => moveWith(undefined, choosing.target) },
       ]} />}
-    {moving && <ActionsAt at={moving} label="What moves this" onClose={() => listMovers(undefined)}
+    {moving && <ActionsAt at={moving} label="Mappings" onClose={() => listMovers(undefined)}
       items={movers(song, moving.target).map((by) => ({ name: by.name, onPress: () => { hidePopovers(); toList(by.id, by.link); } }))} />}
     {box && source && <ActionsAt at={boxAt} label={`What ${source.name} should move on ${box.name}`} onClose={() => ask(undefined)}
       items={box.settings.length

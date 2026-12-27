@@ -130,34 +130,25 @@ test("Keep: after a jump it asks where first, and a refusal leaves the box open"
   assert.deepEqual(faults, []);
 });
 
-test("the ramp box: Start and Enter ask, and the longest refusal is read in full in a small window", async () => {
-  const { page, faults } = await open("view=Song&state=ramp-there"), box = page.locator(".ramp-box"), to = box.getByLabel("to", { exact: true });
+test("Fade to…: the button and Enter ask, and a refusal is read in full in a small window", async () => {
+  const { page, faults } = await open("view=Song&state=ramp-there"), box = page.locator(".fade"), to = box.getByLabel("To", { exact: true });
   await box.getByText("Energy is already at 90 %.").waitFor();
   await to.fill("140");
   assert.equal(await box.locator(".problem").count(), 0, "typing takes the refusal away");
   await to.press("Enter");
   await box.getByText("Use 0 to 100.").waitFor();
-  await box.getByRole("combobox").selectOption("Dirt");
-  assert.equal(await box.locator(".problem").count(), 0, "and so does choosing another macro");
   await to.fill("50");
-  await box.getByLabel("over", { exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Cancel: Dirt to 50 %" }).waitFor();
-  assert.equal(await to.inputValue(), "50", "what's typed stays");
+  await box.getByLabel("Over", { exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Cancel: Energy to 50 %" }).waitFor();
+  await box.waitFor({ state: "detached" }); // taken, so it goes
 
-  const { page: held } = await open("view=Song&state=ramp-held");
-  await held.getByText("Ana has hold of Energy.").waitFor();
-  await held.locator(".ramp-box input").first().focus(); // the box stays open while the keyboard is in it
-  await held.setViewportSize({ width: 1080, height: 280 });
-  await held.locator(".bigs .ramp-box").waitFor(); // in a low window it scrolls with the knobs: made anew there, so what was selected in it isn't any more
-  await held.locator(".ramp-box input").first().fill("80");
-  await held.locator(".ramp-box input").first().press("Enter");
-  await held.getByText("Ana has hold of Energy.").waitFor();
+  const { page: held } = await open("view=Song&state=ramp-held"), panel = held.locator(".fade");
+  await panel.getByText("Ana has hold of Energy.").waitFor();
+  await held.setViewportSize({ width: 1080, height: 600 });
   await settled(held);
-  const seen = await held.locator(".ramp-box .problem").evaluate((e) => {
-    const r = e.getBoundingClientRect(), column = e.closest(".macros")!.getBoundingClientRect(), end = e.closest(".macros")!.querySelector(".bigs")!.getBoundingClientRect().bottom, knobs = [...document.querySelectorAll(".macros [role=slider]")].map((k) => k.getBoundingClientRect()).filter((k) => k.top < end); // the rest are scrolled away
-    return { whole: r.top >= column.top && r.bottom <= column.bottom, clear: knobs.every((k) => k.bottom <= r.top || k.top >= r.bottom) };
-  });
-  assert.deepEqual(seen, { whole: true, clear: true });
+  assert.equal(await panel.evaluate((e) => { const r = e.closest(".popover")!.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), true);
+  await held.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
 
@@ -329,13 +320,16 @@ test("a clip: Option Enter, Option-click and its menu open it without launching"
   await waiting.waitFor();
 });
 
-test("a macro: its menu starts filling in a ramp, and a held one can be given back", async () => {
+test("a macro: its menu opens \"Fade to…\" for it, and a held one can be given back", async () => {
   const { page } = await open("view=Song&state=live"), dirt = page.getByRole("slider", { name: "Dirt" });
   await dirt.press("ControlOrMeta+Enter");
   await page.getByRole("menuitem", { name: "Fade to…" }).press("Enter");
-  await page.waitForFunction(() => document.activeElement?.matches(".ramp-box input"));
-  assert.equal(await page.getByRole("combobox", { name: "What to fade" }).inputValue(), "Dirt");
-  await page.getByRole("button", { name: "Back to 35 %" }).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.matches(".fade input"));
+  await page.getByRole("dialog", { name: "Fade Dirt" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".fade").waitFor({ state: "detached" });
+  await page.getByRole("slider", { name: "Energy" }).press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Back to 35 %" }).press("Enter");
   assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
 });
 
@@ -399,7 +393,7 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
 test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
   const { page } = await open("view=Sound&state=boxes");
   const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
-  assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, moved by a macro", "Shaker", "Room, moved by a macro"]);
+  assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, mapped", "Shaker", "Room, mapped"]);
   await row.getByRole("button", { name: "Tom" }).click();
   const patch = page.locator(".patch");
   assert.equal(await patch.getByRole("button", { name: "Tom", exact: true }).getAttribute("aria-pressed"), "true");
@@ -501,15 +495,15 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
 test("a track's strip: pan turns, a moved level says by what, Master has a level, and “Listens to” shows the trigger", async () => {
   const { page, faults } = await open("view=Clips&state=live");
   const pan = page.getByRole("slider", { name: "Bass pan" }), master = page.getByRole("slider", { name: "Master level" }), says = async (at: Locator) => (await at.getAttribute("aria-valuetext"))!;
-  assert.equal(await says(page.getByRole("slider", { name: "Bass level" })), "−4.8 dB, moved by Energy");
-  assert.equal(await says(pan), "Centre, moved by Space");
-  assert.equal(await says(master), "0.0 dB, moved by Energy");
+  assert.equal(await says(page.getByRole("slider", { name: "Bass level" })), "−4.8 dB, mapped: Energy");
+  assert.equal(await says(pan), "Centre, mapped: Space");
+  assert.equal(await says(master), "0.0 dB, mapped: Energy");
   assert.match(await page.locator(".strip").nth(1).innerText(), /Automated/);
   assert.match(await page.locator(".strip").nth(2).innerText(), /Moved: 3 things/);
   await master.press("ArrowDown");
   await pan.press("ArrowLeft");
   await settled(page);
-  assert.notEqual(await says(master), "0.0 dB, moved by Energy");
+  assert.notEqual(await says(master), "0.0 dB, mapped: Energy");
   assert.match(await says(pan), /% left/);
   await page.getByRole("button", { name: "Sidechain: Kick, Bass. Show where" }).click();
   await page.locator('[data-listens] select:focus').waitFor();
