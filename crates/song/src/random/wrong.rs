@@ -200,7 +200,8 @@ fn wrong_in_a_rack(
     let nodes = || records.of(Kind::Node).map(|(id, _)| id);
     let is_in = |id: &Id| records.value(*id, "rack") == Some(rack.into());
     let is_macro = |id: &Id| node(records, *id).is_some_and(|info| info.knob.is_some());
-    match dice.whole(1, 4) {
+    // The last two are often not to be had.
+    match dice.whole(1, 8) {
         1 => {
             let cant = |id: &Id| {
                 let own = records.value(*id, "own").is_some();
@@ -217,7 +218,7 @@ fn wrong_in_a_rack(
             let step = Step::set(id, "pinned", true);
             Some(("pinned, and can't be", id, step))
         }
-        3 => {
+        3..=5 => {
             // In any rack: few macros move anything.
             let moves = |cable: &Record| {
                 let from = cable.get("from")?.id().filter(is_macro)?;
