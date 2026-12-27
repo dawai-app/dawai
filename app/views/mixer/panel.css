@@ -6,12 +6,12 @@
 
 /* Every column has the same rows, so a send stands on one line all the way across. With more sends than fit, it scrolls. */
 .mx { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 4px; padding: 0 12px 8px; overflow: hidden auto; font-size: var(--text-small); }
-.mx-column { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 26px 26px repeat(var(--sends), 24px) 28px minmax(56px, 1fr); min-height: calc(136px + var(--sends) * 24px); }
+.mx-column { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 26px 26px repeat(var(--sends), 26px) 28px minmax(56px, 1fr); min-height: calc(136px + var(--sends) * 26px); }
 /* With no sends there's no repeat: `repeat(0, …)` isn't allowed, and would take the whole list with it. */
 .mx[style*="--sends: 0"] .mx-column { grid-template-rows: 26px 26px 28px minmax(56px, 1fr); }
 .mx-column > * { min-width: 0; align-self: center; }
 .mx-names { flex: 0 0 100px; }
-.mx-to { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0; background: none; color: var(--ink); font-size: var(--text-small); text-align: left; }
+.mx-to { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0; background: none; color: var(--ink); font-size: var(--text-small); text-align: left; }
 .mx-to .send-letter { color: var(--track); }
 .mx-to span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mx-tracks { flex: 1; min-width: 0; display: flex; gap: 4px; overflow: auto hidden; height: max-content; min-height: 100%; }
