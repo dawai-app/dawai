@@ -16,8 +16,8 @@ fn growl() -> Pretend {
     desk.does(json!([{"group": ["bass/tone", "bass/drive"], "name": "Growl"}]));
     desk.does(json!([
         {"add": "macro", "name": "Dirt", "to": "bass/growl"},
-        {"connect": "bass/dirt", "to": "bass/tone.cutoff", "by": "+24 st"},
-        {"connect": "bass/dirt", "to": "bass/drive.amount", "by": "+12 dB"}
+        {"connect": "bass/dirt", "to": "bass/tone.cutoff", "by": 24},
+        {"connect": "bass/dirt", "to": "bass/drive.amount", "by": 12}
     ]));
     desk
 }
