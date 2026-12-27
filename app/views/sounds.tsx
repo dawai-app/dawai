@@ -189,7 +189,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const instruments = group("Instruments"), effects = group("Effects"), own = group("Samples");
   const where = end ? `At ${end}` : "Select a track first.";
   return (
-    <div className={act.audition ? "sounds listens" : "sounds"} onKeyDown={keys} ref={here} onClick={items.length ? (e) => {
+    <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} ref={here} onClick={items.length ? (e) => {
       // On the row itself: not on a button, the name's field or what's said under it.
       const at = e.target as Element, row = at.closest("li[id^='sound-']");
       if (act.audition && row && !at.closest("button, input, .refusal")) pressRow(row);

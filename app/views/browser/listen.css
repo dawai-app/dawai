@@ -1,16 +1,16 @@
 /* The browser's rows, where pressing one listens to it. */
-.sounds.listens .line[id^="sound-"] { cursor: default; }
-.sounds.listens .line[id^="sound-"]:has([data-chosen]) { background: var(--lifted); }
+.sounds.auditions .line[id^="sound-"] { cursor: default; }
+.sounds.auditions .line[id^="sound-"]:has([data-chosen]) { background: var(--lifted); }
 /* Its buttons stand on the chosen row, and on the one that has the keyboard, so → reaches them. */
-.sounds.listens .line[id^="sound-"]:not(:has([data-chosen]), :focus-within) > .top > .button { display: none; }
+.sounds.auditions .line[id^="sound-"]:not(:has([data-chosen]), :focus-within) > .top > .button { display: none; }
 /* Nothing moves when they come or go: the name stays at the left, and what's after it is cut instead of wrapping. */
-.sounds.listens .line[id^="sound-"] > .top { min-height: var(--size-small); }
-.sounds.listens .line[id^="sound-"] > .top > b:empty { display: none; }
-.sounds.listens .line.flat[id^="sound-"] > .top > .what { flex: 1; min-width: 0; flex-wrap: nowrap; contain: inline-size; } /* or a long name widens the panel */
-.sounds.listens .line[id^="sound-"] .what > .name { flex-shrink: 1; min-width: 4ch; }
-.sounds.listens .line[id^="sound-"] .what > .dim { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sounds.listens .line[id^="sound-"] .what > .says { flex: none; overflow: visible; }
-.sounds.listens .line[id^="sound-"] .what > .renaming { flex: 1; }
+.sounds.auditions .line[id^="sound-"] > .top { min-height: var(--size-small); }
+.sounds.auditions .line[id^="sound-"] > .top > b:empty { display: none; }
+.sounds.auditions .line.flat[id^="sound-"] > .top > .what { flex: 1; min-width: 0; flex-wrap: nowrap; contain: inline-size; } /* or a long name widens the panel */
+.sounds.auditions .line[id^="sound-"] .what > .name { flex-shrink: 1; min-width: 4ch; }
+.sounds.auditions .line[id^="sound-"] .what > .dim { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sounds.auditions .line[id^="sound-"] .what > .says { flex: none; overflow: visible; }
+.sounds.auditions .line[id^="sound-"] .what > .renaming { flex: 1; }
 /* A search's row has what it is under the name, so it's cut there too. */
-.sounds.listens .found .line[id^="sound-"] .what > * { flex: none; max-width: 100%; }
+.sounds.auditions .found .line[id^="sound-"] .what > * { flex: none; max-width: 100%; }
 .sounds .aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
