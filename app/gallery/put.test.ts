@@ -83,21 +83,21 @@ test("a row's menu puts the whole row after the song's last clip, one row after 
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await line.click();
-  await says(page, "Added “Row 1” to Song, bars 33–36.");
+  await says(page, "Added “Scene 1” to Song, bars 33–36.");
   assert.deepEqual((await asked()).sort(), [["Bass", 128, 16], ["Drums", 128, 16]]);
 
   await comes(2, 144);
   await row(2).click({ button: "right" });
   await line.click();
-  await says(page, "Added “Row 2” to Song, bars 37–40.");
+  await says(page, "Added “Scene 2” to Song, bars 37–40.");
   assert.deepEqual((await asked()).sort(), [["Bass", 144, 16], ["Chords", 144, 16]]);
   await page.getByRole("button", { name: "Change where it goes" }).click();
-  await page.getByRole("dialog", { name: "Where “Row 2” goes" }).waitFor();
+  await page.getByRole("dialog", { name: "Where “Scene 2” goes" }).waitFor();
   await page.keyboard.press("Escape");
 
   await row(3).click({ button: "right" });
   await line.waitFor();
   assert.equal(await line.getAttribute("aria-disabled"), "true");
-  assert.match(await page.getByRole("menu").filter({ has: line }).innerHTML(), /This row is empty\./);
+  assert.match(await page.getByRole("menu").filter({ has: line }).innerHTML(), /This scene is empty\./);
   assert.deepEqual(faults, []);
 });

@@ -129,8 +129,8 @@ test("a name that's taken: says so under it, and stays open", async () => {
 });
 
 test("lines with controls: the name chooses the line or can be changed, and each control says whose it is", async () => {
-  await page.getByRole("list", { name: "Samples" }).getByRole("button", { name: "Hat", exact: true }).click();
-  assert.equal(await page.getByRole("list", { name: "Samples" }).locator("[aria-current]").filter({ hasText: "Hat" }).count(), 1);
+  await page.getByRole("list", { name: "Recordings" }).getByRole("button", { name: "Hat", exact: true }).click();
+  assert.equal(await page.getByRole("list", { name: "Recordings" }).locator("[aria-current]").filter({ hasText: "Hat" }).count(), 1);
   const rows = page.getByRole("list", { name: "Rows" });
   await rows.getByRole("button", { name: "Kick", exact: true }).click();
   await rows.getByRole("textbox", { name: "Row name" }).fill("Boom");

@@ -39,7 +39,7 @@ test("beside the note tools it records the clip's bars, and the sample is in Sou
 test("a clip in Clips is recorded once round from there too", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend&tab=notes");
   await button(page).waitFor();
-  assert.match((await button(page).locator("..").getAttribute("title"))!, /^Records the clip “.+” once round, not bars of the song\. /);
+  assert.match((await button(page).locator("..").getAttribute("title"))!, /^Bounces the clip “.+” once round, not bars of the song\. /);
   await button(page).click();
   await page.getByRole("menu", { name: NAME }).getByRole("menuitem", { name: ENDS[2] }).click();
   await says(page, "Made “Once round”. It’s in Sounds.");
@@ -76,7 +76,7 @@ test("a clip in Clips and a row are recorded once round, and an empty one says w
     pretend.whole();
   }, clip.id);
   await page.getByRole("button", { name: /^Launch scene \d+/ }).last().click({ button: "right" });
-  assert.equal(await line.getAttribute("title"), "This row has no clips.");
+  assert.equal(await line.getAttribute("title"), "This scene has no clips.");
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await inSlot.locator("[data-item]").click({ button: "right" });

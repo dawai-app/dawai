@@ -87,7 +87,7 @@ test("a clip goes to another slot by ⌥ and an arrow or by a drag, which says w
   assert.deepEqual([moved.do, moved.moves[0]!.id], ["move_clips", id]);
   // Down, to the next empty slot: the row added for it.
   await page.getByRole("button", { name: "Add a scene" }).click();
-  await page.getByRole("textbox", { name: "Row name" }).fill("Chorus");
+  await page.getByRole("textbox", { name: "Scene name" }).fill("Chorus");
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: /^Chorus: launch scene \d+$/ }).waitFor();
   const [made] = (await asked(page))[1] as unknown as [{ make: { kind: string } }], [named] = (await asked(page))[2] as unknown as [{ field: string; now: string }];

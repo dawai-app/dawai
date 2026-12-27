@@ -160,7 +160,7 @@ test("in Sound's rows a plain send has no box, unless it's off or a macro moves 
 test("nowhere says so, and thirty tracks fit", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   await button(page, "Output of Hats: No output").click();
-  await panel(page, "Hats").getByText("Nowhere, so nobody hears it. Other tracks can still listen to it.").waitFor();
+  await panel(page, "Hats").getByText("No output, so nobody hears it. Other tracks can still use it as a sidechain.").waitFor();
   assert.deepEqual(await problems(page), []);
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);

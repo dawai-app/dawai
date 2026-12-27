@@ -26,13 +26,13 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from About to lan
   await coming.getByRole("button", { name: /^Cancel: Ramp/ }).waitFor();
   // It begins, and is under way for four bars.
   await pretend(page, (p) => p.land());
-  const stop = coming.getByRole("button", { name: "Stop: Ramp on Energy" });
+  const stop = coming.getByRole("button", { name: "Stop: Fade on Energy" });
   await stop.waitFor();
   await coming.getByText("4 bars left").waitFor();
   assert.deepEqual(await problems(page), []);
   await stop.press("Enter");
   await answered();
-  await coming.getByRole("button", { name: "Stop: Ramp on Energy" }).waitFor({ state: "detached" });
+  await coming.getByRole("button", { name: "Stop: Fade on Energy" }).waitFor({ state: "detached" });
   // A hand takes the knob. As dawai would with automation on it, the program then says that it's taken.
   await knob(page).press("ArrowUp");
   await answered();

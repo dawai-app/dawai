@@ -59,7 +59,7 @@ test("a tab takes scrolling, keys and what's dropped on it, and finds its place 
   await page.locator(".clips").waitFor();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
   await says("Scrolled 1000, pressed 1, opened 0 times"); // the same in both views, and not opened again
-  await page.locator(".editor").getByRole("tab", { name: "Fills" }).click();
+  await page.locator(".editor").getByRole("tab", { name: "Stutter" }).click();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
   await says("Scrolled 1000, pressed 1");
 

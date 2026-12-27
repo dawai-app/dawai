@@ -19,7 +19,7 @@ test("\"?\" opens it and shuts it again, so do Escape and Close, and only Space 
   await page.keyboard.press("?");
   await sheet.waitFor();
   await settled(page);
-  assert.deepEqual((await sheet.locator("h3").allInnerTexts()).slice(0, 2), ["Anywhere", "Clips, notes, points, fills and sections"]);
+  assert.deepEqual((await sheet.locator("h3").allInnerTexts()).slice(0, 2), ["Anywhere", "Clips, notes, points, stutters and sections"]);
   assert.equal(await sheet.getByText("Command Z", { exact: true }).count(), 1);
   assert.equal(await sheet.getByText("⌘Z", { exact: true }).count(), 1);
 
@@ -58,7 +58,7 @@ test("it reads well, not while typing, and the Mac's menu opens it, with patches
   assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))), true);
   await sheet.waitFor();
   await settled(page);
-  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Boxes, in the Sound tab");
+  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Devices, in the Sound tab");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

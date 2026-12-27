@@ -29,7 +29,7 @@ test("Grains is added, and its recording chosen from the keyboard", async () => 
   const long = "A very long recording of rain on a tin roof, the second take, with the window left open";
   await bring(page, [long, ...Array.from({ length: 50 }, (_, i) => `Take ${i + 1}`)]);
   await menu(page).waitFor();
-  assert.equal(await menu(page).inputValue(), "Choose a recording");
+  assert.equal(await menu(page).inputValue(), "Choose a sample");
   await menu(page).focus();
   await page.keyboard.press("ArrowDown");
   await answered(page);

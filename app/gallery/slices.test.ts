@@ -86,7 +86,7 @@ test("a person cuts a recording, hears a slice, puts them on keys and takes a cu
 
   await press(page, "Put on keys");
   await says(page, "4 slices of rain on tin play from C2 to E♭2.");
-  const picks = panel(page).getByRole("list", { name: "Recordings" }).locator("button.pick");
+  const picks = panel(page).getByRole("list", { name: "Samples" }).locator("button.pick");
   assert.deepEqual(await picks.allTextContents(), ["C2", "D♭2", "D2", "E♭2"]);
 
   await press(page, "Remove cut, slice 2");

@@ -468,7 +468,7 @@ test("when the sound stops: nothing looks like it plays, nothing changes, and it
   assert.equal(await page.getByRole("button", { name: "Play" }).isDisabled(), true);
   await page.keyboard.press("3");
   assert.match((await shows(page))!, /^Sound/, "looking at another view still works");
-  await page.getByRole("button", { name: "Start dawai again" }).focus();
+  await page.getByRole("button", { name: "Restart dawai" }).focus();
   await page.keyboard.press("Enter");
   await page.getByText("Starting the sound again").waitFor();
   assert.deepEqual(faults, []);
