@@ -286,7 +286,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     if (style && style.getPropertyValue("--into") !== text) style.setProperty("--into", text);
   });
   return (
-    <div className="road" ref={strip}>
+    <div className="road next" ref={strip}>
       <Drawing moves={() => [now.beat(), nextBars(song, now, AHEAD).into]} draw={(c, w, h) => {
         const { into, bars } = nextBars(song, now, AHEAD), wide = w / AHEAD;
         let before = barAt(song, now.beat());

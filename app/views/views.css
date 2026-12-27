@@ -196,7 +196,7 @@ html { overscroll-behavior: none; }
 /* What a notice's "Change" opens stands beside where it was, left of that panel. */
 .put-at { position: fixed; right: var(--side-wide); bottom: 16px; }
 /* With it shut they float at the bottom right of the view, above the editor's panel, so they never cover its knobs. */
-.view .editor { anchor-name: --editor; }
+.view :is(.editor, .panel-shut) { anchor-name: --editor; }
 .frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 8px) + 8px); width: 284px; border: 0; padding: 0; }
 .frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 8px) + 8px); }
 .put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
@@ -279,6 +279,10 @@ html { overscroll-behavior: none; }
 .notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
 .notes .area { position: absolute; inset: 0 0 0 var(--strip); }
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+/* The panel below while it's shut: its bar, as wide as the view. */
+.panel-shut { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 0 8px; margin-top: 10px; border-top: 1px solid var(--line); }
+.panel-shut > .track-name, .editor .bar button.track-name { min-height: 28px; padding: 0 4px; background: none; border: 0; font-family: inherit; color: var(--track, var(--ink)); }
+.panel-shut > .track-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 40px; }
 .editor .bar > * { flex-shrink: 0; }
@@ -453,6 +457,15 @@ html { overscroll-behavior: none; }
 .clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
 .clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
+/* In a low window the clips and the open panel share the view: all of the mixer but the Stop buttons gives way. */
+.clips.gave { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px; scroll-padding-bottom: 34px; }
+.clips.gave .strips, .clips.gave .corner.foot { display: none; }
+.clips.gave .stops, .clips.gave .corner.stop { bottom: 0; }
+/* And the next 8 bars aren't shown: Upcoming changes has them. */
+@media (height < 720px) {
+  .frame:has(> .view > .editor.panel-open) { grid-template-rows: 54px auto 0 minmax(0, 1fr) auto; }
+  .frame:has(> .view > .editor.panel-open) > .road.next { display: none; }
+}
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }

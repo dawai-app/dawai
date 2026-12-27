@@ -22,7 +22,7 @@ export function Graph({ song, now, act, trouble, said = [], onSaid = () => {}, f
         <main className="view" style={{ flex: 1 }}>
           {bar}
           <GraphView part={{ song, now, act, open, grid: { by: "zoom", triplets: false }, onGrid() {} }} keeping={keeping} selected={selected} onSelect={select} opened={opened}
-            tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} macroAt={macroAt} />
+            tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} open onOpen={() => {}} macroAt={macroAt} />
         </main>
       </div>
       <Notices messages={said} onGone={onSaid} />

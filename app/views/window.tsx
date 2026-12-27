@@ -20,7 +20,7 @@ import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
-import { usePinned, useSides, type Sides } from "./layout.ts";
+import { useBelow, usePinned, useSides, type Sides } from "./layout.ts";
 import { pressLoop } from "./loop.ts";
 import { clipId, Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
@@ -72,8 +72,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
-  // `open`: the panel at the bottom of Song. Which track it shows is the selected one, as in Clips.
-  const [selected, select] = useState(first.open ?? first.selected), [open, setOpen] = useState(first.open !== undefined), [slot, setSlot] = useOpenSlot(live.song.rows);
+  // `below`: the panel below, in Song and in Clips. It shows the selected track. `open`: it shows in this view.
+  const [selected, select] = useState(first.open ?? first.selected), [below, setBelow] = useBelow(first.open !== undefined), [slot, setSlot] = useOpenSlot(live.song.rows);
+  const open = view === "Sound" || below[view];
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
@@ -87,7 +88,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     chose("track", ...(what.tab === "sound" && (what.at as AtBox | undefined)?.box ? ["box" as const] : []));
     select(what.track);
     setTab(what.tab);
-    if (view === "Song") setOpen(true);
+    if (view !== "Sound") setBelow(view, true);
     setOpened({ ...what });
   }, [view]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
@@ -114,7 +115,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [finding]);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
-    if (tab === "sound" && (view !== "Song" || (open && selected === track))) openSound(openTab, track, { box });
+    if (tab === "sound" && open && (view !== "Song" || selected === track)) openSound(openTab, track, { box });
     else keeping.of("sound", track).set("box", { box });
   };
   const back = () => {
@@ -245,7 +246,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const watched = view !== "Song" || open ? selected : undefined, there = drawn(song).find((t) => t.id === watched), had = useRef<{ id: string; name: string; leaving: boolean }>(undefined);
   /** The clip that the editor shows, for "Add player". Read when it's asked for, since the editor alone knows which. */
   const openClip = () => {
-    const t = drawn(song).find((t) => t.id === watched);
+    const t = open ? drawn(song).find((t) => t.id === watched) : undefined; // a shut panel shows no clip
     const clip = t && [...t.clips, ...t.placed.map((p) => p.clip)].find((c) => c && clipId(t, c) === keeping.shown);
     return t && clip?.id !== undefined ? { id: clip.id, name: clip.name, track: t.name } : undefined;
   };
@@ -425,7 +426,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (clip !== undefined) return toClip(clip);
     setView("Song");
     select(track);
-    setOpen(true);
+    setBelow("Song", true);
     intoSight(track);
   };
   /** "Show" in Measurements: that track, and while nothing plays, the song goes to that beat. */
@@ -489,7 +490,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was captured", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest, beside: true }); } }] : [];
   };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
-  const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
+  const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall }, open, onOpen: (to: boolean) => { if (view !== "Sound") setBelow(view, to); } };
   // What's typed in About is never dropped without a word.
   const unsaid: Said[] = [
     ...((panel !== "About" || !sides.agents) && about.stuck && !about.hushed ? [{ id: "about unsaved", stays: true, text: "What you typed in About isn’t saved.", actions: [{ name: "Show it", onPress: () => showPanel("About") }] }] : []),
@@ -522,11 +523,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       onSeen={act.clearClipped}
       off={!!trouble}
     >
-      {!none && view === "Song" && <SongView {...shared} {...editor} open={open} onOpen={setOpen} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
+      {!none && view === "Song" && <SongView {...shared} {...editor} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} pinned={pinned} />}
     </Frame>
-      {listing && <Shortcuts view={view} soundTab={tab === "sound" && (view !== "Song" || open)} onClose={() => list(false)} />}
+      {listing && <Shortcuts view={view} soundTab={tab === "sound" && open} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
     </Connects></Tools></Selected></MappedNames>
   );
