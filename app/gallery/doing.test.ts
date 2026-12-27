@@ -6,6 +6,7 @@ import type { Song } from "../views/model.ts";
 import { capture } from "./pretending.ts";
 import { settled, theGallery } from "./open.ts";
 import { focused } from "./seeing.ts";
+import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
@@ -209,7 +210,7 @@ test("pressing a notice that goes by itself takes it away, so the knob under it 
 });
 
 test("the press that takes a notice away does nothing else: not to a button under it, nor to the keyboard's place", async () => {
-  const { page } = await open("view=Sound&said=kept"), notice = page.locator(".notice"), under = page.locator(".source").nth(2), knob = page.getByRole("slider", { name: "Energy" });
+  const { page } = await open("view=Sound&said=kept"), notice = page.locator(".notice"), under = page.locator(".graph-rail .track-name").nth(2), knob = page.getByRole("slider", { name: "Energy" });
   const pressed = () => under.getAttribute("aria-pressed"), held = () => knob.evaluate((e) => e === document.activeElement), was = await pressed();
   const b = (await under.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.evaluate(([x, y]) => {
@@ -234,14 +235,14 @@ test("Escape takes away a notice that goes by itself, but only when nothing else
     await settled(page);
     assert.equal(await notice(page).count(), 0, `and then the notice goes, after ${what}`);
   };
-  { const { page } = await open("view=Sound&said=kept"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ });
+  { const { page } = await open("view=Sound&said=kept"), box = (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter/ });
     await box.press("ControlOrMeta+Enter");
     await page.getByRole("menu").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("menu").count(), 0);
     await gone(page, "a menu"); }
   { const { page } = await open("view=Sound&said=kept"), panel = page.locator(".box-panel");
-    await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).dblclick();
+    await (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter/ }).dblclick();
     await panel.waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await panel.count(), 0);
@@ -393,11 +394,12 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
 test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
   const { page } = await open("view=Sound&state=boxes");
   const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+  await wholeSong(page);
   assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, mapped", "Shaker", "Room, mapped"]);
   await row.getByRole("button", { name: "Tom" }).click();
   const patch = page.locator(".patch");
   assert.equal(await patch.getByRole("button", { name: "Tom", exact: true }).getAttribute("aria-pressed"), "true");
-  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing, in Clap", "Filter, in Clap", "Envelope, in Clap", "Tom", "Sampler, in Tom", "Filter, Off, in Tom", "Shaker", "Sampler, in Shaker", "Room", "Mixer"]);
+  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing, in Clap", "Filter, in Clap", "Envelope, in Clap", "Tom", "Sampler, in Tom", "Filter, Off, in Tom", "Shaker", "Sampler, in Shaker", "Room"]);
   await settled(page);
   assert.equal(await patch.locator(".cable").count(), 7 + 1, "none from one Notes box into the next, and one from the envelope");
   await patch.getByRole("slider", { name: "Mix" }).press("ArrowUp");
@@ -405,67 +407,63 @@ test("several Notes boxes: Sound has each once, and the tab has what's inside th
 });
 
 test("a box chosen in Sound is in sight in the tab, and one chosen in the tab stays where it is", async () => {
-  const { page } = await open("view=Sound&state=boxes"), row = page.getByRole("group", { name: "Perc: sound" }), patch = page.locator(".patch"), scrolled = () => patch.evaluate((e) => e.scrollLeft);
+  const { page } = await open("view=Sound&state=boxes"), row = page.getByRole("group", { name: "Perc: sound" }), choose = async (name: string) => { await wholeSong(page); await row.getByRole("button", { name }).click(); }, patch = page.locator(".patch"), scrolled = () => patch.evaluate((e) => e.scrollLeft);
   const inSight = (name: string) => patch.getByRole("button", { name, exact: true }).evaluate((e) => { const box = e.closest("[data-part]")!.getBoundingClientRect(), lane = e.closest(".patch")!.getBoundingClientRect(); return box.left >= lane.left && box.right <= lane.right; });
   await page.setViewportSize({ width: 1200, height: 900 });
-  await row.getByRole("button", { name: "Clap" }).click();
+  await choose("Clap");
   assert.deepEqual([await scrolled(), await inSight("Clap"), await inSight("Room")], [0, true, false]);
-  await row.getByRole("button", { name: "Room" }).click();
+  await choose("Room");
   assert.equal(await inSight("Room"), true);
   // Half out of sight, a click on it in the tab leaves it there. Choosing it in Sound again brings it back.
   await patch.evaluate((e) => { e.scrollLeft -= 60; });
   const at = await scrolled(), edge = await patch.getByRole("button", { name: "Room", exact: true }).boundingBox();
   await page.mouse.click(edge!.x + 8, edge!.y + 8);
   assert.deepEqual([await patch.getByRole("button", { name: "Room", exact: true }).getAttribute("aria-pressed"), await scrolled(), await inSight("Room")], ["true", at, false]);
-  await row.getByRole("button", { name: "Room" }).click();
+  await choose("Room");
   assert.equal(await inSight("Room"), true);
-  await row.getByRole("button", { name: "Clap" }).click();
+  await choose("Clap");
   assert.equal(await inSight("Clap"), true);
 });
 
 test("a Notes box chosen in Sound brings what's inside it into sight too, or starts at the left when it doesn't fit", async () => {
   const { page } = await open("view=Sound&pretend=boxes"), row = page.getByRole("group", { name: "Drums: sound" }), patch = page.locator(".patch");
+  const choose = async (name: RegExp) => { await wholeSong(page); await row.getByRole("button", { name }).click(); };
   /** Where a box and the last one inside it are, from the tab's left edge, and how wide the tab is. */
   const places = (name: string, inside: number) => patch.evaluate((e, [name, inside]) => {
     const all = [...e.querySelectorAll('[data-part="chain"]')], at = all.findIndex((x) => x.querySelector("button")!.getAttribute("aria-label") === name), from = e.getBoundingClientRect().left;
     return { left: Math.round(all[at]!.getBoundingClientRect().left - from), right: Math.round(all[at + inside]!.getBoundingClientRect().right - from), wide: e.clientWidth };
   }, [name, inside] as const);
   await page.setViewportSize({ width: 1080, height: 900 });
-  await row.getByRole("button", { name: /^Kick/ }).click();
+  await choose(/^Kick/);
   assert.ok((await places("Clap", 2)).right > (await places("Clap", 2)).wide, "what's in Clap starts out of sight");
-  await row.getByRole("button", { name: /^Clap/ }).click();
+  await choose(/^Clap/);
   const clap = await places("Clap", 2);
   assert.ok(clap.left >= 20 && clap.right <= clap.wide, JSON.stringify(clap));
-  await row.getByRole("button", { name: /^Kick/ }).click();
-  await patch.evaluate((e) => { e.style.width = "300px"; });
-  await row.getByRole("button", { name: /^Hats/ }).click();
+  await choose(/^Kick/);
+  await page.addStyleTag({ content: ".patch { width: 300px; }" });
+  await choose(/^Hats/);
   const hats = await places("Hats", 2);
   assert.ok(hats.right > hats.wide, "too wide to fit");
   assert.equal(hats.left, 20);
 });
 
-test("in a narrow window, no row scrolls sideways and no cable is drawn outside the tracks", async () => {
+test("in a narrow window, no cable of the graph shows over the panel beside it", async () => {
   const { page } = await open("view=Sound&pretend=unjoined");
   await page.setViewportSize({ width: 1080, height: 900 });
   await settled(page);
-  const sound = page.locator(".sound"), side = page.locator(".side");
-  const out = await sound.evaluate((e) => {
-    const right = e.getBoundingClientRect().right;
-    return { wide: e.scrollWidth - e.clientWidth, past: [...e.querySelectorAll(".cable")].filter((c) => c.getBoundingClientRect().right > right).length, cables: e.querySelectorAll(".cable").length };
-  });
-  assert.ok(out.cables > 0 && out.wide <= 0 && !out.past, JSON.stringify(out));
+  const side = page.locator(".side");
+  assert.ok(await page.locator(".graph-main .cables .cable").count() > 0);
   const looks = async () => (await side.screenshot()).toString("base64"), now = await looks();
-  await page.addStyleTag({ content: ".sound .cables { visibility: hidden; }" });
+  await page.addStyleTag({ content: ".graph-main .cables { visibility: hidden; }" });
   assert.ok(now === (await looks()), "none of them shows over the panel beside it");
 });
 
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
-  const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();
+  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator("[data-part=chain] .node > button b").allInnerTexts();
   const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
   await box("Filter").click();
   assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");
-  assert.equal(await page.locator(".patch").getByRole("button", { name: "Filter" }).getAttribute("aria-pressed"), "true", "the patch shows which one");
 
   await box("Filter").press("Enter");
   const panel = page.getByRole("group", { name: "Filter", exact: true });
@@ -487,7 +485,7 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   await box("Wah").press("Delete");
   assert.deepEqual(await names(), before.filter((n) => n !== "Wah"));
   await settled(page);
-  assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
+  assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".patch")), "and after removing one");
   await page.getByRole("button", { name: "Undo", exact: true }).last().click();
   assert.deepEqual(await names(), before);
 });
@@ -564,4 +562,18 @@ test("a refused Cancel: “Show it” takes the keyboard to the change that’s 
   await page.getByText("and 4 more").waitFor();
   await page.getByRole("button", { name: "Show it: More room, by Pico" }).press("Enter");
   assert.equal(await focus(), "change-n3");
+});
+
+test("with Agents open in the narrowest window, a failed node's three buttons stay inside their notice", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=failed");
+  await page.setViewportSize({ width: 1080, height: 720 });
+  const notice = page.locator(".notice", { hasText: "Filter on Bass failed" });
+  await notice.waitFor();
+  const agents = page.getByRole("button", { name: "Agents", exact: true });
+  if ((await agents.getAttribute("aria-pressed")) !== "true") await agents.click();
+  await settled(page);
+  assert.equal(await notice.locator(".does button").count(), 3);
+  assert.equal(await notice.evaluate((n) => { const box = n.getBoundingClientRect(); return [...n.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom; }); }), true);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
 });

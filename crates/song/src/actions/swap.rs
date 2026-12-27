@@ -459,9 +459,7 @@ impl SongDraft<'_> {
             let went = sources.iter().chain(&effects).chain(&controls);
             let racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
             // The new sound goes in the rack that all of the old one was in.
-            let mut of_sources = sources.iter().map(rack_of);
-            let rack = of_sources.next().flatten();
-            let rack = rack.filter(|rack| of_sources.all(|of| of == Some(*rack)));
+            let rack = Flow::new(draft.records(), track).rack_of_all_sources();
             for id in went {
                 draft.step(Step::Remove(*id))?;
             }

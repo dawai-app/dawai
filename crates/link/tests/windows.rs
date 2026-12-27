@@ -1510,7 +1510,7 @@ fn every_example_of_an_action_is_done() {
         if !text.contains("\"do\"") || text.contains("add_sound") {
             continue;
         }
-        let mut song = Song::new(common::song_tests::all_nodes());
+        let mut song = Song::new(common::song_tests::nodes_with_a_macro());
         let mut draft = song.draft();
         let mut track = |name: &str| {
             let name = name.into();
@@ -1610,6 +1610,10 @@ fn every_example_of_an_action_is_done() {
             until: quarters(12.0),
         };
         draft.hold_switch(hold).unwrap();
+        // For what's done to a rack that's there, the first two devices are one.
+        let rack = text
+            .contains("\"k1\"")
+            .then(|| draft.group(&[node, second_node], "It too").unwrap());
         let steps = draft.done().0;
         song.edit(steps, agent()).unwrap();
         let of = |id, kind| song.records().naming_of(id, kind).collect::<Vec<Id>>();
@@ -1628,7 +1632,9 @@ fn every_example_of_an_action_is_done() {
             ("n1", node),
             ("n2", second_node),
         ];
-        let names = names.map(|(name, id)| (name, id.to_string()));
+        let racks = rack.map(|rack| ("k1", rack));
+        let names = names.into_iter().chain(racks);
+        let names: Vec<_> = names.map(|(name, id)| (name, id.to_string())).collect();
         let mut asks = serde_json::from_str(&text).unwrap();
         renamed(&mut asks, &names);
         let desk = Desk::with(song);
@@ -1639,7 +1645,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 34);
+    assert_eq!(done, 41);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
@@ -2853,6 +2859,65 @@ fn a_window_tries_a_sound_and_lets_go_of_it() {
     desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotLoaded)));
     let answer = asks(listed);
     assert_eq!(answer, json!({"is": "answer", "silent": "not loaded"}));
+}
+
+/// One from a folder is read first, and nothing waits for that: what's asked later is answered before it.
+#[test]
+fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let press = common::example("window-try_sound-in-folder");
+    let first = window.asks(press.clone());
+    let mut again = press.clone();
+    (again["note"], again["in_folder"]) = (json!(9), json!(5));
+    let second = window.asks(again);
+    let other = window.asks(json!({"is": "let_go_note", "note": 100}));
+    let before = window.until(other);
+    let is_early = |one: &Value| one["ask"] == first || one["ask"] == second;
+    assert!(!before.iter().any(is_early), "{before:?}");
+    let all = desk.does(|dawai| dawai.in_folders.clone());
+    let right = link::TryInFolder {
+        sound: press["in_folder"].as_u64().unwrap(),
+        pitch: None,
+        velocity: 100,
+    };
+    assert_eq!((all.len(), all[0].1), (2, right));
+
+    let (one, two) = (all[0].0, all[1].0);
+    desk.does(move |dawai| {
+        let not = link::NotHeard {
+            wrong: "that sound isn't there now".into(),
+            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+        };
+        dawai.read = vec![(two, Err(not)), (one, Ok(None))];
+    });
+    let mut no = common::example("dawai-refused-in-folder");
+    no["ask"] = second.into();
+    assert_eq!(window.hears("refused"), no);
+    assert_eq!(
+        window.hears("answer"),
+        json!({"is": "answer", "ask": first})
+    );
+
+    // What can't be known, or can't be now, is refused at once.
+    for (field, value) in [
+        ("in_folder", json!("kick.wav")),
+        ("sound", json!("synth")), // both
+        ("velocity", json!(0)),
+        ("pitch", json!(200)),
+        ("note", json!(null)),
+    ] {
+        let mut bad = press.clone();
+        bad[field] = value;
+        let ask = window.asks(bad);
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{field}");
+    }
+    desk.does(|dawai| dawai.silent = Err("the song plays with its sound off".into()));
+    let ask = window.asks(press);
+    let no = window.until(ask).pop().unwrap();
+    assert_eq!(no["wrong"], "The song plays with its sound off");
+    assert_eq!(desk.does(|dawai| dawai.in_folders.len()), 2);
 }
 
 /// What windows are told of Volume, up to the answer to this.

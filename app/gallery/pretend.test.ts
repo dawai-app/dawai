@@ -6,6 +6,7 @@ import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
 import { answered, frames, knob, pretend, says, turn, type Its, capture } from "./pretending.ts";
 import type { Id } from "../link/records.ts";
+import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}${more}`);
@@ -57,8 +58,8 @@ test("an agent plays with the sound off: the button says Unmute, nothing lights 
   assert.deepEqual([silent.wide, silent.next], [paused.wide, paused.next]);
   assert.notEqual(silent.colour, paused.colour, "the place is dim");
   await page.keyboard.press("3");
-  await page.locator(".sound-row").first().waitFor();
-  assert.equal(await page.locator(".source.playing").count(), 0);
+  await wholeSong(page);
+  assert.equal(await page.locator(".song-head > .track-name.playing").count(), 0);
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   assert.deepEqual(await looks(), paused);
@@ -453,20 +454,17 @@ test("a level and Mute in Song's header change that track, open or closed, and C
   assert.equal(await mute.innerText(), "Muted");
   assert.deepEqual(await levels(), after);
   assert.deepEqual(await problems(page), []);
-  for (const [key, view] of [["2", ".strip"], ["3", ".sound-row"]] as const) {
-    await page.keyboard.press(key);
-    await page.locator(view).first().waitFor();
-    assert.deepEqual(await levels(), after, view);
+  await page.keyboard.press("2");
+  await page.locator(".strip").first().waitFor();
+  assert.deepEqual(await levels(), after);
+  // Sound has one track's level at a time, at the end of its graph.
+  await page.keyboard.press("3");
+  for (const track of ["Drums", "Bass"]) {
+    await graphOf(page, track);
+    await page.locator(".graph-end").getByRole("slider", { name: `${track} level` }).waitFor();
+    assert.deepEqual(await levels(), after.filter((l) => l.startsWith(`${track} level`)), track);
   }
   assert.deepEqual(faults, []);
-});
-
-test("in Sound a level is in line with its track's cable", async () => {
-  const { page } = await open();
-  await page.keyboard.press("3");
-  await page.locator(".sound-row .level").first().waitFor();
-  const off = await page.locator(".sound-row").evaluateAll((all) => all.map((row) => { const [a, b] = [".wire", ".level .slot"].map((s) => row.querySelector(s)!.getBoundingClientRect()); return Math.abs(a!.top + a!.height / 2 - b!.top - b!.height / 2); }));
-  assert.ok(off.length > 1 && off.every((d) => d <= 0.5), String(off));
 });
 
 test("S alone is still Solo", async () => {
@@ -488,6 +486,7 @@ test("a track's level shows how loud it is, on the scale of its handle", async (
   await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".level .slot")].filter((e) => Math.abs(Number(e.style.getPropertyValue("--now")) - 54 / 66) < 0.001).length === 1);
   for (const view of ["1", "2", "3"]) {
     await page.keyboard.press(view);
+    if (view === "3") await graphOf(page, "Bass");
     await page.locator(".level").first().waitFor();
     assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("unmetered")))]), [false], view);
   }
@@ -529,6 +528,7 @@ test("paused, the connected window draws nothing at all", async () => {
 
 test("a knob that's held in the Sound tab stays the same one when an agent takes away what's before it", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch");
+  await wholeSong(page);
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   type Records = [string, { kind: string; is?: string; name?: string; in?: string; set?: { cutoff?: number } }][];
   const records = () => pretend(page, (p) => [...p.song].filter(([, x]) => x.kind === "node") as unknown as Records);
@@ -561,10 +561,11 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
   const steps = () => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? [m] : m.is === "edit" ? m.steps : []).map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : []))));
   for (const [track, box, says, shown] of [["Bass", "Notes box", "11 settings", []], ["Drums", "Hats", "10 more", ["Decay"]], ["Drums", "Clap", "11 settings", []]] as const) {
     const row = page.getByRole("group", { name: `${track}: sound` });
+    await wholeSong(page);
+    assert.equal(await row.getByRole("button", { name: /settings/ }).count(), 0, "not on the whole song's cards");
     await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
     const node = patch.locator(".node", { has: page.getByRole("button", { name: box, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
     assert.deepEqual([await node.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await more.innerText()], [shown, says]);
-    assert.equal(await row.getByRole("button", { name: /settings/ }).count(), 0, "not in Sound's rows");
     if (shown.length) await node.getByRole("slider", { name: "Decay" }).press("ArrowUp");
     await more.click();
     assert.deepEqual([await panel.getAttribute("aria-label"), await panel.getByRole("slider").count()], [box, 11]);
@@ -578,6 +579,7 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
 
 test("a note is named by the song's key, and by the new one as soon as the key changes", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), lowest = page.locator(".box-panel").getByRole("slider", { name: "Lowest" });
+  await wholeSong(page);
   await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Notes box/ }).click();
   await patch.getByRole("button", { name: "11 settings of Notes box", exact: true }).click();
   await pretend(page, (p) => {
@@ -591,24 +593,22 @@ test("a note is named by the song's key, and by the new one as soon as the key c
   assert.deepEqual(faults, []);
 });
 
-test("a box that nobody has joined up isn't in Sound's row, and stands after the mixer without a cable, and takes its place once it's joined, in a hand that holds its neighbour", async () => {
+test("a box that nobody has joined up isn't on its track's card, and stands after the mixer without a cable, and takes its place once it's joined, in a hand that holds its neighbour", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
+  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", mapped", "")));
+  await wholeSong(page);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
-  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", mapped", "")));
-  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
     const boxes = [...document.querySelectorAll<HTMLElement>('.patch [data-part="chain"]')].map((e) => [e.querySelector("b")!.textContent!, e.getBoundingClientRect()] as const);
     return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
   });
-  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Mixer"]);
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Level"]);
   assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("title"), "Its sound doesn’t reach the mixer.");
-  assert.equal(await page.locator(".sound .cable.control").count(), 2, "Energy's to the two filters in the rows, and none to New filter");
-  await row.getByRole("button", { name: /^Duck/ }).press("ArrowRight");
-  assert.ok(await row.getByRole("button", { name: /^Duck/ }).evaluate((e) => e === document.activeElement), "it's the last one there");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
   const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
@@ -624,9 +624,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   }, added);
   await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
-  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "New filter", "Duck"]);
-  assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Squash, Off, not connected"]);
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
   const halfway = await knob.getAttribute("aria-valuetext");
   await page.mouse.move(x, y - 40, { steps: 5 });
@@ -639,23 +637,23 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await page.mouse.move(x, y - 70, { steps: 3 });
   await settled(page);
   assert.equal(await knob.getAttribute("aria-valuetext"), last, "and let go when the hand lets go");
-  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Mixer"]);
-  // With nothing going to its level, no thick cable goes there either.
-  const thick = page.locator(".sound-row", { has: row }).locator(".wire");
-  assert.equal(await thick.count(), 1);
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Level"]);
+  // With nothing going to its level, no cable runs into it, and its card has nothing on the way.
+  const cables = await patch.locator(".cable.sound").count();
   await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()] as unknown as { id: string; kind: string; name?: string; in?: string; is?: string; from?: string; to?: string }[];
     const bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id, mute = all.find((x) => x.in === bass && x.is === "mute")!.id, duck = all.find((x) => x.in === bass && x.name === "Duck")!.id;
     p.by("Moss", { remove: all.find((x) => x.kind === "cable" && x.from === duck && x.to === mute)!.id } as never);
   });
-  await thick.waitFor({ state: "detached" });
-  assert.deepEqual(await says(row), []);
-  assert.equal(await page.locator(".sound-row:not(.master) .wire").count(), 2, "the others keep theirs");
+  await page.waitForFunction((n) => document.querySelectorAll(".graph-main .patch .cable.sound").length === n - 1, cables);
   assert.deepEqual(faults, []);
+  await wholeSong(page);
+  assert.deepEqual(await says(row), []);
 });
 
 test("a setting that holds a recording or words says what's in it, and is nothing to turn", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=recordings"), patch = page.locator(".patch"), box = (at: Locator, name: string) => at.locator(".node", { has: page.getByRole("button", { name: new RegExp(`^${name}(,|$)`) }) });
+  await wholeSong(page);
   await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).click();
   await settled(page);
   const has = async (at: Locator) => [await at.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await at.locator(".holds").allInnerTexts().then((all) => all.map((x) => x.replace(/\s*\n\s*/g, ": ")))];
@@ -670,7 +668,7 @@ test("a setting that holds a recording or words says what's in it, and is nothin
   assert.deepEqual(inside, ["Amen break, resampled at 174 and cut", true, true, true]);
   // The knob after a recording still turns its own setting, here and in the whole panel.
   await box(patch, "Cloud").getByRole("slider", { name: "Size" }).press("ArrowUp");
-  await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).press("Enter");
+  await patch.getByRole("button", { name: /^Cloud(,|$)/ }).press("Enter");
   const panel = page.getByRole("group", { name: "Cloud", exact: true });
   await panel.waitFor();
   // Here the recording is chosen, in place of the words.

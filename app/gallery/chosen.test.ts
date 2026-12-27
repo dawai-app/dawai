@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { theGallery } from "./open.ts";
 import { pretend, type Its } from "./pretending.ts";
 import { mastered } from "../link/songs.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 /** Waits until this is what was said last. */
@@ -58,6 +59,7 @@ test("each kind that's chosen by hand is told, and nothing that the window picks
   await page.locator(".editor").getByRole("tab", { name: "Notes", exact: true }).click();
   await says(page, { ids: [ids.bass] }); // the notes chosen above are in a clip that isn't on screen now
   await page.keyboard.press("3");
+  await wholeSong(page);
   await page.locator(`[aria-label="Bass: sound"] [data-box]`, { hasText: "Filter" }).locator("b").first().click();
   await says(page, { ids: [ids.filter] });
 

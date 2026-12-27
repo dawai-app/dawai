@@ -3,7 +3,7 @@
 //! one. From there it's a dropped file like any other: see [`from_window`](crate::from_window).
 //!
 //! So whatever that disk does, the thread that may hang in it has nothing of the song: no file, no lock and no room.
-use super::Browser;
+use super::{Browser, what_helps};
 use crate::library::{Asked, Open, Sound, State, Why};
 use link::{BringsSound, Cant, Coming, NotTaken};
 use std::sync::Weak;
@@ -60,34 +60,18 @@ impl Brings {
     }
 
     fn no(&self, why: Why) -> NotTaken {
-        let (is, wrong, fix) = match why {
-            Why::Gone => (
-                Cant::Gone,
-                "It isn't there now",
-                "Look whether its disk is connected, and then look again in its folder",
-            ),
-            Why::NotAllowed => (
-                Cant::NotAllowed,
-                "The Mac doesn't let dawai read it",
-                "Allow it in System Settings, under Privacy & Security, Files & Folders, and then try again",
-            ),
-            Why::OnlyOnline => (
-                Cant::OnlyOnline,
-                "It's only online, not on this Mac yet",
-                "Download it in Finder, and then try again",
-            ),
-            Why::NotAnswering => (
-                Cant::NotAnswering,
-                "Its disk isn't answering",
-                "Look whether it's connected, and then try again",
-            ),
-            Why::NotSafe | Why::MayNot(_) | Why::Failed => (
-                Cant::Failed,
-                "It can't be read",
-                "Look whether it opens in Finder, and then try again",
-            ),
+        let (is, wrong) = match why {
+            Why::Gone => (Cant::Gone, "It isn't there now"),
+            Why::NotAllowed => (Cant::NotAllowed, "The Mac doesn't let dawai read it"),
+            Why::OnlyOnline => (Cant::OnlyOnline, "It's only online, not on this Mac yet"),
+            Why::NotAnswering => (Cant::NotAnswering, "Its disk isn't answering"),
+            Why::NotSafe | Why::MayNot(_) | Why::Failed => (Cant::Failed, "It can't be read"),
         };
-        NotTaken::new(is, format!("{}: {wrong}", self.sound.name()), fix)
+        NotTaken::new(
+            is,
+            format!("{}: {wrong}", self.sound.name()),
+            what_helps(why),
+        )
     }
 }
 

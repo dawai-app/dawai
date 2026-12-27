@@ -1,5 +1,5 @@
 // Which column each track's card stands in, and which tracks are heard.
-import { runs, sounding, type Track } from "../model.ts";
+import { drawn, runs, sounding, type Channel, type Song, type Track } from "../model.ts";
 
 /** The tracks that nothing goes into are rows, in their order. One that others go into, by its output or a send, stands to
  *  the right of all of those: `hubs[0]` is the first column after the rows. Master isn't among them: it's last. */
@@ -42,4 +42,12 @@ export function heardTracks(tracks: readonly Track[], beat: number): Map<string,
   }
   for (const t of tracks) if (heard.has(t.id)) through(t);
   return heard;
+}
+
+/** Whether sound goes through it now, so that it's bright. Master's does while any track is heard. */
+export function heard(song: Song, track: Channel, beat: number): boolean {
+  const all = heardTracks(drawn(song), beat);
+  if (track.id === "main") return all.size > 0;
+  const t = track as Track;
+  return all.has(t.id) && !t.muted && !t.hushed;
 }

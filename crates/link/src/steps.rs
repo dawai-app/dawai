@@ -24,7 +24,6 @@ pub fn wrong<T>(wrong: impl Into<String>, fix: &'static str) -> Result<T, Wrong>
 }
 
 const FIX_STEP: &str = "A step has make, or set and a field, or remove, or do";
-const FIX_RACK: &str = "Leave racks out of plain steps";
 const FIX_NAME: &str = "Give each new thing a name of its own that starts with ?, such as ?clip";
 
 /// What each new thing that a step makes is called, and its kind. The names of what actions make are looked at too, so none is
@@ -36,9 +35,7 @@ pub fn new_names(steps: &[Json]) -> Result<BTreeMap<String, Kind>, Wrong> {
             continue;
         };
         let kind = thing.get("kind").and_then(Json::as_str).unwrap_or_default();
-        // Only an action can make a rack right, and there's none here yet.
-        let mut kinds = KINDS.iter().filter(|info| info.kind != Kind::Rack);
-        let Some(info) = kinds.find(|info| info.name == kind) else {
+        let Some(info) = KINDS.iter().find(|info| info.name == kind) else {
             let what = format!("there's no kind of thing called \"{kind}\"");
             return wrong(what, "Give one of those in plan/song-format.md");
         };
@@ -76,7 +73,10 @@ pub fn read_step(step: Json, new: &MadeUp) -> Result<Step, Wrong> {
     }
     if let Some(Json::String(id)) = step.remove("remove") {
         let id = find(&id, new)?;
-        no_rack(id, None)?;
+        if id.kind() == Kind::Rack {
+            let fix = "Use the action take_out_rack, or ungroup";
+            return wrong("a rack can't be removed by a plain step", fix);
+        }
         return Ok(Step::Remove(id));
     }
     let (Some(Json::String(id)), Some(Json::String(field))) =
@@ -85,7 +85,7 @@ pub fn read_step(step: Json, new: &MadeUp) -> Result<Step, Wrong> {
         return wrong("a step doesn't say what to do", FIX_STEP);
     };
     let id = find(&id, new)?;
-    no_rack(id, Some(&field))?;
+    plain_set(id, &field)?;
     Ok(match step.remove("now") {
         Some(now) => {
             let now = value(id, &field, now, new)?;
@@ -95,14 +95,22 @@ pub fn read_step(step: Json, new: &MadeUp) -> Result<Step, Wrong> {
     })
 }
 
-/// Plain steps leave racks alone, and the fields a node has for being in one.
-fn no_rack(id: Id, field: Option<&str>) -> Result<(), Wrong> {
-    let is_a_racks = field.is_some_and(|field| ["rack", "pinned"].contains(&field));
-    match id.kind() {
-        Kind::Rack => wrong("a rack can't be changed by a plain step", FIX_RACK),
-        Kind::Node if is_a_racks => wrong("a device's rack can't be set by a plain step", FIX_RACK),
-        _ => Ok(()),
-    }
+/// What a plain step may set of racks is a rack's name, and whether a macro in one is pinned. All else goes through an action:
+/// it would skip the rule that only neighbours are grouped, or take devices out without joining the sound.
+fn plain_set(id: Id, field: &str) -> Result<(), Wrong> {
+    let fix = match (id.kind(), field) {
+        (Kind::Rack, "name") => return Ok(()),
+        (Kind::Rack, "on") => "Use the action switch_rack",
+        (Kind::Rack, "in") => "Use the action move_rack",
+        (Kind::Rack, _) => "Only its name is set by a plain step",
+        (Kind::Node, "rack") => "Use the action group, ungroup or move_node",
+        _ => return Ok(()),
+    };
+    let of = match id.kind() {
+        Kind::Rack => "a rack",
+        _ => "a device",
+    };
+    wrong(format!("a plain step can't set `{field}` of {of}"), fix)
 }
 
 fn make(mut thing: Map<String, Json>, new: &MadeUp) -> Result<Step, Wrong> {
@@ -113,9 +121,21 @@ fn make(mut thing: Map<String, Json>, new: &MadeUp) -> Result<Step, Wrong> {
         new,
     )?;
     let mut fields: Vec<(Cow<'static, str>, song::Value)> = vec![];
-    no_rack(id, None)?;
+    if id.kind() == Kind::Rack {
+        return wrong(
+            "a rack can't be made by a plain step",
+            "Use the action group",
+        );
+    }
     for (field, holds) in thing {
-        no_rack(id, Some(&field))?;
+        if id.kind() == Kind::Node && field == "rack" {
+            let fix = "Use the action add_node with `in` the rack, or group";
+            return wrong("a new device can't be put in a rack by a plain step", fix);
+        }
+        if id.kind() == Kind::Node && field == "pinned" {
+            let fix = "Pin it with a plain set, once it's in its rack";
+            return wrong("a new device in no rack can't be pinned", fix);
+        }
         match holds {
             Json::Object(settings) if field == "set" => {
                 for (setting, holds) in settings {
@@ -240,23 +260,46 @@ mod tests {
 
     #[test]
     fn plain_steps_cant_make_or_change_a_rack() {
-        for wrong in [
-            json!([{"make": {"id": "?a", "kind": "rack", "in": "t3", "name": "Growl"}}]),
-            json!([{"make": {"id": "?a", "kind": "node", "in": "t3", "is": "lfo", "rack": "k4"}}]),
-            json!([{"make": {"id": "?a", "kind": "node", "in": "t3", "is": "macro", "pinned": true}}]),
-            json!([{"set": "n5", "field": "rack", "now": "k4"}]),
-            json!([{"set": "n5", "field": "rack"}]),
-            json!([{"set": "n5", "field": "pinned", "now": true}]),
-            json!([{"set": "k4", "field": "name", "now": "Growl"}]),
-            json!([{"set": "k4", "field": "in", "now": "t3"}]),
-            json!([{"set": "k4", "field": "on", "now": false}]),
-            json!([{"remove": "k4"}]),
+        for (wrong, fix) in [
+            (
+                json!([{"make": {"id": "?a", "kind": "rack", "in": "t3", "name": "Growl"}}]),
+                "group",
+            ),
+            (
+                json!([{"make": {"id": "?a", "kind": "node", "in": "t3", "is": "lfo", "rack": "k4"}}]),
+                "add_node",
+            ),
+            (
+                json!([{"make": {"id": "?a", "kind": "node", "in": "t3", "is": "macro", "pinned": true}}]),
+                "plain set",
+            ),
+            (
+                json!([{"set": "n5", "field": "rack", "now": "k4"}]),
+                "group",
+            ),
+            (json!([{"set": "n5", "field": "rack"}]), "ungroup"),
+            (
+                json!([{"set": "k4", "field": "in", "now": "t3"}]),
+                "move_rack",
+            ),
+            (
+                json!([{"set": "k4", "field": "on", "now": false}]),
+                "switch_rack",
+            ),
+            (json!([{"remove": "k4"}]), "take_out_rack"),
         ] {
             let refused = read_all(&wrong).expect_err(&wrong.to_string());
             assert!(refused.wrong.contains("rack"), "{refused:?}");
+            assert!(refused.fix.contains(fix), "{refused:?}");
         }
-        // The same without them is fine.
-        let fine = json!([{"set": "n5", "field": "name", "now": "Growl"}, {"remove": "n5"}]);
+        // A rack is renamed and a macro pinned by plain steps, and the same without racks is fine.
+        let fine = json!([
+            {"set": "k4", "field": "name", "now": "Growl"},
+            {"set": "n5", "field": "pinned", "now": true},
+            {"set": "n5", "field": "pinned"},
+            {"set": "n5", "field": "name", "now": "Growl"},
+            {"remove": "n5"},
+        ]);
         assert!(read_all(&fine).is_ok());
     }
 

@@ -55,7 +55,7 @@ pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
 pub use edit::by_hand::{CutAt, Made, cut_sample, make_sample};
 pub use edit::edit;
-pub use edit::files::{not_imported, sample_of};
+pub use edit::files::{beats_of, not_imported, sample_of};
 pub use edit::private::Tries;
 pub use find::find;
 pub use hear::{

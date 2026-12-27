@@ -1,4 +1,4 @@
-// The row behind "Pinned": it opens and shuts, stays as it was left, and `K` goes there. The cables in Sound begin at it.
+// The row behind "Pinned": it opens and shuts, stays as it was left, and `K` goes there.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
@@ -36,19 +36,6 @@ test("K opens the row and goes to its first knob", async () => {
   await page.keyboard.press("k");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Energy");
   assert.deepEqual(faults, []);
-});
-
-test("the cables from macros are drawn in Sound only while the row is open", async () => {
-  const { page, faults } = await gallery.open("view=Sound");
-  const cables = page.locator(".sound-rows .cable.control"), button = page.getByRole("button", { name: "Pinned", exact: true });
-  await cables.first().waitFor({ state: "attached" });
-  await button.press("Enter");
-  await page.waitForFunction(() => !document.querySelector(".sound-rows .cable.control"));
-  await button.press("Enter");
-  await cables.first().waitFor({ state: "attached" });
-  assert.deepEqual(await problems(page), []);
-  assert.deepEqual(faults, []);
-  await gallery.done(page);
 });
 
 test("with no macros it says so, and has \"+ Macro\"", async () => {

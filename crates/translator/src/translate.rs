@@ -155,14 +155,6 @@ impl Translator {
     }
 }
 
-/// Whether a node is on: it, and the rack it's in. A rack that's off leaves each node's own switch as it is, and the engine never
-/// hears of racks, so whoever wants to know what's heard asks this.
-pub fn is_on(records: &Records, node: Id) -> bool {
-    let is_off = |id: Id| records.get(id).and_then(|of| of.get("on")?.switch()) == Some(false);
-    let rack = || records.get(node)?.get("rack")?.id();
-    !is_off(node) && !rack().is_some_and(is_off)
-}
-
 /// Which of the plan's tracks this one is, in a plan of these records.
 pub fn place_in_plan(records: &Records, track: Id) -> Option<usize> {
     let mut tracks = records.of(Kind::Track);
@@ -250,7 +242,7 @@ impl Work<'_> {
         let is = definition(self.records, id)?;
         let record = self.records.get(id).ok_or_else(|| wrong(id))?;
         Ok(Node {
-            on: is_on(self.records, id),
+            on: song::is_on(self.records, id),
             set: self.set(id, record, is)?,
             list: self.list(id, is)?,
             holds: self.nodes(id)?,

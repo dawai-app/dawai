@@ -61,9 +61,18 @@ pub struct SoundFile {
     pub bytes: u64,
     /// It's a film: there are moving pictures beside its sound. A cover isn't that.
     pub is_film: bool,
+    /// There's more in the file than [`first`](Self::first) was asked for.
+    pub goes_on: bool,
     /// Frames to leave out first: silence the encoder added.
     skip: u64,
     inside: Inside,
+}
+
+/// How much of a file is wanted. It's whichever of the two is over first.
+#[derive(Clone, Copy, Debug)]
+pub struct UpTo {
+    pub seconds: u64,
+    pub frames: u64,
 }
 
 /// Why a file can't be read. As text it's for a person, and makes sense after the file's name.
@@ -146,7 +155,18 @@ impl SoundFile {
         file: File,
         heard: impl FnMut(u64) -> ControlFlow<()>,
     ) -> Result<SoundFile, Unreadable> {
-        safely(|| SoundFile::look(file, heard))
+        safely(|| SoundFile::look(file, None, heard))
+    }
+
+    /// The same as if the file ended there, without reading what comes after it. So a long one costs no more than its beginning,
+    /// also one that would have to be read through to know how long it is, and `frames` is no more than that. A loop that ends
+    /// later is left out.
+    pub fn first(
+        file: File,
+        up_to: UpTo,
+        heard: impl FnMut(u64) -> ControlFlow<()>,
+    ) -> Result<SoundFile, Unreadable> {
+        safely(|| SoundFile::look(file, Some(up_to), heard))
     }
 
     /// The whole sound, left and right. Exact for WAV, AIFF, FLAC and lossless M4A of up to 24 bits. Louder than full
@@ -162,6 +182,7 @@ impl SoundFile {
 
     fn look(
         mut file: File,
+        up_to: Option<UpTo>,
         heard: impl FnMut(u64) -> ControlFlow<()>,
     ) -> Result<SoundFile, Unreadable> {
         let about = file.metadata().map_err(Unreadable::NoAccess)?;
@@ -199,13 +220,22 @@ impl SoundFile {
             inside = open()?;
         }
         let (rate, channels) = (inside.rate, inside.channels);
+        let most = up_to.map_or(u64::MAX, |up_to| {
+            let long = up_to.seconds.saturating_mul(rate.into());
+            long.min(up_to.frames)
+        });
         let mut skip = u64::from(inside.about().delay.unwrap_or(0));
         let mut frames = match inside.length() {
             Some(frames) => frames,
             None => {
-                let counted = inside.count(heard)?;
+                // What's left out at the start isn't part of what's wanted.
+                let edit = notes.edits.first().map(|edit| inside.in_frames(edit.start));
+                let starts = edit.or(notes.comment.map(|(start, _)| start));
+                let enough = most.saturating_add(starts.unwrap_or(0).max(skip));
+                let counted = inside.count(enough, heard)?;
                 inside = open()?;
-                counted.saturating_sub(skip)
+                // Without its end it's only known to be long enough.
+                counted.map_or(u64::MAX, |counted| counted.saturating_sub(skip))
             }
         };
         if let Some(edit) = notes.edits.first() {
@@ -225,7 +255,10 @@ impl SoundFile {
         if frames == 0 {
             return Err(Unreadable::Empty);
         }
-        let loops = notes.loops.map(|(from, to)| (from, to.min(frames)));
+        let goes_on = frames > most;
+        frames = frames.min(most);
+        let loops = notes.loops.filter(|(_, to)| !goes_on || *to <= frames);
+        let loops = loops.map(|(from, to)| (from, to.min(frames)));
         let loops = loops.filter(|(from, to)| from < to);
         Ok(SoundFile {
             kind,
@@ -235,6 +268,7 @@ impl SoundFile {
             loops,
             note: notes.note,
             is_film: notes.is_film,
+            goes_on,
             skip,
             bytes,
             inside,
@@ -287,7 +321,7 @@ impl SoundFile {
             }));
         }
         // A FLAC carries a sum of its whole sound, which notices what its smaller checks miss.
-        if self.inside.decoder.finalize().verify_ok == Some(false) {
+        if !self.goes_on && self.inside.decoder.finalize().verify_ok == Some(false) {
             return Err(Unreadable::Damaged(None));
         }
         let _ = heard(self.frames);
@@ -517,11 +551,20 @@ impl Inside {
         2 * carry > looked_at
     }
 
-    /// How long it really is, in frames, found by going through all of it without decoding.
-    fn count(&mut self, mut heard: impl FnMut(u64) -> ControlFlow<()>) -> Result<u64, Unreadable> {
+    /// How long it really is, in frames, found by going through all of it without decoding. None if it's more than `enough`:
+    /// it's not looked at any further then.
+    fn count(
+        &mut self,
+        enough: u64,
+        mut heard: impl FnMut(u64) -> ControlFlow<()>,
+    ) -> Result<Option<u64>, Unreadable> {
         let mut ticks: u64 = 0;
         while let Some(packet) = self.next().map_err(|why| explain(self.kind, why, None))? {
-            if heard(self.in_frames(ticks)).is_break() {
+            let so_far = self.in_frames(ticks);
+            if so_far > enough {
+                return Ok(None);
+            }
+            if heard(so_far).is_break() {
                 return Err(Unreadable::Stopped);
             }
             let length = match (self.kind, &*packet.data) {
@@ -532,7 +575,7 @@ impl Inside {
             };
             ticks = ticks.saturating_add(length);
         }
-        Ok(self.in_frames(ticks))
+        Ok(Some(self.in_frames(ticks)))
     }
 }
 

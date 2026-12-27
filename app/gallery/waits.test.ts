@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, frames, pretend, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const { SHOT } = process.env; // a folder for pictures
@@ -104,6 +105,7 @@ test("a pinned knob has it as its line and a small one says it on pointing, and 
 test("small knobs show it too, and Undo that isn't on its way shows nothing", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
+  await wholeSong(page);
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   const decay = page.locator(".knob.small").getByRole("slider", { name: "Decay" }).first();
   await decay.waitFor();

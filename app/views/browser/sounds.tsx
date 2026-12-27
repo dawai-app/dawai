@@ -5,11 +5,13 @@
 // Pressing a row chooses it and plays it, without putting it in the song. Pressing again, or another row, stops it. A
 // row's buttons stand on the chosen one and on the one that has the keyboard. "Playing" stands on it for as long as it's
 // heard, and a drum plays again at every press.
-// dawai does the searching: the window only drops what can’t be added here, and what another category has.
+// dawai does the searching: the window only drops what can’t be added here, and what another category has. One or two
+// letters it looks for itself: see short.ts.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { ActionsAt, Blank, Button, Choices, Day, Field, Icon, keyName, List, Progress, Refusal, Rename, Row, type MenuItem } from "../../look/index.ts";
 import "./browser.css";
 import "./listen.css";
+import { begins, isShort } from "../short.ts";
 import { closes, type Act, type Arriving, type Given, type Importing, type Song } from "../model.ts";
 
 const CATEGORIES = ["All", "Instruments", "Effects", "This song"] as const;
@@ -72,8 +74,10 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const [answer, setAnswer] = useState<NonNullable<Awaited<ReturnType<NonNullable<Act["find"]>>>> & { for: string }>();
   const typed = useRef(asked);
   typed.current = asked;
+  const short = asked !== undefined && isShort(asked);
   useEffect(() => {
     if (asked === undefined) return setAnswer(undefined);
+    if (short) return;
     void (async () => {
       const got = await act.find!(asked);
       if (got && typed.current === asked) setAnswer({ ...got, for: asked });
@@ -118,10 +122,14 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     ];
   };
   const shows = (i: Item) => only === "All" || i.group === only;
-  const searching = asked !== undefined && answer !== undefined;
-  const all = searching && "found" in answer ? answer.found.flatMap((f) => items.filter((i) => i.id === f.id)) : [], found = all.filter(shows);
+  // What the window finds itself is kept as an answer too, so that its rows stay while dawai looks for the third letter.
+  const near = short ? { for: asked, found: items.filter((i) => begins(i.name, asked)), more: 0 } : undefined;
+  useEffect(() => { if (near) setAnswer({ ...near, found: near.found.map((i) => ({ is: "sound", id: i.id, name: i.name })) }); }, [asked]);
+  const got = near ?? answer;
+  const searching = asked !== undefined && got !== undefined;
+  const all = searching && "found" in got ? got.found.flatMap((f) => items.filter((i) => i.id === f.id)) : [], found = all.filter(shows);
   // dawai cuts off each category at 50. So with fewer of the chosen one, all of it is here.
-  const more = searching && "more" in answer && (only === "All" || found.length >= 50) ? answer.more : 0;
+  const more = searching && "more" in got && (only === "All" || found.length >= 50) ? got.more : 0;
   // What the chosen row says of it.
   const says = chosen?.plays ? "Playing" : chosen && items.find((i) => i.id === chosen.id)?.group !== "Effects" ? (silent ? "Unmute first" : chosen.said) : undefined;
   const row = (i: Item) => {
@@ -227,17 +235,17 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     }}>
       <div className="sounds-top">
         {act.find && <div className="finds">
-          <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text })} />
+          <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
         <Choices label="Show" options={CATEGORIES} value={only} onChoose={show} />
         {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? <><span className="wide">Use puts it on {has.name}. Add makes a new track.</span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {bare ? <Blank title="No samples in this song yet." action={choose && { name: "Import…", onPress: choose }} />
-      : searching ? "found" in answer && <>
+      : searching ? "found" in got && <>
         {found.length > 0 ? <div className="found"><List label="Sounds">{found.map(row)}</List></div>
           : all.length ? <Blank title={`Nothing in ${only}.`} action={{ name: "Search all", onPress: () => show("All") }} />
-          : <Blank title={`Nothing here fits “${answer.for.trim()}”.`} />}
+          : <Blank title={`Nothing here fits “${got.for.trim()}”.`} />}
         {more > 0 && <p className="dim">Type more to narrow it down.</p>}
       </> : (
         <List label="Sounds" empty="There are no sounds to add yet.">

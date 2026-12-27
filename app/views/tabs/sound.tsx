@@ -1,4 +1,5 @@
-// The track's sound: its patch, or everything one box has.
+// The track's sound: its patch, or everything one box has. The graphs show it: graph/large.tsx in Sound, graph/low.tsx
+// in the panel below.
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button, Heading, Holds, Knob, PickIn, failed } from "../../look/index.ts";
 import { Moves } from "../racks/moves.tsx";
@@ -11,6 +12,7 @@ import { Plays, Recordings } from "../recordings.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 import { Patch } from "../graph/patch.tsx";
+import { LowGraph } from "../graph/low.tsx";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. `link`: in the
  *  panel of an LFO or envelope, the keyboard goes to this connection. */
@@ -20,9 +22,10 @@ export const openSound = (open: Open, track: string, at: AtBox = {}) => open({ t
 export const useBox = (kept: Kept) => useKept<AtBox>(kept, "box", NONE);
 const NONE: AtBox = {};
 
-export default tab({ order: 20, name: () => "Sound", Show: Sound });
+// In the panel below it's the low graph, which is this with the track's level at its end.
+export default tab({ order: 20, name: () => "Sound", Show: (p) => <LowGraph {...p} /> });
 
-function Sound(p: TabPart) {
+export function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
   const chooses = useRef(false); // the panel was opened by Add, to choose its recording
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound

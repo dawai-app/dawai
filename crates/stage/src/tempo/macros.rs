@@ -3,7 +3,7 @@
 use super::{Goes, TEMPOS, TempoBy};
 use crate::Stage;
 use crate::taken::{Taker, has_curve};
-use song::{Hold, Id, Kind, NodeInfo, Record, Records, Setting, Value, Who};
+use song::{Hold, Id, Kind, NodeInfo, Records, Setting, Value, Who};
 use std::collections::BTreeMap;
 use time::Ticks;
 use translator::IsSet;
@@ -71,11 +71,11 @@ struct Looks<'a> {
     up: BTreeMap<Id, Up>,
 }
 
-/// A macro, and the setting that says how far up it is.
-fn a_macro(records: &Records, id: Id) -> Option<(&Record, &Setting)> {
+/// Of a macro, the setting that says how far up it is.
+fn a_macro(records: &Records, id: Id) -> Option<&Setting> {
     let record = records.get(id).filter(|_| id.kind() == Kind::Node)?;
     let info: &NodeInfo = records.nodes().get(record.get("is")?.text()?)?;
-    Some((record, info.setting(info.knob?)?))
+    info.setting(info.knob?)
 }
 
 fn number(value: &Value) -> Option<f64> {
@@ -84,12 +84,12 @@ fn number(value: &Value) -> Option<f64> {
 
 impl Looks<'_> {
     /// Automation and players don't move the tempo, so while one of those has it, it counts as what it was set to before.
-    fn is_set_to(&self, id: Id, record: &Record, knob: &str) -> SetTo {
+    fn is_set_to(&self, id: Id, knob: &str) -> SetTo {
         let still = |value| SetTo { value, until: None };
-        if record.get("on").and_then(Value::switch) == Some(false) {
+        let sound = self.stage.sound();
+        if !song::is_on(sound, id) {
             return still(0.0);
         }
-        let sound = self.stage.sound();
         let stored = || {
             let stored = sound.value(id, &format!("set.{knob}"));
             still(stored.as_ref().and_then(number).unwrap_or(0.0))
@@ -118,11 +118,11 @@ impl Looks<'_> {
             return Some(*up);
         }
         let sound = self.stage.sound();
-        let (record, setting) = a_macro(sound, id)?;
+        let setting = a_macro(sound, id)?;
         let Hold::Number { low, high } = setting.holds else {
             return None;
         };
-        let set = self.is_set_to(id, record, setting.id);
+        let set = self.is_set_to(id, setting.id);
         self.set.insert(id, set);
         let was = self.was.get(&id);
         let mut up = Up {

@@ -2,7 +2,7 @@
 // follow the table in crates/song/src/kinds.rs. Times are in quarter notes, and settings in their real unit.
 
 /** Such as `t3`. The song itself is `song` and the final mix is `main`. */
-export type Id = "song" | "main" | `${"b" | "g" | "s" | "t" | "r" | "a" | "c" | "x" | "n" | "i" | "w" | "v" | "p" | "y"}${number}`;
+export type Id = "song" | "main" | `${"b" | "g" | "s" | "t" | "k" | "r" | "a" | "c" | "x" | "n" | "i" | "w" | "v" | "p" | "y"}${number}`;
 
 /** What a setting or a curve holds. A recording, or a slice of one, is `{ id }`. `ticks` is a time that three decimals can't
  *  say, and `whole`, `number`, `switch` and `text` are for a value of a sort that its field doesn't usually hold. */

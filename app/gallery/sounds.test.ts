@@ -115,7 +115,7 @@ test("an effect goes last on the chosen track, its box is chosen, and with no tr
   await page.locator(".notice", { hasText: "Added Echo to Bass." }).waitFor();
   const [step] = await added(page);
   assert.ok(step && "to" in step && "sound" in step && step.sound === "echo");
-  assert.equal(await page.locator(".sound-row.selected .row-nodes button[aria-pressed=true]").filter({ hasText: "Echo" }).count(), 1, "the new box is chosen");
+  assert.equal(await page.locator(".graph-main .patch .node [aria-pressed=true]").filter({ hasText: "Echo" }).count(), 1, "the new box is chosen");
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label")), "Add Echo", "the keyboard stays");
   await clean(page);
   // The chosen track goes, and the one after it is shown. With no track left, there's nowhere for it.
@@ -146,11 +146,15 @@ test("what's searched for is what dawai found that can be added here, in the cho
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   const list = panel(page).getByRole("list", { name: "Sounds" });
   assert.deepEqual(await asked(page), [], "nothing is asked while nothing is typed");
-  // The stand-in finds by name only, and everything that has it, so Level comes back too. It can't be added here.
-  await field(page).fill("e");
+  // The stand-in finds by name only, and everything that has it, so Level and Sampler come back too. They can't be added here.
+  for (const gone of ["evel", "ampler"]) {
+    await field(page).fill(gone);
+    await answered(page);
+    await panel(page).getByText(`Nothing here fits “${gone}”.`).waitFor();
+  }
+  await field(page).fill("ilt");
   await answered(page);
-  const all = await names(page);
-  assert.ok(all.includes("Filter") && !all.includes("Level") && !all.includes("Sampler"), all.slice(0, 5).join());
+  assert.deepEqual(await names(page), ["Filter"]);
   assert.equal(await list.locator(".day").count(), 0, "one list without headings");
   assert.match(await list.locator("li", { hasText: "Filter" }).innerText(), /Effect · Darker or thinner/);
   assert.equal(await panel(page).locator(".effects-go").innerText(), "Effects go at the end of Bass");
@@ -181,6 +185,29 @@ test("what's searched for is what dawai found that can be added here, in the cho
   await answered(page);
   await panel(page).getByText("A search can’t be longer than 200 characters. Use a few words.").waitFor();
   await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("one or two letters find the sounds whose names begin with them, without asking dawai", async () => {
+  const { page, faults } = await open();
+  await page.keyboard.press("/");
+  await inTheField(page);
+  const finds = async (text: string, found: string[]) => {
+    await field(page).fill(text);
+    await answered(page);
+    assert.deepEqual(await names(page), found, text);
+  };
+  await finds("s", ["Saw", "Stutter"]);
+  await finds("sa", ["Saw"]);
+  await finds("N", ["Metal noise", "Noise"]); // any word of a name, and capitals are all one
+  await finds("ec", ["Echo"]);
+  await finds("zz", []);
+  await panel(page).getByText("Nothing here fits “zz”.").waitFor();
+  await clean(page);
+  assert.deepEqual(await asked(page), []);
+  await finds("saw", ["Saw"]);
+  assert.deepEqual(await asked(page), ["saw"]);
+  await finds("ph", ["Phaser"]);
   assert.deepEqual(faults, []);
 });
 
