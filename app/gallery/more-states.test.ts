@@ -78,8 +78,8 @@ test("at 1080 the song’s name and tempo stay while there’s room, without daw
     const page = await at();
     await does(page);
     await answered(page);
-    // The button to the next section is the one thing here that gives way.
-    assert.deepEqual(await shown(page), [true, true, true, false, true, true]);
+    // Beside a loop the button to the next section is the one thing here that gives way.
+    assert.deepEqual(await shown(page), [true, true, true, does !== loop, true, true]);
     assert.equal(await over(page), false);
     const was = await places(page);
     await pretend(page, (p) => p.cut(true));

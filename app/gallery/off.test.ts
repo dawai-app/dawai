@@ -42,7 +42,7 @@ test("the button under the big knobs: no knob moves, it brings everything back, 
   await settled(page);
   assert.equal(await all(page).getAttribute("aria-disabled"), "true", "nothing is left to turn on");
   assert.equal(await page.locator(".off-mark, .turn-back").count(), 0);
-  assert.equal(await focused(page), "slider Energy");
+  assert.equal(await focused(page), "null Re-enable automation", "it stays where it was pressed");
   assert.deepEqual(await knob.boundingBox(), was);
   assert.deepEqual(faults, []);
   await gallery.done(page);
