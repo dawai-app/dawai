@@ -179,7 +179,7 @@ export class Shown {
    *  name, with the box, for when two in one sentence would read the same: "Bass: Filter cutoff". */
   called(node: Ref, setting: string): [string, string?] {
     const n = this.#held.is(node, "node"), info = n && this.#nodes.get(n.is);
-    if (!n) return [`A node that’s gone: ${setting}`];
+    if (!n) return [`A device that’s gone: ${setting}`];
     if (n.is === "macro") return [n.name];
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     if (n.is === "feed") {
@@ -606,7 +606,7 @@ export class Shown {
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);

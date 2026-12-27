@@ -53,7 +53,7 @@ export function useFailed(dawai: Dawai, act: Act, setSaid: Dispatch<SetStateActi
       if (!first) return setSaid((said) => said.filter((m) => m.id !== ID));
       const isNew = newest > was.newest, show = off.find((b) => b.box);
       was.newest = Math.max(newest, was.newest);
-      const again = !more.length && !act.cannot?.has("restart") && { actions: [{ name: "Start it again", onPress: () => void act.box(first.track?.id ?? "", first.id, "restart") }] };
+      const again = !more.length && !act.cannot?.has("restart") && { actions: [{ name: "Restart it", onPress: () => void act.box(first.track?.id ?? "", first.id, "restart") }] };
       const now: Said = { id: ID, ...inWords([first, ...more]), stays: true, ...(show?.track && { track: show.track.id, box: show.id }), ...again };
       setSaid((said) => {
         const there = said.find((m) => m.id === ID);

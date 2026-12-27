@@ -112,7 +112,7 @@ export function Measure({ song, act, state, set, selected, onShow }: { song: Son
       {going && <Progress name="Measuring" done={going.how === "going" ? going.done : 0} onCancel={() => act.cancelMeasure?.(going.measuring)}
         text={going.how === "waiting" ? "Waiting" : `bar ${Math.min(count, Math.floor(going.done * count) + 1)} of ${count}`} />}
       {refused && <Refusal text={`Couldn’t measure. ${refused}`} onClose={() => setRefused(undefined)} />}
-      {failed && <Refusal text={broke ? `Couldn’t measure. ${broke.name}${track ? `, on ${track.name},` : ""} has failed. Start it again, then measure.` : `Couldn’t measure. ${first(failed.why)}.`}
+      {failed && <Refusal text={broke ? `Couldn’t measure. ${broke.name}${track ? `, on ${track.name},` : ""} has failed. Restart it, then measure.` : `Couldn’t measure. ${first(failed.why)}.`}
         actions={track ? [{ name: `Show ${track.name}`, onPress: () => onShow(track.id) }] : []} onClose={() => set((s) => ({ ...s, closed: failed.measuring }))} />}
       {done ? <Numbers song={song} done={done} state={state} selected={selected} onShow={onShow} set={set} />
         : !going && now?.how !== "failed" && <p className="none">Loudness, balance and clashes, in numbers. Agents get the same ones.</p>}

@@ -59,7 +59,7 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
     stopRamp: (row) => {
       const [, node, setting] = row.split(" ") as [string, string, string?];
       const what = setting === undefined ? { tempo: true as const } : { set: node as Id, field: `set.${setting}` };
-      const name = setting === undefined ? "The tempo’s ramp" : `The ramp on ${nameOf(dawai, node as Id, setting)}`;
+      const name = setting === undefined ? "The tempo’s fade" : `The fade on ${nameOf(dawai, node as Id, setting)}`;
       void ask("stop_ramp", what).then((o) => tell(o, { name, done: "stopped", doing: "stopping" }));
     },
   };
@@ -73,7 +73,7 @@ export function rampsOf(dawai: Dawai, { taken, tempoTaken }: Pick<Known, "taken"
     if (t.does !== "ramp" || t.ends <= running + 0.001) return [];
     const setting = t.field.slice("set.".length), name = nameOf(dawai, t.set, setting), at = rampable(dawai, t.set, setting), mover = dawai.mover(t.set, setting);
     const to = at && mover?.does === "ramp" && mover.on ? written(at.s, mover.to) : undefined;
-    return [row(`ramp ${t.set} ${setting}`, t.by, t.ends, to === undefined ? `Ramp on ${name}` : `${name} to ${to}`, trackOf(dawai, t.set))];
+    return [row(`ramp ${t.set} ${setting}`, t.by, t.ends, to === undefined ? `Fade on ${name}` : `${name} to ${to}`, trackOf(dawai, t.set))];
   });
   if (tempoTaken?.does === "ramp" && tempoTaken.ends > running + 0.001) all.push(row("ramp tempo", tempoTaken.by, tempoTaken.ends, `Tempo to ${tempoTaken.to}`));
   return all;

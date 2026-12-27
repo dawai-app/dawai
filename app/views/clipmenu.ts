@@ -13,7 +13,7 @@ interface Sampled { empty: boolean; ask: () => void }
 /** `song` and `clips`: what it does in each. Without one, it isn't there. `cannot`: its name in `Act`, while dawai may not do it yet. */
 interface Line { name: string; keys?: string; cannot?: string; song?: (clip: InSong) => void; clips?: (clip: InClips) => void }
 
-const SAMPLE = "Turn into a sample…";
+const SAMPLE = "Bounce to sample…";
 
 const LINES: readonly Line[] = [
   { name: "Launch", keys: "↩", cannot: "launch", clips: (c) => c.launch() },

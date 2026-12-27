@@ -14,8 +14,8 @@ export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...d
 /** The keyboard goes to that row's button, once it's drawn. */
 const toRow = (id: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.clips [data-row="${CSS.escape(id)}"] button`)?.focus()));
 
-/** The name a person gave a row. "Row 3" is what one is called until then. */
-const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.test(name) ? undefined : name);
+/** The name a person gave a row. "Scene 3" is what one is called until then, and "Row 3" in older songs. */
+const given = (name: string | undefined) => (name === undefined || /^(Row|Scene) \d+$/.test(name) ? undefined : name);
 
 /** The number of the open slot's row, from 0. It goes with its row when rows move, or one above goes. */
 export function useOpenSlot(rows: Song["rows"]) {
@@ -41,23 +41,23 @@ export function RowHeads({ song, act }: { song: Song; act: Act }) {
         const row = song.rows?.[r];
         return <RowHead key={row?.id ?? r} r={r} row={row} rows={song.rows ?? []} empty={!song.tracks.some((t) => t.clips[r])} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
       })}
-      <div className="add-row"><Button small label="Add a row" title="Add a row" onPress={() => void add()}>+</Button></div>
+      <div className="add-row"><Button small label="Add a scene" title="Add a scene" onPress={() => void add()}>+ Scene</Button></div>
     </div>
   );
 }
 
 function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; row?: { id: string; name: string }; rows: readonly { id: string }[]; empty: boolean; act: Act; naming: boolean; onNaming: (on: boolean) => void }) {
   const name = given(row?.name), cannot = notYet(act, "launchRow"), launch = () => act.launchRow(r);
-  const called = name ?? `Row ${r + 1}`, { ask, menu: asks } = useEndings();
+  const called = name ?? `Scene ${r + 1}`, { ask, menu: asks } = useEndings();
   const { props, menu } = useMenu(called, [
     { name: "Launch", keys: "↩", cannot, onPress: launch },
-    { name: "Put in the song", cannot: empty ? "This row is empty." : undefined, onPress: () => row && act.putRowInSong(row.id, called) },
+    { name: "Add to Song", cannot: empty ? "This scene is empty." : undefined, onPress: () => row && act.putRowInSong(row.id, called) },
     ...(row ? [
       { name: "Rename", keys: "⌘R", onPress: () => onNaming(true) },
       { name: "Duplicate", keys: "⌘D", onPress: () => void Promise.resolve(act.duplicateRow(row.id, called)).then((made) => made && toRow(made)) },
       { name: "Move up", keys: "⌥↑", disabled: r === 0, onPress: () => void Promise.resolve(act.moveRow(row.id, called, true)).then(() => toRow(row.id)) },
       { name: "Move down", keys: "⌥↓", disabled: r >= rows.length - 1, onPress: () => void Promise.resolve(act.moveRow(row.id, called, false)).then(() => toRow(row.id)) },
-      { name: "Turn into a sample…", cannot: notYet(act, "sampleRound") ?? (empty ? "This row has no clips." : undefined), onPress: () => ask(document.querySelector(`.clips [data-row="${CSS.escape(row.id)}"]`), (tail) => act.sampleRound(row.id, called, tail)) },
+      { name: "Bounce to sample…", cannot: notYet(act, "sampleRound") ?? (empty ? "This scene has no clips." : undefined), onPress: () => ask(document.querySelector(`.clips [data-row="${CSS.escape(row.id)}"]`), (tail) => act.sampleRound(row.id, called, tail)) },
       // The keyboard goes to the row that takes its place, or the one above.
       { name: "Remove", keys: "⌫", onPress: () => void Promise.resolve(act.removeRow(row.id, called)).then(() => { const next = rows[r + 1] ?? rows[r - 1]; if (next) toRow(next.id); }) },
     ] : []),
@@ -65,12 +65,12 @@ function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; ro
   return (
     <div className="row-launch" data-row={row?.id}>
       {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
-      <div {...props}><Button label={name ? `${name}: launch row ${r + 1}` : `Launch row ${r + 1}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
+      <div {...props}><Button label={name ? `${name}: launch scene ${r + 1}` : `Launch scene ${r + 1}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
       {menu}
       {asks}
       {naming && row && (
         <div className="renaming">
-          <Rename label="Row name" name={name ?? ""} onDone={(to) => closes(to && to !== row.name ? act.renameRow(row.id, to) : undefined, () => onNaming(false))} />
+          <Rename label="Scene name" name={name ?? ""} onDone={(to) => closes(to && to !== row.name ? act.renameRow(row.id, to) : undefined, () => onNaming(false))} />
         </div>
       )}
     </div>

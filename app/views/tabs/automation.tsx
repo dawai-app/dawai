@@ -233,7 +233,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
               const view = line.view, now = at();
               if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
             }} />
-          {held && <span className="lane-held">Held by {held.who.shape === 0 ? "you" : held.who.name}: {held.text}</span>}
+          {held && <span className="lane-held">Overridden by {held.who.shape === 0 ? "you" : held.who.name}: {held.text}</span>}
         </div>
         {/* Beside the lane's own box, not in it: a press or a key on these is none on the line. */}
         {off && back && (

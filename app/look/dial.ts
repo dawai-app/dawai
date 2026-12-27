@@ -53,18 +53,19 @@ export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, pe
 /** Where it was left. What has it now is said beside this, so two things are left out: that it has automation, and that a ramp
  *  has turned that off. */
 const leftReads = (s: Setting, m?: Named) => reads({ ...s, ...(s.movedBy === "automation" && { movedBy: undefined }), ...(m && m.does !== "curve" && !m.on && m.curved && { back: undefined }) });
+const said = (does: Named["does"]) => (does === "ramp" ? "fade" : does);
 /** In the middle of a sentence. */
-const whose = ({ who, does }: Named) => (!who ? `a ${does}` : who.shape === 0 ? `your ${does}` : `${who.name}’s ${does}`);
+const whose = ({ who, does }: Named) => (!who ? `a ${said(does)}` : who.shape === 0 ? `your ${said(does)}` : `${who.name}’s ${said(does)}`);
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 /** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left", or "Moss’s player". The line never breaks between a number and its unit. */
-export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : m.does === "player" ? first(whose(m)) : `${m.who?.name ?? "Ramp"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
+export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Overridden") : m.does === "player" ? first(whose(m)) : `${m.who?.name ?? "Fade"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
 /** Who has a setting that a macro moves, while something else has it, for "moved by …" under it. */
-export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a ramp" : m.who.shape === 0 ? "you" : m.who.name);
+export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a fade" : m.who.shape === 0 ? "you" : m.who.name);
 /** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
   : m.does === "curve" ? "Automation is moving it."
   : m.on ? `${first(whose(m))} is moving it${m.to === undefined ? "" : ` to ${m.to}`}${left && m.left ? `, ${m.left}` : ""}.`
-  : m.curved ? `Automation off since ${whose(m)}.` : `Held where ${whose(m)} left it.`);
+  : m.curved ? `Automation off since ${whose(m)}.` : `Overridden where ${whose(m)} left it.`);
 /** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
 export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */

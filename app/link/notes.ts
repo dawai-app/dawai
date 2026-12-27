@@ -49,7 +49,7 @@ export function noteActs({ dawai, ask, change, tell, say, unsay, notice }: With)
     const note = ++tried;
     void ask("try_sound", { sample: slice as Id, velocity: 100, note }).then((o) => {
       if (o.is === "refused") say({ id: "tried", text: `You didn’t hear it. ${reason(o.why)}` });
-      else if (o.is === "done" && o.silent) say({ id: "tried", text: o.silent === "not loaded" ? "The recording is still loading, so you don’t hear it yet." : UNHEARD[o.silent]("Master") });
+      else if (o.is === "done" && o.silent) say({ id: "tried", text: o.silent === "not loaded" ? "The sample is still loading, so you don’t hear it yet." : UNHEARD[o.silent]("Master") });
       else if (o.is === "done") unsay?.("tried");
     });
     return () => void ask("let_go_note", { note });

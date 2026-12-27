@@ -10,7 +10,7 @@ const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["contro
 /** The box that another takes the place of, what it is, and the Notes box it's in. */
 export interface Changing { id: string; name: string; is: string; kind: Module["kind"]; inside?: string }
 
-/** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. `change`: it's "Change to…" of this
+/** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. `change`: it's "Replace…" of this
  *  box, so nothing is added: the pressed one takes its place, and `onAdded` has the box. */
 export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, change }: { under: HTMLElement; song: Song; track: Channel; act: Act; chosen?: string; change?: Changing; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
   const notes = track.nodes.filter((n) => n.holds);
@@ -30,7 +30,7 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const at = into ? names[boxes.findIndex((n) => n.id === into.id)]! : WHOLE;
   // An effect goes after the chosen node, if that's in the place that's chosen and sound goes through it.
   const after = was.node && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
-  const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes box", effect: after ? `After ${after.name}` : `At the end of ${into?.name ?? track.name}`, control: undefined };
+  const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes device", effect: after ? `After ${after.name}` : `At the end of ${into?.name ?? track.name}`, control: undefined };
 
   const [text, setText] = useState(""), [found, setFound] = useState<{ for: string; ids: string[]; wrong?: string }>();
   const asked = act.find && text.trim() ? text : undefined, typed = useRef(asked);
@@ -47,9 +47,9 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || found.ids.includes(m.id)));
 
   // A Notes box runs once too, so it's asked about first.
-  const cannot = (m: Module) => (m.holds && into ? "One Notes box can’t go in another."
-    : m.once && into ? `${m.name} works on the whole track${change ? ", so not in a Notes box." : `. Choose “${WHOLE}” above.`}`
-    : m.kind === "control" && m.notes && !into ? "Follows notes, so it goes in a Notes box." : undefined);
+  const cannot = (m: Module) => (m.holds && into ? "One Notes device can’t go in another."
+    : m.once && into ? `${m.name} works on the whole track${change ? ", so not in a Notes device." : `. Choose “${WHOLE}” above.`}`
+    : m.kind === "control" && m.notes && !into ? "Follows notes, so it goes in a Notes device." : undefined);
   const [refused, setRefused] = useState<{ row: string; text: string }>(), busy = useRef(false);
   const add = async (m: Module) => {
     if (busy.current) return;
@@ -89,17 +89,17 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
     const not = cannot(m);
     return <Row key={m.id} flat past={!!not} title="" what={<><span className="name">{m.name}</span><span className="dim" title={not ?? m.words}>{not ?? m.words}</span></>}
       refusal={refused?.row === m.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
-      actions={[{ name: change ? "Change" : "Add", label: change ? `Change to ${m.name}` : `Add ${m.name}`, cannot: not, onPress: () => void add(m) }]} />;
+      actions={[{ name: change ? "Replace" : "Add", label: change ? `Replace with ${m.name}` : `Add ${m.name}`, cannot: not, onPress: () => void add(m) }]} />;
   };
   return (
-    <PanelUnder under={under} label={change ? `Change ${change.name} to` : "Add to the sound"} onClose={onClose}>
+    <PanelUnder under={under} label={change ? `Replace ${change.name} with` : "Add to the sound"} onClose={onClose}>
       <div className="modules" onKeyDown={keys} ref={top}>
         <div className="modules-top">
-          {act.find && <Field search hideLabel label="Find a box" placeholder="Find a box" value={text} problem={searching ? found.wrong : undefined} onChange={setText} />}
+          {act.find && <Field search hideLabel label="Find a device" placeholder="Find a device" value={text} problem={searching ? found.wrong : undefined} onChange={setText} />}
           {!change && boxes.length > 0 && <p className="goes-in">Goes in <Menu small label="Goes in" options={[...names, WHOLE]} value={at} onChoose={(name) => { setRefused(undefined); setInto(boxes[names.indexOf(name)]); }} /></p>}
         </div>
         {searching && !all.length && !found.wrong ? <Blank title={`Nothing here fits “${found.for.trim()}”.`} /> : (
-          <List label="Boxes">
+          <List label="Devices">
             {GROUPS.flatMap(([kind, heading]) => {
               const here = all.filter((m) => m.kind === kind);
               return here.length ? [<Day key={kind}>{heading}{!change && where[kind] && <span className="where" role="status">{where[kind]}</span>}</Day>, ...here.map(row)] : [];

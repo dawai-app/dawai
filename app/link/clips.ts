@@ -24,11 +24,11 @@ export const leftOut = (settings: readonly string[], clips: number) => {
 };
 /** What deleting the clips in some bars leaves there. */
 export const staying = ({ automation, fills }: Own) =>
-  automation && fills ? "The song’s automation and fills there stay." : automation ? "The song’s automation there stays." : fills ? "The fills there stay." : undefined;
+  automation && fills ? "The song’s automation and stutters there stay." : automation ? "The song’s automation there stays." : fills ? "The stutters there stay." : undefined;
 
 /** What didn't come along when bars were pasted. */
 const notAlong = ({ automation, fills }: Own) =>
-  automation && fills ? "The automation and fills in those bars weren’t copied." : automation ? "The automation in those bars wasn’t copied." : fills ? "The fills in those bars weren’t copied." : undefined;
+  automation && fills ? "The automation and stutters in those bars weren’t copied." : automation ? "The automation in those bars wasn’t copied." : fills ? "The stutters in those bars weren’t copied." : undefined;
 
 /** Whether the same clips are in both, in whatever order dawai has them and what's in them. */
 const sameClips = (a: readonly CopiedClip[], b: readonly CopiedClip[]) => {
@@ -263,7 +263,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const o = await does([{ do: "copy_clips", as, copies: clips.map((c) => ({ id: c.id, to: { in: c.in, row: "free" } })) }], clips.map((c) => c.name), "copied", "copying");
       const made = o?.ids?.[as[0]!];
       if (!o || made === undefined) return;
-      const did = clips.length > 1 ? `Copied ${clips.length} clips to Clips.` : `Copied “${first.name}” to row ${slotOf(made) + 1} in Clips.`;
+      const did = clips.length > 1 ? `Copied ${clips.length} clips to Clips.` : `Copied “${first.name}” to scene ${slotOf(made) + 1} in Clips.`;
       notice("copied to clips", curly(did + playersLeft(o, clips.length)), o.number, { clip: made });
     },
     addClip: async (track, slot) => {
@@ -435,8 +435,8 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   function newRow() {
     const all = rows(), names = new Set(all.map((r) => r.name));
     let n = all.length + 1;
-    while (names.has(`Row ${n}`)) n++;
-    return { name: `Row ${n}`, step: { make: { id: "?row", kind: "row", name: `Row ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
+    while (names.has(`Scene ${n}`)) n++;
+    return { name: `Scene ${n}`, step: { make: { id: "?row", kind: "row", name: `Scene ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
   }
   function words(bars: Bars) { const { music } = dawai.known(); return music ? inWords(music, bars) : "those bars"; }
 }

@@ -11,11 +11,11 @@ type Does = Parameters<Act["box"]>[2];
 export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, rename, run, take, across }: { take: Taking; across: MenuItem[]; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
-    ...(connect ? [{ name: "Connect to…", onPress: connect }] : []),
-    ...(send ? [{ name: "Send it to…", onPress: send }] : []),
-    ...(failed(n.state) ? [{ name: "Start it again", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
+    ...(connect ? [{ name: "Connect…", onPress: connect }] : []),
+    ...(send ? [{ name: "Add send…", onPress: send }] : []),
+    ...(failed(n.state) ? [{ name: "Restart", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
     ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
-    ...(change ? [{ name: "Change to…", onPress: change }] : []),
+    ...(change ? [{ name: "Replace…", onPress: change }] : []),
     { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", cannot: control ? "A copy would move nothing yet." : notYet(act, "duplicate"), onPress: () => run("duplicate") },
     ...(n.order ? [move("Move earlier", "earlier", "It’s first already."), move("Move later", "later", "It’s last already.")] : []),
@@ -31,14 +31,14 @@ export function acrossBoxes(act: Act, song: Song, track: Channel, n: Node, run: 
   if (!module) return [];
   const item = (name: string, does: Does, cannot?: string): MenuItem => ({ name, cannot, onPress: () => run(does) });
   const box = track.nodes.find((x) => x.id === is!.inside);
-  if (box) return [item(`Move out of ${box.name}`, "out", !module.notes ? undefined : module.kind === "source" ? "It plays the notes, so it stays in a Notes box." : "It follows the notes, so it stays with them.")];
-  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? `${n.name} works on the whole track, so not in a Notes box.` : undefined));
+  if (box) return [item(`Move out of ${box.name}`, "out", !module.notes ? undefined : module.kind === "source" ? "It plays the notes, so it stays in a Notes device." : "It follows the notes, so it stays with them.")];
+  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? `${n.name} works on the whole track, so not in a Notes device.` : undefined));
 }
 
 /** What comes out of the box becomes a sample. In a Notes box it plays once for each note, so there's no one sound to take. */
 function sampled(act: Act, n: Node, take: Taking): MenuItem {
-  const why = n.inside ? "It plays inside a Notes box. Turn that box into a sample." : n.loose ? "It isn’t joined up, so nothing is heard from it." : "why" in take.bars ? take.bars.why : undefined;
-  return { name: "Turn into a sample…", cannot: notYet(act, "sample") ?? why, onPress: () => take.ask(n.id) };
+  const why = n.inside ? "It plays inside a Notes device. Bounce that device to a sample." : n.loose ? "It isn’t joined up, so nothing is heard from it." : "why" in take.bars ? take.bars.why : undefined;
+  return { name: "Bounce to sample…", cannot: notYet(act, "sample") ?? why, onPress: () => take.ask(n.id) };
 }
 
 /** Asks for what a menu says, and then the keyboard goes where it should: to the copy, to the box before one that was removed,

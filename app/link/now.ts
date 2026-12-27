@@ -292,7 +292,7 @@ function notMoving(all: readonly NotMoving[], who: ReadonlyMap<string, Person>, 
     const what = one ? names.setting(set, field) : `${group.length} settings`;
     if (!held) return `Not moving ${what}. ${whose} took ${it} back.`;
     const back = one ? names.held(set, field) : undefined;
-    const how = !one ? "" : back === undefined ? " Turn its automation back on, then start the player again." : ` Press “Back to ${back}” there, then start the player again.`;
+    const how = !one ? "" : back === undefined ? " Turn its automation back on, then restart the player." : ` Press “Back to ${back}” there, then restart the player.`;
     return `Not moving ${what}. ${whose} moved ${it}.${how}`;
   }).join(" ");
   return { text, ...(several.length && { names: some(several) }), ...(!gone && all.some((n) => !n.held) && { again: true as const }) };

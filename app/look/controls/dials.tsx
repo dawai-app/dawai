@@ -149,7 +149,7 @@ export function Knob(p: KnobProps) {
   const { props: opens, menu } = useBackMenu(p.name, withTyping(p, p.disabled ? undefined : p.menu, dial.startTyping), p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const note = p.ramp?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (coming && size === "large" ? comingLine(coming) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Held" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
+  const note = p.ramp?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (coming && size === "large" ? comingLine(coming) : undefined) ?? (p.movedBy && `moved by ${movedNow(has) ?? p.movedBy}`) ?? (p.back && !small ? (!off ? "Overridden" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
@@ -348,7 +348,7 @@ export function Amount({ ends, showText = true, menu: items, ...s }: Setting & {
       </div>
       {ends && <span className="ends" aria-hidden><span>{ends[0]}</span><span>{ends[1]}</span></span>}
       {dial.typing ? <Type setting={s} close={dial.stopTyping} /> : showText && <span className="reads" aria-hidden>{s.text}</span>}
-      {showText && s.back && <><span className="note">{s.back.held === undefined ? "Automation off" : "Held"}</span><Way setting={s} back={s.back} home=".amount" /></>}
+      {showText && s.back && <><span className="note">{s.back.held === undefined ? "Automation off" : "Overridden"}</span><Way setting={s} back={s.back} home=".amount" /></>}
       {menu}
     </div>
   );
