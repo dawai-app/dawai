@@ -7,10 +7,11 @@ import { cancelItem, useLeavingMenu } from "../leaving.tsx";
 import { drawn, notYet, whyLeaving, type Channel, type Track } from "../model.ts";
 import { Guard } from "../row.tsx";
 import type { Opened, TabPart } from "../slot.ts";
-import soundTab from "../tabs/sound.tsx";
+import { Sound } from "../tabs/sound.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { NoTracks, type ViewProps, type WithEditor } from "../views.tsx";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
+import { heard } from "./wholeplaces.ts";
 import { Pictured } from "./picture.tsx";
 import { WholeSong } from "./whole.tsx";
 import "./large.css";
@@ -34,11 +35,13 @@ export function GraphView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
   const tracks = drawn(song);
   if (!tracks.length) return <NoTracks act={act} />;
   const track: Channel = (selected === "main" ? song.master : tracks.find((t) => t.id === selected)) ?? tracks[0]!;
+  const quiet = !heard(song, track, p.part.now.beat());
   const show = (to: string) => { setWhole(false); onSelect(to); };
   return (
     <div ref={view} className="graph-view">
       {!showsWhole && <Rail {...p} tracks={tracks} chosen={track.id} onChoose={show} />}
-      <div className="graph-main">
+      {/* A sound file dropped on a track with no sound makes it a sampler, on its graph as on its name. */}
+      <div className="graph-main" data-drop-track={showsWhole || track.id === "main" ? undefined : track.id} data-quiet={quiet || undefined}>
         <Shown {...p} track={track} whole={showsWhole} opened={wanted?.track === track.id ? wanted : undefined}
           tracks={tracks} onGraph={show} onShow={(to) => setWhole(to === "Whole song")} />
       </div>
@@ -61,14 +64,14 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
       <Choices tabs label="Show" options={SHOWS} value={whole ? "Whole song" : "Track"} onChoose={onShow} />
       {!whole && <b className="track-name" style={main ? undefined : trackVars(t.colour)}>{track.name}</b>}
       {whole && <span className="dim">Thick: output. Thin: sends.</span>}
-      <span className="gap" />
       <span className="bar-end" ref={setBarEnd} />
+      <span className="gap" />
     </div>
     {whole ? <WholeSong {...p} selected={track.id} />
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
-        <Pictured value><Guard name="Sound"><soundTab.Show {...tab} /></Guard></Pictured>
+        <Pictured value><Guard name="Sound"><Sound {...tab} /></Guard></Pictured>
       </EndOfGraph>
     )}
   </>);
@@ -82,7 +85,7 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
       {tracks.map((t) => <RailTrack key={t.id} act={act} track={t} chosen={chosen === t.id} onPress={() => onChoose(t.id)} />)}
       {/* "track-name": it's where a press still goes while something is being picked. */}
       <button type="button" className="track-name add" data-item aria-disabled={!!notYet(act, "addTrack")} title={notYet(act, "addTrack")} onClick={() => { if (!notYet(act, "addTrack")) void add(); }}>+ Track</button>
-      {song.master && <button type="button" className="track-name master" data-item data-chosen={chosen === "main"} aria-pressed={chosen === "main"} onClick={() => onChoose("main")}>Master</button>}
+      {song.master && <button type="button" className="track-name master" data-item data-track-name="main" data-chosen={chosen === "main"} aria-pressed={chosen === "main"} onClick={() => onChoose("main")}>Master{song.master.clipped ? <> <span className="bad">clipped</span></> : null}</button>}
     </nav>
   );
 }
@@ -90,7 +93,7 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
 function RailTrack({ act, track: t, chosen, onPress }: { act: ViewProps["part"]["act"]; track: Track; chosen: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} aria-pressed={chosen} aria-label={nameAloud(t)} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={nameAloud(t)} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</button>
     {menu}
   </>);
 }

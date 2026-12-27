@@ -14,3 +14,5 @@
 .graph-low .patch .node .knob .name { font-stretch: var(--width-narrow); }
 .graph-low .patch .node > .button { margin: -4px 0 2px 2px; }
 .graph-low .graph-end { width: 160px; gap: 5px; padding-bottom: 6px; }
+/* What's said under a device's name stands clear of the ring round "‹ Bass's sound". */
+.graph-low .box-panel > p { margin: 6px 0 0; }

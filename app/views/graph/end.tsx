@@ -5,6 +5,7 @@ import { Amount, BackButton, Level, Mute, Solo } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "../goes.tsx";
 import { notYet, reachesNothing, typing, wayBack, type Act, type Channel, type Now, type Song, type Track } from "../model.ts";
+import "./end.css";
 
 /** What the patch draws in place of its mixer. `pick`: sound that's being sent can go there. Without it, the mixer's box. */
 export const EndOfGraph = createContext<((pick?: "can") => ReactNode) | undefined>(undefined);
