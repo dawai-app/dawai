@@ -286,7 +286,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 |---|---|
 | `play: true`, `play: "17\|1"`, `stop: true` | |
 | `loop: "bars 17-20"`, `loop: "off"`, `loop: "on"`, `loop: "remove"` | Whole bars of the song go round, for everyone: see [looping some bars](core.md#looping-some-bars). `17-20`, `bar 17` and `17` are read too |
-| `launch: "bass/Answer"`, `launch: "Row 1"` | A row leaves tracks alone where it has no clip. The automation the clip has is turned on, also for a setting that had been moved. The reply says which |
+| `launch: "bass/Answer"`, `launch: "Scene 1"` | A row leaves tracks alone where it has no clip. The automation the clip has is turned on, also for a setting that had been moved. The reply says which |
 | `stop: "bass"` | Silent until it's launched or given back |
 | `stop: "energy"` | Ends a ramp where it is now |
 | `back: "bass"`, `back: true` | Gives a track, or every track, back to the song. Settings stay where they are, and the reply says which have their automation off |
