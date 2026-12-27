@@ -576,28 +576,32 @@ html { overscroll-behavior: none; }
 
 /* Loudness and the limiter, in the Master tab. */
 /* Every heading in the tab has as much above it and under it as those of the Agents tab. */
-.mastering, .mastering > section { display: grid; gap: 8px; }
+.side > .scrolls:has(> .mastering) { grid-template-columns: minmax(0, 1fr); }
+.mastering, .mastering > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .mastering { gap: 14px; }
 .mastering .heading, .export > .heading, .measurements > .heading { margin-bottom: -4px; }
 .over-said { display: grid; justify-items: start; gap: 4px; }
 .mastering p { margin: 0; }
 .mastering .pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
-.mastering .knobs { display: flex; gap: 14px; }
+.mastering .limiter-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+/* Nothing is wider than the panel: a menu gives way, and its choice ends in "…". */
+.mastering .menu, .measurements .menu { min-width: 0; }
+.mastering .menu select, .measurements .menu select { width: 100%; min-width: 0; }
 
 /* Export, in the Master tab. */
-.export, .export-form { display: grid; gap: 8px; }
+.export, .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .export .refusal { margin: 0; }
 .export .pair { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
 .export .pair > span:first-child { color: var(--dim); } /* a label, as “File name” is */
 .export .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px; }
 .export .halves .menu select { padding-right: 20px; }
-.export .buttons, .open-export { display: flex; gap: 6px; }
+.export .buttons, .open-export { display: flex; flex-wrap: wrap; gap: 6px; }
 .export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
 .export .more { display: inline-block; min-height: 24px; margin: -3px 0; padding: 0; background: none; text-decoration: underline; } /* big enough to press, and the lines stay as close */
 .export .back-on { margin-left: -11px; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
 
-.measurements, .measurements .bands { display: grid; gap: 8px; }
+.measurements, .measurements .bands { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .measurements h3 { font-size: var(--text-body); color: var(--dim); }
 .measurements .refusal { margin: 0; }
 .measurements .ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
