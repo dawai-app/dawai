@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Icon, Knob, Mark, Rename, failed, trackVars, useMenu, type MenuItem, type Waiting } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { useKept, type Kept } from "../kept.ts";
-import { typing, wayBack, type Act, type Node, type Rack, type Song } from "../model.ts";
+import { typing, wayBack, type Act, type Node, type Rack, type RackDoes, type Song } from "../model.ts";
 import "./rack.css";
 
 /** Which racks of a track are open. They start folded. */
@@ -23,10 +23,11 @@ export function rackState(rack: Rack, inside: readonly Node[], open: boolean): {
 }
 
 /** A rack's menu. `fold`: nothing where a rack has no frame to open, as in the whole song. */
-export function rackMenu(rename: () => void, run: (does: "duplicate" | "remove") => void, fold?: { open: boolean; to: (open: boolean) => void }): MenuItem[] {
+export function rackMenu(rack: Rack, rename: () => void, run: (does: RackDoes) => void, fold?: { open: boolean; to: (open: boolean) => void }): MenuItem[] {
   return [
     ...(fold ? [{ name: fold.open ? "Fold" : "Open", keys: "↩", onPress: () => fold.to(!fold.open) }] : []),
     { name: "Rename", keys: "⌘R", onPress: rename },
+    { name: rack.off ? "Switch on" : "Switch off", keys: "0", onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", onPress: () => run("duplicate") },
     { name: "Remove", keys: "⌫", onPress: () => run("remove") },
   ];
@@ -47,8 +48,8 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
 
 export interface Waits { id: string; name: string; who: Waiting }
 
-export function RackFrame({ rack, open, onFold, selected, state, bad, coming, waits, names, menu: items, onPress, renaming, onRename, track, knobs, children }: {
-  rack: Rack; open: boolean; onFold: (open: boolean) => void; selected: boolean; state?: string; bad?: boolean; coming?: boolean;
+export function RackFrame({ rack, open, onFold, onSwitch, selected, state, bad, coming, waits, names, menu: items, onPress, renaming, onRename, track, knobs, children }: {
+  rack: Rack; open: boolean; onFold: (open: boolean) => void; onSwitch: () => void; selected: boolean; state?: string; bad?: boolean; coming?: boolean;
   waits: readonly Waits[]; names: readonly string[]; menu: MenuItem[]; onPress: () => void; renaming: boolean; onRename: (name: string | undefined) => void | Promise<string | void> | string; track?: number; knobs: ReactNode; children?: ReactNode;
 }) {
   const { props, menu } = useMenu(rack.name, items);
@@ -63,8 +64,9 @@ export function RackFrame({ rack, open, onFold, selected, state, bad, coming, wa
             <Icon name="rack" /><b>{rack.name}</b>
           </button>
         )}
-        {state && <span className="state">{state}</span>}
+        {bad && <span className="state">{state}</span>}
         <button type="button" className="rack-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Open"} ${rack.name}`} title={open ? "Fold" : "Open"} onClick={() => onFold(!open)}><Icon name={open ? "down" : "right"} /></button>
+        <button type="button" className="rack-switch" aria-pressed={!rack.off} aria-label={`${rack.name} on`} onClick={onSwitch}>{rack.off ? "Off" : "On"}</button>
       </header>
       {rack.knobs.length > 0 && <div className="knobs">{knobs}</div>}
       {!open && <p className="rack-inside">{inside}</p>}
