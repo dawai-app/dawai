@@ -331,6 +331,8 @@ input { user-select: text; -webkit-user-select: text; }
 .st-stopped .top > :not(.sp, .sname) { opacity: .35; pointer-events: none; }
 .hp { display: flex; justify-content: space-between; align-items: center; }
 .pl.dim { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:is(.st-live, .st-unsaved) .rec:not([aria-pressed="true"]) .wo { display: none; }
+.sname { flex: none; }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mid { flex: 1; min-height: 0; display: flex; } main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 0; }

@@ -328,3 +328,5 @@ input { user-select: text; -webkit-user-select: text; }
 .st-stopped .top > :not(.sp, .sname) { opacity: .35; pointer-events: none; }
 .hp { display: flex; justify-content: space-between; align-items: center; }
 .pl.dim { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:is(.st-live, .st-unsaved) .rec:not([aria-pressed="true"]) .wo { display: none; }
+.sname { flex: none; }
