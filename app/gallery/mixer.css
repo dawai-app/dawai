@@ -4,5 +4,5 @@
 .clips.mixer-page .strip { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; }
 .clips.mixer-page .strip .rest { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
 .clips.mixer-page .strip .rest > div:last-child { display: grid; align-content: start; justify-items: stretch; }
-.clips.mixer-page .strip .level .slot { height: 100px; }
+.clips.mixer-page .strip .rest .level .slot { height: 100px; }
 .clips.mixer-page .corner.foot { gap: 14px; }

@@ -17,7 +17,7 @@ const seen = (page: Page, track: string, to: string) => strip(page, track).locat
 /** Where a send's place is in its strip. */
 const at = (page: Page, track: string, to: string) => strip(page, track).locator(`.track-sends > .send-knobs > [data-to="${to}"]`).evaluate((e) => { const a = e.getBoundingClientRect(), b = e.closest(".strip")!.getBoundingClientRect(); return [Math.round(a.x - b.x), Math.round(a.y - b.y)]; });
 /** What has been asked to change, with the group each was in. */
-const asked = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "edit" ? { steps: m.steps, group: m.group } : undefined))) as Promise<{ steps: Record<string, unknown>[]; group?: string }[]>;
+const asked = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "edit" ? { steps: m.steps, group: m.group } : m.is === "let_go" && "now" in m ? { steps: [{ set: m.set, field: m.field, now: m.now }], group: m.group } : undefined))) as Promise<{ steps: Record<string, unknown>[]; group?: string }[]>;
 
 test("letters in the order of the tracks, where an output goes, and each send at the same place on every track", async () => {
   const { page, faults } = await open();
