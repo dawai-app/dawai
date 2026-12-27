@@ -103,7 +103,7 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     const undone = w.undone_by && { undone: by(who.get(w.undone_by.who) ?? SOMEONE) };
     // A launch of a row, or a stop of everything, isn't about any track.
     const about = w.cue && w.tracks.length > 1 ? [] : w.tracks;
-    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(about.length && { about }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
+    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(about.length && { about }), ...(w.cue && { cue: true }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
     if (w.not_while_looping) return { ...change, bar: 0, when: `${w.asked}, not while looping` };
     // Its moment has come and only a recording is missing: it's at the next bar line until that has loaded.
     if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };

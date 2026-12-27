@@ -7,7 +7,7 @@ import type { ClipActs, Put } from "../picked.ts";
 import type { NoteTool, Module, PlaceFor, GraphActs } from "./graph.ts";
 import type { Macro, MoveTarget, RackActs } from "./racks.ts";
 import type { Master, MixerActs } from "./mixer.ts";
-import type { Sample, Sound, Given, Tail, BrowserActs } from "./browser.ts";
+import type { Sample, Sound, FromFolder, Given, Tail, BrowserActs } from "./browser.ts";
 import type { Clip, Track, Changed } from "./track.ts";
 import type { PointActs, Automates, FillActs, Hand, Rampable, NotRamped, Band } from "./lanes.ts";
 import type { Here, Change, Event, Way, InSong, Player, Connection } from "./agents.ts";
@@ -137,7 +137,7 @@ export interface TrackActs {
   find?: (text: string, kind?: "node") => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
   /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `instead`: `to` has
    *  a sound, and this takes its place. `wrong`: why nothing was added. */
-  addSound: (what: Given, to?: string, instead?: boolean) => Promise<{ id?: string; wrong?: string } | void> | void;
+  addSound: (what: Given | FromFolder, to?: string, instead?: boolean) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
    *  node. `wrong`: why nothing was added. */
@@ -162,7 +162,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
-  hearIt?: (beat: number) => Promise<true | void>; // "Hear it": back to the song, to that beat, and play. True if all of it was taken
+  hearIt?: (beat: number) => Promise<true | void>; // "Play" on a notice: back to the song, to that beat, and play. True if all of it was taken
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
   removeLoop: () => void;

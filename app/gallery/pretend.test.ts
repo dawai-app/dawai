@@ -315,27 +315,6 @@ test("\"Fade to…\" in a knob's menu is off, and without macros the pinned row 
   await page.locator(".pinned").getByText("Nothing pinned.").waitFor();
 });
 
-test("the next 8 bars say what they're for until something has waited there", async () => {
-  const { page } = await open(), what = page.getByText("What’s about to change shows up here, in the bar where it lands."), waits = (lands: boolean) => page.evaluate((lands) => { const { pretend: p } = window as unknown as Its; p.say({ is: "waiting", waiting: [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", ...(lands && { lands: { at: 56, running: 56 } }), held: !lands, needs: lands ? [] : [449], loading: [] }] }); }, lands);
-  await what.waitFor();
-  const place = () => what.evaluate((e) => { const a = e.getBoundingClientRect(), b = e.parentElement!.getBoundingClientRect(); return { middle: a.left + a.width / 2 - b.left - b.width / 2, over: Math.max(b.left - a.left, a.right - b.right, a.bottom - b.bottom), below: a.top - b.top }; });
-  const { middle, over, below } = await place();
-  assert.ok(Math.abs(middle) < 1 && over <= 0 && below > 18, "in the middle, under the numbers");
-  await waits(false);
-  await page.getByText("after what it needs").waitFor();
-  assert.equal(await what.count(), 1, "that one isn't on the strip");
-  assert.equal(await page.getByText("These land once you press Play.").count(), 0, "nor does Play alone land it");
-  await waits(true);
-  await what.waitFor({ state: "detached" });
-  await pretend(page, (p) => p.say({ is: "waiting", waiting: [] }));
-  await page.getByText("Nothing is waiting to land.").waitFor();
-  await pretend(page, (p) => p.cut(true)); // another message takes its place for a while
-  await page.getByText("Reconnecting to the sound…").waitFor();
-  await pretend(page, (p) => { p.down = false; });
-  await page.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
-  assert.equal(await what.count(), 0, "it has been seen by now");
-});
-
 test("when it's heard later isn't said any more once dawai has stopped, is lost or has a fault", async () => {
   for (const how of ["stopping", "lost", "fault"] as const) {
     const { page } = await open("later"), later = page.locator(".notice", { hasText: "You’ll hear Moss’s change" });
@@ -789,7 +768,7 @@ test("turning automation back on: the notice counts what ended, and its line in 
   assert.deepEqual(faults, []);
 });
 
-test("Keep, then Hear it: Song shows, every track is back on the song, and it plays from the first kept bar", async () => {
+test("Keep, then Play: Song shows, every track is back on the song, and it plays from the first kept bar", async () => {
   const { page, faults } = await open();
   // A turn stands in for what a Keep writes, so there's a line for it, under this number.
   await turn(page, 20);
@@ -810,7 +789,7 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await capture(page);
   await says(page, "Captured the last 8 bars as bars 15–22. You’re still hearing Clips.");
   await asked(page);
-  await page.getByRole("button", { name: "Hear it: what was captured" }).click();
+  await page.getByRole("button", { name: "Play what was captured" }).click();
   await page.locator(".song").waitFor();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await answered(page);

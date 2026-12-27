@@ -25,9 +25,9 @@ test("the notice says what was recorded, and where", () => {
 
 test("a setting's first line is said", () => {
   const first = (field: string, more = {}) => line(field, 17, 24, { first: true, ...more });
-  assert.equal(says(first("set.cutoff")), "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song.");
+  assert.equal(says(first("set.cutoff")), "Recorded Filter: Cutoff, bars 17–24. It is now automated.");
   assert.equal(says(first("set.cutoff", { in: "c1" })), "Recorded Filter: Cutoff in “Answer”, bars 17–24. It now follows the clip’s line.");
-  assert.equal(says(first("set.cutoff"), line("set.reso", 17, 24)), "Recorded 2 settings, bars 17–24. Filter: Cutoff now follows a line for the whole song.");
-  assert.equal(says(first("set.cutoff"), first("set.reso")), "Recorded 2 settings, bars 17–24. Filter: Cutoff and Filter: Reso now follow lines for the whole song.");
-  assert.equal(says(first("set.cutoff"), first("set.reso"), first("set.drive")), "Recorded 3 settings, bars 17–24. 3 of them now follow lines for the whole song.");
+  assert.equal(says(first("set.cutoff"), line("set.reso", 17, 24)), "Recorded 2 settings, bars 17–24. Filter: Cutoff is now automated.");
+  assert.equal(says(first("set.cutoff"), first("set.reso")), "Recorded 2 settings, bars 17–24. Filter: Cutoff and Filter: Reso are now automated.");
+  assert.equal(says(first("set.cutoff"), first("set.reso"), first("set.drive")), "Recorded 3 settings, bars 17–24. 3 of them are now automated.");
 });

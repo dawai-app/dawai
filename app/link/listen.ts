@@ -6,7 +6,7 @@ import type { Dawai } from "./dawai.ts";
 import type { Silent } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { nextNote } from "./notes.ts";
-import type { Given } from "../views/model.ts";
+import type { Heard } from "../views/model.ts";
 
 /** dawai lets go of it by itself after this long. */
 const LASTS = 30_000;
@@ -28,7 +28,7 @@ export const quiet = (dawai: Dawai) => playing.get(dawai)?.();
  *  few words. `wrong`: why dawai wouldn't play it. `heard`: how long it's heard, in ms, if that's shorter than it's held:
  *  `over` is then called at that time too, and the note is left to ring until something else ends it. */
 export function listening(dawai: Dawai, ask: Dawai["ask"]) {
-  return (what: Given, over: (said?: string, wrong?: string) => void, heard?: number): (() => void) => {
+  return (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number): (() => void) => {
     quiet(dawai);
     const note = nextNote();
     let { turn, playing: was } = dawai.known().playback, done = false;
@@ -47,7 +47,9 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
       over(said, wrong);
     };
     const ends = setTimeout(() => ended(), LASTS);
-    const gone = heard !== undefined && heard < LASTS ? setTimeout(() => over(), heard) : undefined;
+    const short = heard !== undefined && heard < LASTS;
+    // One from a folder is read first, so how long it's heard counts from when it's answered.
+    let gone = short && !("in_folder" in what) ? setTimeout(() => over(), heard) : undefined;
     const unwatch = dawai.watch(() => {
       const { state, playback: now } = dawai.known();
       // A pause ends it, and so does an agent's Play with the sound off.
@@ -56,11 +58,12 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
       if (state !== "on" || paused || (now.playing && now.silent)) ended();
     });
     playing.set(dawai, () => ended());
-    const sound = "sound" in what ? { sound: what.sound } : { sample: what.sample as Id };
+    const sound = "sound" in what ? { sound: what.sound } : "in_folder" in what ? { in_folder: what.in_folder } : { sample: what.sample as Id };
     void ask("try_sound", { ...sound, velocity: 100, note }).then((o) => {
       if (o.is === "refused") ended(undefined, `You didn’t hear it: ${reason(o.why)}`);
       else if (o.is !== "done") ended();
       else if (o.silent) ended(UNHEARD[o.silent]);
+      else if (short && "in_folder" in what && !done) gone = setTimeout(() => over(), heard);
     });
     return stop;
   };

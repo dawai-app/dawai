@@ -183,7 +183,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
           <p>In the folder Exports, with your songs.</p>
           {!form.some && <p className="dim">It ends when the last echo has gone.</p>}
           {stems && <><p>{stemWords(stems)}</p><p className="dim">Together they make the mix as it is before Master’s level and limiter.</p></>}
-          <p className="dim">The song as written. Launched clips and players are left out until you keep them. Solo is ignored.</p>
+          <p className="dim">The song as written. Launched clips and players are left out until you capture them. Solo is ignored.</p>
           {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal text={form.wrong.text} onClose={() => change({})} />}
           <Differs key={String(form.stems)} all={apart} players={players} id={differs} onBack={act.allBack} onChange={say} />
           <span className="buttons">

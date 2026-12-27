@@ -46,7 +46,7 @@ test("a source and a Notes box go silent, an effect lets the sound through, and 
   const [notes, filter, mute] = [ids.notes, ids.filter, ids.mute].map((id) => brokeOf(dawai, id)!) as [Broke, Broke, Broke];
   assert.deepEqual([inWords([filter]), inWords([notes]), inWords([mute]), inWords([filter, notes, mute])], [
     { failed: "Filter on Bass failed.", text: "It’s switched off, and the rest plays on." },
-    { failed: "Keys on Bass failed.", text: "It’s switched off and makes no sound until it’s started again. The rest plays on." },
+    { failed: "Keys on Bass failed.", text: "It’s switched off and makes no sound until it’s restarted. The rest plays on." },
     { failed: "Part of Bass failed.", text: "It’s switched off, and the rest plays on." },
     { failed: "Filter on Bass and 2 more failed.", text: "They’re switched off, and the rest plays on." },
   ]);
@@ -61,6 +61,6 @@ test("“Start it again” asks dawai, and says so only when it has to wait for 
     await settled();
     assert.deepEqual(pretend.heard.at(-1), { is: "restart", ask: 1, node: ids.filter });
     assert.equal(state(ids.filter), playing ? undefined : "Failed, switched off");
-    assert.deepEqual(said.map((m) => m.text), playing ? [] : ["Filter starts again with the next Play."]);
+    assert.deepEqual(said.map((m) => m.text), playing ? [] : ["Filter restarts with the next Play."]);
   }
 });

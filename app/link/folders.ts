@@ -1,0 +1,296 @@
+// The folders of sounds that a person picked: the list, what's in them, and adding one of those sounds to the song. It has a
+// connection of its own, see the end of messages.ts, and it outlives the browser and the song, as the connection does.
+import { curly, reason } from "./act.ts";
+import type { Brought } from "./bring.ts";
+import type { Clock, Dawai, Line } from "./dawai.ts";
+import { VERSION, type AskOfFolders, type AsksOfFolders, type HelloFolders, type OfFolders, type PickedFolder, type SoundInFolder } from "./messages.ts";
+import type { FromAFolder, FoldersActs, FoldersState, FromFolder, Picking } from "../views/model.ts";
+
+/** How many sounds one answer has at most. */
+const PAGE = 200;
+/** After a folder was read again dawai has forgotten how long its sounds are. It may have read it too fast to say anything, so
+ *  what's on the screen is said again, after these many milliseconds too. */
+const AGAIN = [300, 2000];
+const TOLD = "dawai.folders.told";
+
+interface Want { folder?: number; for: string }
+const same = (a: Want | undefined, b: Want | undefined) => a?.folder === b?.folder && a?.for === b?.for;
+type Reply = Extract<OfFolders, { is: "answer" | "sounds" | "refused" }>;
+
+export interface World {
+  /** One edit that adds it, and says so. It answers as `addSound` does. */
+  land: (what: FromFolder, to?: string, instead?: boolean) => Promise<{ id?: string; wrong?: string } | void> | void;
+  /** A notice. */
+  say: (id: string, text: string) => void;
+  /** The Mac's own dialog, in the Mac app only. */
+  pick?: () => Promise<Picking>;
+}
+
+export class Folders {
+  readonly #dawai: Dawai;
+  readonly #clock: Clock;
+  readonly #world: World;
+  readonly #watching = new Set<() => void>();
+  #line: Line | undefined;
+  #ready = false;
+  #uses = 0;
+  #asks = 0;
+  readonly #pending = new Map<number, (reply?: Reply) => void>();
+  #state: FoldersState = { lengths: new Map(), coming: new Map() };
+  /** What the browser shows now, how many rows of it are wanted, and what has changed since it was asked. */
+  #want: Want | undefined;
+  #limit = PAGE;
+  #stale = false;
+  #asking = false;
+  /** The folder whose opening isn't answered yet. */
+  #entering: number | undefined;
+  #shown: number[] = [];
+  #sent = "";
+  #queue: Promise<unknown> = Promise.resolve();
+  readonly #stops = new Map<number, AbortController>();
+
+  constructor(dawai: Dawai, clock: Clock, world: World) {
+    this.#dawai = dawai;
+    this.#clock = clock;
+    this.#world = world;
+  }
+
+  get canPick() { return !!this.#world.pick; }
+  watch = (look: () => void) => { this.#watching.add(look); return () => { this.#watching.delete(look); }; };
+  state = () => this.#state;
+  #tell(more: Partial<FoldersState>) {
+    this.#state = { ...this.#state, ...more };
+    for (const look of this.#watching) look();
+  }
+
+  /** The browser shows it, so it's connected, and stays so. */
+  use = () => {
+    this.#uses++;
+    if (!this.#line) this.#open();
+    return () => { this.#uses--; };
+  };
+
+  #open() {
+    let over = false;
+    const closed = () => {
+      if (over) return;
+      over = true;
+      if (this.#line !== line) return;
+      this.#line = undefined;
+      this.#ready = false;
+      this.#sent = "";
+      for (const done of [...this.#pending.values()]) done();
+      this.#pending.clear();
+      this.#clock.later(() => { if (this.#uses && !this.#line) this.#open(); }, 1000);
+    };
+    const line = this.#dawai.folders({
+      opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, folders: true } satisfies HelloFolders)),
+      heard: (text) => { if (!over && this.#line === line) this.#hear(JSON.parse(text) as OfFolders); },
+      closed,
+    });
+    this.#line = line;
+  }
+
+  #hear(m: OfFolders) {
+    switch (m.is) {
+      case "folders": return this.#folders(m.folders, m.wrong, m.fix);
+      case "lengths": return this.#tell({ lengths: this.#lengths(m.lengths.map((l) => [l.sound, l.length])) });
+      case "answer": case "sounds": case "refused": {
+        const done = this.#pending.get(m.ask);
+        this.#pending.delete(m.ask);
+        return done?.(m);
+      }
+      // With the wrong secret, or from another version, the window hears of that on its first connection.
+      case "no": return;
+    }
+  }
+
+  #lengths(more: [number, number][]) {
+    if (!more.length) return this.#state.lengths;
+    return new Map([...this.#state.lengths, ...more]);
+  }
+
+  #folders(list: PickedFolder[], wrong?: string, fix?: string) {
+    const first = !this.#ready, had = this.#state.list ?? [];
+    this.#ready = true;
+    const read = list.some((f) => f.how === "read" && had.find((h) => h.folder === f.folder)?.how !== "read");
+    const marks = (all: readonly PickedFolder[]) => all.map((f) => `${f.folder} ${f.how} ${f.sounds} ${"so_far" in f ? f.so_far : ""}`).join();
+    if (first || marks(list) !== marks(had)) this.#stale = true;
+    // After a restart nothing is read, and a folder that's gone from the list has nothing to show.
+    let { opened } = this.#state;
+    const at = list.find((f) => f.folder === opened);
+    if (opened !== undefined && (!at || (at.how === "not_read" && this.#entering !== opened))) opened = undefined;
+    this.#tell({ list, wrong, fix, opened });
+    if (read) this.#resend();
+    this.#pump();
+  }
+
+  #ask<A extends keyof AsksOfFolders>(is: A, more: AsksOfFolders[A]): Promise<Reply | undefined> {
+    if (!this.#line || !this.#ready) return Promise.resolve(undefined);
+    const ask = ++this.#asks;
+    return new Promise((done) => {
+      this.#pending.set(ask, done);
+      this.#line!.send(JSON.stringify({ is, ask, ...more } as AskOfFolders));
+    });
+  }
+
+  /** What the browser shows. Without it, nothing is looked for. */
+  show = (want: Want | undefined) => {
+    if (same(want, this.#want)) return;
+    this.#want = want && { folder: want.folder, for: want.for };
+    this.#limit = PAGE;
+    this.#pump();
+  };
+  /** The end of the rows is in sight, so the next ones are wanted. */
+  more = () => {
+    const found = this.#state.found;
+    if (!found || found.sounds.length >= found.all || this.#limit > found.sounds.length) return;
+    this.#limit = found.sounds.length + PAGE;
+    this.#pump();
+  };
+
+  // One at a time, and then only for what stands there by now: dawai answers in order.
+  async #pump() {
+    const want = this.#want, had = this.#state.found;
+    if (!want || this.#asking || !this.#ready) return;
+    const here = !!had && had.folder === want.folder && had.for === want.for;
+    const whole = !here || this.#stale;
+    if (!whole && had.sounds.length >= Math.min(this.#limit, had.all)) return;
+    this.#asking = true;
+    this.#stale = false;
+    const sounds: SoundInFolder[] = whole ? [] : [...had.sounds], lengths: [number, number][] = [];
+    let all = 0, notRead = 0, ok = false;
+    do {
+      const got = await this.#ask("sounds", { folder: want.folder, ...(want.for && { for: want.for }), ...(sounds.length && { from: sounds.length }) });
+      if (got?.is !== "sounds") break;
+      ok = true;
+      ({ all, not_read: notRead } = got);
+      if (!got.sounds.length) { all = sounds.length; break; }
+      sounds.push(...got.sounds);
+      for (const s of got.sounds) if (s.length !== undefined) lengths.push([s.sound, s.length]);
+    } while (whole && sounds.length < Math.min(this.#limit, all));
+    this.#asking = false;
+    // Rows of another folder would be wrong here. Those of the search before stay until this one is answered.
+    if (ok && this.#want?.folder === want.folder) this.#tell({ found: { folder: want.folder, for: want.for, sounds, all, notRead }, lengths: this.#lengths(lengths) });
+    if (ok) void this.#pump();
+  }
+
+  /** The sounds whose rows are on the screen. */
+  screen = (sounds: number[]) => {
+    this.#shown = sounds.slice(0, PAGE);
+    const says = JSON.stringify(this.#shown);
+    if (says === this.#sent || !this.#line || !this.#ready) return;
+    this.#sent = says;
+    this.#line.send(JSON.stringify({ is: "on_screen", sounds: this.#shown }));
+  };
+  #resend = () => {
+    this.#sent = "";
+    if (this.#shown.length) this.screen(this.#shown);
+  };
+
+  #refused(folder: number, got: Reply | undefined) {
+    this.#tell({ refused: got?.is === "refused" ? { folder, text: reason(got) } : undefined });
+  }
+  async #read(folder: number, is: "open_folder" | "look_again") {
+    this.#tell({ refused: undefined });
+    const got = await this.#ask(is, { folder });
+    this.#refused(folder, got);
+    this.#stale = true;
+    void this.#pump();
+    this.#resend();
+    for (const ms of AGAIN) this.#clock.later(this.#resend, ms);
+  }
+  /** A person opens a folder: it's read, and its sounds are shown in place of the list. */
+  enter = async (folder: number) => {
+    this.#entering = folder;
+    this.#tell({ opened: folder });
+    await this.#read(folder, "open_folder");
+    if (this.#entering === folder) this.#entering = undefined;
+  };
+  back = () => this.#tell({ opened: undefined });
+  lookAgain = (folder: number) => void this.#read(folder, "look_again");
+  /** "Read them": those that weren't since dawai started. */
+  readAll = () => { for (const f of this.#state.list ?? []) if (f.how === "not_read") void this.#read(f.folder, "open_folder"); };
+  remove = async (folder: number) => {
+    const name = this.#state.list?.find((f) => f.folder === folder)?.name ?? "";
+    this.#tell({ refused: undefined });
+    const got = await this.#ask("remove_folder", { folder });
+    this.#refused(folder, got);
+    if (got?.is === "answer") this.#world.say("removed folder", `Removed “${curly(name)}” from the browser. Its files are untouched.`);
+    this.#stale = true;
+    void this.#pump();
+    return got?.is === "answer";
+  };
+
+  pick = async () => {
+    if (!this.#world.pick || this.#state.picking) return;
+    const had = this.#state.list?.length;
+    this.#tell({ picking: true, unpicked: undefined });
+    const got = await this.#world.pick().catch((): Picking => ({ wrong: "dawai couldn't open the Mac's dialog", fix: "Try again" }));
+    this.#tell({ picking: false, unpicked: got.wrong ? reason({ wrong: got.wrong, fix: got.fix }) : undefined });
+    if (got.folder === undefined || had !== 0 || stored()) return;
+    this.#world.say("first folder", "dawai only reads your folders. It never changes what’s in them.");
+  };
+  unpickedClosed = () => this.#tell({ unpicked: undefined });
+  refusedClosed = () => this.#tell({ refused: undefined });
+
+  #coming(sound: number, now: FromAFolder | undefined) {
+    const coming = new Map(this.#state.coming);
+    if (now) coming.set(sound, now);
+    else coming.delete(sound);
+    this.#tell({ coming });
+  }
+  /** Adds a sound to the song: dawai reads it, and then one edit uses it. One at a time, as dawai takes them. */
+  add = (sound: number, name: string, to?: string, instead?: boolean): Promise<{ id?: string } | void> => {
+    const now = this.#state.coming.get(sound);
+    if (now && now.wrong === undefined) return Promise.resolve();
+    const stop = new AbortController(), songs = this.#dawai.songs;
+    this.#stops.set(sound, stop);
+    this.#coming(sound, { name, waits: true });
+    const here = () => !stop.signal.aborted && this.#dawai.songs === songs;
+    const done = this.#queue.then(async (): Promise<{ id?: string } | void> => {
+      // Cancelled, or another song is open: its row went then, and there may be another for this sound by now.
+      if (!here()) return;
+      this.#coming(sound, { name, done: 0 });
+      const got: Brought = await this.#dawai.bringSound(sound, name, { signal: stop.signal, far: (part) => {
+        const done = Math.floor(part * 100) / 100;
+        if (done !== this.#state.coming.get(sound)?.done) this.#coming(sound, { name, done });
+      } });
+      if (!here()) return got.is === "read" ? got.done() : undefined;
+      if (got.is === "no") return this.#coming(sound, { name, wrong: `${curly(reason(got))} Nothing was ${instead ? "changed" : "added"}.` });
+      this.#coming(sound, { name, done: 1, landing: true });
+      const made = await this.#world.land({ file: got.file, name: got.name, same: got.same }, to, instead);
+      got.done();
+      if (made?.wrong) return this.#coming(sound, { name, wrong: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
+      this.#coming(sound, undefined);
+      return made || undefined;
+    });
+    this.#queue = done.catch(() => {});
+    return done;
+  };
+  /** Stops one that's on its way, or takes away why one didn't come. */
+  close = (sound: number) => {
+    this.#stops.get(sound)?.abort();
+    this.#coming(sound, undefined);
+  };
+  /** Another song is open. Nothing more of the last one's comes in. */
+  moved() {
+    for (const stop of this.#stops.values()) stop.abort();
+    this.#stops.clear();
+    if (this.#state.coming.size) this.#tell({ coming: new Map() });
+  }
+
+  acts(): FoldersActs {
+    const { canPick, use, show, more, screen, enter, back, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close } = this;
+    return { canPick, use, show, more, screen, enter, back, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close };
+  }
+}
+
+/** Whether it has been said once that dawai only reads. If it hasn't, from now on it has. */
+function stored() {
+  try {
+    if (localStorage.getItem(TOLD)) return true;
+    localStorage.setItem(TOLD, "1");
+  } catch { /* then it's said again another time */ }
+  return false;
+}

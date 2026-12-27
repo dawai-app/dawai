@@ -54,7 +54,7 @@ export function fillActs({ dawai, change, tell, notice }: With): FillActs {
     if (o.is !== "done") return tell(o, { name: "The stutter", done: "changed", doing: "changing" });
     const name = had?.name ?? "Stutter";
     if (first) notice("line", curly(`Added a Stutter to ${trackName(track)}.`), o.number);
-    else if (o.outcome?.automated?.length) notice("line", `${name}: Hold and ${name}: Slice now follow the stutters for the whole song.`, o.number);
+    else if (o.outcome?.automated?.length) notice("line", `${name}: Hold and ${name}: Slice are now automated.`, o.number);
   };
   /** What says which fill, to dawai. None: the Stutter has gone meanwhile. */
   const held = (track: string, f: Pick<Fill, "from" | "beats">): Holding | undefined => {

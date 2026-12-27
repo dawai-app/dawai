@@ -1,5 +1,6 @@
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Setting } from "./graph.ts";
+import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
 
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
@@ -26,6 +27,11 @@ export type Tail = "keep" | "wrap";
 
 /** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
+/** What can be listened to: that, or a sound in a folder that a person picked, by its number. */
+export type Heard = Given | { in_folder: number };
+/** A sound file that dawai has just brought in from a folder: one edit puts it in the song. `same`: the recording that has it
+ *  already. `name`: what it would be called. */
+export interface FromFolder { file: string; name: string; same?: string }
 
 /** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
  *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. `unsure`: the connection broke, so nobody knows whether it did. */
@@ -39,10 +45,51 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 export interface BrowserActs {
   /** Plays a sound or a recording without putting it in the song, and gives back what stops it. `over` is called if it ends
    *  otherwise, with why nothing is heard, or why dawai wouldn't. */
-  audition?: (what: Given, over: (said?: string, wrong?: string) => void, heard?: number) => (() => void) | void;
+  audition?: (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number) => (() => void) | void;
   findSound: () => void;
   /** Gives a recording of the song another name. It answers as `renameMacro` does. */
   renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
   /** Takes a recording out of the song. `wrong`: why it stays, such as what plays it. `gone`: it's out. */
   removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
 }
+
+/** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that
+ *  adds it is on its way, so it can't be cancelled. `wrong`: why it didn't come. */
+export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; wrong?: string }
+/** What the Mac's dialog came to: the folder's number, or why not, or nothing if nothing was chosen. */
+export interface Picking { folder?: number; wrong?: string; fix?: string }
+
+/** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
+ *  with it. `opened`: the folder whose sounds are shown. `found`: the rows of what was asked for, by folder and search.
+ *  `unpicked`: why a folder wasn't taken. */
+export interface FoldersState {
+  list?: readonly PickedFolder[];
+  wrong?: string;
+  fix?: string;
+  opened?: number;
+  found?: { folder?: number; for: string; sounds: readonly SoundInFolder[]; all: number; notRead: number };
+  lengths: ReadonlyMap<number, number>;
+  coming: ReadonlyMap<number, FromAFolder>;
+  refused?: { folder: number; text: string };
+  picking?: boolean;
+  unpicked?: string;
+}
+export interface FoldersActs {
+  canPick: boolean;
+  /** Connects, and gives back what says that it isn't shown any more. */
+  use: () => () => void;
+  show: (want?: { folder?: number; for: string }) => void;
+  more: () => void;
+  screen: (sounds: number[]) => void;
+  enter: (folder: number) => void;
+  back: () => void;
+  lookAgain: (folder: number) => void;
+  readAll: () => void;
+  remove: (folder: number) => Promise<boolean>;
+  pick: () => void;
+  unpickedClosed: () => void;
+  refusedClosed: () => void;
+  add: (sound: number, name: string, to?: string, instead?: boolean) => Promise<{ id?: string } | void>;
+  close: (sound: number) => void;
+}
+export type FoldersHere = FoldersState & FoldersActs;
