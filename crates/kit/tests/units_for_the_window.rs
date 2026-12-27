@@ -102,6 +102,7 @@ fn examples(was: &Value) -> String {
     for (i, &(unit, lowest, highest, choices, between)) in LINES.iter().enumerate() {
         let setting = Setting {
             id: "it",
+            shown: None,
             unit,
             lowest,
             highest,

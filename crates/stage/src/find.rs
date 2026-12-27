@@ -219,7 +219,10 @@ impl Item {
 
     fn node(node: &About) -> Item {
         let settings = node.settings.iter();
-        let says = |one: &AboutSetting| format!("{} {}", one.help, one.choices.join(" "));
+        let says = |one: &AboutSetting| {
+            let shown = one.shown.unwrap_or_default();
+            format!("{shown} {} {}", one.help, one.choices.join(" "))
+        };
         let settings = settings.map(|setting| (setting.id, says(setting)));
         // A list has settings of its own, for each entry.
         let list = node.list.iter().map(|list| {
@@ -283,6 +286,12 @@ pub fn meant(node: &str, written: &str) -> Vec<String> {
     let Some(node) = all.iter().find(|one| one.id == node) else {
         return vec![];
     };
+    // By the name a person sees, it can only be that one.
+    let asked = Exact::new(written).words;
+    let shown = |one: &&AboutSetting| one.shown.is_some_and(|it| Exact::new(it).words == asked);
+    if let Some(one) = node.settings.iter().find(shown) {
+        return vec![one.id.into()];
+    }
     let item = Item::node(node);
     let meant = item.has_with(&words(written));
     match meant.len() {
@@ -346,6 +355,7 @@ fn about(tool: &'static Tool) -> AboutTool {
 fn about_setting(setting: &Setting) -> AboutSetting {
     AboutSetting {
         id: setting.id,
+        shown: None,
         range: setting.range(),
         start: format!("Starts at {}", setting.written(&setting.start)),
         help: setting.help,
@@ -392,6 +402,7 @@ mod tests {
     fn setting(id: &'static str, help: &'static str) -> AboutSetting {
         AboutSetting {
             id,
+            shown: None,
             range: "0 to 1".into(),
             start: "Starts at 0".into(),
             help,

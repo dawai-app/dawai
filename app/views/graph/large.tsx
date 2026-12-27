@@ -9,15 +9,13 @@ import { Guard } from "../row.tsx";
 import type { Opened, TabPart } from "../slot.ts";
 import soundTab from "../tabs/sound.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
-import { NoTracks, SoundView, type ViewProps, type WithEditor } from "../views.tsx";
+import { NoTracks, type ViewProps, type WithEditor } from "../views.tsx";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
+import { Pictured } from "./picture.tsx";
+import { WholeSong } from "./whole.tsx";
 import "./large.css";
 
 const SHOWS = ["Track", "Whole song"] as const;
-/** The whole song is today's rows with their cables, which come with the editor below them. It's given this tab, which
- *  draws nothing, and large.css hides it. */
-const NOTHING_BELOW = [{ id: "none", order: 0, name: () => "Nothing", Show: () => null }];
-
 export function GraphView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined }) {
   const { part, keeping, selected, onSelect, opened } = p, { song, act } = part;
   const [whole, setWhole] = useKept(keeping.of("graph", ""), "whole", false);
@@ -27,23 +25,29 @@ export function GraphView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
   const wanted = asked.current, showsWhole = whole && !wanted;
   useLayoutEffect(() => { if (whole && wanted) setWhole(false); }, [wanted]);
   useEffect(() => { if (!showsWhole) asked.current = undefined; });
+  // Out of the whole song, what had the keyboard is gone. It goes to the track that's shown, unless the graph took it.
+  const view = useRef<HTMLDivElement>(null), was = useRef(showsWhole);
+  useEffect(() => {
+    if (was.current && !showsWhole && document.activeElement === document.body) view.current?.querySelector<HTMLElement>(".graph-rail [aria-pressed=true]")?.focus();
+    was.current = showsWhole;
+  });
   const tracks = drawn(song);
   if (!tracks.length) return <NoTracks act={act} />;
   const track: Channel = (selected === "main" ? song.master : tracks.find((t) => t.id === selected)) ?? tracks[0]!;
   const show = (to: string) => { setWhole(false); onSelect(to); };
   return (
-    <div className="graph-view">
+    <div ref={view} className="graph-view">
       {!showsWhole && <Rail {...p} tracks={tracks} chosen={track.id} onChoose={show} />}
-      <div className={"graph-main" + (showsWhole ? " graph-whole" : "")}>
+      <div className="graph-main">
         <Shown {...p} track={track} whole={showsWhole} opened={wanted?.track === track.id ? wanted : undefined}
-          onShow={(to) => setWhole(to === "Whole song")} />
+          tracks={tracks} onGraph={show} onShow={(to) => setWhole(to === "Whole song")} />
       </div>
     </div>
   );
 }
 
 /** The line above, and what's chosen there. The line stays when something else is chosen, so the keyboard stays on it. */
-function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; track: Channel; whole: boolean; onShow: (to: (typeof SHOWS)[number]) => void }) {
+function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; track: Channel; whole: boolean; tracks: Track[]; onGraph: (track: string) => void; onShow: (to: (typeof SHOWS)[number]) => void }) {
   const { part, keeping, track, whole, onShow } = p, { song, now, act } = part;
   // Where the Sound tab puts "+ Add".
   const [barEnd, setBarEnd] = useState<Element | null>(null);
@@ -56,14 +60,15 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     <div className="graph-bar">
       <Choices tabs label="Show" options={SHOWS} value={whole ? "Whole song" : "Track"} onChoose={onShow} />
       {!whole && <b className="track-name" style={main ? undefined : trackVars(t.colour)}>{track.name}</b>}
+      {whole && <span className="dim">Thick: output. Thin: sends.</span>}
       <span className="gap" />
       <span className="bar-end" ref={setBarEnd} />
     </div>
-    {whole ? <SoundView {...p} tabs={NOTHING_BELOW} tab="none" onTab={() => onShow("Track")} />
+    {whole ? <WholeSong {...p} selected={track.id} />
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
-        <Guard name="Sound"><soundTab.Show {...tab} /></Guard>
+        <Pictured value><Guard name="Sound"><soundTab.Show {...tab} /></Guard></Pictured>
       </EndOfGraph>
     )}
   </>);

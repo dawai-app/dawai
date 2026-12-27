@@ -8,6 +8,7 @@ use time::Ticks;
 fn nodes() -> Arc<Nodes> {
     let level = Setting {
         id: "level",
+        shown: None,
         holds: Hold::Number {
             low: -60.0,
             high: 12.0,

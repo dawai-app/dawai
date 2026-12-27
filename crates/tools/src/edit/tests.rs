@@ -1153,6 +1153,9 @@ fn every_step_there_is_has_a_page() {
 fn a_setting_that_isnt_there_says_which_was_meant() {
     assert_eq!(stage::meant("tone", "shape"), ["wave"]);
     assert!(stage::meant("tone", "zzz").is_empty());
+    // By the name a person sees, whatever else has those words.
+    assert_eq!(stage::meant("fm", "FM amount"), ["bite"]);
+    assert_eq!(stage::meant("room", "pre_delay"), ["wait"]);
     let step = json!({"add": "node", "is": "filter", "name": "Edge", "to": "bass", "set": {"cutof": "1 kHz"}});
     let said = desk()
         .call(crate::edit, json!({"steps": [step]}))

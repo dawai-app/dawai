@@ -48,6 +48,8 @@ pub enum Added {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AboutSetting {
     pub id: &'static str,
+    /// What a person sees in the window, if that isn't the id in words.
+    pub shown: Option<&'static str>,
     /// What it can be: `20 Hz to 20 kHz`, `Low, Band or High`.
     pub range: String,
     /// What it is until it's set: `Starts at 1 kHz`.
@@ -128,6 +130,7 @@ fn setting(s: &'static Setting) -> AboutSetting {
     };
     AboutSetting {
         id: s.id,
+        shown: s.shown,
         range,
         start,
         help: s.help,
@@ -152,6 +155,7 @@ mod tests {
     const fn number(unit: Unit, lowest: f32, highest: f32, start: f32) -> Setting {
         Setting {
             id: "it",
+            shown: None,
             unit,
             lowest,
             highest,
