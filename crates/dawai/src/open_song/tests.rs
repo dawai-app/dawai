@@ -903,21 +903,24 @@ fn a_drag_of_several_that_dawai_ends_is_one_change() {
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].facts.len(), 2);
 
-    // The one it comes to first is gone altogether, and the other keeps what the hand did.
-    let records = open.stage.song().records();
-    let tracks = records.of(Kind::Track).map(|(id, _)| id);
-    let tracks = tracks.filter(|id| *id != Id::MAIN);
-    let level = |track| Some((records.own_node(track, song::Part::Level)?, track));
-    let levels: BTreeMap<Id, Id> = tracks.filter_map(level).collect();
-    let mut levels = levels.into_iter();
-    let [(first, track), (second, _)] = [levels.next().unwrap(), levels.next().unwrap()];
+    // The one it comes to first is a new track that nobody heard yet, and it's gone again. The other keeps what the hand did.
+    // With something that's heard, or it wouldn't wait.
+    let new = |open: &mut OpenSong, name: &str, field: &'static str, x: f64| {
+        let (track, mut steps) = open.make_steps(|song| song.new_track(name, 1, 100.0));
+        steps.push(Step::set(filter, field, x));
+        let ask = Ask::agent(by()).at(When::AtBar(900));
+        let made = open.edit(steps, ask).unwrap().unwrap().number;
+        let records = open.stage.song().records();
+        (made, records.own_node(track, song::Part::Level).unwrap())
+    };
+    let (made, first) = new(&mut open, "New", "set.cutoff", 400.0);
+    let (_, second) = new(&mut open, "Newer", "set.resonance", 30.0);
+    assert!(first < second && open.stage.sound().get(first).is_none());
     let to = [first, second].map(|id| Step::set(id, "set.level", -20.0));
     let drag = Ask::person(by()).in_group("another");
     open.hand_turns(to.to_vec(), drag).unwrap();
-    let gone = vec![Step::Remove(track)];
-    open.edit(gone, Ask::agent(by()).at(When::Now)).unwrap();
-    plays(&mut open, 4_000);
-    assert!(open.stage.sound().get(first).is_none());
+    open.undo(made, Ask::agent(by())).unwrap();
+    assert!(open.stage.song().records().get(first).is_none());
     open.all_let_go();
     let is = open.stage.song().records().value(second, "set.level");
     assert_eq!(is, Some((-20.0).into()));
