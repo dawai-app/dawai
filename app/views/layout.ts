@@ -86,7 +86,9 @@ export function useSides(tracks: number | undefined): [Sides, (side: keyof Sides
     const { all, shown } = now.current;
     if (shown[side] === open) return;
     const next = { ...all, [side]: open };
-    if (open) next.shut = narrow.now() ? (side === "browser" ? "agents" : "browser") : undefined;
+    // A wide window holds nothing shut, so pressing there forgets it.
+    if (!narrow.now()) next.shut = undefined;
+    else if (open) next.shut = side === "browser" ? "agents" : "browser";
     now.current = { all: next, shown: { ...shown, [side]: open, ...(open && next.shut && { [next.shut]: false }) } }; // two in one press build on each other
     remember({ [side]: open });
     change(next);

@@ -200,7 +200,8 @@ The names, where they differ from what the app said before this design, or are n
 | Moves {n} things, Moves nothing yet | **{n} mappings**, **Not mapped** |
 | moved by {macro} | **Mapped: {macro}** |
 | What it moves, What moves this | **Mappings** |
-| Move this with… | **Map to…** |
+| Move this with… | **Map to macro…** |
+| Move something else… | **Map to…** |
 | Ramp, Ramp… † | **Fade**, **Fade to…** |
 | Show its automation | **Automation…** |
 | Held (a hand or a ramp has a setting) | **Overridden** |

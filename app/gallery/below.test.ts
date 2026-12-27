@@ -152,4 +152,8 @@ test("a narrow window brings the browser back when it's widened, also after Agen
   await button("Agents").click();
   await page.setViewportSize(LARGE);
   assert.equal(await open(), "11");
+  // Shut in the wide window, the other isn't held shut when it's narrow again.
+  await button("Browser").click();
+  await page.setViewportSize(SMALL);
+  assert.equal(await open(), "01");
 });
