@@ -63,7 +63,7 @@ Nothing more. "A send appears at its first touch" is the window's: `send` at −
 ## With part 3, the graph
 
 ### C-G1. A device goes to another track
-**Opus. Yes: chief architect.** Medium. Today `move_node` refuses that: "a node stays on its track".
+On GitHub: #1742. **Opus. Yes: chief architect.** Medium. Today `move_node` refuses that: "a node stays on its track".
 **Done when** an effect, or a Notes box with all that's in it, can be put on another track at a place, as one edit and one undo, by `move_node` and an agent's `move`. It keeps its id, settings, lists and automation in the arrangement. What can't come is told as `cleared`: cables from controls and triggers that stay behind, and curves in clips of the old track. On Master C-M1's rule counts.
 **Must stay true:** nothing gets louder where it was or where it goes than the devices there make it. A source comes in at the level that `add_node` would give it.
 **Files:** crates/song/src/actions/joining.rs, crates/tools/src/edit/node.rs, crates/link/src/actions.rs.
