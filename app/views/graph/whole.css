@@ -1,0 +1,46 @@
+/* The whole song: see whole.tsx. The cables are behind the cards, so a card has no ground of its own unless it's a hub. */
+.song-graph { flex: 1; min-height: 0; overflow: auto; }
+.song-cards { position: relative; display: flex; align-items: flex-start; min-width: max-content; min-height: 100%; padding: 12px 10px 24px 24px; }
+.song-rows { flex: 1 1 0; min-width: 380px; display: grid; gap: 7px; margin-right: 100px; }
+.song-hubs { flex: 0 0 164px; display: grid; gap: 6px; margin-right: 42px; }
+.song-master { flex: 0 0 128px; }
+.song-rows:not(:has(> .song-card)) { min-width: 0; }
+
+.song-card { position: relative; min-width: 0; display: flex; align-items: flex-start; gap: 12px; }
+.song-card.hub { display: grid; gap: 4px; padding-bottom: 2px; background: var(--raised); border-radius: var(--size-radius); }
+.song-card:is(.leaving, .coming) { outline: 1.5px dashed var(--ink); outline-offset: 1px; }
+.song-head { flex: 0 0 128px; min-width: 0; display: grid; justify-items: start; gap: 2px; font-size: var(--text-small); }
+.song-card.hub > .song-head { justify-items: stretch; }
+.song-head > .track-name { width: 100%; min-width: 0; min-height: 26px; display: flex; align-items: center; gap: 5px; padding: 0 8px; background: color-mix(in srgb, var(--track, var(--lifted)) 36%, var(--ground)); color: var(--ink); font-size: 13px; font-weight: var(--weight-strong); text-align: left; white-space: nowrap; }
+.song-head > .track-name .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.song-head > .track-name.playing { background: var(--track); color: var(--dark); }
+.song-head > .track-name.playing .just-changed .mark { fill: var(--dark); stroke: var(--dark); }
+.song-head > .track-name[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ink); }
+.song-card.master > .song-head > .track-name { background: var(--lifted); }
+.song-head > .dim { padding: 0 8px; }
+
+.song-devices { position: relative; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 26px; }
+.song-card.hub > .song-devices { display: grid; justify-items: start; gap: 3px; padding: 0 4px; min-height: 0; }
+.song-devices > div { min-width: 0; max-width: 100%; }
+.song-devices .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.song-devices .node > button { min-height: 24px; display: flex; align-items: center; gap: 6px; padding: 2px 9px; font-size: 12px; }
+.song-devices .node b { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.song-devices .node .state { white-space: nowrap; }
+.song-devices .node .wait { margin: 0; }
+.song-devices .node:has(.renaming) { min-width: 160px; }
+/* What the macro that's pointed at moves. */
+.song-devices > [data-moved] > .node { outline: 2px solid var(--ink); outline-offset: 0; }
+.song-cards.macro .song-devices > [data-node]:not([data-moved]) { opacity: 0.4; }
+
+.song-cables { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; pointer-events: none; }
+.song-cables path { stroke: var(--track, var(--ink)); stroke-linecap: round; }
+.song-cables path.out { stroke-width: 3; }
+.song-cables path.out.idle { opacity: 0.35; }
+.song-cables path.send { stroke-width: 1.25; opacity: 0.22; }
+.song-cables path.send.near { stroke-width: 2; opacity: 1; }
+.song-cables path.side { stroke-width: 1.75; }
+.song-cables path.side.idle { opacity: 0.35; }
+.song-cables path.waits { stroke-dasharray: 5 5; }
+.song-cables circle { fill: var(--track, var(--ink)); }
+.song-cards.pointing .song-cables :is(path, circle):not(.near) { opacity: 0.1; }
+.song-cards.pointing .song-cables path.near { opacity: 1; }
