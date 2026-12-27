@@ -101,7 +101,7 @@ pub fn from_to_lines(now: &Records, change: &Change) -> Vec<FromTo> {
 /// song are too long.
 fn says_from_to(id: Id, field: Field) -> bool {
     let glides = id.kind() == Kind::Tempo && field.is("then");
-    let is_a_macros = id.kind() == Kind::Node && field.is("tempo");
+    let is_a_macros = id.kind() == Kind::Node && ["tempo", "rack", "pinned"].contains(&field.name);
     !glides
         && !is_a_macros
         && (field.setting || !["name", "order", "code", "about"].contains(&field.name))
@@ -208,6 +208,13 @@ impl Items<'_> {
                 format!("{did} {what} at {}", self.own(side, id, "at"))
             }
             Kind::Track => format!("{did} the track {}", name()),
+            Kind::Rack => match (side, self.only_the_rack(side, id)) {
+                (After, Some(devices)) => {
+                    format!("grouped {} into {}", counted(devices, "device"), name())
+                }
+                (Before, Some(_)) => format!("ungrouped {}", name()),
+                _ => on_track(sides.subject(side, id)),
+            },
             _ => format!("{did} {}", sides.subject(side, id)),
         }
     }
@@ -257,6 +264,21 @@ impl Items<'_> {
                     (_, Some(_)) => format!("connected {who} to the tempo"),
                     (_, None) => format!("disconnected {who} from the tempo"),
                 };
+            }
+            (Kind::Node, "rack") => {
+                let rack = |side| {
+                    let rack = sides.named(side, id, "rack");
+                    let there = rack.filter(|rack| sides.get(side, *rack).is_some());
+                    there.map_or("a rack".into(), |rack| sides.subject(side, rack))
+                };
+                return match is {
+                    Some(_) => format!("put {} in {}", subject(), rack(After)),
+                    None => format!("took {} out of {}", subject(), rack(Before)),
+                };
+            }
+            (Kind::Node, "pinned") => {
+                let did = if is.is_some() { "pinned" } else { "unpinned" };
+                return format!("{did} {}", subject());
             }
             (_, "code") => return format!("changed the code of {}", subject()),
             (Kind::Song, "about") => {
@@ -662,6 +684,9 @@ impl Items<'_> {
         match item {
             Item::Made(_) => (Did::Added, noun),
             Item::Gone(_) => (Did::Deleted, noun),
+            Item::Field(id, field) if id.kind() == Kind::Node && field.is("rack") => {
+                (Did::Moved, noun)
+            }
             Item::Field(..) => (Did::Changed, "setting"),
             Item::Moved(_) => (Did::Moved, noun),
             Item::Rewired(_) | Item::Swapped(_) => (Did::Changed, noun),

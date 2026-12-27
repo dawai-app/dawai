@@ -80,6 +80,10 @@ impl<'a> Sides<'a> {
         self.before.keys().copied()
     }
 
+    pub fn touches(&self, id: Id) -> bool {
+        self.before.contains_key(&id)
+    }
+
     pub fn now(&self) -> &'a Records {
         self.after
     }

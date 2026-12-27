@@ -15,6 +15,7 @@ mod joining;
 mod marks;
 mod notes;
 mod outcome;
+mod racks;
 mod rounds;
 mod sound;
 mod swap;

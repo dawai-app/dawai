@@ -4,6 +4,7 @@ use crate::lookup::{
     automated, cable_inputs, is_own, is_so, lists, node, node_in, places, settings, settled,
 };
 use crate::records::{Draft, Fits};
+use crate::rules;
 use crate::saving::Sound;
 use crate::value::Field;
 use crate::{
@@ -13,12 +14,15 @@ use crate::{
     SwapInstrument, Switched, Timed, Value,
 };
 use crate::{
-    FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Nodes, Record, Records,
+    FieldInfo, Hold, Id, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, NodeInfo, Nodes,
+    Record, Records,
 };
 use std::collections::BTreeSet;
 use time::Ticks;
 
+mod racks;
 mod wrong;
+pub use racks::racks;
 pub use wrong::{Wrong, refused};
 
 /// Random numbers from a seed.
@@ -98,8 +102,16 @@ fn moves_the_tempo(records: &Records, mut dice: Dice) -> Option<Step> {
 /// The field of a node that [`moves_the_tempo`] is for. The others leave it alone.
 const TEMPO: &str = "tempo";
 
-fn is_a_macros(kind: Kind, info: &FieldInfo) -> bool {
-    kind == Kind::Node && info.name == TEMPO
+/// What a node has for being in a rack. [`racks`] is for those, and the others leave them alone.
+const OF_A_RACK: [&str; 2] = ["rack", "pinned"];
+
+fn has_its_own_dice(kind: Kind, info: &FieldInfo) -> bool {
+    kind == Kind::Node && (info.name == TEMPO || OF_A_RACK.contains(&info.name))
+}
+
+/// Every kind but the rack, which only [`racks`] makes. So sessions without them stay as they were.
+fn kinds() -> impl Iterator<Item = &'static KindInfo> {
+    KINDS.iter().filter(|info| info.kind != Kind::Rack)
 }
 
 /// An edit in which each thing is right by itself, but that may not fit with the rest of the song: a
@@ -113,8 +125,10 @@ pub fn proposed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
 /// What looking at the whole song says about these steps, instead of only at what they touch. It says
 /// yes or no as an edit does, though maybe for another reason.
 pub fn edit_seen_whole(records: &Records, steps: Vec<Step>) -> Result<(), Refusal> {
-    let whole: Fits = |records, _| records.check();
-    records.clone().edit_if(steps, whole).map(drop)
+    records
+        .clone()
+        .edit_if(steps, rules::check_edit_whole)
+        .map(drop)
 }
 
 /// The same for facts.
@@ -745,7 +759,7 @@ fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
             12 if dice.one_in(2) => up_to_the_next(records, dice),
             12 => slice_in_use(records, Id::new(Kind::Entry, number), dice),
             1..=5 => {
-                let kind = dice.pick(KINDS).map(|k| k.kind);
+                let kind = dice.pick(kinds()).map(|k| k.kind);
                 let kind = kind.filter(|k| *k != Kind::Song);
                 kind.and_then(|kind| {
                     let id = Id::new(kind, number);
@@ -904,7 +918,7 @@ fn make(id: Id, record: &Record) -> Step {
 
 /// The kind is drawn first, so a song full of notes still gets its tracks changed.
 fn any(records: &Records, dice: &mut Dice) -> Option<(Id, Record)> {
-    let kind = dice.pick(KINDS)?.kind;
+    let kind = dice.pick(kinds())?.kind;
     let (id, record) = dice.pick(records.of(kind))?;
     Some((id, record.clone()))
 }
@@ -912,7 +926,11 @@ fn any(records: &Records, dice: &mut Dice) -> Option<(Id, Record)> {
 fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
     let (id, record) = any(records, dice)?;
     let fields = id.kind().info().fields;
-    let mut info = dice.pick(fields.iter().filter(|info| !is_a_macros(id.kind(), info)))?;
+    let mut info = dice.pick(
+        fields
+            .iter()
+            .filter(|info| !has_its_own_dice(id.kind(), info)),
+    )?;
     // Moving something can upset everything that comes with it.
     if matches!(id.kind(), Kind::Clip | Kind::Node) && dice.one_in(3) {
         info = fields.iter().find(|f| f.name == "in")?;
@@ -1024,7 +1042,7 @@ fn content_with(
     let place = dice.whole(0, places(kind).map(|p| p.0).max().unwrap_or(0).into());
     let mut record = Record::default();
     for info in kind.info().fields {
-        if is_a_macros(kind, info) {
+        if has_its_own_dice(kind, info) {
             continue;
         }
         let wanted = match info.needed {

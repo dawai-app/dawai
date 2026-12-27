@@ -1,0 +1,221 @@
+//! Racks: a name round nodes that are next to each other on one track. "Racks" in plan/song-format.md has the rules. None of
+//! this touches a cable or a setting, so nothing is heard differently.
+use super::joining::{Flow, Role, role};
+use super::{SongDraft, refuse};
+use crate::{Id, Kind, NodeInfo, Record, Records, Refusal, Step, Value, Why, lookup};
+use std::collections::BTreeSet;
+
+fn is_macro(records: &Records, id: Id) -> bool {
+    lookup::node(records, id).is_some_and(|info| info.knob.is_some())
+}
+
+/// Itself, or the box it's in that's directly on this track.
+fn on_the_track(records: &Records, track: Id, id: Id) -> Option<Id> {
+    let up = std::iter::successors(Some(id), |id| records.get(*id)?.owner());
+    // In a draft, boxes can be in each other, so it isn't followed for ever.
+    let mut up = up.take(records.len() + 1);
+    up.find(|id| records.get(*id).and_then(Record::owner) == Some(track))
+}
+
+/// What a control moves or triggers that isn't one of these, or in one.
+fn moves_outside(records: &Records, track: Id, id: Id, inside: &BTreeSet<Id>) -> Option<Id> {
+    let mut ends = records
+        .cables_from(id)
+        .filter_map(|(_, cable)| cable.get("to")?.id());
+    ends.find(|to| on_the_track(records, track, *to).is_none_or(|on| !inside.contains(&on)))
+}
+
+impl SongDraft<'_> {
+    /// Makes a rack of these nodes, which are next to each other on one track. Controls there that move only what's in it
+    /// come along.
+    pub fn group(&mut self, nodes: &[Id], name: &str) -> Result<Id, Refusal> {
+        self.whole(|draft| {
+            let track = draft.can_be_grouped(nodes)?;
+            let mut inside: BTreeSet<Id> = nodes.iter().copied().collect();
+            draft.are_neighbours(track, &inside)?;
+            draft.take_controls_along(track, &mut inside);
+            draft.macros_stay_inside(track, &inside)?;
+            let rack = draft.new_id(Kind::Rack);
+            let fields = [("in", Value::Id(track)), ("name", name.into())];
+            draft.step(Step::make(rack, fields))?;
+            for node in inside {
+                draft.step(Step::set(node, "rack", rack))?;
+            }
+            Ok(rack)
+        })
+    }
+
+    /// The track they're all on, if each can be in a new rack.
+    fn can_be_grouped(&self, nodes: &[Id]) -> Result<Id, Refusal> {
+        let records = self.records();
+        let mut track = None;
+        for id in nodes.iter().copied() {
+            let no = |wrong: &str, fix: &str| refuse(wrong, fix, Why::NotAllowed, id);
+            let there = records.get(id).filter(|_| id.kind() == Kind::Node);
+            let Some(node) = there else {
+                let wrong = format!("there's no node {id}");
+                return refuse(wrong, "Name nodes that are there", Why::NotThere, id);
+            };
+            if node.get("own").is_some() {
+                let wrong = "it's one of the nodes every track has, and those are in no rack";
+                return no(wrong, "Leave it out");
+            }
+            if lookup::node(records, id).is_some_and(|info| info.only_sends_on) {
+                let wrong = "a node that sends sound on can't be in a rack";
+                return no(wrong, "Leave it out");
+            }
+            if node.get("rack").is_some() {
+                let wrong = "it's in a rack already, and no rack is in a rack";
+                return no(wrong, "Ungroup that one first, or leave it out");
+            }
+            let on = match node.owner() {
+                Some(on) if on.kind() == Kind::Track => on,
+                Some(on) if on.kind() == Kind::Node => {
+                    let wrong = "it's inside a Notes box, and a rack takes the whole box";
+                    return no(wrong, "Name the box instead");
+                }
+                _ => return no("only what's on a track can be in a rack", "Leave it out"),
+            };
+            if *track.get_or_insert(on) != on {
+                let wrong = "a rack is on one track, and this is on another than the first";
+                return no(wrong, "Name nodes of one track");
+            }
+        }
+        let empty = || Refusal::new("a rack needs something in it", "Name at least one node");
+        track.ok_or_else(empty)
+    }
+
+    /// Whether no sound goes out of these and comes back through another node.
+    fn are_neighbours(&self, track: Id, inside: &BTreeSet<Id>) -> Result<(), Refusal> {
+        let flow = Flow::new(self.records(), track);
+        let mut others = flow.nodes().filter(|id| !inside.contains(id));
+        let between = others.find(|other| {
+            inside.iter().any(|from| flow.reaches(*from, *other, None))
+                && inside.iter().any(|to| flow.reaches(*other, *to, None))
+        });
+        let Some(between) = between else {
+            return Ok(());
+        };
+        let name = self.records().name(between).unwrap_or("Untitled");
+        let wrong =
+            format!("the sound goes out to {name} and comes back, so they aren't neighbours");
+        let fix = "Take that along too, or group only those on one side of it";
+        refuse(wrong, fix, Why::NotAllowed, between)
+    }
+
+    /// Adds each control on the track that moves something, and nothing but what's in here. One can move another.
+    fn take_controls_along(&self, track: Id, inside: &mut BTreeSet<Id>) {
+        let records = self.records();
+        let flow = Flow::new(records, track);
+        let is_control = |info: &NodeInfo| role(info) == Role::Control;
+        let controls = flow.nodes().filter(|id| {
+            let node = records.get(*id);
+            node.is_some_and(|node| node.get("own").is_none() && node.get("rack").is_none())
+                && flow.info(*id).is_some_and(is_control)
+                && records.cables_from(*id).next().is_some()
+        });
+        let mut left: Vec<Id> = controls.filter(|id| !inside.contains(id)).collect();
+        loop {
+            let before = left.len();
+            left.retain(|id| {
+                let stays = moves_outside(records, track, *id, inside).is_some();
+                if !stays {
+                    inside.insert(*id);
+                }
+                stays
+            });
+            if left.len() == before {
+                return;
+            }
+        }
+    }
+
+    fn macros_stay_inside(&self, track: Id, inside: &BTreeSet<Id>) -> Result<(), Refusal> {
+        let records = self.records();
+        for id in inside.iter().filter(|id| is_macro(records, **id)) {
+            if let Some(outside) = moves_outside(records, track, *id, inside) {
+                let name = |id| records.name(id).unwrap_or("Untitled");
+                let wrong = format!(
+                    "{} also moves {}, outside the rack",
+                    name(*id),
+                    name(outside)
+                );
+                let fix = "Leave this macro out, or take along what it moves";
+                return refuse(wrong, fix, Why::NotAllowed, *id);
+            }
+        }
+        Ok(())
+    }
+
+    /// What's in this rack.
+    fn in_rack(&self, rack: Id) -> Result<Vec<Id>, Refusal> {
+        if rack.kind() != Kind::Rack || self.records().get(rack).is_none() {
+            let wrong = format!("there's no rack {rack}");
+            return refuse(wrong, "Name a rack that's there", Why::NotThere, rack);
+        }
+        Ok(self.records().naming_of(rack, Kind::Node).collect())
+    }
+
+    /// Takes only the rack away. What's in it stays on the track as it is, but for a macro that moves nothing.
+    pub fn ungroup(&mut self, rack: Id) -> Result<(), Refusal> {
+        self.whole(|draft| {
+            draft.in_rack(rack)?;
+            // One that moved only such a macro moves nothing either then.
+            loop {
+                let records = draft.records();
+                let mut inside = records.naming_of(rack, Kind::Node);
+                let idle = inside
+                    .find(|id| is_macro(records, *id) && records.cables_from(*id).next().is_none());
+                drop(inside);
+                let Some(idle) = idle else { break };
+                draft.step(Step::Remove(idle))?;
+            }
+            for node in draft.in_rack(rack)? {
+                draft.leave_the_rack(node)?;
+            }
+            draft.step(Step::Remove(rack))
+        })
+    }
+
+    /// Takes a rack out with everything in it. The sound on either side is joined up, as for each of them by itself.
+    pub fn take_out_rack(&mut self, rack: Id) -> Result<(), Refusal> {
+        self.whole(|draft| {
+            for node in draft.in_rack(rack)? {
+                draft.take_out(node)?;
+            }
+            draft.step(Step::Remove(rack))
+        })
+    }
+
+    /// A new macro in this rack, that moves nothing yet.
+    pub fn add_macro(&mut self, rack: Id, name: &str) -> Result<Id, Refusal> {
+        self.in_rack(rack)?;
+        let records = self.records();
+        let track = records.get(rack).and_then(Record::owner);
+        let mut types = records.nodes().all().iter();
+        let is = types.find(|info| info.knob.is_some()).map(|info| info.id);
+        let (Some(track), Some(is)) = (track, is) else {
+            return refuse("there's no macro", "Use a control", Why::NotThere, rack);
+        };
+        let node = self.new_id(Kind::Node);
+        let fields = [
+            ("in", Value::Id(track)),
+            ("is", is.into()),
+            ("name", name.into()),
+            ("on", true.into()),
+            ("rack", rack.into()),
+        ];
+        self.step(Step::make(node, fields))?;
+        Ok(node)
+    }
+
+    /// It's in no rack any more. That's all that changes.
+    pub(crate) fn leave_the_rack(&mut self, node: Id) -> Result<(), Refusal> {
+        for field in ["pinned", "rack"] {
+            if self.records().value(node, field).is_some() {
+                self.step(Step::clear(node, field))?;
+            }
+        }
+        Ok(())
+    }
+}

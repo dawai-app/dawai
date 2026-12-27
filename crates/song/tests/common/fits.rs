@@ -47,6 +47,31 @@ pub fn broken(song: &Plain, nodes: &Nodes) -> BTreeSet<(&'static str, Why)> {
     fits.broken
 }
 
+/// What only an edit is asked: whether it connected a rack's macro to something outside the rack.
+pub fn leads_out_of_a_rack(before: &Plain, after: &Plain, nodes: &Nodes) -> bool {
+    let id = |song: &Plain, of: Id, field: &str| song.get(&of)?.get(field)?.id();
+    let same = |of: Id, field: &str| {
+        let value = |song: &Plain| song.get(&of).and_then(|record| record.get(field).cloned());
+        before.contains_key(&of) && value(before) == value(after)
+    };
+    after
+        .keys()
+        .filter(|id| id.kind() == Kind::Cable)
+        .any(|cable| {
+            let from = id(after, *cable, "from").unwrap();
+            let mut to = id(after, *cable, "to").unwrap();
+            let is = after[&from].get("is").and_then(Value::text);
+            let is_macro = is.is_some_and(|is| nodes.get(is).unwrap().knob.is_some());
+            let rack = id(after, from, "rack").filter(|_| is_macro);
+            while let Some(holder) = id(after, to, "in").filter(|of| of.kind() == Kind::Node) {
+                to = holder;
+            }
+            let as_before = ["from", "to"].iter().all(|field| same(*cable, field))
+                && ["rack", "is"].iter().all(|field| same(from, field));
+            rack.is_some() && id(after, to, "rack") != rack && !as_before
+        })
+}
+
 impl Fits<'_> {
     fn refuse(&mut self, broken: bool, rule: &'static str, why: Why) {
         if broken {
@@ -142,6 +167,15 @@ impl Fits<'_> {
             let can =
                 self.id(node, "in") == Some(Id::SONG) && self.node(node).unwrap().knob.is_some();
             self.refuse(moves && !can, "moves the tempo", Why::NotAllowed);
+            let info = self.node(node).unwrap();
+            let rack = self.id(node, "rack");
+            let macros = rack.is_some() && info.knob.is_some();
+            let pinned = self.get(node, "pinned").is_some();
+            let elsewhere = rack.is_some_and(|rack| self.id(rack, "in") != self.id(node, "in"));
+            let never = self.get(node, "own").is_some() || info.only_sends_on;
+            let wrong = elsewhere || rack.is_some() && never;
+            self.refuse(pinned && !macros, "pinned", Why::NotAllowed);
+            self.refuse(wrong, "in a rack", Why::NotAllowed);
         }
         for curve in self.all(Kind::Curve) {
             if let Some(clip) = self.id(curve, "in") {
