@@ -32,7 +32,7 @@
 .clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
 .clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
-/* In a low window the clips and the open panel share the view: all of the mixer but the Stop buttons gives way. */
+/* Where there isn't room for the mixer and the open panel, all of the mixer but the Stop buttons gives way. */
 .clips.gave { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px; scroll-padding-bottom: 34px; }
 .clips.gave .strips, .clips.gave .corner.foot { display: none; }
 .clips.gave .stops, .clips.gave .corner.stop { bottom: 0; }

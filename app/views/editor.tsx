@@ -18,8 +18,11 @@ import { CopyToClips } from "./tabs/notes.tsx";
 import { useSeen, useWide, type Timeline } from "./timeline.ts";
 import { DoubleLoop, LoopLength } from "./typed.tsx";
 
-const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
-const AROUND = 20; // the view's padding above, and the margin above the editor
+export const LEAST = 180; // pixels
+const USUAL = 344, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
+export const AROUND = 20; // the view's padding above, and the margin above the editor
+/** How high the editor is when `wanted`, in a view that high. */
+export const heightIn = (around: number, wanted: number) => Math.min(Math.max(LEAST + 20, around - ABOVE), Math.max(LEAST, wanted));
 
 /** What's different in Song. `line`: the timeline above. `asked`: the clip on this track that was last selected there. */
 export interface InSong { line: Timeline; asked?: string; addClip: () => void }

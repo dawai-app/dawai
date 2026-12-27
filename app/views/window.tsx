@@ -21,7 +21,7 @@ import { KeepBox } from "./keep.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
-import { useBelow, useLow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
+import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
@@ -78,7 +78,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // `below`: the panel below, in Song and in Clips. It shows the selected track. `open`: it shows in this view.
   const [selected, select] = useState(first.open ?? first.selected), [below, setBelow] = useBelow(first.open !== undefined), [slot, setSlot] = useOpenSlot(live.song.rows);
   // Whether the panel below has the mixer, in Song and in Sound. `open`: it shows the track's editors.
-  const [mixer, setMixer] = useMixer(), low = useLow(), mixed = view !== "Clips" && mixer[view] && (view === "Sound" || below.Song);
+  const [mixer, setMixer] = useMixer(), mixed = view !== "Clips" && mixer[view] && (view === "Sound" || below.Song);
   const open = view !== "Sound" && !mixed && below[view];
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
@@ -169,7 +169,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   /** `X`. Under Clips the mixer is there already, unless the panel has taken its room in a low window. */
   const toggleMixer = () => {
     if (none || !song.tracks.length) return;
-    if (view === "Clips") { if (low && below.Clips) setBelow(view, false); }
+    // In Clips the mixer is in sight, unless it has given way to the panel.
+    if (view === "Clips") { if (document.querySelector(".clips.gave")) setBelow(view, false); }
     else if (mixed) hideMixer(view);
     else showMixer(view);
   };

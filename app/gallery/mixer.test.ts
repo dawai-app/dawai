@@ -19,6 +19,39 @@ const at = (page: Page, track: string, to: string) => strip(page, track).locator
 /** What has been asked to change, with the group each was in. */
 const asked = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "edit" ? { steps: m.steps, group: m.group } : m.is === "let_go" && "now" in m ? { steps: [{ set: m.set, field: m.field, now: m.now }], group: m.group } : undefined))) as Promise<{ steps: Record<string, unknown>[]; group?: string }[]>;
 
+test("where the open panel and a row and a half of clips don't both fit, the mixer gives way to it", async () => {
+  const { page, faults } = await open();
+  const gave = page.locator(".clips.gave"), editor = page.locator(".editor"), bar = editor.getByRole("button", { name: "Mixer", exact: true });
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.locator(".names").getByRole("button", { name: "Kick", exact: true }).click();
+  await editor.waitFor();
+  await settled(page);
+  assert.equal(await gave.count(), 0);
+  await page.keyboard.press("x"); // nothing: the mixer is in sight
+  await settled(page);
+  assert.equal(await editor.count(), 1);
+
+  // Dragged as high as it goes, the panel takes the room. A value that's turned changes nothing.
+  await page.getByRole("slider", { name: "Height of the editor" }).press("End");
+  await gave.waitFor();
+  await page.getByRole("slider", { name: "Height of the editor" }).press("Home");
+  await gave.waitFor({ state: "detached" });
+  await knob(page, "Closed hats to Crushed").press("End");
+  await settled(page);
+  assert.equal(await gave.count(), 0);
+
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await gave.waitFor();
+  await bar.waitFor();
+  await clean(page, "given way");
+  await page.keyboard.press("x");
+  await editor.waitFor({ state: "detached" });
+  await page.locator(".clips .strip").first().waitFor();
+  assert.equal(await gave.count(), 0);
+  await clean(page, "the mixer back");
+  assert.deepEqual(faults, []);
+});
+
 test("letters in the order of the tracks, where an output goes, and each send at the same place on every track", async () => {
   const { page, faults } = await open();
   await knob(page, "Snare to Big hall").waitFor();
@@ -35,6 +68,10 @@ test("letters in the order of the tracks, where an output goes, and each send at
   await page.mouse.move(-1, -1);
   assert.equal(await seen(page, ids.snare, ids.hall), "1", "one in use");
   assert.equal(await seen(page, ids.snare, ids.crush), "0");
+  const kick = page.locator(".names").getByRole("button", { name: "Kick", exact: true });
+  await kick.click(); // chosen, and with the panel shut again
+  await kick.click();
+  await page.mouse.move(-1, -1);
   assert.equal(await seen(page, ids.kick, ids.crush), "1", "the chosen track");
   await page.locator(`.cell[data-drop-track="${ids.snare}"]`).first().hover();
   assert.equal(await seen(page, ids.snare, ids.crush), "1", "its column is pointed at");
@@ -114,7 +151,7 @@ test("a send in use turns its own amount, and a fifth track sent to makes three 
   assert.equal(await more.getAttribute("title"), "D Crushed, E Tape");
   assert.equal(await strip(page, ids.snare).locator(".send-more.idle").count(), 1);
   assert.equal(await strip(page, ids.kick).locator(".send-more.idle").count(), 0, "Kick's Tape is in use");
-  assert.equal(await strip(page, ids.kick).getByRole("button", { name: "+2 more sends of Kick" }).getAttribute("title"), "D Crushed, E Tape -12 dB");
+  assert.equal(await strip(page, ids.kick).getByRole("button", { name: "+2 more sends of Kick" }).getAttribute("title"), "D Crushed, E Tape −12 dB");
   await clean(page, "five");
   await more.press("Enter");
   const all = page.getByRole("dialog", { name: "Output of Snare" }).getByRole("group", { name: "Sends of Snare" });

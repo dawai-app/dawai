@@ -67,6 +67,8 @@ function Several(p: TabPart) {
     // Only up and down: along the song it stays where the timeline has it.
     const box = lane.closest(".along-song")!, at = lane.getBoundingClientRect(), seen = box.getBoundingClientRect();
     box.scrollTop += Math.max(0, at.bottom - seen.bottom) + Math.min(0, at.top - seen.top);
+    // And it takes the keyboard, once what was chosen from has gone.
+    requestAnimationFrame(() => (lane as HTMLElement).focus({ preventScroll: true }));
   });
   return (
     <>

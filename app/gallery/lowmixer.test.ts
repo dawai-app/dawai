@@ -100,7 +100,7 @@ test("under Song a name opens that track and “Mixer” goes back, and a send, 
   const { page, faults } = await open("Song");
   await knob(page, "Snare to Small room").press("ArrowUp");
   await knob(page, "Snare pan").press("ArrowRight");
-  await button(page, "Mute Snare").click();
+  await mixer(page).getByRole("button", { name: "Mute Snare", exact: true }).click();
   await answered(page);
   const sent = JSON.stringify(await pretend(page, (p) => p.changes));
   assert.match(sent, /set\.level/);
@@ -179,6 +179,7 @@ test("with more devices than fit, “+3 more” scrolls Master's list, red if on
   assert.ok(hidden >= 3, String(hidden));
   assert.equal(await page.locator(".mx-more.bad").count(), 0);
   await clean(page, "more than fit");
+  if (!(await mixer(page).count())) await mixerButton(page).click(); // Escape, which the check presses for a notice, shuts it
   // Checking the screen goes through everything by keyboard, which scrolls the list. So it's back at its top, and then one
   // that's out of sight fails.
   await devices(page).evaluate((e) => { e.scrollTop = 0; });

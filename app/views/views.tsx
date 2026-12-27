@@ -1,14 +1,13 @@
 // Clips and Sound: two more ways to draw the song. None of them keeps anything about it. Song is in song.tsx.
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
   Blank, Button, Level, Stop, trackVars,
 } from "../look/index.ts";
 import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
 import { useConnects } from "./connecting.tsx";
-import { Editor, ShutPanel, useEscape } from "./editor.tsx";
+import { AROUND, Editor, heightIn, LEAST, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
-import { useLow } from "./layout.ts";
 import { saidLeaving, useLeavingMenu } from "./leaving.tsx";
 import { drawn, notYet, typing, wayBack, type Act, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
@@ -39,14 +38,31 @@ export const NoTracks = ({ act }: { act: Act }) => (
 const rowAndAHalf = (foot: number) => 34 + 64 + 6 + 32 + 30 + foot + 10;
 /** How high the mixer under the clips is: with something sent, the send knobs stand under each track's output. */
 const FOOT = 138, FOOT_WITH_SENDS = 192;
-/** In a low window the mixer gives way, and the panel begins low enough for every clip and the row of Stop buttons. */
+/** Whether the mixer gives way to the panel below: with the panel as low as it goes, or as high as the person has dragged it,
+ *  `need` pixels wouldn't be left above it. Only the room decides, never what the mixer holds or a value in it. */
+function useGivesWay(view: RefObject<HTMLElement | null>, open: boolean, tall: number | undefined, need: number) {
+  const [gives, setGives] = useState(false);
+  useLayoutEffect(() => {
+    const around = view.current?.parentElement;
+    if (!around || !open) return setGives(false);
+    const measure = () => setGives(around.clientHeight - AROUND - heightIn(around.clientHeight, tall ?? LEAST) < need);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(around);
+    return () => watch.disconnect();
+  }, [view, open, tall, need]);
+  return gives;
+}
+
+/** Where the mixer has given way, the panel begins low enough for every clip and the row of Stop buttons. */
 const allClips = (rows: number) => 34 + rows * 64 + 32 + 30 + 10;
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
   const { part: { song, now, act }, selected, onSelect, openSlot, open, onOpen } = p;
-  const connects = useConnects(), gave = useLow() && open;
+  const connects = useConnects();
   const rows = gridRows(song), letters = lettersOf(song), foot = letters.size ? FOOT_WITH_SENDS : FOOT;
   const tracks = drawn(song), page = useRef<HTMLDivElement>(null);
+  const gave = useGivesWay(page, open && !!tracks.length, p.tall.tall, rowAndAHalf(foot));
   const nameOf = (track: string) => page.current?.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(track)}"]`);
   const close = () => {
     flushSync(() => onOpen(false));

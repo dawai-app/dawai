@@ -14,7 +14,8 @@ const gallery = theGallery(), ids = sending();
 const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("now" in m ? [[m.set, m.field, m.now]] : []) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const panel = (page: Page, track: string) => page.getByRole("dialog", { name: `Output of ${track}` });
-const slider = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
+// The ones in the output panel: behind it the strips have knobs of the same names.
+const slider = (page: Page, name: string) => page.getByRole("dialog").getByRole("slider", { name, exact: true });
 const reads = (page: Page, name: string) => slider(page, name).getAttribute("aria-valuetext");
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent);
 
@@ -167,8 +168,8 @@ test("nowhere says so, and thirty tracks fit", async () => {
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);
     await full.page.setViewportSize({ width: 1080, height: 720 });
-    if (view === "Sound") await graphOf(full.page, "Hats");
-    await button(full.page, "Output of Hats: Master +2").click();
+    if (view === "Sound") await full.page.getByRole("button", { name: "Mixer", exact: true }).click(); // there a track’s output is in the mixer
+    await button(full.page, "Output of Hats: Master").click();
     await settled(full.page);
     assert.deepEqual(await problems(full.page), []);
     assert.deepEqual(full.faults, []);

@@ -69,10 +69,10 @@ test("a knob somebody holds is left out, one turned back says whose ramp ended, 
   await gallery.done(page);
 });
 
-test("in a strip in Clips the way back starts where the words above it do", async () => {
-  const { page } = await gallery.open("view=Clips&state=off"), left = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().left - e.closest(".strip")!.getBoundingClientRect().left; };
-  const lefts = async (name: RegExp) => new Set(await Promise.all((await page.locator(".strip").getByRole("button", { name }).all()).map((b) => b.evaluate(left))));
-  const above = await lefts(/^Mute /), back = await lefts(/^Overridden, go back/);
+test("in a strip in Clips the way back starts where Mute above it does", async () => {
+  const { page } = await gallery.open("view=Clips&state=off");
+  const box = async (name: RegExp) => new Set(await Promise.all((await page.locator(".strip").getByRole("button", { name }).all()).map((b) => b.evaluate((e) => e.getBoundingClientRect().left - e.closest(".strip")!.getBoundingClientRect().left))));
+  const above = await box(/^Mute /), back = await box(/^Overridden, go back/);
   assert.equal(above.size, 1);
   assert.deepEqual(back, above);
   assert.equal(await page.locator(".strip", { has: page.getByRole("button", { name: /^Overridden, go back/ }) }).getByRole("button", { name: /Sidechain:/ }).count(), 0, "it has that line until it's pressed");

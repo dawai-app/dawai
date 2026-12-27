@@ -78,7 +78,7 @@ test("what it says: rows by name, no notes to play, no clip", async () => {
   const { page, faults } = await gallery.open("view=Clips&state=notes&selected=perc&tab=notes");
   assert.match(await page.locator(".notes .strip-rows").innerText(), /Clap\s+Tom\s+Shaker\s+Other\s+notes/);
   await page.keyboard.press("1");
-  const says = async (track: string, words: string) => { await page.getByRole("button", { name: track, exact: true }).click(); await page.locator(".editor").getByText(words, { exact: true }).waitFor(); };
+  const says = async (track: string, words: string) => { await page.getByRole("button", { name: new RegExp(`^([A-D], )?${track}$`) }).click(); await page.locator(".editor").getByText(words, { exact: true }).waitFor(); };
   await says("Voice", "This track has nothing that plays notes.");
   await says("Lead", "No clip yet");
   await page.keyboard.press("2");

@@ -28,9 +28,6 @@ export function usePinned(): [boolean, (open: boolean) => void] {
 
 export interface Sides { browser: boolean; agents: boolean }
 
-/** Under this height the mixer and the panel below don't both fit under Clips. `clips.css` says the same. */
-const LOW = "(height < 660px)";
-
 const media = (says: string) => {
   const now = () => matchMedia(says).matches;
   const watch = (changed: () => void) => {
@@ -40,8 +37,7 @@ const media = (says: string) => {
   };
   return { now, use: () => useSyncExternalStore(watch, now) };
 };
-const narrow = media(NARROW), low = media(LOW);
-export const useLow = low.use;
+const narrow = media(NARROW);
 
 /** The views that have the panel below to open and shut. */
 export type Below = "Song" | "Clips";
