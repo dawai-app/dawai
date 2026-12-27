@@ -246,7 +246,13 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 
 From #1634. **Done when**
 - Zoom with "−" and "+", a pinch, and Cmd with the wheel. At 60 % a device is its name; letters never shrink.
-- A device is dragged by its name to another place in the order, in and out of the Notes box. A line shows where it goes, and beside the pointer it says so. Ask dawai at the drop and say its reason if it refuses; while dragging, say only what's certain, such as "Stays on Bass". `Option` with the arrows does the same. To another track waits for #1742.
+- A device is dragged by its name to another place in the order, in and out of the Notes box. A line shows where it goes, and beside the pointer it says so. Ask dawai at the drop and say its reason if it refuses; while dragging, say only what's certain, such as "Stays on Bass". `Option` with the arrows does the same.
+- **To another track, once #1755 is in main** (the move itself is #1742). Beside the pointer: "To Bass". Afterwards a notice with "Undo" says only what the person couldn't have expected, in this order:
+  - turned down: "Clap is on Bass now, 6 dB quieter so it isn't suddenly loud."
+  - a new name, because the old one was taken: "Filter is on Bass now, as Filter 2."
+  - both: "Clap is on Bass now, as Clap 2, 6 dB quieter so it isn't suddenly loud."
+  - neither: no notice. The device is chosen where it landed.
+  The number is the one dawai gives, in whole dB; under 1 dB it isn't mentioned.
 - "Tidy" shows once something has been put somewhere by hand.
 
 ## G6. Cables by hand
