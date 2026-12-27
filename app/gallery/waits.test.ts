@@ -66,8 +66,11 @@ for (const [view, what] of [["Song", "lying down"], ["Clips", "upright"]] as con
   await waits(page, [{ is: "level", setting: "level", heard: -30, to: 0 }]);
   await says(page, "Bass level", /to 0(\.0)? dB at bar 20/);
   await level(page).focus();
+  // Unanswered for now: once it's answered, the mark is back until dawai says that nothing waits.
+  await pretend(page, (p) => { p.holding = true; });
   await page.keyboard.press("ArrowUp");
   await page.waitForFunction((e) => !e!.hasAttribute("data-coming"), await level(page).elementHandle());
+  await pretend(page, (p) => { p.holding = false; p.answer(); });
   await answered(page);
   // dawai says it doesn't wait any more, right after it has answered.
   await pretend(page, (p) => p.place(p.playback.place.at, p.playback.place.running));
