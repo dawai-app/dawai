@@ -1722,9 +1722,6 @@ fn sort_shown(is: Is) -> usize {
     }
 }
 
-/// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
-/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out. Each sort is cut off by
-/// itself, so a thousand samples don't push out the instruments that a window then asks to see alone.
 /// If it's about trying a sound from a folder: the window's number for the note, and which sound. An error says what's wrong with it.
 fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), String>> {
     let is_it = ask.get("is").and_then(Json::as_str) == Some("try_sound");
@@ -1760,6 +1757,9 @@ fn a_press(ask: &Map<String, Json>, has_pitch: bool) -> Result<(u64, Option<u8>,
     Ok((note, pitch, velocity))
 }
 
+/// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for
+/// comes what has the words, so a sample "Kick 1" is still there once "kick" is typed out. Each sort is cut off by
+/// itself, so a thousand samples don't push out the instruments that a window then asks to see alone.
 fn find(number: u64, ask: &Map<String, Json>, stage: &Stage, you: &Who) -> Answer {
     let refused = |wrong: String, fix: &str| {
         let fix = fix.into();
