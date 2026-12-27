@@ -4,7 +4,9 @@ let song = busy(), past = [];
 const $ = (q, at = document) => at.querySelector(q), $$ = (q, at = document) => [...at.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const all = () => [...song.tracks, song.master];
-const track = (id) => all().find((t) => t.id === id);
+/** A track, or a rack, which holds devices the same way. */
+const track = (id) => all().find((t) => t.id === id) ?? all().flatMap((t) => t.boxes).find((b) => b.rack && b.id === id);
+const flat = (t) => t.boxes.flatMap((b) => (b.rack ? [b, ...b.boxes] : [b]));
 const selected = () => track(S.sel) ?? song.tracks[0];
 const db = (v) => (!v ? "Off" : `${Math.round((v - 0.85) * 60)} dB`.replace("-", "−"));
 const small = () => S.size === "small";
@@ -65,9 +67,11 @@ const whoMark = (t) => (t.by ? `<span class="by" data-tip="Moss: made the filter
 const nameOf = (t, more = "") => `<button type="button" class="tn ${more}" data-do="sel:${t.id}" data-f="sel:${t.id}${more}" aria-pressed="${S.sel === t.id}" title="${esc(t.name)}">${t.letter ? `<b class="lt">${t.letter}</b> ` : ""}<span>${esc(t.name)}</span>${whoMark(t)}</button>`;
 
 /** A track's boxes, small. Things are dropped between them. `axis`: which way they run. */
-const chips = (t, axis = "x", more = "") => `<span class="chips ${axis} ${more}" data-chain="${t.id}" data-axis="${axis}" style="${tint(t)}">${t.boxes.map((b) => `<button type="button" class="chip${b.waits ? " waits" : ""}${someMoves(b.id) ? " has" : ""}" data-box="${b.id}" data-drag="box:${b.id}:${esc(b.name)}" data-do="openbox:${t.id}:${b.id}" data-f="chip:${axis}${more}:${b.id}" data-tip="${esc(b.name)}|⌥ and arrows move, ⌫ removes">${esc(b.name)}</button>`).join("")}</span>`;
+const chips = (t, axis = "x", more = "") => `<span class="chips ${axis} ${more}" data-chain="${t.id}" data-axis="${axis}" style="${tint(t)}">${t.boxes.map((b) => `<button type="button" class="chip${b.waits ? " waits" : ""}${someMoves(b.id) ? " has" : ""}" data-box="${b.id}" data-drag="box:${b.id}:${esc(b.name)}" data-do="${more === "whole" || more === "hub" ? "into" : "openbox"}:${t.id}:${b.id}" data-f="chip:${axis}${more}:${b.id}" data-tip="${esc(b.name)}|${b.rack ? `Rack: ${esc(b.boxes.map((x) => x.name).join(", "))}` : "⌥ and arrows move, ⌫ removes"}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>`).join("")}</span>`;
 /** The same with their knobs, for the box row below. */
-const devices = (t, axis = "x") => `<div class="devs ${axis}" data-chain="${t.id}" data-axis="${axis}" data-scroll="devs${t.id}" style="${tint(t)}">${t.boxes.map((b) => `<section class="dev${S.box === b.id ? " on" : ""}" data-box="${b.id}" aria-label="${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="openbox:${t.id}:${b.id}" data-f="dev:${b.id}" data-box-key="${b.id}" data-tip="${esc(b.name)}|⌥ and arrows move, ⌫ removes">${esc(b.name)}</button><button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button></header><div class="kns${b.off ? " dead" : ""}">${b.knobs.map((k, i) => knob(`knob:${b.id}:${i}`, k.n, k.v, k.t)).join("")}</div></section>`).join("")}${btn("+ Add", `add:${t.id}`, "add")}</div>`;
+const devHead = (t, b) => `<header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="openbox:${t.id}:${b.id}" data-f="dev:${b.id}" data-box-key="${b.id}" data-tip="${esc(b.name)}|⌥ and arrows move, ⌫ removes">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn(b.open ? "down" : "right", `${b.open ? "Fold" : "Open"} ${b.name}`, "rack:" + b.id, "", "tiny") : ""}<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button></header>`;
+const device = (t, b) => `<section class="dev${b.rack ? " rackd" : ""}${S.box === b.id ? " on" : ""}" data-box="${b.id}" aria-label="${esc(b.name)}">${devHead(t, b)}<div class="kns${b.off ? " dead" : ""}">${b.knobs.map((k, i) => knob(`knob:${b.id}:${i}`, k.n, k.v, k.t)).join("") || `<span class="dim">No knobs yet</span>`}</div></section>${b.rack && b.open ? `<div class="inside" data-chain="${b.id}" data-axis="${"x"}">${b.boxes.map((x) => device(t, x)).join("")}</div>` : ""}`;
+const devices = (t, axis = "x") => `<div class="devs ${axis}" data-chain="${t.id}" data-axis="${axis}" data-scroll="devs${t.id}" style="${tint(t)}">${t.boxes.map((b) => device(t, b)).join("")}${btn("+ Add", `add:${t.id}`, "add")}</div>`;
 const sendersTo = (id) => (id === "main" ? song.tracks.filter((t) => t.out === "main") : song.tracks.filter((t) => t.out === id || t.sends?.[id] > 0));
 const comesFrom = (t) => { const from = sendersTo(t.id); return from.length && (t.letter || t.id === "drums") ? `<section class="from" aria-label="What comes in"><h3>Inputs ${from.length}</h3><ul data-scroll="from">${from.map((f) => `<li style="${tint(f)}"><button type="button" class="tn" data-do="sel:${f.id}" data-f="from:${f.id}"><span>${esc(f.name)}</span></button>${t.letter ? `<span class="dim">${db(f.sends[t.id])}</span>${sendKnob(f, t.id).replace('data-f="', 'data-f="in:')}` : `<span class="dim">full</span>`}</li>`).join("")}</ul></section>` : ""; };
 /** How loud it all is: a reading on Master. The rest is behind it. */
@@ -100,7 +104,7 @@ const next8 = () => `<div class="n8" role="group" aria-label="The next 8 bars">$
 // ——— the browser ———
 const KIND = { sound: ["keys", "instrument"], effect: ["fx", "effect"], chain: ["chain", "effect chain"], sample: ["wave", "recording"] };
 const item = ([n, about, kind, whose]) => `<li><button type="button" class="it${S.pre === n ? " on" : ""}" data-item data-drag="${kind}:${esc(n)}:${esc(n)}" data-do="pre:${esc(n)}" data-f="it:${esc(n)}" aria-label="${esc(n)}, ${KIND[kind][1]}, ${esc(about)}">${icon(KIND[kind][0])}<span class="nm">${esc(n)}</span><span class="ab">${whose ? "Yours · " : ""}${esc(about === "Yours" ? "saved in June" : about)}</span></button>${S.pre === n ? btn("Add", `put:${esc(n)}`, "s", `Add to ${selected().name}|Or drag it to a track.`) : ""}</li>`;
-const CATS = ["All", "Instruments", "Effects", "Effect chains", "This song", "Folders"];
+const CATS = ["All", "Instruments", "Effects", "Racks", "This song", "Folders"];
 const browser = () => {
   const q = S.find.trim().toLowerCase(), fits = (i) => !q || i[0].toLowerCase().includes(q) || i[1].toLowerCase().includes(q), group = (n, items) => { const l = items.filter(fits); return l.length ? `<h3>${n}</h3><ul>${l.map(item).join("")}</ul>` : ""; };
   const lib = LIBRARY.filter(([n]) => S.cat === "All" || S.cat === n).map(([n, l]) => group(n, S.kind === "busy" || n !== "This song" ? l : [])).join("");
@@ -135,10 +139,12 @@ function popover(id) {
   if (k === "who") return heading(WHO[a], a === "you" ? "" : "Connected this morning") + `<div class="mn">${btn(a === "you" ? "Change your name" : `Stop ${WHO[a]}`, "none", "q")}${btn(`Undo ${WHO[a]}’s last change`, "none", "q")}</div>`;
   if (k === "out") { const t = track(a); return heading(`Output of ${esc(t.name)}`) + `<div class="mn">${[["main", "Master"], ...song.tracks.filter((x) => x.id === "drums").map((x) => [x.id, x.name])].map(([i, n]) => btn((t.out === i ? "✓ " : "") + n, `out:${a}:${i}`, "q")).join("")}</div>` + `<p class="dim">Sidechain: ${t.name === "Bass" || t.name === "Chords" ? "Kick" : "none"}</p>` + (song.sends.length ? "" : `<p class="dim">No sends</p>`); }
   if (k === "puton") return heading(`Add ${esc(S.pre)} to…`) + `<div class="mn tall" data-scroll="mn">${all().map((t) => btn(`<span style="${tint(t)}" class="tc">${esc(t.name)}</span>`, `puton:${t.id}`, "q")).join("")}</div>`;
+  if (k === "cut") return cutPop(a);
+  if (k === "side") { const { b } = boxOf(a); return heading("Sidechain", `${esc(b.name)} follows this track.`) + `<div class="mn tall" data-scroll="mn">${btn((b.side ? "" : "✓ ") + "None", `side:${a}:`, "q")}${song.tracks.filter((t) => !t.letter && t !== rootOf(a)).map((t) => btn(`${b.side === t.id ? "✓ " : ""}<span style="${tint(t)}" class="tc">${esc(t.name)}</span>`, `side:${a}:${t.id}`, "q")).join("")}</div>`; }
   if (k === "unsaved") return heading("Not saved", "The disk is full. Your last changes are only in memory: free some space before you quit.") + btn("Try again", "none", "main");
-  if (k === "menu") { const [what, id, r] = a.split("~"), t = what === "box" ? boxOf(id)?.t : track(id), items = { track: ["Rename", "Duplicate", "Add track below", "Automation…", "Add player…", "Freeze to audio", "Remove"], clip: ["Open", "Rename", "Duplicate", "Split", "Copy to Clips", "Bounce to sample", "Add player…", "Remove"], box: ["Rename", "Replace…", "Duplicate", "Save as preset…", "Save as effect chain…", "Sidechain…", "Bounce to sample", "Remove"], set: ["Fade to…", "Type a value…", "Map to macro…", "Automation…", "Reset"], main: ["Automation…", "Loudness…", "Save as effect chain…", "Export…"] }[id === "main" && what === "track" ? "main" : what]; return heading(esc(what === "box" ? boxOf(id)?.b.name : what === "set" ? "Setting" : t?.name ?? "")) + `<div class="mn">${items.filter((i) => i !== "Freeze to audio").map((i) => btn(i, i === "Remove" && what === "box" ? "boxgone:" + id : i === "Loudness…" ? "pop:loud" : i === "Export…" ? "pop:export" : "none", "q")).join("")}</div>`; }
+  if (k === "menu") { const [what, id, r, r2] = a.split("~"), t = what === "box" ? boxOf(id)?.t : track(id), moved = what === "set" && id === "knob" && (boxOf(r)?.b ?? modOf(r))?.knobs[r2]?.moved, items = { track: ["Rename", "Duplicate", "Add track below", "Automation…", "Add player…", "Freeze to audio", "Remove"], clip: ["Open", "Rename", "Duplicate", "Split", "Copy to Clips", "Bounce to sample", "Add player…", "Remove"], box: ["Rename", "Replace…", "Duplicate", "Group into rack", "Save as preset…", "Sidechain…", "Bounce to sample", "Remove"], rack: [boxOf(id)?.b.open ? "Fold" : "Open", "Add a knob", "Rename", "Duplicate", "Save to browser", "Ungroup", "Remove"], rknob: [song.macros.some((m) => m.pin === id + ":" + r) ? "Unpin" : "Pin to the top", "Map to…", "Rename", "Fade to…", "Type a value…", "Automation…", "Remove"], mod: ["Map to…", "Rename", "Duplicate", "Remove"], set: ["Fade to…", "Type a value…", "Map to macro…", "Automation…", "Reset", ...(moved ? ["Disconnect"] : [])], main: ["Automation…", "Loudness…", "Export…"] }[id === "main" && what === "track" ? "main" : what], go = { Fold: "rack:" + id, Open: what === "rack" ? "rack:" + id : "none", "Add a knob": "rackknob:" + id, "Save to browser": "saverack:" + id, Ungroup: "ungroup:" + id, "Group into rack": "group:" + id, "Pin to the top": `pin:${id}:${r}`, Unpin: `pin:${id}:${r}`, "Map to…": what === "mod" ? "mapfrom:mod:" + id : `mapfrom:rk:${id}:${r}`, "Sidechain…": "pop:side-" + id, Disconnect: `uncable:${r}:${r2}` }; return heading(esc(what === "box" || what === "rack" ? boxOf(id)?.b.name : what === "mod" ? modOf(id)?.name : what === "rknob" ? boxOf(id)?.b.knobs[r].n : what === "set" ? "Setting" : t?.name ?? "")) + `<div class="mn">${items.filter((i) => i !== "Freeze to audio").map((i) => btn(i, i === "Remove" && (what === "box" || what === "rack") ? "boxgone:" + id : go[i] && go[i] !== "none" ? go[i] : i === "Loudness…" ? "pop:loud" : i === "Export…" ? "pop:export" : "none", "q")).join("")}</div>`; }
   if (k === "ramp") { const m = song.macros[a]; return heading(`Fade ${m.n}`) + `<p class="fr"><label>To <input value="90 %" size="5"></label><label>Over <input value="4" size="3"> bars</label></p>${btn("Start on next bar", "rampgo:" + a, "main")}`; }
-  if (k === "knob") { const m = song.macros[a]; return heading(m.n, `Mapped: ${esc(m.moves)}`) + `<div class="mn">${m.off ? btn("Re-enable automation", "macroon:" + a, "q") : ""}${btn("Fade to…", "pop:ramp-" + a, "q")}${btn("Type a value…", "none", "q")}${btn("Map to…", "none", "q")}${btn("Rename", "none", "q")}${btn("Remove", "none", "q")}</div>`; }
+  if (k === "knob") { const m = song.macros[a]; return heading(m.n, `Mapped: ${esc(m.moves)}`) + `<div class="mn">${m.off ? btn("Re-enable automation", "macroon:" + a, "q") : ""}${btn("Fade to…", "pop:ramp-" + a, "q")}${btn("Type a value…", "none", "q")}${m.pin ? btn("Show its rack", `mapshow:${m.pin}`, "q") + btn("Unpin", `pin:${m.pin}`, "q") : btn("Map to…", "none", "q") + btn("Rename", "none", "q") + btn("Remove", "none", "q")}</div>`; }
   if (k === "macros") return `${heading(`All ${song.macros.length} macros`, song.macros.some((m) => m.off) ? `Automation off: ${song.macros.filter((m) => m.off).length}` : "")}<div class="mgrid">${song.macros.map((m, i) => macroKnob(m, i, "tall")).join("")}</div>`;
   if (LAYOUT.pops?.[k]) return LAYOUT.pops[k](a);
   return "";
@@ -148,43 +154,49 @@ function popover(id) {
 const keepPast = () => { past.push(JSON.stringify(song)); if (past.length > 40) past.shift(); };
 let noticeAt;
 const notice = (text, undo = true) => { S.notice = { text: text.replace(/\.$/, ""), undo }; clearTimeout(noticeAt); noticeAt = setTimeout(() => { S.notice = null; render(); }, 9000); };
-const boxOf = (id) => { for (const t of all()) { const i = t.boxes.findIndex((b) => b.id === id); if (i >= 0) return { t, i, b: t.boxes[i] }; } };
+const boxOf = (id) => { for (const t of all().flatMap((t) => [t, ...t.boxes.filter((b) => b.rack)])) { const i = t.boxes.findIndex((b) => b.id === id); if (i >= 0) return { t, i, b: t.boxes[i] }; } };
 /** Where Add puts it: at the end, but before a limiter that's last. A drop goes exactly where it's let go. */
 const atEnd = (t) => t.boxes.length - (t.boxes.at(-1)?.name === "Limiter" ? 1 : 0);
-const sourceless = (t, i) => (t.boxes[0] && K[t.boxes[0].name] && ["Sampler", "Kick drum", "Metal noise", "Saw", "Two oscillators", "FM pair", "Grains"].includes(t.boxes[0].name) ? Math.max(i, 1) : i);
+const SOURCES = ["Sampler", "Kick drum", "Metal noise", "Saw", "Two oscillators", "FM pair", "Grains"];
+const makes = (b) => b && (SOURCES.includes(b.name) || b.boxes?.some((x) => SOURCES.includes(x.name)));
+const sourceless = (t, i) => (makes(t.boxes[0]) ? Math.max(i, 1) : i);
+/** Into a place and out of it, with the Notes frame round the same devices as before. */
+const put = (t, i, ...b) => { t.boxes.splice(i, 0, ...b); if (i < (t.note ?? 0)) t.note += b.length; };
+const take = (t, i) => { if (i < (t.note ?? 0)) t.note--; return t.boxes.splice(i, 1)[0]; };
 const placeIn = (t, i) => sourceless(t, Math.min(i, t.boxes.length));
 const between = (t, i) => { const a = t.boxes[i - 1]?.name, b = t.boxes[i]?.name; return a && b ? `between ${a} and ${b}` : a ? `after ${a}` : b ? `before ${b}` : "first effect"; };
 function putOn(kind, name, id, i) {
   const t = track(id);
   keepPast();
   if (kind === "effect" || kind === "chain") {
-    const at = placeIn(t, i ?? atEnd(t)), where = between(t, at), add = chain(CHAINS[name] ?? [name]);
-    t.boxes.splice(at, 0, ...add); S.box = add[0].id; S.sel = id;
+    const at = placeIn(t, i ?? atEnd(t)), where = between(t, at), add = kind === "chain" ? rackFrom(name) : box(name);
+    put(t, at, add); S.box = add.id; S.sel = t.rack ? rootOf(t.id).id : id;
     notice(`${name} added to ${t.name}, ${where}.`);
-  } else if (kind === "sound") { t.boxes.splice(0, 1, box(name === "Saw bass" ? "Saw" : K[name] ? name : "Two oscillators")); S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); }
+  } else if (kind === "irack") { t.boxes.splice(0, makes(t.boxes[0]) ? Math.max(1, t.note ?? 1) : 0, rackFrom(name)); t.note = 0; t.mods = []; S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); } else if (kind === "sound") { t.boxes.splice(0, 1, box(name === "Saw bass" ? "Saw" : K[name] ? name : "Two oscillators")); S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); }
   else { t.boxes.splice(0, 1, box("Sampler")); S.sel = id; notice(`${t.name} now plays “${name}”.`); }
 }
 function newTrack(kind, name) {
   keepPast();
-  const n = (name ?? "Track " + (song.tracks.length + 1)).replace(/\.wav$/, ""), t = { id: "t" + ++made, name: n, boxes: chain(kind === "effect" || kind === "chain" ? CHAINS[name] ?? [name] : name ? [kind === "sample" ? "Sampler" : K[name] ? name : "Saw"] : []), clips: ["-", "-", "-", "-", "-", "-"], level: 0.6, pan: 0.5, sends: {}, out: "main", playing: -1, colour: COLOURS[song.tracks.length % 12] };
+  const n = (name ?? "Track " + (song.tracks.length + 1)).replace(/\.wav$/, ""), t = { id: "t" + ++made, name: n, boxes: kind === "chain" || kind === "irack" ? [rackFrom(name)] : chain(kind === "effect" ? [name] : name ? [kind === "sample" ? "Sampler" : K[name] ? name : "Saw"] : []), clips: ["-", "-", "-", "-", "-", "-"], level: 0.6, pan: 0.5, sends: {}, out: "main", playing: -1, colour: COLOURS[song.tracks.length % 12] };
   if (kind === "sample") t.clips[0] = n;
   const at = song.tracks.findIndex((x) => x.id === "drums"); // before those the others go to
   song.tracks.splice(at < 0 ? song.tracks.length : at, 0, t); S.sel = t.id; notice(`New track: ${n}.`);
 }
 function moveBox(id, to, i) {
   const from = boxOf(id), t = track(to); keepPast();
-  from.t.boxes.splice(from.i, 1); if (from.t === t && i > from.i) i--;
-  i = placeIn(t, i); const where = between(t, i); t.boxes.splice(i, 0, from.b); S.sel = to; S.box = id; notice(`${from.b.name} moved to ${t.name}, ${where}.`);
+  take(from.t, from.i); if (from.t === t && i > from.i) i--;
+  i = placeIn(t, i); const where = between(t, i); put(t, i, from.b); S.sel = t.rack ? rootOf(t.id).id : to; S.box = id; notice(`${from.b.name} moved to ${t.name}, ${where}.`);
 }
 const kindOf = (n) => { for (const [, l] of [...LIBRARY, ...FOLDERS]) for (const i of l) if (i[0] === n) return i[2]; };
 const DO = {
-  boxgone(id) { const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1); S.open = null; notice(`${b.name} removed from ${t.name}`); },
+  boxgone(id) { const { t, i, b } = boxOf(id); keepPast(); take(t, i); S.open = null; notice(`${b.name} removed from ${t.name}`); },
   none() { S.open = null; notice("Not part of this drawing. ", false); },
   play() { S.play = !S.play; }, rec() { S.rec = !S.rec; S.notice = null; }, view(v) { S.view = v; }, sel(id) { S.sel = id; S.box = null; if (LAYOUT.onSel) LAYOUT.onSel(id); }, tab(t) { S.tab = t; }, cat(c) { S.cat = c; },
   openbox(t, b) { S.sel = t; S.box = b; S.tab = "Sound"; if (LAYOUT.onSel) LAYOUT.onSel(t, true); }, folder(n) { S.folders[n] = !S.folders[n]; }, unfold(id) { S.unfold[id] = !S.unfold[id]; },
   pre(n) { S.pre = n; S.preplay = kindOf(n) !== "effect" && kindOf(n) !== "chain"; S.preat = performance.now(); }, preplay() { S.preplay = !S.preplay; S.preat = performance.now(); },
   put(n) { const k = kindOf(n); if (k === "effect" || k === "chain") putOn(k, n, selected().id); else newTrack(k, n); }, puton(id) { S.open = null; const k = kindOf(S.pre); if (id === "main" && k !== "effect" && k !== "chain") notice("Only effects can go on Master.", false); else putOn(k, S.pre, id); },
   go(id) { DO.sel(id); S.goto = id; }, low(n) { S.low = n; S.drawer = true; },
+  mapshow(id) { S.open = null; S.sel = rootOf(id).id; S.view = "sound"; S.whole = false; boxOf(id).b.open = true; S.pick = [id]; },
   add(id) { if (LAYOUT.onAdd) LAYOUT.onAdd(); S.sel = id; S.cat = "Effects"; S.browser = true; S.side = "browser"; S.focus = "find"; }, newtrack() { newTrack(); },
   mute(id) { const t = track(id); t.mute = !t.mute; }, solo(id) { const t = track(id); t.solo = !t.solo; }, launch(id, r) { const t = track(id); t.playing = t.playing === +r ? -1 : +r; }, newclip(id, r) { keepPast(); track(id).clips[r] = "New clip"; },
   boxoff(id) { const { b } = boxOf(id); b.off = !b.off; }, pop(id) { S.open = S.open === id ? null : id; }, bars(b) { S.bars = b; }, out(t, to) { track(t).out = to; S.open = null; },
@@ -193,10 +205,10 @@ const DO = {
   autoon(id) { delete track(id).levelOff; }, macroon(i) { delete song.macros[i].off; S.open = null; },
   stopagents() { const n = song.waiting.length, p = song.players.length; if (!n && !p) return notice("Nothing running", false); keepPast(); song.waiting = []; song.players = []; song.tracks.forEach((t) => (t.waits = false)); notice(`Stopped ${p} players and cancelled ${n} changes.`); },
   catchnow() { S.open = null; notice(`Captured ${S.bars ?? "8 bars"} to bars ${22 - parseInt(S.bars ?? "8")}–21`); }, rampgo(i) { S.open = null; notice(`${song.macros[i].n} fades to 90 % over 4 bars.`, false); },
-  undo() { if (past.length) song = JSON.parse(past.pop()); S.notice = null; }, closenotice() { S.notice = null; }, browser() { S.browser = !S.browser; if (small() && S.browser) S.agents = false; }, agents() { S.agents = !S.agents; if (small() && S.agents) S.browser = false; }, drawer() { S.drawer = !S.drawer; }, side(n) { S.side = S.side === n ? "" : n; S.browser = S.side === "browser"; }, bank(n) { S.bank = +n; },
+  undo() { if (past.length) song = JSON.parse(past.pop()); S.notice = null; }, closenotice() { S.notice = null; }, browser() { S.browser = !S.browser; if (small() && S.browser) S.agents = S.agents2 = false; }, agents() { if (LAYOUT.graph && S.view === "sound") { S.agents2 = !S.agents2; if (small() && S.agents2) S.browser = false; return; } S.agents = !S.agents; if (small() && S.agents) S.browser = false; }, drawer() { S.drawer = !S.drawer; }, side(n) { S.side = S.side === n ? "" : n; S.browser = S.side === "browser"; }, bank(n) { S.bank = +n; },
 };
-const setting = (at) => { const [k, a, b] = at.split(":"); if (k === "volume") return { get: () => S.volume, set: (v) => (S.volume = v), say: () => Math.round(S.volume * 100) + " %" }; if (k === "send") return { get: () => track(a).sends[b] || 0, set: (v) => (track(a).sends[b] = v), say: () => db(track(a).sends[b]) }; if (k === "macro") { const m = song.macros[a]; return { get: () => m.v, set: (v) => { m.v = v; m.t = Math.round(v * 100) + " %"; delete m.by; }, say: () => m.t }; } if (k === "knob") { const q = boxOf(a).b.knobs[b]; return { get: () => q.v, set: (v) => { q.v = v; q.t = Math.round(v * 100) + " %"; }, say: () => q.t }; } const t = track(a); return { get: () => t[k], set: (v) => (t[k] = v), say: () => (k === "pan" ? (t.pan === 0.5 ? "Centre" : `${Math.round(Math.abs(t.pan - 0.5) * 200)} % ${t.pan < 0.5 ? "left" : "right"}`) : db(t.level)) }; };
-function turn(el, v) { const s = setting(el.dataset.set); s.set(Math.max(0, Math.min(1, v))); el.style.setProperty("--v", s.get()); el.setAttribute("aria-valuetext", s.say()); el.classList.toggle("zero", !s.get()); if (el.matches(".kn")) { $(".fc svg", el).outerHTML = face(s.get()); if ($(".rd", el)) $(".rd", el).textContent = s.say(); } tipFor(el); }
+const setting = (at) => { const [k, a, b] = at.split(":"); if (k === "volume") return { get: () => S.volume, set: (v) => (S.volume = v), say: () => Math.round(S.volume * 100) + " %" }; if (k === "send") return { get: () => track(a).sends[b] || 0, set: (v) => (track(a).sends[b] = v), say: () => db(track(a).sends[b]) }; if (k === "macro" && song.macros[a].pin) return setting("knob:" + song.macros[a].pin); if (k === "macro") { const m = song.macros[a]; return { get: () => m.v, set: (v) => { m.v = v; m.t = Math.round(v * 100) + " %"; delete m.by; }, say: () => m.t }; } if (k === "knob") { const q = (boxOf(a)?.b ?? modOf(a)).knobs[b], put1 = (q, v) => { q.v = v; q.t = Math.round(v * 100) + " %"; }; return { get: () => q.v, set: (v) => { const by = (v - q.v) * 0.6; for (const [id, i] of q.to ?? []) { const k = boxOf(id)?.b.knobs[i]; if (k) put1(k, Math.max(0, Math.min(1, k.v + by))); } put1(q, v); }, say: () => q.t, also: (q.to ?? []).map(([id, i]) => `knob:${id}:${i}`) }; } const t = track(a); return { get: () => t[k], set: (v) => (t[k] = v), say: () => (k === "pan" ? (t.pan === 0.5 ? "Centre" : `${Math.round(Math.abs(t.pan - 0.5) * 200)} % ${t.pan < 0.5 ? "left" : "right"}`) : db(t.level)) }; };
+function turn(el, v) { const s = setting(el.dataset.set); s.set(Math.max(0, Math.min(1, v))); for (const at of s.also ?? []) for (const o of $$(`.gk [data-set="${at}"], .dev [data-set="${at}"]`)) { $(".fc svg", o).outerHTML = face(setting(at).get()); $(".rd", o).textContent = setting(at).say(); } { const n = el.closest(".dv:not(.rk)"); if (n && $(".pic", n)) $(".pic", n).outerHTML = picture(boxOf(n.dataset.box)?.b ?? modOf(n.dataset.modbox)); } el.style.setProperty("--v", s.get()); el.setAttribute("aria-valuetext", s.say()); el.classList.toggle("zero", !s.get()); if (el.matches(".kn")) { $(".fc svg", el).outerHTML = face(s.get()); if ($(".rd", el)) $(".rd", el).textContent = s.say(); } tipFor(el); }
 
 // ——— tooltips ———
 let tipAt;
@@ -207,7 +219,7 @@ function render(focus) {
   const win = $("#win"), had = focus ?? S.focus ?? document.activeElement?.dataset?.f, caret = document.activeElement?.selectionStart, scrolls = Object.fromEntries($$("[data-scroll]", win).map((e) => [e.dataset.scroll, [e.scrollLeft, e.scrollTop]]));
   S.focus = null;
   if (!track(S.sel)) S.sel = (song.tracks.find((t) => t.name === "Bass") ?? song.tracks[0]).id;
-  win.className = `${LAYOUT.name} ${S.size} ${S.browser ? "hasb" : ""} ${S.agents ? "hasa" : ""} ${S.drawer ? "hasd" : ""} v-${S.view} ${S.play && S.state !== "stopped" ? "" : "paused"} ${S.state ? "st-" + S.state : ""}`;
+  marks(); win.className = `${LAYOUT.name} ${S.size} ${S.browser ? "hasb" : ""} ${S.agents ? "hasa" : ""} ${S.drawer ? "hasd" : ""} v-${S.view} ${S.play && S.state !== "stopped" ? "" : "paused"} ${S.state ? "st-" + S.state : ""}`;
   $("#body").innerHTML = LAYOUT.window() + stopped();
   for (const e of $$("[data-scroll]", win)) { const s = scrolls[e.dataset.scroll]; if (s) [e.scrollLeft, e.scrollTop] = s; }
   $("#note").innerHTML = S.notice ? `<p role="status">${esc(S.notice.text)}</p>${S.notice.undo ? btn("Undo", "undo", "s") : ""}${ibtn("close", "Close", "closenotice")}` : ""; $("#note").hidden = !S.notice;
@@ -216,21 +228,21 @@ function render(focus) {
   const f = had && $$("[data-f]").find((e) => e.dataset.f === had); if (f) { f.focus({ preventScroll: true }); if (f.matches("input") && caret != null) f.setSelectionRange(caret, caret); }
   $$("#strip [data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === S.kind)); $$("#strip [data-state]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.state === (S.state ?? ""))); $$("#strip [data-size]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === S.size));
   if (S.goto) { $$(`.cols [data-track="${S.goto}"], .song [data-track="${S.goto}"], .sound [data-track="${S.goto}"]`)[0]?.scrollIntoView({ block: "nearest", inline: "nearest" }); S.goto = null; }
-  tipFor(); wires();
+  tipFor(); wires(); sides(); lightSends();
 }
 /** What a macro moves, brought out while it's pointed at. */
-const MOVES = [["Bass", 1], ["Bass", 2], ["Chords", 1], ["Closed hats", 1], ["Percussion loop, dusty", 1], ["Lead", 1]];
-const idOf = ([n, k]) => song.tracks.find((t) => t.name === n)?.boxes[k]?.id;
-const movedBy = (i) => MOVES.slice(i % 3, (i % 3) + 2 + (i % 2)).map(idOf);
-const someMoves = (id) => S.kind === "busy" && MOVES.some((m) => idOf(m) === id);
-function wires() { const on = song.macros[S.macro] ? movedBy(S.macro) : []; $("#body").classList.toggle("pointing", on.length > 0); $$("#body .chip, #body .dev").forEach((e) => e.classList.toggle("moved", on.includes(e.dataset.box))); }
+const MOVES = [["Bass", "Filter"], ["Chords", "Filter"], ["Closed hats", "Filter"], ["Percussion loop, dusty", "Filter"], ["Big hall", "Reverb"], ["Lead", "Echo"], ["Sub", "Filter"], ["Bass", "Saw"]];
+const idsOf = ([n, d]) => { const t = song.tracks.find((t) => t.name === n); return t ? t.boxes.filter((b) => b.name === d || b.boxes?.some((x) => x.name === d)).flatMap((b) => [b.id, ...(b.boxes ?? []).filter((x) => x.name === d).map((x) => x.id)]) : []; };
+const movedBy = (i) => song.macros[i].pin ? [song.macros[i].pin.split(":")[0]] : MOVES.slice(i * 2, i * 2 + 3).flatMap(idsOf);
+const someMoves = (id) => S.kind === "busy" && MOVES.some((m) => idsOf(m).includes(id));
+function wires() { const on = song.macros[S.macro] ? movedBy(S.macro) : []; $("#body").classList.toggle("pointing", on.length > 0); $$("#body .chip, #body .dev, #body .gn[data-box]").forEach((e) => e.classList.toggle("moved", on.includes(e.dataset.box))); }
 
 // ——— the mouse ———
 let press, ghost;
 const zoneAt = (x, y, kind) => {
   const el = document.elementsFromPoint(x, y).find((e) => e.closest("#body")); if (!el) return;
-  const fx = kind === "effect" || kind === "chain" || kind === "box", c = el.closest("[data-chain]"), row = el.closest("[data-track]");
-  if (fx && c) { const t = track(c.dataset.chain), v = c.dataset.axis === "y", kids = $$("[data-box]", c); let i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return v ? y < r.top + r.height / 2 : x < r.left + r.width / 2; }); if (i < 0) i = kids.length; i = placeIn(t, i); return { t, i, el: c, kids, v, say: `${t.name}: ${between(t, i)}` }; }
+  const fx = kind === "effect" || kind === "chain" || kind === "box"; if (fx && el.closest(".canvas:not(:has(.whole))")) return graphZone(x, y, kind, kind === "box" ? press.id : "", el); let c = el.closest("[data-chain]"), row = el.closest("[data-track]"); if (c && track(c.dataset.chain)?.rack && (kind === "chain" || (kind === "box" && boxOf(press.id)?.b.rack))) c = c.parentElement.closest("[data-chain]");
+  if (fx && c) { const t = track(c.dataset.chain), v = c.dataset.axis === "y", kids = $$("[data-box]", c).filter((k) => k.closest("[data-chain]") === c || k.parentElement.closest("[data-chain]") === c); let i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return v ? y < r.top + r.height / 2 : x < r.left + r.width / 2; }); if (i < 0) i = kids.length; i = placeIn(t, i); return { t, i, el: c, kids, v, say: `${t.name}: ${between(t, i)}` }; }
   if (!fx) { const s = el.closest("[data-slot]"); if (s && kind === "sample") { const [id, r] = s.dataset.slot.split(":"); return { t: track(id), slot: +r, el: s, say: `${track(id).name}: clip in scene ${+r + 1}` }; } }
   if (row) { const t = track(row.dataset.track); if (!fx && t.id === "main") return { no: true, el: row, say: "Only effects can go on Master" }; if (!fx && (t.letter || t.id === "drums")) return { no: true, el: row, say: `Only effects can go on ${t.name}` }; const i = placeIn(t, atEnd(t)); return { t, i, el: row, say: fx ? `${t.name}: ${between(t, i)}` : `Use it on ${t.name}` }; }
   if (el.closest("[data-newtrack]") && kind !== "box") return { fresh: true, el: el.closest("[data-newtrack]"), say: "New track" };
@@ -254,7 +266,7 @@ addEventListener("pointermove", (e) => {
   if (!press) return;
   if (press.s) { const by = press.sideways ? e.clientX - press.x : press.y - e.clientY; turn(press.s, press.v + (by / press.len) * (e.shiftKey ? 0.2 : 1)); press.moved = true; return; }
   if (!press.on && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) return;
-  press.on = true; tipFor(); document.body.classList.add("dragging"); press.z = dragTo(e.clientX, e.clientY);
+  press.on = true; tipFor(); document.body.classList.add("dragging"); press.dx = e.clientX - press.x; press.dy = e.clientY - press.y; press.z = dragTo(e.clientX, e.clientY);
 });
 const endDrag = () => { document.body.classList.remove("dragging"); $$(".over").forEach((e) => e.classList.remove("over", "cannot")); $("#line").hidden = ghost.hidden = true; };
 addEventListener("pointerup", () => {
@@ -262,7 +274,7 @@ addEventListener("pointerup", () => {
   if (p.s) { if (p.moved) render(); return; }
   if (!p.on) return;
   endDrag(); addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true }); setTimeout(() => {}, 0);
-  const z = p.z; if (z && !z.no) { if (z.fresh) newTrack(p.kind, p.name); else if (p.kind === "box") moveBox(p.id, z.t.id, z.i); else if (z.slot !== undefined) { keepPast(); z.t.clips[z.slot] = p.name.replace(/\.wav$/, ""); notice(`${p.name.replace(/\.wav$/, "")} added to ${z.t.name}`); } else putOn(p.kind, p.name, z.t.id, z.i); }
+  const z = p.z; if (z && !z.no) { if (z.fresh) newTrack(p.kind, p.name); else if (p.kind === "mod" || (p.kind === "box" && z.el.dataset.graph && p.down)) S.pos[p.id] = [(S.pos[p.id]?.[0] ?? 0) + p.dx, (S.pos[p.id]?.[1] ?? 0) + p.dy]; else if (p.kind === "box") moveBox(p.id, z.t.id, z.i); else if (z.slot !== undefined) { keepPast(); z.t.clips[z.slot] = p.name.replace(/\.wav$/, ""); notice(`${p.name.replace(/\.wav$/, "")} added to ${z.t.name}`); } else putOn(p.kind, p.name, z.t.id, z.i); }
   render();
 });
 addEventListener("click", (e) => {
@@ -274,11 +286,13 @@ addEventListener("click", (e) => {
 });
 /** What a right-click, or ⌘ and Return, opens on this. */
 const menuFor = (at) => {
-  const b = at.closest("[data-box]"), c = at.closest(".clip:not(.empty, .row)[data-slot], .sc"), set = at.closest("[data-set]"), n = at.closest(".tn[data-do^=sel]");
-  if (set && !at.closest("[data-macro]") && set.dataset.set !== "volume") return [set, "set~" + set.dataset.set.replace(/:/g, "~")];
+  const b = at.closest("[data-box]"), c = at.closest(".clip:not(.empty, .row)[data-slot], .sc"), set = at.closest("[data-set]"), n = at.closest(".tn[data-do^=sel], .tn[data-do^=into]");
+  if (set && !at.closest("[data-macro]") && set.dataset.set !== "volume") { const [k, id, i] = set.dataset.set.split(":"); return [set, k === "knob" && boxOf(id)?.b.rack ? `rknob~${id}~${i}` : "set~" + set.dataset.set.replace(/:/g, "~")]; }
+  if (at.closest("[data-modbox]")) return [at.closest("[data-modbox]"), "mod~" + at.closest("[data-modbox]").dataset.modbox];
+  if (b && boxOf(b.dataset.box).b.rack) return [b, "rack~" + b.dataset.box];
   if (b) return [b, "box~" + b.dataset.box];
   if (c) return [c, "clip~" + (c.dataset.slot ?? c.dataset.do.slice(4)).split(":")[0]];
-  if (n) return [n, "track~" + n.dataset.do.slice(4)];
+  if (n) return [n, "track~" + n.dataset.do.split(":")[1]];
 };
 addEventListener("contextmenu", (e) => { const m = e.target.closest("[data-macro]"), other = !m && e.target.closest("#body") && menuFor(e.target); if (other) { e.preventDefault(); S.at = `[data-f="${CSS.escape(other[0].dataset.f ?? "")}"]`; if (!other[0].dataset.f) S.at = `[data-box="${other[0].dataset.box}"]`; S.open = "menu-" + other[1]; render(); $("#pop button")?.focus({ preventScroll: true }); return; } if (!m) return; e.preventDefault(); S.at = `[data-macro="${m.dataset.macro}"]`; S.open = "knob-" + m.dataset.macro; render(); });
 addEventListener("input", (e) => { if (e.target.matches(".find")) { S.find = e.target.value; render("find"); } });
@@ -300,7 +314,7 @@ addEventListener("keydown", (e) => {
   if (e.metaKey && e.key === "Enter" && at) { const m = menuFor(at); if (m) { e.preventDefault(); S.at = `[data-f="${CSS.escape(at.dataset.f)}"]`; S.open = "menu-" + m[1]; render(); $("#pop button")?.focus(); return; } }
   const id = at?.dataset?.box ?? at?.dataset?.boxKey;
   if (id && e.altKey && up) { e.preventDefault(); const { t, i } = boxOf(id), to = i + (up > 0 ? 2 : -1); if (to >= 0 && to <= t.boxes.length) moveBox(id, t.id, to); return render(); }
-  if (id && (e.key === "Backspace" || e.key === "Delete")) { e.preventDefault(); const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1); notice(`${b.name} removed from ${t.name}`); return render(); }
+  if (id && (e.key === "Backspace" || e.key === "Delete")) { e.preventDefault(); const { t, i, b } = boxOf(id); keepPast(); take(t, i); notice(`${b.name} removed from ${t.name}`); return render(); }
   if (at?.matches("[data-item]") && up) { e.preventDefault(); const l = $$("[data-item]"), n = l[l.indexOf(at) + (up > 0 ? 1 : -1)] ?? $(".find"); n.focus(); return; }
   if (at?.matches("[data-item][data-drag]") && e.key === "Enter") { e.preventDefault(); S.pre = at.dataset.drag.split(":")[1]; S.at = `.it.on`; S.open = "puton"; render(); $("#pop button")?.focus(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;

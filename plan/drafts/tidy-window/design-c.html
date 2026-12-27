@@ -333,6 +333,54 @@ input { user-select: text; -webkit-user-select: text; }
 .pl.dim { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 :is(.st-live, .st-unsaved) .rec:not([aria-pressed="true"]) .wo { display: none; }
 .sname { flex: none; }
+
+/* the graph */
+.gview { flex: 1; min-height: 0; display: flex; background: var(--well); }
+.rail2 { flex: 0 0 136px; overflow: auto; display: flex; flex-direction: column; background: var(--ground); border-right: 1px solid var(--line); padding: 6px 0; }
+.rail2 .tn { flex: none; padding: 0 8px 0 12px; min-height: 28px; font-size: 12px; } .rail2 .tn:hover { background: var(--raised); }
+.rail2 .tn[aria-pressed="true"] { background: var(--lifted); box-shadow: inset 3px 0 var(--ink); }
+.rail2 .mas { position: sticky; bottom: -6px; margin-top: auto; min-height: 34px; background: var(--ground); border-top: 1px solid var(--edge); border-radius: 0; font-size: 13px; }
+.rail2 .mas .dim { font-size: 12px; }
+.gmain { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gtools { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; background: var(--ground); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.gtools .sp { flex: 1; } .gtools .who-is { font-size: 14px; overflow: hidden; text-overflow: ellipsis; margin-left: 4px; } .gtools .addto { margin-left: 4px; } .gtools .dim { font-size: 12px; } .gtools .b.rest { background: none; color: var(--dim); } .b.on { background: var(--ink); color: var(--dark); }
+.zm { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; } .zm > span { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+.canvas { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.graph { position: relative; min-width: 100%; }
+.gn { position: absolute; background: var(--raised); border-radius: 4px; box-shadow: 0 0 0 1px var(--line); }
+.gn > header { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 8px; } .gn > header .sp { flex: 1; } .gn > header .dim { font-size: 12px; margin-left: 4px; }
+.gn .grip { flex: 0 1 auto; min-width: 0; min-height: 26px; padding: 0; font-weight: 620; font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; cursor: grab; display: inline-flex; align-items: center; gap: 5px; }
+.dv > header .grip { flex: 1; } .gn .icon { width: 15px; height: 15px; }
+.sw { flex: none; min-width: 24px; min-height: 24px; padding: 0 4px; font-size: 12px; color: var(--dim); } .sw:hover { color: var(--ink); }
+.ib.tiny { min-width: 24px; height: 24px; padding: 0 3px; background: none; }
+.pic { display: block; width: calc(100% - 12px); height: 36px; margin: 0 6px 4px; background: var(--well); border-radius: 3px; } .pic path { fill: none; stroke: var(--c); stroke-width: 1.6; vector-effect: non-scaling-stroke; } .mod .pic path { stroke: var(--ink); } .dead .pic path { stroke: var(--dim); }
+.kns.g { display: grid; padding: 2px 6px; justify-items: center; row-gap: 0; } .gk { position: relative; height: 72px; } .gk .kn { width: 56px; } .gk .fc { width: 38px; height: 38px; }
+.dead.gn { opacity: 1; } .dead.gn > .kns, .dead.gn > .pic { opacity: .4; }
+.wavem { position: absolute; right: -10px; top: -3px; color: var(--ink); } .wavem .icon { width: 13px; height: 13px; }
+.gn.pick { box-shadow: 0 0 0 2px var(--ink); } .gn.moved { box-shadow: 0 0 0 2px var(--ink); }
+.gn.waits { outline: 1.5px dashed var(--c); }
+.gn.mod { background: var(--ground); }
+.inrk { height: 22px; padding: 0 8px; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gn.rk { box-shadow: 0 0 0 1.5px var(--edge); } .gn.rk.pick { box-shadow: 0 0 0 2px var(--ink); }
+.gn.rkf { background: color-mix(in srgb, var(--raised) 45%, var(--well)); box-shadow: 0 0 0 1.5px var(--edge); } .gn.rkf.pick { box-shadow: 0 0 0 2px var(--ink); }
+.rkf > header { height: 28px; } .rkk { display: flex; align-items: center; gap: 2px; padding: 2px 10px 0 14px; } .rkk .gk { flex: 0 0 58px; } .rkk > .b { margin-left: 8px; background: var(--lifted); }
+.fr1 { position: absolute; border: 1.5px solid var(--line); border-radius: 6px; } .fr1 b { position: absolute; left: 12px; top: 4px; font-size: 12px; color: var(--dim); pointer-events: none; }
+.cab { position: absolute; inset: 0; fill: none; pointer-events: none; overflow: visible; } .cab > path { stroke: var(--c); stroke-width: 5; stroke-linecap: round; } .cab > path.in { stroke-width: 5; }
+.cab .thin { stroke: var(--dim); stroke-width: 1.5; } .cab circle { fill: var(--dim); } .cab .near { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; } .cab .near:hover { stroke: #f3eede30; } .cab .sc1 { stroke-width: 1.75; fill: none; }
+.port { position: absolute; width: 24px; height: 24px; padding: 0; cursor: crosshair; z-index: 2; } .port::after { content: ""; position: absolute; inset: 7px; border-radius: 9px; background: var(--ink); box-shadow: 0 0 0 2px var(--ground); opacity: 0; } .port.up { top: -12px; left: calc(50% - 12px); } .port.dn { bottom: -12px; left: calc(50% - 12px); }
+.gn:hover > .port::after, .gk:hover .port::after { opacity: 1; }
+.gk:has(.aim) , .aim { outline: 2px solid var(--ink); border-radius: 4px; }
+.mapping { font-size: 13px; padding: 3px 9px; border-radius: 3px; background: var(--raised); }
+.graph:has(.rkf) .dv .kn { z-index: 1; }
+.sidec { min-height: 26px; padding: 0 9px; font-size: 12px; text-align: left; } .sidec b { color: var(--c); } .sidec:hover { background: var(--lifted); }
+.inp ul { max-height: 210px; overflow: auto; padding: 0 8px; } .inp li { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.end { padding: 0 8px; } .end > header { padding: 0; justify-content: space-between; } .end .bts { margin: 4px 0; } .end .sds { display: flex; margin: 6px 0; gap: 8px; } .end .out { width: 100%; justify-content: flex-start; background: var(--lifted); }
+.far .gn > header { padding: 0 6px; height: 34px; } .far .gn .grip { font-size: 13px; }
+.tr1 { position: absolute; height: 26px; display: flex; align-items: center; gap: 12px; } .tr1 > .tn { flex: 0 0 128px; padding: 0 8px; min-height: 26px; } .whole .tile { background: color-mix(in srgb, var(--c) 36%, var(--ground)); color: var(--ink); } .whole .lit { background: var(--c); color: var(--dark); } .whole .lit .lt { color: inherit; }
+.tr1 .chips { overflow: hidden; } .whole .chip { min-height: 24px; display: inline-flex; align-items: center; gap: 4px; } .whole .chip .icon, .chip .icon { width: 13px; height: 13px; flex: none; vertical-align: -2px; margin-right: 3px; }
+.hub { padding: 0; } .hub > .tn { width: 100%; padding: 0 8px; min-height: 26px; } .hub .chips { padding: 4px; } .hub .chip { background: none; text-align: left; }
+.whole .cab > path { stroke-width: 3; } .whole .cab > .idle { opacity: .35; } .whole .cab > .send { stroke-width: 1.25; opacity: .22; } .whole .cab > .send.on { opacity: 1; stroke-width: 2; }
+.inside { display: flex; gap: 6px; padding: 0 6px; border-left: 3px solid var(--edge); border-right: 3px solid var(--edge); border-radius: 4px; } .dev.rackd { box-shadow: inset 0 0 0 1.5px var(--edge); }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mid { flex: 1; min-height: 0; display: flex; } main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 0; }
@@ -413,12 +461,25 @@ function busy() {
     { ...t("Crushed", ["Crusher", "Drive", "Compressor"], [], 0.4, 0.5, [0.15, null, null, null]), id: "crush", letter: "D" },
   ];
   tracks.forEach((t, i) => { t.colour = COLOURS[i % 12]; });
+  // Racks: a few neighbours in one, with knobs of its own. [name, from, how many, [knob, value, [device, its knob]…]…]
+  const by = (n) => tracks.find((t) => t.name === n), rack = (t, name, at, many, knobs, open = false) => { const mine = t.boxes.splice(at, many); t.boxes.splice(at, 0, { id: "x" + ++made, name, rack: true, open, boxes: mine, knobs: knobs.map(([n, v, ...to]) => ({ n, v, t: Math.round(v * 100) + " %", to: to.map(([b, k]) => [mine[b].id, k]) })) }); return t.boxes[at]; };
+  const mod = (t, name, knobs, ...to) => (t.mods ??= []).push({ id: "x" + ++made, name, knobs: knobs.map(([n, v, x]) => ({ n, v, t: x })), to: to.map(([b, k]) => [t.boxes[b].id, k]) });
+  const ENV = [["Attack", 0.1, "4 ms"], ["Decay", 0.45, "240 ms"]], LFO = [["Rate", 0.4, "1/8"], ["Depth", 0.5, "50 %"]];
+  for (const t of tracks) if (["Sub", "Bass", "Chords", "Stabs", "Bass answers", "Pad, wide and slow"].includes(t.name)) t.note = t.boxes[1]?.name === "Filter" ? 2 : 1;
+  mod(by("Bass"), "Envelope", ENV, [1, 0]); mod(by("Bass"), "LFO", LFO, [1, 1]); mod(by("Chords"), "Envelope", ENV, [1, 0]); mod(by("Stabs"), "Envelope", ENV, [1, 0]); mod(by("Closed hats"), "LFO", LFO, [1, 0]);
+  by("Bass").boxes[4].side = by("Chords").boxes[3].side = by("Kick").id;
+  const growl = rack(by("Bass"), "Growl", 2, 2, [["Dirt", 0.52, [0, 0], [1, 2]], ["Movement", 0.35, [1, 0], [1, 1]]], true);
+  rack(by("Chords"), "Haze", 2, 2, [["Haze", 0.62, [0, 1], [0, 2]], ["Pump", 0.4, [1, 0]]]);
+  rack(by("Lead"), "Answer echo", 1, 2, [["Throw", 0.2, [0, 2], [0, 1]], ["Brightness", 0.61, [1, 2]]]);
+  rack(by("Voice"), "Close voice", 1, 2, [["Air", 0.5, [0, 2]], ["Squash", 0.45, [1, 0], [1, 3]]]);
+  rack(by("Drum bus"), "Drum glue", 1, 2, [["Punch", 0.55, [0, 0], [0, 2]], ["Crush", 0.3, [1, 0]]]);
   const m = (n, v, moves, more = {}) => ({ n, v, moves, t: Math.round(v * 100) + " %", ...more });
   return {
     name: "Night ferry", bpm: "122 bpm", sig: "4/4", key: "F minor", at: "21.2", rows: ["Intro", "Drop", "Drop 2", "Break", "Odd bits", ""],
     tracks, sends: SENDS,
-    master: { id: "main", name: "Master", clips: [], boxes: chain(["EQ", "Compressor", "Tape", "Width", "Clipper", "Limiter"]), level: 0.82, levelOff: true },
-    macros: [m("Energy", 0.7, "6 knobs", { off: true }), m("Dirt", 0.52, "Bass Filter, Bass Drive", { by: "Pico" }), m("Space", 0.3, "4 knobs", { off: true }), m("Brightness", 0.61, "3 knobs"), m("Low end", 0.5, "Sub, Bass"), m("Swing", 0.2, "5 knobs"), m("Tape", 0.55, "3 knobs"), m("Haze", 0.62, "Pad, wide and slow", { off: true }), m("Crush", 0.69, "Crushed level"), m("Lift", 0.76, "4 knobs"), m("Drum room", 0.35, "Small room level"), m("Voice throw", 0, "Voice to Dub echo"), m("Width", 0.5, "Master Width"), m("Last chorus", 0.1, "9 knobs")],
+    master: (() => { const m = { id: "main", name: "Master", clips: [], boxes: chain(["EQ", "Compressor", "Tape", "Width", "Clipper", "Limiter"]), level: 0.82, levelOff: true }; rack(m, "Warm glue", 1, 2, [["Glue", 0.4, [0, 0], [0, 1]], ["Tape", 0.55, [1, 0], [1, 1]]]); return m; })(),
+    // Fourteen in all: ten on racks, one of those pinned here too, and these for several tracks at once.
+    macros: [m("Energy", 0.7, "Bass, Chords, Closed hats", { off: true }), m("Space", 0.3, "Big hall, Closed hats, Lead"), m("Low end", 0.5, "Sub, Bass"), m("Last chorus", 0.1, "9 knobs"), m("Dirt", 0.52, "Growl on Bass", { by: "Pico", pin: growl.id + ":0" })],
     waiting: [{ who: "moss", track: "Bass", text: "swap to “Rolling”", bar: 23, w: 1.6 }, { who: "pico", track: "Closed hats", text: "open the filter a little", bar: 25, w: 1.7 }, { who: "moss", track: "Chords", text: "thin out the low notes", bar: 28, w: 1.4 }],
     players: [["pico", "Hat variations", "Closed hats"], ["moss", "Drifting grains", "Rain on a tin roof"]],
     log: [["moss", "Bass", "made it answer the kick", "bars 17–32"], ["pico", "Closed hats", "wrote “Offbeat”", "Clips"], ["you", "Bass", "turned the cutoff down", "bar 9"], ["moss", "Rain on a tin roof", "built it from your recording", "bar 6"], ["pico", "Drum bus", "added a Clipper", "bar 4"]],
@@ -436,18 +497,32 @@ function nearlyEmpty() {
 const LIBRARY = [
   ["Instruments", [["Saw bass", "Round and low", "sound"], ["Two oscillators", "Pads and chords", "sound"], ["FM pair", "Bells and growls", "sound"], ["Grains", "Granular", "sound"], ["Kick drum", "Synth drum", "sound"], ["Clap", "Synth drum", "sound"], ["Cold organ", "Yours", "sound", "yours"]]],
   ["Effects", [["Compressor", "Dynamics, sidechain", "effect"], ["Echo", "Synced delay", "effect"], ["EQ", "Low, mid and high", "effect"], ["Filter", "Lowpass, highpass", "effect"], ["Phaser", "Slow sweeps", "effect"], ["Reverb", "Rooms and halls", "effect"], ["Drive", "Warm to broken", "effect"], ["Width", "Narrow to wide", "effect"]]],
-  ["Effect chains", [["Glue for drums", "EQ, Compressor, Clipper", "chain", "yours"], ["Dub throw", "Echo, Filter, Tape", "chain", "yours"], ["Loud but alive", "EQ, Compressor, Limiter", "chain"]]],
+  ["Racks", [["Night bass", "Saw, Filter, Drive", "irack", "yours"], ["Glue for drums", "EQ, Compressor, Clipper", "chain", "yours"], ["Dub throw", "Echo, Filter, Tape", "chain", "yours"], ["Loud but alive", "EQ, Compressor, Limiter", "chain"]]],
   ["This song", [["Harbour rain.wav", "2:14 · recorded", "sample"], ["Voice, take 3.wav", "0:41", "sample"], ["Night ferry, bars 17–32.wav", "0:31 · bounce", "sample"]]],
 ];
 const FOLDERS = [["Field recordings", [["Ferry engine.wav", "1:02", "sample"], ["Gulls, far away.wav", "0:48", "sample"], ["Rope on metal.wav", "0:03", "sample"], ["Steps in a stairwell.wav", "0:19", "sample"]]], ["Drum hits", [["Kick, felt.wav", "0:01", "sample"], ["Rim, dry.wav", "0:01", "sample"], ["Shaker loop 122.wav", "0:08", "sample"], ["Snare, paper.wav", "0:01", "sample"]]], ["Old tapes", [["Choir, side B.wav", "3:20", "sample"], ["Piano, out of tune.wav", "0:26", "sample"]]]];
-const CHAINS = { "Glue for drums": ["EQ", "Compressor", "Clipper"], "Dub throw": ["Echo", "Filter", "Tape"], "Loud but alive": ["EQ", "Compressor", "Limiter"] };
+// name: [devices, knobs as in rack(), how many run once for each note]
+const RACKS = {
+  "Night bass": [["Saw", "Filter", "Drive"], [["Tone", 0.5, [1, 0]], ["Dirt", 0.3, [2, 0]]], 2],
+  "Glue for drums": [["EQ", "Compressor", "Clipper"], [["Punch", 0.5, [1, 0], [1, 2]], ["Push", 0.3, [2, 0]]]],
+  "Dub throw": [["Echo", "Filter", "Tape"], [["Throw", 0.4, [0, 2], [0, 1]], ["Darkness", 0.5, [1, 0]], ["Wobble", 0.2, [2, 1]]]],
+  "Loud but alive": [["EQ", "Compressor", "Limiter"], [["Loud", 0.4, [1, 0], [2, 0]]]],
+};
+
+/** A copy of a rack from the browser. */
+const rackFrom = (name) => {
+  if (SAVED[name]) { const b = JSON.parse(SAVED[name]), ids = {}, fresh = (x) => (x.id = ids[x.id] = "x" + ++made); [b, ...b.boxes, ...(b.mods ?? [])].forEach(fresh); for (const k of [...b.knobs, ...(b.mods ?? [])]) k.to = (k.to ?? []).filter(([id]) => ids[id]).map(([id, i]) => [ids[id], i]); return b; }
+  const [devs, knobs, note = 0] = RACKS[name], boxes = chain(devs); return { id: "x" + ++made, name, rack: true, open: false, note, boxes, knobs: knobs.map(([n, v, ...to]) => ({ n, v, t: Math.round(v * 100) + " %", to: to.map(([b, k]) => [boxes[b].id, k]) })) };
+};
 // What all the drawings share: state, controls, dragging, the keyboard, tooltips and panels.
 const S = { kind: "busy", size: "large", view: "clips", sel: "", tab: "Sound", browser: true, agents: true, cat: "All", find: "", pre: null, play: true, open: null, unfold: {}, folders: { "Drum hits": true }, macro: -1, volume: 0.5, bank: 0, side: "browser", low: "mixer", drawer: true };
 let song = busy(), past = [];
 const $ = (q, at = document) => at.querySelector(q), $$ = (q, at = document) => [...at.querySelectorAll(q)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const all = () => [...song.tracks, song.master];
-const track = (id) => all().find((t) => t.id === id);
+/** A track, or a rack, which holds devices the same way. */
+const track = (id) => all().find((t) => t.id === id) ?? all().flatMap((t) => t.boxes).find((b) => b.rack && b.id === id);
+const flat = (t) => t.boxes.flatMap((b) => (b.rack ? [b, ...b.boxes] : [b]));
 const selected = () => track(S.sel) ?? song.tracks[0];
 const db = (v) => (!v ? "Off" : `${Math.round((v - 0.85) * 60)} dB`.replace("-", "−"));
 const small = () => S.size === "small";
@@ -508,9 +583,11 @@ const whoMark = (t) => (t.by ? `<span class="by" data-tip="Moss: made the filter
 const nameOf = (t, more = "") => `<button type="button" class="tn ${more}" data-do="sel:${t.id}" data-f="sel:${t.id}${more}" aria-pressed="${S.sel === t.id}" title="${esc(t.name)}">${t.letter ? `<b class="lt">${t.letter}</b> ` : ""}<span>${esc(t.name)}</span>${whoMark(t)}</button>`;
 
 /** A track's boxes, small. Things are dropped between them. `axis`: which way they run. */
-const chips = (t, axis = "x", more = "") => `<span class="chips ${axis} ${more}" data-chain="${t.id}" data-axis="${axis}" style="${tint(t)}">${t.boxes.map((b) => `<button type="button" class="chip${b.waits ? " waits" : ""}${someMoves(b.id) ? " has" : ""}" data-box="${b.id}" data-drag="box:${b.id}:${esc(b.name)}" data-do="openbox:${t.id}:${b.id}" data-f="chip:${axis}${more}:${b.id}" data-tip="${esc(b.name)}|⌥ and arrows move, ⌫ removes">${esc(b.name)}</button>`).join("")}</span>`;
+const chips = (t, axis = "x", more = "") => `<span class="chips ${axis} ${more}" data-chain="${t.id}" data-axis="${axis}" style="${tint(t)}">${t.boxes.map((b) => `<button type="button" class="chip${b.waits ? " waits" : ""}${someMoves(b.id) ? " has" : ""}" data-box="${b.id}" data-drag="box:${b.id}:${esc(b.name)}" data-do="${more === "whole" || more === "hub" ? "into" : "openbox"}:${t.id}:${b.id}" data-f="chip:${axis}${more}:${b.id}" data-tip="${esc(b.name)}|${b.rack ? `Rack: ${esc(b.boxes.map((x) => x.name).join(", "))}` : "⌥ and arrows move, ⌫ removes"}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>`).join("")}</span>`;
 /** The same with their knobs, for the box row below. */
-const devices = (t, axis = "x") => `<div class="devs ${axis}" data-chain="${t.id}" data-axis="${axis}" data-scroll="devs${t.id}" style="${tint(t)}">${t.boxes.map((b) => `<section class="dev${S.box === b.id ? " on" : ""}" data-box="${b.id}" aria-label="${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="openbox:${t.id}:${b.id}" data-f="dev:${b.id}" data-box-key="${b.id}" data-tip="${esc(b.name)}|⌥ and arrows move, ⌫ removes">${esc(b.name)}</button><button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button></header><div class="kns${b.off ? " dead" : ""}">${b.knobs.map((k, i) => knob(`knob:${b.id}:${i}`, k.n, k.v, k.t)).join("")}</div></section>`).join("")}${btn("+ Add", `add:${t.id}`, "add")}</div>`;
+const devHead = (t, b) => `<header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="openbox:${t.id}:${b.id}" data-f="dev:${b.id}" data-box-key="${b.id}" data-tip="${esc(b.name)}|⌥ and arrows move, ⌫ removes">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn(b.open ? "down" : "right", `${b.open ? "Fold" : "Open"} ${b.name}`, "rack:" + b.id, "", "tiny") : ""}<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button></header>`;
+const device = (t, b) => `<section class="dev${b.rack ? " rackd" : ""}${S.box === b.id ? " on" : ""}" data-box="${b.id}" aria-label="${esc(b.name)}">${devHead(t, b)}<div class="kns${b.off ? " dead" : ""}">${b.knobs.map((k, i) => knob(`knob:${b.id}:${i}`, k.n, k.v, k.t)).join("") || `<span class="dim">No knobs yet</span>`}</div></section>${b.rack && b.open ? `<div class="inside" data-chain="${b.id}" data-axis="${"x"}">${b.boxes.map((x) => device(t, x)).join("")}</div>` : ""}`;
+const devices = (t, axis = "x") => `<div class="devs ${axis}" data-chain="${t.id}" data-axis="${axis}" data-scroll="devs${t.id}" style="${tint(t)}">${t.boxes.map((b) => device(t, b)).join("")}${btn("+ Add", `add:${t.id}`, "add")}</div>`;
 const sendersTo = (id) => (id === "main" ? song.tracks.filter((t) => t.out === "main") : song.tracks.filter((t) => t.out === id || t.sends?.[id] > 0));
 const comesFrom = (t) => { const from = sendersTo(t.id); return from.length && (t.letter || t.id === "drums") ? `<section class="from" aria-label="What comes in"><h3>Inputs ${from.length}</h3><ul data-scroll="from">${from.map((f) => `<li style="${tint(f)}"><button type="button" class="tn" data-do="sel:${f.id}" data-f="from:${f.id}"><span>${esc(f.name)}</span></button>${t.letter ? `<span class="dim">${db(f.sends[t.id])}</span>${sendKnob(f, t.id).replace('data-f="', 'data-f="in:')}` : `<span class="dim">full</span>`}</li>`).join("")}</ul></section>` : ""; };
 /** How loud it all is: a reading on Master. The rest is behind it. */
@@ -543,7 +620,7 @@ const next8 = () => `<div class="n8" role="group" aria-label="The next 8 bars">$
 // ——— the browser ———
 const KIND = { sound: ["keys", "instrument"], effect: ["fx", "effect"], chain: ["chain", "effect chain"], sample: ["wave", "recording"] };
 const item = ([n, about, kind, whose]) => `<li><button type="button" class="it${S.pre === n ? " on" : ""}" data-item data-drag="${kind}:${esc(n)}:${esc(n)}" data-do="pre:${esc(n)}" data-f="it:${esc(n)}" aria-label="${esc(n)}, ${KIND[kind][1]}, ${esc(about)}">${icon(KIND[kind][0])}<span class="nm">${esc(n)}</span><span class="ab">${whose ? "Yours · " : ""}${esc(about === "Yours" ? "saved in June" : about)}</span></button>${S.pre === n ? btn("Add", `put:${esc(n)}`, "s", `Add to ${selected().name}|Or drag it to a track.`) : ""}</li>`;
-const CATS = ["All", "Instruments", "Effects", "Effect chains", "This song", "Folders"];
+const CATS = ["All", "Instruments", "Effects", "Racks", "This song", "Folders"];
 const browser = () => {
   const q = S.find.trim().toLowerCase(), fits = (i) => !q || i[0].toLowerCase().includes(q) || i[1].toLowerCase().includes(q), group = (n, items) => { const l = items.filter(fits); return l.length ? `<h3>${n}</h3><ul>${l.map(item).join("")}</ul>` : ""; };
   const lib = LIBRARY.filter(([n]) => S.cat === "All" || S.cat === n).map(([n, l]) => group(n, S.kind === "busy" || n !== "This song" ? l : [])).join("");
@@ -578,10 +655,12 @@ function popover(id) {
   if (k === "who") return heading(WHO[a], a === "you" ? "" : "Connected this morning") + `<div class="mn">${btn(a === "you" ? "Change your name" : `Stop ${WHO[a]}`, "none", "q")}${btn(`Undo ${WHO[a]}’s last change`, "none", "q")}</div>`;
   if (k === "out") { const t = track(a); return heading(`Output of ${esc(t.name)}`) + `<div class="mn">${[["main", "Master"], ...song.tracks.filter((x) => x.id === "drums").map((x) => [x.id, x.name])].map(([i, n]) => btn((t.out === i ? "✓ " : "") + n, `out:${a}:${i}`, "q")).join("")}</div>` + `<p class="dim">Sidechain: ${t.name === "Bass" || t.name === "Chords" ? "Kick" : "none"}</p>` + (song.sends.length ? "" : `<p class="dim">No sends</p>`); }
   if (k === "puton") return heading(`Add ${esc(S.pre)} to…`) + `<div class="mn tall" data-scroll="mn">${all().map((t) => btn(`<span style="${tint(t)}" class="tc">${esc(t.name)}</span>`, `puton:${t.id}`, "q")).join("")}</div>`;
+  if (k === "cut") return cutPop(a);
+  if (k === "side") { const { b } = boxOf(a); return heading("Sidechain", `${esc(b.name)} follows this track.`) + `<div class="mn tall" data-scroll="mn">${btn((b.side ? "" : "✓ ") + "None", `side:${a}:`, "q")}${song.tracks.filter((t) => !t.letter && t !== rootOf(a)).map((t) => btn(`${b.side === t.id ? "✓ " : ""}<span style="${tint(t)}" class="tc">${esc(t.name)}</span>`, `side:${a}:${t.id}`, "q")).join("")}</div>`; }
   if (k === "unsaved") return heading("Not saved", "The disk is full. Your last changes are only in memory: free some space before you quit.") + btn("Try again", "none", "main");
-  if (k === "menu") { const [what, id, r] = a.split("~"), t = what === "box" ? boxOf(id)?.t : track(id), items = { track: ["Rename", "Duplicate", "Add track below", "Automation…", "Add player…", "Freeze to audio", "Remove"], clip: ["Open", "Rename", "Duplicate", "Split", "Copy to Clips", "Bounce to sample", "Add player…", "Remove"], box: ["Rename", "Replace…", "Duplicate", "Save as preset…", "Save as effect chain…", "Sidechain…", "Bounce to sample", "Remove"], set: ["Fade to…", "Type a value…", "Map to macro…", "Automation…", "Reset"], main: ["Automation…", "Loudness…", "Save as effect chain…", "Export…"] }[id === "main" && what === "track" ? "main" : what]; return heading(esc(what === "box" ? boxOf(id)?.b.name : what === "set" ? "Setting" : t?.name ?? "")) + `<div class="mn">${items.filter((i) => i !== "Freeze to audio").map((i) => btn(i, i === "Remove" && what === "box" ? "boxgone:" + id : i === "Loudness…" ? "pop:loud" : i === "Export…" ? "pop:export" : "none", "q")).join("")}</div>`; }
+  if (k === "menu") { const [what, id, r, r2] = a.split("~"), t = what === "box" ? boxOf(id)?.t : track(id), moved = what === "set" && id === "knob" && (boxOf(r)?.b ?? modOf(r))?.knobs[r2]?.moved, items = { track: ["Rename", "Duplicate", "Add track below", "Automation…", "Add player…", "Freeze to audio", "Remove"], clip: ["Open", "Rename", "Duplicate", "Split", "Copy to Clips", "Bounce to sample", "Add player…", "Remove"], box: ["Rename", "Replace…", "Duplicate", "Group into rack", "Save as preset…", "Sidechain…", "Bounce to sample", "Remove"], rack: [boxOf(id)?.b.open ? "Fold" : "Open", "Add a knob", "Rename", "Duplicate", "Save to browser", "Ungroup", "Remove"], rknob: [song.macros.some((m) => m.pin === id + ":" + r) ? "Unpin" : "Pin to the top", "Map to…", "Rename", "Fade to…", "Type a value…", "Automation…", "Remove"], mod: ["Map to…", "Rename", "Duplicate", "Remove"], set: ["Fade to…", "Type a value…", "Map to macro…", "Automation…", "Reset", ...(moved ? ["Disconnect"] : [])], main: ["Automation…", "Loudness…", "Export…"] }[id === "main" && what === "track" ? "main" : what], go = { Fold: "rack:" + id, Open: what === "rack" ? "rack:" + id : "none", "Add a knob": "rackknob:" + id, "Save to browser": "saverack:" + id, Ungroup: "ungroup:" + id, "Group into rack": "group:" + id, "Pin to the top": `pin:${id}:${r}`, Unpin: `pin:${id}:${r}`, "Map to…": what === "mod" ? "mapfrom:mod:" + id : `mapfrom:rk:${id}:${r}`, "Sidechain…": "pop:side-" + id, Disconnect: `uncable:${r}:${r2}` }; return heading(esc(what === "box" || what === "rack" ? boxOf(id)?.b.name : what === "mod" ? modOf(id)?.name : what === "rknob" ? boxOf(id)?.b.knobs[r].n : what === "set" ? "Setting" : t?.name ?? "")) + `<div class="mn">${items.filter((i) => i !== "Freeze to audio").map((i) => btn(i, i === "Remove" && (what === "box" || what === "rack") ? "boxgone:" + id : go[i] && go[i] !== "none" ? go[i] : i === "Loudness…" ? "pop:loud" : i === "Export…" ? "pop:export" : "none", "q")).join("")}</div>`; }
   if (k === "ramp") { const m = song.macros[a]; return heading(`Fade ${m.n}`) + `<p class="fr"><label>To <input value="90 %" size="5"></label><label>Over <input value="4" size="3"> bars</label></p>${btn("Start on next bar", "rampgo:" + a, "main")}`; }
-  if (k === "knob") { const m = song.macros[a]; return heading(m.n, `Mapped: ${esc(m.moves)}`) + `<div class="mn">${m.off ? btn("Re-enable automation", "macroon:" + a, "q") : ""}${btn("Fade to…", "pop:ramp-" + a, "q")}${btn("Type a value…", "none", "q")}${btn("Map to…", "none", "q")}${btn("Rename", "none", "q")}${btn("Remove", "none", "q")}</div>`; }
+  if (k === "knob") { const m = song.macros[a]; return heading(m.n, `Mapped: ${esc(m.moves)}`) + `<div class="mn">${m.off ? btn("Re-enable automation", "macroon:" + a, "q") : ""}${btn("Fade to…", "pop:ramp-" + a, "q")}${btn("Type a value…", "none", "q")}${m.pin ? btn("Show its rack", `mapshow:${m.pin}`, "q") + btn("Unpin", `pin:${m.pin}`, "q") : btn("Map to…", "none", "q") + btn("Rename", "none", "q") + btn("Remove", "none", "q")}</div>`; }
   if (k === "macros") return `${heading(`All ${song.macros.length} macros`, song.macros.some((m) => m.off) ? `Automation off: ${song.macros.filter((m) => m.off).length}` : "")}<div class="mgrid">${song.macros.map((m, i) => macroKnob(m, i, "tall")).join("")}</div>`;
   if (LAYOUT.pops?.[k]) return LAYOUT.pops[k](a);
   return "";
@@ -591,43 +670,49 @@ function popover(id) {
 const keepPast = () => { past.push(JSON.stringify(song)); if (past.length > 40) past.shift(); };
 let noticeAt;
 const notice = (text, undo = true) => { S.notice = { text: text.replace(/\.$/, ""), undo }; clearTimeout(noticeAt); noticeAt = setTimeout(() => { S.notice = null; render(); }, 9000); };
-const boxOf = (id) => { for (const t of all()) { const i = t.boxes.findIndex((b) => b.id === id); if (i >= 0) return { t, i, b: t.boxes[i] }; } };
+const boxOf = (id) => { for (const t of all().flatMap((t) => [t, ...t.boxes.filter((b) => b.rack)])) { const i = t.boxes.findIndex((b) => b.id === id); if (i >= 0) return { t, i, b: t.boxes[i] }; } };
 /** Where Add puts it: at the end, but before a limiter that's last. A drop goes exactly where it's let go. */
 const atEnd = (t) => t.boxes.length - (t.boxes.at(-1)?.name === "Limiter" ? 1 : 0);
-const sourceless = (t, i) => (t.boxes[0] && K[t.boxes[0].name] && ["Sampler", "Kick drum", "Metal noise", "Saw", "Two oscillators", "FM pair", "Grains"].includes(t.boxes[0].name) ? Math.max(i, 1) : i);
+const SOURCES = ["Sampler", "Kick drum", "Metal noise", "Saw", "Two oscillators", "FM pair", "Grains"];
+const makes = (b) => b && (SOURCES.includes(b.name) || b.boxes?.some((x) => SOURCES.includes(x.name)));
+const sourceless = (t, i) => (makes(t.boxes[0]) ? Math.max(i, 1) : i);
+/** Into a place and out of it, with the Notes frame round the same devices as before. */
+const put = (t, i, ...b) => { t.boxes.splice(i, 0, ...b); if (i < (t.note ?? 0)) t.note += b.length; };
+const take = (t, i) => { if (i < (t.note ?? 0)) t.note--; return t.boxes.splice(i, 1)[0]; };
 const placeIn = (t, i) => sourceless(t, Math.min(i, t.boxes.length));
 const between = (t, i) => { const a = t.boxes[i - 1]?.name, b = t.boxes[i]?.name; return a && b ? `between ${a} and ${b}` : a ? `after ${a}` : b ? `before ${b}` : "first effect"; };
 function putOn(kind, name, id, i) {
   const t = track(id);
   keepPast();
   if (kind === "effect" || kind === "chain") {
-    const at = placeIn(t, i ?? atEnd(t)), where = between(t, at), add = chain(CHAINS[name] ?? [name]);
-    t.boxes.splice(at, 0, ...add); S.box = add[0].id; S.sel = id;
+    const at = placeIn(t, i ?? atEnd(t)), where = between(t, at), add = kind === "chain" ? rackFrom(name) : box(name);
+    put(t, at, add); S.box = add.id; S.sel = t.rack ? rootOf(t.id).id : id;
     notice(`${name} added to ${t.name}, ${where}.`);
-  } else if (kind === "sound") { t.boxes.splice(0, 1, box(name === "Saw bass" ? "Saw" : K[name] ? name : "Two oscillators")); S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); }
+  } else if (kind === "irack") { t.boxes.splice(0, makes(t.boxes[0]) ? Math.max(1, t.note ?? 1) : 0, rackFrom(name)); t.note = 0; t.mods = []; S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); } else if (kind === "sound") { t.boxes.splice(0, 1, box(name === "Saw bass" ? "Saw" : K[name] ? name : "Two oscillators")); S.sel = id; notice(`${t.name} now plays ${name}. Effects kept`); }
   else { t.boxes.splice(0, 1, box("Sampler")); S.sel = id; notice(`${t.name} now plays “${name}”.`); }
 }
 function newTrack(kind, name) {
   keepPast();
-  const n = (name ?? "Track " + (song.tracks.length + 1)).replace(/\.wav$/, ""), t = { id: "t" + ++made, name: n, boxes: chain(kind === "effect" || kind === "chain" ? CHAINS[name] ?? [name] : name ? [kind === "sample" ? "Sampler" : K[name] ? name : "Saw"] : []), clips: ["-", "-", "-", "-", "-", "-"], level: 0.6, pan: 0.5, sends: {}, out: "main", playing: -1, colour: COLOURS[song.tracks.length % 12] };
+  const n = (name ?? "Track " + (song.tracks.length + 1)).replace(/\.wav$/, ""), t = { id: "t" + ++made, name: n, boxes: kind === "chain" || kind === "irack" ? [rackFrom(name)] : chain(kind === "effect" ? [name] : name ? [kind === "sample" ? "Sampler" : K[name] ? name : "Saw"] : []), clips: ["-", "-", "-", "-", "-", "-"], level: 0.6, pan: 0.5, sends: {}, out: "main", playing: -1, colour: COLOURS[song.tracks.length % 12] };
   if (kind === "sample") t.clips[0] = n;
   const at = song.tracks.findIndex((x) => x.id === "drums"); // before those the others go to
   song.tracks.splice(at < 0 ? song.tracks.length : at, 0, t); S.sel = t.id; notice(`New track: ${n}.`);
 }
 function moveBox(id, to, i) {
   const from = boxOf(id), t = track(to); keepPast();
-  from.t.boxes.splice(from.i, 1); if (from.t === t && i > from.i) i--;
-  i = placeIn(t, i); const where = between(t, i); t.boxes.splice(i, 0, from.b); S.sel = to; S.box = id; notice(`${from.b.name} moved to ${t.name}, ${where}.`);
+  take(from.t, from.i); if (from.t === t && i > from.i) i--;
+  i = placeIn(t, i); const where = between(t, i); put(t, i, from.b); S.sel = t.rack ? rootOf(t.id).id : to; S.box = id; notice(`${from.b.name} moved to ${t.name}, ${where}.`);
 }
 const kindOf = (n) => { for (const [, l] of [...LIBRARY, ...FOLDERS]) for (const i of l) if (i[0] === n) return i[2]; };
 const DO = {
-  boxgone(id) { const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1); S.open = null; notice(`${b.name} removed from ${t.name}`); },
+  boxgone(id) { const { t, i, b } = boxOf(id); keepPast(); take(t, i); S.open = null; notice(`${b.name} removed from ${t.name}`); },
   none() { S.open = null; notice("Not part of this drawing. ", false); },
   play() { S.play = !S.play; }, rec() { S.rec = !S.rec; S.notice = null; }, view(v) { S.view = v; }, sel(id) { S.sel = id; S.box = null; if (LAYOUT.onSel) LAYOUT.onSel(id); }, tab(t) { S.tab = t; }, cat(c) { S.cat = c; },
   openbox(t, b) { S.sel = t; S.box = b; S.tab = "Sound"; if (LAYOUT.onSel) LAYOUT.onSel(t, true); }, folder(n) { S.folders[n] = !S.folders[n]; }, unfold(id) { S.unfold[id] = !S.unfold[id]; },
   pre(n) { S.pre = n; S.preplay = kindOf(n) !== "effect" && kindOf(n) !== "chain"; S.preat = performance.now(); }, preplay() { S.preplay = !S.preplay; S.preat = performance.now(); },
   put(n) { const k = kindOf(n); if (k === "effect" || k === "chain") putOn(k, n, selected().id); else newTrack(k, n); }, puton(id) { S.open = null; const k = kindOf(S.pre); if (id === "main" && k !== "effect" && k !== "chain") notice("Only effects can go on Master.", false); else putOn(k, S.pre, id); },
   go(id) { DO.sel(id); S.goto = id; }, low(n) { S.low = n; S.drawer = true; },
+  mapshow(id) { S.open = null; S.sel = rootOf(id).id; S.view = "sound"; S.whole = false; boxOf(id).b.open = true; S.pick = [id]; },
   add(id) { if (LAYOUT.onAdd) LAYOUT.onAdd(); S.sel = id; S.cat = "Effects"; S.browser = true; S.side = "browser"; S.focus = "find"; }, newtrack() { newTrack(); },
   mute(id) { const t = track(id); t.mute = !t.mute; }, solo(id) { const t = track(id); t.solo = !t.solo; }, launch(id, r) { const t = track(id); t.playing = t.playing === +r ? -1 : +r; }, newclip(id, r) { keepPast(); track(id).clips[r] = "New clip"; },
   boxoff(id) { const { b } = boxOf(id); b.off = !b.off; }, pop(id) { S.open = S.open === id ? null : id; }, bars(b) { S.bars = b; }, out(t, to) { track(t).out = to; S.open = null; },
@@ -636,10 +721,10 @@ const DO = {
   autoon(id) { delete track(id).levelOff; }, macroon(i) { delete song.macros[i].off; S.open = null; },
   stopagents() { const n = song.waiting.length, p = song.players.length; if (!n && !p) return notice("Nothing running", false); keepPast(); song.waiting = []; song.players = []; song.tracks.forEach((t) => (t.waits = false)); notice(`Stopped ${p} players and cancelled ${n} changes.`); },
   catchnow() { S.open = null; notice(`Captured ${S.bars ?? "8 bars"} to bars ${22 - parseInt(S.bars ?? "8")}–21`); }, rampgo(i) { S.open = null; notice(`${song.macros[i].n} fades to 90 % over 4 bars.`, false); },
-  undo() { if (past.length) song = JSON.parse(past.pop()); S.notice = null; }, closenotice() { S.notice = null; }, browser() { S.browser = !S.browser; if (small() && S.browser) S.agents = false; }, agents() { S.agents = !S.agents; if (small() && S.agents) S.browser = false; }, drawer() { S.drawer = !S.drawer; }, side(n) { S.side = S.side === n ? "" : n; S.browser = S.side === "browser"; }, bank(n) { S.bank = +n; },
+  undo() { if (past.length) song = JSON.parse(past.pop()); S.notice = null; }, closenotice() { S.notice = null; }, browser() { S.browser = !S.browser; if (small() && S.browser) S.agents = S.agents2 = false; }, agents() { if (LAYOUT.graph && S.view === "sound") { S.agents2 = !S.agents2; if (small() && S.agents2) S.browser = false; return; } S.agents = !S.agents; if (small() && S.agents) S.browser = false; }, drawer() { S.drawer = !S.drawer; }, side(n) { S.side = S.side === n ? "" : n; S.browser = S.side === "browser"; }, bank(n) { S.bank = +n; },
 };
-const setting = (at) => { const [k, a, b] = at.split(":"); if (k === "volume") return { get: () => S.volume, set: (v) => (S.volume = v), say: () => Math.round(S.volume * 100) + " %" }; if (k === "send") return { get: () => track(a).sends[b] || 0, set: (v) => (track(a).sends[b] = v), say: () => db(track(a).sends[b]) }; if (k === "macro") { const m = song.macros[a]; return { get: () => m.v, set: (v) => { m.v = v; m.t = Math.round(v * 100) + " %"; delete m.by; }, say: () => m.t }; } if (k === "knob") { const q = boxOf(a).b.knobs[b]; return { get: () => q.v, set: (v) => { q.v = v; q.t = Math.round(v * 100) + " %"; }, say: () => q.t }; } const t = track(a); return { get: () => t[k], set: (v) => (t[k] = v), say: () => (k === "pan" ? (t.pan === 0.5 ? "Centre" : `${Math.round(Math.abs(t.pan - 0.5) * 200)} % ${t.pan < 0.5 ? "left" : "right"}`) : db(t.level)) }; };
-function turn(el, v) { const s = setting(el.dataset.set); s.set(Math.max(0, Math.min(1, v))); el.style.setProperty("--v", s.get()); el.setAttribute("aria-valuetext", s.say()); el.classList.toggle("zero", !s.get()); if (el.matches(".kn")) { $(".fc svg", el).outerHTML = face(s.get()); if ($(".rd", el)) $(".rd", el).textContent = s.say(); } tipFor(el); }
+const setting = (at) => { const [k, a, b] = at.split(":"); if (k === "volume") return { get: () => S.volume, set: (v) => (S.volume = v), say: () => Math.round(S.volume * 100) + " %" }; if (k === "send") return { get: () => track(a).sends[b] || 0, set: (v) => (track(a).sends[b] = v), say: () => db(track(a).sends[b]) }; if (k === "macro" && song.macros[a].pin) return setting("knob:" + song.macros[a].pin); if (k === "macro") { const m = song.macros[a]; return { get: () => m.v, set: (v) => { m.v = v; m.t = Math.round(v * 100) + " %"; delete m.by; }, say: () => m.t }; } if (k === "knob") { const q = (boxOf(a)?.b ?? modOf(a)).knobs[b], put1 = (q, v) => { q.v = v; q.t = Math.round(v * 100) + " %"; }; return { get: () => q.v, set: (v) => { const by = (v - q.v) * 0.6; for (const [id, i] of q.to ?? []) { const k = boxOf(id)?.b.knobs[i]; if (k) put1(k, Math.max(0, Math.min(1, k.v + by))); } put1(q, v); }, say: () => q.t, also: (q.to ?? []).map(([id, i]) => `knob:${id}:${i}`) }; } const t = track(a); return { get: () => t[k], set: (v) => (t[k] = v), say: () => (k === "pan" ? (t.pan === 0.5 ? "Centre" : `${Math.round(Math.abs(t.pan - 0.5) * 200)} % ${t.pan < 0.5 ? "left" : "right"}`) : db(t.level)) }; };
+function turn(el, v) { const s = setting(el.dataset.set); s.set(Math.max(0, Math.min(1, v))); for (const at of s.also ?? []) for (const o of $$(`.gk [data-set="${at}"], .dev [data-set="${at}"]`)) { $(".fc svg", o).outerHTML = face(setting(at).get()); $(".rd", o).textContent = setting(at).say(); } { const n = el.closest(".dv:not(.rk)"); if (n && $(".pic", n)) $(".pic", n).outerHTML = picture(boxOf(n.dataset.box)?.b ?? modOf(n.dataset.modbox)); } el.style.setProperty("--v", s.get()); el.setAttribute("aria-valuetext", s.say()); el.classList.toggle("zero", !s.get()); if (el.matches(".kn")) { $(".fc svg", el).outerHTML = face(s.get()); if ($(".rd", el)) $(".rd", el).textContent = s.say(); } tipFor(el); }
 
 // ——— tooltips ———
 let tipAt;
@@ -650,7 +735,7 @@ function render(focus) {
   const win = $("#win"), had = focus ?? S.focus ?? document.activeElement?.dataset?.f, caret = document.activeElement?.selectionStart, scrolls = Object.fromEntries($$("[data-scroll]", win).map((e) => [e.dataset.scroll, [e.scrollLeft, e.scrollTop]]));
   S.focus = null;
   if (!track(S.sel)) S.sel = (song.tracks.find((t) => t.name === "Bass") ?? song.tracks[0]).id;
-  win.className = `${LAYOUT.name} ${S.size} ${S.browser ? "hasb" : ""} ${S.agents ? "hasa" : ""} ${S.drawer ? "hasd" : ""} v-${S.view} ${S.play && S.state !== "stopped" ? "" : "paused"} ${S.state ? "st-" + S.state : ""}`;
+  marks(); win.className = `${LAYOUT.name} ${S.size} ${S.browser ? "hasb" : ""} ${S.agents ? "hasa" : ""} ${S.drawer ? "hasd" : ""} v-${S.view} ${S.play && S.state !== "stopped" ? "" : "paused"} ${S.state ? "st-" + S.state : ""}`;
   $("#body").innerHTML = LAYOUT.window() + stopped();
   for (const e of $$("[data-scroll]", win)) { const s = scrolls[e.dataset.scroll]; if (s) [e.scrollLeft, e.scrollTop] = s; }
   $("#note").innerHTML = S.notice ? `<p role="status">${esc(S.notice.text)}</p>${S.notice.undo ? btn("Undo", "undo", "s") : ""}${ibtn("close", "Close", "closenotice")}` : ""; $("#note").hidden = !S.notice;
@@ -659,21 +744,21 @@ function render(focus) {
   const f = had && $$("[data-f]").find((e) => e.dataset.f === had); if (f) { f.focus({ preventScroll: true }); if (f.matches("input") && caret != null) f.setSelectionRange(caret, caret); }
   $$("#strip [data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === S.kind)); $$("#strip [data-state]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.state === (S.state ?? ""))); $$("#strip [data-size]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === S.size));
   if (S.goto) { $$(`.cols [data-track="${S.goto}"], .song [data-track="${S.goto}"], .sound [data-track="${S.goto}"]`)[0]?.scrollIntoView({ block: "nearest", inline: "nearest" }); S.goto = null; }
-  tipFor(); wires();
+  tipFor(); wires(); sides(); lightSends();
 }
 /** What a macro moves, brought out while it's pointed at. */
-const MOVES = [["Bass", 1], ["Bass", 2], ["Chords", 1], ["Closed hats", 1], ["Percussion loop, dusty", 1], ["Lead", 1]];
-const idOf = ([n, k]) => song.tracks.find((t) => t.name === n)?.boxes[k]?.id;
-const movedBy = (i) => MOVES.slice(i % 3, (i % 3) + 2 + (i % 2)).map(idOf);
-const someMoves = (id) => S.kind === "busy" && MOVES.some((m) => idOf(m) === id);
-function wires() { const on = song.macros[S.macro] ? movedBy(S.macro) : []; $("#body").classList.toggle("pointing", on.length > 0); $$("#body .chip, #body .dev").forEach((e) => e.classList.toggle("moved", on.includes(e.dataset.box))); }
+const MOVES = [["Bass", "Filter"], ["Chords", "Filter"], ["Closed hats", "Filter"], ["Percussion loop, dusty", "Filter"], ["Big hall", "Reverb"], ["Lead", "Echo"], ["Sub", "Filter"], ["Bass", "Saw"]];
+const idsOf = ([n, d]) => { const t = song.tracks.find((t) => t.name === n); return t ? t.boxes.filter((b) => b.name === d || b.boxes?.some((x) => x.name === d)).flatMap((b) => [b.id, ...(b.boxes ?? []).filter((x) => x.name === d).map((x) => x.id)]) : []; };
+const movedBy = (i) => song.macros[i].pin ? [song.macros[i].pin.split(":")[0]] : MOVES.slice(i * 2, i * 2 + 3).flatMap(idsOf);
+const someMoves = (id) => S.kind === "busy" && MOVES.some((m) => idsOf(m).includes(id));
+function wires() { const on = song.macros[S.macro] ? movedBy(S.macro) : []; $("#body").classList.toggle("pointing", on.length > 0); $$("#body .chip, #body .dev, #body .gn[data-box]").forEach((e) => e.classList.toggle("moved", on.includes(e.dataset.box))); }
 
 // ——— the mouse ———
 let press, ghost;
 const zoneAt = (x, y, kind) => {
   const el = document.elementsFromPoint(x, y).find((e) => e.closest("#body")); if (!el) return;
-  const fx = kind === "effect" || kind === "chain" || kind === "box", c = el.closest("[data-chain]"), row = el.closest("[data-track]");
-  if (fx && c) { const t = track(c.dataset.chain), v = c.dataset.axis === "y", kids = $$("[data-box]", c); let i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return v ? y < r.top + r.height / 2 : x < r.left + r.width / 2; }); if (i < 0) i = kids.length; i = placeIn(t, i); return { t, i, el: c, kids, v, say: `${t.name}: ${between(t, i)}` }; }
+  const fx = kind === "effect" || kind === "chain" || kind === "box"; if (fx && el.closest(".canvas:not(:has(.whole))")) return graphZone(x, y, kind, kind === "box" ? press.id : "", el); let c = el.closest("[data-chain]"), row = el.closest("[data-track]"); if (c && track(c.dataset.chain)?.rack && (kind === "chain" || (kind === "box" && boxOf(press.id)?.b.rack))) c = c.parentElement.closest("[data-chain]");
+  if (fx && c) { const t = track(c.dataset.chain), v = c.dataset.axis === "y", kids = $$("[data-box]", c).filter((k) => k.closest("[data-chain]") === c || k.parentElement.closest("[data-chain]") === c); let i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return v ? y < r.top + r.height / 2 : x < r.left + r.width / 2; }); if (i < 0) i = kids.length; i = placeIn(t, i); return { t, i, el: c, kids, v, say: `${t.name}: ${between(t, i)}` }; }
   if (!fx) { const s = el.closest("[data-slot]"); if (s && kind === "sample") { const [id, r] = s.dataset.slot.split(":"); return { t: track(id), slot: +r, el: s, say: `${track(id).name}: clip in scene ${+r + 1}` }; } }
   if (row) { const t = track(row.dataset.track); if (!fx && t.id === "main") return { no: true, el: row, say: "Only effects can go on Master" }; if (!fx && (t.letter || t.id === "drums")) return { no: true, el: row, say: `Only effects can go on ${t.name}` }; const i = placeIn(t, atEnd(t)); return { t, i, el: row, say: fx ? `${t.name}: ${between(t, i)}` : `Use it on ${t.name}` }; }
   if (el.closest("[data-newtrack]") && kind !== "box") return { fresh: true, el: el.closest("[data-newtrack]"), say: "New track" };
@@ -697,7 +782,7 @@ addEventListener("pointermove", (e) => {
   if (!press) return;
   if (press.s) { const by = press.sideways ? e.clientX - press.x : press.y - e.clientY; turn(press.s, press.v + (by / press.len) * (e.shiftKey ? 0.2 : 1)); press.moved = true; return; }
   if (!press.on && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) return;
-  press.on = true; tipFor(); document.body.classList.add("dragging"); press.z = dragTo(e.clientX, e.clientY);
+  press.on = true; tipFor(); document.body.classList.add("dragging"); press.dx = e.clientX - press.x; press.dy = e.clientY - press.y; press.z = dragTo(e.clientX, e.clientY);
 });
 const endDrag = () => { document.body.classList.remove("dragging"); $$(".over").forEach((e) => e.classList.remove("over", "cannot")); $("#line").hidden = ghost.hidden = true; };
 addEventListener("pointerup", () => {
@@ -705,7 +790,7 @@ addEventListener("pointerup", () => {
   if (p.s) { if (p.moved) render(); return; }
   if (!p.on) return;
   endDrag(); addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true }); setTimeout(() => {}, 0);
-  const z = p.z; if (z && !z.no) { if (z.fresh) newTrack(p.kind, p.name); else if (p.kind === "box") moveBox(p.id, z.t.id, z.i); else if (z.slot !== undefined) { keepPast(); z.t.clips[z.slot] = p.name.replace(/\.wav$/, ""); notice(`${p.name.replace(/\.wav$/, "")} added to ${z.t.name}`); } else putOn(p.kind, p.name, z.t.id, z.i); }
+  const z = p.z; if (z && !z.no) { if (z.fresh) newTrack(p.kind, p.name); else if (p.kind === "mod" || (p.kind === "box" && z.el.dataset.graph && p.down)) S.pos[p.id] = [(S.pos[p.id]?.[0] ?? 0) + p.dx, (S.pos[p.id]?.[1] ?? 0) + p.dy]; else if (p.kind === "box") moveBox(p.id, z.t.id, z.i); else if (z.slot !== undefined) { keepPast(); z.t.clips[z.slot] = p.name.replace(/\.wav$/, ""); notice(`${p.name.replace(/\.wav$/, "")} added to ${z.t.name}`); } else putOn(p.kind, p.name, z.t.id, z.i); }
   render();
 });
 addEventListener("click", (e) => {
@@ -717,11 +802,13 @@ addEventListener("click", (e) => {
 });
 /** What a right-click, or ⌘ and Return, opens on this. */
 const menuFor = (at) => {
-  const b = at.closest("[data-box]"), c = at.closest(".clip:not(.empty, .row)[data-slot], .sc"), set = at.closest("[data-set]"), n = at.closest(".tn[data-do^=sel]");
-  if (set && !at.closest("[data-macro]") && set.dataset.set !== "volume") return [set, "set~" + set.dataset.set.replace(/:/g, "~")];
+  const b = at.closest("[data-box]"), c = at.closest(".clip:not(.empty, .row)[data-slot], .sc"), set = at.closest("[data-set]"), n = at.closest(".tn[data-do^=sel], .tn[data-do^=into]");
+  if (set && !at.closest("[data-macro]") && set.dataset.set !== "volume") { const [k, id, i] = set.dataset.set.split(":"); return [set, k === "knob" && boxOf(id)?.b.rack ? `rknob~${id}~${i}` : "set~" + set.dataset.set.replace(/:/g, "~")]; }
+  if (at.closest("[data-modbox]")) return [at.closest("[data-modbox]"), "mod~" + at.closest("[data-modbox]").dataset.modbox];
+  if (b && boxOf(b.dataset.box).b.rack) return [b, "rack~" + b.dataset.box];
   if (b) return [b, "box~" + b.dataset.box];
   if (c) return [c, "clip~" + (c.dataset.slot ?? c.dataset.do.slice(4)).split(":")[0]];
-  if (n) return [n, "track~" + n.dataset.do.slice(4)];
+  if (n) return [n, "track~" + n.dataset.do.split(":")[1]];
 };
 addEventListener("contextmenu", (e) => { const m = e.target.closest("[data-macro]"), other = !m && e.target.closest("#body") && menuFor(e.target); if (other) { e.preventDefault(); S.at = `[data-f="${CSS.escape(other[0].dataset.f ?? "")}"]`; if (!other[0].dataset.f) S.at = `[data-box="${other[0].dataset.box}"]`; S.open = "menu-" + other[1]; render(); $("#pop button")?.focus({ preventScroll: true }); return; } if (!m) return; e.preventDefault(); S.at = `[data-macro="${m.dataset.macro}"]`; S.open = "knob-" + m.dataset.macro; render(); });
 addEventListener("input", (e) => { if (e.target.matches(".find")) { S.find = e.target.value; render("find"); } });
@@ -743,7 +830,7 @@ addEventListener("keydown", (e) => {
   if (e.metaKey && e.key === "Enter" && at) { const m = menuFor(at); if (m) { e.preventDefault(); S.at = `[data-f="${CSS.escape(at.dataset.f)}"]`; S.open = "menu-" + m[1]; render(); $("#pop button")?.focus(); return; } }
   const id = at?.dataset?.box ?? at?.dataset?.boxKey;
   if (id && e.altKey && up) { e.preventDefault(); const { t, i } = boxOf(id), to = i + (up > 0 ? 2 : -1); if (to >= 0 && to <= t.boxes.length) moveBox(id, t.id, to); return render(); }
-  if (id && (e.key === "Backspace" || e.key === "Delete")) { e.preventDefault(); const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1); notice(`${b.name} removed from ${t.name}`); return render(); }
+  if (id && (e.key === "Backspace" || e.key === "Delete")) { e.preventDefault(); const { t, i, b } = boxOf(id); keepPast(); take(t, i); notice(`${b.name} removed from ${t.name}`); return render(); }
   if (at?.matches("[data-item]") && up) { e.preventDefault(); const l = $$("[data-item]"), n = l[l.indexOf(at) + (up > 0 ? 1 : -1)] ?? $(".find"); n.focus(); return; }
   if (at?.matches("[data-item][data-drag]") && e.key === "Enter") { e.preventDefault(); S.pre = at.dataset.drag.split(":")[1]; S.at = `.it.on`; S.open = "puton"; render(); $("#pop button")?.focus(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -766,6 +853,162 @@ function start() {
   $("#strip").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.kind) { S.kind = b.dataset.kind; song = S.kind === "busy" ? busy() : nearlyEmpty(); past = []; S.sel = ""; S.unfold = {}; } if (b.dataset.state !== undefined) S.state = b.dataset.state; if (b.dataset.size) { S.size = b.dataset.size; S.agents = !small(); S.browser = true; LAYOUT.onSize?.(); } render(); });
   render(); requestAnimationFrame(tick);
 }
+// The Sound view: a track's sound as a graph, and the whole song's. A rack is a group of devices with a name and knobs of
+// its own: it can stand anywhere, folds up to those knobs, and holds devices as a track does.
+S.z = 1; S.pos = {}; S.pick = []; S.map = null;
+const GAP = 28, HEAD = 28, PIC = 42, ROW = 72, COL = 58;
+
+// ——— the small picture on each device, drawn from its knobs ———
+const PW = 100, PH = 36;
+const line = (f, n = 50) => Array.from({ length: n + 1 }, (_, i) => `${i ? "L" : "M"}${((i / n) * PW).toFixed(1)} ${(PH / 2 - f(i / n) * (PH / 2 - 3)).toFixed(1)}`).join("");
+const noise = (n) => { const x = Math.sin(n * 127.1) * 43758.5; return x - Math.floor(x); };
+const PICTURE = {
+  Saw: (k) => line((x) => 1 - 2 * ((x * 4) % 1) * (0.6 + k[1] * 0.4), 200), "Two oscillators": (k) => line((x) => (Math.sin(x * 18) + Math.sin(x * (18 + k[1] * 9))) / 2, 120), "FM pair": (k) => line((x) => Math.sin(x * 14 + 4 * k[1] * Math.sin(x * 28)), 160),
+  Sampler: (k) => line((x) => (noise(Math.round(x * 100)) * 2 - 1) * Math.exp(-x * (4 - 3 * k[2])), 100), Grains: (k) => line((x) => Math.sin(x * 90) * Math.max(0, Math.sin(x * (8 + 10 * k[0]))) ** 2, 200), "Kick drum": (k) => line((x) => Math.sin(40 * (1 - Math.exp(-x * 3))) * Math.exp(-x * (5 - 4 * k[2])), 160), "Metal noise": (k) => line((x) => (noise(Math.round(x * 140)) * 2 - 1) * Math.exp(-x * (12 - 9 * k[1])), 140),
+  Filter: (k) => line((x) => { const c = 0.15 + k[0] * 0.75; return x < c ? 0.2 + k[1] * 1.0 * Math.exp(-((x - c) ** 2) * 160) : 0.2 + k[1] * Math.exp(-((x - c) ** 2) * 160) - (x - c) * 5; }).replace(/(\d+\.\d) (\d+\.\d)/g, (_, a, b) => `${a} ${Math.min(PH - 1, +b)}`),
+  EQ: (k) => line((x) => (k[0] - 0.5) * 2 * Math.exp(-x * 6) + (k[1] - 0.5) * 2 * Math.exp(-((x - 0.5) ** 2) * 40) + (k[2] - 0.5) * 2 * Math.exp(-(1 - x) * 6)),
+  Drive: (k) => line((x) => Math.tanh((x * 2 - 1) * (1 + k[0] * 9))), Clipper: (k) => line((x) => Math.max(-0.8, Math.min(0.8, (x * 2 - 1) * (1 + k[0] * 4)))), Crusher: (k) => line((x) => Math.round(Math.sin(x * 12.5) * (2 + k[0] * 6)) / (2 + k[0] * 6), 100), Tape: (k) => line((x) => Math.tanh(Math.sin(x * 12.5) * (1 + k[0] * 3)) * (0.8 + 0.2 * Math.sin(x * 40 * k[1]))),
+  Compressor: (k) => line((x) => { const t = 0.2 + k[0] * 0.7; return (x < t ? x : t + (x - t) * (1 - k[1])) * 1.8 - 0.9; }), Limiter: (k) => line((x) => Math.min(x * 2.4, k[0] * 1.9) - 0.95), Gate: (k) => line((x) => (x < k[0] ? -0.9 : x * 1.6 - 0.8), 100),
+  Echo: (k) => Array.from({ length: 8 }, (_, i) => { const x = 4 + i * (7 + k[0] * 11), h = 30 * Math.max(0.04, (0.35 + k[1] * 0.6) ** i); return x < PW ? `M${x} ${PH - 3}V${(PH - 3 - h).toFixed(1)}` : ""; }).join(""), Reverb: (k) => Array.from({ length: 50 }, (_, i) => `M${i * 2 + 1} ${PH - 3}V${(PH - 3 - 30 * noise(i + 3) * Math.exp(-i / (5 + k[1] * 40))).toFixed(1)}`).join(""),
+  Chorus: (k) => line((x) => Math.sin(x * 12.5) * 0.7) + line((x) => Math.sin(x * 12.5 + 0.3 + k[1]) * 0.7), Phaser: (k) => line((x) => 0.6 - 1.4 * k[1] * (Math.exp(-((x - 0.3) ** 2) * 200) + Math.exp(-((x - 0.65) ** 2) * 200)), 100), Width: (k) => `M50 ${PH - 3}L${50 - k[0] * 46} 6M50 ${PH - 3}L${50 + k[0] * 46} 6M50 ${PH - 3}V6`,
+  LFO: () => line((x) => Math.sin(x * 12.56) * 0.8), Envelope: (k) => `M2 ${PH - 3}L${4 + k[0] * 40} 4L${20 + k[0] * 40 + k[1] * 30} ${PH - 12}H80L98 ${PH - 3}`,
+};
+const picture = (b) => `<svg class="pic" viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="none" aria-hidden="true"><path d="${(PICTURE[b.name] ?? PICTURE.Drive)(b.knobs.map((k) => k.v).concat(0.5, 0.5, 0.5))}"/></svg>`;
+
+// ——— where everything stands ———
+const colsOf = (b) => Math.min(2, Math.max(1, b.knobs.length));
+const sizeOf = (b) => { if (S.z < 1) return { w: 118, h: 68 }; const c = colsOf(b), rows = Math.ceil(b.knobs.length / c); return { w: b.rack ? 176 : Math.max(128, c * COL + 12), h: HEAD + (b.rack ? 22 : PIC) + rows * ROW + 8 }; };
+/** Lays out a row of devices with what moves them below. Gives back the things to draw and how much room they take. */
+function lay(holder, x, y, out, mods = holder.mods ?? []) {
+  let right = x, bottom = y; const ends = [];
+  const one = (b, bx, by) => {
+    const p = S.pos[b.id] ?? [0, 0], X = bx + p[0], Y = by + p[1];
+    if (b.rack && b.open) {
+      const kn = S.z < 1 ? 0 : ROW + 8, at = { x: X, y: Y, frame: true, b, kn }; out.frames.push(at);
+      const inner = lay(b, X + 14, Y + HEAD + kn + 24, out); at.w = Math.max(inner.right - X + 14, S.z < 1 ? 150 : b.knobs.length * COL + 96); at.h = inner.bottom - Y + 14;
+      if (inner.first) out.cables.push({ from: [X, Y + 14], to: [inner.first.x, inner.first.y + 14], inside: true }, { from: [inner.last.x + inner.last.w, inner.last.y + 14], to: [X + at.w, Y + 14], inside: true });
+      return at;
+    }
+    const at = { ...sizeOf(b), x: X, y: Y, b }; out.nodes.push(at); return at;
+  };
+  const row = [], n = holder.note ?? 0;
+  if (n) { // what runs once for each note stands in a frame of its own
+    const l = lay({ boxes: holder.boxes.slice(0, n), mods }, x + 14, y + 34, out), at = { x, y, w: l.right - x + 14, h: l.bottom - y + 14 }; mods = [];
+    out.notes.push(at); row.push({ ...at, y: y + 20 }); if (l.first) out.cables.push({ from: [x, y + 34], to: [l.first.x, l.first.y + 14], inside: true }, { from: [l.last.x + l.last.w, l.last.y + 14], to: [x + at.w, y + 34], inside: true }); right = x + at.w + GAP; bottom = l.bottom + 14;
+  }
+  for (const b of holder.boxes.slice(n)) { const at = one(b, right, y); row.push(at); right = Math.max(right, at.x - (S.pos[b.id]?.[0] ?? 0) + at.w) + GAP; bottom = Math.max(bottom, at.y + at.h); }
+  row.forEach((a, i) => { if (i) out.cables.push({ from: [row[i - 1].x + row[i - 1].w, row[i - 1].y + 14], to: [a.x, a.y + 14] }); });
+  for (const m of mods) {
+    const t = row.find((a) => m.to.some(([id]) => id === a.b?.id)) ?? row[0]; if (!t) continue;
+    const taken = out.nodes.filter((n) => n.mod && n.under === t).reduce((w, n) => w + n.w + 14, 0), p = S.pos[m.id] ?? [0, 0];
+    if (!t.b) continue; const at = { ...sizeOf(m), x: t.x + taken + p[0], y: t.y + t.h + 30 + p[1], b: m, mod: true, under: t }; out.nodes.push(at); bottom = Math.max(bottom, at.y + at.h); right = Math.max(right, at.x + at.w + GAP);
+  }
+  return { right: right - GAP, bottom, first: row[0], last: row.at(-1), row };
+}
+/** Where a knob is, for a thin cable: the foot or the top of its device, in line with the knob. */
+const spot = (at, i, top) => S.z < 1 ? [at.x + at.w / 2, top ? at.y : at.y + at.h] : [at.x + 6 + ((i % colsOf(at.b)) + 0.5) * ((at.w - 12) / colsOf(at.b)), top ? at.y : at.y + at.h];
+const bend = ([a, b], [c, d]) => { const m = Math.max(14, Math.abs(c - a) / 2); return `M${a} ${b}C${a + m} ${b} ${c - m} ${d} ${c} ${d}`; };
+const drop = ([a, b], [c, d]) => { const m = Math.max(12, Math.abs(d - b) / 2) * (d > b ? 1 : -1); return `M${a} ${b}C${a} ${b + m} ${c} ${d - m} ${c} ${d}`; };
+
+function graph(t) {
+  const out = { frames: [], nodes: [], cables: [], notes: [] }, thin = [];
+  let x = 16; const y = 18, from = sendersTo(t.id), inputs = from.length && (!t.clips.length);
+  let ins = "";
+  if (inputs) { const h = Math.min(8, from.length) * 26 + 40; ins = `<section class="gn inp" style="left:${x}px;top:${y}px;width:196px;height:${h}px"><header><b>Inputs ${from.length}</b></header><ul data-scroll="inp">${from.map((f) => `<li style="${tint(f)}"><button type="button" class="tn" data-do="sel:${f.id}" data-f="in:${f.id}"><span>${esc(f.name)}</span></button>${t.letter ? sendKnob(f, t.id).replace('data-f="', 'data-f="gin:') : ""}</li>`).join("")}</ul></section>`; x += 196 + GAP; }
+  let last = inputs ? [x - GAP, y + 14] : null; const l = lay(t, x, y, out); if (l.first && last) out.cables.push({ from: last, to: [l.first.x, l.first.y + 14] }); if (l.last) { last = [l.last.x + l.last.w, l.last.y + 14]; x = l.right + GAP; }
+  const frame = out.notes.map((f) => `<div class="fr1" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px"><b>Notes</b></div>`).join("");
+  const end = { x, y, w: 166, h: S.z < 1 ? 68 : t.id === "main" ? 96 : song.sends.length ? 196 : 146 }; if (last) out.cables.push({ from: last, to: [x, y + 14] });
+  // Thin cables: from an LFO, an envelope or a rack's knob to each knob it moves.
+  const where = (id) => out.nodes.find((a) => a.b.id === id) ?? out.frames.find((a) => a.b.id === id);
+  for (const m of out.nodes.filter((a) => a.mod)) m.b.to.forEach(([id, k], i) => { const a = where(id); if (a) thin.push([drop([m.x + m.w / 2, m.y], spot(a, k)), `cut:${m.b.id}:${i}`, spot(a, k)]); });
+  for (const f of out.frames) f.b.knobs.forEach((k, j) => (k.to ?? []).forEach(([id, n], i) => { const a = where(id); if (a && S.z >= 1) { const s = [f.x + 14 + (j + 0.5) * COL, f.y + HEAD + ROW + 8]; thin.push([drop(s, spot(a, n, true)), `cutk:${f.b.id}:${j}:${i}`, spot(a, n, true)]); } }));
+  let side = ""; for (const a of out.nodes) if (a.b.side) { const s = track(a.b.side), Y = a.y + a.h + 30; side += `<button type="button" class="gn sidec" style="left:${a.x}px;top:${Y}px;${tint(s)}" data-do="pop:side-${a.b.id}" data-f="pop:side-${a.b.id}" data-tip="Sidechain: ${esc(s.name)}|This device follows ${esc(s.name)}.">Sidechain: <b>${esc(s.name)}</b></button>`; a.sidey = Y; }
+  const W = end.x + end.w + 24, H = Math.max(...out.nodes.map((a) => a.y + a.h), ...out.nodes.map((a) => (a.sidey ?? 0) + 28), ...out.frames.map((a) => a.y + a.h), ...out.notes.map((a) => a.y + a.h), end.y + end.h, 200) + 24, live = t.playing >= 0 && !t.mute;
+  return `<div class="graph${S.z < 1 ? " far" : ""}${live ? " live" : ""}" style="${tint(t)};width:${W}px;height:${H}px" data-graph="${t.id}">${out.frames.map(rackFrame).join("")}${frame}
+<svg class="cab" width="${W}" height="${H}" aria-hidden="true">${out.cables.map((c) => `<path class="${c.inside ? "in" : ""}" d="${bend(c.from, c.to)}"/>`).join("")}${out.nodes.filter((a) => a.sidey).map((a) => `<path class="sc1" style="stroke:${track(a.b.side).colour}" d="M${a.x + 40} ${a.sidey}V${a.y + a.h}"/>`).join("")}${thin.map(([d, cut, [cx, cy]]) => `<path class="thin" d="${d}"/><circle cx="${cx}" cy="${cy}" r="3.5"/><path class="near" data-do="pop:cut-${cut.replace(/:/g, "~")}" data-f="pop:cut-${cut.replace(/:/g, "~")}" d="${d}"/>`).join("")}</svg>${ins}${out.nodes.map((a) => node(a, t)).join("")}${side}
+<section class="gn end" style="left:${end.x}px;top:${end.y}px;width:${end.w}px;height:${end.h}px" aria-label="Level and sends"><header><b>${t.id === "main" ? "Output" : "Level"}</b><span class="dim">${db(t.level)}</span></header>${levelOf(t, "h")}${S.z < 1 ? "" : t.id === "main" ? reading() : `${pan(t)}<span class="bts">${muteSolo(t)}</span>${song.sends.length ? `<span class="sds">${sendsOf(t)}</span>` : ""}${outOf(t)}`}</section></div>`;
+}
+const kn3 = (b) => `<div class="kns g" style="grid-template-columns:repeat(${colsOf(b)},1fr)">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}</div>`;
+const gknob = (b, k, i) => `<span class="gk${k.moved ? " mv" : ""}"${k.moved ? ` data-mod="${k.moved}"` : ""}>${knob(`knob:${b.id}:${i}`, k.n, k.v, k.t, "", k.off ? OFFMARK : k.moved ? `<i class="wavem">${icon("wavy")}</i>` : "")}${b.rack ? `<button type="button" class="port dn" data-port="rk:${b.id}:${i}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</span>`;
+const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : picture(b)}${S.z < 1 ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
+const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="dim">Rack</span><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|Then click what it should move.")}</div>`}</section>`; };
+
+// ——— the whole song: every track, where it goes, and what feeds what ———
+const canvasW = () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - (S.agents2 ? 236 : 0) - 14;
+function songGraph() {
+  const own = song.tracks.filter((t) => t.clips.length), hubs = song.tracks.filter((t) => !t.clips.length), R = 33, H = Math.max(own.length * R, 300) + 20, x1 = 24, W = Math.max(canvasW(), 860), hx = W - 324, mx = W - 122, rowW = hx - 100 - x1;
+  const ay = (i) => 12 + i * R, hy = (i) => 24 + i * ((H - 60) / Math.max(1, hubs.length)), my = 60; let p = "";
+  const hub = (id) => hubs.findIndex((h) => h.id === id), end = x1 + rowW;
+  own.forEach((t, i) => { const y = ay(i) + 13, h = hub(t.out), to = h >= 0 ? [hx, hy(h) + 13] : [mx, my + 13]; p += `<path class="out${t.playing < 0 ? " idle" : ""}" data-a="${t.id}" style="stroke:${t.colour}" d="M${x1 + 20} ${y}H${end}C${end + 50} ${y} ${to[0] - (h >= 0 ? 50 : 90)} ${to[1]} ${to[0]} ${to[1]}"/>`; for (const [id] of song.sends) if (t.sends[id] > 0) { const q = hy(hub(id)) + 20; p += `<path class="send" data-a="${t.id}" data-b="${id}" style="stroke:${t.colour}" d="M${end} ${y}C${end + 55} ${y} ${hx - 55} ${q} ${hx} ${q}"/>`; } });
+  hubs.forEach((h, i) => { p += `<path class="out" data-a="${h.id}" style="stroke:${h.colour}" d="${bend([hx + 160, hy(i) + 13], [mx, my + 13])}"/>`; });
+  return `<div class="graph whole" style="width:${W}px;height:${H}px"><svg class="cab" width="${W}" height="${H}" aria-hidden="true">${p}<g id="sides"></g></svg>${own.map((t, i) => `<div class="tr1" data-track="${t.id}" data-over="${t.id}" style="top:${ay(i)}px;left:${x1}px;width:${rowW}px;${tint(t)}">${nameOf(t, t.playing >= 0 ? "lit" : "tile").replace('data-do="sel:', 'data-do="into:')}${chips(t, "x", "whole")}</div>`).join("")}${hubs.map((h, i) => `<section class="gn hub" data-track="${h.id}" data-over="${h.id}" style="left:${hx}px;top:${hy(i)}px;width:160px;${tint(h)}">${nameOf(h, "lit").replace('data-do="sel:', 'data-do="into:')}${chips(h, "y", "hub")}</section>`).join("")}<section class="gn hub" data-track="main" style="left:${mx}px;top:${my}px;width:112px;${tint(song.master)}">${nameOf(song.master, "tile").replace('data-do="sel:', 'data-do="into:')}${chips(song.master, "y", "hub")}</section></div>`;
+}
+/** In the whole song: a thin cable from a track to each device that follows it, down the left edge and between the rows. */
+function sides() {
+  const g = $("#sides"); if (!g) return; const o = $(".whole").getBoundingClientRect(); let p = "", n = 0;
+  for (const t of song.tracks) for (const b of t.boxes) { const s = b.side ?? b.boxes?.find((x) => x.side)?.side, a = s && $(`.whole [data-track="${s}"] .tn`), c = s && $(`.whole [data-box="${b.id}"]`); if (!a || !c) continue; const r = a.getBoundingClientRect(), q = c.getBoundingClientRect(), x = 14 - n++ * 5, y = q.top - o.top - 4, cx = q.left - o.left + 14; p += `<path class="sc1" style="stroke:${track(s).colour}" d="M${r.left - o.left} ${r.top - o.top + 13}H${x}V${y}H${cx}V${q.top - o.top}"/><circle cx="${cx}" cy="${q.top - o.top}" r="3" style="fill:${track(s).colour}"/>`; }
+  g.innerHTML = p;
+}
+const lightSends = () => $$(".whole .send").forEach((e) => { const at = S.over ?? S.sel; e.classList.toggle("on", e.dataset.a === at || e.dataset.b === at); });
+const mapName = () => { const [k, id, i] = S.map; return k === "mod" ? modOf(id).name : boxOf(id).b.knobs[i].n; };
+const graphView = () => { const t = selected(), whole = S.whole; return `<div class="gview">${whole ? "" : `<nav class="rail2" aria-label="Tracks" data-scroll="rail2">${song.tracks.map((x) => `<button type="button" class="tn" data-track="${x.id}" data-do="into:${x.id}" data-f="rail:${x.id}" style="${tint(x)}" aria-pressed="${t.id === x.id}">${x.letter ? `<b class="lt">${x.letter}</b> ` : ""}<span>${esc(x.name)}</span>${whoMark(x)}</button>`).join("")}<button type="button" class="tn" data-newtrack data-do="newtrack" data-f="newtrack"><span class="dim">+ Track</span></button><button type="button" class="tn mas" data-track="main" data-do="into:main" data-f="rail:main" style="${tint(song.master)}" aria-pressed="${t.id === "main"}"><span>Master</span></button></nav>`}
+<div class="gmain"><div class="gtools">${choices(["Track", "Whole song"], whole ? "Whole song" : "Track", "show", "Show")}${whole ? "" : `<b class="who-is" style="${tint(t)}">${esc(t.name)}</b>`}${S.map ? `<span class="mapping" role="status">Click a knob for <b>${esc(mapName())}</b> to move</span>${btn("Done", "mapdone", "s on")}` : whole ? `<span class="dim">Thick: output. Thin: sends.</span>` : `${addTo(t)}${btn(`Group into rack<kbd>⌘G</kbd>`, "group", "s" + (S.pick.length ? "" : " rest"), "Group into rack|⇧-click devices next to each other first.")}`}<span class="sp"></span>${Object.keys(S.pos).length && !whole ? btn("Tidy", "tidy", "s", "Tidy|Lines the devices up again.") : ""}${whole ? "" : `<span class="zm" role="group" aria-label="Zoom">${btn("−", "zoom:-1", "s", "Zoom out|")}<span>${S.z < 1 ? "60 %" : "100 %"}</span>${btn("+", "zoom:1", "s", "Zoom in|")}</span>`}</div><div class="canvas"${whole ? "" : ` data-track="${t.id}"`} data-scroll="canvas${whole ? "" : t.id}">${whole ? songGraph() : graph(t)}</div></div></div>`; };
+
+// ——— doing things with it ———
+ICONS.rack = '<path d="M2 3h12v10H2zM2 6.5h12"/><circle cx="5" cy="10" r="1"/><circle cx="8" cy="10" r="1"/><circle cx="11" cy="10" r="1"/>'; ICONS.wavy = '<path d="M1.5 8c2-6 4-6 6.500 0s4.500 6 6.500 0"/>';
+KIND.chain = ["rack", "rack"]; KIND.irack = ["rack", "instrument rack"];
+const aRack = (name, boxes, knobs = [], open = false) => ({ id: "x" + ++made, name, rack: true, boxes, knobs, open });
+const modOf = (id) => { for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { const m = (h.mods ?? []).find((m) => m.id === id); if (m) return m; } };
+/** Which knobs something else moves, worked out again after each change. A pinned knob is the one on its rack. */
+function marks() {
+  for (const t of all()) { const every = flat(t); every.forEach((b) => b.knobs.forEach((k) => delete k.moved)); for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { const say = (to, name) => to.forEach(([id, i]) => { const k = every.find((b) => b.id === id)?.knobs[i]; if (k) k.moved = k.moved ? `${k.moved}, ${name}` : name; }); for (const m of h.mods ?? []) say(m.to, m.name); if (h.rack) for (const q of h.knobs) say(q.to ?? [], q.n); } }
+  song.macros = song.macros.filter((m) => !m.pin || boxOf(m.pin.split(":")[0])); for (const m of song.macros) if (m.pin) { const [id, i] = m.pin.split(":"), k = boxOf(id).b.knobs[i]; m.n = k.n; m.v = k.v; m.t = k.t; }
+  S.pick = S.pick.filter((id) => boxOf(id)); if (S.map && !(S.map[0] === "mod" ? modOf(S.map[1]) : boxOf(S.map[1])?.b.knobs[S.map[2]])) S.map = null;
+}
+Object.assign(DO, {
+  into(id, b) { S.whole = false; S.sel = id; S.pick = b ? [b] : []; S.map = null; }, show(v) { S.whole = v !== "Track"; S.map = null; S.pick = []; }, tidy() { S.pos = {}; },
+  zoom(d) { S.z = +d < 0 ? 0.6 : 1; },
+  rack(id) { const { b } = boxOf(id); b.open = !b.open; S.pick = []; S.open = null; }, pick(id) { S.pick = S.shift ? (S.pick.includes(id) ? S.pick.filter((x) => x !== id) : [...S.pick, id]) : S.pick.length === 1 && S.pick[0] === id ? [] : [id]; },
+  group(one) {
+    if (one) S.pick = [one]; S.open = null; const got = S.pick.map(boxOf).filter(Boolean); if (!got.length) return notice("⇧-click the devices to group first", false);
+    const h = got[0].t; if (got.some((g) => g.b.rack || g.t.rack)) return notice("A rack can’t go inside a rack", false);
+    let at = got.map((g) => g.i).sort((a, b) => a - b), n = h.note ?? 0; if (at[0] < n) at = [...new Set([...Array(n).keys(), ...at])]; // the Notes frame goes in whole
+    if (at.at(-1) - at[0] !== at.length - 1) return notice("Only devices next to each other", false);
+    keepPast(); const mine = h.boxes.splice(at[0], at.length), r = aRack("New rack", mine, [], true), ids = mine.map((b) => b.id);
+    if (at[0] < n) { r.note = n; h.note = 0; } r.mods = (h.mods ?? []).filter((m) => m.to.every(([id]) => ids.includes(id))); h.mods = (h.mods ?? []).filter((m) => !r.mods.includes(m));
+    h.boxes.splice(at[0], 0, r); S.pick = [r.id]; S.sel = h.id; notice(`${mine.length} ${mine.length > 1 ? "devices" : "device"} grouped into a rack`);
+  },
+  ungroup(id) { const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1, ...b.boxes); if (b.note) t.note = b.note; if (b.mods) t.mods = [...(t.mods ?? []), ...b.mods]; S.open = null; S.pick = []; notice(`${b.name} ungrouped`); },
+  rackknob(id) { const { b } = boxOf(id); keepPast(); b.knobs.push({ n: `Knob ${b.knobs.length + 1}`, v: 0.5, t: "50 %", to: [] }); b.open = true; S.whole = false; S.z = 1; S.map = ["rk", id, b.knobs.length - 1]; },
+  mapfrom(k, id, i) { if (k === "rk") boxOf(id).b.open = true; S.sel = rootOf(id)?.id ?? S.sel; S.view = "sound"; S.whole = false; S.z = 1; S.open = null; S.map = [k, id, i]; }, mapdone() { S.map = null; },
+  mapto(at) {
+    const [, id, i] = at.split(":"), [k, from, n] = S.map, q = k === "mod" ? modOf(from) : boxOf(from).b.knobs[n], to = q.to ??= [];
+    if (id === from || (k === "rk" && !boxOf(from).b.boxes.some((x) => x.id === id))) return notice("Choose a knob inside this rack", false);
+    keepPast(); const old = to.findIndex(([x, y]) => x === id && y === +i); if (old >= 0) to.splice(old, 1); else { to.push([id, +i]); if (/^Knob \d+$/.test(q.n ?? "")) q.n = boxOf(id).b.knobs[i].n; }
+  },
+  cut(what, id, a, b) { keepPast(); if (what === "cut") modOf(id).to.splice(+a, 1); else boxOf(id).b.knobs[a].to.splice(+b, 1); S.open = null; notice("Disconnected"); },
+  uncable(id, i) { keepPast(); const drop1 = (l) => { const j = l.findIndex(([a, b]) => a === id && b === +i); if (j >= 0) l.splice(j, 1); }; for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { (h.mods ?? []).forEach((m) => drop1(m.to)); if (h.rack) h.knobs.forEach((k) => k.to && drop1(k.to)); } S.open = null; notice("Disconnected"); },
+  saverack(id) { const { b } = boxOf(id), l = LIBRARY.find(([n]) => n === "Racks")[1], src = b.boxes.some((x) => SOURCES.includes(x.name)); if (!l.some((x) => x[0] === b.name)) l.unshift([b.name, b.boxes.map((x) => x.name).join(", "), src ? "irack" : "chain", "yours"]); SAVED[b.name] = JSON.stringify(b); S.cat = "Racks"; S.browser = true; S.open = null; notice(`${b.name} saved to Racks`, false); },
+  pin(id, i) { const pin = id + ":" + i; keepPast(); S.open = null; if (song.macros.some((m) => m.pin === pin)) { song.macros = song.macros.filter((m) => m.pin !== pin); return notice("Unpinned"); } song.macros.push({ n: "", v: 0, t: "", moves: `${boxOf(id).b.name} on ${rootOf(id).name}`, pin }); notice("Pinned to the top"); },
+  side(id, to) { keepPast(); const { b } = boxOf(id); if (to) b.side = to; else delete b.side; S.open = null; },
+});
+const SAVED = {};
+/** Drops in a graph: the frame of an open rack it's over, or the track itself. Nothing goes into a rack that is one. */
+function graphZone(x, y, kind, name, el) {
+  const g = el.closest("[data-graph]") ?? $("[data-graph]", el.closest(".canvas")); if (!g) return; let t = track(g.dataset.graph);
+  const rk = kind === "chain" || (kind === "box" && boxOf(name)?.b.rack); if (!rk) for (const f of $$(".rkf", g)) { const r = f.getBoundingClientRect(); if (x > r.left && x < r.right && y > r.top && y < r.bottom) t = boxOf(f.dataset.box).b; }
+  const kids = t.boxes.map((b) => $(`[data-box="${b.id}"]`, g)); let i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return x < r.left + r.width / 2; }); if (i < 0) i = kids.length; i = placeIn(t, i);
+  return { t, i, el: g, kids, say: `${t.name}: ${between(t, i)}` };
+}
+const rootOf = (id) => all().find((t) => t.boxes.some((b) => b.id === id || b.boxes?.some((c) => c.id === id)));
+const cutPop = (a) => { const [what, id, x, y] = a.split("~"), src = what === "cut" ? modOf(id) : boxOf(id).b, to = what === "cut" ? src.to[x] : src.knobs[x].to[y], dst = to && boxOf(to[0])?.b; return dst ? heading(`${what === "cut" ? src.name : src.knobs[x].n} → ${dst.knobs[to[1]].n}`) + btn("Disconnect", `cut:${what}:${id}:${x}:${y ?? ""}`, "main") : ""; };
+
+// Pulling a cable from an LFO, an envelope or a rack's knob onto a knob.
+let pull;
+addEventListener("pointerdown", (e) => { S.shift = e.shiftKey; if (S.map && !e.button) { const k = e.target.closest?.('.graph .dv [data-set^="knob:"]'); if (k) { e.preventDefault(); e.stopImmediatePropagation(); DO.mapto(k.dataset.set); render(); } return; } const p = e.target.closest?.("[data-port]"); if (!p) return; e.preventDefault(); e.stopImmediatePropagation(); const r = p.getBoundingClientRect(), w = $("#win").getBoundingClientRect(); pull = { p: p.dataset.port, a: [r.left + r.width / 2 - w.left, r.top + r.height / 2 - w.top] }; }, true);
+addEventListener("pointermove", (e) => { const o = e.target.closest?.("[data-over]")?.dataset.over; if (S.whole && !press && o !== S.over) { S.over = o; lightSends(); } if (!pull) return; const w = $("#win").getBoundingClientRect(), k = document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('.graph [data-set^="knob:"]')).find(Boolean); $$(".aim").forEach((x) => x.classList.remove("aim")); k?.classList.add("aim"); pull.k = k?.dataset.set; $("#wires").innerHTML = `<path d="${drop(pull.a, [e.clientX - w.left, e.clientY - w.top])}" stroke-dasharray="4 4"/>`; });
+addEventListener("pointerup", () => { if (!pull) return; const { p, k } = pull; pull = null; $("#wires").innerHTML = ""; if (k) { S.map = p.split(":"); DO.mapto(k); S.map = null; } render(); });
+addEventListener("keydown", (e) => { const k = document.activeElement?.closest?.('.graph .dv [data-set^="knob:"]'); S.shift = e.shiftKey; if (S.map && k && e.key === "Enter" && !e.metaKey) { e.preventDefault(); DO.mapto(k.dataset.set); render(); } if ((e.metaKey || e.ctrlKey) && e.key === "g") { e.preventDefault(); DO.group(); render(); } if (e.key === "Escape" && S.map) { S.map = null; render(); } });
 // C: nothing opens at the bottom. Every track shows its whole sound where it stands, and the chosen one opens there. Master
 // stands at the right in all three views. Macros are a row at the foot, eight at a time, as on a controller.
 const col = (t) => { const on = S.sel === t.id; return `<section class="col${on ? " sel" : ""}" data-track="${t.id}" style="${tint(t)}" aria-label="${esc(t.name)}">${nameOf(t)}${t.clips.length ? `<div class="cl">${t.clips.map((_, r) => clip(t, r)).join("")}${btn("Stop", `launch:${t.id}:${t.playing}`, "s")}</div>` : `<div class="cl gets"><span class="dim">${sendersTo(t.id).length} inputs</span>${sendersTo(t.id).slice(0, 5).map((f) => `<span class="tn" style="${tint(f)}"><span>${esc(f.name)}</span></span>`).join("")}</div>`}

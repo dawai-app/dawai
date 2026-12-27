@@ -58,12 +58,25 @@ function busy() {
     { ...t("Crushed", ["Crusher", "Drive", "Compressor"], [], 0.4, 0.5, [0.15, null, null, null]), id: "crush", letter: "D" },
   ];
   tracks.forEach((t, i) => { t.colour = COLOURS[i % 12]; });
+  // Racks: a few neighbours in one, with knobs of its own. [name, from, how many, [knob, value, [device, its knob]…]…]
+  const by = (n) => tracks.find((t) => t.name === n), rack = (t, name, at, many, knobs, open = false) => { const mine = t.boxes.splice(at, many); t.boxes.splice(at, 0, { id: "x" + ++made, name, rack: true, open, boxes: mine, knobs: knobs.map(([n, v, ...to]) => ({ n, v, t: Math.round(v * 100) + " %", to: to.map(([b, k]) => [mine[b].id, k]) })) }); return t.boxes[at]; };
+  const mod = (t, name, knobs, ...to) => (t.mods ??= []).push({ id: "x" + ++made, name, knobs: knobs.map(([n, v, x]) => ({ n, v, t: x })), to: to.map(([b, k]) => [t.boxes[b].id, k]) });
+  const ENV = [["Attack", 0.1, "4 ms"], ["Decay", 0.45, "240 ms"]], LFO = [["Rate", 0.4, "1/8"], ["Depth", 0.5, "50 %"]];
+  for (const t of tracks) if (["Sub", "Bass", "Chords", "Stabs", "Bass answers", "Pad, wide and slow"].includes(t.name)) t.note = t.boxes[1]?.name === "Filter" ? 2 : 1;
+  mod(by("Bass"), "Envelope", ENV, [1, 0]); mod(by("Bass"), "LFO", LFO, [1, 1]); mod(by("Chords"), "Envelope", ENV, [1, 0]); mod(by("Stabs"), "Envelope", ENV, [1, 0]); mod(by("Closed hats"), "LFO", LFO, [1, 0]);
+  by("Bass").boxes[4].side = by("Chords").boxes[3].side = by("Kick").id;
+  const growl = rack(by("Bass"), "Growl", 2, 2, [["Dirt", 0.52, [0, 0], [1, 2]], ["Movement", 0.35, [1, 0], [1, 1]]], true);
+  rack(by("Chords"), "Haze", 2, 2, [["Haze", 0.62, [0, 1], [0, 2]], ["Pump", 0.4, [1, 0]]]);
+  rack(by("Lead"), "Answer echo", 1, 2, [["Throw", 0.2, [0, 2], [0, 1]], ["Brightness", 0.61, [1, 2]]]);
+  rack(by("Voice"), "Close voice", 1, 2, [["Air", 0.5, [0, 2]], ["Squash", 0.45, [1, 0], [1, 3]]]);
+  rack(by("Drum bus"), "Drum glue", 1, 2, [["Punch", 0.55, [0, 0], [0, 2]], ["Crush", 0.3, [1, 0]]]);
   const m = (n, v, moves, more = {}) => ({ n, v, moves, t: Math.round(v * 100) + " %", ...more });
   return {
     name: "Night ferry", bpm: "122 bpm", sig: "4/4", key: "F minor", at: "21.2", rows: ["Intro", "Drop", "Drop 2", "Break", "Odd bits", ""],
     tracks, sends: SENDS,
-    master: { id: "main", name: "Master", clips: [], boxes: chain(["EQ", "Compressor", "Tape", "Width", "Clipper", "Limiter"]), level: 0.82, levelOff: true },
-    macros: [m("Energy", 0.7, "6 knobs", { off: true }), m("Dirt", 0.52, "Bass Filter, Bass Drive", { by: "Pico" }), m("Space", 0.3, "4 knobs", { off: true }), m("Brightness", 0.61, "3 knobs"), m("Low end", 0.5, "Sub, Bass"), m("Swing", 0.2, "5 knobs"), m("Tape", 0.55, "3 knobs"), m("Haze", 0.62, "Pad, wide and slow", { off: true }), m("Crush", 0.69, "Crushed level"), m("Lift", 0.76, "4 knobs"), m("Drum room", 0.35, "Small room level"), m("Voice throw", 0, "Voice to Dub echo"), m("Width", 0.5, "Master Width"), m("Last chorus", 0.1, "9 knobs")],
+    master: (() => { const m = { id: "main", name: "Master", clips: [], boxes: chain(["EQ", "Compressor", "Tape", "Width", "Clipper", "Limiter"]), level: 0.82, levelOff: true }; rack(m, "Warm glue", 1, 2, [["Glue", 0.4, [0, 0], [0, 1]], ["Tape", 0.55, [1, 0], [1, 1]]]); return m; })(),
+    // Fourteen in all: ten on racks, one of those pinned here too, and these for several tracks at once.
+    macros: [m("Energy", 0.7, "Bass, Chords, Closed hats", { off: true }), m("Space", 0.3, "Big hall, Closed hats, Lead"), m("Low end", 0.5, "Sub, Bass"), m("Last chorus", 0.1, "9 knobs"), m("Dirt", 0.52, "Growl on Bass", { by: "Pico", pin: growl.id + ":0" })],
     waiting: [{ who: "moss", track: "Bass", text: "swap to “Rolling”", bar: 23, w: 1.6 }, { who: "pico", track: "Closed hats", text: "open the filter a little", bar: 25, w: 1.7 }, { who: "moss", track: "Chords", text: "thin out the low notes", bar: 28, w: 1.4 }],
     players: [["pico", "Hat variations", "Closed hats"], ["moss", "Drifting grains", "Rain on a tin roof"]],
     log: [["moss", "Bass", "made it answer the kick", "bars 17–32"], ["pico", "Closed hats", "wrote “Offbeat”", "Clips"], ["you", "Bass", "turned the cutoff down", "bar 9"], ["moss", "Rain on a tin roof", "built it from your recording", "bar 6"], ["pico", "Drum bus", "added a Clipper", "bar 4"]],
@@ -81,8 +94,20 @@ function nearlyEmpty() {
 const LIBRARY = [
   ["Instruments", [["Saw bass", "Round and low", "sound"], ["Two oscillators", "Pads and chords", "sound"], ["FM pair", "Bells and growls", "sound"], ["Grains", "Granular", "sound"], ["Kick drum", "Synth drum", "sound"], ["Clap", "Synth drum", "sound"], ["Cold organ", "Yours", "sound", "yours"]]],
   ["Effects", [["Compressor", "Dynamics, sidechain", "effect"], ["Echo", "Synced delay", "effect"], ["EQ", "Low, mid and high", "effect"], ["Filter", "Lowpass, highpass", "effect"], ["Phaser", "Slow sweeps", "effect"], ["Reverb", "Rooms and halls", "effect"], ["Drive", "Warm to broken", "effect"], ["Width", "Narrow to wide", "effect"]]],
-  ["Effect chains", [["Glue for drums", "EQ, Compressor, Clipper", "chain", "yours"], ["Dub throw", "Echo, Filter, Tape", "chain", "yours"], ["Loud but alive", "EQ, Compressor, Limiter", "chain"]]],
+  ["Racks", [["Night bass", "Saw, Filter, Drive", "irack", "yours"], ["Glue for drums", "EQ, Compressor, Clipper", "chain", "yours"], ["Dub throw", "Echo, Filter, Tape", "chain", "yours"], ["Loud but alive", "EQ, Compressor, Limiter", "chain"]]],
   ["This song", [["Harbour rain.wav", "2:14 · recorded", "sample"], ["Voice, take 3.wav", "0:41", "sample"], ["Night ferry, bars 17–32.wav", "0:31 · bounce", "sample"]]],
 ];
 const FOLDERS = [["Field recordings", [["Ferry engine.wav", "1:02", "sample"], ["Gulls, far away.wav", "0:48", "sample"], ["Rope on metal.wav", "0:03", "sample"], ["Steps in a stairwell.wav", "0:19", "sample"]]], ["Drum hits", [["Kick, felt.wav", "0:01", "sample"], ["Rim, dry.wav", "0:01", "sample"], ["Shaker loop 122.wav", "0:08", "sample"], ["Snare, paper.wav", "0:01", "sample"]]], ["Old tapes", [["Choir, side B.wav", "3:20", "sample"], ["Piano, out of tune.wav", "0:26", "sample"]]]];
-const CHAINS = { "Glue for drums": ["EQ", "Compressor", "Clipper"], "Dub throw": ["Echo", "Filter", "Tape"], "Loud but alive": ["EQ", "Compressor", "Limiter"] };
+// name: [devices, knobs as in rack(), how many run once for each note]
+const RACKS = {
+  "Night bass": [["Saw", "Filter", "Drive"], [["Tone", 0.5, [1, 0]], ["Dirt", 0.3, [2, 0]]], 2],
+  "Glue for drums": [["EQ", "Compressor", "Clipper"], [["Punch", 0.5, [1, 0], [1, 2]], ["Push", 0.3, [2, 0]]]],
+  "Dub throw": [["Echo", "Filter", "Tape"], [["Throw", 0.4, [0, 2], [0, 1]], ["Darkness", 0.5, [1, 0]], ["Wobble", 0.2, [2, 1]]]],
+  "Loud but alive": [["EQ", "Compressor", "Limiter"], [["Loud", 0.4, [1, 0], [2, 0]]]],
+};
+
+/** A copy of a rack from the browser. */
+const rackFrom = (name) => {
+  if (SAVED[name]) { const b = JSON.parse(SAVED[name]), ids = {}, fresh = (x) => (x.id = ids[x.id] = "x" + ++made); [b, ...b.boxes, ...(b.mods ?? [])].forEach(fresh); for (const k of [...b.knobs, ...(b.mods ?? [])]) k.to = (k.to ?? []).filter(([id]) => ids[id]).map(([id, i]) => [ids[id], i]); return b; }
+  const [devs, knobs, note = 0] = RACKS[name], boxes = chain(devs); return { id: "x" + ++made, name, rack: true, open: false, note, boxes, knobs: knobs.map(([n, v, ...to]) => ({ n, v, t: Math.round(v * 100) + " %", to: to.map(([b, k]) => [boxes[b].id, k]) })) };
+};
