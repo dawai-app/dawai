@@ -462,6 +462,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     turnTempo: (bpm) => (here() ? ask("turn_tempo", { now: bpm }) : undefined),
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
+    // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {
       const { playing, silent } = dawai.known().playback, tellStopped = (text: string, stays?: boolean) => say({ id: "stopped agents", text, ...(stays && { stays }) });
       if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${playing && !silent ? " To stop the sound, press Pause." : ""}`);
