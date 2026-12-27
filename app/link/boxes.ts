@@ -1,5 +1,6 @@
 // What a person does to the boxes in a track's sound, as requests to dawai, and what the notices say of it. dawai works out the
 // cables and what a copy is called.
+import type { Place } from "../views/graph/places.ts";
 import { channels, type Act, type Said } from "../views/model.ts";
 import { curly, sentence, type Notice, type telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
@@ -38,6 +39,32 @@ export const changed = (name: string, is: string, gone: readonly string[], moved
   + (gone.length > 2 ? ` ${gone.length} settings are gone.`
     : gone.length ? ` ${moved.length ? `${gone.join(", ")} and what moved ${moved.length < gone.length ? and(moved) : gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved.length ? "are" : "is"} gone.` : "")
   + (more ? " Some of what was connected is gone." : "");
+
+/** Right before `to.before`, or last in what `to.on` names, on the track the device is on. */
+export function stepsTo(dawai: Dawai, device: string, track: string, to: Place): Step[] {
+  const { song } = dawai;
+  const id = device as Id, { music } = dawai.known(), shown = music && channels(music).find((t) => t.id === track);
+  const after = (other: string): Step => ({ do: "move_node", id, after: other as Id });
+  const part = (is: string) => song.naming(track as Ref, "node").find((x) => x.in === track && x.own && x.is === is);
+  const level = part("level")?.id;
+  const late = (x: { id: string; inside?: string }) => !x.inside && shown!.late !== undefined && shown!.nodes.findIndex((y) => y.id === x.id) >= shown!.late;
+  const row = (shown?.nodes ?? []).filter((x) => x.id !== id && x.inside !== id && !x.loose && (x.inside ?? track) === to.on && late(x) === !!to.late);
+  const next = row.findIndex((x) => x.id === to.before), there = row[next], before = row[next - 1];
+  if (there) {
+    // What several sounds go into, or none, can't be named by what comes before: the two change places instead.
+    if (before && !there.fed?.length && !there.apart) return [after(before.id)];
+    if (!there.takes) return [after(there.id)];
+    if (to.late && !before && level) return [after(level)];
+    return [after(there.id), { do: "move_node", id: there.id as Id, after: id }];
+  }
+  if (to.late) return level || row.length ? [after(row.at(-1)?.id ?? level!)] : [{ do: "move_node", id, in: to.on as Id }];
+  // On Master "last" would take a limiter past the level, so it's named by what goes into the level's mute now.
+  if (track === "main" && to.on === track) {
+    const mute = part("mute")?.id, into = mute ? song.naming(mute, "cable").filter((w) => w.to === mute && (w.into ?? "sound") === "sound") : [];
+    if (into.length === 1 && into[0]!.from !== id) return [after(into[0]!.from)];
+  }
+  return [{ do: "move_node", id, in: to.on as Id }];
+}
 
 export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "sendSound" | "boxIs" | "swapNode" | "moveBox"> {
   const { song } = dawai;
@@ -94,30 +121,6 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     const says = [`Moved ${name} ${into !== undefined ? "into" : "out of"} ${box}.`, ...(fewer ? [`Only ${box} goes through it now.`] : []), ...(always ? ["It sounds all the time now, not only with notes."] : []), ...lost];
     notice("moved box", curly(says.join(" ")), o.number, { name });
     return true;
-  };
-  /** Right before `to.before`, or last in what `to.on` names, on the track the device is on. */
-  const stepsTo = (n: Of<"node">, track: string, to: { on: string; before?: string; late?: true }): Step[] => {
-    const id = n.id as Id, { music } = dawai.known(), shown = music && channels(music).find((t) => t.id === track);
-    const after = (other: string): Step => ({ do: "move_node", id, after: other as Id });
-    const part = (is: string) => song.naming(track as Ref, "node").find((x) => x.in === track && x.own && x.is === is);
-    const level = part("level")?.id;
-    const late = (x: { id: string; inside?: string }) => !x.inside && shown!.late !== undefined && shown!.nodes.findIndex((y) => y.id === x.id) >= shown!.late;
-    const row = (shown?.nodes ?? []).filter((x) => x.id !== n.id && x.inside !== n.id && !x.loose && (x.inside ?? track) === to.on && late(x) === !!to.late);
-    const next = row.findIndex((x) => x.id === to.before), there = row[next], before = row[next - 1];
-    if (there) {
-      // What several sounds go into, or none, can't be named by what comes before: the two change places instead.
-      if (before && !there.fed?.length && !there.apart) return [after(before.id)];
-      if (!there.takes) return [after(there.id)];
-      if (to.late && !before && level) return [after(level)];
-      return [after(there.id), { do: "move_node", id: there.id as Id, after: id }];
-    }
-    if (to.late) return level || row.length ? [after(row.at(-1)?.id ?? level!)] : [{ do: "move_node", id, in: to.on as Id }];
-    // On Master "last" would take a limiter past the level, so it's named by what goes into the level's mute now.
-    if (track === "main" && to.on === track) {
-      const mute = part("mute")?.id, into = mute ? song.naming(mute, "cable").filter((w) => w.to === mute && (w.into ?? "sound") === "sound") : [];
-      if (into.length === 1 && into[0]!.from !== n.id) return [after(into[0]!.from)];
-    }
-    return [{ do: "move_node", id, in: to.on as Id }];
   };
   /** To the end of another track's sound, and what's said of it: only what couldn't have been expected. */
   const toTrack = async (n: Of<"node">, name: string, track: string) => {
@@ -204,7 +207,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       const there = song.is(to.on as Ref, "track") ?? trackOf(to.on);
       if (!there) return false;
       if (there.id !== track.id) return toTrack(n, name, there.id);
-      const steps = stepsTo(n, track.id, to), from = song.is(n.in as Ref, "node")?.id;
+      const steps = stepsTo(dawai, n.id, track.id, to), from = song.is(n.in as Ref, "node")?.id;
       // Into a Notes box or out of one, it says what the menu's move says.
       if (to.on !== (from ?? track.id)) return (await across(n, name, to.on === track.id ? undefined : to.on, steps)) === true;
       return moved(n.id as Id, name, steps);

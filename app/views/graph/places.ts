@@ -10,9 +10,12 @@ const others = (track: Channel, id: string) => track.nodes.filter((n) => n.id !=
 /** An effect goes after what makes the sound, never before it. */
 const sources = (row: readonly Node[]) => { const first = row.findIndex((n) => n.takes); return first < 0 ? row.length : first; };
 
+/** A device that isn't on a track yet: an effect out of the browser. */
+export const NEW = "?new";
+
 /** Every place the device can be asked to go, in the order they're seen. dawai has the last word. */
 export function places(track: Channel, id: string): Place[] {
-  const moved = track.nodes.find((n) => n.id === id);
+  const moved: Pick<Node, "takes" | "holds"> | undefined = id === NEW ? { takes: true } : track.nodes.find((n) => n.id === id);
   if (!moved) return [];
   const rest = others(track, id), top = rest.filter((n) => !n.inside && !isLate(track, n)), out: Place[] = [];
   const from = (row: readonly Node[]) => (moved.takes && !moved.holds ? sources(row) : 0);

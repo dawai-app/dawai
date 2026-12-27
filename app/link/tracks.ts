@@ -3,6 +3,8 @@
 import type { FromFolder, Given, TrackActs } from "../views/model.ts";
 import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
+import { stepsTo } from "./boxes.ts";
+import type { Place } from "../views/graph/places.ts";
 import type { Ref } from "./messages.ts";
 import type { Id, Thing } from "./records.ts";
 import { noteNames } from "./units.ts";
@@ -70,11 +72,15 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const id = o.is === "done" ? o.ids?.["?track"] : undefined;
       return id ? { id, group } : undefined;
     },
-    addSound: async (what: Given | FromFolder, to?: string, instead?: boolean) => {
+    addSound: async (what: Given | FromFolder, to?: string, instead?: boolean, place?: Place) => {
       // One from a folder comes into the song in the same edit, unless the song has that file already.
       const brought = "file" in what && !what.same ? "?sample" : undefined;
       const given = "sound" in what ? what : { sample: ("file" in what ? what.same ?? "?sample" : what.sample) as Ref };
-      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }]);
+      // dawai puts an effect last, so one that's wanted elsewhere is moved there in the same edit. The end of a track is
+      // where it is already, but not on Master, where a limiter goes after the level. A Notes box that's gone meanwhile
+      // leaves it at the end.
+      const elsewhere = place && to && (place.on === to || song.is(place.on as Ref, "node")) && (place.before !== undefined || place.on !== to || to === "main");
+      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? stepsTo(dawai, "?new", to, place) : [])]);
       // Why not stands under the row that was pressed.
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
       if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });

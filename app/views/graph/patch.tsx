@@ -216,7 +216,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       {swaps.panel}
       {taking.menu}
       {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}
-      <div className="inner" ref={box} {...moves.on} onPointerDownCapture={(e) => { hold(e); moves.on.onPointerDownCapture(e); }} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
+      <div className="inner" ref={box} data-graph={track.id} {...moves.on} onPointerDownCapture={(e) => { hold(e); moves.on.onPointerDownCapture(e); }} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
         {grounds.map(({ id, ...at }) => <i key={id} className="notes-ground" data-ground={id} style={at} aria-hidden />)}
         <svg className="cables" aria-hidden>{cables.map(({ back: id, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
         <div className="chain">

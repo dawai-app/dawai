@@ -12,9 +12,15 @@ import "./move.css";
 /** How far from where it started each LFO and envelope was put. */
 export type Placed = Readonly<Record<string, { x: number; y: number }>>;
 
-/** What's shown beside the pointer and in the graph, and what letting go does. */
-interface Aim { says?: string; cannot?: boolean; line?: { left: number; top: number; width: number; height: number }; over?: Element; go?: () => void }
-interface Held { id: string; name: string; colour?: number; x: number; y: number; aim: Aim }
+type Box = { left: number; top: number; width: number; height: number };
+/** What's shown beside the pointer and on what's under it, and what letting go does. `line`: where it goes. `around`: an
+ *  outline for a track that's drawn as several things, such as a column of Clips. `over`: one that's outlined as it is. */
+export interface Aim { says?: string; cannot?: boolean; line?: Box; around?: Box; over?: Element; go?: () => void }
+type Point = { x: number; y: number };
+interface Held { name: string; colour?: number; x: number; y: number; aim: Aim }
+/** What's carried. `aim` is asked wherever the pointer comes, and gives nothing back once what's carried is gone. `begin`:
+ *  it's a drag now, no click. */
+export interface Carried { name: string; colour?: number; aim: (pointer: Point) => Aim | undefined; begin?: () => void }
 
 const EDGE = 36, STEP = 14; // near an edge of what scrolls, it goes on
 
@@ -28,11 +34,75 @@ export interface Moves {
   place?: (box: string, by: { x: number; y: number }) => void;
 }
 
+/** A drag from a press until it's let go: the name and a few words by the pointer, a line or an outline where it goes, and
+ *  what scrolls goes on near its edges. Devices and the browser's rows are dragged by this one. `pressed` is for every
+ *  press on what's dragged from, also one that carries nothing, `onClickCapture` goes there too, and `drawn` anywhere. */
+export function useCarry() {
+  const [held, hold] = useState<Held>(), dragged = useRef(false), stop = useRef<() => void>(undefined);
+  useEffect(() => () => stop.current?.(), []);
+  const pressed = () => { dragged.current = false; };
+  const carry = (e: PointerEvent, { name, colour, aim: at, begin }: Carried) => {
+    const pointer = { x: e.clientX, y: e.clientY };
+    let aim: Aim = {}, frame = 0, begun = false;
+    const clear = () => aim.over?.removeAttribute("data-moving-over");
+    const look = () => {
+      clear();
+      const found = at(pointer);
+      if (!found) return stop.current?.(); // someone else removed it
+      aim = found;
+      aim.over?.setAttribute("data-moving-over", aim.cannot ? "cannot" : "can");
+      hold({ name, colour, ...pointer, aim });
+    };
+    const scroll = () => {
+      let moved = false;
+      for (let e = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null; e; e = e.parentElement) {
+        if (!/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
+        const r = e.getBoundingClientRect(), left = e.scrollLeft, top = e.scrollTop;
+        e.scrollLeft += pointer.x > r.right - EDGE ? STEP : pointer.x < r.left + EDGE ? -STEP : 0;
+        e.scrollTop += pointer.y > r.bottom - EDGE ? STEP : pointer.y < r.top + EDGE ? -STEP : 0;
+        moved ||= left !== e.scrollLeft || top !== e.scrollTop;
+      }
+      if (moved) look();
+      frame = requestAnimationFrame(scroll);
+    };
+    stop.current = follow(e, {
+      move: (m) => {
+        pointer.x = m.clientX; pointer.y = m.clientY;
+        if (!begun) { begun = true; begin?.(); }
+        frame ||= requestAnimationFrame(scroll);
+        look();
+      },
+      over: (how) => {
+        cancelAnimationFrame(frame);
+        clear();
+        dragged.current = how !== "click";
+        hold(undefined);
+        if (how === "done") aim.go?.();
+      },
+    });
+  };
+  // A drag that ends on what it began on is no press of it.
+  const onClickCapture = (e: MouseEvent) => {
+    if (!dragged.current || e.detail === 0) return;
+    dragged.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const around = held?.aim.around;
+  const drawn: ReactNode = held && createPortal(<>
+    {around && <i className={"move-around" + (held.aim.cannot ? " cannot" : "")} style={around} aria-hidden />}
+    {held.aim.line && <i className="move-line" style={held.aim.line} aria-hidden />}
+    <div className={"move-ghost" + (held.aim.cannot ? " cannot" : "")} role="status" style={{ ...(held.colour !== undefined && trackVars(held.colour)), left: Math.min(held.x + 12, innerWidth - 290), top: Math.min(held.y + 14, innerHeight - 64) }}>
+      <b>{held.name}</b>{held.aim.says && <span>{held.aim.says}</span>}
+    </div>
+  </>, document.body);
+  return { drawn, carry, pressed, onClickCapture };
+}
+
 /** The handlers go on what holds the devices. `drawn` goes anywhere. */
 export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
-  const [held, hold] = useState<Held>(), dragged = useRef(false), stop = useRef<() => void>(undefined), latest = useRef(moves);
+  const { drawn, carry, pressed, onClickCapture } = useCarry(), latest = useRef(moves);
   latest.current = moves;
-  useEffect(() => () => stop.current?.(), []);
   /** The track a device or a control is on. */
   const trackOf = (id: string) => {
     const { song, track } = latest.current;
@@ -58,52 +128,23 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
     if (await act.moveBox!(id, to) && to.on !== track.id && !track.nodes.some((n) => n.id === to.on)) onMoved(to.on, id);
   };
   const onPointerDown = (e: PointerEvent) => {
-    dragged.current = false;
     keep.current = undefined; // the pointer has it now
+    pressed();
     if (e.button !== 0 || e.ctrlKey || e.shiftKey) return;
     const at = nameAt(e.target);
     if (!at || (at.placed ? !latest.current.place : !latest.current.act.moveBox)) return;
-    const start = { x: e.clientX, y: e.clientY }, pointer = { x: e.clientX, y: e.clientY };
-    let aim: Aim = {}, frame = 0;
-    const look = () => {
-      const { song } = latest.current, track = trackOf(at.id), node = track && [...track.nodes, ...track.controls].find((n) => n.id === at.id);
-      if (!track || !node) return stop.current?.(); // someone else removed it
-      aim.over?.removeAttribute("data-moving-over");
-      aim = at.placed ? {} : aimAt(within.current!, song, track, at.id, pointer, move);
-      aim.over?.setAttribute("data-moving-over", aim.cannot ? "cannot" : "can");
-      hold({ id: at.id, name: node.name, colour: track.colour, ...pointer, aim });
-    };
-    const scroll = () => {
-      let moved = false;
-      for (let e = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null; e; e = e.parentElement) {
-        if (!/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
-        const r = e.getBoundingClientRect(), left = e.scrollLeft, top = e.scrollTop;
-        e.scrollLeft += pointer.x > r.right - EDGE ? STEP : pointer.x < r.left + EDGE ? -STEP : 0;
-        e.scrollTop += pointer.y > r.bottom - EDGE ? STEP : pointer.y < r.top + EDGE ? -STEP : 0;
-        moved ||= left !== e.scrollLeft || top !== e.scrollTop;
-      }
-      if (moved) look();
-      frame = requestAnimationFrame(scroll);
-    };
-    stop.current = follow(e, {
-      move: (m) => { pointer.x = m.clientX; pointer.y = m.clientY; frame ||= requestAnimationFrame(scroll); look(); },
-      over: (how) => {
-        cancelAnimationFrame(frame);
-        aim.over?.removeAttribute("data-moving-over");
-        dragged.current = how !== "click";
-        hold(undefined);
-        if (how !== "done") return;
-        if (at.placed) latest.current.place!(at.id, { x: pointer.x - start.x, y: pointer.y - start.y });
-        else aim.go?.();
+    const start = { x: e.clientX, y: e.clientY }, first = trackOf(at.id)!;
+    const node = [...first.nodes, ...first.controls].find((n) => n.id === at.id)!;
+    carry(e, {
+      name: node.name, colour: first.colour,
+      aim: (pointer) => {
+        const { song } = latest.current, track = trackOf(at.id);
+        if (!track) return undefined;
+        if (!at.placed) return aimAt(within.current!, song, track, at.id, pointer, move);
+        const by = { x: pointer.x - start.x, y: pointer.y - start.y };
+        return { go: () => latest.current.place!(at.id, by) };
       },
     });
-  };
-  // A drag that ends on the name it began on is no press of it.
-  const onClickCapture = (e: MouseEvent) => {
-    if (!dragged.current || e.detail === 0) return;
-    dragged.current = false;
-    e.preventDefault();
-    e.stopPropagation();
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const by = ({ ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 } as Record<string, number>)[e.key];
@@ -117,34 +158,18 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
     keep.current = at.id;
     void move(at.id, to);
   };
-  const drawn: ReactNode = held && createPortal(<>
-    {held.aim.line && <i className="move-line" style={held.aim.line} aria-hidden />}
-    <div className={"move-ghost" + (held.aim.cannot ? " cannot" : "")} role="status" style={{ ...(held.colour !== undefined && trackVars(held.colour)), left: Math.min(held.x + 12, innerWidth - 290), top: Math.min(held.y + 14, innerHeight - 64) }}>
-      <b>{held.name}</b>{held.aim.says && <span>{held.aim.says}</span>}
-    </div>
-  </>, document.body);
-  return { drawn, holding: held?.id, on: { onPointerDownCapture: onPointerDown, onClickCapture, onKeyDownCapture: onKeyDown } };
+  return { drawn, on: { onPointerDownCapture: onPointerDown, onClickCapture, onKeyDownCapture: onKeyDown } };
 }
 
-/** What's under the pointer: a track's name, or a place among the devices. */
-function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, pointer: { x: number; y: number }, move: (id: string, to: Place) => void): Aim {
-  const under = document.elementFromPoint(pointer.x, pointer.y);
-  if (!under) return {};
-  const moved = track.nodes.find((n) => n.id === id)!;
-  const named = under.closest("[data-drop-track], [data-track-name], .song-card");
-  const on = named?.getAttribute("data-drop-track") ?? named?.getAttribute("data-track-name") ?? named?.getAttribute("data-track");
-  const other = on === track.id ? undefined : channels(song).find((t) => t.id === on);
-  if (other) {
-    if (other.id === "main" && (!moved.takes || moved.holds)) return { says: "Only effects can go on Master", cannot: true, over: named! };
-    if (!moved.takes && !moved.holds) return { says: "Only effects and whole Notes boxes can move to another track", cannot: true, over: named! };
-    return { says: `To ${other.name}`, over: named!, go: () => move(id, { on: other.id }) };
-  }
-  if (!within.contains(under)) return {};
-  // Among the cards of them all, only its own card has places for it. A card further along has them in a column.
-  const card = under.closest(".song-card");
-  if (card && card.getAttribute("data-track") !== track.id) return {};
-  if (!card && within.matches(".song-cards")) return {};
-  const column = !!card?.matches(".hub");
+/** The track that what's under the pointer stands for: its name, row, column, line or card. */
+export function trackAt(under: Element) {
+  const at = under.closest("[data-drop-track], [data-track-name], .song-card");
+  const id = at?.getAttribute("data-drop-track") ?? at?.getAttribute("data-track-name") ?? at?.getAttribute("data-track");
+  return id ? { at: at!, id } : undefined;
+}
+
+/** The place in a graph that's nearest the pointer, the line that shows it, and the Notes box's ground it's on. */
+export function nearestPlace(within: HTMLElement, track: Channel, id: string, pointer: Point, column = false) {
   const box = (of: string) => within.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(of)}"][data-part="chain"] > .node, [data-box][data-box-id="${CSS.escape(of)}"] > .node`)?.getBoundingClientRect();
   const all = places(track, id), ground = [...within.querySelectorAll<HTMLElement>("[data-ground]")].find((g) => { const r = g.getBoundingClientRect(); return pointer.x > r.left && pointer.x < r.right && pointer.y > r.top && pointer.y < r.bottom; });
   const here = all.filter((p) => (ground ? p.on === ground.dataset.ground : p.on === track.id));
@@ -162,12 +187,34 @@ function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, poin
     if (after) return [{ p, x: column ? after.left : after.right + 8, y: column ? after.bottom + 3 : after.top, width: after.width, height: Math.min(after.height, 60) }];
     return mixer ? [{ p, x: p.late ? mixer.right + 8 : mixer.left - 8, y: mixer.top, width: 0, height: Math.min(mixer.height, 60) }] : [];
   });
-  if (!lines.length) return {};
+  if (!lines.length) return undefined;
   // In a row, how far along counts most, and in a column how far down. A pointer level with a line is no further from it.
   const far = (l: (typeof lines)[number]) => (column ? Math.abs(l.y - pointer.y) : Math.hypot(l.x - pointer.x, Math.max(0, l.y - pointer.y, pointer.y - l.y - l.height) / 3));
   const nearest = lines.reduce((a, b) => (far(b) < far(a) ? b : a));
+  return { place: nearest.p, ground, line: column ? { left: nearest.x, top: nearest.y - 1.5, width: nearest.width, height: 3 } : { left: nearest.x - 1.5, top: nearest.y - 3, width: 3, height: nearest.height + 6 } };
+}
+
+/** What's under the pointer: a track's name, or a place among the devices. */
+function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, pointer: Point, move: (id: string, to: Place) => void): Aim {
+  const under = document.elementFromPoint(pointer.x, pointer.y);
+  if (!under) return {};
+  const moved = track.nodes.find((n) => n.id === id)!;
+  const found = trackAt(under), named = found?.at;
+  const other = found?.id === track.id ? undefined : channels(song).find((t) => t.id === found?.id);
+  if (other) {
+    if (other.id === "main" && (!moved.takes || moved.holds)) return { says: "Only effects can go on Master", cannot: true, over: named! };
+    if (!moved.takes && !moved.holds) return { says: "Only effects and whole Notes boxes can move to another track", cannot: true, over: named! };
+    return { says: `To ${other.name}`, over: named!, go: () => move(id, { on: other.id }) };
+  }
+  if (!within.contains(under)) return {};
+  // Among the cards of them all, only its own card has places for it. A card further along has them in a column.
+  const card = under.closest(".song-card");
+  if (card && card.getAttribute("data-track") !== track.id) return {};
+  if (!card && within.matches(".song-cards")) return {};
+  const nearest = nearestPlace(within, track, id, pointer, !!card?.matches(".hub"));
+  if (!nearest) return {};
   return {
-    says: `Stays on ${track.name}`, over: ground, go: () => move(id, nearest.p),
-    ...(!samePlace(nearest.p, placeOf(track, id)) && { line: column ? { left: nearest.x, top: nearest.y - 1.5, width: nearest.width, height: 3 } : { left: nearest.x - 1.5, top: nearest.y - 3, width: 3, height: nearest.height + 6 } }),
+    says: `Stays on ${track.name}`, over: nearest.ground, go: () => move(id, nearest.place),
+    ...(!samePlace(nearest.place, placeOf(track, id)) && { line: nearest.line }),
   };
 }
