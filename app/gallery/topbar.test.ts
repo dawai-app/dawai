@@ -67,6 +67,11 @@ test("with all that can stand in it at once, at 1080, the bar doesn't run over a
   assert.equal(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
   const stays = [".button.main", ".position", ".not-saved", ".solo-note .button", ".loops button", ".tempo .bpm", ".tempo-back button", ".back-to-song button", ".not-heard button"];
   assert.deepEqual(await Promise.all(stays.map((at) => bar.locator(at).isVisible())), stays.map(() => true));
+  // What had to give way last: the buttons keep their whole names, and the speaker opens the level.
+  for (const name of ["Back to Song", "Back to 122", "Restart to hear"]) assert.equal(await bar.getByRole("button", { name, exact: true }).count(), 1, name);
+  await bar.getByRole("button", { name: "Volume", exact: true }).press("Enter");
+  await page.getByRole("dialog", { name: "Volume" }).getByRole("slider", { name: "Volume" }).waitFor();
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

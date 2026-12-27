@@ -1,6 +1,6 @@
 // Volume, in the top bar: how loud it is here. It's never part of the song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, useDial, useFrame } from "../look/index.ts";
+import { Icon, IconButton, PanelUnder, useDial, useFrame } from "../look/index.ts";
 import type { Act, Volume as State } from "./model.ts";
 
 const LOWEST = -60, START = -24; // dB
@@ -16,7 +16,21 @@ const HELP = "Your listening volume. Not exported.";
 const why = (v: State) => (v.muted ? { word: "Muted", help: "Volume. dawai was started muted, so nothing is heard here. To hear it, start dawai without --muted." }
   : v.noSound ? { word: "No sound", help: "Volume. dawai has no sound on this Mac, so there’s nothing to turn up." } : undefined);
 
+/** The speaker and the level. With no room in the top bar the speaker alone stays, and opens the level in a panel. */
 export function Volume({ volume, act }: { volume: State; act: Act }) {
+  const [under, open] = useState<HTMLElement>(), at = useRef<HTMLSpanElement>(null);
+  const hint = why(volume)?.help ?? `${volumeText(volume.db)}. ${HELP}${volume.moved ? "" : " Starts quiet each time."}`;
+  return (
+    <span className={"volume" + (why(volume) ? " none" : "")} title={hint}>
+      <Icon name="volume" />
+      <span ref={at} className="speaker"><IconButton icon="volume" label="Volume" hint={hint} pressed={!!under} onPress={() => open(under ? undefined : at.current!.querySelector("button")!)} /></span>
+      <Level volume={volume} act={act} />
+      {under && <PanelUnder under={under} label="Volume" onClose={() => open(undefined)}><span className={"volume" + (why(volume) ? " none" : "")}><Level volume={volume} act={act} /></span></PanelUnder>}
+    </span>
+  );
+}
+
+function Level({ volume, act }: { volume: State; act: Act }) {
   const no = why(volume), told = placeOf(volume.db);
   // While a hand is on it, or dawai hasn't answered, it shows where the hand put it. What comes from another window waits.
   const [mine, setMine] = useState<number>(), [waits, setWaits] = useState(0);
@@ -43,11 +57,8 @@ export function Volume({ volume, act }: { volume: State; act: Act }) {
   useLayoutEffect(draw, [no?.word]);
   const hint = no?.help ?? `${text}. ${HELP}${volume.moved || mine !== undefined ? "" : " Starts quiet each time."}`;
   return (
-    <span className={"volume" + (no ? " none" : "")} title={hint}>
-      <Icon name="volume" />
-      <span ref={bar} className="bar" {...props} aria-description={hint}>
-        {no ? <span className="why">{no.word}</span> : <><i className="fill" /><i className="handle" style={{ left: `calc(${place} * (100% - 4px))` }} /></>}
-      </span>
+    <span ref={bar} className="bar" title={hint} {...props} aria-description={hint}>
+      {no ? <span className="why">{no.word}</span> : <><i className="fill" /><i className="handle" style={{ left: `calc(${place} * (100% - 4px))` }} /></>}
     </span>
   );
 }

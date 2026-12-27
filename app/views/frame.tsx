@@ -18,7 +18,7 @@ import { Moves } from "./moves.tsx";
 import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typing, wayBack, channels, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
 import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
-import { Times } from "./times.tsx";
+import { Shorter, Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -46,7 +46,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} saved={saved} />}
       {!none && <Times song={song} now={now} act={act} off={off} />}
       <LoopButton song={song} now={now} act={act} off={off} />
-      {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} onPress={() => act.backToSong()}>{song.back ?? "Back to Song"}</Button></span>}
+      {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} {...(!song.back && { label: "Back to Song" })} onPress={() => act.backToSong()}>{song.back ?? <Shorter whole="Back to Song" short="To Song" />}</Button></span>}
       <SoloNote soloed={solo} off={off} onClear={act.clearSolo} />
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       {unheard && <span className="not-heard" {...switchedOff(off)}><NotHeard playing={now.playing} /></span>}
@@ -74,20 +74,22 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
 /** While the bar is too wide, and only then, it gives way a step at a time, each only if the ones before weren’t enough.
  *  Names give way by themselves, before any step. `views.css` says what goes at each: 1 the words beside icons, 2 the loop's
  *  bars, an agent's name beside a solo and some of the song's name; 3 things move closer, 4 the button to the next section,
- *  5 the song's name, 6 the button to the start (their keys still work), and at 7, last of all, the tempo, unless it's moved. */
+ *  5 the song's name, 6 the button to the start (their keys still work), 7 the tempo, unless it's moved. Then, when all sorts
+ *  of things stand there at once: 8 the solo's words ("Clear solo" stays), 9 "bpm", 10 "Restart", 11 "To Song" and
+ *  "To 122", 12 the volume's level, which the speaker then opens. */
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
     if (!top) return;
     let step = 0;
-    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7].slice(0, ++step).join(" "); };
+    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].slice(0, ++step).join(" "); };
     delete top.dataset.step;
     // `scrollWidth` doesn't see what only runs into the padding at the right.
     const over = () => {
       const room = top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
       return top.scrollWidth > top.clientWidth || [...top.children].some((e) => !e.matches("[popover]") && e.getBoundingClientRect().right > room + 0.5);
     };
-    while (step < 7 && over()) next();
+    while (step < 12 && over()) next();
     // A button that gave way with the keyboard on it gives that to Back, which always stays.
     const at = document.activeElement;
     if (at?.closest(".topbar .goto") && !(at as HTMLElement).offsetWidth) top.querySelector<HTMLElement>(".goto-back button")!.focus();
@@ -168,7 +170,7 @@ function SoloNote({ soloed, off, onClear }: { soloed: Track[]; off: boolean; onC
       {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
       <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
       {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
-      <Button onPress={onClear}>Clear solo</Button>
+      <Button title={only ? `${heard}, by ${agents.map((a) => a.name).join(" and ")}` : heard} onPress={onClear}>Clear solo</Button>
     </span>
   );
 }
@@ -213,7 +215,7 @@ function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" 
 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
 const NotHeard = ({ playing }: { playing: boolean }) => (
-  <Popover kind="quiet" button="Restart to hear" label="Restart to hear">
+  <Popover kind="quiet" button={<Shorter whole="Restart to hear" short="Restart" />} hint="Restart to hear" label="Restart to hear">
     <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you pause and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
   </Popover>
 );

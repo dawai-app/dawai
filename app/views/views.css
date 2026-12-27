@@ -115,6 +115,15 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="4"] .goto-on, .topbar[data-step~="6"] .goto-start { display: none; }
 .topbar[data-step~="5"] .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -4px 0 0; } /* its panel still opens there */
 .topbar[data-step~="7"] .tempo:not(.moved) { display: none; }
+/* What gives way only when all sorts of things stand there at once. */
+.topbar[data-step~="8"] .solo-note > :is(b, .by) { display: none; }
+.topbar[data-step~="9"] .facts .unit { display: none; }
+.topbar[data-step~="10"] .not-heard .whole { display: none; }
+.topbar[data-step~="11"] :is(.back-to-song, .tempo-back) .whole { display: none; }
+.topbar:not([data-step~="10"]) .not-heard .short, .topbar:not([data-step~="11"]) :is(.back-to-song, .tempo-back) .short { display: none; }
+.topbar[data-step~="12"] .listening > .volume > :is(.icon, .bar) { display: none; }
+.topbar:not([data-step~="12"]) .volume > .speaker { display: none; }
+.topbar .volume .popover .bar { width: 120px; }
 .topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
 .topbar .choices kbd { display: none; } /* the keys are on "Keyboard shortcuts" */
 .topbar [data-off] .button.button { background: none; color: var(--dim); box-shadow: none; outline: none; }
