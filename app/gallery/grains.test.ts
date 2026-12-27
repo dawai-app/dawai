@@ -22,19 +22,19 @@ const focused = (page: Page) => page.evaluate(() => `${document.activeElement?.t
 test("Grains is added, and its recording chosen from the keyboard", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await add(page, "Grains");
-  await panel(page).getByText("There are no recordings in this song yet.").waitFor();
-  await panel(page).getByText("No recording", { exact: true }).waitFor();
+  await panel(page).getByText("There are no samples in this song yet.").waitFor();
+  await panel(page).getByText("No sample", { exact: true }).waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent === "Search sounds");
 
   const long = "A very long recording of rain on a tin roof, the second take, with the window left open";
   await bring(page, [long, ...Array.from({ length: 50 }, (_, i) => `Take ${i + 1}`)]);
   await menu(page).waitFor();
-  assert.equal(await menu(page).inputValue(), "Choose a recording");
+  assert.equal(await menu(page).inputValue(), "Choose a sample");
   await menu(page).focus();
   await page.keyboard.press("ArrowDown");
   await answered(page);
   await page.waitForFunction((long) => document.querySelector<HTMLSelectElement>(".box-panel .plays select")?.value === long, long);
-  assert.equal(await panel(page).getByText("No recording", { exact: true }).count(), 0);
+  assert.equal(await panel(page).getByText("No sample", { exact: true }).count(), 0);
   // `problems` presses Escape on what says it goes with it, which closes the panel: nothing comes after it.
   await clean(page);
   assert.deepEqual(faults, []);
@@ -43,7 +43,7 @@ test("Grains is added, and its recording chosen from the keyboard", async () => 
 test("a Grains panel in a song with no recordings", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await add(page, "Grains");
-  await panel(page).getByText("There are no recordings in this song yet.").waitFor();
+  await panel(page).getByText("There are no samples in this song yet.").waitFor();
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -56,7 +56,7 @@ test("after Add, the keyboard is where the recording is chosen", async () => {
   await page.keyboard.press("Escape");
   await add(page, "Sampler");
   await page.waitForFunction(() => document.activeElement?.matches(".box-panel .recordings button"));
-  assert.match(await focused(page), /Add a recording/);
+  assert.match(await focused(page), /Add sample/);
   await clean(page);
   assert.deepEqual(faults, []);
 });

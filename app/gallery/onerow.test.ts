@@ -28,9 +28,9 @@ test("at 1080 wide the tools stay one row, and “More…” has the rest under 
   await page.keyboard.press("Escape");
   assert.deepEqual(await problems(page), []);
   // The last one opens what it did in the row: its own menu.
-  assert.equal(over.at(-1), "Turn into a sample");
+  assert.equal(over.at(-1), "Bounce to sample");
   await page.getByRole("button", { name: "More…" }).click();
-  await menu.getByRole("menuitem", { name: "Turn into a sample", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Bounce to sample", exact: true }).click();
   await page.locator(".tools.one-row > [data-over] .popover:popover-open").waitFor();
   await page.keyboard.press("Escape");
   // With room for all of them there's no "More…".

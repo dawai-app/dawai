@@ -24,11 +24,11 @@ export const leftOut = (settings: readonly string[], clips: number) => {
 };
 /** What deleting the clips in some bars leaves there. */
 export const staying = ({ automation, fills }: Own) =>
-  automation && fills ? "The song’s automation and fills there stay." : automation ? "The song’s automation there stays." : fills ? "The fills there stay." : undefined;
+  automation && fills ? "The song’s automation and stutters there stay." : automation ? "The song’s automation there stays." : fills ? "The stutters there stay." : undefined;
 
 /** What didn't come along when bars were pasted. */
 const notAlong = ({ automation, fills }: Own) =>
-  automation && fills ? "The automation and fills in those bars weren’t copied." : automation ? "The automation in those bars wasn’t copied." : fills ? "The fills in those bars weren’t copied." : undefined;
+  automation && fills ? "The automation and stutters in those bars weren’t copied." : automation ? "The automation in those bars wasn’t copied." : fills ? "The stutters in those bars weren’t copied." : undefined;
 
 /** Whether the same clips are in both, in whatever order dawai has them and what's in them. */
 const sameClips = (a: readonly CopiedClip[], b: readonly CopiedClip[]) => {
@@ -153,7 +153,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     const { music } = dawai.known();
     if (!music) return;
     const bars = inWords(music, bandOf(music, put.from, put.from + put.bars - 1));
-    notice("put in song", curly(`Put “${put.name}” in the song, ${bars}.${put.left}`), put.number, { put });
+    notice("put in song", curly(`Added “${put.name}” to Song, ${bars}.${put.left}`), put.number, { put });
   };
   /** The notice about the copies that are there now, from dawai's answer. */
   const wasPut = (o: Done, clips: readonly { of: string; track: string }[], name: string, group: string) => {
@@ -263,7 +263,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const o = await does([{ do: "copy_clips", as, copies: clips.map((c) => ({ id: c.id, to: { in: c.in, row: "free" } })) }], clips.map((c) => c.name), "copied", "copying");
       const made = o?.ids?.[as[0]!];
       if (!o || made === undefined) return;
-      const did = clips.length > 1 ? `Copied ${clips.length} clips to Clips.` : `Copied “${first.name}” to row ${slotOf(made) + 1} in Clips.`;
+      const did = clips.length > 1 ? `Copied ${clips.length} clips to Clips.` : `Copied “${first.name}” to scene ${slotOf(made) + 1} in Clips.`;
       notice("copied to clips", curly(did + playersLeft(o, clips.length)), o.number, { clip: made });
     },
     addClip: async (track, slot) => {

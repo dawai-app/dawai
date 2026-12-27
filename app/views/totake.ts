@@ -18,7 +18,7 @@ export function barsToTake(song: Pick<Song, "loop">, picked?: readonly [from: nu
   const id = on?.clip?.id, placed = id === undefined ? undefined : on!.track.placed.find((p) => p.clip.id === id && !p.waiting);
   if (placed) return { from: placed.from, to: placed.from + placed.beats };
   // Only what's on the timeline can be recorded, and the loop would be something else than what's shown.
-  if (on?.clip) return { why: "This clip isn’t in the song yet. Put it in the song first." };
+  if (on?.clip) return { why: "This clip isn’t in the song yet. Add it to Song first." };
   const loop = song.loop?.now;
   return loop?.on ? { from: loop.from, to: loop.to } : { why: "Select some bars in Song, or turn on the loop." };
 }

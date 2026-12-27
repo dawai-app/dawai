@@ -92,8 +92,8 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
         <div {...stays(t.panStill, "pan")}><div className="stands" inert={t.panStill}><Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} coming={t.panComing} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} onType={typing(t.panRead, (v, exact) => act.pan(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div></div>
         {why ? <Goes track={t} act={act} /> : <WhereItGoes song={song} act={act} track={t} />}
         {/* The fourth line: "Held, go back" has it until it's pressed. */}
-        {!why && !t.levelBack && [...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`Listens to ${name}: ${t.name}. Show where`} onPress={() => onListens(box)}>Listens to {name}</Button>)}
-        {t.levelBack && <BackButton name={`Held, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Held, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
+        {!why && !t.levelBack && [...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`Sidechain: ${name}, ${t.name}. Show where`} onPress={() => onListens(box)}>Sidechain: {name}</Button>)}
+        {t.levelBack && <BackButton name={`Overridden, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Overridden, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
         {!why && t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `Moved: ${t.levelBy}`}</span>}
       </div>
     </div>

@@ -8,10 +8,10 @@ import { answered, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.locator(".box-panel");
-const rows = (page: Page) => panel(page).getByRole("list", { name: "Recordings" }).getByRole("listitem");
+const rows = (page: Page) => panel(page).getByRole("list", { name: "Samples" }).getByRole("listitem");
 const picks = (page: Page) => rows(page).locator("button.pick").allTextContents();
 const add = async (page: Page, name: string) => {
-  await panel(page).getByRole("button", { name: "+ Add a recording" }).click();
+  await panel(page).getByRole("button", { name: "+ Add sample" }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
   await answered(page);
 };
@@ -20,14 +20,14 @@ const add = async (page: Page, name: string) => {
 async function open() {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await page.locator(".editor .patch").getByRole("button", { name: /^Saw(,|$)/ }).dblclick();
-  await panel(page).getByText("No recording", { exact: true }).waitFor();
+  await panel(page).getByText("No sample", { exact: true }).waitFor();
   return { page, faults };
 }
 const bring = (page: Page, names: string[]) => page.evaluate((names) => (window as unknown as Its).pretend.by("a2", ...names.map((name, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 1 } }))), names);
 
 test("a person adds recordings, changes one and removes it", async () => {
   const { page, faults } = await open();
-  await panel(page).getByText("There are no recordings in this song yet.").waitFor();
+  await panel(page).getByText("There are no samples in this song yet.").waitFor();
   assert.deepEqual(await problems(page), []);
   await bring(page, ["rain on tin", "Snare"]);
   await add(page, "rain on tin");
@@ -69,7 +69,7 @@ test("fifty recordings and a very long name fit", async () => {
   await add(page, long);
   await rows(page).nth(0).waitFor();
   assert.deepEqual(await problems(page), []);
-  await panel(page).getByRole("button", { name: "+ Add a recording" }).click();
+  await panel(page).getByRole("button", { name: "+ Add sample" }).click();
   await page.getByRole("menuitem", { name: "Take 50", exact: true }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);

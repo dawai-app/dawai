@@ -17,7 +17,7 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. `recording`: it's one that a person chooses, such as Grains'. `id`: the one that's
  *  chosen, which can be a slice. */
-export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true; read?: Reads }
+export interface Setting { id?: string; name: string; value: number; live?: number; at?: () => number | undefined; says?: (at: number) => string; mover?: () => Mover | undefined; coming?: () => Later | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; recording?: { id?: string }; fixed?: boolean; back?: WayBack; fast?: true; read?: Reads; notches?: number }
 /** What typed words stand for on a setting: where its knob points then, and the value itself, which is kept as it was typed
  *  and not rounded as a turn is. `stands`: what stood in the field, for the unit of a bare number. */
 export type Reads = (text: string, stands: string) => { at: number; exact: number } | { wrong: string };

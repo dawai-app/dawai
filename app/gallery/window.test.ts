@@ -168,8 +168,8 @@ test("dawai ends by itself: the window says so, and starts it again", async () =
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   Object.assign(here, { there: false, wrong: { ended: true } });
   pretend.cut();
-  await page.getByRole("button", { name: "Start dawai again" }).click();
-  await page.getByRole("button", { name: "Start dawai again" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Restart dawai" }).click();
+  await page.getByRole("button", { name: "Restart dawai" }).waitFor({ state: "detached" });
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   assert.deepEqual(here.anew, ["/start"]);

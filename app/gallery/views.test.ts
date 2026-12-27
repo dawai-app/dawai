@@ -294,7 +294,7 @@ test("the ruler and the position in a song that goes to 7/8 and back", async () 
 });
 
 test("Song: zoom where the pointer is, scroll, and it's all still there after a visit to Clips", async () => {
-  const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Whole song" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
+  const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Show all" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
   const ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!, name = page.getByRole("button", { name: "Bass", exact: true }), side = (await name.boundingBox())!;
   /** The bar that's drawn a good way along the ruler. */
   const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 34); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
@@ -335,7 +335,7 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
 });
 
 test("Song: the way back to the playhead, and a double click that never reaches what's behind it", async () => {
-  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Bar \d+, follow the playhead$/ }), whole = page.getByRole("button", { name: "Whole song" });
+  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Bar \d+, follow the playhead$/ }), whole = page.getByRole("button", { name: "Show all" });
   const has = (e: Locator) => e.evaluate((e) => e === document.activeElement), place = () => page.locator(".position").textContent(), twice = async (e: Locator) => { const b = (await e.boundingBox())!; await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await settled(page); };
   const grid = page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }), at = await grid.boundingBox(), was = await place(), box = (await ruler.boundingBox())!;
   const wheel = async (by: number) => { await page.mouse.move(box.x + 300, box.y + 10); await page.mouse.wheel(by, 0); await settled(page); };
@@ -469,7 +469,7 @@ test("when the sound stops: nothing looks like it plays, nothing changes, and it
   assert.equal(await page.getByRole("button", { name: "Play" }).isDisabled(), true);
   await page.keyboard.press("3");
   assert.match((await shows(page))!, /^Sound/, "looking at another view still works");
-  await page.getByRole("button", { name: "Start dawai again" }).focus();
+  await page.getByRole("button", { name: "Restart dawai" }).focus();
   await page.keyboard.press("Enter");
   await page.getByText("Starting the sound again").waitFor();
   assert.deepEqual(faults, []);

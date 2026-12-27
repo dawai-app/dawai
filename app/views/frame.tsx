@@ -316,10 +316,10 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
   }, []);
   // Neither is there until it works: most of what's in the box would look as if it did.
   const rest = (<>
-    {!off && chosen && folded && <div className="ramp-fold"><Button kind="quiet" onPress={unfold}>Ramp…</Button></div>}
+    {!off && chosen && folded && <div className="ramp-fold"><Button kind="quiet" onPress={unfold}>Fade to…</Button></div>}
     {!off && chosen && <div className={folded ? "ramp-box folded" : "ramp-box"} ref={box}>
-      <Heading>Ramp</Heading>
-      <Menu label="What to ramp" options={options.map((o) => o.name)} value={chosen.name} onChoose={(name) => choose(options.find((o) => o.name === name)!.target)} />
+      <Heading>Fade</Heading>
+      <Menu label="What to fade" options={options.map((o) => o.name)} value={chosen.name} onChoose={(name) => choose(options.find((o) => o.name === name)!.target)} />
       <div aria-live="polite"><Field label="to" unit={chosen.percent ? "%" : undefined} value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
       <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
       <Button onPress={start}>Start</Button>
@@ -562,7 +562,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
 
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
 export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { trouble: Trouble; none: boolean; act: Act; saved: Saved; fault?: Fault; quit?: string }) {
-  const cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start dawai again", main: true, onPress: act.startSound };
+  const cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Restart dawai", main: true, onPress: act.startSound };
   // When the button goes, the keyboard goes to the message. Read while drawing: afterwards the button has lost it.
   const road = useRef<HTMLDivElement>(null), silences = canSilence(act, trouble, fault);
   const had = useMemo(() => !silences && !!road.current?.contains(document.activeElement), [silences]);

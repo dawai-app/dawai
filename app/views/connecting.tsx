@@ -204,10 +204,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   };
   const shows = (target: MoveTarget): MenuItem[] => {
     const lane = act.laneOf?.(target), track = lane === undefined ? undefined : trackFor(song, target, selected);
-    return track === undefined ? [] : [{ name: "Show its automation", onPress: () => show(track, lane!) }];
+    return track === undefined ? [] : [{ name: "Automation…", onPress: () => show(track, lane!) }];
   };
   /** A send's amount is in a list that stands over the view: it goes, so the Ramp box is in reach. */
-  const ramps = (target: MoveTarget): MenuItem[] => (!act.rampOf?.(target) ? [] : [{ name: "Ramp…", cannot: notYet(act, "ramp"), onPress: () => {
+  const ramps = (target: MoveTarget): MenuItem[] => (!act.rampOf?.(target) ? [] : [{ name: "Fade to…", cannot: notYet(act, "ramp"), onPress: () => {
     hidePopovers();
     onRamp(target);
   } }]);

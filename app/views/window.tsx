@@ -467,7 +467,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   };
   const hears = (m: Said) => {
     const at = trouble || !act.hearIt || act.cannot?.has("seek") || act.cannot?.has("play") ? undefined : heard(m);
-    return at ? [{ name: "Hear it", label: m.put ? "Hear it: what was put in the song" : "Hear it: what was kept", onPress: () => hear(at.from, at.to) }] : [];
+    return at ? [{ name: "Hear it", label: m.put ? "Hear it: what was added to Song" : "Hear it: what was kept", onPress: () => hear(at.from, at.to) }] : [];
   };
   // To what's in the way of an undo that was refused. A line is in the Agents panel, which may not be the one shown.
   const inWay = (m: Said) => {

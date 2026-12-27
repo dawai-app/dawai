@@ -242,7 +242,7 @@ test("Stop agents works from its button and from Cmd . while typing, and says wh
   await knob(page).waitFor();
   await pretend(page, (p) => { p.stopping = { cancelled: 3, ramps: 1, players: 2, song: false, stays: [] }; });
   await page.getByRole("button", { name: "Stop agents" }).click();
-  await says(page, "Stopped 2 players and 1 ramp, and cancelled 3 changes.");
+  await says(page, "Stopped 2 players and 1 fade, and cancelled 3 changes.");
   // In a field, which keeps the other keys for itself.
   await pretend(page, (p) => { p.stopping = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] }; });
   await knob(page).click({ button: "right" });
@@ -267,7 +267,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents", "ramp", "record"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
-    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
+    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch scene 1"] : ["Launch Reply"])]) {
       const button = page.getByRole("button", { name, exact: true });
       assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("title")], [name, "true", "dawai can’t do this yet."]);
       await button.focus();
@@ -308,7 +308,7 @@ test("Ramp in a knob's menu is off, and without macros the column says there are
   await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("ramp") && (window as unknown as Its).dawai.known().state === "on");
   await settled(page);
   await knob(page).press("ControlOrMeta+Enter");
-  assert.equal(await page.getByRole("menuitem", { name: "Ramp…" }).getAttribute("title"), "dawai can’t do this yet.");
+  assert.equal(await page.getByRole("menuitem", { name: "Fade to…" }).getAttribute("title"), "dawai can’t do this yet.");
   await page.keyboard.press("Escape");
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "macro" ? [{ remove: x.id }] : []))));
   await page.locator(".macros").getByText("No macros yet.").waitFor();
@@ -617,8 +617,8 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
   const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
-  assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "Duck"]);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
@@ -645,8 +645,8 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   }, added);
   await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No recording, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
-  assert.deepEqual(await says(row), ["Bass synth", "Saw, No recording", "Filter", "New filter", "Duck"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "New filter", "Duck"]);
   assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
   const halfway = await knob.getAttribute("aria-valuetext");
@@ -776,15 +776,15 @@ test("turning automation back on: the notice counts what ended, and its line in 
   });
   const press = page.getByRole("button", { name: /^Turn automation back on/ });
   await press.click();
-  await page.getByText(`Automation is back on. ${many} ramps ended.`).waitFor();
-  const line = lines.filter({ hasText: "turned automation back on. These ended: your ramp on" });
+  await page.getByText(`Automation is back on. ${many} fades ended.`).waitFor();
+  const line = lines.filter({ hasText: "turned automation back on. These ended: your fade on" });
   await line.waitFor();
-  assert.equal((await line.innerText()).match(/ramp on/g)!.length, many, "each is named");
+  assert.equal((await line.innerText()).match(/fade on/g)!.length, many, "each is named");
   assert.equal(await line.getByRole("button").count(), 0, "it can't be undone");
   await press.waitFor({ state: "detached" });
   // An agent's says whose ramp it was, with no notice.
   await pretend(page, (p) => p.turnsOn({ by: "a2", ended: [{ ...p.turnedOn[0]!.ended[0]! }], left: [] }));
-  await lines.filter({ hasText: /Moss turned automation back on\. Your ramp on .+ ended\.$/ }).waitFor();
+  await lines.filter({ hasText: /Moss turned automation back on\. Your fade on .+ ended\.$/ }).waitFor();
   await settled(page);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   assert.deepEqual(await problems(page), []);
@@ -806,7 +806,7 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
     };
   });
   await page.keyboard.press("2");
-  await page.getByRole("button", { name: "Launch row 1" }).click();
+  await page.getByRole("button", { name: "Launch scene 1" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await page.keyboard.press("Space"); // paused, so "back" is at once
   await page.getByRole("button", { name: "Keep what I’m hearing" }).click();

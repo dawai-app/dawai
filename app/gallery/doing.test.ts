@@ -332,9 +332,9 @@ test("a clip: Option Enter, Option-click and its menu open it without launching"
 test("a macro: its menu starts filling in a ramp, and a held one can be given back", async () => {
   const { page } = await open("view=Song&state=live"), dirt = page.getByRole("slider", { name: "Dirt" });
   await dirt.press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Ramp…" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Fade to…" }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.matches(".ramp-box input"));
-  assert.equal(await page.getByRole("combobox", { name: "What to ramp" }).inputValue(), "Dirt");
+  assert.equal(await page.getByRole("combobox", { name: "What to fade" }).inputValue(), "Dirt");
   await page.getByRole("button", { name: "Back to 35 %" }).press("Enter");
   assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
 });
@@ -511,7 +511,7 @@ test("a track's strip: pan turns, a moved level says by what, Master has a level
   await settled(page);
   assert.notEqual(await says(master), "0.0 dB, moved by Energy");
   assert.match(await says(pan), /% left/);
-  await page.getByRole("button", { name: "Listens to Kick: Bass. Show where" }).click();
+  await page.getByRole("button", { name: "Sidechain: Kick, Bass. Show where" }).click();
   await page.locator('[data-listens] select:focus').waitFor();
   assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
   assert.deepEqual(faults, []);

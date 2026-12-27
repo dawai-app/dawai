@@ -25,7 +25,7 @@ test("two ways out, two ways in, a sound into a knob, and none at all", () => {
   assert.deepEqual(says(saw), ["Filter", "The mixer"]);
   assert.deepEqual(says(noise), ["Filter"]);
   assert.deepEqual(says(mod), ["Filter cutoff"]);
-  assert.deepEqual([box(mod).ways![0]!.knob!.text, box(mod).moving, box(mod).state], ["up to +12 semitones", [filter], "No recording"], "a box that only moves a knob is joined up: it only says what it lacks");
+  assert.deepEqual([box(mod).ways![0]!.knob!.text, box(mod).moving, box(mod).state], ["up to +12 semitones", [filter], "No sample"], "a box that only moves a knob is joined up: it only says what it lacks");
   assert.deepEqual(says(lone), []);
   // Each sound cable is drawn: into the filter from both, and into the mixer from both. The knob's is no sound into it.
   assert.deepEqual(into(track, filter), [saw, noise].sort());

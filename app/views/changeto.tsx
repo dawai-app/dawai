@@ -1,4 +1,4 @@
-// A box's "Change to…": the panel of "+ Add", with what can take the box's place.
+// A box's "Replace…": the panel of "+ Add", with what can take the box's place.
 import { useEffect, useState, type RefObject } from "react";
 import { AddPanel, type Changing } from "./addnode.tsx";
 import type { Act, Channel, Node, Song } from "./model.ts";

@@ -4,6 +4,7 @@
 //! Players come in on one line and go back on another, and neither side ever waits for the other. So the audio thread
 //! never frees one.
 use crate::callback::Ease;
+use crate::copied::{Copied, Copies, copies};
 use crate::keep::{Keep, Kept, keep};
 use crate::volume::{Volume, Wanted};
 use engine::Player;
@@ -126,6 +127,22 @@ impl Heard {
         self.song_began.store(sample, Relaxed);
     }
 
+    /// The first sample that's heard of its song, since that last began.
+    pub(crate) fn song_began(&self) -> i64 {
+        self.song_began.load(Relaxed)
+    }
+
+    /// The one with this number, for a test that has no player.
+    #[cfg(test)]
+    pub(crate) fn pretend(number: u64) -> Heard {
+        Heard {
+            number,
+            samples: Arc::default(),
+            song_began: Arc::default(),
+            aloud: Arc::default(),
+        }
+    }
+
     /// Turns its sound on while it plays.
     pub fn let_it_be_heard(&self) {
         self.aloud.store(true, Relaxed);
@@ -172,6 +189,7 @@ pub struct Hands {
     /// For [`keep`](Hands::keep), there and back.
     keeps: Producer<Box<Keep>>,
     kept: Consumer<Box<Keep>>,
+    copied: Copied,
     rest: Arc<Rest>,
     volume: Wanted,
 }
@@ -259,6 +277,13 @@ impl Hands {
         Ok(kept)
     }
 
+    /// Hands over what this player has played since this was last called: the song's own sound, before Volume and whether or not
+    /// anyone may hear it. `None` says there's a gap, so what comes next doesn't follow on: something was dropped because
+    /// nobody took it in time, or the song began again. Without a player there's only that.
+    pub fn copied(&mut self, of: Option<&Heard>, to: impl FnMut(Option<&[[f32; 2]]>)) {
+        self.copied.take(of, to);
+    }
+
     /// Frees the players that are done with. An echo can have many megabytes.
     pub fn tidy(&mut self) {
         while self.old.pop().is_ok() {}
@@ -302,6 +327,7 @@ pub(crate) struct Voice {
     keep: Option<Box<Keep>>,
     keeps: Consumer<Box<Keep>>,
     kept: Producer<Box<Keep>>,
+    copies: Copies,
 }
 
 /// `db`: what Volume begins at.
@@ -311,6 +337,7 @@ pub(crate) fn connect(db: f32) -> (Voice, Hands, Arc<Rest>) {
     let (give, old) = RingBuffer::new(WAITING + 2);
     let (keep, keeps) = RingBuffer::new(1);
     let (done, kept) = RingBuffer::new(1);
+    let (copies, copied) = copies();
     // Nothing plays yet.
     let rest = Arc::new(Rest {
         now: AtomicBool::new(true),
@@ -328,6 +355,7 @@ pub(crate) fn connect(db: f32) -> (Voice, Hands, Arc<Rest>) {
         keep: None,
         keeps,
         kept: done,
+        copies,
     };
     let hands = Hands {
         next: hand,
@@ -337,6 +365,7 @@ pub(crate) fn connect(db: f32) -> (Voice, Hands, Arc<Rest>) {
         cut: Cut::default(),
         keeps: keep,
         kept,
+        copied,
         rest: rest.clone(),
         volume,
     };
@@ -416,6 +445,13 @@ impl Voice {
             keep.begins(now.number, begun, asked);
         }
         keep.add(heard.iter().copied());
+    }
+
+    /// Copies what plays now gave by itself, for whoever measures it. `begun` is how much of it had been heard before.
+    pub fn copy(&mut self, begun: i64, sound: &[[f32; 2]]) {
+        if let Some(now) = &self.now {
+            self.copies.add(now.number, begun, sound);
+        }
     }
 
     /// The device is given so many samples of silence, because no song plays.

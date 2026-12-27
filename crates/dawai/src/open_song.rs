@@ -16,6 +16,7 @@ use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
+use measure::LatelyMeter;
 use song::saving::{Note, Opened, Samples, Saver, Trouble};
 use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
@@ -172,6 +173,8 @@ pub struct OpenSong {
     heard: Option<Heard>,
     /// How many looks at the levels have found Master over 0 dB. It only goes up.
     clipped: u64,
+    /// How loud what plays has been lately, and the samples a second that's for. Nothing until a window asks.
+    lately: Option<(u32, Box<LatelyMeter>)>,
     /// Whether the Mac can keep up with it.
     busy: busy::Watch,
     /// The nodes that had failed and were off when it was last looked, and the highest number that one of them has had.
@@ -527,6 +530,7 @@ impl OpenSong {
             turn: 1,
             heard: None,
             clipped: 0,
+            lately: None,
             busy: busy::Watch::default(),
             failed: vec![],
             failures: 0,
@@ -3092,6 +3096,33 @@ impl link::Dawai for OpenSong {
 
     fn clipped(&self) -> u64 {
         self.clipped
+    }
+
+    fn loud(&mut self) -> Option<f64> {
+        let Moves::Speakers(speakers) = &mut self.moves else {
+            return None;
+        };
+        let heard = self.heard.as_ref().filter(|_| self.stage.is_playing());
+        let of = heard.and_then(|heard| match &heard.by {
+            PlayedBy::Device(device) => Some((heard.rate, device)),
+            PlayedBy::Steps(..) => None,
+        });
+        if let Some((rate, _)) = of
+            && self.lately.as_ref().is_none_or(|(its, _)| *its != rate)
+        {
+            let meter = LatelyMeter::new(rate).ok();
+            self.lately = meter.map(|meter| (rate, Box::new(meter)));
+        }
+        let mut meter = self.lately.as_mut().map(|(_, meter)| meter);
+        speakers.copied(of.map(|(_, device)| device), |sound| {
+            if let Some(meter) = &mut meter {
+                match sound {
+                    Some(sound) => meter.add(sound),
+                    None => meter.clear(),
+                }
+            }
+        });
+        meter?.loudness()
     }
 
     fn moving(&mut self) -> Vec<stage::Moving> {

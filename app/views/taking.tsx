@@ -13,7 +13,7 @@ export function useEndings() {
     const r = at instanceof Element ? at.getBoundingClientRect() : undefined;
     set({ at: r ? { x: r.left, y: r.bottom + 4 } : (at as { x: number; y: number }), does });
   };
-  return { ask, menu: asks && <ActionsAt at={asks.at} label="Turn into a sample" onClose={() => set(undefined)} items={endings(asks.does)} /> };
+  return { ask, menu: asks && <ActionsAt at={asks.at} label="Bounce to sample" onClose={() => set(undefined)} items={endings(asks.does)} /> };
 }
 
 /** `bars`: the selected ones, or else the loop. `ask`: opens the question for this box. */

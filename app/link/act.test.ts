@@ -446,14 +446,14 @@ test("what dawai says is taken gets a way back and a name, and the press says wh
   taken(false);
   assert.deepEqual(song().off, ["Bass cutoff", "Bass level", "Energy"]);
   assert.deepEqual([track().levelBack, track().nodes[1]!.settings[1]!.back, song().macros[0]!.back, track().controls[0]!.settings[0]!.back],
-    [{ id: `${ids.level} level` }, { id: `${ids.filter} cutoff`, since: "Moss’s ramp" }, { id: `${ids.macro} value` }, { id: `${ids.lfo} depth`, held: track().controls[0]!.settings[0]!.text }]);
+    [{ id: `${ids.level} level` }, { id: `${ids.filter} cutoff`, since: "Moss’s fade" }, { id: `${ids.macro} value` }, { id: `${ids.lfo} depth`, held: track().controls[0]!.settings[0]!.text }]);
   pretend.say({ is: "taken", taken: pretend.taken.map((t) => (t.set === ids.macro ? { ...t, does: "hand" as const, on: false } : t)) });
   assert.deepEqual(song().macros[0]!.back, { id: `${ids.macro} value`, since: "Moss turned it" }, "once Moss has let go");
   taken(false);
   act.allBack();
   await settled();
   assert.deepEqual(asked().at(-1), { is: "give_back", all: true });
-  assert.equal(said.at(-1)?.text, "Automation is back on. Moss’s ramp on Bass cutoff ended. Moss has hold of Energy, so its automation is still off.");
+  assert.equal(said.at(-1)?.text, "Automation is back on. Moss’s fade on Bass cutoff ended. Moss has hold of Energy, so its automation is still off.");
   assert.deepEqual([song().off, track().levelBack, track().controls[0]!.settings[0]!.back?.id], [["Energy"], undefined, `${ids.lfo} depth`]);
   // One setting: a ramp that had arrived isn't ended by it, so there's nothing to say.
   const before = said.length;
@@ -500,7 +500,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   pretend.by("a2", { set: ids.track as never, field: "colour", now: 7 });
   const first = lines();
   pretend.turnsOn({ by: "a2", track: ids.track as never, ended: [{ set: ids.filter, field: "set.cutoff", by: "p1", was: "ramp" }], left: [{ set: ids.level, field: "set.level", by: "p1" }] });
-  const theirs = ["Moss", "turned automation back on for Bass. Your ramp on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
+  const theirs = ["Moss", "turned automation back on for Bass. Your fade on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
   assert.deepEqual(lines(), [theirs, ...first]);
   assert.equal(said.length, 0, "only the one who pressed gets a notice");
   // Another change is above it, and a new name for the track changes nothing in the line.
@@ -509,7 +509,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.filter, field: "set.cutoff", by: "a2", back: "curve", does: "ramp", ends: 64 }]) });
   act.allBack!();
   await settled();
-  assert.deepEqual(lines()[0], ["You", "turned automation back on. Moss’s ramp on Low cutoff ended.", false]);
+  assert.deepEqual(lines()[0], ["You", "turned automation back on. Moss’s fade on Low cutoff ended.", false]);
   // They're there again when the window comes back, by the same names.
   const all = lines().filter(([, , edit]) => !edit);
   pretend.cut();
@@ -520,7 +520,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   const later = new Dawai(pretend.connect);
   while (later.known().state !== "on") await settled();
   const texts = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened.map((e) => e.text);
-  assert.deepEqual(texts, ["turned automation back on. Moss’s ramp on a setting ended.", "turned automation back on for a track. Your ramp on a setting ended. You had hold of a setting, so its automation stayed off."]);
+  assert.deepEqual(texts, ["turned automation back on. Moss’s fade on a setting ended.", "turned automation back on for a track. Your fade on a setting ended. You had hold of a setting, so its automation stayed off."]);
 });
 
 test("two compressors on one track listen to different things, and changing one leaves the other", async () => {
@@ -561,7 +561,7 @@ test("a ramp under way is in Upcoming changes with the bars left, and Stop ends 
   const { act, asked, ids, dawai } = await start(), who = peopleOf(dawai.known(), new Shapes()), music = dawai.known().music!;
   const taken = [{ set: ids.macro, field: "set.value", by: "a2", back: "song" as const, does: "ramp" as const, ends: 16 }, { set: ids.filter, field: "set.cutoff", by: "a2", back: "song" as const, does: "ramp" as const, ends: 0 }];
   const rows = rampsOf(dawai, { taken, tempoTaken: { by: "a2", does: "ramp", to: 96, ends: 8 } }, who, music, 0, 0, []);
-  assert.deepEqual(rows.map((c) => [c.text, c.who.name, c.bar, c.long]), [["Ramp on Energy", "Moss", 0, 4], ["Tempo to 96", "Moss", 0, 2]], "one that has arrived isn't there");
+  assert.deepEqual(rows.map((c) => [c.text, c.who.name, c.bar, c.long]), [["Fade on Energy", "Moss", 0, 4], ["Tempo to 96", "Moss", 0, 2]], "one that has arrived isn't there");
   const onTrack = rampsOf(dawai, { taken: [{ ...taken[1]!, ends: 16 }] }, who, music, 0, 0, []);
   assert.deepEqual([...rows, ...onTrack].map((c) => [c.about, c.track]), [[undefined, undefined], [undefined, undefined], [[ids.track], undefined]], "a row names its track, and marks no lane");
   act.cancel(rows[0]!.id);

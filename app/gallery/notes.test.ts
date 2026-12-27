@@ -175,14 +175,14 @@ const over = (page: Page, what: { x?: number; y?: number; pinch?: boolean; on?: 
   const r = e.getBoundingClientRect(), left = document.querySelector(".notes .area")?.getBoundingClientRect() ?? r;
   return e.dispatchEvent(new WheelEvent("wheel", { deltaX: x, deltaY: y, ctrlKey: pinch, bubbles: true, cancelable: true, clientX: left.left + left.width / 4, clientY: r.top + r.height / 2 }));
 }, what);
-const all = (page: Page) => page.locator(".editor").getByRole("button", { name: "Whole clip" });
+const all = (page: Page) => page.locator(".editor").getByRole("button", { name: "Show all" });
 /** Longer than a scroll goes on for. */
 const rests = (page: Page) => page.evaluate(() => new Promise((r) => setTimeout(r, 350)));
 const picture = (page: Page) => page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement) => { const d = e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data; let sum = 0; for (let i = 0; i < d.length; i++) sum = (sum * 31 + d[i]!) | 0; return sum; });
 
 test("below Clips, a pinch zooms the clip at the pointer and never the page, a sideways scroll moves along it, and + − 0 do the same", async () => {
   const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes"), notes = page.locator(".notes .rows");
-  const whole = await picture(page), put = page.locator(".editor").getByRole("button", { name: "Put in the song" }), at = await put.boundingBox();
+  const whole = await picture(page), put = page.locator(".editor").getByRole("button", { name: "Add to Song" }), at = await put.boundingBox();
   assert.equal(await all(page).count(), 0);
   for (let i = 0; i < 8; i++) assert.equal(await over(page, { y: -40, pinch: true }), false, "the page can't");
   await all(page).waitFor();
@@ -228,7 +228,7 @@ test("below Clips, a pinch zooms the clip at the pointer and never the page, a s
 
 test("Automation and Fills don't zoom, and a pinch there does nothing to the page either", async () => {
   const { page } = await gallery.open("view=Clips&selected=bass&tab=automation");
-  for (const tab of ["Automation", "Fills"]) {
+  for (const tab of ["Automation", "Stutter"]) {
     await page.locator(".editor").getByRole("tab", { name: tab }).click();
     assert.equal(await over(page, { y: -40, pinch: true, on: ".editor > :last-child" }), false);
     await page.keyboard.press("+");

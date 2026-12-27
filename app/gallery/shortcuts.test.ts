@@ -19,13 +19,13 @@ test("\"?\" opens it and shuts it again, so do Escape and Close, and only Space 
   await page.keyboard.press("?");
   await sheet.waitFor();
   await settled(page);
-  assert.deepEqual((await sheet.locator("h3").allInnerTexts()).slice(0, 2), ["Anywhere", "Clips, notes, points, fills and sections"]);
+  assert.deepEqual((await sheet.locator("h3").allInnerTexts()).slice(0, 2), ["Anywhere", "Clips, notes, points, stutters and sections"]);
   assert.equal(await sheet.getByText("Command Z", { exact: true }).count(), 1);
   assert.equal(await sheet.getByText("⌘Z", { exact: true }).count(), 1);
 
   for (const key of ["3", "m", "l", "Meta+z", "Meta+t", "Meta+o"]) await page.keyboard.press(key);
   assert.equal(await songs.getAttribute("aria-selected"), "true");
-  assert.equal(await page.getByRole("dialog", { name: "Your songs" }).count(), 0);
+  assert.equal(await page.getByRole("dialog", { name: "Songs" }).count(), 0);
   await page.keyboard.press("Space");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "play"));
   assert.deepEqual(await asked(page), ["play"]);
@@ -58,7 +58,7 @@ test("it reads well, not while typing, and the Mac's menu opens it, with patches
   assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))), true);
   await sheet.waitFor();
   await settled(page);
-  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Boxes, in the Sound tab");
+  assert.equal((await sheet.locator("h3").allInnerTexts())[1], "Devices, in the Sound tab");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

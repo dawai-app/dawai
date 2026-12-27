@@ -88,7 +88,7 @@ test("the connection breaks during a drag: one notice, and the knob is as dawai 
 test("dawai stopped: it says what's gone, and only once", async () => {
   const { page } = await open("stopped");
   await page.getByText("This song wasn’t saved, so everything you and agents did is gone. Open dawai again to start it.").waitFor();
-  assert.equal(await page.getByText("Something went wrong").count() + await page.getByRole("button", { name: "Start dawai again" }).count(), 0);
+  assert.equal(await page.getByText("Something went wrong").count() + await page.getByRole("button", { name: "Restart dawai" }).count(), 0);
   assert.deepEqual(await page.locator(".launch, .button.solo").evaluateAll((all) => [...new Set(all.map((e) => getComputedStyle(e).boxShadow))]), ["none"], "only words, with no outlines");
   await pretend(page, (p) => { p.run = "another"; p.down = false; });
   await page.getByText("dawai has stopped").waitFor({ state: "detached" });
@@ -252,7 +252,7 @@ test("dawai couldn't start: why, and what to do", async () => {
   await asked.getByRole("button", { name: "Try again" }).click();
   await asked.getByText("Opening your song…").waitFor();
   const ended = (await open("ended")).page;
-  await ended.getByRole("button", { name: "Start dawai again" }).click();
+  await ended.getByRole("button", { name: "Restart dawai" }).click();
   const longest = (await open("cant-not_allowed")).page;
   await longest.getByRole("alert").getByText("The Mac doesn’t let dawai read “Rain song”.").waitFor();
   assert.deepEqual(await problems(longest), []);

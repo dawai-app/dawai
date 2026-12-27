@@ -11,11 +11,11 @@ const NOTICE = "made sample";
 
 export function sampleActs({ dawai, ask, tell, named, notice, say, unsay }: With & Pick<Window, "unsay">): Pick<Act, "sample" | "sampleRound"> {
   const make = (name: string, what: string, asked: Parameters<typeof ask<"make_sample">>[1]) => {
-    say({ id: NOTICE, stays: true, text: `Recording ${what}…` });
+    say({ id: NOTICE, stays: true, text: `Bouncing ${what}…` });
     void ask("make_sample", asked).then((o) => {
       if (o.is !== "done" || o.sample === undefined) {
         unsay?.(NOTICE);
-        return tell(o, { name, done: "turned into a sample", doing: "turning into a sample" });
+        return tell(o, { name, done: "bounced to a sample", doing: "bouncing to a sample" });
       }
       const made = dawai.song.is(o.sample, "sample")?.name ?? "a sample";
       notice(NOTICE, `Made “${curly(made)}”. It’s in the browser.${(o.notes ?? []).map(sentence).join("")}`, o.number, { name: made });
