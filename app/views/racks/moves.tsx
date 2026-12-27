@@ -1,9 +1,9 @@
 // What a macro or a control moves, and what moves it: the list that opens from a macro's name, and stands
 // in an LFO's or envelope's panel.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Amount, Button, Heading } from "../look/index.ts";
-import { amountAt, amountPlace, amountWords, readAmount } from "../link/units.ts";
-import type { Act, MacroLink } from "./model.ts";
+import { Amount, Button, Heading } from "../../look/index.ts";
+import { amountAt, amountPlace, amountWords, readAmount } from "../../link/units.ts";
+import type { Act, MacroLink } from "../model.ts";
 
 /** A macro, or a control. */
 export interface Source { id: string; name: string; links?: readonly MacroLink[] }

@@ -1,0 +1,47 @@
+/* Sound. */
+.sound { flex: 1; scroll-padding-bottom: 60px; }
+.sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
+/* "To Master" stands under its level and inside its row, so what's centred stands that much higher. Not by padding, or a row
+ * with a tall box would grow. */
+.sound-row { position: relative; flex: 1; min-height: 60px; display: flex; align-items: center; gap: 16px; }
+.sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: calc(50% - 8px); height: 3px; margin-top: -1.5px; background: var(--track); }
+.sound-row.silent > .wire { background: var(--rest); }
+/* Master has no colour. It's last, and stays there while the tracks scroll under it. */
+.sound-row.master { position: sticky; bottom: 0; z-index: 2; background: var(--ground); border-top: 1px solid var(--edge); }
+.sound-row:not(.master) > :is(.source, .row-nodes, .out) { position: relative; top: -8px; }
+.sound-row.master { min-height: 50px; } /* it goes nowhere */
+.sound-row.master > .wire { top: 50%; }
+.sound-row.master > .wire { background: var(--edge); }
+/* Its mark is on the name, or a screen check can't tell how a box as short as "EQ" reads: the row holds the boxes. */
+.sound-row.master.selected::after { content: none; }
+.sound-row.master.selected > .source::after { content: ""; position: absolute; left: -10px; top: 0; width: 3px; height: 36px; background: var(--ink); }
+.sound-row.master .source { display: flex; background: var(--raised); }
+.source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
+.source.playing { background: var(--track); color: var(--dark); }
+.sound-rows.narrow .source { width: 136px; }
+.source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source canvas { height: 24px; }
+/* Who just changed a track, after its name. */
+.head .track-name:has(.just-changed), .clips .names button:has(.just-changed), .source b:has(.just-changed) { display: flex; align-items: center; }
+.cut:has(+ .just-changed) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut + .just-changed { margin-left: 3px; }
+.source.playing .just-changed .mark { fill: var(--dark); stroke: var(--dark); }
+.sound-row.selected::after { content: ""; position: absolute; left: -10px; top: calc(50% - 8px); width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+.row-nodes { display: flex; align-items: center; }
+/* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */
+.row-nodes > div { flex: none; min-width: 0; }
+.row-nodes > div:has(.renaming) { position: relative; z-index: 2; } /* over the level, if it comes to that */
+.row-nodes > .away { position: absolute; left: 0; visibility: hidden; }
+.row-nodes .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.row-nodes .node:has(.renaming) { min-width: 160px; } /* a cut box is too narrow to read a name in */
+.row-nodes .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.row-nodes .node .state { white-space: nowrap; }
+.row-nodes .node > button { padding-block: 2px; } /* so that a box with two lines stands clear of a dashed edge of the lowest row */
+.row-nodes > .probe .node > span { display: grid; justify-items: start; padding: 4px 11px; }
+.out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
+.out.muted { grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
+.sound-row > .row-nodes { position: relative; flex: 1; min-width: 0; }
+/* From the pinned row, across the window, behind every box. */
+.sound .cables { position: fixed; }
+.sound .cable.control { opacity: 0.4; }
+.sound .cable.control.high { opacity: 1; stroke-width: 1.75; }

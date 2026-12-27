@@ -1,0 +1,87 @@
+// Upcoming changes on the next 8 bars, under the top bar.
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Drawing, WaitingLabel, colours, letters, useArrows, useFrame } from "../look/index.ts";
+import { barAt } from "./bars.ts";
+import { nextBars } from "./loop.ts";
+import { drawn, landsAt, marked, type Change, type Now, type Song } from "./model.ts";
+
+const AHEAD = 8; // bars
+/** A ramp that's under way. It can only be stopped where it is. */
+export const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
+
+/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row.
+ *  `unused`: nothing has waited here yet, so it says what it's for. */
+export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unused?: boolean; onOpen: (change: string) => void }) {
+  const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
+  const [wide, measure] = useState(125); // one bar
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([e]) => measure(e!.contentRect.width / AHEAD));
+    watch.observe(strip.current!);
+    return () => watch.disconnect();
+  }, []);
+  // Paused, the end of the second line says that what waits needs Play. It's measured, so labels can make room.
+  const paused = !now.playing && song.coming.some((c) => marked(c) && !running(c) && !c.when), note = useRef<HTMLSpanElement>(null);
+  const [noteWide, measureNote] = useState(0);
+  useLayoutEffect(() => { measureNote(note.current ? note.current.offsetWidth + 14 : 0); });
+  // Two lines of labels. A person's own get their places first, then agents' in what's left. What doesn't fit is counted at
+  // the end of the second line, which then ends sooner.
+  const first = song.coming.filter((c) => marked(c) && !c.when).sort((a, b) => Number(a.who.shape !== 0) - Number(b.who.shape !== 0) || landsAt(a) - landsAt(b));
+  const place = (ends: [number, number]) => {
+    const taken: [number, number][][] = [[], []];
+    return first.map((c) => {
+      const at = landsAt(c), to = at + ((c.long ? Math.max(60, c.long * wide) : Math.min(280, c.text.length * 6.6 + 30)) + 4) / wide;
+      const line = taken.findIndex((there, i) => (AHEAD - at) * wide - ends[i]! >= 60 && there.every(([a, z]) => z <= at || a >= to));
+      if (line >= 0) taken[line]!.push([at, to]);
+      return { ...c, at, line, end: ends[line], on: !!c.long && at + c.long > AHEAD - (ends[line] ?? 0) / wide };
+    });
+  };
+  let shown = place([4, 4 + noteWide]);
+  if (shown.some((c) => c.line < 0)) shown = place([4, 76 + noteWide]);
+  const hidden = shown.filter((c) => c.line < 0), across = shown.filter((c) => c.line >= 0).sort((a, b) => a.at - b.at || a.line - b.line); // as the arrows go
+  useFrame(() => {
+    const text = String(nextBars(song, now, AHEAD).into), style = strip.current?.style;
+    if (style && style.getPropertyValue("--into") !== text) style.setProperty("--into", text);
+  });
+  return (
+    <div className="road next" ref={strip}>
+      <Drawing moves={() => [now.beat(), nextBars(song, now, AHEAD).into]} draw={(c, w, h) => {
+        const { into, bars } = nextBars(song, now, AHEAD), wide = w / AHEAD;
+        let before = barAt(song, now.beat());
+        c.font = `${letters.normal} 12px ${letters.font}`;
+        bars.forEach(({ bar, goes, waits }, i) => {
+          const x = (i + 1 - into) * wide, section = song.sections.find((s) => s.bar + 1 === bar);
+          c.strokeStyle = c.fillStyle = colours.ink;
+          c.globalAlpha = goes || section ? 0.5 : 0.14; // no brighter where it goes back: the bright line at the left means now
+          c.setLineDash(waits ? [4, 3] : []);
+          c.beginPath();
+          c.moveTo(x + 0.5, 0);
+          c.lineTo(x + 0.5, h);
+          c.stroke();
+          c.globalAlpha = 1;
+          if (goes) c.fillText(`${bar > before ? "On" : "Back"} to ${bar}`, x + 6, 13);
+          else {
+            c.fillStyle = colours.dim;
+            c.fillText(String(bar), x + 6, 13);
+            c.fillStyle = colours.ink;
+            if (section) c.fillText(section.name, x + 28, 13);
+          }
+          before = bar;
+        });
+        c.setLineDash([]);
+        c.fillStyle = now.silent === undefined ? colours.ink : colours.dim;
+        c.fillRect(0, 0, 2, h);
+      }} />
+      {unused && <p className="for">What’s about to change shows up here, in the bar where it lands.</p>}
+      <div role="group" aria-label="The next 8 bars" {...arrows}>
+        {across.map((c) => {
+          const track = drawn(song).find((t) => t.id === c.track);
+          return <div key={c.id} className={"landing" + (c.long ? " lasts" : "") + (c.on ? " on" : "")} style={{ "--bar": c.at, "--long": c.long, "--line": c.line, right: c.end } as CSSProperties}><WaitingLabel who={c.who} text={c.text} track={track?.colour} lasts={!!c.long} onPress={() => onOpen(c.id)} /></div>;
+        })}
+      </div>
+      {(paused || hidden.length > 0) && <div className="road-end">
+        {paused && <span className="paused" ref={note}>Paused. These land once you press Play.</span>}
+        {hidden.length > 0 && <WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} />}
+      </div>}
+    </div>
+  );
+}

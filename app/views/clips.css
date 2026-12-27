@@ -1,0 +1,45 @@
+/* Clips. */
+.clips { flex: 1; scroll-padding: 38px 4px 146px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px 112px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
+.clips .names, .clips .stops, .clips .strips { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); gap: 6px; }
+.clips .names button { min-height: 28px; padding: 0 2px; background: none; color: var(--track); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clips .names button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--track); }
+/* The names stay on top, the mixer at the bottom and the rows on the left, however far the clips scroll. */
+.clips .names, .clips .stops, .clips .strips, .clips .corner { position: sticky; z-index: 2; background: var(--ground); }
+.clips .names, .clips .corner.top { top: 0; }
+.clips .stops, .clips .corner.stop { bottom: 112px; padding-top: 6px; }
+.clips .strips, .clips .corner.foot { bottom: 0; padding: 6px 0 4px; } /* the 4 are for the ring round a level the keyboard is on */
+.clips .corner.foot { display: grid; justify-items: start; align-content: start; font-size: var(--text-small); line-height: 14px; }
+.clips .corner.foot .level { margin-top: 8px; }
+.clips .corner.foot .level .slot { height: 80px; }
+/* Master's "Clipped" stands where its name is: higher it would cover "Stop all", and lower the handle. */
+.clips .corner.foot .level .clipped { top: -24px; left: 0; }
+.clips .corner.foot:has(.clipped) > .master-name { visibility: hidden; }
+/* As high as other buttons to press, without pushing the level down. */
+.clips .corner.foot .master-name { min-height: 24px; margin: -5px 0; padding: 0; background: none; font: inherit; color: inherit; }
+.clips .corner.foot .master-name[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ink); }
+.clips .corner { left: 0; z-index: 3; }
+.clips .rows, .clips .grid { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)) 26px; gap: 6px; }
+.clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); grid-template-columns: minmax(0, 1fr); }
+.clips .rows .row-launch { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.clips .rows .row-launch > div:first-child { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.clips .rows .button { height: 100%; min-height: 0; padding: 0; }
+.clips .rows .row-launch .button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-small); line-height: 14px; padding: 0 2px; }
+.clips .rows .add-row .button { width: 100%; height: 26px; }
+.clips .rows .renaming { position: absolute; inset: 0 auto auto 2px; z-index: 3; width: 150px; }
+.clips .cell { position: relative; min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
+.clips .cell .renaming { position: absolute; inset: 0 0 auto 0; z-index: 1; }
+.clips .cell.lifted .tile { background: var(--well); color: var(--ink); }
+.clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
+.clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.clips .corner .button { width: 100%; padding: 0; }
+/* In a low window the clips and the open panel share the view: all of the mixer but the Stop buttons gives way. */
+.clips.gave { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px; scroll-padding-bottom: 34px; }
+.clips.gave .strips, .clips.gave .corner.foot { display: none; }
+.clips.gave .stops, .clips.gave .corner.stop { bottom: 0; }
+/* And the next 8 bars aren't shown: Upcoming changes has them. */
+@media (height < 660px) {
+  .frame:has(> .view > .editor.panel-open) { grid-template-rows: 54px auto 0 minmax(0, 1fr) auto; }
+  .frame:has(> .view > .editor.panel-open) > .road.next { display: none; }
+}
+.clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
+.clips .stops .button { width: 100%; }

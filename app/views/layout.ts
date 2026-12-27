@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 
 export const KEPT = "dawai.window";
-/** Under this width there's only room for one of the two panels. `views.css` says the same. */
+/** Under this width there's only room for one of the two panels. `frame.css` says the same. */
 const NARROW = "(width < 1200px)";
 
 export function remembered(): Record<string, unknown> {
@@ -28,7 +28,7 @@ export function usePinned(): [boolean, (open: boolean) => void] {
 
 export interface Sides { browser: boolean; agents: boolean }
 
-/** Under this height the mixer and the panel below don't both fit under Clips. `views.css` says the same. */
+/** Under this height the mixer and the panel below don't both fit under Clips. `clips.css` says the same. */
 const LOW = "(height < 660px)";
 
 const media = (says: string) => {

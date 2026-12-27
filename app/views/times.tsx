@@ -34,7 +34,7 @@ function facts(song: Song, now: Now) {
 /** Where the panel was opened. `n`: which time, so it starts afresh. */
 export interface Opened { at: number; paused: boolean; n: number }
 
-/** Words with a shorter form for a top bar with no room: `views.css` says which shows. Whoever uses it gives the button its
+/** Words with a shorter form for a top bar with no room: `topbar.css` says which shows. Whoever uses it gives the button its
  *  whole name, to be read. */
 export const Shorter = ({ whole, short }: { whole: string; short: string }) => <><span className="whole">{whole}</span><span className="short" aria-hidden>{short}</span></>;
 

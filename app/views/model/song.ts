@@ -1,0 +1,249 @@
+// The whole song, what moves on every frame, what a person can do, and how it’s going.
+import type { Message, Meter, Person } from "../../look/index.ts";
+import type { Exporting, Found, SongName } from "../../link/messages.ts";
+import type { TimeMap } from "../../time/map.ts";
+import type { NoteActs } from "../notes.ts";
+import type { ClipActs, Put } from "../picked.ts";
+import type { NoteTool, Module, PlaceFor, GraphActs } from "./graph.ts";
+import type { Macro, MoveTarget, RackActs } from "./racks.ts";
+import type { Master, MixerActs } from "./mixer.ts";
+import type { Sample, Sound, Given, Tail, BrowserActs } from "./browser.ts";
+import type { Clip, Track, Changed } from "./track.ts";
+import type { PointActs, Automates, FillActs, Hand, Rampable, NotRamped, Band } from "./lanes.ts";
+import type { Here, Change, Event, Way, InSong, Player, Connection } from "./agents.ts";
+import type { Apart, LeftOut, Exports, Measurements, Measures } from "./master.ts";
+
+export type { SongName };
+
+/** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
+ *  Keep that's being changed, by its line in What's happened. */
+export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest | true }
+
+/** The newest bars, which the usual ones leave out so that they start where something going round does. `starts`: where the
+ *  usual ones start, "where “Reply” does". `middle`: said of the newest, that the clip starts in the middle of its loop. In a
+ *  `Keep`, `true` asks for the newest before it's known what they're called. */
+export interface Newest { starts: string; middle?: string }
+
+/** What a Keep would do. `says`: where the bars would go and what's replaced. Without it, what was said last stays. `jumped`:
+ *  the song jumped while they were played, so they have no place of their own. `newest`: some newer bars were left out, so they
+ *  can be had instead. An answer about those leaves it out. */
+export interface WouldKeep { says?: string; jumped?: boolean; moment?: number; newest?: Newest }
+
+/** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
+ *  refusal goes under. Without it, it's about neither. */
+export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
+
+/** The number in a field. Nothing typed isn't 0. */
+export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
+
+/** There's one loop for everyone, and it isn't in the song. `now`: it stays while it's off. `by`: whoever turned it on, if it's
+ *  on and that wasn't you. `waiting`: another one that starts soon. Cancelled by its `id`, as any change that waits. */
+export interface Looping { now?: Band & { on: boolean; by?: Person }; waiting?: Band & { id: string; by?: Person } }
+
+/** A bar as it'll be heard. `goes`: it doesn't follow the one before, because the song goes back there. `waits`: and that only
+ *  happens if what's waiting lands. */
+export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
+
+/** The tempo while it's moved away from the song's own. It isn't in the song, and `Now.tempo` says what's heard. `who`: whose
+ *  it is, or `macro`: what that's called. `ramp`: where it goes, and whether it has got there. */
+export interface MovedTempo { who?: Person; macro?: string; ramp?: { to: number; over: () => boolean } }
+
+export interface Song {
+  loading?: { done: number; of: number }; // the song's samples, while some are still loading
+  name: string;
+  bars: number;
+  time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
+  tempos: { id: string; at: number; bpm: number; glides: boolean }[]; // in order of time, `at` in quarter notes. The first is at 0
+  signatures: { id: string; at: number; top: number; bottom: number }[]; // the same
+  key?: string; // as the song keeps it, such as "Db major"
+  sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
+  tracks: Track[];
+  going?: Track[]; // removed but still heard. Each has `leaving`. Never among `tracks`, so nothing done to the song gets them
+  rows?: { id: string; name: string }[]; // of the Clips grid, top first
+  master?: Master;
+  macros: Macro[];
+  justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
+  shared?: readonly Automates[]; // what every track can show: macros, then Master
+  loop?: Looping;
+  leftOut?: readonly LeftOut[]; // the players that a file leaves out
+  apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
+  back?: string; // on "Back to the song" while that waits, such as "Back next bar"
+  off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
+  recording?: true; // knob moves are being recorded. Only as dawai says it
+  coming: Change[];
+  tempoMoved?: MovedTempo;
+  happened: Event[];
+  players: Player[];
+  playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
+  people: Here[];
+  hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
+  noteTools?: readonly NoteTool[]; // as dawai lists them
+  sounds?: readonly Sound[]; // the same, that a track can be given
+  modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
+  recordings?: readonly Sample[]; // in the order they came in
+  exports?: readonly Exporting[]; // only from a dawai that can export for a window
+  measuring?: Measurements; // the same, for measuring
+  limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
+  aim?: number; // the loudness to aim for, in LUFS
+  about?: string; // the text about the song
+  aboutBy?: Person; // who last changed it, if this window saw that. Your own shape: in another window of yours
+}
+
+/** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. `put`: it's about a copy put in the
+ *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show,
+ *  and `box`: this box in it, in Sound.
+ *  `lane`: a setting's automation that it can show, on `lane.track` if it's on one. */
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; box?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
+
+/** What moves on every frame. Read from here while drawing, never through React. */
+export interface Now {
+  playing: boolean;
+  silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
+  agentsHeard?: boolean; // nothing plays, and if an agent starts it, it's heard
+  beat: () => number; // in the song
+  ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
+  clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
+  meter?: (track: string) => Meter; // none while dawai can't say how loud it is
+  tempo?: () => number | undefined; // the tempo that's heard, while it's moved away from the song's own
+  peaks?: (track: string) => string | undefined; // "peaks at +2.1 dB", for one that has been over 0 dB since the song last started
+}
+
+/** How tall the editor is, in pixels. None: as tall as usual. */
+export interface Tall { tall?: number; onTall: (tall?: number) => void }
+
+export type View = "Song" | "Clips" | "Sound";
+
+export type Wrong = string | void;
+
+/** When a new name is right, its field closes. */
+export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong | Promise<Wrong> => {
+  if (wrong instanceof Promise) return wrong.then((w) => closes(w, close));
+  if (!wrong) close();
+  return wrong;
+};
+
+/** Why the song that was open still is. `field`: it's the new name that's wrong. */
+export interface NotOpened { wrong: string; field?: boolean }
+
+/** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
+ *  `does`. */
+/** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
+export interface NewTrack { id: string; group: string }
+
+export interface TrackActs {
+  /** dawai's search, the best first: what it found and how many others there are, or why it won't search. Nothing if it
+   *  doesn't answer. Without it there's no search field. */
+  find?: (text: string, kind?: "node") => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
+  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `instead`: `to` has
+   *  a sound, and this takes its place. `wrong`: why nothing was added. */
+  addSound: (what: Given, to?: string, instead?: boolean) => Promise<{ id?: string; wrong?: string } | void> | void;
+  addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
+  /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
+   *  node. `wrong`: why nothing was added. */
+  addNode?: (is: string, name: string, place: PlaceFor, where: string) => Promise<{ id?: string; wrong?: string } | void>;
+  /** What a box in a track's sound is, and whether it makes sound, changes it or moves settings. Nothing for one that
+   *  nothing can take the place of, such as a Notes box. */
+  boxIs?: (box: string) => { is: string; kind: Module["kind"]; inside?: string /* the Notes box it's in */ } | undefined;
+  /** Another node in a box's place, keeping what fits. Nothing: it didn't happen, and a notice says why. */
+  swapNode?: (box: string, is: string) => Promise<{ wrong?: string } | void>;
+  renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
+  duplicateTrack: (id: string) => Promise<void> | void;
+  moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
+  removeTrack: (id: string) => Promise<void> | void;
+  lostTrack: (id: string, name: string) => void; // the one that was open is gone
+}
+
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures>, MixerActs, GraphActs, RackActs, BrowserActs {
+  cannot?: ReadonlySet<string>;
+  /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
+  setAbout?: (text: string, group: string) => Promise<{ is: string }>;
+  play: () => void;
+  stayQuiet: () => void; // what an agent starts is silent again
+  silence: () => void; // pauses if it plays, and cuts everything that rings
+  seek: (beat: number) => void;
+  hearIt?: (beat: number) => Promise<true | void>; // "Hear it": back to the song, to that beat, and play. True if all of it was taken
+  loop: (from: number, to: number) => void; // these bars go round, by where they start and end
+  switchLoop: (on: boolean) => void;
+  removeLoop: () => void;
+  launch: (track: string, slot: number | "stop") => void;
+  launchRow: (row: number | "stop") => void;
+  backToSong: (track?: string) => void; // without one, every track
+  cancel: (change: string) => void;
+  showChange?: (change: string) => void; // in About to land
+  showInSong?: (at: InSong) => void;
+  undo: (event: string) => void;
+  back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
+  closeRefusal?: (row: string) => void; // of a change or an event
+  player: (id: string) => void;
+  removePlayer: (id: string) => void;
+  keepNotes: (id: string) => void; // of its last full loop, in its clip, and it stops
+  addPlayer: (clip: string, which: "vary" | "repeat") => void; // and starts it
+  startPlayer: (id: string) => void; // also one that runs, which then has every setting again
+  stopAgents: () => void;
+  setTempo: (id: string, to: { bpm: number } | { glides: boolean }) => Wrong | Promise<Wrong>; // these answer as `renameMacro` does
+  addTempo: (at: number, bpm: number, glides: boolean) => Wrong | Promise<Wrong>;
+  setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
+  addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
+  removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
+  removeMarks: (ids: string[]) => void | Promise<unknown>;
+  setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
+  setAim: (aim: number) => Wrong | Promise<Wrong>;
+  sample: (of: string, from: number, to: number, tail?: Tail) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound. Without `tail` it's cut at the last bar line
+  sampleRound: (of: string, name: string, tail?: Tail) => void; // the same of a clip in Clips or of a row, once round. `name`: what the notices call it
+  addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
+  renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;
+  moveSection: (id: string, at: number) => void;
+  removeSection: (id: string) => void;
+  giveBack: (id: string) => void; // one setting, by its `WayBack.id`
+  /** A hand has the tempo here now. It's heard, and nothing of the song changes. Then `letGoTempo`. */
+  turnTempo: (bpm: number) => unknown; // done once dawai has answered
+  letGoTempo: () => void;
+  giveTempoBack: () => void; // "Back to 126": the song's own again
+  allBack: () => void; // "Turn automation back on": everything that's off
+  record: (on: boolean) => void; // "Record moves"
+  keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
+  wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
+  rampOf?: (to: MoveTarget) => Rampable | undefined; // nothing for a setting with nothing between two values
+  ramp?: (id: string, to: string, bars: string) => NotRamped | Promise<NotRamped>; // by `Rampable.id`, as typed
+  startSound: () => void; // after it stopped
+  /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
+  songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
+  /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
+  openSong?: (name: string) => Promise<NotOpened | undefined>;
+  newSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** A copy of this song under another name, which opens. Without it the panel offers none. */
+  copySong?: (name: string) => Promise<NotOpened | undefined>;
+  /** Says so in a notice, for when nothing else is there to say it. */
+  notOpened?: (name: string, why: NotOpened) => void;
+  /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
+  newKey?: () => Promise<Connection | { wrong: string } | undefined>;
+  connect?: () => Promise<Connection | { wrong: string } | undefined>; // or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
+}
+
+/** What dawai can't do yet is off, and says so. */
+export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);
+
+/** How the window and dawai are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. `other`:
+ *  they're different versions, so there's no song to show. With `fault` there's none either: the song has stopped for good. */
+export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other" | "fault"; // ended: on purpose, and nothing went wrong
+
+/** What dawai says is wrong, and what to do. */
+export interface Fault { title: string; text: string; quiet?: boolean }
+
+/** Whether music may go on after a fault, and this window can still silence it. */
+export const canSilence = (act: Act, trouble?: Trouble, fault?: Fault) => trouble === "fault" && !!fault && !fault.quiet && !notYet(act, "silence");
+
+/** Whether the song is kept when dawai stops. `failing`: not right now, and why. `unsaid`: dawai
+ *  hasn't told this window, so it says nothing about it. */
+export type Saved = "yes" | "never" | "unsaid" | { failing: string };
+
+/** One of three words for it, or none. */
+export const kept = (saved: Saved, yes: string, never: string, failing: string) => (saved === "yes" ? yes : saved === "never" ? never : saved === "unsaid" ? "" : failing);
+
+/** What's left of the song once dawai has stopped. */
+export const LOST = "This song wasn’t saved, so everything you and agents did is gone.", LAST_LOST = "Your last changes couldn’t be saved, and are gone.";
+
+/** Saving worked when the window last heard of it, but nobody said how it ended. */
+export const MAYBE = "Your song is saved, except perhaps your last changes.";
