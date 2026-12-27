@@ -150,7 +150,7 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 - The limiter is turned, switched off, removed and put back in Master's Sound tab. Added again, it lands last, only as a starting place.
 - **Any order (the owner, 27 December):** effects on Master can stand in any order, also after the limiter and after Master's level, by the menu and by dragging. The limiter can be replaced like any other effect. Nothing refuses it or warns. By the menu: #1816.
 - The last cable into the end of Master can't be removed by hand: Master would be silent, and that isn't an order.
-- The Master tab has no Limiter section. "Match −14 LUFS" stays there, with the hint "Turns Push on the Limiter." Without a limiter: "No limiter on Master, so loud moments can clip."
+- The Master tab has no Limiter section. "Match −14 LUFS" stays there, with the hint "Turns Push on the Limiter." Without a limiter the button isn't there and nothing is said about it (the owner, 27 December: "We don't need the warning text").
 
 **Must stay true:** new songs start with a limiter, and what dawai does after Master to protect the Mac's output doesn't change.
 
