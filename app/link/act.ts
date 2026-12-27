@@ -296,7 +296,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
-    ...(takes.has("try_sound") && { listen: listening(dawai, ask) }),
+    ...(takes.has("try_sound") && { audition: listening(dawai, ask) }),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),

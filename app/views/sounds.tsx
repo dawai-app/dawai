@@ -39,7 +39,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     if (stopping || i.group === "Effects" || silent) return setChosen({ id: i.id });
     setChosen({ id: i.id, plays: true });
     // If another is pressed before this is over, that one is left alone.
-    stops.current = act.listen!(i.what, (said, wrong) => {
+    stops.current = act.audition!(i.what, (said, wrong) => {
       setChosen((c) => (c?.id === i.id ? { id: i.id, said } : c));
       if (wrong) setRefused({ row: i.id, text: wrong });
     }) || undefined;
@@ -181,7 +181,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     if (e.key === "Enter" && at.matches("[data-item]")) {
       e.preventDefault();
       if (e.repeat) return;
-      if (act.listen && at.id.startsWith("sound-")) pressRow(at);
+      if (act.audition && at.id.startsWith("sound-")) pressRow(at);
       else at.querySelector("button")!.click();
     }
   };
@@ -189,11 +189,11 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const instruments = group("Instruments"), effects = group("Effects"), own = group("Samples");
   const where = end ? `At ${end}` : "Select a track first.";
   return (
-    <div className={act.listen ? "sounds listens" : "sounds"} onKeyDown={keys} ref={here} onClick={(e) => {
+    <div className={act.audition ? "sounds listens" : "sounds"} onKeyDown={keys} ref={here} onClick={items.length ? (e) => {
       // On the row itself: not on a button, the name's field or what's said under it.
       const at = e.target as Element, row = at.closest("li[id^='sound-']");
-      if (act.listen && row && !at.closest("button, input, .refusal")) pressRow(row);
-    }} onContextMenu={(e) => {
+      if (act.audition && row && !at.closest("button, input, .refusal")) pressRow(row);
+    } : undefined} onContextMenu={(e) => {
       const at = e.target as Element, id = at.matches("input") ? undefined : recordingAt(at);
       if (!id) return;
       e.preventDefault();
@@ -231,7 +231,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
         </List>
       )}
       {!among && arriving.length > 0 && <List label="Coming into this song"><Day>This song</Day>{arriving.map(coming)}</List>}
-      {act.listen && <span className="aloud" role="status">{says && `${items.find((i) => i.id === chosen!.id)?.name}: ${says}`}</span>}
+      {act.audition && <span className="aloud" role="status">{says && `${items.find((i) => i.id === chosen!.id)?.name}: ${says}`}</span>}
       {menu && hasMenu(menu.id) && <ActionsAt at={menu} label={recordings.find((r) => r.id === menu.id)!.name} items={lines(menu.id)} onClose={() => setMenu(undefined)} />}
     </div>
   );

@@ -86,7 +86,7 @@ test("by keyboard: arrows move, Enter plays and stops, → goes to Add, and Spac
 test("it says why it isn't heard, and shutting the browser stops it", async () => {
   const { page, faults } = await open();
   await pretend(page, (p) => { p.unheard = "muted"; });
-  await pretend(page, (p) => { p.refusal = { wrong: "there's nothing that could play it", why: "cannot" }; });
+  await pretend(page, (p) => { p.refusal = { wrong: "there's nothing that could play it", why: "not_there" }; });
   await press(page, "Saw");
   assert.match(await row(page, "Saw").getByRole("alert").innerText(), /You didn’t hear it: there’s nothing that could play it\./);
   assert.deepEqual(await says(page), []);
