@@ -101,6 +101,8 @@ test("a pan takes its own words, and a bare number stays on its side", async () 
 test("the field on a level and a pan of the last track is whole, at 1080 px", async () => {
   const { page, faults } = await open("Clips");
   await page.setViewportSize({ width: 1080, height: 700 });
+  await page.locator(".clips.gave").waitFor();
+  await page.keyboard.press("x"); // the mixer has given way to the panel: X brings it back
   await settled(page);
   for (const what of ["level", "pan"]) {
     const last = page.getByRole("slider", { name: new RegExp(` ${what}$`) }).filter({ hasNot: page.locator("[aria-label^=Master]") }).last();

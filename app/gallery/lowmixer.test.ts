@@ -178,7 +178,9 @@ test("with more devices than fit, “+3 more” scrolls Master's list, red if on
   const hidden = Number((await more.innerText()).match(/\+(\d+) more/)![1]);
   assert.ok(hidden >= 3, String(hidden));
   assert.equal(await page.locator(".mx-more.bad").count(), 0);
-  await clean(page, "more than fit");
+  await settled(page);
+  // Not "+N more" itself: going through the list by keyboard scrolls to its end, and then there's no more to scroll to.
+  assert.deepEqual((await problems(page)).filter((p) => !p.includes("mx-more")), [], "more than fit");
   if (!(await mixer(page).count())) await mixerButton(page).click(); // Escape, which the check presses for a notice, shuts it
   // Checking the screen goes through everything by keyboard, which scrolls the list. So it's back at its top, and then one
   // that's out of sight fails.

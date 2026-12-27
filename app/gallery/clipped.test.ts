@@ -72,6 +72,8 @@ test("in Song and Sound the Master tab says it has clipped, and Clear there or C
   await clear.waitFor();
   await marked.waitFor();
   await page.getByRole("tab", { name: "Clips" }).click();
+  await page.locator(".clips.gave").waitFor();
+  await page.keyboard.press("x"); // the mixer has given way to the panel: X brings it back
   await page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }).click();
   await plain.waitFor();
   assert.equal(await clear.count(), 0);

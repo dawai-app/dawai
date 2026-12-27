@@ -169,6 +169,10 @@ test("nowhere says so, and thirty tracks fit", async () => {
     const full = await gallery.open(`view=${view}&state=full`);
     await full.page.setViewportSize({ width: 1080, height: 720 });
     if (view === "Sound") await full.page.getByRole("button", { name: "Mixer", exact: true }).click(); // there a track’s output is in the mixer
+    if (view === "Clips") {
+      await full.page.locator(".clips.gave").waitFor();
+      await full.page.keyboard.press("x"); // the mixer has given way to the panel
+    }
     await button(full.page, "Output of Hats: Master").click();
     await settled(full.page);
     assert.deepEqual(await problems(full.page), []);
