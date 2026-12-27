@@ -652,7 +652,7 @@ fn samples_that_cant_be_heard_say_why() {
         "2 channels. It's missing, so what plays it is silent",
         "2 channels. It can't be read: this file is damaged. What plays it is silent",
         "2 channels. It's still loading, so what plays it is silent until then",
-        "2 channels. It doesn't fit in memory: it needs 90 MB, and the other recordings use 3950 of 4000 MB. What plays it is silent",
+        "2 channels. It doesn't fit in memory: it needs 90 MB, and the other samples use 3950 of 4000 MB. What plays it is silent",
     ]) {
         let text = look(&all, &[name]);
         assert!(text.ends_with(ends), "{text}");
