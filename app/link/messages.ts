@@ -4,7 +4,7 @@
 // There are two connections. On the first nothing is lost, and everything comes in order. The second only has what can be
 // dropped, so far the position, and never holds up the first. Each message is one JSON text, and `is` says which it is.
 // And there's one more for each sound file that the window brings, while it does, and one for each folder that a person picks
-// in the Mac app: see the end.
+// in the Mac app. A window can also have one for the folders of sounds that were picked: see the end.
 //
 // - Both start with the window's `hello`. On the first dawai answers with `hello`, `nodes` and `whole`, in that order.
 // - After `whole`, each `change` comes in order. `whole` can come again at any time, and then it's what's true.
@@ -876,10 +876,10 @@ export type AboutFile =
 /** `for`: to look through for sounds, and then nothing is ever written there, or for exports. `path`: where it is on this Mac. */
 export interface HelloApp { is: "hello"; version: number; secret: string; picked: { for: PickFor; path: string } }
 export type PickFor = "browse" | "exports";
-/** `folder`: its number, good only for what it was picked for, and until dawai stops. */
+/** `folder`: its number, good only for what it was picked for. One for exports is good until dawai stops. */
 export interface Picked { is: "picked"; folder: number }
 /** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
- *  another. iCloud Drive is fine. `another_app`: nothing of ours may be written there. It's only for `exports`. */
+ *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's only for `exports`. */
 export type CantPick = "not_there" | "whole_disk" | "home" | "library" | "another_app";
 /** Instead of `picked`. `wrong` and `fix` are for a person, and don't say where the folder is. */
 export interface NotPicked extends No { why: CantPick }
@@ -887,5 +887,68 @@ export interface NotPicked extends No { why: CantPick }
 export type AboutFolder =
   | Picked
   | NotPicked
+  | No
+  ;
+
+// A connection for the folders of sounds that a person picked to look through. Each window has one of its own, with the window's
+// `secret`, for as long as it wants. It goes on when another song is opened, and nothing on it stands in front of the song. No
+// message here says where a folder is. Only for a dawai that has `folders` in `takes`.
+//
+// dawai answers with `folders`, and says it again whenever it's different, at most ten times a second. What's asked for is
+// answered in order with an `answer`, a `refused`, or `sounds`. Nothing is read before a person opens a folder or looks again.
+
+export interface HelloFolders { is: "hello"; version: number; secret: string; folders: true }
+/** What can be asked for here. `ask` is as on the first connection, with numbers of its own. */
+export interface AsksOfFolders {
+  /** A person opens this folder, or presses "Read them": it's read, unless it's being read already. What was found the time before
+   *  stays until that's done. One the Mac doesn't let dawai read isn't tried again. It's answered at once, and `folders` says how
+   *  it goes. */
+  open_folder: { folder: number };
+  /** "Look again". The same, and one the Mac doesn't let dawai read is tried again too. */
+  look_again: { folder: number };
+  /** Takes the folder out of the list. Nothing in it is touched. */
+  remove_folder: { folder: number };
+  /** The sounds of one folder, or of all, in the order they're shown: folder by folder, each with its own sounds by name first and
+   *  then the folders in it. `for` is a search, 80 characters at most: each word of it is in the sound's name or in that of the
+   *  folder it lies in. The answer has 200 at most. For the next ones, `from` is how many there are already. While a folder is
+   *  being read for the first time, more only come at its end. */
+  sounds: { folder?: number; for?: string; from?: number };
+}
+export type AskOfFolders = { [A in keyof AsksOfFolders]: { is: A; ask: number } & AsksOfFolders[A] }[keyof AsksOfFolders];
+/** The sounds whose rows are on the screen now, 200 at most, in place of the last ones. dawai looks up how long those are, and
+ *  says so with `lengths`. It has no `ask`, as nothing is answered. */
+export interface OnScreen { is: "on_screen"; sounds: number[] }
+
+/** All that were picked, in that order. `wrong` and `fix`: what's wrong with the list itself, for a person. */
+export interface FoldersNow { is: "folders"; folders: PickedFolder[]; wrong?: string; fix?: string }
+/** `folder`: its number, which stays the same when dawai starts again. `sounds`: how many it had when it was last read, and it's
+ *  there as long as those can be shown. `links`: how many were left out. `only_the_first`: there are more sounds than these.
+ *  `left_out`: how many folders in it weren't looked through, because they can't be read or are too deep in it.
+ *
+ *  `not_read`: not since dawai started. `waiting`: others are read first. `others_hang`: and those are on disks that aren't
+ *  answering. `quiet`: for 2 seconds nothing has come, so the Mac may be asking the person something. `not_answering`: for 10
+ *  seconds, and it goes on by itself if the disk comes back. */
+export type PickedFolder = { folder: number; name: string; sounds?: number; links?: number; only_the_first?: true; left_out?: number } & (
+  | { how: "not_read" | "waiting" | "others_hang" | "not_answering" | "read" }
+  | { how: "reading" | "quiet"; so_far: number }
+  | { how: "cant"; why: CantRead });
+/** `gone`: it isn't there now. `not_answering`: the disk gave up. `whole_disk`, `home`, `library`: something else is there now,
+ *  which can't be picked. */
+export type CantRead = "gone" | "not_allowed" | "only_online" | "not_answering" | "failed" | CantPick;
+/** `all`: how many there are. `not_read`: how many of the folders that were asked for weren't read since dawai started. */
+export interface SoundsFound { is: "sounds"; ask: number; sounds: SoundInFolder[]; all: number; not_read: number }
+/** `sound`: its number, good until dawai stops, also after the folder was looked at again. `folder`: the picked one. `in`: the
+ *  folder in it where the sound lies, which has a heading of its own, and none if it's right in the picked one. `only_online`: it
+ *  isn't on this Mac, and dawai doesn't fetch it. `length`: in seconds, once it's known. */
+export interface SoundInFolder { sound: number; name: string; folder: number; in?: { id: number; name: string }; only_online?: true; length?: number }
+/** How long some of those on the screen are, in seconds. Only a WAV, an AIFF and a FLAC say so at their start. The others have none. */
+export interface LengthsNow { is: "lengths"; lengths: { sound: number; length: number }[] }
+/** With the wrong secret, or from another version, it's a `No`, and then the connection closes. */
+export type OfFolders =
+  | FoldersNow
+  | SoundsFound
+  | LengthsNow
+  | Answer
+  | Refused
   | No
   ;

@@ -1,5 +1,6 @@
 //! Lets windows in. It only listens on this Mac, and only lets in who says the secret. A web page also has to be one that
 //! dawai was started with.
+use crate::browse::{self, Browses};
 use crate::files::{self, Announced, TakesFile};
 use crate::line::Text;
 use crate::picks::App;
@@ -123,24 +124,32 @@ pub fn open(
     begin(listener, door, None, tell)
 }
 
-/// The same, and the Mac app can bring the folders that a person picks.
-pub fn open_with_app(
+/// What else can come in, that the thread with the song hears nothing of.
+pub struct Beside {
+    /// The Mac app, which brings the folders that a person picks.
+    pub app: App,
+    /// Whoever has those that are to be looked through, for windows.
+    pub browses: Arc<dyn Browses>,
+}
+
+/// The same, with those.
+pub fn open_with(
     listener: TcpListener,
     door: Door,
-    app: App,
+    beside: Beside,
     tell: impl Fn(Heard) + Send + Sync + 'static,
 ) -> io::Result<()> {
-    begin(listener, door, Some(app), tell)
+    begin(listener, door, Some(beside), tell)
 }
 
 fn begin(
     listener: TcpListener,
     door: Door,
-    app: Option<App>,
+    beside: Option<Beside>,
     tell: impl Fn(Heard) + Send + Sync + 'static,
 ) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let (doors, tell) = (Arc::new((door, app)), Arc::new(tell));
+    let (doors, tell) = (Arc::new((door, beside)), Arc::new(tell));
     let let_in = move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else {
@@ -163,7 +172,7 @@ fn begin(
 fn talk(
     stream: TcpStream,
     line: u64,
-    (door, app): &(Door, Option<App>),
+    (door, beside): &(Door, Option<Beside>),
     tell: &(dyn Fn(Heard) + Send + Sync),
 ) -> Result<(), Box<dyn std::error::Error>> {
     stream.set_read_timeout(Some(HELLO_WITHIN))?;
@@ -200,7 +209,7 @@ fn talk(
     let knows =
         |ours: &str| says_hello && same && secret.is_some_and(|theirs| is_known(ours, theirs));
     // The app is no page, so a page that had found out its secret still couldn't use it.
-    if let Some(app) = app
+    if let Some(Beside { app, .. }) = beside
         && !is_a_page
         && knows(&app.secret)
     {
@@ -224,6 +233,15 @@ fn talk(
     // A window can be busy for a while. If it falls too far behind, the line sees to that.
     socket.get_mut().from.set_read_timeout(None)?;
     socket.get_mut().from.set_write_timeout(None)?;
+    if hello.contains_key("folders") {
+        return match beside {
+            Some(beside) => browse::talk(socket, &to, line, &beside.browses),
+            None => {
+                to.cut();
+                Ok(())
+            }
+        };
+    }
     if let Some(file) = Announced::read(&hello) {
         match file {
             Ok(file) => return files::talk(socket, &to, line, file, tell),
@@ -258,7 +276,9 @@ fn talk(
 }
 
 /// The next message. Whatever isn't one JSON object ends the connection: no window of ours says that.
-fn next(socket: &mut WebSocket<Reads>) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
+pub(crate) fn next(
+    socket: &mut WebSocket<Reads>,
+) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
     loop {
         match socket.read()? {
             Message::Text(text) => return Ok(serde_json::from_str(&text)?),

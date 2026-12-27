@@ -3,25 +3,95 @@
 //!
 //! What a folder was picked for is its type. So one to look through can't be written to by mistake, nor the other way round,
 //! and a number that's good for one is good for nothing at the other.
+//!
+//! Those to look through are kept in [`FOLDERS`], in dawai's own folder: the number, name and path of each. It's never in a song.
+//! Nothing on their disks is touched when dawai starts. Each is looked at again whenever it's read.
+use crate::folder::Folder;
+use crate::kept::Kept;
 use link::{CantPick, PickFor};
+use serde_json::{Value, json};
 use song::folders;
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// The folders to look through, in dawai's own folder.
+pub const FOLDERS: &str = "folders.json";
 
 /// A folder that dawai may read the sounds in, and never write to.
-#[derive(PartialEq, Eq)]
-pub struct ToBrowse(PathBuf);
+pub struct ToBrowse {
+    name: String,
+    path: PathBuf,
+    /// The person's home folder.
+    home: PathBuf,
+}
+
+impl PartialEq for ToBrowse {
+    fn eq(&self, other: &ToBrowse) -> bool {
+        self.path == other.path
+    }
+}
 
 /// A folder that exports may go in, and that isn't looked through.
 #[derive(PartialEq, Eq)]
 pub struct ForExports(PathBuf);
 
 impl ToBrowse {
-    /// Only for whoever reads the folder. It never goes to a window, an agent, a song or a log.
-    pub fn path(&self) -> &Path {
-        &self.0
+    /// As if it had been picked.
+    #[cfg(test)]
+    pub(crate) fn of(path: &Path, home: &Path) -> ToBrowse {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        ToBrowse {
+            name: name.into(),
+            path: path.into(),
+            home: home.into(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Where it is, if it may be read now, by the same rules as when it was picked. Something else can have come in its place,
+    /// also a link to elsewhere, and that wasn't picked. It touches the disk, so only the thread that reads the folder asks, and
+    /// it's only for that one: it never goes to a window, an agent, a song or a log.
+    pub(crate) fn may_be_read(&self) -> Result<PathBuf, Cant> {
+        let real = may_be_read(&self.path, &self.home, PickFor::Browse)?;
+        for folder in self.path.ancestors() {
+            if fs::symlink_metadata(folder)?.is_symlink() {
+                return Err(Cant::May(CantPick::NotThere));
+            }
+        }
+        Ok(real)
+    }
+}
+
+/// Why a folder can't be read, or taken.
+pub(crate) enum Cant {
+    May(CantPick),
+    /// What the system said. There's no path in it.
+    Disk(io::Error),
+}
+
+impl From<io::Error> for Cant {
+    fn from(e: io::Error) -> Cant {
+        Cant::Disk(e)
+    }
+}
+
+impl From<Cant> for CantPick {
+    fn from(cant: Cant) -> CantPick {
+        match cant {
+            Cant::May(why) => why,
+            Cant::Disk(_) => CantPick::NotThere,
+        }
     }
 }
 
@@ -32,24 +102,88 @@ impl ForExports {
     }
 }
 
-/// Those that were picked since dawai started. A number is never given twice, whatever it's for.
+/// Those that were picked: for exports since dawai started, and to look through ever, until they're taken out. A number is
+/// never given twice, whatever it's for.
 pub struct Picked {
     home: Option<PathBuf>,
     all: Mutex<All>,
+    /// None if nothing is kept. Whoever writes has it.
+    kept: Mutex<Option<Kept>>,
+}
+
+/// What's wrong with [`FOLDERS`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trouble {
+    /// It couldn't be read when dawai started, so the list was empty.
+    Damaged,
+    /// What's in the list now isn't on the disk.
+    NotSaved,
 }
 
 #[derive(Default)]
 struct All {
+    trouble: Option<Trouble>,
     last: u64,
     browse: BTreeMap<u64, Arc<ToBrowse>>,
     exports: BTreeMap<u64, Arc<ForExports>>,
 }
 
 impl Picked {
-    /// `home`: the person's home folder. Without it nothing is taken, because nobody could tell what's in it.
+    /// None yet, and nothing is kept. `home`: the person's home folder. Without it nothing is taken, because nobody could tell
+    /// what's in it.
     pub fn new(home: Option<PathBuf>) -> Picked {
-        let all = Mutex::default();
-        Picked { home, all }
+        let (all, kept) = Default::default();
+        Picked { home, all, kept }
+    }
+
+    /// With these, as if they had been picked.
+    #[cfg(test)]
+    pub(crate) fn holds(paths: &[&Path]) -> Picked {
+        let picked = Picked::new(None);
+        for path in paths {
+            let folder = ToBrowse::of(path, Path::new("/usr"));
+            picked.with(|all| number(&mut all.last, &mut all.browse, folder));
+        }
+        picked
+    }
+
+    /// Those that are kept in dawai's own folder. If they can't be read, it begins with none and says so, for the log.
+    pub fn kept(home: Option<PathBuf>, folder: &Folder) -> (Picked, Option<String>) {
+        let kept = folder.keeps(FOLDERS);
+        let picked = Picked::new(home);
+        // Without it nothing is ever read, so what's in the file stays as it is.
+        let Some(home) = &picked.home else {
+            return (picked, None);
+        };
+        let read = match kept.read() {
+            Ok(None) => Ok(All::default()),
+            Ok(Some(text)) => All::read(&text, home).map_err(String::from),
+            Err(e) => Err(e.to_string()),
+        };
+        let (all, kept, said) = match read {
+            Ok(all) => (all, Some(kept), None),
+            Err(why) => {
+                let all = All {
+                    trouble: Some(Trouble::Damaged),
+                    ..All::default()
+                };
+                let what = "the list of folders in the browser was damaged";
+                match kept.set_aside() {
+                    Ok(()) => {
+                        let said = format!("{what} ({why}), so it's now {FOLDERS}.damaged.");
+                        (all, Some(kept), Some(said))
+                    }
+                    // Nothing is written over it then.
+                    Err(e) => {
+                        let said = format!("{what} ({why}), and it couldn't be set aside: {e}.");
+                        (all, None, Some(said))
+                    }
+                }
+            }
+        };
+        picked.with(|its| *its = all);
+        *picked.writes() = kept;
+        (picked, said)
     }
 
     /// Looks at the folder, as long as its disk takes for that, and gives it a number. It opens nothing in it. The same folder
@@ -57,25 +191,65 @@ impl Picked {
     pub fn takes(&self, what: PickFor, asked: &Path) -> Result<u64, CantPick> {
         let home = self.home.as_deref().ok_or(CantPick::NotThere)?;
         // Before the list is locked, so a disk that hangs holds up no other pick.
-        let real = may_be_read(asked, home)?;
-        match what {
-            PickFor::Browse => Ok(self.with(|all| {
-                let folder = ToBrowse(real);
-                number(&mut all.last, &mut all.browse, folder)
-            })),
+        let real = may_be_read(asked, home, what)?;
+        let number = match what {
+            PickFor::Browse => {
+                // It's kept as text. On a Mac every path is.
+                let name = real.file_name().and_then(|name| name.to_str());
+                let name = name.filter(|_| real.to_str().is_some());
+                let folder = ToBrowse {
+                    name: name.ok_or(CantPick::NotThere)?.into(),
+                    home: home.into(),
+                    path: real,
+                };
+                self.with(|all| number(&mut all.last, &mut all.browse, folder))
+            }
             PickFor::Exports => {
                 // Reading in the other app's folders is allowed, and writing never is.
                 let real = folders::ours(&real).map_err(|_| CantPick::AnotherApp)?;
-                Ok(self.with(|all| {
-                    let folder = ForExports(real);
-                    number(&mut all.last, &mut all.exports, folder)
-                }))
+                let folder = ForExports(real);
+                self.with(|all| number(&mut all.last, &mut all.exports, folder))
             }
-        }
+        };
+        // Also for exports, so their numbers aren't given again later.
+        self.save();
+        Ok(number)
     }
 
-    pub fn to_browse(&self, number: u64) -> Option<Arc<ToBrowse>> {
-        self.with(|all| all.browse.get(&number).cloned())
+    /// Those to look through, in the order they were picked.
+    pub fn all_to_browse(&self) -> Vec<(u64, Arc<ToBrowse>)> {
+        self.with(|all| {
+            let each = all.browse.iter();
+            each.map(|(number, one)| (*number, one.clone())).collect()
+        })
+    }
+
+    /// Takes it out of the list of those to look through. Nothing on its disk is touched. The list is only on the disk after
+    /// [`save`](Self::save).
+    pub(crate) fn takes_out(&self, number: u64) -> bool {
+        self.with(|all| all.browse.remove(&number).is_some())
+    }
+
+    pub fn trouble(&self) -> Option<Trouble> {
+        self.with(|all| all.trouble)
+    }
+
+    /// Writes the list down as it is now.
+    pub(crate) fn save(&self) {
+        // One at a time, and each writes the newest.
+        let kept = self.writes();
+        let written = kept
+            .as_ref()
+            .map(|kept| kept.write(&self.with(|all| all.text())));
+        self.with(|all| match written {
+            Some(Ok(())) => all.trouble = None,
+            Some(Err(_)) => all.trouble = Some(Trouble::NotSaved),
+            None => {}
+        });
+    }
+
+    fn writes(&self) -> MutexGuard<'_, Option<Kept>> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn for_exports(&self, number: u64) -> Option<Arc<ForExports>> {
@@ -84,6 +258,42 @@ impl Picked {
 
     fn with<T>(&self, does: impl FnOnce(&mut All) -> T) -> T {
         does(&mut self.all.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+impl All {
+    fn text(&self) -> String {
+        let folders = self.browse.iter().map(
+            |(number, one)| json!({"number": number, "name": one.name, "path": one.path.to_str()}),
+        );
+        let folders: Vec<Value> = folders.collect();
+        format!("{:#}\n", json!({"last": self.last, "folders": folders}))
+    }
+
+    /// Why not has nothing of what's in it.
+    fn read(text: &[u8], home: &Path) -> Result<All, &'static str> {
+        let read: Value = serde_json::from_slice(text).map_err(|_| "it isn't JSON")?;
+        let mut all = All {
+            last: read["last"].as_u64().ok_or("it has no last number")?,
+            ..All::default()
+        };
+        for one in read["folders"].as_array().ok_or("it has no folders")? {
+            let number = one["number"].as_u64().filter(|number| *number > 0);
+            let number = number.ok_or("a folder has no number")?;
+            let name = one["name"].as_str().filter(|name| !name.is_empty());
+            let path = one["path"].as_str().map(PathBuf::from);
+            let path = path.filter(|path| path.is_absolute());
+            let folder = ToBrowse {
+                name: name.ok_or("a folder has no name")?.into(),
+                path: path.ok_or("it doesn't say where a folder is")?,
+                home: home.into(),
+            };
+            if all.browse.insert(number, Arc::new(folder)).is_some() {
+                return Err("two folders have one number");
+            }
+            all.last = all.last.max(number);
+        }
+        Ok(all)
     }
 }
 
@@ -102,33 +312,41 @@ fn number<T: PartialEq>(last: &mut u64, all: &mut BTreeMap<u64, Arc<T>>, folder:
 /// everything else on it really is.
 const DISK: [&str; 4] = ["/", "/System", "/System/Volumes", "/System/Volumes/Data"];
 
+/// What may be picked in `Library`: iCloud Drive, though nobody sees it there, and to look through also other clouds, such as
+/// Dropbox, and the Mac's own loops.
+const FOR_EXPORTS: [&str; 1] = ["Mobile Documents"];
+const TO_BROWSE: [&str; 3] = ["Mobile Documents", "CloudStorage", "Audio"];
+
 /// Where the folder really is. Refused if reading it would make the Mac ask about one place after another.
-fn may_be_read(asked: &Path, home: &Path) -> Result<PathBuf, CantPick> {
-    let not_there = |_| CantPick::NotThere;
+fn may_be_read(asked: &Path, home: &Path, what: PickFor) -> Result<PathBuf, Cant> {
+    const NOT_THERE: Cant = Cant::May(CantPick::NotThere);
     if !asked.is_absolute() {
-        return Err(CantPick::NotThere);
+        return Err(NOT_THERE);
     }
-    let real = fs::canonicalize(asked).map_err(not_there)?;
-    if !fs::metadata(&real).map_err(not_there)?.is_dir() {
-        return Err(CantPick::NotThere);
+    let real = fs::canonicalize(asked)?;
+    if !fs::metadata(&real)?.is_dir() {
+        return Err(NOT_THERE);
     }
-    let home = fs::canonicalize(home).map_err(not_there)?;
-    let picked = which(&real).ok_or(CantPick::NotThere)?;
+    let home = fs::canonicalize(home)?;
+    let picked = which(&real).ok_or(NOT_THERE)?;
     let is_picked = |folder: &Path| which(folder) == Some(picked);
     if DISK.iter().any(|disk| is_picked(Path::new(disk))) {
-        return Err(CantPick::WholeDisk);
+        return Err(Cant::May(CantPick::WholeDisk));
     }
     if home.ancestors().any(is_picked) {
-        return Err(CantPick::Home);
+        return Err(Cant::May(CantPick::Home));
     }
     let is_in = |folder: &Path| {
         let folder = which(folder);
         folder.is_some() && real.ancestors().any(|one| which(one) == folder)
     };
     let library = home.join("Library");
-    // iCloud Drive is in there, though nobody sees it there.
-    if is_in(&library) && !is_in(&library.join("Mobile Documents")) {
-        return Err(CantPick::Library);
+    let fine: &[&str] = match what {
+        PickFor::Browse => &TO_BROWSE,
+        PickFor::Exports => &FOR_EXPORTS,
+    };
+    if is_in(&library) && !fine.iter().any(|folder| is_in(&library.join(folder))) {
+        return Err(Cant::May(CantPick::Library));
     }
     Ok(real)
 }

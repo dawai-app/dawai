@@ -1,0 +1,5 @@
+{"is": "sounds", "ask": 5, "sounds": [
+  {"sound": 41, "name": "Kick 2.wav", "folder": 1, "length": 0.75},
+  {"sound": 42, "name": "Kick 2 soft.wav", "folder": 1, "in": {"id": 40, "name": "Kicks"}},
+  {"sound": 57, "name": "Kick 20.mp3", "folder": 3, "in": {"id": 56, "name": "Kicks"}, "only_online": true}
+], "all": 3, "not_read": 2}
