@@ -47,6 +47,19 @@ test("closed, it comes back only when it gets worse or was over, and it goes by 
   await tell(page, { how: "breaking", tracks: [one!.id, two!.id] });
   await says(page, "The sound is breaking up, because your Mac can’t keep up.");
   assert.equal(await notice(page).getAttribute("role"), "alert");
+  // The sound is fine again, but the song still takes nearly all the time: one that's there says so, and a closed one stays away.
+  await tell(page, { how: "nearly", tracks: [one!.id] });
+  await says(page, "Your Mac can hardly keep up.");
+  assert.notEqual(await notice(page).getAttribute("role"), "alert");
+  await tell(page, { how: "breaking", tracks: [one!.id] });
+  await says(page, "The sound is breaking up, because your Mac can’t keep up.");
+  await close();
+  await tell(page, { how: "nearly", tracks: [one!.id] });
+  await page.waitForFunction(() => (window as unknown as { dawai: { known(): { busy?: Busy } } }).dawai.known().busy?.how === "nearly");
+  await frames(page);
+  assert.equal(await notice(page).count(), 0, "it got weaker");
+  await tell(page, { how: "breaking", tracks: [one!.id] });
+  await says(page, "The sound is breaking up, because your Mac can’t keep up.");
   await tell(page, null);
   await notice(page).waitFor({ state: "detached" });
   // It isn't the song, so no track is named.
