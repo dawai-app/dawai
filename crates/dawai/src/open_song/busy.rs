@@ -19,9 +19,13 @@ const SLOW: u64 = 2;
 const HARD_IN: usize = 2;
 /// Below this it's easy again.
 const EASY: f64 = 0.65;
-/// It breaks up if sound came late in so many of the last seconds that are kept. It's over once all of those were easy.
+/// It breaks up if sound came late in so many of the last seconds that are kept. It's over once all of those were easy, or after
+/// [`QUIET`].
 const LATE_IN: usize = 2;
 const KEPT: usize = 5;
+/// After so many seconds in a row with no late sound it doesn't break up any more, however much the song uses (#1566). It's this
+/// long because a heavy place in a loop comes back every few bars, and the words would change each time.
+const QUIET: usize = 20;
 /// If the song used less than this on average, something else is to blame, and nothing is said before it breaks up.
 const BLAMED: f64 = 0.5;
 /// So many tracks are named.
@@ -57,12 +61,15 @@ impl Went {
 #[derive(Debug, Default)]
 struct Rule {
     last: VecDeque<Went>,
+    /// So many seconds in a row had no late sound.
+    quiet: usize,
     now: Option<HowBusy>,
 }
 
 impl Rule {
     /// Another second has gone by.
     fn next(&mut self, went: Went) {
+        self.quiet = if went.is_late() { 0 } else { self.quiet + 1 };
         self.last.push_back(went);
         if self.last.len() > KEPT {
             self.last.pop_front();
@@ -73,9 +80,12 @@ impl Rule {
             last.iter().map(|went| went.used).sum::<f64>() >= BLAMED * last.len() as f64;
         let is_hard = last.iter().filter(|went| went.is_hard()).count() >= HARD_IN;
         let is_easy = last.len() == KEPT && last.iter().all(Went::is_easy);
-        // It only ever goes from the weaker to the stronger until it's over, so the words don't go back and forth.
+        // It gets weaker only after a long time with no late sound, so the words don't go back and forth.
         self.now = match self.now {
             Some(_) if is_easy => None,
+            Some(HowBusy::Breaking | HowBusy::NotTheSong) if self.quiet >= QUIET => {
+                (is_hard && is_blamed).then_some(HowBusy::Nearly)
+            }
             None | Some(HowBusy::Nearly) if breaks && !is_blamed => Some(HowBusy::NotTheSong),
             Some(HowBusy::Breaking) => Some(HowBusy::Breaking),
             _ if breaks && is_blamed => Some(HowBusy::Breaking),
@@ -281,6 +291,53 @@ mod tests {
             ),
         ] {
             assert_eq!(says(seconds), wanted, "{seconds}");
+        }
+    }
+
+    #[test]
+    fn it_stops_saying_that_it_breaks_up_once_no_sound_was_late_for_a_while() {
+        let (nearly, breaks, other) = (Some(Nearly), Some(Breaking), Some(NotTheSong));
+        let after = |late: &str, second: &str, times| late.to_string() + &second.repeat(times);
+        // What it says from the second late sound on: this for so many seconds, and then that.
+        for (seconds, first, times, then) in [
+            // It still takes nearly all the time there is, by the average or by slow callbacks, or it doesn't.
+            (after("90! 90!", " 90", 25), breaks, 20, nearly),
+            (after("70! 70!", " 70+2", 25), breaks, 20, nearly),
+            (after("70! 70!", " 70", 25), breaks, 20, None),
+            // The song had little to do with it, and then grew.
+            (after("20! 20!", " 90", 25), other, 20, nearly),
+            // A heavy place in a loop comes back every eight seconds.
+            (
+                after("90! 90!", " 90 90 90 90 90 90 90! 90!", 5),
+                breaks,
+                41,
+                None,
+            ),
+            (
+                after("70! 70!", " 70 70 70 70 70 70 70! 70!", 5),
+                breaks,
+                41,
+                None,
+            ),
+            // One late sound just before the end starts it again, but not one that nobody could hear.
+            (
+                after("90! 90!", " 90", 18) + &after(" 90!", " 90", 22),
+                breaks,
+                39,
+                nearly,
+            ),
+            (
+                after("90! 90!", " 90", 18) + &after(" 90!_", " 90", 5),
+                breaks,
+                20,
+                nearly,
+            ),
+        ] {
+            let said = says(&seconds);
+            let wanted = |n| if n < times { first } else { then };
+            let wanted: Vec<_> = (0..said.len() - 1).map(wanted).collect();
+            assert_eq!(said[0], None, "{seconds}");
+            assert_eq!(said[1..], wanted, "{seconds}");
         }
     }
 }
