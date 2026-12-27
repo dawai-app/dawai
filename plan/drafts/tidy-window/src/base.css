@@ -77,7 +77,7 @@ input { user-select: text; -webkit-user-select: text; }
 .small .nav:not(.a), .small .sk, .small .views kbd, .small .ppl .b span { display: none; }
 .small .vol .fd.h { width: 54px; }
 .small .top { gap: 4px; }
-.small .ppl .b { padding: 0 6px; }
+.small .top .ppl .b.q { padding: 0; width: 26px; }
 
 /* levels, pans and knobs */
 .fd { position: relative; display: inline-block; flex: none; cursor: ns-resize; touch-action: none; border-radius: 3px; }
@@ -314,3 +314,5 @@ input { user-select: text; -webkit-user-select: text; }
 .nu { flex: none; width: 24px; height: 24px; padding: 0; font-size: 12px; background: color-mix(in srgb, var(--c) 36%, var(--ground)); } .nu.on { background: var(--c); color: var(--dark); font-weight: 620; }
 .srow.mrow .shead .lufs { margin-left: 6px; }
 [data-track="main"] .tn:not(.lit, .tile) { color: var(--ink); }
+.srow.sub .slane { height: 56px; overflow: hidden; }
+.srow.sub .slane > .roll { position: absolute; inset: 0; }
