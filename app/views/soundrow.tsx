@@ -5,7 +5,7 @@ import { acrossBoxes, boxMenu, useBoxActs } from "./boxmenu.ts";
 import { useTaking } from "./taking.tsx";
 import { useChangeTo } from "./changeto.tsx";
 import { useConnects } from "./connecting.tsx";
-import { WhereItGoes } from "./goes.tsx";
+import { WhereItGoes } from "./mixer/goes.tsx";
 import type { Kept } from "./kept.ts";
 import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "./leaving.tsx";
 import { closes, lineOf, whyLeaving, onLine, onRows, pitches, reachesNothing, sounding, typing, wayBack, type Act, type Channel, type Clip, type Lack, type Node, type Now, type Song, type Track, withGone } from "./model.ts";

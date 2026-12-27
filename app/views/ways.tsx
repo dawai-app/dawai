@@ -1,7 +1,7 @@
 // Where a box's sound goes, in its panel: one row for each way, which can be changed or removed, and "+ Send it to…".
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../look/index.ts";
-import { Line } from "./moves.tsx";
+import { Line } from "./racks/moves.tsx";
 import type { Act, Node, SoundWay } from "./model.ts";
 
 /** A way that moves no setting, so there's no amount. Why it couldn't be removed stands under it. */

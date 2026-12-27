@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button, NoKnob, RoundKnob, trackVars } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
-import { WhereItGoes } from "../goes.tsx";
+import { WhereItGoes } from "./goes.tsx";
 import { heardSays } from "../listens.tsx";
 import { listeners, typing, wayBack, type Act, type Song, type Track } from "../model.ts";
 import { wayRound, waySays } from "../round.ts";

@@ -1,0 +1,15 @@
+/* Upcoming changes on the next 8 bars. */
+.road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
+.road.grows .blank { padding: 10px 16px; }
+.road > canvas { position: absolute; inset: 0; }
+.road > .for { position: absolute; left: 50%; bottom: 12px; translate: -50%; padding: 4px 12px; background: var(--well); color: var(--dim); white-space: nowrap; } /* the bar lines go on behind it */
+.landing { --from: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); position: absolute; left: var(--from); top: calc(18px + var(--line) * 26px); }
+.landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
+.landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
+/* A ramp is as long as it takes. When it goes on past the 8 bars, its end is open. */
+.landing.lasts:not(.on) { right: auto !important; width: max(60px, calc((var(--bar) + var(--long) - var(--into, 0)) * 12.5% - 3px - var(--from))); } /* under way, it ends where it did */
+.landing.lasts .waiting-label { max-width: none; }
+.landing.on .waiting-label { clip-path: inset(0 2px 0 0); }
+.landing.on .waiting-label:focus-visible { clip-path: none; }
+.road-end { position: absolute; right: 6px; bottom: 2px; height: 24px; display: flex; align-items: center; gap: 10px; }
+.road-end .paused { padding: 0 4px; background: var(--well); color: var(--dim); font-size: var(--text-small); white-space: nowrap; } /* plain: it isn't a change */

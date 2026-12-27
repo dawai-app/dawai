@@ -37,7 +37,7 @@ function show(): BrowserWindow {
     window.focus();
     return window;
   }
-  // The page can't be drawn narrower: see views.css.
+  // The page can't be drawn narrower: see frame.css.
   window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
   window.once("closed", () => { window = undefined; menus(); });
   const w = window;
