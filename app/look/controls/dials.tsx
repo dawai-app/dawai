@@ -68,7 +68,7 @@ function useMover(s: Setting, turning: boolean) {
 /** Whose a change that waits is, and when it lands, by its number. The window gives it. Nothing for one that isn't on its way. */
 export const Arrivals = createContext<(change: number) => Pick<Arriving, "who" | "when"> | undefined>(() => undefined);
 /** What it's going to be. Not under a hand: that comes after. */
-function useComing(s: Setting, turning: boolean) {
+export function useComing(s: Pick<Setting, "coming">, turning = false) {
   const [now, set] = useState<Arriving>(), was = useRef(""), find = useContext(Arrivals);
   const step = () => {
     const c = turning ? undefined : s.coming?.(), by = c && find(c.change), next = c && by && { ...c, ...by }, is = next ? JSON.stringify(next) : "";

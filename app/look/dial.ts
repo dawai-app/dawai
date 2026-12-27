@@ -73,6 +73,8 @@ export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s, 
 const whom = (who: Person) => (who.shape === 0 ? "You" : who.name);
 /** What it's going to be, beside what it is: "Moss: 0 dB at bar 20". The line never breaks between a number and its unit. */
 export const comingLine = (c: Arriving) => `${whom(c.who)}: ${c.text.replaceAll(" ", "\u00a0")} ${c.when}`;
+/** The same of a Mute that a change will press or let go: "Moss unmutes it at bar 20". */
+export const mutingLine = (c: Arriving) => `${whom(c.who)} ${c.to ? "mute" : "unmute"}${c.who.shape === 0 ? "" : "s"} it ${c.when}`;
 /** The same after a full stop, for a screen reader. */
 export const comingAloud = (c: Arriving) => `${whom(c.who)} ${c.who.shape === 0 ? "change" : "changes"} it to ${c.text} ${c.when}.`;
 /** Where that will be heard, with what other things add to it now. */
