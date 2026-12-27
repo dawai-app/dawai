@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, pretend, type Its } from "./pretending.ts";
+import { answered, pretend } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = (more = "") => gallery.open(`graph&pretend=${more}`);
