@@ -1,0 +1,65 @@
+// Racks in the window: what dawai's records come to on screen, and what their menu asks for.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { channels, type Said } from "../views/model.ts";
+import { acting } from "./act.ts";
+import { Dawai } from "./dawai.ts";
+import type { Ask } from "./messages.ts";
+import { Pretend } from "./pretend.ts";
+import type { Id } from "./records.ts";
+import { NODES, racked } from "./songs.ts";
+
+const settled = () => new Promise<void>((r) => setImmediate(r));
+
+async function start() {
+  const ids = racked(), pretend = new Pretend(ids.song, NODES), dawai = new Dawai(pretend.connect);
+  await settled();
+  const said: Said[] = [];
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
+  const music = () => dawai.known().music!, track = (id: Id) => channels(music()).find((t) => t.id === id)!;
+  return { pretend, act, asked, said, music, track, ids };
+}
+
+test("a rack has its devices and its knobs, and only the song's macros are pinned", async () => {
+  const { music, track, ids } = await start();
+  assert.deepEqual(music().macros.map((m) => m.name), ["Energy"]);
+  assert.deepEqual(music().racks!.map((r) => [r.name, r.track, r.knobs.map((k) => [k.name, k.text, k.links.length])]), [["Kit glue", ids.drums, []], ["Growl", ids.bass, [["Dirt", "52 %", 1], ["Space", "35 %", 0]]]]);
+  assert.deepEqual(track(ids.bass).nodes.map((n) => [n.name, n.rack]), [["Saw", undefined], ["Filter", undefined], ["EQ", ids.growl], ["Echo", ids.growl], ["Duck", undefined]]);
+  // What's in a Notes box is in the box's rack.
+  assert.deepEqual(track(ids.drums).nodes.map((n) => [n.name, n.rack]), [["Kit", ids.glue], ["Kick", ids.glue], ["Press", ids.glue]]);
+  assert.equal(track(ids.bass).nodes[2]!.settings[0]!.movedBy, "Dirt");
+});
+
+test("a rack is removed with all that's in it, duplicated and renamed", async () => {
+  const { pretend, act, asked, said, ids } = await start(), gone = (id: Id) => ({ gone: pretend.song.get(id)! });
+  pretend.acts = { did: [ids.box, ids.press, ids.glue].map(gone) };
+  await act.rack!(ids.glue, "remove");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "take_out_rack", id: ids.glue }] });
+  assert.equal(said.at(-1)!.text, "Removed Kit glue and the 3 devices in it.");
+  pretend.acts = { did: [{ made: { id: "k900", kind: "rack", in: ids.bass, name: "Growl 2" } }], ids: { "?copy": "k900" }, outcome: { turned_down: [{ id: "k900", by: 6 }] } };
+  assert.equal(await act.rack!(ids.growl, "duplicate"), "k900");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "copy_rack", as: "?copy", id: ids.growl }] });
+  assert.equal(said.at(-1)!.text, "Duplicated Growl as Growl 2. The copy was turned down 6 dB.");
+  await act.renameRack!(ids.growl, "Snarl");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ set: ids.growl, field: "name", now: "Snarl" }] });
+});
+
+test("a copy of a rack's device stays in the rack", async () => {
+  const { pretend, act, asked, ids } = await start();
+  const copied = async (track: Id, node: Id) => {
+    pretend.acts = { did: [], ids: {} };
+    await act.box(track, node, "duplicate");
+    return (asked().at(-1) as { steps: { in?: Id }[] }).steps[0]!.in;
+  };
+  // The last effect's copy would land after the rack. Any other effect's is between two of its own already.
+  assert.deepEqual([await copied(ids.bass, ids.echo), await copied(ids.bass, ids.eq), await copied(ids.bass, ids.filter)], [ids.growl, undefined, undefined]);
+  assert.equal(await copied(ids.drums, ids.box), ids.glue);
+});
+
+test("a device that's moved out of its rack says which knob lost it", async () => {
+  const { pretend, act, said, ids } = await start(), cable = [...pretend.song.values()].find((x) => x.kind === "cable" && x.from === ids.dirt)!;
+  pretend.acts = { did: [{ gone: cable }], outcome: { cleared: [{ id: cable.id }] } };
+  await act.box(ids.bass, ids.eq, "earlier");
+  assert.equal(said.at(-1)!.text, "Moved EQ. Dirt no longer moves EQ bass.");
+});

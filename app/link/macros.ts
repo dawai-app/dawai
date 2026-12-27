@@ -24,7 +24,7 @@ export function settingAt(dawai: Dawai, to: MoveTarget) {
   return node && s ? { node, s } : undefined;
 }
 
-export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
+export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -62,6 +62,7 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
   return {
     macro: (id, value, exact) => void turn(id, "value", value, song.is(id as Ref, "node")?.name, exact),
     renameMacro: rename,
+    renameRack: rename,
     laneOf: (to) => {
       const at = settingAt(dawai, to), id = at && `${at.node.id} ${at.s.id}`;
       return id !== undefined && dawai.lane(id) ? id : undefined;

@@ -30,7 +30,7 @@ export const changed = (name: string, is: string, gone: readonly string[], moved
     : gone.length ? ` ${moved.length ? `${gone.join(", ")} and what moved ${moved.length < gone.length ? and(moved) : gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved.length ? "are" : "is"} gone.` : "")
   + (more ? " Some of what was connected is gone." : "");
 
-export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "sendSound" | "boxIs" | "swapNode"> {
+export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "rack" | "sendSound" | "boxIs" | "swapNode"> {
   const { song } = dawai;
   const inside = (box: string): number => song.naming(box as Ref, "node").filter((n) => n.in === box).reduce((sum, n) => sum + 1 + inside(n.id), 0);
   /** The track a box is in, however deep. */
@@ -43,6 +43,25 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     const cables = song.naming(node as Ref, "cable").filter((w) => w.to === node && (w.into ?? "sound") === "sound");
     return cables.length > 0 && cables.every((w) => w.from === box || (!seen.has(w.from) && !!song.is(w.from as Ref, "node") && onlyFrom(w.from, box, seen.add(w.from))));
   };
+  /** Each cable of a node, as what's said if it's cleared. What's gone can't be looked at afterwards, so this comes first. */
+  const waysOf = (n: Of<"node">, name: string) => {
+    const { nodes } = dawai.known(), type = (id: string) => nodes.find((x) => x.id === song.is(id as Ref, "node")?.is);
+    return new Map(song.naming(n.id, "cable").map((w) => {
+      const out = w.from === n.id, there = out ? w.to : w.from;
+      const setting = type(w.to)?.settings.find((s) => s.id === w.into)?.name;
+      const [who, what] = out ? [name, named(there) ?? ""] : [named(there) ?? "", name];
+      return [w.id as string, lostWay(who, what, w.into ?? "sound", setting)];
+    }));
+  };
+  /** A copy of a source or a Notes box in a rack stays in it, and so does one of the last effect. Any other effect's copy goes
+   *  right after it, which is in the rack already. */
+  const rackFor = (n: Of<"node">, track: string): Id | undefined => {
+    if (n.rack === undefined) return undefined;
+    const { music, nodes } = dawai.known(), is = nodes.find((x) => x.id === n.is);
+    const effect = !!is && !is.holds && is.gives === "sound" && is.inputs.includes("sound");
+    const last = (music && channels(music))?.find((t) => t.id === track)?.nodes.findLast((x) => x.rack === n.rack && !x.inside);
+    return effect && last?.id !== n.id ? undefined : (n.rack as Id);
+  };
   /** Into the Notes box `into`, or without one out of the box it's in. */
   const across = async (n: Of<"node">, name: string, into: string | undefined) => {
     const { nodes } = dawai.known(), type = (id: string) => nodes.find((x) => x.id === song.is(id as Ref, "node")?.is);
@@ -52,14 +71,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     const step: Step = into !== undefined ? { do: "move_node", id: n.id as Id, in: into as Id }
       : here?.gives === "control" ? { do: "move_node", id: n.id as Id, in: track.id as Id }
       : { do: "move_node", id: n.id as Id, after: n.in as Id };
-    const box = named(into ?? n.in);
-    // What's gone can't be looked at afterwards.
-    const cables = new Map(song.naming(n.id, "cable").map((w) => {
-      const out = w.from === n.id, there = out ? w.to : w.from;
-      const setting = type(w.to)?.settings.find((s) => s.id === w.into)?.name;
-      const [who, what] = out ? [name, named(there) ?? ""] : [named(there) ?? "", name];
-      return [w.id as string, lostWay(who, what, w.into ?? "sound", setting)];
-    }));
+    const box = named(into ?? n.in), cables = waysOf(n, name);
     const effect = !!here && here.gives === "sound" && here.inputs.includes("sound");
     const others = song.naming(track.id as Ref, "node").some((x) => x.in === track.id && x.id !== into && !x.own && (type(x.id)?.holds || (type(x.id)?.gives === "sound" && !type(x.id)?.inputs.includes("sound"))));
     const fewer = into !== undefined && effect && others && !onlyFrom(n.id, into);
@@ -157,7 +169,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         const still = (o.outcome?.move_nothing ?? []).flatMap((x) => (song.is(x as Ref, "node") ? named(x) ?? [] : []));
         notice("removed box", curly(removed(name, held, lost, still)), o.number, { name });
       } else if (does === "duplicate") {
-        const o = await change([{ do: "copy_node", as: "?copy", id }]);
+        const rack = rackFor(n, track), o = await change([{ do: "copy_node", as: "?copy", id, ...(rack && { in: rack }) }]);
         if (o.is !== "done") return tell(o, { name, done: "duplicated", doing: "duplicating" });
         const copy = o.ids?.["?copy"], is = dawai.known().nodes.find((x) => x.id === n.is);
         // Beside the first one, both are heard.
@@ -170,8 +182,32 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         if (!other) return;
         // Either way the two change places. Past Master's level it's the box itself that moves.
         const step: Step = past ? { do: "move_node", id, after: past } : does === "later" ? { do: "move_node", id, after: other } : { do: "move_node", id: other, after: id };
-        tell(await change([step]), { name, done: "moved", doing: "moving" });
+        // Out of its rack, it loses what the rack's knobs moved of it.
+        const cables = waysOf(n, name), o = await change([step]);
+        const lost = o.is === "done" ? (o.outcome?.cleared ?? []).flatMap((c) => cables.get(c.id) ?? []) : [];
+        if (o.is === "done" && lost.length) notice("moved box", curly([`Moved ${name}.`, ...lost].join(" ")), o.number, { name });
+        else tell(o, { name, done: "moved", doing: "moving" });
       }
+    },
+    rack: async (rack, does) => {
+      const r = song.is(rack as Ref, "rack");
+      if (!r) return;
+      const id = r.id as Id, name = r.name, { nodes } = dawai.known(), in_ = song.naming(r.id, "node").filter((n) => n.rack === r.id && n.is !== "macro");
+      if (does === "remove") {
+        const held = in_.reduce((sum, n) => sum + 1 + inside(n.id), 0), o = await change([{ do: "take_out_rack", id }]);
+        if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
+        const lost = [...new Set((o.outcome?.lost_trigger ?? []).flatMap((x) => trackOf(x)?.name ?? []))];
+        const still = (o.outcome?.move_nothing ?? []).flatMap((x) => (song.is(x as Ref, "node") ? named(x) ?? [] : []));
+        return void notice("removed box", curly(removed(name, held, lost, still)), o.number, { name });
+      }
+      const o = await change([{ do: "copy_rack", as: "?copy", id }]);
+      if (o.is !== "done") return tell(o, { name, done: "duplicated", doing: "duplicating" });
+      const copy = o.ids?.["?copy"], lower = o.outcome?.turned_down?.find((x) => x.id === copy)?.by;
+      // A copy of a source plays beside the first one.
+      const plays = in_.some((n) => { const is = nodes.find((x) => x.id === n.is); return !!is && (is.holds || (is.gives === "sound" && !is.inputs.includes("sound"))); });
+      const says = plays ? `Copied ${name}. Both play, so it’s louder.` : `Duplicated ${name} as ${(copy && song.is(copy as Ref, "rack")?.name) ?? ""}.`;
+      notice("duplicated box", curly(lower ? `${says} The copy was turned down ${lower} dB.` : says), o.number, { name });
+      return copy;
     },
   };
 }

@@ -8,13 +8,14 @@ import { useChangeTo } from "../changeto.tsx";
 import { useConnects } from "../connecting.tsx";
 import type { Kept } from "../kept.ts";
 import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "../leaving.tsx";
-import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, type Act, type Channel, type Node, type Song, type Track } from "../model.ts";
+import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, type Act, type Channel, type Node, type Rack, type Song, type Track } from "../model.ts";
 import { useTaking } from "../taking.tsx";
 import { openSound, useBox } from "../tabs/sound.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
 import type { ViewProps } from "../views.tsx";
 import { Cables, usePointing } from "./wholecables.tsx";
 import { columns, heardTracks } from "./wholeplaces.ts";
+import { rackMenu, rackState } from "./rack.tsx";
 import "./whole.css";
 
 /** `onGraph`: a track's name was pressed. `macroAt`: a macro's knob, so what it moves lights up while it's pointed at. */
@@ -50,8 +51,23 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
   const run = useBoxActs(act, t.id, line), swaps = useChangeTo(song, t, act, line, (id) => onDevice(id)), taking = useTaking(song, t.id, act, line);
   // A plain send's `feed` has no device, unless there's something to see on it. It's the thin cable.
   const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
-  const devices = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }))
+  // A rack is one device here, where its first one stands.
+  const racks = new Map((song.racks ?? []).filter((r) => r.track === t.id).map((r) => [r.id, r]));
+  const knobs = [...song.macros, ...[...racks.values()].flatMap((r) => r.knobs)];
+  const devices = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: knobs.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }))
     .filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
+  const rackBox = (rack: Rack) => {
+    const inside = t.nodes.filter((n) => n.rack === rack.id), names = inside.filter((n) => !inside.some((x) => x.id === n.inside)).map((n) => n.name).join(", ");
+    const { state, bad } = rackState(rack, inside, false), coming = inside.every((n) => t.coming?.boxes.has(n.id)) ? t.coming?.boxes.get(inside[0]!.id) : undefined;
+    return (
+      <div key={rack.id} data-box data-box-id={rack.id} data-rack inert={!!why}>
+        <Box selected={chosen && box === rack.id} name={rack.name} hint={`Rack: ${names}`} label={[rack.name, "rack", state, `with ${names}`].filter(Boolean).join(", ")} track={t.colour} state={state} bad={bad} coming={coming}
+          moved={inside.some((n) => knobs.some((m) => m.moves.some((v) => v.track === t.id && t.nodes[v.node]?.id === n.id)))}
+          menu={rackMenu(() => rename(rack.id), (what) => run(rack.id, `rack ${what}`))} onPress={() => onDevice(rack.id)} onOpen={() => onDevice(rack.id)}
+          onRename={renaming === rack.id ? (to) => closes(to && to !== rack.name ? act.renameRack?.(rack.id, to) : undefined, () => rename(undefined)) : undefined} />
+      </div>
+    );
+  };
   const said = main ? "Master: show its sound" : `${nameAloud(t)}: ${playing ?? "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`;
   return (
     <section className={"song-card" + (hub ? " hub" : "") + (main ? " master" : "") + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")}
@@ -67,13 +83,17 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
         {!main && !why && t.goes?.length === 0 && <span className="dim">No output</span>}
       </div>
       <div className="song-devices" role="group" aria-label={`${t.name}: sound`} {...arrows} title={why}>
-        {withGone(devices.map(({ node: n, at, state, moved }) => ({ id: n.id, is: (
-          <div key={n.id} data-box data-box-id={n.id} data-node={at} inert={!!why}>
-            <Box selected={chosen && box === n.id} onOpen={() => onDevice(n.id, true)} menu={boxMenu(act, n, { take: taking.take, across: acrossBoxes(act, song, t, n, (does) => run(n.id, does)), open: () => onDevice(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
-              onRename={renaming === n.id ? (to) => closes(to && to !== n.name ? act.renameBox(t.id, n.id, to) : undefined, () => rename(undefined)) : undefined}
-              name={n.name} hint={n.lack?.why} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved}
-              pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onDevice(n.id)} />
-          </div>) })), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
+        {withGone(devices.flatMap(({ node: n, at, state, moved }, i) => {
+          const rack = n.rack === undefined ? undefined : racks.get(n.rack);
+          if (rack) return devices.findIndex((d) => d.node.rack === rack.id) === i ? [{ id: n.id, is: rackBox(rack) }] : [];
+          return [{ id: n.id, is: (
+            <div key={n.id} data-box data-box-id={n.id} data-node={at} inert={!!why}>
+              <Box selected={chosen && box === n.id} onOpen={() => onDevice(n.id, true)} menu={boxMenu(act, n, { take: taking.take, across: acrossBoxes(act, song, t, n, (does) => run(n.id, does)), open: () => onDevice(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
+                onRename={renaming === n.id ? (to) => closes(to && to !== n.name ? act.renameBox(t.id, n.id, to) : undefined, () => rename(undefined)) : undefined}
+                name={n.name} hint={n.lack?.why} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved}
+                pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onDevice(n.id)} />
+            </div>) }];
+        }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
       </div>
       {swaps.panel}
       {taking.menu}

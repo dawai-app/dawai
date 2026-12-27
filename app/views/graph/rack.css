@@ -1,0 +1,31 @@
+/* A rack: see rack.tsx. Open, it's only an outline: the ground behind a Notes box in it has to show, and the cables. */
+.rack { display: grid; justify-items: start; align-content: start; border-radius: var(--size-radius); }
+.rack > header { display: flex; align-items: center; gap: 8px; justify-self: stretch; padding-right: 4px; }
+.rack > header > .state { font-size: var(--text-small); color: var(--dim); }
+.rack.failed > header > .state { color: var(--alarm); }
+.rack-name { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
+.rack-name b { font-weight: 560; white-space: nowrap; }
+.rack-name .icon { width: 15px; height: 15px; }
+.rack-fold { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; padding: 0; background: none; border-radius: 3px; }
+.rack-fold:hover, .rack-name:hover { background: var(--lifted); }
+.rack-fold .icon { width: 15px; height: 15px; }
+.rack > .knobs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 6px; }
+.rack-inside { max-width: 210px; margin: 0; padding: 0 11px 8px; font-size: var(--text-small); color: var(--dim); }
+.rack-waits { display: flex; align-items: center; gap: 5px; margin: 0; padding: 0 11px 6px; font-size: var(--text-small); white-space: nowrap; }
+.rack-waits .mark { width: 10px; height: 10px; }
+.rack.open { padding-bottom: 12px; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.rack.open.selected { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.rack.open.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.rack.open.coming { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; box-shadow: none; }
+.rack.folded { min-width: 150px; }
+.rack.folded > header { min-width: 100%; }
+.rack-row { display: flex; gap: 34px; align-items: start; padding: 12px 14px 0; }
+/* A rack with what moves it from outside, or listens for it, under it. */
+.rack-stack { display: grid; gap: 30px; justify-items: start; }
+.rack .icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rack > header, .rack > .knobs, .rack > p { position: relative; z-index: 1; }
+/* An open one isn't a ground of its own, so its name and knobs have one, over the cables. It stops short of the edges,
+ * where the cable runs in and out. */
+.rack.open > header, .rack.open > .knobs { margin-inline: 14px; background: var(--well); }
+.rack.open > header { margin-top: 2px; padding-right: 0; }
+.rack.open .rack-name { padding-inline: 2px; }
