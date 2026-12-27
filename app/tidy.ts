@@ -28,13 +28,13 @@ await Promise.all(jobs.map(async ([d, size]) => {
   await go("view=song"); await step("song-unfolded", () => page.evaluate(() => { const g = globalThis as any; (document.querySelectorAll("[data-do^=unfold]")[2] as HTMLElement).click(); }));
   await go("view=clips"); await step("catch", () => page.locator('[data-f="pop:catch"]').click());
   await go("view=clips"); await step("tip-auto", async () => { await page.locator('.ics [data-do="autoall"]').hover(); await page.waitForTimeout(450); });
-  await go("view=clips"); await step("macros", () => page.locator('[data-f="pop:macros"]').first().click());
+  if (d === "a") await go("view=clips"); if (d === "a") await step("macros", () => page.locator('[data-f="pop:macros"]').first().click());
   await go("view=sound"); await step("macro-lines", async () => { await page.locator('[data-macro="1"]').first().hover(); await page.waitForTimeout(450); });
   await go("view=clips"); await step("listening", async () => { await page.locator(".find").fill("fe"); await page.locator('.it[data-drag^="sample"]').first().click(); await page.waitForTimeout(900); });
   const drag = async (item: string, to: () => Promise<{ x: number; y: number }>, name: string, view: string, drop = true) => { await go(`view=${view}`); await step(name, async () => { await page.locator(".find").fill(item); const a = (await page.locator(`.it[data-drag*=":${item}"]`).first().boundingBox())!; await page.mouse.move(a.x + 30, a.y + 10); await page.mouse.down(); await page.mouse.move(a.x + 60, a.y + 30, { steps: 3 }); const p = await to(); await page.mouse.move(p.x, p.y, { steps: 6 }); await page.mouse.move(p.x + 1, p.y); }); if (drop) await step(name + "-dropped", () => page.mouse.up()); };
   const mid = async (q: string, dx = 0.5, dy = 0.5) => { const b = (await page.locator(q).first().boundingBox())!; return { x: b.x + b.width * dx, y: b.y + b.height * dy }; };
   await drag("Echo", () => mid('[data-chain="main"] [data-box]:nth-child(3)', 0.9, 0.9), "drag-master", "clips");
-  await drag("Reverb", () => mid('[data-track]:not([data-track="main"]) .ct .clip', 0.5, 0.5), "drag-track", "clips");
+  await drag("Reverb", () => mid('.clip[data-slot]', 0.5, 0.5), "drag-track", "clips");
   await drag("Dub throw", () => mid(".sound .urow:nth-child(4) [data-box]:nth-child(2)", 0.95, 0.5), "drag-between", "sound");
   await drag("Harbour", () => mid("[data-slot].empty"), "drag-sample", "clips");
   const sent = await page.locator(".kn.mini[role=slider]").count(); console.log(d, size, "send knobs", sent);
