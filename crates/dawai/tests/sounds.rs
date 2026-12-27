@@ -1496,7 +1496,14 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
     };
     // A control in there, that moves this setting.
     let moved = |draft: &mut SongDraft, is: &str, to, (node, into): (Id, &str), amount: f64| {
-        let control = add(draft, is, to);
+        let control = AddNode {
+            place: Where::In(to),
+            is: is.into(),
+            name: is.into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        let control = draft.add_node(control).unwrap().node;
         let cable = draft.new_id(Kind::Cable);
         let ends = [("from", control.into()), ("to", node.into())];
         let how = [("into", into.into()), ("amount", amount.into())];
