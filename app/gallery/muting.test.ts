@@ -76,7 +76,7 @@ for (const view of ["Song", "Clips"] as const) test(`in ${view} Mute says what's
   assert.deepEqual(faults, []);
 });
 
-test("a choice has its hand at what's heard, says what's coming, and a key works on what's shown", async () => {
+test("a choice has its hand at what's heard, says what's coming, and picking that is asked for", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).click();
@@ -88,10 +88,10 @@ test("a choice has its hand at what's heard, says what's coming, and a key works
   assert.match((await kind.getAttribute("title"))!, /^Low, Moss: High at bar 20$/);
   assert.ok(await kind.locator(".dashes").getAttribute("d"));
   await kind.focus();
-  // One step up from the Low that's shown, not from the High that the song has.
-  const done = await presses(page, () => page.keyboard.press("ArrowUp"));
-  await page.waitForFunction(() => document.querySelector("[role=slider][aria-label=Kind]")?.getAttribute("aria-valuetext") === "Band");
-  assert.deepEqual(await done(), [{ field: "set.kind", now: "Band" }]);
+  // The very value that waits, which the song has already: End is the last of the choices.
+  const done = await presses(page, () => page.keyboard.press("End"));
+  await page.waitForFunction(() => document.querySelector("[role=slider][aria-label=Kind]")?.getAttribute("aria-valuetext") === "High");
+  assert.deepEqual(await done(), [{ field: "set.kind", now: "High" }]);
   await waits(page, { setting: "kind", to: "High" });
   await frames(page);
   assert.equal(await kind.locator(".tick").getAttribute("d"), "");
