@@ -26,6 +26,8 @@ export interface Moves {
   act: Act;
   onMoved: (to: string, box: string) => void;
   place?: (box: string, by: { x: number; y: number }) => void;
+  /** Which racks are open. */
+  open?: (rack: string) => boolean;
 }
 
 /** The handlers go on what holds the devices. `drawn` goes anywhere. */
@@ -69,7 +71,7 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
       const { song } = latest.current, track = trackOf(at.id), node = track && [...track.nodes, ...track.controls].find((n) => n.id === at.id);
       if (!track || !node) return stop.current?.(); // someone else removed it
       aim.over?.removeAttribute("data-moving-over");
-      aim = at.placed ? {} : aimAt(within.current!, song, track, at.id, pointer, move);
+      aim = at.placed ? {} : aimAt(within.current!, song, track, at.id, pointer, move, latest.current.open);
       aim.over?.setAttribute("data-moving-over", aim.cannot ? "cannot" : "can");
       hold({ id: at.id, name: node.name, colour: track.colour, ...pointer, aim });
     };
@@ -112,7 +114,7 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
     if (!at || at.placed || !latest.current.act.moveBox) return;
     e.preventDefault();
     e.stopPropagation();
-    const track = trackOf(at.id)!, all = places(track, at.id), now = all.findIndex((p) => samePlace(p, placeOf(track, at.id))), to = now < 0 ? undefined : all[now + by];
+    const track = trackOf(at.id)!, all = places(track, at.id, latest.current.open), now = all.findIndex((p) => samePlace(p, placeOf(track, at.id))), to = now < 0 ? undefined : all[now + by];
     if (!to || e.repeat) return;
     keep.current = at.id;
     void move(at.id, to);
@@ -127,7 +129,7 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
 }
 
 /** What's under the pointer: a track's name, or a place among the devices. */
-function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, pointer: { x: number; y: number }, move: (id: string, to: Place) => void): Aim {
+function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, pointer: { x: number; y: number }, move: (id: string, to: Place) => void, open?: (rack: string) => boolean): Aim {
   const under = document.elementFromPoint(pointer.x, pointer.y);
   if (!under) return {};
   const moved = track.nodes.find((n) => n.id === id)!;
@@ -146,19 +148,24 @@ function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, poin
   if (!card && within.matches(".song-cards")) return {};
   const column = !!card?.matches(".hub");
   const box = (of: string) => within.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(of)}"][data-part="chain"] > .node, [data-box][data-box-id="${CSS.escape(of)}"] > .node`)?.getBoundingClientRect();
-  const all = places(track, id), ground = [...within.querySelectorAll<HTMLElement>("[data-ground]")].find((g) => { const r = g.getBoundingClientRect(); return pointer.x > r.left && pointer.x < r.right && pointer.y > r.top && pointer.y < r.bottom; });
+  const all = places(track, id, open), ground = [...within.querySelectorAll<HTMLElement>("[data-ground]")].find((g) => { const r = g.getBoundingClientRect(); return pointer.x > r.left && pointer.x < r.right && pointer.y > r.top && pointer.y < r.bottom; });
   const here = all.filter((p) => (ground ? p.on === ground.dataset.ground : p.on === track.id));
   // Where each place's line would stand: before what comes there, or else after all that's before it.
   const lines = here.flatMap((p) => {
     const row = track.nodes.filter((n) => n.id !== id && n.inside !== id && !n.loose && (p.on === track.id ? !n.inside : n.inside === p.on));
     const late = (n: { id: string }) => track.late !== undefined && track.nodes.findIndex((x) => x.id === n.id) >= track.late;
-    const next = p.before === undefined ? undefined : box(p.before);
+    // Just outside a rack, the line stands outside its frame.
+    const top = track.nodes.filter((n) => n.id !== id && !n.loose && !n.inside), at = top.findIndex((n) => n.id === p.before);
+    const frame = (rack?: string) => (rack === undefined ? undefined : within.querySelector(`[data-rack][data-box-id="${CSS.escape(rack)}"]`)?.getBoundingClientRect());
+    const first = at >= 0 && top[at - 1]?.rack !== top[at]!.rack ? frame(top[at]!.rack) : undefined;
+    const next = p.before === undefined ? undefined : (first ?? box(p.before));
     if (next) return [{ p, x: column ? next.left : next.left - 8, y: column ? next.top - 3 : next.top, width: next.width, height: next.height }];
     // A card shows only what's on the track's own line, so a place before anything else there can't be pointed at.
     if (p.before !== undefined) return [];
     // Last: after the last device there, which for a Notes box is after all that's in it. With none, by the level or the box.
     const last = row.filter((n) => p.on !== track.id || late(n) === !!p.late).at(-1), mixer = within.querySelector("[data-mixer]")?.getBoundingClientRect();
-    const after = last ? (last.holds ? (within.querySelector(`[data-ground="${CSS.escape(last.id)}"]`)?.getBoundingClientRect() ?? box(last.id)) : box(last.id)) : p.on === track.id ? undefined : box(p.on);
+    const round = p.on === track.id ? frame(last?.rack) : undefined;
+    const after = round ?? (last ? (last.holds ? (within.querySelector(`[data-ground="${CSS.escape(last.id)}"]`)?.getBoundingClientRect() ?? box(last.id)) : box(last.id)) : p.on === track.id ? undefined : box(p.on));
     if (after) return [{ p, x: column ? after.left : after.right + 8, y: column ? after.bottom + 3 : after.top, width: after.width, height: Math.min(after.height, 60) }];
     return mixer ? [{ p, x: p.late ? mixer.right + 8 : mixer.left - 8, y: mixer.top, width: 0, height: Math.min(mixer.height, 60) }] : [];
   });

@@ -7,7 +7,7 @@ import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
 import { WITH_DEVICES, pictured } from "./devices.ts";
-import { NODES, boxed, large, mastered, mixing, recordings, sampled, sending, small, unjoined } from "../link/songs.ts";
+import { NODES, boxed, large, mastered, mixing, oneRack, racked, recordings, sampled, sending, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
@@ -100,7 +100,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {}) {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : song, scene === "pictures" ? WITH_DEVICES : NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "racks" ? racked().song : scene === "onerack" ? oneRack().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : song, scene === "pictures" ? WITH_DEVICES : NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     if (scene === "master") p.louder = { set: mastered().limiter, field: "set.push" };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
@@ -116,5 +116,5 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
   const [pick] = useState(() => (ask.has("mac") ? () => picks((window as unknown as { pretend: Pretend }).pretend)() : undefined));
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
   const view = (ask.get("view") as View) ?? "Song";
-  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "racks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
 }
