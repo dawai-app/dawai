@@ -126,6 +126,30 @@ test("a set value marks that setting only, each with whoever set it, and an undo
   assert.deepEqual(settings(), [`${filter} cutoff: Moss`]);
 });
 
+test("your own takes the mark off the knob, also of what hasn't landed yet, and your undo brings it back", async () => {
+  const { pretend, dawai, waits, marks } = await start(), knobs = () => [...dawai.justSet().keys()], theirs = [`${filter} cutoff`];
+  const undo = async () => { void dawai.ask("undo", { number: pretend.number }); await settled(); };
+  const track = () => assert.deepEqual(marks().map((m) => m[1]), ["Moss"]);
+  pretend.by(MOSS, cutoff(900));
+  pretend.by("p1", cutoff(700));
+  assert.deepEqual(knobs(), []);
+  track();
+  await undo();
+  assert.deepEqual(knobs(), theirs);
+  track();
+  // Theirs waits, you set it, and then their moment comes.
+  const next = pretend.number + 1;
+  waits(next);
+  pretend.by(MOSS, cutoff(800));
+  pretend.by("p1", cutoff(600));
+  waits();
+  assert.deepEqual(knobs(), []);
+  track();
+  // What they set after yours has its mark.
+  pretend.by(MOSS, cutoff(500));
+  assert.deepEqual(knobs(), theirs);
+});
+
 test("a new sound marks none of its knobs: a new box, or another in its place", async () => {
   const { pretend, dawai, marks } = await start();
   pretend.by(MOSS, { set: filter, field: "is", now: "sampler" }, cutoff(900));
