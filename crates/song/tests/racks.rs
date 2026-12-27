@@ -676,6 +676,14 @@ fn nothing_goes_twice_through_a_rack_that_takes_two_sounds() {
     let (track, tape, one, two, three) = (line.track, line.tape, line.one, line.two, line.three);
     let other = line.desk.adds(Place::After(three), "tape", "Other");
     let its = line.desk.adds(Place::After(other), "wobbler", "Its");
+    // They go to different places. Together at both, each would be heard twice.
+    let rack = line.group(&[one, its]);
+    let new = line.desk.adds(Place::In(rack), "wobbler", "New");
+    assert_eq!(line.sound(other), ["Other Its New"]);
+    assert_eq!(line.sound(tape), ["Tape One Two Three"]);
+    line.desk.does(|draft| draft.take_out(new));
+    line.desk.does(|draft| draft.ungroup(rack));
+
     let rack = line.group(&[three, its]);
     let copy = copy_of(rack, Place::After(rack));
     for no in [
