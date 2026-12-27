@@ -146,6 +146,7 @@ test("the ramp box: Start and Enter ask, and the longest refusal is read in full
 
   const { page: held } = await open("view=Song&state=ramp-held");
   await held.getByText("Ana has hold of Energy.").waitFor();
+  await held.locator(".ramp-box input").first().focus(); // the box stays open while the keyboard is in it
   await held.setViewportSize({ width: 1080, height: 280 });
   await held.locator(".bigs .ramp-box").waitFor(); // in a low window it scrolls with the knobs: made anew there, so what was selected in it isn't any more
   await held.locator(".ramp-box input").first().fill("80");

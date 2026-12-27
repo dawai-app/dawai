@@ -124,6 +124,8 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="12"] .listening > .volume > :is(.icon, .bar) { display: none; }
 .topbar:not([data-step~="12"]) .volume > .speaker { display: none; }
 .topbar[data-step~="13"] { gap: 2px; }
+.topbar[data-step~="13"] .button:has(> .facts) { margin: 0; }
+.topbar[data-step~="13"] .song-name > .button { margin: 0 -2px 0 0; }
 .topbar[data-step~="13"] :is(.button.quiet, .back-to-song > .button, .tempo-back > .button, .loops > .button, .solo-note > .button, .choices button) { padding: 0 4px; }
 .topbar .volume .popover .bar { width: 120px; }
 .topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
