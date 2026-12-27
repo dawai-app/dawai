@@ -2,6 +2,7 @@
 // works out how it's joined up, and does the searching.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Blank, Day, Field, List, Menu, PanelUnder, Row } from "../look/index.ts";
+import { begins, isShort } from "./short.ts";
 import type { Act, Channel, Master, Module, Node, PlaceFor, Song } from "./model.ts";
 
 const WHOLE = "The whole track";
@@ -38,16 +39,19 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const [text, setText] = useState(""), [found, setFound] = useState<{ for: string; ids: string[]; wrong?: string }>();
   const asked = act.find && text.trim() ? text : undefined, typed = useRef(asked);
   typed.current = asked;
+  // What the window finds itself is kept as what was found too, so that its rows stay while dawai looks for the third letter.
+  const near = asked !== undefined && isShort(asked) ? { for: asked, ids: (song.modules ?? []).filter((m) => begins(m.name, asked)).map((m) => m.id), wrong: undefined } : undefined;
   useEffect(() => {
     if (asked === undefined) return setFound(undefined);
+    if (near) return setFound(near);
     void (async () => {
       const got = await act.find!(asked, "node");
       if (got && typed.current === asked) setFound({ for: asked, ...("found" in got ? { ids: got.found.map((f) => f.id) } : { ids: [], wrong: got.wrong }) });
     })();
   }, [asked]);
-  const searching = asked !== undefined && found !== undefined;
+  const got = near ?? found, searching = asked !== undefined && got !== undefined;
   const fits = (m: Module) => !(master && (m.kind === "source" || m.holds)) && (!change || (m.kind === change.kind && !m.holds && m.id !== change.is));
-  const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || found.ids.includes(m.id)));
+  const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || got.ids.includes(m.id)));
 
   /** The limiter goes last on Master, after its level, wherever the others go. */
   const last = (m: Module) => master && !change && m.id === "limiter";
@@ -101,10 +105,10 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
     <PanelUnder under={under} label={change ? `Replace ${change.name} with` : "Add to the sound"} onClose={onClose}>
       <div className="modules" onKeyDown={keys} ref={top}>
         <div className="modules-top">
-          {act.find && <Field search hideLabel label="Find a device" placeholder="Find a device" value={text} problem={searching ? found.wrong : undefined} onChange={setText} />}
+          {act.find && <Field search hideLabel label="Find a device" placeholder="Find a device" value={text} problem={searching ? got.wrong : undefined} onChange={setText} />}
           {!change && boxes.length > 0 && <p className="goes-in">Goes in <Menu small label="Goes in" options={[...names, WHOLE]} value={at} onChoose={(name) => { setRefused(undefined); setInto(boxes[names.indexOf(name)]); }} /></p>}
         </div>
-        {searching && !all.length && !found.wrong ? <Blank title={`Nothing here fits “${found.for.trim()}”.`} /> : (
+        {searching && !all.length && !got.wrong ? <Blank title={`Nothing here fits “${got.for.trim()}”.`} /> : (
           <List label="Devices">
             {GROUPS.flatMap(([kind, heading]) => {
               const here = all.filter((m) => m.kind === kind);
