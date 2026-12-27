@@ -320,6 +320,11 @@ New work in the core, last, and only for a rack that the sound goes straight thr
 Nothing new in the core: `try_sound` plays dawai's own sounds and the song's samples. An effect can't be listened to, so pressing one only chooses it. A sound ends by itself after 30 seconds. While an agent plays with the sound off, the row says "Unmute first".
 By keyboard: the arrows only move from row to row, Enter plays and stops, and → goes to "Add" on that row, as in every list. Space stays the song's Play. It's heard over the song while that plays, and the row that plays shows it. What a press on a row does today, it does with "Add".
 
+## B6. The preview at the browser's foot
+
+**Comes after** B1, and a small one in the core for the shape of dawai's own sounds. A sample's shape is there already.
+**Done when** the foot shows what was last listened to: play or stop, its name and its waveform, with a line that moves while it plays, as drawn. Before that it says "Click to preview. Drag to a track." (the second half once B2 is in), with "Import…" beside it. It keeps one height, so the list above never jumps.
+
 ## B2. Dragging out of the browser
 
 **Done when** a sound, an effect or a recording is dragged onto a track (in Song, Clips, Sound and the mixer), between two devices, onto Master, to an empty slot, or to "+ Track". The place lights up, and beside the pointer it says what will happen: "Bass: between Filter and Drive". Where it can't go, it says why. The notice has Undo.
