@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   ActionsAt,
-  Blank, Button, Choices, Day, Drawing, IconButton, LiveList, Mark, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Day, Drawing, IconButton, LiveList, Mark, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
@@ -13,7 +13,7 @@ import type { Sides } from "./layout.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { playerMenu } from "./clipmenu.ts";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, type Act, type Change, type Fault, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, drawn, kept, landsAt, notYet, type Act, type Change, type Fault, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
 import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";

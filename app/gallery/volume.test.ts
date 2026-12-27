@@ -56,12 +56,12 @@ test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes
   const box = (await slider(page).boundingBox())!, y = box.y + box.height / 2, x = box.x + box.width * 0.6;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + box.width / 4, y, { steps: 5 });
+  await page.mouse.move(x + 120 / 4, y, { steps: 5 }); // a quarter of the way
   // Another window's hand doesn't pull it out of this one.
   await pretend(page, (p) => p.say({ is: "volume", volume: { db: -50, moved: true } }));
   await settled(page);
   assert.equal(await reads(page), "−9 dB");
-  await page.mouse.move(x + box.width, y, { steps: 5 });
+  await page.mouse.move(x + 120, y, { steps: 5 });
   await page.mouse.up();
   await until(page, "Full");
   await page.waitForFunction(() => (window as unknown as Its).pretend.volume.db === 0);

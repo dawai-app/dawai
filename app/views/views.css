@@ -127,6 +127,7 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="13"] { gap: 2px; }
 .topbar[data-step~="13"] .button:has(> .facts) { margin: 0; }
 .topbar[data-step~="13"] .song-name > .button { margin: 0 -2px 0 0; }
+.topbar[data-step~="13"] .pins-button :is(.word, .count) { display: none; }
 .topbar[data-step~="13"] :is(.button.quiet, .back-to-song > .button, .tempo-back > .button, .loops > .button, .solo-note > .button, .choices button) { padding: 0 4px; }
 .topbar .volume .popover .bar { width: 120px; }
 .topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
@@ -144,7 +145,7 @@ html { overscroll-behavior: none; }
 .macro .knob.row > * { grid-column: 2; min-width: 0; max-width: 100%; line-height: 15px; }
 .macro .knob.row > .face { grid-column: 1; grid-row: 1 / 4; align-self: center; margin: 0; --d: 32px; }
 .macro .knob.row > .name, .macro .knob.row > .rename { grid-row: 1; align-self: center; line-height: 24px; }
-.macro .knob.row .name .button { display: block; max-width: 100%; min-height: 24px; height: 24px; padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.macro .knob.row .name .button { display: block; min-width: 24px; max-width: 100%; min-height: 24px; height: 24px; padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
 .macro .knob.row > .reads, .macro .knob.row > .typing { grid-row: 2; white-space: nowrap; }
 .macro .knob.row > .note { grid-row: 3; display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
 /* What a macro moves opens under its name. */

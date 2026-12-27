@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { Choices, trackVars, useFrame } from "../../look/index.ts";
 import { moss, pico, you } from "../../gallery/song.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../../time/map.ts";
-import { AgentsPanel, Frame, Macros, Road, TopBar } from "../../views/frame.tsx";
+import { AgentsPanel, Frame, Road, TopBar } from "../../views/frame.tsx";
 import type { Act, Now, Song } from "../../views/model.ts";
 import "../../views/views.css";
 import "./draft.css";
@@ -47,7 +47,7 @@ function Page() {
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
-    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} agents connecting={false} onConnecting={() => {}} sides={{ browser: false, agents: true }} onSide={() => {}} onClipped={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} agents onConnect={() => {}} />} open panel="Agents" onPanel={() => {}}>
+    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} agents connecting={false} onConnecting={() => {}} sides={{ browser: false, agents: true }} onSide={() => {}} onClipped={() => {}} pinned={false} onPinned={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} agents onConnect={() => {}} />} open panel="Agents" onPanel={() => {}}>
       {ask.get("view") === "Clips" ? <Below all={all} beat={beat} song={song} now={now} act={act} /> : <Timeline time={time} beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} onMark={() => {}} />}
     </Frame><TimesSaid /></>
   );

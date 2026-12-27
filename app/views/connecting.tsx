@@ -214,7 +214,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   };
   /** A send's amount is in a list that stands over the view: it goes, and the panel stands where the amount was. */
   const ramps = (target: MoveTarget): MenuItem[] => (!act.rampOf?.(target) ? [] : [{ name: "Fade to…", cannot: notYet(act, "ramp"), onPress: () => {
-    const on = under.current, r = on?.getBoundingClientRect(), { x, y } = where.current;
+    const on = under.current, r = (on?.closest(".macro") ?? on)?.getBoundingClientRect() /* a macro's knob has its name beside it */, { x, y } = where.current;
     hidePopovers();
     onFade({ target, on, at: r?.width ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: x, top: y, width: 1, height: 1 } });
   } }]);
