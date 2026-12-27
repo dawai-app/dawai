@@ -59,6 +59,7 @@ export function useMoves(within: RefObject<HTMLElement | null>, moves: Moves) {
   };
   const onPointerDown = (e: PointerEvent) => {
     dragged.current = false;
+    keep.current = undefined; // the pointer has it now
     if (e.button !== 0 || e.ctrlKey || e.shiftKey) return;
     const at = nameAt(e.target);
     if (!at || (at.placed ? !latest.current.place : !latest.current.act.moveBox)) return;

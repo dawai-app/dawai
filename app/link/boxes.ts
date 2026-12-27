@@ -60,10 +60,12 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       return [w.id as string, lostWay(named(w.from) ?? "", named(w.to) ?? "", w.into ?? "sound", setting)];
     }));
   };
+  /** The box that's asked for, and every box the steps move: with two that change places, it may be the other one. */
+  const movedBy = (id: Id, steps: readonly Step[]) => [...new Set([id, ...steps.flatMap((s) => ("do" in s && s.do === "move_node" ? [s.id] : []))])];
   const lostOf = (ways: ReadonlyMap<string, string>, cleared: readonly { id: string }[] = []) => [...new Set(cleared.flatMap((c) => ways.get(c.id) ?? []))];
   /** A move in a track's sound. It's said only when something didn't come along, such as a rack's knob. */
   const moved = async (id: Id, name: string, steps: Step[]) => {
-    const ways = waysOf([id]), o = await change(steps);
+    const ways = waysOf(movedBy(id, steps)), o = await change(steps);
     tell(o, { name, done: "moved", doing: "moving" });
     if (o.is !== "done") return false;
     const lost = lostOf(ways, o.outcome?.cleared);
@@ -80,7 +82,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       : here?.gives === "control" ? { do: "move_node", id: n.id as Id, in: track.id as Id }
       : { do: "move_node", id: n.id as Id, after: n.in as Id };
     const box = named(into ?? n.in);
-    const ways = waysOf([n.id]);
+    const ways = waysOf(movedBy(n.id as Id, at ?? [step]));
     const effect = !!here && here.gives === "sound" && here.inputs.includes("sound");
     const others = song.naming(track.id as Ref, "node").some((x) => x.in === track.id && x.id !== into && !x.own && (type(x.id)?.holds || (type(x.id)?.gives === "sound" && !type(x.id)?.inputs.includes("sound"))));
     const fewer = into !== undefined && effect && others && !onlyFrom(n.id, into);
