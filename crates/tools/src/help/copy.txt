@@ -55,6 +55,6 @@ Now each note goes through it on its own. Other sounds on the track don't go thr
 
 An effect, or a Notes box with all that's in it, can go to another track too. `after` and `name` work there as well:
 
-{"move": "bass/compressor", "to": "pads"}
+{"move": "bass/compressor", "to": "drums"}
 
 Its settings, its automation in the song and what macros do to it come along. Its automation in clips of the old track doesn't, nor does what moved or triggered it from there. A Notes box plays the clips of its new track, and beside another sound it can come in quieter: the reply says by how much. An LFO, or a source by itself, is copied there instead.

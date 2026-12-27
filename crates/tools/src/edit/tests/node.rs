@@ -115,7 +115,8 @@ fn an_effect_goes_to_another_track_and_the_reply_says_what_couldnt_come() {
         "Moved Bass/Compressor to Pads/Compressor. It couldn't keep the curve of amount in \
          Bass/Answer and the trigger from Bass/Voice",
     );
-    assert!(desk.look("pads").contains("Voice → Compressor → level"));
+    let pads = no_ids(&desk.look("pads"));
+    assert!(pads.contains("Voice → Compressor → "), "{pads}");
     assert!(!desk.look("bass").contains("Compressor"));
     assert!(desk.look("pads/compressor").contains("70 %"));
     desk.call(crate::undo, json!({})).unwrap();

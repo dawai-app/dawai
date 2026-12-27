@@ -1328,7 +1328,11 @@ fn moves(open: &mut OpenSong, node: Id, to: Id) -> (f64, u64) {
 fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
     let level = |open: &OpenSong, node| setting(open, node, "level").and_then(|x| x.number());
     let mut open = empty();
-    let (pads, _) = added_by_hand(&mut open, "tone");
+    let (pads, tone) = added_by_hand(&mut open, "tone");
+    // Silent, so that only the saw is measured. How the two waves happen to meet makes it louder or quieter too.
+    does(&mut open, |draft| {
+        draft.step(Step::set(tone, "set.level", -60.0)).unwrap()
+    });
     let add = |draft: &mut SongDraft| link::add_node(draft, "saw", Where::In(pads)).ok();
     let (_, number) = does(&mut open, add);
     let most = measured(&mut open, pads, 60, Ticks(960)).loudness.unwrap();
@@ -1353,8 +1357,9 @@ fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
         "it stays as far below the saw"
     );
     let heard = measured(&mut open, pads, 60, Ticks(960)).loudness.unwrap();
+    println!("{heard} LUFS, and {most} with a new one");
     assert!(
-        heard <= most + 0.5,
+        heard <= most + 0.1,
         "{heard} LUFS, and {most} with a new one"
     );
     open.undo(number, ask()).unwrap();

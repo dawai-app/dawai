@@ -453,7 +453,7 @@ fn an_effect_goes_to_another_track_with_what_can_come() {
     let tape = desk.adds(Place::In(pad), "tape", "Tape");
     let a = desk.adds(Place::In(bass), "wobbler", "A");
     let b = desk.adds(Place::In(bass), "wobbler", "B");
-    let last = desk.adds(Place::In(pad), "wobbler", "Last");
+    desk.adds(Place::In(pad), "wobbler", "Last");
     let duck = desk.adds(Place::In(kick), "wobbler", "Duck");
     let sway = desk.adds(Place::In(bass), "sway", "Sway");
     let hand = desk.adds(Place::In(Id::SONG), "hand", "Hand");
