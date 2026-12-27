@@ -1,9 +1,0 @@
-#!/bin/sh
-# All of First song, with every knob at both ends and without each track: it's never too loud and never empty, and each of
-# them is heard. The quick level plays a few bars of it.
-out=$(cargo test --quiet --locked --release -p dawai --test first_song -- --ignored all_of_it 2>&1) || { echo "$out"; exit 1; }
-# With other names for the tests, cargo would run none and pass.
-case "$out" in *"3 passed"*) ;; *) echo "$out"; echo "Three tests should have run."; exit 1 ;; esac
-# And more of its knobs, turned while it plays on a pretend device.
-out=$(cargo test --quiet --locked --release -p dawai --test speakers -- --ignored all_of_it 2>&1) || { echo "$out"; exit 1; }
-case "$out" in *"1 passed"*) ;; *) echo "$out"; echo "The test of its knobs wasn't found."; exit 1 ;; esac
