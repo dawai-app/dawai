@@ -157,3 +157,72 @@ test("at 60 % a folded rack is only its name, and an open one's devices are", as
   await growl.getByRole("slider", { name: "Dirt" }).waitFor();
   assert.deepEqual(faults, []);
 });
+
+const name = (page: Page, id: string) => page.locator(`[data-part][data-box-id="${id}"] > .node > [data-item]`);
+const pressed = (page: Page) => page.locator('[data-part] > .node > [data-item][aria-pressed="true"]').evaluateAll((all) => all.map((x) => x.closest("[data-box-id]")!.getAttribute("data-box-id")));
+/** What dawai does when Saw and Filter are grouped. */
+const groups = (page: Page) => page.evaluate(({ bass, saw, filter }) => {
+  const p = (window as unknown as Its).pretend, set = (id: typeof saw) => ({ set: id, field: "rack", was: undefined, now: "k900" });
+  p.acts = { did: [{ made: { id: "k900", kind: "rack", in: bass, name: "Rack" } }, set(saw), set(filter)] as never, ids: { "?rack": "k900" } };
+}, ids);
+
+test("devices are selected with Shift and grouped, by the button and by Cmd G", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  await rack(page, ids.growl).waitFor();
+  await name(page, ids.saw).click();
+  await name(page, ids.filter).click({ modifiers: ["Shift"] });
+  assert.deepEqual(await pressed(page), [ids.saw, ids.filter]);
+  assert.deepEqual(await problems(page), []);
+  await name(page, ids.filter).click({ modifiers: ["Shift"] });
+  assert.deepEqual(await pressed(page), [ids.saw], "Shift-click again lets it go");
+  await name(page, ids.filter).click({ modifiers: ["Shift"] });
+  await groups(page);
+  await page.getByRole("button", { name: /Group into rack/ }).click();
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { do: "group", as: "?rack", nodes: [ids.saw, ids.filter] });
+  await says(page, "2 devices grouped into a rack.");
+  assert.equal(await rack(page, "k900").locator('[data-part="chain"]').count(), 2, "a new rack is open");
+  assert.equal(await focused(page), "k900");
+  assert.deepEqual(await problems(page), []);
+  // With the keyboard: "Select" in each menu, Escape lets them go, and Cmd G.
+  const select = async (id: string) => {
+    await name(page, id).focus();
+    await page.keyboard.press("Meta+Enter");
+    await page.getByRole("menuitem", { name: "Select" }).press("Enter");
+  };
+  await select(ids.duck);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await pressed(page), []);
+  await select(ids.duck);
+  assert.deepEqual(await pressed(page), [ids.duck]);
+  await name(page, ids.duck).focus();
+  await page.keyboard.press("Meta+g");
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { do: "group", as: "?rack", nodes: [ids.duck] });
+  assert.deepEqual(faults, []);
+});
+
+test("ungrouping leaves a knob as a small device, with the menu it had in Pinned", async () => {
+  const { page, faults } = await gallery.open(`view=Clips&pretend=racks&selected=${ids.bass}&tab=sound`);
+  await rack(page, ids.growl).waitFor();
+  assert.equal(await page.locator(`[data-part="control"][data-box-id="${ids.dirt}"]`).count(), 0, "a rack's knob is on the rack");
+  await page.evaluate(({ eq, echo, dirt, space, growl }) => {
+    const p = (window as unknown as Its).pretend, set = (id: typeof eq) => ({ set: id, field: "rack", was: growl, now: undefined });
+    p.acts = { did: [set(dirt), set(eq), set(echo), { gone: p.song.get(space)! }, { gone: p.song.get(growl)! }] as never };
+  }, ids);
+  await rack(page, ids.growl).locator(".rack-name").focus();
+  await page.keyboard.press("Meta+Enter");
+  await page.getByRole("menuitem", { name: "Ungroup" }).press("Enter");
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { do: "ungroup", id: ids.growl });
+  await says(page, "Ungrouped Growl.");
+  assert.equal(await focused(page), ids.eq, "the keyboard goes to what was first in it");
+  const dirt = page.locator(`[data-part="control"][data-box-id="${ids.dirt}"]`);
+  await dirt.getByRole("slider").focus();
+  await page.keyboard.press("Meta+Enter");
+  const items = await page.getByRole("menuitem").allInnerTexts();
+  for (const item of ["Rename", "Map to…", "Fade to…", "Type a value…", "Automation…", "Remove"]) assert.ok(items.some((x) => x.startsWith(item)), `${item} is in ${items}`);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
