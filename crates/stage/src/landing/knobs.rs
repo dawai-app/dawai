@@ -1,4 +1,5 @@
-//! What's heard of a knob, a switch, a cable's amount or where a send is taken while something waits to set it, and which of what waits still has something to do.
+//! What's heard of a knob, a switch, a cable's amount or where a send is taken while something waits to set it, and which of what
+//! waits still has something to do.
 //! Both are worked out anew each time, from what has set it in the song and from what has landed. So it makes no difference in which
 //! order things land, and there's nothing to take back after looking ahead.
 use super::{On, gives_a_setting, gives_a_value, is_as_a_setting};
@@ -92,8 +93,13 @@ impl Knobs {
                 if !waits(back) {
                     continue;
                 }
+                // A node of any type is on or off, so a swap made since is nothing to that. Its settings are for one type.
+                let is_switch = knob.0.kind() == Kind::Node && knob.1.to_string() == "on";
+                let is_for_the_same =
+                    |on: On| on == undo.on || is_switch && on.copy == undo.on.copy;
                 let is_same = before.iter().any(|one| {
-                    one.number == back && one.on == undo.on && one.now == undo.now && one.is_value
+                    let is_it = one.number == back && one.is_value;
+                    is_it && is_for_the_same(one.on) && one.now == undo.now
                 });
                 let can = is_same && undo.is_value && whole(back);
                 undo.gives_back.push((back, can));

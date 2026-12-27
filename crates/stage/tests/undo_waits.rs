@@ -727,3 +727,33 @@ fn it_goes_for_everything_with_a_value_and_brings_nothing_else() {
     t.stage.play_to(8 * SAMPLES + 100);
     assert!(!is_muted(&t));
 }
+
+/// A swap made since is nothing to whether a node is on: it's as off after the undo as it was before the person's press.
+#[test]
+fn a_node_goes_off_again_with_an_undo_while_a_swap_of_it_waits() {
+    let mut t = tried();
+    let (node, steps) = t.stage.make_steps(|song| {
+        let id = song.new_id(Kind::Node);
+        let fields = [("in", Id::MAIN.into()), ("is", "sway".into())];
+        let more = [("name", "Made".into()), ("on", false.into())];
+        (id, vec![Step::make(id, fields.into_iter().chain(more))])
+    });
+    t.stage.edit(steps, person()).unwrap();
+    let on = || vec![Step::set(node, "on", true)];
+    let is_on = |t: &Tried| t.stage.sound().value(node, "on") == Some(true.into());
+    let waits = t.stage.edit(on(), agent(When::AtBar(5))).unwrap();
+    let same = t.stage.edit(on(), person()).unwrap().unwrap().number;
+    assert!(is_on(&t));
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    let swap = t.stage.edit(swap, agent(When::AtBar(9))).unwrap();
+    t.undo(same, person());
+    assert!(!is_on(&t));
+    assert_eq!(
+        t.waiting(),
+        [waits, swap].map(|asked| asked.unwrap().number)
+    );
+    t.stage.play_to(4 * SAMPLES + 100);
+    assert!(is_on(&t));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
