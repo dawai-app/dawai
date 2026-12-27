@@ -85,7 +85,7 @@ function Name({ act, track: t, letter, selected, onPress }: { act: Act; track: T
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
     <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} title={t.name} onClick={onPress} {...props}>
-      <Lettered letter={letter} colour={t.colour}><TrackName track={t} /></Lettered>
+      <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
     </button>
     {menu}
   </>);

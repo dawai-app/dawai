@@ -25,7 +25,7 @@ test("a column for each track with its sends in rows, Master at the right, and a
   await knob(page, "Keys to Crushed").waitFor();
   assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Kick", "Mixer"]);
   assert.equal(await mixer(page).locator(".mx-strip").count(), 10);
-  assert.deepEqual(await page.locator(".mx-to").allInnerTexts(), ["A Big hall", "B Dub echo", "C Small room", "D Crushed"]);
+  assert.deepEqual(await page.locator(".mx-to").allTextContents(), ["A Big hall", "B Dub echo", "C Small room", "D Crushed"]);
   // A send stands on one line all the way across, with its name, and its amount beside it.
   const keys = await strip(page, ids.keys).locator(".mx-send").evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
   assert.deepEqual(await page.locator(".mx-to").evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })), keys);
@@ -134,10 +134,10 @@ test("with more devices than fit, “+3 more” scrolls Master's list, red if on
   await page.setViewportSize({ width: 1080, height: 600 });
   await button(page, "+ Add to Master").click();
   const panel = page.getByRole("dialog", { name: "Add to the sound" });
-  await panel.getByRole("button", { name: "Add Drive" }).click();
+  await panel.getByRole("button", { name: "Add Filter" }).click();
   await panel.waitFor({ state: "detached" });
   await answered(page);
-  await devices(page).getByRole("button", { name: "Drive" }).waitFor();
+  await devices(page).getByRole("button", { name: "Filter" }).waitFor();
   assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit" && JSON.stringify(m.steps).includes("add_node")).length), 1);
 
   await pretend(page, (p) => { for (const name of ["Wide", "Glue", "Air", "Tape", "Tilt", "Room"]) p.by("a2", { make: { id: "?n", kind: "node", in: "main", is: "filter", name, on: true, x: 0, y: 0 } }); });
