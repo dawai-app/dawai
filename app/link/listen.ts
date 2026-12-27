@@ -1,0 +1,64 @@
+// Listening to a sound or a recording before using it. It's never in the song. How loud it is, is dawai's to say: as loud
+// as it would be once added, then the person's Volume. So the window says nothing about loudness, and holds one sound at
+// a time.
+import { reason } from "./act.ts";
+import type { Dawai } from "./dawai.ts";
+import type { Silent } from "./messages.ts";
+import type { Id } from "./records.ts";
+import { nextNote } from "./notes.ts";
+import type { Given } from "../views/model.ts";
+
+/** dawai lets go of it by itself after this long. */
+const LASTS = 30_000;
+
+const UNHEARD: Readonly<Record<Silent, string>> = {
+  "muted": "Master is muted",
+  "not soloed": "Another track is soloed",
+  "no instrument": "It can’t play notes",
+  "not loaded": "Still loading",
+};
+
+/** What ends the one that's playing, for each dawai. */
+const playing = new WeakMap<Dawai, () => void>();
+
+/** A pause, or "Silence it", has ended it. */
+export const quiet = (dawai: Dawai) => playing.get(dawai)?.();
+
+/** `over` is called once, when it ends by anything but what this gives back, which stops it. `said`: why nothing is heard,
+ *  in a few words. `wrong`: why dawai wouldn't play it. */
+export function listening(dawai: Dawai, ask: Dawai["ask"]) {
+  return (what: Given, over: (said?: string, wrong?: string) => void): (() => void) => {
+    quiet(dawai);
+    const note = nextNote();
+    let { turn, playing: was } = dawai.known().playback, done = false;
+    const stop = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(ends);
+      unwatch();
+      playing.delete(dawai);
+      void ask("let_go_note", { note });
+    };
+    const ended = (said?: string, wrong?: string) => {
+      if (done) return;
+      stop();
+      over(said, wrong);
+    };
+    const ends = setTimeout(() => ended(), LASTS);
+    const unwatch = dawai.watch(() => {
+      const { state, playback: now } = dawai.known();
+      // A pause ends it, and so does an agent's Play with the sound off.
+      const paused = !now.playing && (was || now.turn !== turn);
+      ({ turn, playing: was } = now);
+      if (state !== "on" || paused || (now.playing && now.silent)) ended();
+    });
+    playing.set(dawai, () => ended());
+    const sound = "sound" in what ? { sound: what.sound } : { sample: what.sample as Id };
+    void ask("try_sound", { ...sound, velocity: 100, note }).then((o) => {
+      if (o.is === "refused") ended(undefined, `You didn’t hear it: ${reason(o.why)}`);
+      else if (o.is !== "done") ended();
+      else if (o.silent) ended(UNHEARD[o.silent]);
+    });
+    return stop;
+  };
+}

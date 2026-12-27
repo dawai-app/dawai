@@ -111,6 +111,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name, exact: true });
   await sounds.getByText("At the end of Master, before the limiter").waitFor();
   await sounds.getByText("Adds a new track").waitFor();
+  await sounds.locator("li[id='sound-filter']").focus(); // its Add stands there then
   await sounds.getByRole("button", { name: "Add Filter", exact: true }).click();
   await box("Filter").waitFor();
   await answered(page);
