@@ -1,13 +1,15 @@
-// What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
+// What stays in place while the views change: the top bar, the macros, the next 8 bars, the browser at the left and the
+// panel on the right.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   ActionsAt,
-  Blank, Button, Choices, Day, Drawing, Field, Heading, Knob, LiveList, Mark, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Day, Drawing, Field, Heading, IconButton, Knob, LiveList, Mark, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { GotoButtons, type Goto } from "./goto.tsx";
+import type { Sides } from "./layout.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { playerMenu } from "./clipmenu.ts";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
@@ -27,13 +29,14 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
+export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void }) {
   // When the song jumped, the press keeps nothing and asks where.
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
   const tracks = drawn(song), solo = tracks.filter((t) => t.soloed);
   // While dawai can't be reached nothing is drawn as launched. `last`, the song as it was, keeps the button in its place.
   const away = (last ? drawn(last) : tracks).filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble, bar = useRef<HTMLElement>(null);
+  const upcoming = song.coming.filter((c) => !c.undone).length;
   useSteps(bar);
   return (<>
     <header className="topbar" ref={bar}>
@@ -51,6 +54,11 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} add={act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       <span className="stop-agents" {...switchedOff(off)}><Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button></span>
       <span ref={keepAt} className="keeps" {...switchedOff(off)}><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>
+      {!none && <span className="sides">
+        {clipped && <button type="button" className="button master-clipped" aria-label="Clipped on Master. Show it" title="Master has been over 0 dB. Press to see what to do." onClick={onClipped}>Clipped</button>}
+        <IconButton icon="browser" label="Browser" hint="Browser: sounds, effects and samples" pressed={sides.browser} onPress={() => onSide("browser", !sides.browser)} />
+        <IconButton icon="agents" label="Agents" hint="Agents: upcoming changes, players and history" count={upcoming} counted={upcoming ? `${upcoming} upcoming ${upcoming > 1 ? "changes" : "change"}` : undefined} pressed={sides.agents} onPress={() => onSide("agents", !sides.agents)} />
+      </span>}
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
     {/* Beside the bar, not in it: it takes no place there. */}
@@ -378,7 +386,7 @@ const focus = (row: HTMLElement) => row.focus({ focusVisible: true } as FocusOpt
 export function toHappened(id: string) {
   const row = () => document.getElementById(happenedRow(id)), there = row();
   if (there) return focus(there);
-  document.querySelector<HTMLElement>('[aria-label$="new in What’s happened. Show"]')?.click();
+  document.querySelector<HTMLElement>('[aria-label$="new in History. Show"]')?.click();
   requestAnimationFrame(() => { const shown = row(); if (shown) focus(shown); });
 }
 
@@ -514,7 +522,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
     <>
       {act.connect && !agents && <ConnectAgent onConnect={onConnect} />}
       <section>
-        <LiveList heading="About to land" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
+        <LiveList heading="Upcoming changes" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => {
             if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="It stays here until its undo lands too. You may hear it before that." />;
             const does = running(c) ? "Stop" : "Cancel";
@@ -525,7 +533,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         </LiveList>
       </section>
       <section>
-        <LiveList heading="Players" action={openClip && <AddPlayer act={act} openClip={openClip} />} empty="No players yet." gone={(id) => (song.playerWaits?.includes(id) ? "About to land" : "No longer listed")}>
+        <LiveList heading="Players" action={openClip && <AddPlayer act={act} openClip={openClip} />} empty="No players yet." gone={(id) => (song.playerWaits?.includes(id) ? "Upcoming changes" : "No longer listed")}>
           {song.players.map((p) => <Row key={p.id} who={p.who} when={p.when} past={!p.running && !p.note}
             what={p.text}
             actions={[...(p.gone && !p.running ? [] : [{ name: p.running ? "Stop" : "Start", cannot: notYet(act, "player"), label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]),
@@ -535,13 +543,13 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
             {p.unheard && <span className="dim">{p.unheard}</span>}
             {/* At the end of its own line, next to what it puts right, so that Stop never moves. */}
             {p.still && <span className="dim" title={p.still.names}>{p.still.text}{p.still.names && <span className="spoken"> {p.still.names}</span>}
-              {p.still.again && <> <Button label={`Start again: ${p.text}`} cannot={notYet(act, "player")} onPress={() => act.startPlayer(p.id)}>Start again</Button></>}</span>}
-            {p.onClip && <Button small label={`Keep as notes: ${p.text}`} cannot={notYet(act, "keepNotes")} onPress={() => act.keepNotes(p.id)}>Keep as notes</Button>}
+              {p.still.again && <> <Button label={`Restart: ${p.text}`} cannot={notYet(act, "player")} onPress={() => act.startPlayer(p.id)}>Restart</Button></>}</span>}
+            {p.onClip && <Button small label={`Convert to notes: ${p.text}`} cannot={notYet(act, "keepNotes")} onPress={() => act.keepNotes(p.id)}>Convert to notes</Button>}
           </Row>)}
         </LiveList>
       </section>
       <section>
-        <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
+        <LiveList heading="History" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
             ? <Row key={e.id} id={happenedRow(e.id)} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={notUndone(e)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
               ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
@@ -592,21 +600,32 @@ function Clipped({ onSeen }: { onSeen?: () => void }) {
   </div>);
 }
 
-const PANELS = ["Agents", "Sounds", "Master", "About"] as const;
+const PANELS = ["Agents", "Master", "About"] as const;
 export type Panel = (typeof PANELS)[number];
 
+/** The browser, or the panel at the right. When it shuts with the keyboard in it, that goes to the button that opens it. */
+function SidePanel({ side, name, children }: { side: "browser" | "side"; name: string; children: ReactNode }) {
+  const at = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const here = at.current!, button = () => here.parentElement?.querySelector<HTMLElement>(`.sides [aria-label="${side === "side" ? "Agents" : "Browser"}"]`);
+    return () => { if (here.contains(document.activeElement)) button()?.focus({ focusVisible: true } as FocusOptions); };
+  }, []);
+  return <aside ref={at} className={side} aria-label={name}>{children}</aside>;
+}
+
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, sounds, master, measurements, about, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; master?: ReactNode; measurements?: ReactNode; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, browser, macros, road, side, open, master, measurements, about, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; browser?: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; open: boolean; master?: ReactNode; measurements?: ReactNode; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
   return (
-    <div className={"frame" + (bar ? " picking" : "")}>
+    <div className={"frame" + (bar ? " picking" : "") + (browser ? " has-browser" : "") + (open ? " has-side" : "")}>
       {top}
+      {browser && <SidePanel side="browser" name="Browser"><div className="scrolls" {...switchedOff(off)}>{browser}</div></SidePanel>}
       <aside className="macros" aria-label="Macros" {...switchedOff(off)}>{macros}</aside>
       {road}
       <main className="view" {...switchedOff(off)}>{bar}{children}</main>
-      <aside className="side" aria-label={panel}>
+      {open && <SidePanel side="side" name={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} after={clipped ? { Master: <span className="clipped-word">clipped</span> } : undefined} onChoose={onPanel} />
-        <div className={"scrolls" + (panel === "About" ? " about-panel" : "")} {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : panel === "About" ? about : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{measurements}</>}</div>
-      </aside>
+        <div className={"scrolls" + (panel === "About" ? " about-panel" : "")} {...switchedOff(off)}>{panel === "Agents" ? side : panel === "About" ? about : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{measurements}</>}</div>
+      </SidePanel>}
       {notices}
     </div>
   );

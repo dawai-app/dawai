@@ -1,7 +1,7 @@
 import "./gallery.css";
 import { useCallback, useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
+  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
@@ -281,6 +281,7 @@ export function Controls() {
       <Item says="On and off: try them"><span className="buttons"><OnOff kind="mute" /><OnOff kind="solo" /></span></Item>
       <Item says="Muted, and soloed"><span className="buttons"><Mute track="Kick" on onPress={nothing} /><Solo track="Kick" on onPress={nothing} /></span></Item>
       <Item says="Recording is red, with a word"><span className="buttons"><OnOff kind="record" /><Button kind="alarm" on>Recording moves</Button></span></Item>
+      <Item says="Only an icon: shut, and open with a number"><span className="buttons"><IconButton icon="browser" label="Browser" hint="Browser: sounds, effects and samples" pressed={false} onPress={nothing} /><IconButton icon="agents" label="Agents" hint="Agents: upcoming changes, players and history" count={2} counted="2 upcoming changes" pressed onPress={nothing} /></span></Item>
       <Item says="Tabs"><Pick label="View" options={["Song", "Clips", "Sound"]} tabs keys={["1", "2", "3"]} /></Item>
       <Item says="A choice of a few"><Pick label="Filter kind" options={["Low", "Band", "High"]} /></Item>
       <Item says="A choice of many"><Menu label="Aim for" options={["−14 LUFS, streaming", "−9 LUFS, club"]} value="−9 LUFS, club" onChoose={nothing} /></Item>

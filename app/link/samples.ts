@@ -18,7 +18,7 @@ export function sampleActs({ dawai, ask, tell, named, notice, say, unsay }: With
         return tell(o, { name, done: "turned into a sample", doing: "turning into a sample" });
       }
       const made = dawai.song.is(o.sample, "sample")?.name ?? "a sample";
-      notice(NOTICE, `Made “${curly(made)}”. It’s in Sounds.${(o.notes ?? []).map(sentence).join("")}`, o.number, { name: made });
+      notice(NOTICE, `Made “${curly(made)}”. It’s in the browser.${(o.notes ?? []).map(sentence).join("")}`, o.number, { name: made });
     });
   };
   return {

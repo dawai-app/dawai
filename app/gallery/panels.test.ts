@@ -1,0 +1,145 @@
+// The browser at the left and Agents at the right: how they open and shut, what the window remembers of it, and the
+// pictures of each. The pages here are asked for with `layout=first`, as when dawai is first opened.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { settled, theGallery } from "./open.ts";
+import { answered, type Its } from "./pretending.ts";
+
+const gallery = theGallery();
+const LARGE = { width: 1440, height: 900 }, SMALL = { width: 1080, height: 600 };
+const button = (page: Page, name: "Browser" | "Agents") => page.getByRole("button", { name, exact: true });
+const panel = (page: Page, name: "Browser" | "Agents") => page.getByRole("complementary", { name, exact: true });
+/** Which of the two are open, with each button pressed exactly when its panel is there. */
+async function open(page: Page) {
+  await settled(page);
+  const names: ("Browser" | "Agents")[] = [];
+  for (const name of ["Browser", "Agents"] as const) {
+    const there = (await panel(page, name).count()) > 0;
+    assert.equal(await button(page, name).getAttribute("aria-pressed"), String(there), name);
+    if (there) names.push(name);
+  }
+  return names.join(" and ");
+}
+const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
+const wide = async (page: Page, name: "Browser" | "Agents") => (await panel(page, name).boundingBox())!.width;
+/** Set to keep what it has been told over a reload: the gallery empties it after each test. */
+const reopen = async (page: Page) => { await page.reload(); await page.locator("main").waitFor(); await settled(page); };
+const first = (more = "") => gallery.open(`view=Song&pretend&layout=first${more}`);
+
+test("first opened the browser is open and Agents is shut, and after that the window remembers", async () => {
+  const { page, faults } = await first();
+  await button(page, "Browser").waitFor();
+  await panel(page, "Browser").getByRole("list", { name: "Sounds" }).waitFor();
+  assert.equal(await open(page), "Browser");
+  assert.equal(await wide(page, "Browser"), 256);
+  await clean(page);
+  await button(page, "Agents").click();
+  assert.equal(await open(page), "Browser and Agents", "a wide window has room for both");
+  assert.equal(await wide(page, "Agents"), 236);
+  assert.equal(await page.getByRole("tab", { name: "Agents" }).getAttribute("aria-selected"), "true");
+  await clean(page);
+  await button(page, "Browser").click();
+  assert.equal(await open(page), "Agents");
+  await reopen(page);
+  assert.equal(await open(page), "Agents", "as it was left");
+  await button(page, "Agents").click();
+  assert.equal(await open(page), "");
+  await clean(page);
+  // In all three views.
+  for (const view of ["Clips", "Sound"]) {
+    await page.getByRole("tab", { name: view, exact: true }).first().click();
+    await button(page, "Browser").click();
+    assert.equal(await open(page), "Browser", view);
+    await button(page, "Browser").click();
+  }
+  // "/" opens the browser with the search ready, and what brings you to a tab of Agents opens that.
+  await page.keyboard.press("/");
+  await page.waitForFunction(() => document.activeElement?.matches(".browser input") ?? false);
+  assert.equal(await open(page), "Browser");
+  assert.deepEqual(faults, []);
+});
+
+test("a narrow window starts with both shut and has one at a time, and doesn't forget what a wide one had open", async () => {
+  const { page, faults } = await gallery.own("view=Song&pretend&layout=first", (page) => page.setViewportSize(SMALL));
+  await button(page, "Browser").waitFor();
+  await answered(page);
+  assert.equal(await open(page), "");
+  await clean(page);
+  await button(page, "Browser").click();
+  assert.equal(await open(page), "Browser");
+  assert.equal(await wide(page, "Browser"), 206);
+  await clean(page);
+  await button(page, "Agents").click();
+  assert.equal(await open(page), "Agents", "opening one shuts the other");
+  await clean(page);
+  // Both were pressed open, so a wide window that's opened now has both, though this one shows one.
+  await page.setViewportSize(LARGE);
+  await reopen(page);
+  assert.equal(await open(page), "Browser and Agents");
+  // Made narrow, Agents shuts under the keyboard, which goes to its button. Wide again, it's back.
+  await page.getByRole("tab", { name: "Agents" }).focus();
+  await page.setViewportSize(SMALL);
+  await panel(page, "Agents").waitFor({ state: "detached" });
+  assert.equal(await open(page), "Browser");
+  assert.equal(await button(page, "Agents").evaluate((e) => e === document.activeElement), true);
+  await page.setViewportSize(LARGE);
+  await panel(page, "Agents").waitFor();
+  assert.equal(await open(page), "Browser and Agents");
+  assert.deepEqual(faults, []);
+});
+
+test("in a narrow window a song with one track or none starts with the browser open", async () => {
+  const { page, faults } = await gallery.own("view=Song&state=empty&layout=first", (page) => page.setViewportSize(SMALL));
+  await button(page, "Browser").waitFor();
+  assert.equal(await open(page), "Browser");
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("Agents says how many changes are upcoming, and Clipped beside it opens the Master tab", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=coming&layout=first");
+  const rows = page.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem");
+  await button(page, "Agents").waitFor();
+  await answered(page);
+  await button(page, "Agents").click();
+  await rows.first().waitFor();
+  const upcoming = await rows.count();
+  assert.equal(await button(page, "Agents").innerText(), String(upcoming));
+  await button(page, "Agents").click();
+  assert.equal(await button(page, "Agents").innerText(), String(upcoming), "also while it's shut");
+  const clipped = page.getByRole("button", { name: "Clipped on Master. Show it" });
+  assert.equal(await clipped.count(), 0);
+  await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.clipped = 1; p.place(0, 0, undefined, { main: [1.2, 1.2] }); });
+  await clipped.click();
+  assert.equal(await open(page), "Browser and Agents");
+  assert.equal(await page.getByRole("tab", { name: "Master clipped" }).getAttribute("aria-selected"), "true");
+  await clean(page);
+  await page.setViewportSize(SMALL);
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("with Agents shut a notice floats above the editor's panel, and with it open stands at its foot", async () => {
+  const { page, faults } = await first("&open=bass");
+  await page.getByRole("button", { name: "Mute Bass" }).first().waitFor();
+  await answered(page);
+  const notice = page.locator(".notice");
+  const box = async (at: ReturnType<Page["locator"]>) => (await at.boundingBox())!;
+  for (const size of [LARGE, SMALL]) {
+    await page.setViewportSize(size);
+    if (await panel(page, "Agents").count()) await button(page, "Agents").click();
+    await page.keyboard.press("Control+s");
+    await notice.waitFor();
+    await settled(page);
+    const said = await box(notice), editor = await box(page.locator(".editor"));
+    assert.ok(said.y + said.height <= editor.y && said.x + said.width <= size.width && said.x > size.width / 2, JSON.stringify({ said, editor }));
+    await clean(page);
+    await button(page, "Agents").click();
+    await settled(page);
+    const at = await box(notice), agents = await box(panel(page, "Agents"));
+    assert.ok(at.x >= agents.x && at.y >= agents.y + agents.height - 1, JSON.stringify({ at, agents }));
+  }
+  assert.deepEqual(faults, []);
+});

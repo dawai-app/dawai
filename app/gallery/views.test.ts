@@ -41,7 +41,7 @@ test("a clip: Enter launches it, and it says when", async () => {
 
 test("only edits can be undone", async () => {
   const { page } = await open("view=Song");
-  const rows = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  const rows = page.getByRole("list", { name: "History" }).getByRole("listitem");
   assert.equal(await rows.filter({ hasText: "launched row 1" }).getByRole("button").count(), 0);
   await page.getByRole("button", { name: /^Undo: made the bass/ }).click();
   await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();

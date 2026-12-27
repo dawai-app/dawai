@@ -18,6 +18,7 @@ import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
+import { useSides, type Sides } from "./layout.ts";
 import { pressLoop } from "./loop.ts";
 import { clipId, Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, canSilence, drawn, type Act, type Fault, type Importing, type Now, type Said, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
@@ -89,14 +90,18 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [view]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change?: string; line?: string }>();
-  // "/" and Find a sound: the Sounds tab, with the keyboard in its search field, or on its first row where there's none.
-  // Escape there takes it back. What's searched for stays while another tab is open.
+  const [sides, setSide] = useSides(none ? undefined : live.song.tracks.length);
+  /** That tab of the panel at the right, opening the panel if it's shut. */
+  const showPanel = useCallback((tab: Panel) => { setPanel(tab); setSide("agents", true); }, []);
+  const onSide = (side: keyof Sides, open: boolean) => (side === "agents" && open ? showPanel("Agents") : setSide(side, open));
+  // "/" and Find a sound: the browser, with the keyboard in its search field, or on its first row where there's none.
+  // Escape there takes it back. What's searched for stays while the browser is shut.
   const searched = useState<Search>({ text: "", only: "All" });
   const [finding, find] = useState(0), cameFrom = useRef<HTMLElement>(null);
   const findSound = useCallback(() => {
     const at = document.activeElement as HTMLElement | null;
     if (!at?.closest(".sounds")) cameFrom.current = at;
-    setPanel("Sounds");
+    setSide("browser", true);
     find((n) => n + 1);
   }, []);
   useEffect(() => {
@@ -213,7 +218,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [live.act]);
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const showChange = useCallback((change: string) => { setPanel("Agents"); want({ change }); }, []);
+  const showChange = useCallback((change: string) => { showPanel("Agents"); want({ change }); }, []);
   // "Show in the song", in an opened line. It's read when it's pressed, so it goes by the song as it is then.
   const shown = useRef<(at: InSong) => void>(undefined);
   const showInSong = useCallback((at: InSong) => shown.current!(at), []);
@@ -373,7 +378,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       if (trouble) return;
       const files = imports(e) ? filesOf(e.dataTransfer!) : [];
       if (!files.length) return dropped.current.onDrop?.(e);
-      setPanel("Sounds");
+      setSide("browser", true);
       dropped.current.importing!.add(files, free(e)?.track);
     };
     const leave = (e: DragEvent) => { if (!e.relatedTarget) hold(undefined); }; // it has left the window
@@ -466,7 +471,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   };
   // To what's in the way of an undo that was refused. A line is in the Agents panel, which may not be the one shown.
   const inWay = (m: Said) => {
-    const go = !trouble && m.way && goingTo(song, act, m.way, (line) => { setPanel("Agents"); want({ line }); });
+    const go = !trouble && m.way && goingTo(song, act, m.way, (line) => { showPanel("Agents"); want({ line }); });
     return go ? [{ name: "Show it", label: `Show it: ${m.way!.text}`, onPress: () => { onSaid(m.id); go(); } }] : [];
   };
   const changes = (m: Said) => {
@@ -479,18 +484,18 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   // What's typed in About is never dropped without a word.
   const unsaid: Said[] = [
-    ...(panel !== "About" && about.stuck && !about.hushed ? [{ id: "about unsaved", stays: true, text: "What you typed in About isn’t saved.", actions: [{ name: "Show it", onPress: () => setPanel("About") }] }] : []),
+    ...((panel !== "About" || !sides.agents) && about.stuck && !about.hushed ? [{ id: "about unsaved", stays: true, text: "What you typed in About isn’t saved.", actions: [{ name: "Show it", onPress: () => showPanel("About") }] }] : []),
     ...(about.lost ? [{ id: "about lost", stays: true, text: `“${about.lost.song}” was closed, so what you typed in About wasn’t saved.`, actions: [{ name: "Copy it", onPress: () => void navigator.clipboard.writeText(about.lost!.text).then(() => about.closeLost()) }] }] : []),
   ];
   const closed = (id: string) => (id === "about unsaved" ? about.hush() : id === "about lost" ? about.closeLost() : onSaid(id));
   return (
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
-      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
+      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} />}
       macros={!none && <Macros song={song} playing={now.playing} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
-      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
+      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: [...hears(m), ...toSound(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
@@ -499,6 +504,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
       panel={panel}
+      open={!none && sides.agents}
       master={!none && <><Mastering song={song} act={act} measured={measured.latest.song} />{song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}</>}
       measurements={!none && song.measuring && <Measure song={song} act={act} state={measured} set={setMeasured} selected={selected} onShow={showMeasured} />}
       about={!none && <AboutPanel about={about} />}

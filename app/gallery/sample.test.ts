@@ -12,7 +12,7 @@ const ENDS = ["Cut at the last bar", "Let it ring out", "Loop, keeping the ring"
 const button = (page: Page) => page.locator(".editor").getByRole("button", { name: NAME });
 
 test("beside the note tools it records the clip's bars, and the sample is in Sounds until it's undone", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend&open=bass"), sample = page.getByRole("complementary", { name: "Sounds" }).getByText("Sample of bars 9-24");
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass"), sample = page.getByRole("complementary", { name: "Browser" }).getByText("Sample of bars 9-24");
   // “Answer” is in bars 9 to 24.
   await button(page).waitFor();
   assert.equal(await button(page).locator("..").getAttribute("title"), "Records bars 9–24 of Bass, with its effects");
@@ -24,10 +24,10 @@ test("beside the note tools it records the clip's bars, and the sample is in Sou
   assert.deepEqual(await problems(page), []);
   if (!(await menu.isVisible())) await button(page).click();
   await menu.getByRole("menuitem", { name: ENDS[2] }).click();
-  await says(page, "Made “Sample of bars 9-24”. It’s in Sounds.");
+  await says(page, "Made “Sample of bars 9-24”. It’s in the browser.");
   await answered(page);
   assert.deepEqual(await asked(page), [{ first: 9, last: 24, tail: "wrap" }]);
-  await page.getByText("Sounds", { exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
   await sample.waitFor();
   await page.locator(".notice", { hasText: "Made “Sample" }).getByRole("button", { name: "Undo" }).click();
   await sample.waitFor({ state: "detached" });
@@ -42,7 +42,7 @@ test("a clip in Clips is recorded once round from there too", async () => {
   assert.match((await button(page).locator("..").getAttribute("title"))!, /^Records the clip “.+” once round, not bars of the song\. /);
   await button(page).click();
   await page.getByRole("menu", { name: NAME }).getByRole("menuitem", { name: ENDS[2] }).click();
-  await says(page, "Made “Once round”. It’s in Sounds.");
+  await says(page, "Made “Once round”. It’s in the browser.");
   await answered(page);
   assert.deepEqual(await asked(page), [{ tail: "wrap" }]);
   assert.deepEqual(faults, []);
@@ -63,7 +63,7 @@ test("a clip in Clips and a row are recorded once round, and an empty one says w
     await ends.waitFor();
     assert.deepEqual(await ends.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.children[1]!.textContent)), ENDS);
     await ends.getByRole("menuitem", { name: ENDS[end] }).click();
-    await says(page, "Made “Once round”. It’s in Sounds.");
+    await says(page, "Made “Once round”. It’s in the browser.");
     await answered(page);
   }
   assert.deepEqual(await of(), [[clip.id, undefined, "wrap"], [row.id, undefined, "keep"]]);
@@ -95,7 +95,7 @@ test("a clip in Song is recorded by its bars, and is asked where its menu was", 
   const box = (await ends.boundingBox())!;
   assert.ok(Math.abs(box.x - at.x) < 2, `it's where the menu was: ${box.x} and ${at.x}`);
   await ends.getByRole("menuitem", { name: ENDS[0] }).click();
-  await says(page, "Made “Sample of bars 9-24”. It’s in Sounds.");
+  await says(page, "Made “Sample of bars 9-24”. It’s in the browser.");
   await answered(page);
   assert.deepEqual(await asked(page), [{ first: 9, last: 24, tail: undefined }]);
   assert.deepEqual(faults, []);
@@ -121,7 +121,7 @@ test("a box's menu takes the loop, and says what to do without one", async () =>
   const [at, under] = [(await ends.boundingBox())!, (await box.boundingBox())!];
   assert.ok(Math.abs(at.x - under.x) < 60, `it's at the box: ${at.x} and ${under.x}`);
   await ends.getByRole("menuitem", { name: ENDS[1] }).click();
-  await says(page, "Made “Sample of bars 9-12”. It’s in Sounds.");
+  await says(page, "Made “Sample of bars 9-12”. It’s in the browser.");
   await answered(page);
   assert.deepEqual(await asked(page), [{ first: 9, last: 12, tail: "keep" }]);
   assert.deepEqual(await problems(page), []); // it closes the notice, so it's last

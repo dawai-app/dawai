@@ -9,8 +9,8 @@ const gallery = theGallery();
 
 test("undone and waiting, it says by whom and has no Cancel or flag, and its undo gets the flag once it has landed", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
-  const lane = page.locator(".song-track", { has: page.getByRole("button", { name: "Mute Bass" }) }), list = page.getByRole("list", { name: "About to land" });
-  const marks = page.getByRole("group", { name: "The next 8 bars" }).getByRole("button"), heading = page.getByRole("heading", { name: /^About to land/ });
+  const lane = page.locator(".song-track", { has: page.getByRole("button", { name: "Mute Bass" }) }), list = page.getByRole("list", { name: "Upcoming changes" });
+  const marks = page.getByRole("group", { name: "The next 8 bars" }).getByRole("button"), heading = page.getByRole("heading", { name: /^Upcoming changes/ });
   await lane.waitFor();
   await settled(page);
   const unmarked = await lane.screenshot();
@@ -30,7 +30,7 @@ test("undone and waiting, it says by whom and has no Cancel or flag, and its und
   assert.ok(await undone.evaluate((e) => e.classList.contains("past")), "dim");
   await undo.getByText("in 4 bars").waitFor();
   await undo.getByRole("button", { name: /^Cancel/ }).waitFor();
-  assert.equal(await heading.innerText(), "About to land1");
+  assert.equal(await heading.innerText(), "Upcoming changes1");
   assert.equal(await marks.count(), 0, "neither is in the next 8 bars");
   assert.ok((await lane.screenshot()).equals(unmarked), "no flag and no dashes in the lane");
   assert.deepEqual(await problems(page), []);

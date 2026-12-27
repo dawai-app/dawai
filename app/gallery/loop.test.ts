@@ -123,7 +123,7 @@ test("an agent loops some bars: the window says so, the playhead stays in them, 
   await page.locator(".notice").getByRole("button", { name: "Stop looping" }).click();
   await reads(page, "Loop 3–4");
   assert.deepEqual(await pretend(page, (p) => p.heard.filter((m) => m.is === "loop").map(({ ask: _, ...m }) => m)), [{ is: "loop", set: "off" }]);
-  assert.match((await page.getByRole("list", { name: "What’s happened" }).textContent())!, /Moss looped bars 3–4/);
+  assert.match((await page.getByRole("list", { name: "History" }).textContent())!, /Moss looped bars 3–4/);
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });

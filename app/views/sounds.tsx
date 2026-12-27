@@ -1,19 +1,19 @@
-// The Sounds tab: dawai's instruments and effects and the song's recordings, each with Add. An instrument or a
-// recording also has Use, which puts it in place of the chosen track's sound. It says where one will go. A recording of
+// The browser: dawai's instruments and effects and the song's samples, each with Add. An instrument or a
+// sample also has Use, which puts it in place of the chosen track's sound. It says where one will go. A recording of
 // the song has a menu too, with Rename and Remove.
 // dawai does the searching: the window only drops what can't be added here, and what the menu hides.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { ActionsAt, Blank, Button, Day, Field, keyName, List, Menu, Progress, Refusal, Rename, Row, type MenuItem } from "../look/index.ts";
 import { closes, type Act, type Arriving, type Given, type Importing, type Song } from "./model.ts";
 
-const ONLY = ["All", "Instruments", "Effects", "Recordings"] as const;
+const ONLY = ["All", "Instruments", "Effects", "Samples"] as const;
 export interface Search { text: string; only: (typeof ONLY)[number] }
 /** A row, before it's drawn. `group`: what the menu calls it. `kind`: what a search's row says it is. */
 interface Item { id: string; name: string; about: string; kind: string; group: Search["only"]; what: Given }
 
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
  *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
- *  in, which stand under "In this song". */
+ *  in, which stand under "This song". */
 export function SoundsPanel({ song, selected, act, search: [{ text, only }, setSearch], onBack, onAdded, onEffect, importing }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing }) {
   // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
@@ -70,7 +70,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   ];
   const items: Item[] = [
     ...(song.sounds ?? []).map((s): Item => ({ id: s.id, name: s.name, about: s.about, kind: s.sort === "effect" ? "Effect" : s.sort === "drum" ? "Drum" : "Instrument", group: s.sort === "effect" ? "Effects" : "Instruments", what: { sound: s.id } })),
-    ...recordings.map((r): Item => ({ id: r.id, name: r.name, about: "Recording", kind: "Recording", group: "Recordings", what: { sample: r.id } })),
+    ...recordings.map((r): Item => ({ id: r.id, name: r.name, about: "Sample", kind: "Sample", group: "Samples", what: { sample: r.id } })),
   ];
   const shows = (i: Item) => only === "All" || i.group === only;
   const searching = asked !== undefined && answer !== undefined;
@@ -80,9 +80,9 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // What it is, then what it does, unless that only says the same.
-    // Under "In this song" a recording needn't be called one.
-    const about = !searching && i.group === "Recordings" ? undefined : searching && i.about !== i.kind ? `${i.kind} · ${i.about}` : i.about;
-    const name = renaming === i.id && i.group === "Recordings"
+    // Under "This song" a sample needn't be called one.
+    const about = !searching && i.group === "Samples" ? undefined : searching && i.about !== i.kind ? `${i.kind} · ${i.about}` : i.about;
+    const name = renaming === i.id && i.group === "Samples"
       ? <Rename label={`Name of ${i.name}`} name={i.name} onDone={(to) => closes(to && to !== i.name ? act.renameSample!(i.id, to) : undefined, () => setRenaming(undefined))} />
       : <span className="name" title={i.name}>{i.name}</span>;
     return (
@@ -124,7 +124,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     </li>
   );
   // Among the song's own recordings. While something else is shown, they're under it.
-  const among = !searching && (only === "All" || only === "Recordings");
+  const among = !searching && (only === "All" || only === "Samples");
   const field = (within: HTMLElement) => within.closest(".sounds")!.querySelector<HTMLInputElement>("input");
   const keys = (e: KeyboardEvent) => {
     const at = e.target as HTMLElement;
@@ -148,7 +148,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     if (e.key === "Enter" && at.matches("[data-item]")) { e.preventDefault(); if (!e.repeat) at.querySelector("button")!.click(); }
   };
   const group = (name: Search["only"]) => items.filter((i) => i.group === name && shows(i));
-  const instruments = group("Instruments"), effects = group("Effects"), own = group("Recordings");
+  const instruments = group("Instruments"), effects = group("Effects"), own = group("Samples");
   const where = end ? `At ${end}` : "Select a track first.";
   return (
     <div className="sounds" onKeyDown={keys} ref={here} onContextMenu={(e) => {
@@ -159,7 +159,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     }}>
       <div className="sounds-top">
         {act.find && <div className="finds">
-          <Field search hideLabel label="Find a sound or effect" placeholder="Find a sound" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
+          <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
           <Menu small label="Show" options={ONLY} value={only} onChoose={(only) => setSearch({ text, only })} />
         </div>}
         <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? `Use puts it on ${has.name}. Add makes a new track.` : "Adds a new track"}</p>
@@ -178,17 +178,17 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
           : <Blank title={`Nothing here fits “${answer.for.trim()}”.`} action={only === "All" ? undefined : { name: "Look in everything", onPress: () => setSearch({ text, only: "All" }) }} />}
         {more > 0 && <p className="dim">Type more to narrow it down.</p>}
       </> : (
-        <List label="Sounds" empty={only === "Recordings" ? "There are no recordings in this song yet." : "There are no sounds to add yet."}>
+        <List label="Sounds" empty={only === "Samples" ? "There are no samples in this song yet." : "There are no sounds to add yet."}>
           {only === "All" && instruments.length > 0 && <Day>Instruments</Day>}
           {instruments.map(row)}
           {effects.length > 0 && <Day>{only === "All" && "Effects"}<span className="where" role="status">{where}</span></Day>}
           {effects.map(row)}
-          {only === "All" && (own.length > 0 || arriving.length > 0) && <Day>In this song</Day>}
+          {only === "All" && (own.length > 0 || arriving.length > 0) && <Day>This song</Day>}
           {own.map(row)}
           {among && arriving.map(coming)}
         </List>
       )}
-      {!among && arriving.length > 0 && <List label="Coming into this song"><Day>In this song</Day>{arriving.map(coming)}</List>}
+      {!among && arriving.length > 0 && <List label="Coming into this song"><Day>This song</Day>{arriving.map(coming)}</List>}
       {menu && hasMenu(menu.id) && <ActionsAt at={menu} label={recordings.find((r) => r.id === menu.id)!.name} items={lines(menu.id)} onClose={() => setMenu(undefined)} />}
     </div>
   );

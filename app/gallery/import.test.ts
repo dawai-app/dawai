@@ -10,7 +10,7 @@ import { problems } from "../look/check-screen.ts";
 import { frames, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
-const panel = (page: Page) => page.getByRole("complementary", { name: "Sounds" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
 const rows = (page: Page) => panel(page).locator(".arriving");
 const over = (page: Page) => page.locator(".drop-over");
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
@@ -75,7 +75,7 @@ test("30 files: the first goes on the empty track, all are one group and one not
   // Before the notice has had its ten seconds.
   await page.locator(".notice").getByRole("button", { name: "Undo" }).click();
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "undo"));
-  await panel(page).getByText("In this song").waitFor({ state: "detached" });
+  await panel(page).getByText("This song").waitFor({ state: "detached" });
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -99,7 +99,7 @@ test("Import a file… brings it into the song from the keyboard, and a folder c
     writeFileSync(join(dir, "made up.wav"), "sound");
     mkdirSync(join(dir, "a folder"));
     const { page, faults } = await gallery.open("view=Song&pretend=");
-    await page.getByText("Sounds", { exact: true }).click();
+    await page.getByRole("button", { name: "Browser", exact: true }).click();
     const chooser = page.waitForEvent("filechooser");
     await panel(page).getByRole("button", { name: "Import a file…" }).press("Enter");
     await (await chooser).setFiles(join(dir, "made up.wav"));

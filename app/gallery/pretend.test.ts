@@ -17,7 +17,7 @@ test("the notice about an undo goes once that's redone, however it is", async ()
   await page.mouse.up();
   await page.keyboard.press("Control+z");
   await notice.waitFor();
-  await page.getByRole("list", { name: "What’s happened" }).getByRole("button", { name: /^Redo/ }).click();
+  await page.getByRole("list", { name: "History" }).getByRole("button", { name: /^Redo/ }).click();
   await notice.waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
@@ -34,7 +34,7 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.notEqual(last, "35 %");
   await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
   await reads("35 %"); // each drag whole
-  const lines = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  const lines = page.getByRole("list", { name: "History" }).getByRole("listitem");
   await page.waitForFunction(() => [...document.querySelectorAll(".side .line.past")].filter((e) => e.textContent!.includes("undone by you")).length === 3);
   assert.equal(await lines.count(), 3, "a drag is one line, and its undo isn't another");
   assert.equal(await lines.getByRole("button", { name: /^Redo/ }).count(), 3);
@@ -184,7 +184,7 @@ test("a name that's right closes its field, and is the knob's", async () => {
 test("a refused cancel says so under its row", async () => {
   const { page } = await open();
   await pretend(page, (p) => { p.say({ is: "waiting", waiting: [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", lands: { at: 56, running: 56 }, held: false, needs: [], loading: [] }, { number: 451, who: "a2", title: "add Rain", tracks: [], cue: false, asked: "bar", held: true, needs: [], loading: ["a.wav"] }] }); });
-  const [row, held] = [1, 0].map((i) => page.getByRole("list", { name: "About to land" }).getByRole("listitem").nth(i)) as [ReturnType<Page["locator"]>, ReturnType<Page["locator"]>];
+  const [row, held] = [1, 0].map((i) => page.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem").nth(i)) as [ReturnType<Page["locator"]>, ReturnType<Page["locator"]>];
   await row.getByText("in 4 bars").waitFor();
   await held.getByText("when loaded").waitFor();
   await held.getByText("Waits for a.wav to load").waitFor();
@@ -704,7 +704,7 @@ test("a setting that holds a recording or words says what's in it, and is nothin
 });
 
 test("what was done before the window opened is listed by day, under the names of who did it, and isn't news", async () => {
-  const { page, faults } = await open(), list = page.getByRole("list", { name: "What’s happened" });
+  const { page, faults } = await open(), list = page.getByRole("list", { name: "History" });
   await pretend(page, (p) => {
     p.people = [...p.people, { id: "a9", name: "Juniper", person: false }]; // not here any more
     const day = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).getTime(); };
@@ -758,14 +758,14 @@ test("Keep: the press says what it did, Change asks again with the same words, a
 test("an agent that isn't known to be working is hollow among the top bar's names, and filled in a list", async () => {
   const { page } = await open(), filled = (where: Locator) => where.locator(".mark").evaluate((e) => getComputedStyle(e).fill !== "none");
   await pretend(page, (p) => p.by("a2", { set: [...p.song.values()].find((t) => t.kind === "track")!.id as Id, field: "name", now: "Low end" }));
-  const line = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem").filter({ hasText: "Moss" });
+  const line = page.getByRole("list", { name: "History" }).getByRole("listitem").filter({ hasText: "Moss" });
   await line.waitFor();
   assert.equal(await filled(page.locator(".people").getByRole("button", { name: "Moss" })), false);
   assert.equal(await filled(line), true);
 });
 
 test("turning automation back on: the notice counts what ended, and its line in What's happened names each", async () => {
-  const { page, faults } = await open(), lines = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  const { page, faults } = await open(), lines = page.getByRole("list", { name: "History" }).getByRole("listitem");
   await page.setViewportSize({ width: 1440, height: 640 });
   // Every cutoff and level is off: Moss's ramps are on their way, and one is yours.
   const many = await page.evaluate(() => {
@@ -829,7 +829,7 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
 });
 
 test("a refused undo says why, and each Show it goes to the line of its change", async () => {
-  const { page, faults } = await open(), happened = page.getByRole("list", { name: "What’s happened" });
+  const { page, faults } = await open(), happened = page.getByRole("list", { name: "History" });
   await turn(page, 20); await page.mouse.up(); // yours
   await answered(page);
   await pretend(page, (p) => {
