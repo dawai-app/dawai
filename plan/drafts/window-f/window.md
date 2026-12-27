@@ -140,7 +140,7 @@ The list of names is in plan/look.md (designer-6's pull request). Takes the plac
 
 # Part 2: the mixer, sends and Master
 
-M1 and M2 can start side by side. M3 to M7 come after M2.
+M1, M2 and M5 can start beside the frame, M2 and M5 only in the gallery. M8 puts them into the window after F4, and M3, M4, M6 and M7 come after that.
 
 ## M1. Master is a track like the others, and its limiter an effect like any other
 
@@ -154,6 +154,8 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 **Must stay true:** new songs start with a limiter, and what protects people's ears doesn't change.
 
 ## M2. Sends are small round knobs
+
+**Until M8, it's only in the gallery,** in its own folder (app/views/mixer) with its own CSS file and a screen test, so nobody sees anything half done. It doesn't touch the frame's files (`frame.tsx`, `window.tsx`, `views.css`) while F3 and F4 are open.
 
 **Done when**
 - A shared control in app/look: a round knob of 24 px, in the colour of the track it sends to, that does all a knob does: drag, arrows, typing a value, its menu, "To come", what moves it. An unused one is a faint ring.
@@ -183,12 +185,14 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 - Each track's row has its sends as knobs, in columns under their letters.
 - Master is the last row and never scrolls away: level, loudness, its devices in a line, "+ Add".
 
-## M5. The mixer in the panel below, under Song and Sound
+## M5. The mixer for the panel below, under Song and Sound
+
+**Until M8, it's only in the gallery,** in its own folder (app/views/mixer) with its own CSS file and a screen test, so nobody sees anything half done. It doesn't touch the frame's files (`frame.tsx`, `window.tsx`, `views.css`) while F3 and F4 are open.
 
 **Done when**
 - "Mixer" stands beside the track's name in the panel's bar in Song and in Sound. It, or `X`, opens and shuts the mixer. In Song a track's name goes back to the track.
 - A column for each track: name, output, a row for each send with its amount in dB, pan, level, Mute, Solo. The rows have the names of the sends at the left. Unused sends are faint rings here, not hidden.
-- Master at the right, as in Clips. In Song its row at the foot goes while the mixer is open, so it's never there twice.
+- Master at the right, as in Clips. Once M4 is in, its row at the foot of Song goes while the mixer is open, so it's never there twice.
 - Pressing a track in the mixer under Sound shows its graph above.
 - In a small window the mixer is 292 px high and still has all of it.
 
@@ -209,22 +213,34 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 **Done when** `Shift M` opens Master's devices in the panel below, in Song and Clips, and Master's graph in Sound, with the keyboard on its first device. Again, or Escape, goes back to where the keyboard was. It's on the page with the keys and in the Mac's menu.
 **Why:** by Tab alone it's hundreds of presses.
 
+## M8. The sends and the mixer go into the window
+
+**Done when** M2's knobs, letters and output stand under each track in Clips, in place of "To Master +3", and "Mixer" and `X` open M5's mixer in the panel below in Song and in Sound. All that today's output panel does still works. If the graph (G7) is in already, the editor below Sound goes now.
+
 # Part 3: the graph
 
-## G1. Sound shows the chosen track's graph at full size
+## G0. Today's graph moves into its own folder; nothing visible changes
+
+**Done when** the Sound tab's graph is in app/views/graph, with its CSS in a file of its own there. Every picture is the same as before, and no test changes except where a file is imported from. #1736 then has this part done already.
+
+## G1. The large graph, with the list of tracks
+
+**Until G7, it's only in the gallery,** in its own folder (app/views/graph) with its own CSS file and a screen test, so nobody sees anything half done. It doesn't touch the frame's files (`frame.tsx`, `window.tsx`, `views.css`) while F3 and F4 are open.
 
 **Done when**
 - At the left a list of all tracks, Master at its foot, "+ Track" before it. Choosing one shows its graph in all the room beside it. Today's Sound tab is that graph, only larger.
 - "Track" and "Whole song" above it. (Song's button that zooms out is now "Show all", so "Whole song" means one thing.) "Whole song" shows **today's rows with their cables**, unchanged, until G4 redraws them. So nothing is lost meanwhile.
 - The Level at the graph's end has the track's level, pan, Mute, Solo, sends and output.
-- The notes of a track are reached in Song and Clips. The editor below Sound goes once M5 is in.
+- Its sends are today's list until M2's knobs are there.
 
 **Replaces:** Sound with its rows and the editor below them.
 
-## G2. The same graph, low, in the panel below
+## G2. The same graph, low, for the panel below
+
+**Until G7, it's only in the gallery,** in its own folder (app/views/graph) with its own CSS file and a screen test, so nobody sees anything half done. It doesn't touch the frame's files (`frame.tsx`, `window.tsx`, `views.css`) while F3 and F4 are open.
 
 **Done when**
-- In Song and Clips the panel's Sound tab shows the graph with each device's knobs in one row, the ones that move them under it, and no pictures, so that an ordinary track fits a panel of 356 px without scrolling down.
+- The graph can be shown low, with each device's knobs in one row, the ones that move them under it, and no pictures, so that an ordinary track fits a panel of 356 px without scrolling down.
 - Everything that works in the large one works here.
 
 ## G3. A small picture on each device
@@ -255,6 +271,12 @@ From #1634. **Done when**
   The number is the one dawai gives, in whole dB; under 1 dB it isn't mentioned. How the window learns the number and the new name is written on #1755. The outcome has `turned_down: [{id, by}]`, missing when nothing was.
   Expect large numbers: beside effects, sends or another pan, an instrument comes in 15 to 20 dB quieter. Show that case in a picture and try it by ear. If it bothers people, chief-architect-1 makes it a ticket.
 - "Tidy" shows once something has been put somewhere by hand.
+
+## G7. The new graph goes into the window
+
+**Done when**
+- Sound shows G1's large graph, and the panel's Sound tab in Song and Clips shows G2's low one. Today's is gone from both, and all it could do still works: by mouse, by keyboard, and for what agents just did.
+- The notes of a track are reached in Song and Clips. The editor below Sound goes once the mixer is there (M8), whichever of the two comes last.
 
 ## G6. Cables by hand
 
@@ -296,6 +318,7 @@ New work in the core, last, and only for a rack that the sound goes straight thr
 
 **Done when** pressing a sound or a recording in the browser plays it, at a safe loudness, without putting it in the song. Pressing again, or another, stops it. It isn't in History. "Add" stands on the chosen row.
 Nothing new in the core: `try_sound` plays dawai's own sounds and the song's samples. An effect can't be listened to, so pressing one only chooses it. A sound ends by itself after 30 seconds. While an agent plays with the sound off, the row says "Unmute first".
+By keyboard: the arrows only move from row to row, Enter plays and stops, and → goes to "Add" on that row, as in every list. Space stays the song's Play. It's heard over the song while that plays, and the row that plays shows it. What a press on a row does today, it does with "Add".
 
 ## B2. Dragging out of the browser
 
@@ -307,6 +330,9 @@ Nothing new in the core: `try_sound` plays dawai's own sounds and the song's sam
 ## B3. Categories
 
 **Done when** All, Instruments, Effects, This song (and later Racks and Folders) stand under the search, each row with its icon and a word about what it is. Replaces the menu in Sounds.
+- Racks and Folders aren't shown before they exist (B4, B5).
+- The search looks in the chosen category. With nothing found there, but something elsewhere: "Nothing in Effects." and "Search all". This song without samples: "No samples in this song yet." and "Import…".
+- In the narrow browser they stand on two lines, as drawn. The one that's chosen is remembered as long as dawai is open.
 
 ## B4. Your own folders
 

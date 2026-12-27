@@ -1,7 +1,8 @@
 #!/bin/bash
 # Makes the tickets issues.py wrote, under epic #1730 and on the board. Skips those made already.
-D=$1
-for k in $(cat $D/order); do
+# issues.sh DIR [M1 G0 …]: only those, or all
+D=$1; shift
+for k in ${@:-$(cat $D/order)}; do
   if [ -s $D/$k.number ]; then echo "$k $(cat $D/$k.number), there already"; continue; fi
   U=$(gh issue create -R dawai-app/dawai --title "$(cat $D/$k.title)" --body-file $D/$k.md) || exit 1
   N=${U##*/}
