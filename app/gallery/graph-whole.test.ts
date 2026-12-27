@@ -46,6 +46,10 @@ test("tracks that others go into stand to their right, Master last, with thick o
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
   assert.deepEqual((await cables(page)).filter((c) => c.endsWith("bright")), ["out Room>Master bright", "send Bass>Room bright", "send Perc>Room bright"]);
+  // Arrows go along a track's devices.
+  await title(page, "Perc").focus();
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Feed");
   assert.deepEqual(faults, []);
 });
 
@@ -55,6 +59,10 @@ test("who listens to whom, what a macro moves, and a track that's heard or silen
   const sides = (await cables(page)).filter((c) => c.startsWith("side "));
   assert.ok(sides.some((c) => c.startsWith("side Drums>Bass")), sides.join());
   await clean(page, "sidechain");
+  // Arrows go along a track's devices.
+  await page.locator('.song-card[aria-label="Drums"] .node > [data-item]').first().focus();
+  await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Hats");
 
   const moved = () => page.locator(".song-devices > [data-moved] .node b").allInnerTexts();
   assert.deepEqual(await moved(), []);

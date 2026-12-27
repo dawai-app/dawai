@@ -2,7 +2,7 @@
 // Master last. Thick cables are outputs and thin ones sends. A card says and does what the track's row in Sound does,
 // except for its level and its output, which are in the Level box of the track's own graph.
 import { useRef, useState } from "react";
-import { Box, Mute, failed, trackVars } from "../../look/index.ts";
+import { Box, Mute, failed, trackVars, useArrows } from "../../look/index.ts";
 import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
 import { useChangeTo } from "../changeto.tsx";
 import { useConnects } from "../connecting.tsx";
@@ -46,7 +46,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
   const t = channel as Track, main = t.id === "main"; // Master is one without a colour
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
   const why = whyLeaving(t), leaving = useLeavingMenu(act, t);
-  const line = useRef<HTMLDivElement>(null), name = useRef<HTMLButtonElement>(null);
+  const arrows = useArrows<HTMLDivElement>(hub ? "list" : "row"), line = arrows.ref, name = useRef<HTMLButtonElement>(null);
   const run = useBoxActs(act, t.id, line), swaps = useChangeTo(song, t, act, line, (id) => onDevice(id)), taking = useTaking(song, t.id, act, line);
   // A plain send's `feed` has no device, unless there's something to see on it. It's the thin cable.
   const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
@@ -66,7 +66,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
         {why && <Goes track={t} act={act} />}
         {!main && !why && t.goes?.length === 0 && <span className="dim">No output</span>}
       </div>
-      <div ref={line} className="song-devices" role="group" aria-label={`${t.name}: sound`} title={why}>
+      <div className="song-devices" role="group" aria-label={`${t.name}: sound`} {...arrows} title={why}>
         {withGone(devices.map(({ node: n, at, state, moved }) => ({ id: n.id, is: (
           <div key={n.id} data-box data-box-id={n.id} data-node={at} inert={!!why}>
             <Box selected={chosen && box === n.id} onOpen={() => onDevice(n.id, true)} menu={boxMenu(act, n, { take: taking.take, across: acrossBoxes(act, song, t, n, (does) => run(n.id, does)), open: () => onDevice(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
