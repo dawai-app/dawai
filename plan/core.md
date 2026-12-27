@@ -260,7 +260,7 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **It must never change when anything else is heard.** A test asks that of every sound in the list. A sound that delays what it gives needs the chief architect first.
   - A recording that isn't loaded yet isn't heard, also not late under the same key. The next key is.
   - **One from a folder that a person picked** (`in_folder`) is read first, on the library's own thread, and the song's thread only looks whether it has come. Meanwhile everything goes on. If its key is up by then, the person paused or another sound was pressed, it isn't heard. Only the first 30 seconds are read, and at most what those take at 192,000 samples a second (46 MB). They're in memory, so playing never waits for that disk, and nothing goes on the disk or into the song.
-  - **That memory counts with the recordings,** and goes by itself: 10 seconds after the last key is up the player gets a plan without it, and a thread of its own frees it. The song keeps nothing of it.
+  - **That memory counts with the recordings,** and goes by itself: 10 seconds after the last key is up the player gets a plan without it, and another a second later, because the end of a sampler that goes still rings in the first. Then a thread of its own frees it. The song keeps nothing of it.
   - A damaged file with sound over 40 dB is refused, as when it's brought in. If it can't be heard, the answer says why in words, never where it is.
 - Keep and "what was heard" know nothing of it.
 
