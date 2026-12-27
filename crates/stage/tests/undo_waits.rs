@@ -860,3 +860,162 @@ fn a_tempo_goes_like_a_knob_and_what_else_waits_keeps_its_bar() {
         }
     }
 }
+
+/// A box called Duck that listens to a track, and all that it can listen to instead: two other tracks and a Notes box.
+struct Listens {
+    t: Tried,
+    note: Id,
+    cable: Id,
+    kick: Id,
+    snare: Id,
+    hats: Id,
+    boxed: Id,
+}
+
+fn listens() -> Listens {
+    let mut t = tried();
+    let note = t.note();
+    let ((cable, [kick, snare, hats], boxed), steps) = t.stage.make_steps(|song| {
+        let mut steps = vec![];
+        let tracks = ["Kick", "Snare", "Hats"].map(|name| {
+            let (track, its) = song.new_track(name, 2, 2.0);
+            steps.extend(its);
+            track
+        });
+        let [duck, boxed] = [Kind::Node; 2].map(|kind| song.new_id(kind));
+        let cable = song.new_id(Kind::Cable);
+        let node = |id, on: Id, is: &str, name: &str| {
+            let fields = [("in", on.into()), ("is", is.into())];
+            let more = [("name", name.into()), ("on", true.into())];
+            Step::make(id, fields.into_iter().chain(more))
+        };
+        let hears = [
+            ("from", tracks[0].into()),
+            ("tap", "raw".into()),
+            ("to", duck.into()),
+            ("into", "trigger".into()),
+        ];
+        steps.extend([
+            node(duck, Id::MAIN, "wobbler", "Duck"),
+            node(boxed, tracks[2], "case", "Closed"),
+            Step::make(cable, hears),
+        ]);
+        ((cable, tracks, boxed), steps)
+    });
+    t.stage.edit(steps, person()).unwrap();
+    Listens {
+        t,
+        note,
+        cable,
+        kick,
+        snare,
+        hats,
+        boxed,
+    }
+}
+
+impl Listens {
+    /// What the window and an agent's edit do to the cable that's there.
+    fn to(&self, from: Id) -> Vec<Step> {
+        let tap = match from.kind() {
+            Kind::Track => Step::set(self.cable, "tap", "raw"),
+            _ => Step::clear(self.cable, "tap"),
+        };
+        vec![Step::set(self.cable, "from", from), tap]
+    }
+
+    fn heard(&self) -> Id {
+        let from = self.t.stage.sound().value(self.cable, "from");
+        from.unwrap().id().unwrap()
+    }
+
+    fn pitch(&self) -> Value {
+        self.t.stage.sound().value(self.note, "pitch").unwrap()
+    }
+}
+
+/// An agent changes what a box listens to for a later bar, together with a note. A person picks the same source, or another one:
+/// only that is heard at once, and an undo gives back what was heard. From a track to a Notes box too, which has no place where it's
+/// taken (#1711).
+#[test]
+fn what_a_trigger_listens_to_goes_like_a_knob() {
+    for to_a_box in [false, true] {
+        for picks_the_same in [true, false] {
+            let mut l = listens();
+            let agents = if to_a_box { l.boxed } else { l.snare };
+            let mut steps = l.to(agents);
+            steps.push(Step::set(l.note, "pitch", 72i64));
+            let asked = l.t.stage.edit(steps, agent(When::AtBar(5))).unwrap();
+            let waits = asked.unwrap().number;
+            assert_eq!((l.heard(), l.pitch()), (l.kick, 60i64.into()));
+
+            let picked = if picks_the_same { agents } else { l.hats };
+            let turned = l.t.stage.edit(l.to(picked), person()).unwrap();
+            let turned = turned.expect("it's a change").number;
+            assert_eq!((l.heard(), l.pitch()), (picked, 60i64.into()));
+            assert_eq!(l.t.waiting(), [waits], "the note is still to come");
+
+            l.t.undo(turned, person());
+            assert_eq!((l.heard(), l.pitch()), (l.kick, 60i64.into()));
+            assert_eq!(l.t.waiting(), [waits]);
+            l.t.stage.play_to(4 * SAMPLES - 1_000);
+            assert_eq!(l.heard(), l.kick);
+            l.t.stage.play_to(4 * SAMPLES + 1_000);
+            assert_eq!((l.heard(), l.pitch()), (agents, 72i64.into()));
+            assert!(l.t.stage.sound() == l.t.stage.song().records());
+        }
+    }
+}
+
+/// What was heard has been deleted since the person's pick. The undo can't give that back, so the agent's comes with it.
+#[test]
+fn an_undo_never_waits_for_a_source_that_was_deleted() {
+    let mut l = listens();
+    let asked = l.t.stage.edit(l.to(l.snare), agent(When::AtBar(5)));
+    asked.unwrap();
+    let same = l.t.stage.edit(l.to(l.snare), person()).unwrap();
+    let gone = vec![Step::Remove(l.kick)];
+    l.t.stage.edit(gone, person()).unwrap();
+    assert!(l.t.stage.sound().get(l.kick).is_none());
+    l.t.undo(same.unwrap().number, person());
+    assert_eq!((l.heard(), l.t.waiting()), (l.snare, vec![]));
+    assert!(l.t.stage.sound() == l.t.stage.song().records());
+}
+
+/// Its source is part of what waits, so picking that is no change: all of the agent's edit would come with it.
+#[test]
+fn a_source_that_isnt_there_yet_is_no_change() {
+    let mut l = listens();
+    let (new, mut steps) = l.t.stage.make_steps(|song| song.new_track("Clap", 3, 9.0));
+    steps.extend(l.to(new));
+    l.t.stage.edit(steps, agent(When::AtBar(5))).unwrap();
+    assert_eq!(l.t.stage.edit(l.to(new), person()).unwrap(), None);
+    assert_eq!(l.heard(), l.kick);
+}
+
+/// A sound cable's source is no value: it's set along with others, when a box is put in between.
+#[test]
+fn where_a_sound_cable_comes_from_is_never_kept_as_the_same() {
+    let mut t = tried();
+    let ((cable, late), steps) = t.stage.make_steps(|song| {
+        let (track, mut steps) = song.new_track("Pads", 2, 2.0);
+        let [first, late, last] = [Kind::Node; 3].map(|kind| song.new_id(kind));
+        for (id, is) in [(first, "wobbler"), (late, "wobbler"), (last, "pause")] {
+            let fields = [("in", track.into()), ("is", is.into())];
+            let more = [("name", id.to_string().into()), ("on", true.into())];
+            steps.push(Step::make(id, fields.into_iter().chain(more)));
+        }
+        let cable = song.new_id(Kind::Cable);
+        let ends = [
+            ("from", first.into()),
+            ("to", last.into()),
+            ("into", "sound".into()),
+        ];
+        steps.push(Step::make(cable, ends));
+        ((cable, late), steps)
+    });
+    t.stage.edit(steps, person()).unwrap();
+    let set = || vec![Step::set(cable, "from", late)];
+    t.stage.edit(set(), agent(When::AtBar(5))).unwrap();
+    assert_eq!(t.stage.edit(set(), person()).unwrap(), None);
+}

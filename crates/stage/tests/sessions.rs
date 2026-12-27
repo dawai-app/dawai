@@ -1908,6 +1908,15 @@ impl Session {
                 };
                 Some((id, "tap", to.into()))
             }));
+            // What a trigger listens to, from another track, taken at the same place.
+            let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
+            let sources = song.of(Kind::Cable).filter_map(|(id, cable)| {
+                let is_one = cable.get("into")?.text()? == "trigger" && cable.get("tap").is_some();
+                let from = cable.get("from")?.id()?;
+                let others = tracks.iter().filter(|track| is_one && **track != from);
+                Some((id, "from", (*dice.pick(others.collect::<Vec<_>>())?).into()))
+            });
+            all.extend(sources.collect::<Vec<_>>());
             if let Some((id, field, to)) = dice.pick(all) {
                 let [person, agent] = [0, 1].map(|n| By::new(&self.people[n], 0, 1));
                 let set = || Step::set(id, field, to.clone());

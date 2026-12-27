@@ -9,7 +9,8 @@ use crate::Refusal;
 use crate::about::{few, listed, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
-use song::{Id, Kind, Setting, Step, Value};
+use song::{Id, Kind, Outcome, Record, Records, Setting, Step, Value};
+use std::borrow::Cow;
 
 /// What a `connect` comes down to.
 pub enum Work {
@@ -361,6 +362,90 @@ fn sound(
     let make = Make::Cable(ends(from, None, node, into));
     let says = format!("Connected {from_name} to {to_name}");
     Ok(Work::Steps(vec![make], says))
+}
+
+/// An edit that takes the only cable off a trigger and puts one other on sets where the one that's there comes from. Then it's a
+/// value: a person who picks that source before the edit lands hears only that at once, and an undo gives back what was heard.
+/// `song` is the one before the edit, and `of` which of the agent's steps each step is part of. In `outcome` the cable that stays
+/// takes the place of the new one, so the reply is the same.
+pub fn keep_a_triggers_cable(
+    song: &Records,
+    steps: &mut Vec<Step>,
+    of: &mut Vec<usize>,
+    outcome: &mut Outcome,
+) {
+    let mut at = 0;
+    while at < steps.len() {
+        if let Some(kept) = kept_instead(song, steps, at) {
+            for made in outcome.made.iter_mut().filter(|id| **id == kept.new) {
+                *made = kept.cable;
+            }
+            outcome.gone.retain(|id| *id != kept.cable);
+            let its = vec![of[at]; kept.sets.len()];
+            of.splice(at..=at, its);
+            steps.splice(at..=at, kept.sets);
+            let is_removal = |step: &Step| matches!(step, Step::Remove(id) if *id == kept.cable);
+            if let Some(removal) = steps.iter().position(is_removal) {
+                steps.remove(removal);
+                of.remove(removal);
+            }
+        }
+        at += 1;
+    }
+}
+
+/// A cable that stays, in place of a new one.
+struct Kept {
+    cable: Id,
+    new: Id,
+    sets: Vec<Step>,
+}
+
+/// If this step makes the one new cable into a trigger, and the edit takes off the only one that was there.
+fn kept_instead(song: &Records, steps: &[Step], at: usize) -> Option<Kept> {
+    let (new, node, fields) = into_a_trigger(&steps[at])?;
+    let goes_there = |id: &Id| {
+        let is = |field, value: Value| song.value(*id, field) == Some(value);
+        is("to", node.into()) && is("into", TRIGGER.into())
+    };
+    let mut there = song.naming_of(node, Kind::Cable).filter(goes_there);
+    let cable = there.next().filter(|_| there.next().is_none())?;
+    let others = || steps.iter().enumerate().filter(|(n, _)| *n != at);
+    let is_about = |id: Id| others().filter(move |(_, step)| super::about(step) == id);
+    let mut about_it = is_about(cable);
+    let is_taken_off = matches!(about_it.next()?.1, Step::Remove(_)) && about_it.next().is_none();
+    let is_the_only =
+        others().all(|(_, step)| into_a_trigger(step).is_none_or(|one| one.1 != node));
+    // It would go along with what it came from.
+    let from = song.value(cable, "from")?.id();
+    let holder = |id: &Id| song.get(*id).and_then(Record::owner);
+    let came_from: Vec<Id> = std::iter::successors(from, holder).collect();
+    let goes_along = steps[..at]
+        .iter()
+        .any(|step| matches!(step, Step::Remove(id) if came_from.contains(id)));
+    if !is_taken_off || !is_the_only || goes_along || is_about(new).next().is_some() {
+        return None;
+    }
+    let field = |name: &str| fields.iter().find(|(field, _)| field == name);
+    let mut sets = vec![Step::set(cable, "from", field("from")?.1.clone())];
+    match field("tap") {
+        Some((_, tap)) => sets.push(Step::set(cable, "tap", tap.clone())),
+        None if song.value(cable, "tap").is_some() => sets.push(Step::clear(cable, "tap")),
+        None => {}
+    }
+    Some(Kept { cable, new, sets })
+}
+
+type Named = (Cow<'static, str>, Value);
+
+/// The new cable that this step makes, the node whose trigger it goes into, and all its fields.
+fn into_a_trigger(step: &Step) -> Option<(Id, Id, &[Named])> {
+    let Step::Make { id, fields } = step else {
+        return None;
+    };
+    let field = |name: &str| Some(&fields.iter().find(|(field, _)| field == name)?.1);
+    let is_one = id.kind() == Kind::Cable && field("into")?.text() == Some(TRIGGER);
+    is_one.then_some((*id, field("to")?.id()?, fields))
 }
 
 /// The track that this is the send of, if it goes there.
