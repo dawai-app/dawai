@@ -39,7 +39,8 @@ test("it saves itself, one visit is one thing to undo, and no key does anything 
   assert.equal(await page.getByRole("tab", { name: "Song" }).getAttribute("aria-selected"), "true"); // the 1 was typed, not obeyed
   assert.deepEqual(await page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is).filter((is) => !["hello", "edit", "chosen", "songs"].includes(is))), []);
 
-  // Emptied, the field is taken away. Another visit is another thing to undo.
+  // Escape shut it. Emptied, the field is taken away. Another visit is another thing to undo.
+  await about(page);
   await box.fill("  ");
   await agents(page).click();
   await answered(page);
@@ -139,7 +140,7 @@ test("closing the window saves what was just typed, and asks about what can't be
 const keyboard = (page: Page, on: string) => page.waitForFunction((on) => document.activeElement!.textContent === on, on);
 
 test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide or Escape puts back what was there", async () => {
-  const { page, faults, box } = await open(), side = page.locator("aside.side"), name = page.locator(".song-name > .button");
+  const { page, faults, box } = await open("&agents=0"), side = page.locator("aside.side"), name = page.locator(".song-name > .button");
   const was = (await name.textContent())!;
   await keyboard(page, "Hide");
   assert.equal(await page.getByRole("tab", { name: "Agents" }).count(), 0, "no tabs over it");
