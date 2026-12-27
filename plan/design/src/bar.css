@@ -1,0 +1,20 @@
+
+/* The bar along the bottom: one line about whatever is pointed at or reached with the keyboard. */
+#tip { display: none; } #note { bottom: 40px; }
+.foot { flex: 0 0 28px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--ground); border-top: 1px solid var(--line); font-size: 12px; min-width: 0; }
+.foot p { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); } .foot p b { color: var(--ink); font-weight: 600; } .foot p span { color: var(--ink); font-variant-numeric: tabular-nums; margin-left: 6px; } .foot p i { font-style: normal; margin-left: 10px; }
+.foot .b { min-height: 24px; padding: 0 9px; flex: none; }
+/* Something is being asked of you: the bar is lit. */
+.foot.ask { background: var(--ink); border-color: var(--ink); } .foot.ask p, .foot.ask p b, .foot.ask p span { color: #10201c; } .foot.ask p { font-size: 13px; } .foot.ask .b { background: #10201c; color: var(--ink); }
+.cab path.more1 { stroke-width: 1.5; }
+/* Picking: what can be clicked is ringed, the rest steps back. */
+.picking .top, .picking .browser, .picking .agentsp, .picking .gtools, .picking .mrowtop, .picking .bm, .picking .cols, .picking .mix, .picking .song, .picking .n8, .picking .cab { opacity: .35; }
+.picking .rail2 { opacity: 1; } .picking .tn.to { box-shadow: inset 0 0 0 1.5px var(--ink); } .picking .tn.to:is(:hover, .at) { box-shadow: inset 0 0 0 3px var(--ink); } .picking .cols:has(.to), .picking .song:has(.to), .picking .mix:has(.to) { opacity: 1; } .picking .gn { opacity: .5; } .picking .gn:is(.from, .to, :has(.to)) { opacity: 1; } .picking.kn1 .gn:has(.to) > header, .picking.kn1 .gn:has(.to) > .pic { opacity: .5; }
+.picking .from { box-shadow: 0 0 0 2px var(--ink); } .picking .to, .picking .to * { cursor: pointer !important; }
+.picking .gn.to { box-shadow: 0 0 0 1.5px var(--ink); } .picking .gn.to:is(:hover, :focus-within, .at) { box-shadow: 0 0 0 4px var(--ink); } .picking .gn.to > * { pointer-events: none; }
+.picking .kn.to .fc { border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); } .picking .kn.to:is(:hover, .at) .fc, .picking .kn.to:focus-visible .fc { box-shadow: 0 0 0 4px var(--ink); }
+#wires .hand { stroke: var(--ink); stroke-width: 2; fill: none; stroke-dasharray: 5 5; }
+/* Several chosen at once. */
+.fd.many, .pan.many { box-shadow: 0 0 0 2px var(--ink); border-radius: 3px; }
+.kn.many { background: var(--lifted); box-shadow: inset 0 0 0 2px var(--ink); border-radius: 5px; } .mrowtop .kn.many { height: 46px; margin-left: -6px; padding-left: 6px; width: 122px; } .mrowtop .mk { padding-left: 6px; }
+.pos2 { display: grid; align-content: center; line-height: 1.15; margin-left: 4px; min-width: 58px; } .pos2 .pos { margin: 0; } .pos2 .tm { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
