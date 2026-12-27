@@ -17,7 +17,7 @@ const NONE: Readonly<Record<string, boolean>> = {};
 /** What a rack says of itself: that a device in it has failed, also while it's open. Folded, it also says what else is wrong
  *  inside, as that can't be seen then. */
 export function rackState(rack: Rack, inside: readonly Node[], open: boolean): { state?: string; bad?: boolean } {
-  const broke = inside.find((n) => failed(n.state) && /fail/i.test(n.state!)) ?? (open ? undefined : inside.find((n) => n.lack?.wrong || failed(n.state)));
+  const broke = inside.find((n) => /fail/i.test(n.state ?? "")) ?? (open ? undefined : inside.find((n) => n.lack?.wrong || failed(n.state)));
   if (broke) return { state: broke.state, bad: true };
   return rack.off ? { state: "Off" } : {};
 }
