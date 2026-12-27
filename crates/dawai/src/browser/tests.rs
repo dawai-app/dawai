@@ -237,7 +237,7 @@ fn a_sound_is_read_for_as_long_as_its_folder_is_listed() {
     assert!(brings(&mut *one).unwrap() == long);
 
     let mut one = browser.sound(long_one).unwrap();
-    until("it's open", || one.next(LOOKS) != Ok(Coming::Waits));
+    while one.next(LOOKS) == Ok(Coming::Waits) {}
     assert!(browser.takes_out(1));
     assert_eq!(one.next(LOOKS).unwrap_err().why, Cant::Gone);
     assert!(browser.sound(long_one).is_none());
@@ -256,9 +256,8 @@ fn a_disk_that_hangs_halfway_leaves_nothing_in_the_song_and_holds_up_nothing_els
     tries.disk.has_halfway(&original);
     assert_eq!(reads(&browser, 1), FolderIs::Read);
     assert_eq!(reads(&browser, 2), FolderIs::Read);
-    let numbers: Vec<u64> = { finds(&browser, "").sounds.iter() }
-        .map(|one| one.number)
-        .collect();
+    let sounds = finds(&browser, "").sounds;
+    let numbers: Vec<u64> = sounds.iter().map(|one| one.number).collect();
 
     let folder = place.sounds().parent().unwrap().join("Song");
     let opened = saving::make(&folder, translator::nodes()).unwrap();
