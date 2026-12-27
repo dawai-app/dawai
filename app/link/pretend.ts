@@ -50,6 +50,8 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
+/** What's asked of racks by an action. */
+const RACKS = ["group", "ungroup", "switch_rack", "add_macro", "take_out_rack", "move_rack", "copy_rack"];
 // Order doesn't matter in the lists of names here: put a new one before the first that follows it in the alphabet, not at the
 // end, where two changes clash.
 const TAKES = [
@@ -472,6 +474,8 @@ export class Pretend {
     else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
     if (node && !this.acts) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
+    // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
+    if (m.is === "edit" && !this.acts && m.steps.some((s) => "do" in s && RACKS.includes(s.do))) return this.say(done({ is: "answer", ask: m.ask }));
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);

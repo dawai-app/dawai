@@ -98,8 +98,17 @@ export type Action =
   | { do: "send"; as?: MadeUp; from: Ref; to: Ref; level?: number; tap?: "after" | "before" }
   | { do: "swap_node"; id: Ref; is: string } // another node in its place. What fits stays, `cleared` in the outcome says what didn't
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
-  | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
-  | ({ do: "move_node"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // on its track, into a box or out of one, or an effect or a Notes box to another track. `cleared` in the outcome says what couldn't come: cables, and curves in clips of the old track. On another track a taken name gets a number, and a box beside another source comes in no louder than a new one, or than it was if that's known: `turned_down` in the outcome says by how much
+  | { do: "copy_node"; as?: MadeUp; id: Ref; in?: Ref } // an effect right after it, anything else beside it. `in`: instead last in this rack, of its own track
+  | ({ do: "move_node"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // on its track, into a box, a rack or out of one, or an effect or a Notes box to another track. `cleared` in the outcome says what couldn't come: cables, and curves in clips of the old track. On another track a taken name gets a number, and a box beside another source comes in no louder than a new one, or than it was if that's known: `turned_down` in the outcome says by how much
+  // Racks, in plain words "Racks" in plan/song-format.md. A rack's name is set by a plain step, and so is `pinned` on a macro in
+  // one, cleared to unpin it. Nothing else of racks is. `add_node` and `move_node` take a rack in `in`, or in `after`.
+  | { do: "group"; as?: MadeUp; nodes: Ref[]; name?: string } // neighbours on one track. LFOs and the like that move only them come along
+  | { do: "ungroup"; id: Ref } // the devices stay
+  | { do: "switch_rack"; id: Ref; on: boolean } // all of it off, or on again. Each device's own switch stays
+  | { do: "add_macro"; as?: MadeUp; in: Ref; name?: string } // in this rack, moving nothing yet
+  | { do: "take_out_rack"; id: Ref } // with all in it: the sound on either side is joined up
+  | ({ do: "move_rack"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // `in` a track, or `after` a device or a rack. `cleared` and `turned_down` as for `move_node`
+  | ({ do: "copy_rack"; as?: MadeUp; id: Ref; name?: string } & ({ in?: Ref; after?: never } | { after?: Ref; in?: never })) // without either, right after it
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
   // Notes. Their times are the clip's own, from its start, and `in` is the clip.
   | { do: "put_notes"; in: Ref; notes: PutNote[] } // one where there's a note already gives that its length and velocity
@@ -548,7 +557,7 @@ export interface WhatItDid {
   past_end?: { id: Id; notes: number; points: number }[]; // clips whose loop was doubled, and how much past its old end was removed
   no_place?: { node: Id; setting: string }[]; // the same, for curves of a clip that was given in full
   came_back?: { node: Id; setting: string }[]; // asked to go on after a stretch, but what was there before came back
-  turned_down?: { id: Id; by: number }[]; // Notes boxes that came to another track, and by how many dB they were turned down there
+  turned_down?: { id: Id; by: number }[]; // Notes boxes and racks that came to another track, and by how many dB they were turned down there
   automated?: { curve: Id; covers?: Id }[]; // settings that had no curve there. `covers`: the song's own, while the clip plays
   unautomated?: { node: Id; setting: string; in?: Id; follows?: Id }[]; // settings that have none there now, and the curve they follow instead
 }

@@ -1510,7 +1510,7 @@ fn every_example_of_an_action_is_done() {
         if !text.contains("\"do\"") || text.contains("add_sound") {
             continue;
         }
-        let mut song = Song::new(common::song_tests::all_nodes());
+        let mut song = Song::new(common::song_tests::nodes_with_a_macro());
         let mut draft = song.draft();
         let mut track = |name: &str| {
             let name = name.into();
@@ -1610,6 +1610,10 @@ fn every_example_of_an_action_is_done() {
             until: quarters(12.0),
         };
         draft.hold_switch(hold).unwrap();
+        // For what's done to a rack that's there, the first two devices are one.
+        let rack = text
+            .contains("\"k1\"")
+            .then(|| draft.group(&[node, second_node], "It too").unwrap());
         let steps = draft.done().0;
         song.edit(steps, agent()).unwrap();
         let of = |id, kind| song.records().naming_of(id, kind).collect::<Vec<Id>>();
@@ -1628,7 +1632,9 @@ fn every_example_of_an_action_is_done() {
             ("n1", node),
             ("n2", second_node),
         ];
-        let names = names.map(|(name, id)| (name, id.to_string()));
+        let racks = rack.map(|rack| ("k1", rack));
+        let names = names.into_iter().chain(racks);
+        let names: Vec<_> = names.map(|(name, id)| (name, id.to_string())).collect();
         let mut asks = serde_json::from_str(&text).unwrap();
         renamed(&mut asks, &names);
         let desk = Desk::with(song);
@@ -1639,7 +1645,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 34);
+    assert_eq!(done, 41);
 }
 
 /// The change says which bars were moved, so a window can take its loop along. So does the change that takes it back.
