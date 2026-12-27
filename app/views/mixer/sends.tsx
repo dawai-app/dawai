@@ -5,13 +5,18 @@ import { Button, NoKnob, RoundKnob, trackVars } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
 import { heardSays } from "../listens.tsx";
-import { listeners, typing, wayBack, type Act, type Song, type Track } from "../model.ts";
+import { listeners, typing, wayBack, type Act, type Setting, type Song, type Track } from "../model.ts";
 import { wayRound, waySays } from "../round.ts";
 import { lettersOf } from "./letters.ts";
 import "./mixer.css";
 
 /** As many as fit. With more, the last place says how many aren't shown. */
 const FIT = 4;
+
+/** Something is sent, or moves it, or is about to: then it isn't unused, though it may stand at nothing. */
+const inUse = (level?: Setting) => !!level && (level.value > 0 || !!level.movedBy || !!level.moved || !!level.mover?.() || !!level.coming?.() || (level.at?.() ?? 0) > 0);
+/** The send from `t` to `to`, or the plain connection there. */
+const goesTo = (t: Track, to: string) => t.goes?.find((g) => g.to === to && g.send) ?? t.goes?.find((g) => g.to === to);
 
 /** A track's name with its letter before it, if it has one. */
 export const Lettered = ({ letter, colour, children }: { letter?: string; colour: number; children: ReactNode }) => (
@@ -41,10 +46,13 @@ export function Sends({ chosen, onListens, ...p }: Given & { chosen?: boolean; o
   const letters = lettersOf(song), all = [...letters.keys()], shown = all.length > FIT ? all.slice(0, FIT - 1) : all;
   usePointed(at, t.id);
   if (t.leaving) return null;
-  const cell = (to: string) => <Send key={to} {...p} to={song.tracks.find((o) => o.id === to)!} letter={letters.get(to)!} />;
+  const track = (id: string) => song.tracks.find((o) => o.id === id)!;
+  const cell = (to: string, named?: boolean) => <Send key={to} {...p} to={track(to)} letter={letters.get(to)!} named={named} />;
+  const hidden = all.slice(shown.length);
   const panel = (
     <>
-      {all.length > 0 && <div className="send-knobs all" role="group" aria-label={`Sends of ${t.name}`}>{all.map(cell)}</div>}
+      {/* Only where some have no place under the track, and there each has its track's name. */}
+      {hidden.length > 0 && <div className="send-knobs all" role="group" aria-label={`Sends of ${t.name}`}>{all.map((to) => cell(to, true))}</div>}
       <Sidechains song={song} track={t} onListens={onListens} />
     </>
   );
@@ -53,8 +61,11 @@ export function Sends({ chosen, onListens, ...p }: Given & { chosen?: boolean; o
       <WhereItGoes song={song} act={act} track={t} arrow>{panel}</WhereItGoes>
       {all.length > 0 && (
         <div className="send-knobs" role="group" aria-label={`Sends of ${t.name}`}>
-          {shown.map(cell)}
-          {all.length > shown.length && <Button small kind="quiet" label={`+${all.length - shown.length} more sends of ${t.name}`} onPress={() => at.current?.querySelector<HTMLElement>(".where > button")?.click()}>+{all.length - shown.length}</Button>}
+          {shown.map((to) => cell(to))}
+          {hidden.length > 0 && <span className={"send-more" + (hidden.some((to) => inUse(goesTo(t, to)?.send?.level)) ? "" : " idle")}>
+            <Button small kind="quiet" label={`+${hidden.length} more sends of ${t.name}`} title={hidden.map((to) => { const level = goesTo(t, to)?.send?.level; return `${letters.get(to)} ${track(to).name}${inUse(level) ? ` ${level!.text}` : ""}`; }).join(", ")}
+              onPress={() => at.current?.querySelector<HTMLElement>(".where > button")?.click()}>+{hidden.length}</Button>
+          </span>}
         </div>
       )}
     </div>
@@ -75,10 +86,10 @@ function usePointed(ref: { current: HTMLElement | null }, track: string) {
 }
 
 /** One track's send to another, with its letter. `amount`: its amount stands beside it instead, for where the letters
- *  stand once for all tracks. */
-export function Send({ song, act, track: t, to, letter, amount, onOpen }: Given & { to: Track; letter: string; amount?: boolean }) {
+ *  stand once for all tracks. `named`: the track's name stands after the letter. */
+export function Send({ song, act, track: t, to, letter, amount, named, onOpen }: Given & { to: Track; letter: string; amount?: boolean; named?: boolean }) {
   const connects = useConnects(), name = `${t.name} to ${to.name}`;
-  const goes = t.goes?.find((g) => g.to === to.id && g.send) ?? t.goes?.find((g) => g.to === to.id), send = goes?.send, level = send?.level;
+  const goes = goesTo(t, to.id), send = goes?.send, level = send?.level;
   // A hand that began where there was no send goes on making it, also once it's there: so it's all one thing to undo.
   const fresh = useRef(false);
   const begins = () => { fresh.current = !send; };
@@ -90,16 +101,16 @@ export function Send({ song, act, track: t, to, letter, amount, onOpen }: Given 
   const unsent = act.unsent();
   const turn = (v: number, exact?: number) => (fresh.current || !send ? act.sendNew(t.id, to.id, v, name, exact) : act.sendLevel(send.node, v, name, exact));
   return (
-    <span className={"send" + (why || !level || level.value <= 0 ? " empty" : "")} data-to={to.id} onPointerEnter={(e) => brings(e.currentTarget, true)} onPointerLeave={(e) => brings(e.currentTarget, false)}
+    <span className={"send" + (why || !inUse(level) ? " empty" : "")} data-to={to.id} onPointerEnter={(e) => brings(e.currentTarget, true)} onPointerLeave={(e) => brings(e.currentTarget, false)}
       onFocus={(e) => brings(e.currentTarget, true)} onBlur={(e) => brings(e.currentTarget, false)} onPointerDownCapture={begins} onKeyDownCapture={(e) => { if (!e.repeat) begins(); }}>
       {why ? <NoKnob name={name} why={why} /> : level ? (
-        <RoundKnob colour={to.colour} unused={level.value <= 0} name={name} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy}
+        <RoundKnob colour={to.colour} unused={!inUse(level)} name={name} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy}
           back={wayBack(act, level.back)} menu={connects.menu({ box: send!.node, setting: "level" })} onTurn={(v) => turn(v)} onType={typing(level.read, (v, exact) => turn(v, exact))} />
       ) : (
         <RoundKnob colour={to.colour} unused name={name} value={unsent.value} text={unsent.text} onTurn={(v) => turn(v)} onType={typing(unsent.read, (v, exact) => turn(v, exact))} />
       )}
       {amount ? <span className="send-amount" aria-hidden>{!why && level?.text}</span>
-        : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} title={to.name} onClick={() => onOpen(to.id)}>{letter}</button>}
+        : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} title={to.name} onClick={() => onOpen(to.id)}>{letter}{named && <span>{to.name}</span>}</button>}
     </span>
   );
 }

@@ -185,6 +185,10 @@ Each says who did it. If a player did, it also says who started that player, so 
   - **If what rings can't take a value because it hasn't kept up, it's told the newest one soon after.** While stopped no plan would put that right.
   - **A hand never brings sound back:** not what was cut, and not what plays with the sound off.
 - While dragging, values are heard at once and the edit is made on release. If the window dies, another song is opened or dawai stops, the last value becomes the edit. If dawai crashes, that one drag is lost.
+- **One drag can move several settings,** up to 64, on any tracks, and is one edit with one undo. The window gives each its number: the core never hears "by 10 %". Each step names all of them, and giving up puts all of them back.
+  - **One that someone else takes, by hand or with an edit, drops out until that drag is over,** also if it moves on: whoever moves five knobs isn't reaching for the one another person holds. It's no part of the change, and giving up leaves it alone. A drag of only one takes its knob back when it moves.
+  - A device that's gone, or was swapped for one that has the setting in another unit, drops out too, for as long as that's so.
+  - While recording, what goes into automation is one change, and what can't be recorded a second one.
 - **Recording writes what a knob is set to, from the moment it's taken,** never what LFOs and macros add, or that would count twice. A recorded turn changes only the curve, not the stored value.
   - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or its track stopping. Where another curve begins to move the setting, at a clip's start or end or with another launch, writing goes on into that one, as if the knob had been taken there. Once it's let go it doesn't: writing ends there.
   - Held through a jump, the knob counts as taken where the jump lands. The same goes for the start of a loop it comes into, if it was taken nowhere in there.

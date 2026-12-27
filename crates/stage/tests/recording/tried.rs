@@ -213,8 +213,8 @@ impl Tried {
         let before = self.is();
         let went = self
             .stage
-            .lets_go_recording(self.filter, "cutoff", &by("p1"));
-        assert!(went.unwrap().is_held);
+            .lets_go_recording(&[(self.filter, "cutoff".into())], &by("p1"));
+        assert_eq!(went.unwrap().held.len(), 1);
         assert_near(self.is(), before, "letting go");
         self.writes();
     }

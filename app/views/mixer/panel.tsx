@@ -1,6 +1,5 @@
 // The mixer for the panel below, under Song and Sound: a column for each track and one for Master, with the names of the
-// sends once, at the left. The bar above it has what the panel shows. Who holds the panel says what a press on a name or
-// on one of Master's devices opens.
+// sends once, at the left. Who holds the panel (below.tsx) says what a press on a name or on one of Master's devices opens.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Amount, failed, Level, Mute, Solo, trackVars, useMenu } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
@@ -12,46 +11,6 @@ import { nameAloud, TrackName } from "../trackname.tsx";
 import { lettersOf } from "./letters.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
 import "./panel.css";
-
-export type Shows = "track" | "mixer";
-export interface Panel { shown: Shows; open: boolean; onShow: (shown: Shows, open: boolean) => void }
-
-/** The panel's bar: the chosen track's name, "Mixer", and "Show" or "Hide" at the right. Pressing what's open shuts the
- *  panel. Under Sound there's no name, as the track's graph is above. */
-export function PanelBar({ shown, open, onShow, track }: Panel & { track?: { name: string; colour?: number } }) {
-  const toggle = (what: Shows, name: string, style?: CSSProperties) => {
-    const on = open && shown === what;
-    return <button type="button" data-shows={what} aria-pressed={on} style={style} onClick={() => onShow(what, !on)}>{name}</button>;
-  };
-  return (
-    <div className="mx-bar">
-      <div role="group" aria-label="Below">
-        {track && toggle("track", track.name, track.colour === undefined ? undefined : { ...trackVars(track.colour), color: "var(--track)" })}
-        {toggle("mixer", "Mixer")}
-      </div>
-      <button type="button" className="button small quiet" onClick={() => onShow(shown, !open)}>{open ? "Hide" : "Show"}</button>
-    </div>
-  );
-}
-
-/** X shows or hides the mixer, and Escape shuts the panel once nothing is open over it. */
-export function usePanelKeys({ shown, open, onShow }: Panel) {
-  useEffect(() => {
-    const press = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || e.altKey || e.metaKey || e.ctrlKey || (e.target as Element).matches("input, textarea, select")) return;
-      let what: [Shows, boolean];
-      if (e.key.toLowerCase() === "x") what = ["mixer", !(open && shown === "mixer")];
-      else if (e.key === "Escape" && open && !document.querySelector(":popover-open")) what = [shown, false];
-      else return;
-      e.preventDefault();
-      // What has the keyboard may go with the panel.
-      if (document.activeElement?.closest(".mx")) document.querySelector<HTMLElement>(`.mx-bar [data-shows="${what[0]}"]`)?.focus();
-      onShow(...what);
-    };
-    addEventListener("keydown", press);
-    return () => removeEventListener("keydown", press);
-  });
-}
 
 interface Given { song: Song; now: Now; act: Act; /** A track was pressed, or with `device` one of its devices. */ onPress: (track: string, device?: string) => void }
 

@@ -839,8 +839,8 @@ fn a_knob_that_a_curve_moves_is_heard_where_the_hand_has_it() {
 
     let [a, _, c] = all([&mut open, &mut still, &mut curve], 9_600);
     assert_eq!(apart(&a, &c), 0.0);
-    open.hand_turns(to(500.0), drag()).unwrap();
-    open.hand_turns(to(700.0), drag()).unwrap();
+    open.hand_turns(vec![to(500.0)], drag()).unwrap();
+    open.hand_turns(vec![to(700.0)], drag()).unwrap();
     assert!(!open.is_unheard(), "it needs no other plan");
     // It takes a moment until the filter has forgotten what it was at.
     all([&mut open, &mut still, &mut curve], 9_600);
@@ -848,7 +848,7 @@ fn a_knob_that_a_curve_moves_is_heard_where_the_hand_has_it() {
     assert!(apart(&a, &b) < 1e-3 && apart(&a, &c) > 1e-2);
 
     // Let go, it stays, and not even a moment is different.
-    let asked = open.hand_lets_go(to(700.0), drag()).unwrap().unwrap();
+    let asked = open.hand_lets_go(vec![to(700.0)], drag()).unwrap().unwrap();
     let [a, b, _] = all([&mut open, &mut still, &mut curve], 24_000);
     assert!(apart(&a, &b) < 1e-3);
     open.undo(asked.number, Ask::person(by())).unwrap();
@@ -863,24 +863,67 @@ fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
     let drag = |name| Ask::person(by()).in_group(name);
     let to = |x: f64| Step::set(filter, "set.cutoff", x);
     let stored = |open: &OpenSong| open.stage.song().records().value(filter, "set.cutoff");
-    open.hand_turns(to(500.0), drag("one")).unwrap();
-    open.hand_turns(to(700.0), drag("two")).unwrap();
-    assert_eq!(open.hand_lets_go(to(500.0), drag("one")).unwrap(), None);
-    open.hand_gives_up(filter, "set.cutoff", &drag("one"));
+    open.hand_turns(vec![to(500.0)], drag("one")).unwrap();
+    open.hand_turns(vec![to(700.0)], drag("two")).unwrap();
+    assert_eq!(
+        open.hand_lets_go(vec![to(500.0)], drag("one")).unwrap(),
+        None
+    );
+    open.hand_gives_up(&[(filter, "set.cutoff".into())], &drag("one"));
     assert_eq!(stored(&open), Some(1_000.0.into()));
     // Someone types a value while the other one holds still.
     let types = |open: &mut OpenSong, x| open.edit(vec![to(x)], Ask::person(by())).unwrap();
     let typed = types(&mut open, 300.0).unwrap();
-    assert_eq!(open.hand_lets_go(to(700.0), drag("two")).unwrap(), None);
+    assert_eq!(
+        open.hand_lets_go(vec![to(700.0)], drag("two")).unwrap(),
+        None
+    );
     assert_eq!(stored(&open), Some(300.0.into()));
     let newest = open.stage.song().since(typed.number).count();
     assert_eq!(newest, 0, "nothing was added");
     // One that moves again has it again. And the song is about to close with that hand still on the knob.
-    open.hand_turns(to(500.0), drag("three")).unwrap();
+    open.hand_turns(vec![to(500.0)], drag("three")).unwrap();
     types(&mut open, 400.0).unwrap();
-    open.hand_turns(to(600.0), drag("three")).unwrap();
+    open.hand_turns(vec![to(600.0)], drag("three")).unwrap();
     open.all_let_go();
     assert_eq!(stored(&open), Some(600.0.into()));
+}
+
+/// The song closes with a hand on two knobs.
+#[test]
+fn a_drag_of_several_that_dawai_ends_is_one_change() {
+    let (mut open, filter) = with_a_filter(1_000.0, false);
+    let all = [("set.cutoff", 500.0), ("set.resonance", 20.0)];
+    let to = all.map(|(field, x)| Step::set(filter, field, x));
+    let drag = Ask::person(by()).in_group("drag");
+    open.hand_turns(to.to_vec(), drag).unwrap();
+    let before = open.stage.song().since(0).count();
+    open.all_let_go();
+    let changes: Vec<_> = open.stage.song().since(0).skip(before).collect();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].facts.len(), 2);
+
+    // The one it comes to first is a new track that nobody heard yet, and it's gone again. The other keeps what the hand did.
+    // With something that's heard, or it wouldn't wait.
+    let new = |open: &mut OpenSong, name: &str, field: &'static str, x: f64| {
+        let (track, mut steps) = open.make_steps(|song| song.new_track(name, 1, 100.0));
+        steps.push(Step::set(filter, field, x));
+        let ask = Ask::agent(by()).at(When::AtBar(900));
+        let made = open.edit(steps, ask).unwrap().unwrap().number;
+        let records = open.stage.song().records();
+        (made, records.own_node(track, song::Part::Level).unwrap())
+    };
+    let (made, first) = new(&mut open, "New", "set.cutoff", 400.0);
+    let (_, second) = new(&mut open, "Newer", "set.resonance", 30.0);
+    assert!(first < second && open.stage.sound().get(first).is_none());
+    let to = [first, second].map(|id| Step::set(id, "set.level", -20.0));
+    let drag = Ask::person(by()).in_group("another");
+    open.hand_turns(to.to_vec(), drag).unwrap();
+    open.undo(made, Ask::agent(by())).unwrap();
+    assert!(open.stage.song().records().get(first).is_none());
+    open.all_let_go();
+    let is = open.stage.song().records().value(second, "set.level");
+    assert_eq!(is, Some((-20.0).into()));
 }
 
 /// Nothing that a hand does is refused today, so the refusal is one of another edit.
@@ -890,14 +933,14 @@ fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
     let drag = || Ask::person(by()).in_group("drag");
     let to = |x: f64| Step::set(filter, "set.cutoff", x);
     open.records(true, by()).unwrap();
-    open.hand_turns(to(700.0), drag()).unwrap();
+    open.hand_turns(vec![to(700.0)], drag()).unwrap();
     plays(&mut open, 4_000);
     let no_such = vec![Step::set(filter, "set.nothing", 1.0)];
     let refused = open.edit(no_such, drag()).unwrap_err();
     let why = refused.to_string();
     let who = by().who;
-    let went = open.was_let_go(filter, "cutoff", &who, Err(refused));
-    let says = went.unwrap().unwrap_err().to_string();
+    let went = open.were_let_go(&[(filter, "cutoff".into())], &who, Err(refused));
+    let says = went.unwrap_err().to_string();
     let begins = "what you just turned wasn't recorded, because ";
     let says = says.strip_prefix(begins).unwrap();
     assert!(why.ends_with(says), "{says}, and not {why}");
@@ -908,9 +951,13 @@ fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
     let stored = open.stage.song().records().value(filter, "set.cutoff");
     assert_eq!(stored, Some(1_000.0.into()));
     // And recording goes on.
-    open.hand_turns(to(500.0), drag()).unwrap();
+    open.hand_turns(vec![to(500.0)], drag()).unwrap();
     plays(&mut open, 4_000);
-    assert!(open.hand_lets_go(to(500.0), drag()).unwrap().is_some());
+    assert!(
+        open.hand_lets_go(vec![to(500.0)], drag())
+            .unwrap()
+            .is_some()
+    );
     assert_eq!(open.records(false, by()).unwrap().recorded.len(), 1);
 }
 
@@ -938,29 +985,63 @@ fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() 
     let own = amount(&open);
     swap(&mut open, "multiply");
 
-    open.hand_turns(to(30.0), drag("one")).unwrap();
+    open.hand_turns(vec![to(30.0)], drag("one")).unwrap();
     let to_drive = swap(&mut open, "drive");
-    assert_eq!(open.hand_lets_go(to(30.0), drag("one")).unwrap(), None);
+    assert_eq!(
+        open.hand_lets_go(vec![to(30.0)], drag("one")).unwrap(),
+        None
+    );
     assert_eq!(amount(&open), own);
     assert_eq!(open.stage.settings(), []);
     // The same when the window goes away, and when the song closes.
     open.undo(to_drive, Ask::person(by())).unwrap();
-    open.hand_turns(to(30.0), drag("two")).unwrap();
+    open.hand_turns(vec![to(30.0)], drag("two")).unwrap();
     let to_drive = swap(&mut open, "drive");
     open.all_let_go();
     assert_eq!(amount(&open), own);
     // Once the swap is undone the number fits again, and so does one from after it.
     open.undo(to_drive, Ask::person(by())).unwrap();
-    open.hand_turns(to(30.0), drag("three")).unwrap();
+    open.hand_turns(vec![to(30.0)], drag("three")).unwrap();
     let to_drive = swap(&mut open, "drive");
     open.undo(to_drive, Ask::person(by())).unwrap();
-    open.hand_lets_go(to(30.0), drag("three")).unwrap();
+    open.hand_lets_go(vec![to(30.0)], drag("three")).unwrap();
     assert_eq!(amount(&open), 30.0);
-    open.hand_turns(to(40.0), drag("four")).unwrap();
+    open.hand_turns(vec![to(40.0)], drag("four")).unwrap();
     swap(&mut open, "drive");
-    open.hand_turns(to(6.0), drag("four")).unwrap();
-    open.hand_lets_go(to(6.0), drag("four")).unwrap();
+    open.hand_turns(vec![to(6.0)], drag("four")).unwrap();
+    open.hand_lets_go(vec![to(6.0)], drag("four")).unwrap();
     assert_eq!(amount(&open), 6.0);
+
+    // In a drag of several it drops out, also if that goes on in the old numbers. The other one is the change.
+    let level = open.stage.song().records();
+    let level = level.own_node(Id::MAIN, song::Part::Level).unwrap();
+    let both = |x: f64| vec![to(x), Step::set(level, "set.level", -x)];
+    let is_level = |open: &OpenSong| open.stage.song().records().value(level, "set.level");
+    swap(&mut open, "multiply");
+    open.hand_turns(both(30.0), drag("five")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    let held = open.stage.is_at(node, "amount");
+    open.hand_turns(both(20.0), drag("five")).unwrap();
+    assert_eq!(open.stage.is_at(node, "amount"), held);
+    // With nothing else to move it's done, and does nothing. Named twice, so that it's no drag of one.
+    open.hand_turns(vec![to(10.0), to(10.0)], drag("five"))
+        .unwrap();
+    assert_eq!(open.stage.is_at(node, "amount"), held);
+    let went = open.hand_lets_go(both(20.0), drag("five")).unwrap();
+    let went = open.stage.song().change(went.unwrap().number).unwrap();
+    assert_eq!(went.facts.len(), 1);
+    assert_eq!(amount(&open), own);
+    assert_eq!(is_level(&open), Some((-20.0).into()));
+    assert_eq!(open.stage.settings(), []);
+    // The swap is undone while the hand is down, and the number fits again.
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_turns(both(30.0), drag("six")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    open.hand_turns(both(25.0), drag("six")).unwrap();
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_turns(both(20.0), drag("six")).unwrap();
+    open.hand_lets_go(both(20.0), drag("six")).unwrap();
+    assert_eq!(amount(&open), 20.0);
 }
 
 /// A song that plays with its final mix's limiter off, so what its level does is all that's between two of these.
@@ -1029,11 +1110,11 @@ fn a_level_that_is_taken_or_given_back_never_jumps() {
 
     goes_on(&mut open);
     // A hand takes it from the curve, and lets go.
-    open.hand_turns(to(-40.0), drag("one")).unwrap();
+    open.hand_turns(vec![to(-40.0)], drag("one")).unwrap();
     assert!(is(goes_on(&mut open), -40.0));
-    open.hand_turns(to(0.0), drag("one")).unwrap();
+    open.hand_turns(vec![to(0.0)], drag("one")).unwrap();
     assert!(is(goes_on(&mut open), 0.0));
-    open.hand_lets_go(to(0.0), drag("one")).unwrap();
+    open.hand_lets_go(vec![to(0.0)], drag("one")).unwrap();
     assert!(is(goes_on(&mut open), 0.0));
     does(&mut open, back());
     goes_on(&mut open);
@@ -1049,9 +1130,12 @@ fn a_level_that_is_taken_or_given_back_never_jumps() {
     does(&mut open, ramp(-50.0));
     goes_on(&mut open);
     let was = open.stage.is_at(level, "level").unwrap();
-    open.hand_turns(to(0.0), drag("two")).unwrap();
+    open.hand_turns(vec![to(0.0)], drag("two")).unwrap();
     assert!(is(goes_on(&mut open), 0.0));
-    let let_go = open.hand_lets_go(to(-1.0), drag("two")).unwrap().unwrap();
+    let let_go = open
+        .hand_lets_go(vec![to(-1.0)], drag("two"))
+        .unwrap()
+        .unwrap();
     assert!(is(goes_on(&mut open), -1.0));
     open.undo(let_go.number, Ask::person(by())).unwrap();
     let now = goes_on(&mut open);

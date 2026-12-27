@@ -110,12 +110,12 @@ fn drags(open: &mut OpenSong, node: Id, id: &str, (from, to): (f64, f64)) -> Vec
     let mut heard = vec![];
     for i in 1..=30 {
         let x = from + (to - from) * f64::from(i) / 30.0;
-        open.turns(step(x), drag("drag")).unwrap();
+        open.turns(vec![step(x)], drag("drag")).unwrap();
         heard.extend(played(open, 800));
     }
     let edits = |open: &OpenSong| open.stage().song().since(0).count();
     let before = edits(open);
-    open.lets_go(step(to), drag("drag")).unwrap();
+    open.lets_go(vec![step(to)], drag("drag")).unwrap();
     assert_eq!(edits(open), before + 1, "it's one edit");
     let stored = open.stage().song().records().value(node, &field);
     assert_eq!(stored.and_then(|x| x.number()), Some(to));
@@ -206,7 +206,7 @@ fn a_level_and_a_pan_are_heard_on_what_rings() {
     near(is(&mut open), [1.0; 2]);
     let turn = |open: &mut OpenSong, id: &str, x: f64| {
         let step = Step::set(level, format!("set.{id}"), x);
-        open.turns(step, drag(id)).unwrap();
+        open.turns(vec![step], drag(id)).unwrap();
     };
     turn(&mut open, "level", -20.0);
     near(is(&mut open), [quiet; 2]);
@@ -226,7 +226,7 @@ fn turned_up_in_one_move_nothing_jumps() {
     open.edit(vec![to(-40.0)], Ask::person(by())).unwrap();
     stopped(&mut open);
     let before = played(&mut open, 60_000);
-    open.turns(to(0.0), drag("up")).unwrap();
+    open.turns(vec![to(0.0)], drag("up")).unwrap();
     let up = played(&mut open, 60_000);
     let later = played(&mut open, 60_000);
     let [quiet, loud] = [&before, &later].map(|sound| loudest(sound));
@@ -294,17 +294,17 @@ fn undone_typed_or_given_up_what_rings_follows() {
         20.0 * (a / b).log10()
     };
     let near = |a: f32, b: f32| assert!((a - b).abs() < 0.5, "{a} dB, not {b}");
-    open.turns(to(-30.0), drag("one")).unwrap();
+    open.turns(vec![to(-30.0)], drag("one")).unwrap();
     near(is(&mut open), -30.0);
-    let one = open.lets_go(to(-30.0), drag("one")).unwrap().unwrap();
+    let one = open.lets_go(vec![to(-30.0)], drag("one")).unwrap().unwrap();
     near(is(&mut open), -30.0);
     open.undo(one.number, Ask::person(by())).unwrap();
     near(is(&mut open), 0.0);
     open.edit(vec![to(-20.0)], Ask::person(by())).unwrap();
     near(is(&mut open), -20.0);
-    open.turns(to(-40.0), drag("two")).unwrap();
+    open.turns(vec![to(-40.0)], drag("two")).unwrap();
     near(is(&mut open), -40.0);
-    open.gives_up(level, "set.level", drag("two"));
+    open.gives_up(vec![(level, "set.level".into())], drag("two"));
     near(is(&mut open), -20.0);
     // What an agent does meanwhile waits for Play.
     let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1));
@@ -361,9 +361,9 @@ fn a_setting_with_automation_is_taken_and_given_back() {
     let _ = [&mut open, &mut same].map(stopped);
     near(louder(&mut open, &mut same), -6.0);
     let to = Step::set(level, "set.level", -30.0);
-    open.turns(to.clone(), drag("one")).unwrap();
+    open.turns(vec![to.clone()], drag("one")).unwrap();
     near(louder(&mut open, &mut same), -30.0);
-    open.lets_go(to, drag("one")).unwrap();
+    open.lets_go(vec![to], drag("one")).unwrap();
     near(louder(&mut open, &mut same), -30.0);
     gives_back(&mut open, level);
     near(louder(&mut open, &mut same), -6.0);
@@ -391,8 +391,8 @@ fn given_back_right_on_a_step_it_has_the_value_from_there_on() {
     let _ = [&mut open, &mut same].map(stopped);
     open.jump(Ticks(BAR_2)).unwrap();
     let to = Step::set(level, "set.level", -12.0);
-    open.turns(to.clone(), drag("one")).unwrap();
-    open.lets_go(to, drag("one")).unwrap();
+    open.turns(vec![to.clone()], drag("one")).unwrap();
+    open.lets_go(vec![to], drag("one")).unwrap();
     near(louder(&mut open, &mut same), -12.0);
     gives_back(&mut open, level);
     let shown = Dawai::moving(&mut open);
@@ -417,8 +417,8 @@ fn a_node_that_was_swapped_since_never_gets_the_others_number() {
     open.edit(steps, Ask::person(by())).unwrap();
     // 0.75 beats and 300 ms are both a `time`.
     let to = Step::set(echo, "set.time", 300.0);
-    open.turns(to.clone(), drag("one")).unwrap();
-    open.lets_go(to, drag("one")).unwrap();
+    open.turns(vec![to.clone()], drag("one")).unwrap();
+    open.lets_go(vec![to], drag("one")).unwrap();
     let [a, b] = [&mut open, &mut same].map(|open| played(open, 48_000));
     assert_eq!(apart(&a, &b), 0.0);
 }
@@ -432,11 +432,12 @@ fn the_last_of_too_many_moves_is_heard_all_the_same() {
         let level = tunes_level(&open);
         let to = |x: f64| Step::set(level, "set.level", x);
         for i in 0..5_000 {
-            open.turns(to(-f64::from(i % 10)), drag("wild")).unwrap();
+            open.turns(vec![to(-f64::from(i % 10))], drag("wild"))
+                .unwrap();
         }
-        open.turns(to(-20.0), drag("wild")).unwrap();
+        open.turns(vec![to(-20.0)], drag("wild")).unwrap();
         if lets_go {
-            open.lets_go(to(-20.0), drag("wild")).unwrap();
+            open.lets_go(vec![to(-20.0)], drag("wild")).unwrap();
         }
         let _ = [&mut open, &mut same].map(|open| played(open, 4_000));
         let [a, b] = [&mut open, &mut same].map(|open| loudest(&played(open, 48_000)));
@@ -455,9 +456,10 @@ fn a_hand_never_brings_back_what_was_cut() {
     played(&mut open, 480);
     let (echo, level) = (node(&open, "echo"), tunes_level(&open));
     for (node, field, x) in [(echo, "set.feedback", 120.0), (level, "set.level", 6.0)] {
-        open.turns(Step::set(node, field, x), drag(field)).unwrap();
+        open.turns(vec![Step::set(node, field, x)], drag(field))
+            .unwrap();
         assert_eq!(loudest(&played(&mut open, 48_000)), 0.0);
-        open.lets_go(Step::set(node, field, x), drag(field))
+        open.lets_go(vec![Step::set(node, field, x)], drag(field))
             .unwrap();
         assert_eq!(loudest(&played(&mut open, 48_000)), 0.0);
     }

@@ -44,7 +44,7 @@ test("levels, mute, knobs and macros become edits, in real units", async () => {
 });
 
 test("while a hand is on a knob its moves are no edits, and one that was refused is told once", async () => {
-  const { act, asked, ids, here, said, pretend, track } = await start(), of = (set: string, field: string) => ({ set, field, group: `turn 1 ${set} ${field.slice(4)}` });
+  const { act, asked, ids, here, said, pretend, track } = await start(), of = (set: string, now: number) => ({ group: `turn 1 ${set} value`, all: [{ set, field: "set.value", now }] });
   let off!: () => void;
   here.down = new Promise((r) => { off = () => r(undefined); });
   act.macro(ids.macro, 0.2); act.macro(ids.macro, 0.35);
@@ -52,8 +52,7 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   pretend.refusal = { wrong: "No" };
   off();
   await settled();
-  const macro = of(ids.macro, "set.value");
-  assert.deepEqual(asked(), [{ is: "turn", ...macro, now: 20 }, { is: "turn", ...macro, now: 35 }, { is: "edit", steps: [{ set: ids.mute, field: "set.mute", now: true }] }, { is: "let_go", ...macro, now: 35 }]);
+  assert.deepEqual(asked(), [{ is: "turn", ...of(ids.macro, 20) }, { is: "turn", ...of(ids.macro, 35) }, { is: "edit", steps: [{ set: ids.mute, field: "set.mute", now: true }] }, { is: "let_go", ...of(ids.macro, 35) }]);
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
 });
 

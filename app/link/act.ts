@@ -148,7 +148,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: exact === undefined ? atPlace(s, at) : asValue(s, exact) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo() ?? (isGone ? Promise.resolve(undefined) : undefined), { now } = step; // what's gone takes a hand and no edit, also from a double-click
     if (typeof now !== "number" || !until || !takes.has("turn") || !here()) return edit(what, [step], group);
     // Every move gives the same end, which is told once.
-    const made = dawai.turn({ ...step, now }, group, until);
+    const made = dawai.turn([{ ...step, now }], group, until);
     const going = isGone && dawai.known().going.find((g) => g.strip?.id === id)?.track.id;
     if (group !== turning) void made.then((o) => { if (!going || !left(going, o)) tell(o, what); });
     turning = group;
@@ -462,6 +462,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     turnTempo: (bpm) => (here() ? ask("turn_tempo", { now: bpm }) : undefined),
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
+    // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {
       const { playing, silent } = dawai.known().playback, tellStopped = (text: string, stays?: boolean) => say({ id: "stopped agents", text, ...(stays && { stays }) });
       if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${playing && !silent ? " To stop the sound, press Pause." : ""}`);

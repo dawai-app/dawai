@@ -11,17 +11,18 @@ import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery(), ids = sending();
 /** What has been asked to change: each step's thing, field and value. */
-const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("now" in m ? [[m.set, m.field, m.now]] : []) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
+const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("back" in m ? [] : m.all.map((s) => [s.set, s.field, s.now])) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const panel = (page: Page, track: string) => page.getByRole("dialog", { name: `Output of ${track}` });
-const slider = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
+// The ones in the output panel: behind it the strips have knobs of the same names.
+const slider = (page: Page, name: string) => page.getByRole("dialog").getByRole("slider", { name, exact: true });
 const reads = (page: Page, name: string) => slider(page, name).getAttribute("aria-valuetext");
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent);
 
 test("by keyboard: it opens on the first control, an amount changes its own send, and Escape goes back to the button", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Output of Bass: Master +1");
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Output of Bass: Master");
   await button(page, "Output of Hats: No output").waitFor();
-  await button(page, "Output of Perc: Room +1").waitFor();
+  await button(page, "Output of Perc: No output").waitFor();
   await bass.focus();
   await page.keyboard.press("Enter");
   await panel(page, "Bass").waitFor();
@@ -38,7 +39,7 @@ test("by keyboard: it opens on the first control, an amount changes its own send
   assert.ok((all[0]![2] as number) > -20 && all[1]![2] === "after", String(all));
   await page.keyboard.press("Escape");
   await panel(page, "Bass").waitFor({ state: "hidden" });
-  assert.equal(await focused(page), "Output of Bass: Master +1");
+  assert.equal(await focused(page), "Output of Bass: Master");
   await button(page, "Output of Room: Master").click();
   await panel(page, "Room").getByText("Coming in: Bass, Perc").waitFor();
   assert.deepEqual(faults, []);
@@ -64,7 +65,7 @@ test("Remove takes that one cable, and Undo brings back the same amount", async 
 
 test("an agent removes a send that's being dragged: nothing else changes", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Perc: Room +1").click();
+  await button(page, "Output of Perc: No output").click();
   const other = await reads(page, "Perc to Echo"), box = (await slider(page, "Perc to Room").boundingBox())!, y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
@@ -82,7 +83,7 @@ test("an agent removes a send that's being dragged: nothing else changes", async
 
 test("an agent deletes a track it goes to: the panel says who, with Undo", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Bass: Master +1").click();
+  await button(page, "Output of Bass: Master").click();
   await slider(page, "Bass to Room").waitFor();
   await page.evaluate(({ room, low }) => (window as unknown as Its).pretend.by("a2", { remove: low.out }, { remove: low.in }, { remove: low.feed }, { remove: room }), ids);
   const said = panel(page, "Bass").getByRole("alert");
@@ -97,7 +98,7 @@ test("an agent deletes a track it goes to: the panel says who, with Undo", async
 
 test("while something moves a send, its number beside the place runs, and the line under it says where it was left", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Perc: Room +1").click();
+  await button(page, "Output of Perc: No output").click();
   await slider(page, "Perc to Echo").waitFor();
   const places = panel(page, "Perc").locator(".place"), room = places.first(), echo = places.last();
   const shows = (number: string, line: string) => page.waitForFunction(([number, line]) => {
@@ -123,7 +124,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   const cables = () => page.evaluate((feed) => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "cable" && x.to === feed ? [[x.into, "amount" in x && x.amount]] : [])).filter(([into]) => into === "level"), ids.second.feed);
   const move = async (from: string) => {
-    await button(page, "Output of Perc: Room +1").click();
+    await button(page, "Output of Perc: No output").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Map to macro…" }).click();
     await page.getByRole("menuitem", { name: from }).click();
@@ -167,8 +168,12 @@ test("nowhere says so, and thirty tracks fit", async () => {
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);
     await full.page.setViewportSize({ width: 1080, height: 720 });
-    if (view === "Sound") await graphOf(full.page, "Hats");
-    await button(full.page, "Output of Hats: Master +2").click();
+    if (view === "Sound") await full.page.getByRole("button", { name: "Mixer", exact: true }).click(); // there a track’s output is in the mixer
+    if (view === "Clips") {
+      await full.page.locator(".clips.gave").waitFor();
+      await full.page.keyboard.press("x"); // the mixer has given way to the panel
+    }
+    await button(full.page, "Output of Hats: Master").click();
     await settled(full.page);
     assert.deepEqual(await problems(full.page), []);
     assert.deepEqual(full.faults, []);

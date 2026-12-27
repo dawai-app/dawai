@@ -11,6 +11,8 @@ import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "../leaving.tsx";
 import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, type Act, type Channel, type Node, type Rack, type Song, type Track } from "../model.ts";
 import { useTaking } from "../taking.tsx";
 import { openSound, useBox } from "../tabs/sound.tsx";
+import { lettersOf } from "../mixer/letters.ts";
+import { Lettered } from "../mixer/sends.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
 import type { ViewProps } from "../views.tsx";
 import { Cables, usePointing } from "./wholecables.tsx";
@@ -69,7 +71,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
       </div>
     );
   };
-  const said = main ? "Master: show its sound" : `${nameAloud(t)}: ${playing ?? "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`;
+  const letter = lettersOf(song).get(t.id), said = main ? "Master: show its sound" : `${letter ? `${letter}, ` : ""}${nameAloud(t)}: ${playing ?? "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`;
   return (
     <section className={"song-card" + (hub ? " hub" : "") + (main ? " master" : "") + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")}
       style={t.colour === undefined ? undefined : trackVars(t.colour)} aria-label={main ? "Master" : t.name} data-track={t.id} data-drop-track={main ? undefined : t.id}>
@@ -77,7 +79,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
         {/* "track-name": it's where a press still goes while something is being picked. */}
         <button ref={name} type="button" className={"track-name" + (playing !== undefined ? " playing" : "")} aria-pressed={chosen} aria-label={said} title={t.name}
           onClick={() => { choose({}); onGraph(); }} {...(!main && leaving.props)}>
-          {t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}
+          <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
         </button>
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => { name.current!.focus(); act.mute(t.id); }} />}
         {why && <Goes track={t} act={act} />}

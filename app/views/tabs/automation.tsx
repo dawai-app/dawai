@@ -56,18 +56,25 @@ const swapped = (open: readonly string[], at: number, id: string) => {
   return out;
 };
 
-function Several(p: TabPart) {
-  const { all, lanes, open, choose, pin } = useLanes(p), left = all.filter((a) => !open.includes(a.id));
-  const asked = useRef<string>(undefined); // the lane to bring into sight, once it's there
-  useOpened<AtLane>(p, ({ id }) => { asked.current = id; if (!open.includes(id)) choose([...open, id]); });
+/** The lane that was asked for is brought into sight, once it's there, and takes the keyboard. */
+function useAsked(p: TabPart, choose: (id: string) => void) {
+  const asked = useRef<string>(undefined);
+  useOpened<AtLane>(p, ({ id }) => { asked.current = id; choose(id); });
   useLayoutEffect(() => {
-    const lane = asked.current === undefined ? null : document.querySelector(`[data-lane="${CSS.escape(asked.current)}"]`);
+    const lane = asked.current === undefined ? null : document.querySelector<HTMLElement>(`[data-lane="${CSS.escape(asked.current)}"]`);
     if (!lane) return;
     asked.current = undefined;
     // Only up and down: along the song it stays where the timeline has it.
-    const box = lane.closest(".along-song")!, at = lane.getBoundingClientRect(), seen = box.getBoundingClientRect();
-    box.scrollTop += Math.max(0, at.bottom - seen.bottom) + Math.min(0, at.top - seen.top);
+    const box = lane.closest(".along-song"), at = lane.getBoundingClientRect(), seen = box?.getBoundingClientRect();
+    if (box && seen) box.scrollTop += Math.max(0, at.bottom - seen.bottom) + Math.min(0, at.top - seen.top);
+    // Once what it was chosen from has gone.
+    requestAnimationFrame(() => lane.focus({ preventScroll: true }));
   });
+}
+
+function Several(p: TabPart) {
+  const { all, lanes, open, choose, pin } = useLanes(p), left = all.filter((a) => !open.includes(a.id));
+  useAsked(p, (id) => { if (!open.includes(id)) choose([...open, id]); });
   return (
     <>
       {lanes.map((a, i) => (
@@ -91,7 +98,7 @@ function Several(p: TabPart) {
 
 function One(p: TabPart) {
   const { all, lanes, open, choose, pin } = useLanes(p), a = lanes[0];
-  useOpened<AtLane>(p, ({ id }) => choose(open.includes(id) ? swapped(open, 0, id) : [id, ...open.slice(1)]));
+  useAsked(p, (id) => choose(open.includes(id) ? swapped(open, 0, id) : [id, ...open.slice(1)]));
   return (
     <div className="pair-row auto-one">
       <div className="row-head lane-head">

@@ -5,6 +5,8 @@ import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
 import { Editor, ShutPanel, useEscape } from "./editor.tsx";
 import { saidLeaving } from "./leaving.tsx";
+import { MixerPanel } from "./mixer/below.tsx";
+import { lettersOf } from "./mixer/letters.ts";
 import { drawn, notYet, playedThrough, type Track } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
 import { clipAt, roomAt, type Picked } from "./picked.ts";
@@ -15,7 +17,7 @@ import type { LanePart, Slots } from "./slot.ts";
 import type { Timeline } from "./timeline.ts";
 import { NoTracks, type ViewProps, type WithEditor } from "./views.tsx";
 
-export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selected, onSelect, opened, open, onOpen, line, picked, naming, onNaming }: ViewProps & WithEditor & { slots: Slots; line: Timeline; picked: Picked;
+export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selected, onSelect, opened, open, onOpen, mixer, line, picked, naming, onNaming }: ViewProps & WithEditor & { slots: Slots; line: Timeline; picked: Picked;
   naming?: { id: string; group?: string }; onNaming: (naming?: { id: string }) => void }) { // the track whose name is being typed. `group`: it's new
   const page = useRef<HTMLDivElement>(null), { song } = part, tracks = drawn(song), shown = tracks.find((t) => t.id === selected);
   useScrolling(page, line, () => page.current!.querySelector(".ruler-strip")!.getBoundingClientRect().left, !!tracks.length);
@@ -80,6 +82,11 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   };
   const reorder = useReorder(page, move);
   if (!tracks.length) return <NoTracks act={part.act} />;
+  const letters = lettersOf(song);
+  // Before anyone has chosen, it's the first track's name, and pressing it chooses it.
+  // Master is chosen in the mixer: it has no row here, and the panel shows its sound.
+  const below = selected === "main" ? song.master : shown;
+  const named = below ?? tracks[0]!, openNamed = () => { onSelect(named.id); onOpen(true); };
   return (<>
     <div className="song scrolls" ref={page}>
       <div className="pair-row ruler">
@@ -89,7 +96,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
       {tracks.map((t) => {
         const i = ids.indexOf(t.id), m = reorder.moving, from = m ? ids.indexOf(m.id) : -1, there = m && m.to !== from && m.to !== from + 1 ? m.to : undefined;
         const head: HeadOf = {
-          track: t, now: part.now, act: part.act, open: open && t.id === selected, selected: t.id === selected, naming: naming?.id === t.id ? naming : undefined, above: ids[i - 1], below: ids[i + 1],
+          track: t, letter: letters.get(t.id), now: part.now, act: part.act, open: open && t.id === selected, selected: t.id === selected, naming: naming?.id === t.id ? naming : undefined, above: ids[i - 1], below: ids[i + 1],
           onOpen: () => opens(t.id), onRename: () => onNaming({ id: t.id }), onName: () => onNaming(undefined),
           onDrag: (e) => reorder.press(t.id, e), dragged: reorder.dragged,
           onMove: (up) => move(t.id, up ? i - 1 : i + 2),
@@ -103,9 +110,9 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
       <Spoken song={song} picked={picked} />
       {lanes.menu}
     </div>
-    {open ? <Editor part={part} tabs={tabs} keeping={keeping} track={shown} tab={tab} onTab={onTab} opened={opened} tall={tall} inSong={{ line, asked, addClip: () => void addClip() }} panel={{ onHide: close, onName: () => onOpen(false) }} />
-      // Before anyone has chosen, it's the first track's name, and pressing it chooses it.
-      : <ShutPanel track={shown ?? tracks[0]!} onOpen={() => { onSelect((shown ?? tracks[0]!).id); onOpen(true); }} />}
+    {mixer?.shown ? <MixerPanel under="Song" part={part} keeping={keeping} selected={selected} onPress={mixer.press} onHide={mixer.hide} />
+      : open ? <Editor part={part} tabs={tabs} keeping={keeping} track={below} tab={tab} onTab={onTab} opened={opened} tall={tall} inSong={{ line, asked, addClip: () => void addClip() }} panel={{ onHide: close, onName: () => onOpen(false) }} onMixer={mixer?.show} />
+      : <ShutPanel track={named} letter={letters.get(named.id)} onOpen={openNamed} onShow={mixer?.last ? mixer.show : openNamed} onMixer={mixer?.show} />}
   </>);
 }
 
