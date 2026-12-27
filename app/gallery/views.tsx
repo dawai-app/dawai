@@ -573,6 +573,8 @@ export function Views() {
       level: (id, level) => { const made = { level, levelText: (level * 36 - 30).toFixed(1) + " dB" }; if (id === "main") set((o) => ({ ...o, master: { ...o.master!, ...made } })); else track(id, () => made); },
       pan: (id, pan) => track(id, () => ({ pan, panText: side(pan) })),
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
+      unsent: () => ({ value: 0, text: "off" }),
+      sendNew: () => {},
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),
       sendTap: (cables, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.cables[0] === cables[0] ? { ...g, send: { ...g.send!, tap } } : g)) })) })),
       stopSending: (cable) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.filter((g) => g.id !== cable), goesBack: t.goesBack?.filter((g) => g.id !== cable) })) })),

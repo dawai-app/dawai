@@ -14,7 +14,7 @@ import type { Asks, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
-import { byOrder, nameOf } from "./shown.ts";
+import { byOrder, nameOf, reader } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
 import { drumActs } from "./drums.ts";
 import { recordingActs } from "./recordings.ts";
@@ -23,7 +23,7 @@ import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
 import { listening, quiet } from "./listen.ts";
 import { trackActs } from "./tracks.ts";
-import { atPlace, signs, asValue } from "./units.ts";
+import { atPlace, signs, asValue, written } from "./units.ts";
 import { rampActs } from "./ramps.ts";
 import { recordActs } from "./record.ts";
 import { sampleActs } from "./samples.ts";
@@ -139,6 +139,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   /** What a box is called on screen. */
   const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
+  /** A send being made, or the one last made by a hand. `level`: where that hand has its knob now. */
+  let sent: { from: string; to: string; group: string; level: number; busy: boolean } | undefined;
+  const sendScale = () => dawai.known().nodes.find((n) => n.id === "feed")?.settings.find((s) => s.id === "level");
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string, exact?: number): Promise<Outcome> | undefined => {
     const node = nodeOf(id), isGone = !!node && !song.is(node.id, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
@@ -539,6 +542,27 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       });
     },
     sendLevel: (feed, value, called, exact) => void turn(feed, "level", value, called, exact),
+    unsent: () => { const s = sendScale(); return s ? { value: 0, text: written(s, -Infinity), read: reader(s) } : { value: 0, text: "off" }; },
+    // The send is made once. A hand that moves on meanwhile only says where, and that's set when it's there: all one group, so
+    // one undo. Making it anew at each move would cut its sound each time.
+    sendNew: (track, to, at, called, exact) => {
+      const s = sendScale();
+      if (!s) return;
+      const level = exact ?? atPlace(s, at) as number, group = `send ${gesture()} ${track} ${to}`, what = changed(called);
+      const feed = () => sounds().find((t) => t.id === track)?.goes?.find((g) => g.to === to && g.send)?.send?.node as Ref | undefined;
+      if (sent?.busy && sent.from === track && sent.to === to) return void (sent.level = level);
+      const set = (is: Ref, now: number, group: string) => void change([{ set: is, field: "set.level", now }], group, letGo()).then((o) => tell(o, what));
+      const made = sent?.group === group ? feed() : undefined;
+      if (made) return set(made, level, group);
+      const mine = { from: track, to, group, level, busy: true as boolean };
+      sent = mine;
+      void change([{ do: "send", from: track as Ref, to: to as Ref, level }], group, letGo()).then((o) => {
+        mine.busy = false;
+        tell(o, what);
+        const is = o.is === "done" ? feed() : undefined;
+        if (is && mine.level !== level) set(is, mine.level, group);
+      });
+    },
     sendTap: (cables, tap, called) => void edit(changed(called), cables.map((id): Step => ({ set: id as Ref, field: "tap", now: tap }))),
     // A `feed` with no cable left goes with its last one, and its curves too. So one undo brings back all of it.
     stopSending: (cable, called) => void edit({ name: called, done: "removed", doing: "removing" }, [{ remove: cable as Ref }]),

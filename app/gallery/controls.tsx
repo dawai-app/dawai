@@ -1,8 +1,8 @@
 import "./gallery.css";
 import { useCallback, useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
-  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
+  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, NoKnob, Notice,
+  PastLine, PickBar, Popover, Progress, Reading, Rename, RoundKnob, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, still, you } from "./song.ts";
@@ -73,6 +73,16 @@ function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text"
     set(n / 100);
   };
   return <Knob start={first} {...p} coming={value === first ? p.coming : undefined} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
+}
+
+/** The sends of a track: one in use, one with nothing in it, and one that can't be. */
+function Rounds() {
+  const [value, set] = useState(0.6);
+  return <div style={{ display: "flex", gap: 16 }}>
+    <RoundKnob colour={3} name="Bass to Room" value={value} text={(value * 66 - 60).toFixed(1) + " dB"} onTurn={set} />
+    <RoundKnob colour={6} unused name="Bass to Echo" value={0} text="off" onTurn={nothing} />
+    <NoKnob name="Room to Bass" why="Would make a feedback loop: Bass already goes to Room." />
+  </div>;
 }
 
 function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; movedBy?: string; coming?: KnobProps["coming"]; muted?: boolean; clip?: boolean; loud?: () => number }) {
@@ -308,6 +318,7 @@ export function Controls() {
       <Item says="Can’t be used"><Dial name="Width" first={0.5} disabled /></Item>
       <Item says="Holds a recording: nothing to turn"><Holds name="Sample" text="Break 1" /></Item>
       <Item says="On a node"><Dial name="Reso" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
+      <Item says="Sends: round, in the colour of the track they go to"><Rounds /></Item>
     </Section>
 
     <Section name="Automation off"><Off /></Section>
