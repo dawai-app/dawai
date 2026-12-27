@@ -39,7 +39,7 @@ pub struct Doing<'a> {
     pub no_place: Vec<(Id, String)>,
     /// Each node and setting that was recorded, where what was there before came back after it.
     pub came_back: Vec<(Id, String)>,
-    /// Each Notes box that was turned down as it came to another track, and by how many dB.
+    /// Each Notes box or rack that was turned down as it came to another track, and by how many dB.
     pub turned_down: Vec<(Id, f64)>,
     /// The first change of the group that this edit goes in, if there is one already.
     pub group: Option<u64>,
@@ -62,7 +62,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 36] = [
+const ACTIONS: [(&str, Does); 43] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -99,6 +99,13 @@ const ACTIONS: [(&str, Does); 36] = [
     ("move_held", move_held),
     ("resize_held", resize_held),
     ("cut_held", cut_held),
+    ("group", group),
+    ("ungroup", ungroup),
+    ("switch_rack", switch_rack),
+    ("add_macro", add_macro),
+    ("take_out_rack", take_out_rack),
+    ("move_rack", move_rack),
+    ("copy_rack", copy_rack),
 ];
 
 /// Does one step that has `do`, and keeps what its new things are called.
@@ -571,17 +578,17 @@ fn add_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     Ok(Made::One(node))
 }
 
-/// Where a node goes: `in` a track or a box, or `after` a node.
+/// Where a node or a rack goes: `in` a track, a box or a rack, or `after` a node or a rack.
 fn place(fields: &mut Fields) -> Result<Place, Wrong> {
     let into = fields.may("in", |fields, field| fields.id(field))?;
     let after = fields.may("after", |fields, field| fields.id(field))?;
     match (into, after) {
-        (Some(into), None) if matches!(into.kind(), Kind::Track | Kind::Node) => {
+        (Some(into), None) if matches!(into.kind(), Kind::Track | Kind::Node | Kind::Rack) => {
             Ok(Place::In(into))
         }
         (None, Some(after)) => Ok(Place::After(after)),
         _ => Err(wrong_field(
-            "it takes `in`, a track or a Notes box, or `after`, a device",
+            "it takes `in`, a track, a Notes box or a rack, or `after`, a device or a rack",
         )),
     }
 }
@@ -626,10 +633,29 @@ fn take_out(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     Ok(Made::Nothing)
 }
 
-/// A node again: an effect right after the first one, and anything else beside it.
+/// A node again: an effect right after the first one, and anything else beside it. Or last `in` a rack of its own track: on
+/// another one a box would come in beside the sound there at full level, which `move_node` looks after.
 fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let node = fields.id("id")?;
+    let rack = fields.may("in", |fields, field| fields.id(field))?;
+    if rack.is_some_and(|rack| rack.kind() != Kind::Rack) {
+        return Err(wrong_field("`in` is a rack").into());
+    }
     let records = doing.draft.records();
+    // Of one that isn't there the copying is refused.
+    let elsewhere = rack.filter(|rack| {
+        let there = records.get(*rack).is_some() && records.get(node).is_some();
+        there && records.track_of(*rack) != records.track_of(node)
+    });
+    if let Some(rack) = elsewhere {
+        return Err(No::Here(sounds::Not {
+            why: Why::NotAllowed,
+            id: Some(rack),
+            name: records.name(rack).map(String::from),
+            wrong: "a copy goes in a rack on its own track".into(),
+            fix: "Copy it where it is, then move the copy there",
+        }));
+    }
     let record = records.get(node);
     let holder = record.and_then(|record| record.owner()).unwrap_or(node);
     let is = record.and_then(|record| record.get("is")?.text());
@@ -640,9 +666,10 @@ fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let name = records.name(node).unwrap_or_default();
     let copy = CopyNode {
         node,
-        place: match is_effect {
-            true => Place::After(node),
-            false => Place::In(holder),
+        place: match (rack, is_effect) {
+            (Some(rack), _) => Place::In(rack),
+            (None, true) => Place::After(node),
+            (None, false) => Place::In(holder),
         },
         name: records.free_name(holder, name),
         // Only for one that plays notes and isn't in a box, which a track doesn't have.
@@ -656,15 +683,82 @@ fn move_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let node = fields.id("id")?;
     let place = place(fields)?;
     let lower = stage::move_node(&mut doing.draft, node, place, None)?.lower;
-    if lower > 0.0 {
-        let mut all = doing.turned_down.iter_mut();
-        match all.find(|(id, _)| *id == node) {
-            // It was moved before in this edit. In whole tenths, as each is.
-            Some((_, by)) => *by = ((*by + lower) * 10.0).round() / 10.0,
-            None => doing.turned_down.push((node, lower)),
-        }
-    }
+    turned_down(doing, node, lower);
     Ok(Made::Nothing)
+}
+
+/// Keeps by how much a Notes box or a rack was turned down where it came to, if it was.
+fn turned_down(doing: &mut Doing, id: Id, lower: f64) {
+    if lower <= 0.0 {
+        return;
+    }
+    let mut all = doing.turned_down.iter_mut();
+    match all.find(|(one, _)| *one == id) {
+        // It was moved before in this edit. In whole tenths, as each is.
+        Some((_, by)) => *by = ((*by + lower) * 10.0).round() / 10.0,
+        None => doing.turned_down.push((id, lower)),
+    }
+}
+
+/// A rack of these devices, which are next to each other on one track.
+fn group(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let nodes = fields.ids("nodes")?;
+    let name = fields.may("name", |fields, field| fields.text(field))?;
+    // Of one that isn't there the grouping is refused.
+    let on = nodes.first().copied().unwrap_or(Id::SONG);
+    let name = name.unwrap_or_else(|| "Rack".into());
+    let name = doing.draft.records().free_name(on, &name);
+    Ok(Made::One(doing.draft.group(&nodes, &name)?))
+}
+
+fn ungroup(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    doing.draft.ungroup(fields.id("id")?)?;
+    Ok(Made::Nothing)
+}
+
+fn switch_rack(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (rack, on) = (fields.id("id")?, fields.read("on", Json::as_bool)?);
+    doing.draft.switch_rack(rack, on)?;
+    Ok(Made::Nothing)
+}
+
+/// A macro that moves nothing yet, in a rack.
+fn add_macro(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let rack = fields.id("in")?;
+    let name = fields.may("name", |fields, field| fields.text(field))?;
+    let name = name.unwrap_or_else(|| "Macro".into());
+    let name = doing.draft.records().free_name(rack, &name);
+    Ok(Made::One(doing.draft.add_macro(rack, &name)?))
+}
+
+fn take_out_rack(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    doing.draft.take_out_rack(fields.id("id")?)?;
+    Ok(Made::Nothing)
+}
+
+/// A rack with all that's in it. `stage` looks after its names and how loud it is where it comes to.
+fn move_rack(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let rack = fields.id("id")?;
+    let place = place(fields)?;
+    let lower = stage::move_rack(&mut doing.draft, rack, place)?.lower;
+    turned_down(doing, rack, lower);
+    Ok(Made::Nothing)
+}
+
+/// A rack again: right after the first one, or `in` a track or `after` a device or a rack.
+fn copy_rack(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let rack = fields.id("id")?;
+    let says_where = fields.said.contains_key("in") || fields.said.contains_key("after");
+    let place = match says_where {
+        true => place(fields)?,
+        false => Place::After(rack),
+    };
+    let name = fields.may("name", |fields, field| fields.text(field))?;
+    let (Place::In(on) | Place::After(on)) = place;
+    let name = name.map(|name| doing.draft.records().free_name(on, &name));
+    let (copy, came) = stage::copy_rack(&mut doing.draft, rack, place, name.as_deref())?;
+    turned_down(doing, copy, came.lower);
+    Ok(Made::One(copy))
 }
 
 fn reorder(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {

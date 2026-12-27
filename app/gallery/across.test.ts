@@ -4,11 +4,13 @@ import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import type { Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 
 test("a box goes into a Notes box and out again from its menu, and what stops working is said", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend");
+  await wholeSong(page);
   await settled(page);
   // Bass is Saw and Filter. A Notes box beside them, and a Compressor that the Filter triggers.
   const ids = await page.evaluate(() => {

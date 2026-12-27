@@ -6,6 +6,7 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, frames, pretend, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 
@@ -79,6 +80,7 @@ for (const view of ["Song", "Clips"] as const) test(`in ${view} Mute says what's
 test("an arrow key moves a choice one along, and at its end asks for nothing", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
+  await wholeSong(page);
   await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).click();
   const kind = page.getByRole("slider", { name: "Kind" }).first();
   await kind.waitFor();
@@ -101,6 +103,7 @@ test("an arrow key moves a choice one along, and at its end asks for nothing", a
 test("a choice has its hand at what's heard, says what's coming, and picking that is asked for", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
+  await wholeSong(page);
   await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).click();
   const kind = page.getByRole("slider", { name: "Kind" }).first();
   await kind.waitFor();

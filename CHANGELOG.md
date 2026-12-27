@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- Search finds a word from its first one or two letters, "No sound" stays inside its box, and a notice's buttons wrap instead of sticking out. ([#1857](https://github.com/dawai-app/dawai/pull/1857))
+- For building dawai: a sound from a folder can be heard before it's in the song, through try_sound; nothing shows in the window yet. ([#1856](https://github.com/dawai-app/dawai/pull/1856))
+- For building dawai: an instrument in a rack that's off doesn't count as heard in the core. Songs without racks are as before. ([#1792](https://github.com/dawai-app/dawai/pull/1792))
 - For building dawai: a sound in a folder a person picked can be brought into the song; nothing shows in the window yet. ([#1855](https://github.com/dawai-app/dawai/pull/1855))
 - For building dawai: the window's code is split into smaller files; nothing visible changes. ([#1853](https://github.com/dawai-app/dawai/pull/1853))
 - For building dawai: racks can be copied, moved and swapped in the core; nobody can make a rack yet. ([#1776](https://github.com/dawai-app/dawai/pull/1776))

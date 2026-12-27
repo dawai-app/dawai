@@ -6,6 +6,7 @@ import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
 import type { Mover } from "../link/messages.ts";
 import { frames, knob, pretend, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 
@@ -48,6 +49,7 @@ test("the number follows what's heard, keeps its width, and says where it was le
 
 test("a knob in Sound runs too, settles without end zeros, and a hand that takes it goes on from there", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
+  await wholeSong(page);
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   const cutoff = page.locator(".patch .knob", { has: page.getByRole("slider", { name: "Cutoff" }) }).nth(1), number = cutoff.locator(".reads");
   await cutoff.waitFor();
@@ -83,6 +85,7 @@ const has = (page: Page, mover?: Mover) => page.evaluate((mover) => {
 
 test("what moves a setting is named once dawai says it, and never otherwise", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
+  await wholeSong(page);
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   const small = page.locator(".patch .knob", { has: page.getByRole("slider", { name: "Cutoff" }) }).nth(1), cutoff = small.getByRole("slider");
   await small.waitFor();
