@@ -112,7 +112,7 @@ test("it says why it isn't heard, and shutting the browser stops it", async () =
 
 test("Playing stands for as long as it's heard: a drum plays at every press, and a sample that doesn't loop says so for its length", async () => {
   const { page, faults } = await open();
-  await pretend(page, (p) => p.by("a2", ...[["Once", 2], ["Round", 1]].map(([name, seconds]) => ({ make: { id: `?${name}` as const, kind: "sample" as const, name: name as string, file: `${name}.wav`, rate: 48000, frames: 48000 * (seconds as number), channels: 2, ...(name === "Round" && { loop_from: 0, loop_to: 24000 }) } }))));
+  await pretend(page, (p) => p.by("a2", ...[["Once", 2], ["Round", 1]].map(([name, seconds]) => ({ make: { id: `?${name}` as const, kind: "sample" as const, name: name as string, file: `${name}.wav`, rate: 48000, frames: 48000 * (seconds as number), channels: 2, ...(name === "Round" && { loop_from: 0, loop_to: 48000 }) } }))));
   const gone = () => panel(page).locator(".says").waitFor({ state: "detached" });
   const aloud = () => panel(page).locator(".aloud").innerText();
   await press(page, "Kick");
