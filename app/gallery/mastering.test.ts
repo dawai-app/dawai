@@ -6,12 +6,13 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
 import type { FindingPush, FoundPush, Measuring } from "../link/messages.ts";
-import { mastered, small } from "../link/songs.ts";
+import { small } from "../link/songs.ts";
 import type { Id } from "../link/records.ts";
 
-const gallery = theGallery(), { limiter } = mastered();
-const open = async (scene: string) => {
-  const shown = await gallery.open(`view=Song&pretend${scene}`);
+const gallery = theGallery();
+/** `view`: Master’s sound is reached from Clips and Sound, not from Song. */
+const open = async (scene: string, view = "Song") => {
+  const shown = await gallery.open(`view=${view}&pretend${scene}`);
   await shown.page.getByRole("tab", { name: "Master" }).click();
   await shown.page.getByRole("heading", { name: "Loudness" }).waitFor();
   return shown;
@@ -83,7 +84,7 @@ const finding = async (page: Page) => {
 const finds = (page: Page, found: FoundPush) => page.evaluate((found) => { const { pretend } = window as unknown as Its; pretend.measuring({ ...(pretend.measured as FindingPush), how: "found", found } as FindingPush); }, found);
 
 test("Match finds the Push for the aim, sets it as one edit, and says how near it got", async () => {
-  const { page, faults } = await open("=master"), part = page.locator(".mastering"), push = (await shows(page)).getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
+  const { page, faults } = await open("=master", "Clips"), part = page.locator(".mastering"), push = (await shows(page)).getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
   assert.equal(await part.getByRole("button", { name: /^Match / }).count(), 0, "there's no aim yet");
   const was = await push.getAttribute("aria-valuetext");
   await finding(page);
@@ -111,7 +112,7 @@ test("Match finds the Push for the aim, sets it as one edit, and says how near i
 });
 
 test("Push isn't set once it's cancelled, or if the song has changed meanwhile", async () => {
-  const { page, faults } = await open("=master"), patch = await shows(page), push = patch.getByRole("slider", { name: "Push" }), was = await push.getAttribute("aria-valuetext");
+  const { page, faults } = await open("=master", "Clips"), patch = await shows(page), push = patch.getByRole("slider", { name: "Push" }), was = await push.getAttribute("aria-valuetext");
   await finding(page);
   // The keyboard goes from the button to Cancel, and back.
   const held = (name: string) => page.getByRole("button", { name }).evaluate((e) => e === document.activeElement);

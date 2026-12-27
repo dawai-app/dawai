@@ -48,7 +48,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   const way = page.locator(".box-panel .ways");
   await way.getByText("The end of Master").waitFor();
   assert.equal(await way.getByRole("button", { name: /^(Change|Remove):/ }).count(), 0);
-  await way.getByRole("button", { name: "+ Send it to…" }).waitFor();
+  await way.getByRole("button", { name: "+ Add send…" }).waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
