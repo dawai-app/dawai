@@ -27,8 +27,11 @@ export interface MacroLink { note?: string; id: string; says: string; to?: strin
 
 /** What a person does to macros. */
 export interface RackActs {
-  /** `remove` takes out the rack with all that's in it. `duplicate` answers with the copy's id. */
-  rack?: (rack: string, does: "duplicate" | "remove") => Promise<string | undefined | void>;
+  /** `remove` takes out the rack with all that's in it. `duplicate` answers with the copy's id, and `ungroup`, which takes
+   *  only the rack away, with the id of what was first in it. */
+  rack?: (rack: string, does: "duplicate" | "remove" | "ungroup") => Promise<string | undefined | void>;
+  /** A new rack of these devices of one track. It answers with its id. */
+  group?: (devices: readonly string[]) => Promise<string | undefined | void>;
   renameRack?: (rack: string, name: string) => Wrong | Promise<Wrong>;
   macro: (id: string, value: number, exact?: number) => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything

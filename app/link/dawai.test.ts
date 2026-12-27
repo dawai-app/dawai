@@ -857,7 +857,7 @@ test("a setting that an edit will change later shows what's heard until then, an
 
 test("how far a cable moves a setting shows what's heard too, until an edit lands", async () => {
   const filter = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, macro = "n900" as Id, w = "w901" as Id;
-  const { pretend, dawai } = await start({}, [...SONG, { id: macro, kind: "node", in: "main", is: "macro", name: "Energy", on: true }, { id: w, kind: "cable", from: macro, to: filter, into: "cutoff", amount: 12 }] as Whole["song"]);
+  const { pretend, dawai } = await start({}, [...SONG, { id: macro, kind: "node", in: "song", is: "macro", name: "Energy", on: true }, { id: w, kind: "cable", from: macro, to: filter, into: "cutoff", amount: 12 }] as Whole["song"]);
   const link = () => dawai.known().music!.macros.flatMap((m) => m.links).find((l) => l.id === w)!, text = () => link().text, was = text();
   pretend.by("a2", { set: w, field: "amount", now: 1 });
   const later = text();

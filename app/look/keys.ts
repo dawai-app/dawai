@@ -75,6 +75,8 @@ export const keys: Record<string, Key[]> = {
   ],
   "Devices, in the Sound tab": [
     { keys: "A", does: "Add to the sound" },
+    { keys: "Shift-click", does: "Select devices next to each other" },
+    { keys: "Cmd G", does: "Group into rack" },
     { keys: "0", does: "Switch it on or off" },
     { keys: "Enter", does: "Open its panel. Double-click does the same" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },

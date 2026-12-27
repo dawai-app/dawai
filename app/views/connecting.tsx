@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
 import type { AskFade } from "./fade.tsx";
-import { channels, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
+import { channels, everyMacro, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -30,7 +30,8 @@ export const pickable = (node: Node, connects: Connecting) => (knob: string): Pi
 
 /** A control moves only what's on its own track: the boxes sound goes through, and the other controls. */
 const reaches = (song: Song, from: string, box: string) => {
-  const track = channels(song).find((t) => t.controls.some((k) => k.id === from));
+  // A macro moves anything, wherever it stands.
+  const track = channels(song).find((t) => t.controls.some((k) => k.id === from && k.is !== "macro"));
   return box !== from && (!track || [...track.nodes, ...track.controls].some((n) => n.id === box));
 };
 
@@ -251,7 +252,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   const menus = !over && (<>
     {choosing && <ActionsAt at={choosing} label="Map to macro" onClose={() => choose(undefined)}
       items={[
-        ...song.macros.filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
+        ...everyMacro(song).filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
         { name: "A new macro", onPress: () => moveWith(undefined, choosing.target) },
       ]} />}
     {moving && <ActionsAt at={moving} label="Mappings" onClose={() => listMovers(undefined)}

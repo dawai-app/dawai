@@ -54,7 +54,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
   // A rack is one device here, where its first one stands.
   const racks = new Map((song.racks ?? []).filter((r) => r.track === t.id).map((r) => [r.id, r]));
   const knobs = [...song.macros, ...[...racks.values()].flatMap((r) => r.knobs)];
-  const devices = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: knobs.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }))
+  const devices = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: knobs.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) || t.controls.some((k) => k.is === "macro" && [k.moves?.node, ...(k.also ?? [])].some((v) => v !== undefined && lineOf(t, v) === at)) }))
     .filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
   // `data-holds`: the places of what's in it, so a cable or a macro that ends at one of them finds the rack.
   const rackBox = (rack: Rack) => {

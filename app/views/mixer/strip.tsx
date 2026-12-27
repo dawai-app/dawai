@@ -3,7 +3,7 @@ import { Amount, BackButton, Button, Level, Mute, Solo, trackVars } from "../../
 import { useConnects } from "../connecting.tsx";
 import { Goes } from "../leaving.tsx";
 import { heardSays } from "../listens.tsx";
-import { listeners, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Now, type Song, type Track } from "../model.ts";
+import { everyMacro, listeners, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Now, type Song, type Track } from "../model.ts";
 import { WhereItGoes } from "./goes.tsx";
 
 export function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; act: Act; track: Track; onListens: (box: string) => void }) {
@@ -27,7 +27,7 @@ export function Strip({ song, now, act, track: t, onListens }: { song: Song; now
         {/* The fourth line: "Held, go back" has it until it's pressed. */}
         {!why && !t.levelBack && [...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`Sidechain: ${name}, ${t.name}. Show where`} onPress={() => onListens(box)}>Sidechain: {name}</Button>)}
         {t.levelBack && <BackButton name={`Overridden, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Overridden, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
-        {!why && t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `${song.macros.some((m) => m.name === t.levelBy) ? "Mapped" : "Moved"}: ${t.levelBy}`}</span>}
+        {!why && t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `${everyMacro(song).some((m) => m.name === t.levelBy) ? "Mapped" : "Moved"}: ${t.levelBy}`}</span>}
       </div>
     </div>
   );

@@ -12,6 +12,10 @@ export type Channel = Omit<Track, "colour"> & { colour?: number };
 export type Master = Channel & { clipped?: boolean; limited?: boolean };
 
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
+/** Every macro: those in Pinned, and those that stand on a track as a small device in its graph. */
+export const everyMacro = (song: Pick<Song, "macros" | "tracks" | "master">): readonly { id: string; name: string }[] =>
+  [...song.macros, ...channels(song).flatMap((t) => t.controls.filter((k) => k.is === "macro"))];
+
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
 /** One place a track's sound goes. `id`: the cable there, which is what's removed. `to`: a track, or "main" for Master.

@@ -23,11 +23,12 @@ export function rackState(rack: Rack, inside: readonly Node[], open: boolean): {
 }
 
 /** A rack's menu. `fold`: nothing where a rack has no frame to open, as in the whole song. */
-export function rackMenu(rename: () => void, run: (does: "duplicate" | "remove") => void, fold?: { open: boolean; to: (open: boolean) => void }): MenuItem[] {
+export function rackMenu(rename: () => void, run: (does: "duplicate" | "ungroup" | "remove") => void, fold?: { open: boolean; to: (open: boolean) => void }): MenuItem[] {
   return [
     ...(fold ? [{ name: fold.open ? "Fold" : "Open", keys: "↩", onPress: () => fold.to(!fold.open) }] : []),
     { name: "Rename", keys: "⌘R", onPress: rename },
     { name: "Duplicate", keys: "⌘D", onPress: () => run("duplicate") },
+    { name: "Ungroup", onPress: () => run("ungroup") },
     { name: "Remove", keys: "⌫", onPress: () => run("remove") },
   ];
 }
