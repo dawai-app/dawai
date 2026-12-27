@@ -1,0 +1,8 @@
+/* The page of the low graph: see lowgraph.tsx. The panel is as high as the drawing's, at both sizes. */
+.low-page { height: 100vh; display: flex; flex-direction: column; }
+.low-page > .view { flex: 1; min-height: 0; }
+.low-panel { flex: 0 0 356px; min-height: 0; display: flex; flex-direction: column; background: var(--well); border-top: 1px solid var(--edge); }
+.low-bar { flex: none; display: flex; align-items: center; gap: 6px; height: 42px; padding: 0 12px; overflow: hidden; white-space: nowrap; background: var(--ground); border-bottom: 1px solid var(--line); }
+.low-bar .bar-end { display: contents; }
+.low-panel > p { padding: 0 12px; }
+@media (max-width: 1100px) { .low-panel { flex-basis: 304px; } }
