@@ -470,7 +470,8 @@ export class Shown {
           const knob = this.#link(w, t.id, here);
           return knob ? [{ id: w.id, to: knob.to!, says: knob.says, knob }] : [];
         }
-        if (own) return [{ id: w.id, to: t.id, says: isLate(n) ? `The end of ${t.name}` : "The mixer" }];
+        // After the level, the end can't be picked again, so a way there stays.
+        if (own) return [{ id: w.id, to: t.id, says: isLate(n) ? `The end of ${t.name}` : "The mixer", ...(isLate(n) && { stays: true as const }) }];
         const name = nameAt.get(w.to as Ref);
         if (name === undefined) { sends = true; return []; }
         return [{ id: w.id, to: w.to as string, says: w.to === n.in ? `Out of ${name}` : name }];

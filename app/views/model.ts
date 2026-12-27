@@ -44,7 +44,8 @@ export interface Recording { id: string; sample?: string; plays: string; low: nu
 export interface Lack { says: string; why: string; wrong?: true; all?: true }
 /** One way a box's sound goes, by its cable's `id`. `to`: the box it goes into, the Notes box it goes out of, or the track for
  *  its end. `knob`: it moves a setting there instead, as a control does. */
-export interface SoundWay { id: string; to: string; says: string; knob?: MacroLink }
+/** `stays`: it can't be changed or removed by hand, such as the way to the end of Master after its level. */
+export interface SoundWay { id: string; to: string; says: string; knob?: MacroLink; stays?: true }
 /** Where a box's sound is to go: into a box, or the end of a track by the track's id. With `setting` it moves that setting,
  *  by its name's place among them or its id. */
 export interface SoundTo { into: string; setting?: number | string }
