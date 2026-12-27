@@ -45,9 +45,9 @@ test("a person adds a drum, names it, moves it, puts it in a group and removes i
   const moved = (await last(page))![0] as { do: string; settings: { field: string }[]; to: number };
   assert.deepEqual([moved.do, moved.settings.map((s) => s.field), moved.to], ["move_row", ["set.note"], 42]);
 
-  await panel(page).getByRole("combobox", { name: "Drum 1 cuts off" }).selectOption("Group 2");
+  await panel(page).getByRole("combobox", { name: "Drum 1 chokes" }).selectOption("Choke group 2");
   await answered(page);
-  assert.equal(await panel(page).getByRole("combobox", { name: "Drum 1 cuts off" }).inputValue(), "Group 2");
+  assert.equal(await panel(page).getByRole("combobox", { name: "Drum 1 chokes" }).inputValue(), "Choke group 2");
 
   await panel(page).getByRole("button", { name: "Remove Kick" }).click();
   await says(page, "Removed Kick. Its 4 hits are kept, and still play.");

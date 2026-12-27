@@ -19,7 +19,7 @@ const three = async (page: Page) => {
 test("at the smallest window the box folds to a button, and it and a knob's menu open it", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=");
   await three(page);
-  const box = page.getByRole("textbox", { name: "to" }), fold = page.getByRole("button", { name: "Ramp…", exact: true });
+  const box = page.getByRole("textbox", { name: "to" }), fold = page.getByRole("button", { name: "Fade to…", exact: true });
   const inTo = () => page.waitForFunction(() => document.activeElement === document.querySelector(".ramp-box input"));
   const third = page.locator(".bigs [role=slider]").nth(2);
   const thirdSeen = () => page.locator(".bigs").evaluate((e) => { const all = e.querySelectorAll("[role=slider]"), k = all[2]!.getBoundingClientRect(), b = e.getBoundingClientRect(); return k.top >= b.top && k.bottom <= b.bottom; });
@@ -42,7 +42,7 @@ test("at the smallest window the box folds to a button, and it and a knob's menu
   await page.setViewportSize({ width: 1080, height: 720 });
   await fold.waitFor();
   await page.locator(".bigs [role=slider]").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Ramp…" }).click();
+  await page.getByRole("menuitem", { name: "Fade to…" }).click();
   await inTo();
   assert.deepEqual(faults, []);
   await gallery.done(page);
@@ -63,13 +63,13 @@ test("\"to\" is 90 for a macro, and where it is now for another percent setting"
   const { page, faults } = await gallery.open("view=Clips&pretend=");
   const to = page.getByRole("textbox", { name: "to" });
   await page.getByRole("slider", { name: /pan/i }).first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Ramp…" }).click();
+  await page.getByRole("menuitem", { name: "Fade to…" }).click();
   await page.waitForFunction(() => document.activeElement === document.querySelector(".ramp-box input"));
   assert.equal(await to.inputValue(), "0");
   // Enter straight away moves nothing.
   await to.press("Enter");
   await page.locator(".ramp-box .problem").getByText(/is already at/).waitFor();
-  await page.getByRole("combobox", { name: "What to ramp" }).selectOption("Energy");
+  await page.getByRole("combobox", { name: "What to fade" }).selectOption("Energy");
   assert.equal(await to.inputValue(), "90");
   assert.deepEqual(faults, []);
   await gallery.done(page);

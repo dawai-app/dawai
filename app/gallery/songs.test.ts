@@ -10,7 +10,7 @@ import { frames, pretend, says } from "./pretending.ts";
 const gallery = theGallery();
 const open = (more = "") => gallery.open(`view=Song&pretend${more}`);
 const LONG = "The very long name of a song that never seems to come to an end at all";
-const name = (page: Page) => page.locator(".song-name > .button"), panel = (page: Page) => page.getByRole("dialog", { name: "Your songs" });
+const name = (page: Page) => page.locator(".song-name > .button"), panel = (page: Page) => page.getByRole("dialog", { name: "Songs" });
 const row = (page: Page, name: string) => panel(page).getByRole("button", { name });
 const focused = (page: Page, text: string) => page.waitForFunction((text) => { const at = document.activeElement; return ((at as HTMLInputElement).value ?? "") === text || at!.textContent === text; }, text);
 const asked = (page: Page) => pretend(page, (p) => p.heard.filter((m) => m.is === "open_song" || m.is === "new_song").map((m) => [m.is, (m as FromWindow & { name: string }).name]));

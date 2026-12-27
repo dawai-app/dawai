@@ -160,7 +160,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
   return (
     <section className="export" ref={at} aria-label="Export">
       <Heading>{!form ? "Export" : form.stems ? "Export stems" : "Export WAV"}</Heading>
-      {!inSong ? <p className="none">There’s nothing in the song yet. Put clips in the song, or use “Keep what I’m hearing”. Then export.</p>
+      {!inSong ? <p className="none">There’s nothing in the song yet. Add clips to Song, or use “Keep what I’m hearing”. Then export.</p>
         : !form ? <span className="open-export">
           <Button data-stems="false" onPress={() => open(false)}>Export WAV…</Button>
           <Button data-stems="true" onPress={() => open(true)}>Export stems…</Button>

@@ -1,4 +1,4 @@
-// "Turn into a sample" beside the note tools and in a box's menu, against a program that stands in for dawai.
+// "Bounce to sample" beside the note tools and in a box's menu, against a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -6,7 +6,7 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
 
-const gallery = theGallery(), NAME = "Turn into a sample";
+const gallery = theGallery(), NAME = "Bounce to sample";
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "make_sample" ? [{ ...m.bars, tail: m.tail }] : [])));
 const ENDS = ["Cut at the last bar", "Let it ring out", "Loop, keeping the ring"];
 const button = (page: Page) => page.locator(".editor").getByRole("button", { name: NAME });
@@ -55,7 +55,7 @@ test("a clip in Clips and a row are recorded once round, and an empty one says w
     return [{ t, id: tracks[t]!.clips[0]!.id! }, { id: rows![0]!.id }] as const;
   });
   const of = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "make_sample" ? [[m.of, m.bars, m.tail]] : [])));
-  const inSlot = page.locator(`.clips [data-slot="${clip.t}:0"]`), inRow = page.getByRole("button", { name: /^Launch row 1(,|$)/ });
+  const inSlot = page.locator(`.clips [data-slot="${clip.t}:0"]`), inRow = page.getByRole("button", { name: /^Launch scene 1(,|$)/ });
   for (const [on, end] of [[inSlot.locator("[data-item]"), 2], [inRow, 1]] as const) {
     await on.click({ button: "right" });
     await line.click();
@@ -75,7 +75,7 @@ test("a clip in Clips and a row are recorded once round, and an empty one says w
     for (const x of all) if (x.kind === "note" && x.in === id) pretend.song.delete(x.id);
     pretend.whole();
   }, clip.id);
-  await page.getByRole("button", { name: /^Launch row \d+/ }).last().click({ button: "right" });
+  await page.getByRole("button", { name: /^Launch scene \d+/ }).last().click({ button: "right" });
   assert.equal(await line.getAttribute("title"), "This row has no clips.");
   await settled(page);
   assert.deepEqual(await problems(page), []);

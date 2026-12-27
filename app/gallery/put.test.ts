@@ -1,4 +1,4 @@
-// "Put in the song" for a whole row, and "Change" on what was put, on a song that a program sends the window.
+// "Add to Song" for a whole row, and "Change" on what was put, on a song that a program sends the window.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
@@ -9,7 +9,7 @@ const gallery = theGallery();
 
 test("Change moves the copy from a small form, the notice says the new bars, and a refusal can show the clip in Song", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend");
-  const put = page.locator(".editor").getByRole("button", { name: "Put in the song" }), form = page.getByRole("dialog", { name: /^Where “.+” goes$/ });
+  const put = page.locator(".editor").getByRole("button", { name: "Add to Song" }), form = page.getByRole("dialog", { name: /^Where “.+” goes$/ });
   await page.getByText("Answer", { exact: true }).first().click();
   /** What dawai answers next: a copy at so many beats, for so long. */
   const comes = (id: string, at: number, long: number) => page.evaluate(([id, at, long]) => {
@@ -19,7 +19,7 @@ test("Change moves the copy from a small form, the notice says the new bars, and
 
   await comes("c9000", 84, 4);
   await put.click();
-  await says(page, "Put “Answer” in the song, bar 22.");
+  await says(page, "Added “Answer” to Song, bar 22.");
   // Everything in Song is picked, the copy too. What was picked goes over to the copy that takes its place.
   await page.getByRole("tab", { name: /^Song/ }).or(page.getByRole("button", { name: /^Song/ })).or(page.getByRole("radio", { name: /^Song/ })).first().click();
   await page.locator("[data-lane]").first().focus();
@@ -41,7 +41,7 @@ test("Change moves the copy from a small form, the notice says the new bars, and
   await form.getByLabel("From bar").fill("25");
   await form.getByLabel("Bars").fill("4");
   await form.getByLabel("Bars").press("Enter");
-  await says(page, "Put “Answer” in the song, bars 25–28.");
+  await says(page, "Added “Answer” to Song, bars 25–28.");
   await form.waitFor({ state: "detached" });
   await settled(page);
   assert.equal(await picked.textContent(), all);
@@ -64,7 +64,7 @@ test("Change moves the copy from a small form, the notice says the new bars, and
 
 test("a row's menu puts the whole row after the song's last clip, one row after another, and an empty row's line is off", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend");
-  const row = (n: number) => page.getByRole("button", { name: `Launch row ${n}` }), line = page.getByRole("menuitem", { name: "Put in the song" });
+  const row = (n: number) => page.getByRole("button", { name: `Launch scene ${n}` }), line = page.getByRole("menuitem", { name: "Add to Song" });
   /** What dawai answers next: a copy of each clip of that row, at so many beats. */
   const comes = (n: number, at: number) => pretend(page, `(p) => {
     const all = [...p.song.values()], row = all.find((x) => x.kind === "row" && x.name === "Row ${n}").id;
@@ -83,13 +83,13 @@ test("a row's menu puts the whole row after the song's last clip, one row after 
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await line.click();
-  await says(page, "Put “Row 1” in the song, bars 33–36.");
+  await says(page, "Added “Row 1” to Song, bars 33–36.");
   assert.deepEqual((await asked()).sort(), [["Bass", 128, 16], ["Drums", 128, 16]]);
 
   await comes(2, 144);
   await row(2).click({ button: "right" });
   await line.click();
-  await says(page, "Put “Row 2” in the song, bars 37–40.");
+  await says(page, "Added “Row 2” to Song, bars 37–40.");
   assert.deepEqual((await asked()).sort(), [["Bass", 144, 16], ["Chords", 144, 16]]);
   await page.getByRole("button", { name: "Change where it goes" }).click();
   await page.getByRole("dialog", { name: "Where “Row 2” goes" }).waitFor();

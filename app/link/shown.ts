@@ -105,7 +105,7 @@ export class Shown {
     const now = new Map(taken.flatMap((t): [string, TakenHere][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
-      const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
+      const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does === "ramp" ? "fade" : t.does}`;
       return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }), ...(t.comes_back && { comes: t.comes_back }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);

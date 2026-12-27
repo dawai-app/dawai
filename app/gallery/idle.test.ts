@@ -34,7 +34,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   assert.deepEqual(await problems(page), []);
 
   await alone.getByRole("button", { name: "Wobble, Moves nothing yet" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Connect to…" }).click();
+  await page.getByRole("menuitem", { name: "Connect…" }).click();
   await page.getByText("Pick what Wobble should move").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);

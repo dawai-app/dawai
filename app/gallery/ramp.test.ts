@@ -12,7 +12,7 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from About to lan
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "ramp" || m.is === "stop_ramp" || m.is === "give_back" ? [(({ ask: _, ...rest }) => rest)(m)] : [])));
   const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
   await knob(page).press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Ramp…" }).click();
+  await page.getByRole("menuitem", { name: "Fade to…" }).click();
   const box = page.locator(".ramp-box"), to = box.getByRole("textbox", { name: "to" });
   await page.waitForFunction(() => document.activeElement?.closest(".ramp-box") !== null);
   await page.keyboard.type("140");

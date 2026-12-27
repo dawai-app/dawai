@@ -153,7 +153,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     const { music } = dawai.known();
     if (!music) return;
     const bars = inWords(music, bandOf(music, put.from, put.from + put.bars - 1));
-    notice("put in song", curly(`Put “${put.name}” in the song, ${bars}.${put.left}`), put.number, { put });
+    notice("put in song", curly(`Added “${put.name}” to Song, ${bars}.${put.left}`), put.number, { put });
   };
   /** The notice about the copies that are there now, from dawai's answer. */
   const wasPut = (o: Done, clips: readonly { of: string; track: string }[], name: string, group: string) => {

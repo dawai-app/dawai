@@ -48,7 +48,7 @@ test("a box goes into a Notes box and out again from its menu, and what stops wo
     await settled(page);
     return page.evaluate(() => (window as unknown as Its).pretend.changes.flatMap((m) => ("steps" in m ? m.steps : [])).at(-1));
   };
-  assert.deepEqual(await items("Saw 2"), ["Move out of Voice (It plays the notes, so it stays in a Notes box.)"]);
+  assert.deepEqual(await items("Saw 2"), ["Move out of Voice (It plays the notes, so it stays in a Notes device.)"]);
   assert.deepEqual(await problems(page), []);
   await close();
   assert.deepEqual(await items("Filter"), ["Move into Voice"]);

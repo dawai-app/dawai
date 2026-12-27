@@ -13,7 +13,7 @@ test("every place at once: the words or the A, and each goes once it's given bac
   const { page, faults } = await gallery.open(""), here = page.locator("section", { has: page.getByRole("heading", { name: "Automation off" }) });
   await here.scrollIntoViewIfNeeded(); // whether all of this page can be read and reached is in gallery.test.ts
   assert.equal(await here.locator(".off-mark").count(), 4, "the small knob, both levels and the pan");
-  assert.equal(await here.getByRole("slider", { name: "Drive" }).getAttribute("aria-valuetext"), "50 %, automation off since Moss’s ramp");
+  assert.equal(await here.getByRole("slider", { name: "Drive" }).getAttribute("aria-valuetext"), "50 %, automation off since Moss’s fade");
   await here.getByRole("button", { name: "Turn back on: Cutoff" }).press("Enter");
   await settled(page);
   assert.equal(await focused(page), "slider Cutoff");
@@ -38,7 +38,7 @@ test("the button under the big knobs: no knob moves, it brings everything back, 
   assert.equal(await all(page).getAttribute("title"), "Kick mute, Hats pan and 7 more");
   assert.deepEqual(await problems(page), []);
   await all(page).press("Enter");
-  await page.getByText("Automation is back on. 2 ramps and a player ended.").waitFor();
+  await page.getByText("Automation is back on. 2 fades and a player ended.").waitFor();
   await settled(page);
   assert.equal(await all(page).count(), 0);
   assert.equal(await page.locator(".off-mark, .turn-back").count(), 0);
@@ -51,9 +51,9 @@ test("the button under the big knobs: no knob moves, it brings everything back, 
 test("a knob somebody holds is left out, one turned back says whose ramp ended, and the menu stays when the core takes it back", async () => {
   const { page } = await gallery.open("view=Song&state=off-held");
   await page.getByRole("button", { name: "Turn back on: Space" }).click();
-  await page.getByText("Automation is back on. Moss’s ramp on Space ended.").waitFor();
+  await page.getByText("Automation is back on. Moss’s fade on Space ended.").waitFor();
   await all(page).click();
-  await page.getByText("Automation is back on. 2 ramps and a player ended.").or(page.getByText("Ana has hold of Energy, so its automation is still off.")).first().waitFor();
+  await page.getByText("Automation is back on. 2 fades and a player ended.").or(page.getByText("Ana has hold of Energy, so its automation is still off.")).first().waitFor();
   assert.equal(await all(page).getAttribute("title"), "Energy");
   await page.getByRole("slider", { name: "Energy" }).click({ button: "right" });
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { back?: unknown }[] }) => object) => void }).agent((s) => ({ macros: s.macros.map((m) => ({ ...m, back: undefined })) })));
@@ -82,7 +82,7 @@ test("a low window: only the big knobs scroll, and the button stays in sight", a
 test("the keyboard stays in the ramp's field when the window gets so low that the ramp scrolls, and back", async () => {
   const { page } = await gallery.open("view=Song&state=off"), field = page.locator(".ramp-box input").last();
   // With "Turn automation back on" there too, this window is too short for the knobs and the box, so it's folded.
-  await page.getByRole("button", { name: "Ramp…", exact: true }).click();
+  await page.getByRole("button", { name: "Fade to…", exact: true }).click();
   await field.focus();
   const here = () => field.evaluate((e) => e === document.activeElement && !!e.closest(".bigs"));
   assert.equal(await here(), false);
@@ -97,10 +97,10 @@ test("the keyboard stays in the ramp's field when the window gets so low that th
 test("in a strip in Clips the way back starts where the words above it do", async () => {
   const { page } = await gallery.open("view=Clips&state=off"), left = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().left - e.closest(".strip")!.getBoundingClientRect().left; };
   const lefts = async (name: RegExp) => new Set(await Promise.all((await page.locator(".strip").getByRole("button", { name }).all()).map((b) => b.evaluate(left))));
-  const above = await lefts(/^To .*: /), back = await lefts(/^Held, go back/);
+  const above = await lefts(/^Output of .*: /), back = await lefts(/^Overridden, go back/);
   assert.equal(above.size, 1);
   assert.deepEqual(back, above);
-  assert.equal(await page.locator(".strip", { has: page.getByRole("button", { name: /^Held, go back/ }) }).getByRole("button", { name: /Listens to/ }).count(), 0, "it has that line until it's pressed");
+  assert.equal(await page.locator(".strip", { has: page.getByRole("button", { name: /^Overridden, go back/ }) }).getByRole("button", { name: /Sidechain:/ }).count(), 0, "it has that line until it's pressed");
   await gallery.done(page);
 });
 

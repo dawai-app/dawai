@@ -54,7 +54,7 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
       if (!(mover && (mover.does !== "ramp" || mover.on)) && says(now(at)) === says(is.value)) return { field: "to", refused: `${name} is already at ${says(is.value)}.` };
       const o = await ask("ramp", { set, field, to: is.value, bars: Number(bars) });
       if (o.is === "refused") return { field: "to", refused: reason(o.why) };
-      tell(o, { name, done: "ramped", doing: "ramping" });
+      tell(o, { name, done: "faded", doing: "fading" });
     },
     stopRamp: (row) => {
       const [, node, setting] = row.split(" ") as [string, string, string?];

@@ -63,7 +63,7 @@ test("Cancel stops it, and one that fails names the track", async () => {
   assert.deepEqual((await asked(page)).map((m) => m.is), ["measure", "cancel_measure"]);
   const dust = all[1]!;
   await measure(page, () => ({ how: "failed", why: "a node broke", broke: { id: "n9", name: "Grains", track: dust.id } }));
-  await page.getByRole("alert").getByText(`Couldn’t measure. Grains, on ${dust.name}, has failed. Start it again, then measure.`).waitFor();
+  await page.getByRole("alert").getByText(`Couldn’t measure. Grains, on ${dust.name}, has failed. Restart it, then measure.`).waitFor();
   assert.deepEqual(await problems(page), []);
   await button(page, `Show ${dust.name}`).click();
   await settled(page);

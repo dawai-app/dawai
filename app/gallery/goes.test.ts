@@ -12,15 +12,15 @@ const gallery = theGallery(), ids = sending();
 /** What has been asked to change: each step's thing, field and value. */
 const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("now" in m ? [[m.set, m.field, m.now]] : []) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const panel = (page: Page, track: string) => page.getByRole("dialog", { name: `Where ${track} goes` });
+const panel = (page: Page, track: string) => page.getByRole("dialog", { name: `Output of ${track}` });
 const slider = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
 const reads = (page: Page, name: string) => slider(page, name).getAttribute("aria-valuetext");
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent);
 
 test("by keyboard: it opens on the first control, an amount changes its own send, and Escape goes back to the button", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "To Master +1: Bass");
-  await button(page, "To nowhere: Hats").waitFor();
-  await button(page, "To Room +1: Perc").waitFor();
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Output of Bass: Master +1");
+  await button(page, "Output of Hats: No output").waitFor();
+  await button(page, "Output of Perc: Room +1").waitFor();
   await bass.focus();
   await page.keyboard.press("Enter");
   await panel(page, "Bass").waitFor();
@@ -30,29 +30,29 @@ test("by keyboard: it opens on the first control, an amount changes its own send
   await slider(page, "Bass to Room").focus();
   await page.keyboard.press("ArrowUp");
   await answered(page);
-  await panel(page, "Bass").getByRole("radio", { name: "After its level" }).click();
+  await panel(page, "Bass").getByRole("radio", { name: "Post-fader" }).click();
   await answered(page);
   const all = await changed(page);
   assert.deepEqual(all.map((c) => c.slice(0, 2)), [[ids.low.feed, "set.level"], [ids.low.in, "tap"]]);
   assert.ok((all[0]![2] as number) > -20 && all[1]![2] === "after", String(all));
   await page.keyboard.press("Escape");
   await panel(page, "Bass").waitFor({ state: "hidden" });
-  assert.equal(await focused(page), "To Master +1: Bass");
-  await button(page, "To Master: Room").click();
+  assert.equal(await focused(page), "Output of Bass: Master +1");
+  await button(page, "Output of Room: Master").click();
   await panel(page, "Room").getByText("Coming in: Bass, Perc").waitFor();
   assert.deepEqual(faults, []);
 });
 
 test("Remove takes that one cable, and Undo brings back the same amount", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
-  await button(page, "To Room +1: Perc").click();
+  await button(page, "Output of Perc: Room +1").click();
   const was = await reads(page, "Perc to Echo");
   await button(page, "Remove: stop sending Perc to Echo").click();
-  await button(page, "To Room: Perc").waitFor();
+  await button(page, "Output of Perc: Room").waitFor();
   assert.deepEqual(await changed(page), [[ids.second.out, "removed"]]);
   assert.ok(await panel(page, "Perc").evaluate((e) => e.contains(document.activeElement)), "the keyboard stays in the panel");
   await page.keyboard.press("Control+z");
-  await button(page, "To Room +1: Perc").waitFor();
+  await button(page, "Output of Perc: Room +1").waitFor();
   assert.equal(await reads(page, "Perc to Echo"), was);
   assert.match((await reads(page, "Perc to Room"))!, /moved by Energy/);
   await panel(page, "Perc").getByText("Moved by Energy", { exact: true }).waitFor();
@@ -62,7 +62,7 @@ test("Remove takes that one cable, and Undo brings back the same amount", async 
 
 test("an agent removes a send that's being dragged: nothing else changes", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "To Room +1: Perc").click();
+  await button(page, "Output of Perc: Room +1").click();
   const other = await reads(page, "Perc to Echo"), box = (await slider(page, "Perc to Room").boundingBox())!, y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
@@ -80,7 +80,7 @@ test("an agent removes a send that's being dragged: nothing else changes", async
 
 test("an agent deletes a track it goes to: the panel says who, with Undo", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "To Master +1: Bass").click();
+  await button(page, "Output of Bass: Master +1").click();
   await slider(page, "Bass to Room").waitFor();
   await page.evaluate(({ room, low }) => (window as unknown as Its).pretend.by("a2", { remove: low.out }, { remove: low.in }, { remove: low.feed }, { remove: room }), ids);
   const said = panel(page, "Bass").getByRole("alert");
@@ -95,7 +95,7 @@ test("an agent deletes a track it goes to: the panel says who, with Undo", async
 
 test("while something moves a send, its number beside the place runs, and the line under it says where it was left", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "To Room +1: Perc").click();
+  await button(page, "Output of Perc: Room +1").click();
   await slider(page, "Perc to Echo").waitFor();
   const places = panel(page, "Perc").locator(".place"), room = places.first(), echo = places.last();
   const shows = (number: string, line: string) => page.waitForFunction(([number, line]) => {
@@ -121,7 +121,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   const cables = () => page.evaluate((feed) => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "cable" && x.to === feed ? [[x.into, "amount" in x && x.amount]] : [])).filter(([into]) => into === "level"), ids.second.feed);
   const move = async (from: string) => {
-    await button(page, "To Room +1: Perc").click();
+    await button(page, "Output of Perc: Room +1").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move this with…" }).click();
     await page.getByRole("menuitem", { name: from }).click();
@@ -146,7 +146,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
 test("in Sound's rows a plain send has no box, unless it's off or a macro moves it", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
   const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Feed" });
-  await button(page, "To Room +1: Perc").waitFor();
+  await button(page, "Output of Perc: Room +1").waitFor();
   await feeds("Perc").first().waitFor();
   assert.equal(await feeds("Perc").count(), 1, "Energy moves the one to Room");
   assert.equal(await feeds("Bass").count(), 0);
@@ -159,13 +159,13 @@ test("in Sound's rows a plain send has no box, unless it's off or a macro moves 
 
 test("nowhere says so, and thirty tracks fit", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "To nowhere: Hats").click();
+  await button(page, "Output of Hats: No output").click();
   await panel(page, "Hats").getByText("Nowhere, so nobody hears it. Other tracks can still listen to it.").waitFor();
   assert.deepEqual(await problems(page), []);
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);
     await full.page.setViewportSize({ width: 1080, height: 720 });
-    await button(full.page, "To Master +2: Hats").click();
+    await button(full.page, "Output of Hats: Master +2").click();
     await settled(full.page);
     assert.deepEqual(await problems(full.page), []);
     assert.deepEqual(full.faults, []);

@@ -34,7 +34,7 @@ export function WhereItGoes({ song, act, track: t }: { song: Song; act: Act; tra
   const says = first ? `${nameOf(song, first.to)}${more.length ? ` +${more.length}` : ""}` : "No output";
   return (
     <span ref={at} className="where" data-where={id}>
-      <Popover kind="quiet" small button={says} hint={`Output of ${t.name}: ${says}`} label={`Output of ${t.name}: ${says}`}>
+      <Popover kind="quiet" small button={says} hint={`Output of ${t.name}: ${says}`} label={`Output of ${t.name}`}>
         {open && <Panel song={song} act={act} track={t} />}
       </Popover>
     </span>

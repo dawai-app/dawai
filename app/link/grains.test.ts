@@ -14,7 +14,7 @@ test("Grains and a Sampler say when they have no recording, and choosing one for
   const act = acting(dawai, { say: () => {}, unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const nodes = () => dawai.known().music!.tracks.find((t) => t.id === vox)!.nodes;
   const node = (name: string) => nodes().find((n) => n.name === name)!;
-  assert.deepEqual([node("Cloud").state, node("Cloud").settings[0]!.recording, node("Dust").state, node("Dust").settings[0]!.recording], [undefined, { id: sample }, "No recording", {}]);
+  assert.deepEqual([node("Cloud").state, node("Cloud").settings[0]!.recording, node("Dust").state, node("Dust").settings[0]!.recording], [undefined, { id: sample }, "No sample", {}]);
 
   act.useRecording!(empty, sample);
   await settled();
@@ -23,5 +23,5 @@ test("Grains and a Sampler say when they have no recording, and choosing one for
 
   await act.addNode!("sampler", "Sampler", { in: vox }, "Vox");
   await settled();
-  assert.equal(nodes().find((n) => n.recordings)!.state, "No recording");
+  assert.equal(nodes().find((n) => n.recordings)!.state, "No sample");
 });

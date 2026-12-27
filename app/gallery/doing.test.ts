@@ -332,9 +332,9 @@ test("a clip: Option Enter, Option-click and its menu open it without launching"
 test("a macro: its menu starts filling in a ramp, and a held one can be given back", async () => {
   const { page } = await open("view=Song&state=live"), dirt = page.getByRole("slider", { name: "Dirt" });
   await dirt.press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Ramp…" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Fade to…" }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.matches(".ramp-box input"));
-  assert.equal(await page.getByRole("combobox", { name: "What to ramp" }).inputValue(), "Dirt");
+  assert.equal(await page.getByRole("combobox", { name: "What to fade" }).inputValue(), "Dirt");
   await page.getByRole("button", { name: "Back to 35 %" }).press("Enter");
   assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
 });
@@ -511,7 +511,7 @@ test("a track's strip: pan turns, a moved level says by what, Master has a level
   await settled(page);
   assert.notEqual(await says(master), "0.0 dB, moved by Energy");
   assert.match(await says(pan), /% left/);
-  await page.getByRole("button", { name: "Listens to Kick: Bass. Show where" }).click();
+  await page.getByRole("button", { name: "Sidechain: Kick, Bass. Show where" }).click();
   await page.locator('[data-listens] select:focus').waitFor();
   assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
   assert.deepEqual(faults, []);
@@ -549,14 +549,14 @@ test("the next 8 bars: yours get their places first, the arrows go left to right
     return { page, labels: () => group.getByRole("button").allInnerTexts() };
   };
   const twenty = await (await road("twenty")).labels();
-  assert.deepEqual(twenty, ["Stop Lead", "Launch row 2"]);
+  assert.deepEqual(twenty, ["Stop Lead", "Launch scene 2"]);
   const crowd = await road("crowd"), shown = await crowd.labels();
   assert.equal(shown.length, 2);
   assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
   const paused = (await road("waiting&paused")).page;
   await paused.getByText("Paused. These land once you press Play.").waitFor();
   const row = (name: string) => paused.getByRole("list", { name: "About to land" }).getByRole("listitem").filter({ hasText: name });
-  assert.match(await row("Launch row 2").innerText(), /on Play/);
+  assert.match(await row("Launch scene 2").innerText(), /on Play/);
   assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);
   assert.match(await row("Perc: add a rain loop").innerText(), /when loaded[\s\S]*Waits for rain\.wav to load/);
   await row("Space to 90 %").getByRole("button", { name: "Stop: Space to 90 %" }).waitFor();

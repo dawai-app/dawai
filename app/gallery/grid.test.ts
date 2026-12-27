@@ -30,7 +30,7 @@ test("by keyboard: a clip is renamed, duplicated and deleted, and Undo brings it
   const { page, faults, i, track, id, name } = await open();
   await slot(page, i, 0).focus();
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Launch", "Open without launching", "Rename", "Duplicate", "Cut", "Copy", "Turn into a sample…", "Remove", "Vary the notes", "Repeat some notes"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Launch", "Open without launching", "Rename", "Duplicate", "Cut", "Copy", "Bounce to sample…", "Remove", "Vary the notes", "Repeat some notes"]);
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await slot(page, i, 0).focus();
@@ -86,10 +86,10 @@ test("a clip goes to another slot by ⌥ and an arrow or by a drag, which says w
   const [moved] = (await asked(page))[0] as [{ do: string; moves: { id: string }[] }];
   assert.deepEqual([moved.do, moved.moves[0]!.id], ["move_clips", id]);
   // Down, to the next empty slot: the row added for it.
-  await page.getByRole("button", { name: "Add a row" }).click();
+  await page.getByRole("button", { name: "Add a scene" }).click();
   await page.getByRole("textbox", { name: "Row name" }).fill("Chorus");
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: /^Chorus: launch row \d+$/ }).waitFor();
+  await page.getByRole("button", { name: /^Chorus: launch scene \d+$/ }).waitFor();
   const [made] = (await asked(page))[1] as unknown as [{ make: { kind: string } }], [named] = (await asked(page))[2] as unknown as [{ field: string; now: string }];
   assert.deepEqual([made.make.kind, named.field, named.now], ["row", "name", "Chorus"]);
   assert.deepEqual(await problems(page), []);
