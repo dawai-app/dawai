@@ -27,14 +27,20 @@ if (existsSync(data + "/taken")) end(2, "another dawai is already using the fold
 const server = createServer().on("upgrade", (ask, socket) => {
   socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: " + createHash("sha1").update(ask.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\\r\\n\\r\\n");
   const say = (what) => { const said = Buffer.from(JSON.stringify(what)); socket.write(Buffer.concat([Buffer.from([0x81, said.length]), said])); };
-  socket.once("data", () => {
+  socket.once("data", (frame) => {
+    const long = (frame[1] & 127) === 126, mask = long ? 4 : 2, said = JSON.parse(frame.subarray(mask + 4).map((byte, n) => byte ^ frame[mask + n % 4]).toString());
+    if (said.picked) {
+      appendFileSync(data + "/brought", JSON.stringify(said) + "\\n");
+      if (how.picks !== "hangs") say(how.picks === "refused" ? { is: "no", version: 1, why: "home", wrong: "That's all of it", fix: "Choose a part", path: "x" } : { is: "picked", folder: 7, path: "x" });
+      return;
+    }
     say({ is: "hello" });
     say({ is: "whole", saving: how.unsaved ? { saving: "failing", why: "The disk is full." } : { saving: "yes" } });
     if (how.unsaved === "for a moment") setTimeout(say, 50, { is: "saving", saving: { saving: "yes" } });
   }).on("error", () => {});
 }).listen(0, "127.0.0.1", () => {
   writeFileSync(data + "/taken", "");
-  writeFileSync(data + "/running.json", JSON.stringify({ ready: true, window_port: server.address().port, window_secret: "made anew", pid: process.pid }));
+  writeFileSync(data + "/running.json", JSON.stringify({ ready: true, window_port: server.address().port, window_secret: "made anew", ...(!how.old && { app_secret: "only the app's" }), pid: process.pid }));
   console.log('{"ready":true}');
 });
 process.on("SIGUSR2", () => process.exit(1));
@@ -43,9 +49,10 @@ process.on("SIGTERM", () => { if (how.hangs) return; if (how.breaks) process.exi
 const standIn = join(all, "stand-in.mjs");
 writeFileSync(standIn, STAND_IN);
 
-function given(how: { damaged?: boolean; unsaved?: true | "for a moment"; breaks?: true; hangs?: true } = {}) {
+function given(how: { damaged?: boolean; unsaved?: true | "for a moment"; breaks?: true; hangs?: true; picks?: "refused" | "hangs"; old?: true } = {}) {
   const data = folder(), at: Places = { data, songs: "/songs", app: "", agents: 0, muted: true };
   writeFileSync(join(data, "how.json"), JSON.stringify(how));
+  mkdirSync(join(data, "window")); // the app makes it before anything else
   const program = () => new Program(process.execPath, at, [standIn]), started = () => readFileSync(join(data, "started"), "utf8").trim().split("\n");
   return { data, program, started };
 }
@@ -163,6 +170,71 @@ test("after a crash of our program its old line leads nowhere, so it's started",
   assert.equal(await p.start(), true);
   await until(() => (p.where().body as { secret?: string }).secret === "made anew");
   await p.stop();
+});
+
+/** Stands in for the Mac's own dialog: the person chooses this, or nothing. */
+function dialog(chooses?: string) {
+  const opened: [string, boolean][] = [];
+  return { opened, opens: async (what: string, first: boolean) => { opened.push([what, first]); return chooses; } };
+}
+async function running(how: Parameters<typeof given>[0]) {
+  const { data, program } = given(how), p = program();
+  await p.start();
+  await until(() => p.where().status === 200);
+  const brought = () => (existsSync(join(data, "brought")) ? readFileSync(join(data, "brought"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as object) : []);
+  return { data, p, brought };
+}
+
+test("a folder that's chosen goes straight to dawai, with the app's own secret, and the page only gets its number", async () => {
+  const { data, p, brought } = await running({}), { opened, opens } = dialog("/Users/ann/Drüms");
+  assert.deepEqual(await p.pick('{"for":"browse"}', opens), { status: 200, body: { folder: 7 } });
+  assert.deepEqual(await p.pick('{"for":"exports"}', opens), { status: 200, body: { folder: 7 } });
+  assert.deepEqual(brought(), ["browse", "exports"].map((what) => ({ is: "hello", version: 1, secret: "only the app's", picked: { for: what, path: "/Users/ann/Drüms" } })));
+  assert.deepEqual(opened, [["browse", true], ["exports", false]], "it opens in Music only the first time");
+  assert.deepEqual(Object.keys(p.where().body), ["port", "secret"]);
+  assert.ok(!JSON.stringify(p.where()).includes("only the app's"));
+  const written = readdirSync(data, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !["running.json", "brought"].includes(f.name)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join();
+  assert.ok(!/only the app's|Drüms/.test(written), "neither is written down");
+  await p.stop();
+});
+
+test("a dialog that's cancelled changes nothing, and a second one doesn't open beside the first", async () => {
+  const { data, p, brought } = await running({}), before = readdirSync(data, { recursive: true }).sort(), cancelled = dialog();
+  for (let n = 0; n < 2; n++) assert.deepEqual(await p.pick('{"for":"browse"}', cancelled.opens), { status: 204 });
+  assert.deepEqual(cancelled.opened, [["browse", true], ["browse", true]]);
+  assert.deepEqual([brought(), readdirSync(data, { recursive: true }).sort()], [[], before]);
+  let choose!: (path?: string) => void;
+  const first = p.pick('{"for":"browse"}', () => new Promise((done) => { choose = done; })), second = dialog("/x");
+  assert.deepEqual(await p.pick('{"for":"exports"}', second.opens), { status: 409 });
+  choose();
+  assert.deepEqual([await first, second.opened, brought()], [{ status: 204 }, [], []]);
+  await p.stop();
+});
+
+test("a page can only say what for: one that says where, or anything else, opens no dialog", async () => {
+  const { p, brought } = await running({}), { opened, opens } = dialog("/x");
+  for (const asked of ["", "null", "[]", "{}", '"browse"', '{"for":"all"}', '{"for":["browse"]}', '{"for":"browse","path":"/x"}', '{"path":"/x"}']) assert.deepEqual(await p.pick(asked, opens), { status: 400 }, asked);
+  assert.deepEqual([opened, brought()], [[], []]);
+  await p.stop();
+});
+
+test("dawai refuses a folder, or its disk hangs: the page hears why, and nothing else", async () => {
+  const refused = await running({ picks: "refused" }), hangs = await running({ picks: "hangs" }), { opened, opens } = dialog("/x");
+  for (let n = 0; n < 2; n++) assert.deepEqual(await refused.p.pick('{"for":"browse"}', opens), { status: 422, body: { wrong: "That's all of it", fix: "Choose a part" } });
+  assert.deepEqual(opened, [["browse", true], ["browse", true]]);
+  const { status, body } = await hangs.p.pick('{"for":"browse"}', opens, 200);
+  assert.equal(status, 503);
+  assert.match((body as { wrong: string }).wrong, /isn't answering/);
+  await Promise.all([refused.p.stop(), hangs.p.stop()]);
+});
+
+test("no dawai to bring a folder to: it says so before anyone chooses one, and also if it's gone since", async () => {
+  const none = given().program(), old = await running({ old: true }), { opened, opens } = dialog("/x");
+  for (const p of [none, old.p]) assert.equal((await p.pick('{"for":"browse"}', opens)).status, 503);
+  assert.deepEqual(opened, []);
+  const { p } = await running({});
+  assert.equal((await p.pick('{"for":"browse"}', async () => { await p.stop(); return "/x"; })).status, 503);
+  await old.p.stop();
 });
 
 test("a try has everything in its own folder, and is muted. Without a word on whose it is, the app doesn't start", () => {

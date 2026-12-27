@@ -1,7 +1,11 @@
 //! Who's let in, coming back after a break, and how a connection ends.
-use common::{Desk, FAULT, PAGE, SECRET, Window};
+use common::{Desk, FAULT, PAGE, SECRET, Window, example};
+use link::{App, CantPick, Door, Heard, PickFor};
 use serde_json::{Value, json};
 use std::io::Write;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
 
 mod common;
 
@@ -256,4 +260,108 @@ fn that_a_person_is_here_reaches_dawai_and_gets_no_answer_also_after_a_fault() {
     window.say(&here);
     let ask = window.asks(json!({"is": "find", "for": "x"}));
     assert_eq!(window.until(ask).len(), 1, "and the connection holds");
+}
+
+const APP: &str = "made-new-at-each-start";
+
+/// Only the door, with an app: which port it's on, the folders that were brought, and what the song's thread would hear.
+/// One whose name is "theirs" is refused.
+fn with_app() -> (u16, Receiver<(PickFor, PathBuf)>, Receiver<Heard>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let door = Door {
+        secret: SECRET.into(),
+        pages: vec![PAGE.into()],
+    };
+    let ((brings, brought), (tell, told)) = (channel(), channel());
+    let app = App {
+        secret: APP.into(),
+        takes: Box::new(move |what, folder| {
+            brings.send((what, folder.to_path_buf())).unwrap();
+            match folder.ends_with("theirs") {
+                true => Err(CantPick::AnotherApp),
+                false => Ok(7),
+            }
+        }),
+    };
+    let hears = move |heard| drop(tell.send(heard));
+    link::open_with_app(listener, door, app, hears).unwrap();
+    (port, brought, told)
+}
+
+#[test]
+fn the_app_brings_a_picked_folder_and_can_do_nothing_else() {
+    let (port, brought, told) = with_app();
+    let hello = example("window-hello-app");
+    let says = |hello: &Value| {
+        let mut app = Window::at(port, None).unwrap();
+        app.say(hello);
+        // Whatever it says after that is never read.
+        app.say(&json!({"is": "play", "ask": 1}));
+        let answer = app.hear();
+        assert_eq!(app.hear(), None, "it's closed");
+        answer
+    };
+    assert_eq!(says(&hello), Some(example("dawai-picked")));
+    let drums = PathBuf::from("/Volumes/Sounds/Drums");
+    assert_eq!(brought.try_recv(), Ok((PickFor::Browse, drums)));
+
+    let mut theirs = hello.clone();
+    theirs["picked"] = json!({"for": "exports", "path": "/x/theirs"});
+    assert_eq!(says(&theirs), Some(example("dawai-no-folder")));
+    assert_eq!(brought.try_recv().unwrap().0, PickFor::Exports);
+
+    // With that secret it can't be a window, bring a sound file or hear where the song is.
+    let mut other = hello.clone();
+    other.as_object_mut().unwrap().remove("picked");
+    assert_eq!(says(&other), None);
+    other["window"] = "w1".into();
+    assert_eq!(says(&other), None);
+    other["file"] = json!({"name": "kick.wav", "bytes": 4});
+    assert_eq!(says(&other), None);
+    for picked in [
+        json!({"for": "all", "path": "/x"}),
+        json!({"path": "/x"}),
+        json!({"for": "browse"}),
+        json!("/x"),
+    ] {
+        other["picked"] = picked;
+        assert_eq!(says(&other), None);
+    }
+    assert!(brought.try_recv().is_err());
+    assert!(told.try_recv().is_err(), "the song hears nothing of it");
+}
+
+#[test]
+fn neither_a_window_nor_a_page_can_bring_a_folder() {
+    let (port, brought, told) = with_app();
+    let mut hello = example("window-hello-app");
+    let refused = |page: Option<&str>, hello: &Value| {
+        let mut window = Window::at(port, page).unwrap();
+        window.say(hello);
+        assert_eq!(window.hears("no").get("why"), None);
+        assert_eq!(window.hear(), None);
+    };
+    // A page that had found out the app's secret, and a program that guesses it.
+    refused(Some(PAGE), &hello);
+    hello["secret"] = "made-new-at-each-star".into();
+    refused(None, &hello);
+    assert!(told.try_recv().is_err());
+
+    // With the window's secret it's a window, whatever else it says.
+    hello["secret"] = SECRET.into();
+    let mut windows = [None, Some(PAGE)].map(|page| Window::at(port, page).unwrap());
+    for window in &mut windows {
+        window.say(&hello);
+        assert!(matches!(told.recv(), Ok(Heard::Came { .. })));
+        window.say(&hello);
+        assert!(matches!(told.recv(), Ok(Heard::Asked { .. })));
+    }
+    assert!(brought.try_recv().is_err());
+
+    // And without an app, nobody can.
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.say(&example("window-hello-app"));
+    assert_eq!(window.hears("no").get("why"), None);
 }

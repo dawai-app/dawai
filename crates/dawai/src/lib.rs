@@ -7,6 +7,7 @@
 //! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
 //! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`Shelf`] is for opening another one while it runs.
+//! - [`picked`] is the folders that a person picked in the Mac's own dialog.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -30,6 +31,7 @@ pub mod memory;
 mod open_song;
 pub mod outside;
 mod owner;
+pub mod picked;
 pub mod ports;
 pub mod recordings;
 mod render;

@@ -3,7 +3,8 @@
 //
 // There are two connections. On the first nothing is lost, and everything comes in order. The second only has what can be
 // dropped, so far the position, and never holds up the first. Each message is one JSON text, and `is` says which it is.
-// And there's one more for each sound file that the window brings, while it does: see the end.
+// And there's one more for each sound file that the window brings, while it does, and one for each folder that a person picks
+// in the Mac app: see the end.
 //
 // - Both start with the window's `hello`. On the first dawai answers with `hello`, `nodes` and `whole`, in that order.
 // - After `whole`, each `change` comes in order. `whole` can come again at any time, and then it's what's true.
@@ -864,5 +865,27 @@ export type AboutFile =
   | Took
   | Read
   | NoFile
+  | No
+  ;
+
+// A connection for a folder that a person picked in the Mac's own dialog. Only the Mac app has it, never the page: the secret is
+// `app_secret` in running.json, which no page is given, and dawai doesn't take it from one. The app says hello with the folder,
+// dawai answers once, and the connection closes. So it can do nothing else, and a window's or an agent's can't do this. The page
+// asks the app with `POST /pick`, and gets the number or why not, never where the folder is: see shell/program.ts.
+
+/** `for`: to look through for sounds, and then nothing is ever written there, or for exports. `path`: where it is on this Mac. */
+export interface HelloApp { is: "hello"; version: number; secret: string; picked: { for: PickFor; path: string } }
+export type PickFor = "browse" | "exports";
+/** `folder`: its number, good only for what it was picked for, and until dawai stops. */
+export interface Picked { is: "picked"; folder: number }
+/** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
+ *  another. iCloud Drive is fine. `another_app`: nothing of ours may be written there. It's only for `exports`. */
+export type CantPick = "not_there" | "whole_disk" | "home" | "library" | "another_app";
+/** Instead of `picked`. `wrong` and `fix` are for a person, and don't say where the folder is. */
+export interface NotPicked extends No { why: CantPick }
+/** With the wrong secret, or from another version, it's a `No` without `why`. */
+export type AboutFolder =
+  | Picked
+  | NotPicked
   | No
   ;
