@@ -21,6 +21,7 @@ import { recordingActs } from "./recordings.ts";
 import { macroActs } from "./macros.ts";
 import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
+import { listening, quiet } from "./listen.ts";
 import { trackActs } from "./tracks.ts";
 import { atPlace, signs, asValue } from "./units.ts";
 import { rampActs } from "./ramps.ts";
@@ -295,6 +296,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
+    ...(takes.has("try_sound") && { audition: listening(dawai, ask) }),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
@@ -321,6 +323,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       unsay?.("not silenced");
       const mine = { heard: false }; // a Play pressed after this is a Play, also before this is answered
       lastPlay.set(dawai, mine);
+      quiet(dawai);
       void dawai.ask("silence", {}).then((o) => {
         if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai);
         if (dawai.known().state === "stopped") return; // it was quit, so nothing plays any more

@@ -1,9 +1,13 @@
 // The browser: dawai's instruments and effects and the song's samples, each with Add. An instrument or a
-// sample also has Use, which puts it in place of the chosen track's sound. It says where one will go. A recording of
-// the song has a menu too, with Rename and Remove.
+// sample also has Use, which puts it in place of the chosen track's sound. It says where one will go. Every row has a
+// menu with all that can be done to it, and a recording's also has Rename and Remove. In a narrow window that menu is
+// where Use and the rest are, and a row has only Add.
+// Pressing a row chooses it and plays it, without putting it in the song. Pressing again, or another row, stops it. A
+// row's buttons stand on the chosen one and on the one that has the keyboard.
 // dawai does the searching: the window only drops what can't be added here, and what the menu hides.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
 import { ActionsAt, Blank, Button, Day, Field, keyName, List, Menu, Progress, Refusal, Rename, Row, type MenuItem } from "../look/index.ts";
+import "./browser/listen.css";
 import { closes, type Act, type Arriving, type Given, type Importing, type Song } from "./model.ts";
 
 const ONLY = ["All", "Instruments", "Effects", "Samples"] as const;
@@ -20,7 +24,30 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
   const end = on && `the end of ${on.name}${master?.limited ? ", before the limiter" : ""}`;
   const [refused, setRefused] = useState<{ row: string; text: string }>();
   const has = track && !track.free ? track : undefined; // it has a sound, which another can take the place of
+  // The row that was pressed last. `plays`: it's heard now. `said`: why it isn't.
+  const [chosen, setChosen] = useState<{ id: string; plays?: boolean; said?: string }>(), stops = useRef<() => void>(undefined);
+  const silent = song.tracks.some((t) => t.silent); // an agent plays with the sound off
+  const hush = () => {
+    stops.current?.();
+    stops.current = undefined;
+    setChosen((c) => c && { id: c.id });
+  };
+  useEffect(() => () => stops.current?.(), []); // the browser is shut, or another song opened
+  const press = (i: Item) => {
+    const stopping = chosen?.id === i.id && chosen.plays;
+    hush();
+    setRefused(undefined);
+    if (stopping || i.group === "Effects" || silent) return setChosen({ id: i.id });
+    setChosen({ id: i.id, plays: true });
+    // If another is pressed before this is over, that one is left alone.
+    stops.current = act.audition!(i.what, (said, wrong) => {
+      setChosen((c) => (c?.id === i.id ? { id: i.id, said } : c));
+      if (wrong) setRefused({ row: i.id, text: wrong });
+    }) || undefined;
+    if (!stops.current) setChosen({ id: i.id });
+  };
   const add = async (row: string, what: Given, effect: boolean, instead = false) => {
+    hush();
     setRefused(undefined);
     const at = effect ? on : instead ? has : to, made = await act.addSound(what, at?.id, instead);
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
@@ -41,11 +68,11 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     })();
   }, [asked]);
   const recordings = song.recordings ?? [];
-  // A recording's menu, and the one whose name is being typed.
+  // A row's menu, and the recording whose name is being typed.
   const [menu, setMenu] = useState<{ id: string; x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
-  const hasMenu = (id: string | undefined) => act.removeSample !== undefined && recordings.some((r) => r.id === id);
-  /** The row this is on, if that's a recording's. */
-  const recordingAt = (at: Element) => { const id = at.closest("li[id^='sound-']")?.id.slice("sound-".length); return hasMenu(id) ? id : undefined; };
+  const changes = (id: string) => act.removeSample !== undefined && recordings.some((r) => r.id === id);
+  /** The sound or recording whose row this is on. */
+  const rowAt = (at: Element) => at.closest("li[id^='sound-']")?.id.slice("sound-".length);
   const opens = (id: string, at: Element, x?: number, y?: number) => {
     const r = at.getBoundingClientRect();
     // The menu closes onto what had the keyboard, and so does the name field. So it's the row, however it was opened.
@@ -64,19 +91,26 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
       (next?.isConnected ? next : here.current?.querySelector<HTMLElement>(".import button"))?.focus({ focusVisible: true } as FocusOptions);
     });
   };
-  const lines = (id: string): MenuItem[] => [
-    { name: "Rename", onPress: () => setRenaming(id) },
-    { name: "Remove", onPress: () => void remove(id) },
-  ];
   const items: Item[] = [
     ...(song.sounds ?? []).map((s): Item => ({ id: s.id, name: s.name, about: s.about, kind: s.sort === "effect" ? "Effect" : s.sort === "drum" ? "Drum" : "Instrument", group: s.sort === "effect" ? "Effects" : "Instruments", what: { sound: s.id } })),
     ...recordings.map((r): Item => ({ id: r.id, name: r.name, about: "Sample", kind: "Sample", group: "Samples", what: { sample: r.id } })),
   ];
+  /** All that can be done to a row, whatever of it stands on the row. */
+  const lines = (i: Item): MenuItem[] => {
+    const effect = i.group === "Effects";
+    return [
+      { name: "Add", cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) },
+      ...(has && !effect ? [{ name: `Use on ${has.name}`, onPress: () => void add(i.id, i.what, false, true) }] : []),
+      ...(changes(i.id) ? [{ name: "Rename", onPress: () => setRenaming(i.id) }, { name: "Remove", onPress: () => void remove(i.id) }] : []),
+    ];
+  };
   const shows = (i: Item) => only === "All" || i.group === only;
   const searching = asked !== undefined && answer !== undefined;
   const found = searching && "found" in answer ? answer.found.flatMap((f) => items.filter((i) => i.id === f.id && shows(i))) : [];
   // dawai cuts off each thing the menu shows alone at 50. So with fewer of the chosen one, all of it is here.
   const more = searching && "more" in answer && (only === "All" || found.length >= 50) ? answer.more : 0;
+  // What the chosen row says of it.
+  const says = chosen?.plays ? "Playing" : chosen && items.find((i) => i.id === chosen.id)?.group !== "Effects" ? (silent ? "Unmute first" : chosen.said) : undefined;
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // What it is, then what it does, unless that only says the same.
@@ -85,16 +119,21 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     const name = renaming === i.id && i.group === "Samples"
       ? <Rename label={`Name of ${i.name}`} name={i.name} onDone={(to) => closes(to && to !== i.name ? act.renameSample!(i.id, to) : undefined, () => setRenaming(undefined))} />
       : <span className="name" title={i.name}>{i.name}</span>;
+    const at = chosen?.id === i.id ? chosen : undefined;
     return (
-      <Row key={i.id} id={`sound-${i.id}`} flat title="" what={<>{name}{about && <span className="dim" title={about}>{about}</span>}</>}
-        refusal={refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
+      <Row key={i.id} id={`sound-${i.id}`} flat title="" what={<>{name}{at && says ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className="dim" title={about}>{about}</span>}{at && <i data-chosen hidden />}</>}
+        hint={i.name} refusal={refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
         actions={[
           { name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) },
           ...(has && !effect ? [{ name: "Use", label: `Use ${i.name} on ${has.name}`, hint: `Use ${i.name} on ${has.name}`, onPress: () => void add(i.id, i.what, false, true) }] : []),
-          ...(hasMenu(i.id) ? [{ name: "⋯", label: `${i.name} menu`, onPress: () => opens(i.id, here.current!.querySelector(`#sound-${i.id} .top`)!.lastElementChild!) }] : []),
+          ...(changes(i.id) ? [{ name: "⋯", label: `${i.name} menu`, onPress: () => opens(i.id, here.current!.querySelector(`#sound-${i.id} .top`)!.lastElementChild!) }] : []),
         ]} />
     );
   };
+  const pressRow = (row: Element) => { const i = items.find((i) => `sound-${i.id}` === row.id); if (i) press(i); };
+  // A recording that's removed, or a row that a search leaves out, is heard no more.
+  const listed = (searching ? found : items.filter(shows)).some((i) => i.id === chosen?.id);
+  useEffect(() => { if (chosen?.plays && !listed) hush(); }, [listed]);
   const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
   // Why a row's button did nothing stands under it, also when that's the last row in sight.
   useEffect(() => { if (refused) document.getElementById(`sound-${refused.row}`)?.scrollIntoView({ block: "nearest" }); }, [refused]);
@@ -123,17 +162,18 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
         : <Progress name={r.name} done={r.waits ? 0 : r.done === 1 ? undefined : r.done} text={r.waits ? "Waiting" : r.done === 1 ? "Reading" : `${Math.round((r.done ?? 0) * 100)} %`} onCancel={r.landing ? undefined : () => goes(() => importing!.cancel(r.id))} />}
     </li>
   );
+  const menued = menu && items.find((i) => i.id === menu.id);
   // Among the song's own recordings. While something else is shown, they're under it.
   const among = !searching && (only === "All" || only === "Samples");
   const field = (within: HTMLElement) => within.closest(".sounds")!.querySelector<HTMLInputElement>("input");
   const keys = (e: KeyboardEvent) => {
     const at = e.target as HTMLElement;
     if (e.defaultPrevented) return;
-    const recording = keyName(e) === "⌘↩" ? recordingAt(at) : undefined;
-    if (recording) {
+    const onRow = keyName(e) === "⌘↩" ? rowAt(at) : undefined;
+    if (onRow) {
       e.preventDefault();
       e.stopPropagation();
-      return opens(recording, at);
+      return opens(onRow, at.closest("li")!);
     }
     if (e.key === "Escape") {
       e.preventDefault();
@@ -145,14 +185,23 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     if (e.key === "ArrowDown" && at.matches("input")) { e.preventDefault(); at.closest(".sounds")!.querySelector<HTMLElement>("[data-item]")?.focus(); }
     if (e.key === "ArrowUp" && act.find && at.closest("[data-item]") && at.closest("[data-item]") === at.closest(".sounds")!.querySelector("[data-item]")) { e.preventDefault(); field(at)!.focus(); }
     // On a row itself. On its button, the button does it.
-    if (e.key === "Enter" && at.matches("[data-item]")) { e.preventDefault(); if (!e.repeat) at.querySelector("button")!.click(); }
+    if (e.key === "Enter" && at.matches("[data-item]")) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (act.audition && at.id.startsWith("sound-")) pressRow(at);
+      else at.querySelector("button")!.click();
+    }
   };
   const group = (name: Search["only"]) => items.filter((i) => i.group === name && shows(i));
   const instruments = group("Instruments"), effects = group("Effects"), own = group("Samples");
   const where = end ? `At ${end}` : "Select a track first.";
   return (
-    <div className="sounds" onKeyDown={keys} ref={here} onContextMenu={(e) => {
-      const at = e.target as Element, id = at.matches("input") ? undefined : recordingAt(at);
+    <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} ref={here} onClick={items.length ? (e) => {
+      // On the row itself: not on a button, the name's field or what's said under it.
+      const at = e.target as Element, row = at.closest("li[id^='sound-']");
+      if (act.audition && row && !at.closest("button, input, .refusal")) pressRow(row);
+    } : undefined} onContextMenu={(e) => {
+      const at = e.target as Element, id = at.matches("input") ? undefined : rowAt(at);
       if (!id) return;
       e.preventDefault();
       opens(id, at, e.clientX, e.clientY);
@@ -162,7 +211,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text, only })} />
           <Menu small label="Show" options={ONLY} value={only} onChoose={(only) => setSearch({ text, only })} />
         </div>}
-        <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? `Use puts it on ${has.name}. Add makes a new track.` : "Adds a new track"}</p>
+        <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? <><span className="wide">Use puts it on {has.name}. Add makes a new track.</span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>
         {importing && <p className="import">
           <Button small onPress={() => chooser.current!.click()}>Import a file…</Button>
           <input ref={chooser} type="file" multiple hidden onChange={(e) => {
@@ -189,7 +238,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
         </List>
       )}
       {!among && arriving.length > 0 && <List label="Coming into this song"><Day>This song</Day>{arriving.map(coming)}</List>}
-      {menu && hasMenu(menu.id) && <ActionsAt at={menu} label={recordings.find((r) => r.id === menu.id)!.name} items={lines(menu.id)} onClose={() => setMenu(undefined)} />}
+      {act.audition && <span className="aloud" role="status">{says && `${items.find((i) => i.id === chosen!.id)?.name}: ${says}`}</span>}
+      {menued && <ActionsAt at={menu!} label={menued.name} items={lines(menued)} onClose={() => setMenu(undefined)} />}
     </div>
   );
 }
