@@ -249,8 +249,8 @@ export function small() {
 }
 
 /** The small song, with an EQ on Master and the limiter a new song has after its level. */
-export function mastered() {
-  const s = small(), own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;
+export function mastered<S extends { song: Thing[] } = ReturnType<typeof small>>(s = small() as unknown as S) {
+  const own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;
   const [inside, mute, level, out] = ["in", "mute", "level", "out"].map(own), eq: Id = "n900", limiter: Id = "n901";
   const song: Thing[] = [
     ...s.song.filter((x) => x.kind !== "cable" || !((x.from === inside && x.to === mute) || (x.from === level && x.to === out))),
