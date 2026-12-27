@@ -746,7 +746,13 @@ impl Session {
                         // It says whose change made it so.
                         let changes = refusal.causes.iter().filter_map(|c| c.change);
                         let changes: Vec<u64> = changes.collect();
-                        assert!(!changes.is_empty(), "{refusal} {undone:?}");
+                        if changes.is_empty() {
+                            // Such as where something was taken away since: that's nowhere in the song to be named.
+                            let (now, then) = (self.song.records(), self.without(&undone));
+                            let twice = lets_sound_out_twice(&plain(now), &then, now.nodes());
+                            assert!(twice, "{refusal} {undone:?}");
+                            return "undo refused: a rack would let sound out twice".into();
+                        }
                         let counts = self.counts();
                         for change in changes {
                             assert!(counts[change as usize], "{change} is undone: {refusal}");
