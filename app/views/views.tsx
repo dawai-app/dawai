@@ -10,7 +10,7 @@ import { Editor, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
 import { useLow } from "./layout.ts";
 import { Goes, saidLeaving, useLeavingMenu } from "./leaving.tsx";
-import { drawn, listeners, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Channel, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { drawn, listeners, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { heardSays } from "./listens.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -145,4 +145,4 @@ export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
 }
 
 /** What the graph wants to be, in pixels: in a low window the editor under it begins lower. */
-const GRAPH = 360;
+const GRAPH = 340;

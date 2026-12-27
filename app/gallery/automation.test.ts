@@ -6,6 +6,7 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
 import type { Id } from "../link/records.ts";
+import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 
@@ -428,8 +429,7 @@ test("a knob’s menu in Sound, and a macro’s before anything’s selected, sh
   await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
   await page.getByRole("region", { name: "Drums editor" }).waitFor();
-  await page.locator("[data-item][aria-label^=Filter]").click();
-  await page.getByRole("region", { name: "Drums editor" }).or(page.getByRole("region", { name: "Bass editor" })).getByRole("tab", { name: "Sound", exact: true }).click();
+  await (await graphOf(page, "Bass")).locator("[data-item][aria-label^=Filter]").click();
   await settled(page);
   await show(page, page.getByRole("slider", { name: "Cutoff", exact: true }));
   assert.deepEqual(await lanes(page), ["Filter: Cutoff"]);
@@ -440,7 +440,8 @@ test("a knob’s menu in Sound, and a macro’s before anything’s selected, sh
 
 test("a setting no line can move hasn't got it, and a send's amount has", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=filled&tab=sound");
-  await page.locator("[data-item][aria-label^=Stutter]").first().click();
+  await wholeSong(page);
+  await page.locator(".song-card [data-box] button", { hasText: "Stutter" }).first().click();
   await page.getByRole("slider", { name: "Slice", exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Map to macro…" }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "Automation…" }).count(), 0);

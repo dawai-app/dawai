@@ -6,6 +6,7 @@ import { boxed, mastered } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
+import { graphOf } from "./wholesong.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("dialog", { name: "Add to the sound" });
@@ -101,7 +102,7 @@ test("an Envelope is added and given the filter's cutoff, from the keyboard alon
 
 test("+ Add on Master offers no source or Notes box, and puts an effect after the chosen limiter", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=master"), { limiter } = mastered();
-  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  await graphOf(page, "Master");
   // With nothing chosen it goes at the end, before Master's level.
   await plus(page).click();
   await panel(page).getByRole("searchbox").waitFor();
@@ -118,19 +119,19 @@ test("+ Add on Master offers no source or Notes box, and puts an effect after th
   await answered(page);
   assert.deepEqual(await last(), { do: "add_node", as: "?node", is: "filter", in: "main" });
   // With the limiter chosen it goes after it, and one undo takes it out again.
-  const box = (name: string) => page.locator(".editor .patch").getByRole("button", { name, exact: true });
+  const box = (name: string) => page.locator(".graph-main .patch").getByRole("button", { name, exact: true });
   await box("Limiter").click();
   await box("Limiter").focus();
   await page.keyboard.press("a");
   await panel(page).getByText("After Limiter", { exact: true }).waitFor();
-  const boxes = () => page.locator(".editor .patch [data-box-id]").count(), before = await boxes();
+  const boxes = () => page.locator(".graph-main .patch [data-box-id]").count(), before = await boxes();
   await panel(page).getByRole("button", { name: "Add Filter", exact: true }).click();
   await panel(page).waitFor({ state: "detached" });
   await answered(page);
   assert.deepEqual(await last(), { do: "add_node", as: "?node", is: "filter", after: limiter });
   assert.equal(await boxes(), before + 1);
   await page.keyboard.press("Meta+z");
-  await page.waitForFunction((n) => document.querySelectorAll(".editor .patch [data-box-id]").length === n, before);
+  await page.waitForFunction((n) => document.querySelectorAll(".graph-main .patch [data-box-id]").length === n, before);
   await answered(page);
   // A limiter gives no place after the chosen box: dawai puts it last.
   await box("Limiter").click();
