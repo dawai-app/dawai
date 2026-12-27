@@ -562,6 +562,10 @@ fn files_in_a_stuck_folder_take_one_thread_and_no_more() {
     let looks = move |open: Result<Open, Why>| drop(tells.send(open.err()));
     let _looks = tries.library.look_in(&good, looks);
     assert_eq!(looked.recv_timeout(LONG), Ok(Some(Why::OnlyOnline)));
+    // Or that one would seem to hang too, if the clock moves on while it's just ending.
+    until("only one is left", || {
+        tries.library.0.all().running.len() == 1
+    });
     tries.passes(11);
     assert_eq!(second.recv_timeout(LONG), Ok(Some(Why::NotAnswering)));
     assert_eq!(other.recv_timeout(LONG), Ok(Some(Why::OnlyOnline)));
