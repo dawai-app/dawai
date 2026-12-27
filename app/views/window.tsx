@@ -98,7 +98,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const onSide = (side: keyof Sides, open: boolean) => (side === "agents" && open ? showPanel("Agents") : setSide(side, open));
   // "/" and "Search sounds": the browser, with the keyboard in its search field, or on its first row where there's none.
   // Escape there takes it back. What's searched for stays while the browser is shut.
-  const searched = useState<Search>({ text: "", only: "All" });
+  const searched = useState<Search>({ text: "" });
   const [finding, find] = useState(0), cameFrom = useRef<HTMLElement>(null);
   const findSound = useCallback(() => {
     const at = document.activeElement as HTMLElement | null;

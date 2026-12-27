@@ -24,10 +24,11 @@ const playing = new WeakMap<Dawai, () => void>();
 /** A pause, or "Silence it", has ended it. */
 export const quiet = (dawai: Dawai) => playing.get(dawai)?.();
 
-/** `over` is called once, when it ends by anything but what this gives back, which stops it. `said`: why nothing is heard,
- *  in a few words. `wrong`: why dawai wouldn't play it. */
+/** `over` is called when it ends by anything but what this gives back, which stops it. `said`: why nothing is heard, in a
+ *  few words. `wrong`: why dawai wouldn't play it. `heard`: how long it's heard, in ms, if that's shorter than it's held:
+ *  `over` is then called at that time too, and the note is left to ring until something else ends it. */
 export function listening(dawai: Dawai, ask: Dawai["ask"]) {
-  return (what: Given, over: (said?: string, wrong?: string) => void): (() => void) => {
+  return (what: Given, over: (said?: string, wrong?: string) => void, heard?: number): (() => void) => {
     quiet(dawai);
     const note = nextNote();
     let { turn, playing: was } = dawai.known().playback, done = false;
@@ -35,6 +36,7 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
       if (done) return;
       done = true;
       clearTimeout(ends);
+      clearTimeout(gone);
       unwatch();
       playing.delete(dawai);
       void ask("let_go_note", { note });
@@ -45,6 +47,7 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
       over(said, wrong);
     };
     const ends = setTimeout(() => ended(), LASTS);
+    const gone = heard !== undefined && heard < LASTS ? setTimeout(() => over(), heard) : undefined;
     const unwatch = dawai.watch(() => {
       const { state, playback: now } = dawai.known();
       // A pause ends it, and so does an agent's Play with the sound off.
