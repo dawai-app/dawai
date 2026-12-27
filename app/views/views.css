@@ -42,6 +42,8 @@ html { overscroll-behavior: none; }
 .tempo { display: flex; flex: none; align-items: center; gap: 8px; }
 .tempo.can-drag > .button:has(> .facts) { cursor: ns-resize; touch-action: none; user-select: none; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
+/* In the top bar buttons stand close, and may not lie over the one before. */
+.topbar .button:has(> .facts), .topbar .song-name > .button { margin: 0 -4px; }
 .times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .times-panel section { display: grid; gap: 8px; justify-items: start; }
 .times-panel .heading { width: 100%; }
@@ -104,7 +106,6 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="3"] { gap: 4px; padding: 0 6px; }
 .topbar[data-step~="3"] .solo-note { gap: 6px; }
 .topbar[data-step~="3"] .choices button { padding: 0 6px; }
-.topbar[data-step~="3"] .button:has(> .facts) { margin: 0 -4px; }
 .topbar[data-step~="3"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
 .topbar[data-step~="3"] .tempo { gap: 4px; }
 .topbar[data-step~="3"] .button.main { min-width: 76px; padding: 0 8px; margin-right: 0; }

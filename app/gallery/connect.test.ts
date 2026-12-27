@@ -153,7 +153,7 @@ test("an agent from an earlier time isn't shown as here until it calls", async (
   assert.equal(await page.locator(".people").getByRole("button", { name: "Juno" }).count() + await page.locator(".notice", { hasText: "Juno is here." }).count(), 0);
   await pretend(page, (p) => { p.people = p.people.map((one) => ({ ...one, is: undefined })); p.say({ is: "people", people: p.people }); });
   await page.locator(".side").getByText("No agent has used dawai lately.").waitFor();
-  assert.equal(await button(page).innerText(), "Connect an agent");
+  assert.equal(await button(page).getAttribute("title"), "Connect an agent");
   await pretend(page, (p) => { p.people = p.people.map((one) => (one.id === "a9" ? { ...one, is: "here" as const } : one)); p.say({ is: "people", people: p.people }); });
   await page.locator(".notice", { hasText: "Juno is here." }).waitFor();
   await page.locator(".people").getByRole("button", { name: "Juno" }).waitFor();

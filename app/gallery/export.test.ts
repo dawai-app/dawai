@@ -87,7 +87,7 @@ test("a finished file says what happened to it, also somebody else's", async () 
 });
 
 test("the form says what the file will have otherwise than what's heard, and stops once it's given back", async () => {
-  const { page, faults } = await open(), off = page.locator(".export-form").getByText(/^Automation is off on/), moved = page.locator(".export-form").getByText(/^Energy was moved/), back = button(page, "Turn automation back on");
+  const { page, faults } = await open(), off = page.locator(".export-form").getByText(/^Automation is off on/), moved = page.locator(".export-form").getByText(/^Energy was moved/), back = page.locator(".export-form").getByRole("button", { name: "Re-enable automation", exact: true });
   const described = () => page.locator(".export-form .main").evaluate((e) => (e.getAttribute("aria-describedby") ?? "").split(" ").flatMap((id) => document.getElementById(id)?.textContent ?? []).join(" "));
   const focused = () => page.evaluate(() => document.activeElement?.textContent);
   await button(page, "Export WAV…").click();
@@ -102,7 +102,7 @@ test("the form says what the file will have otherwise than what's heard, and sto
   });
   await moved.waitFor();
   assert.equal(await moved.innerText(), "Energy was moved while playing, and that isn’t in the song. The file has 35 %.");
-  assert.match(await off.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Turn it back on to hear what the file will have\./);
+  assert.match(await off.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Re-enable it to hear what the file will have\./);
   assert.match((await described())!, /^Automation is off on .+ 35 %\.$/);
   assert.match(await page.locator(".export > .unseen").innerText(), /^Automation is off on .+ 35 %\.$/, "it's read out when it changes");
   assert.deepEqual(await problems(page), []);

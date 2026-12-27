@@ -73,7 +73,7 @@ test("keys held down act once, and caps lock doesn't matter", async () => {
 
 test("cables stay on their knobs when the macros or the window scroll", async () => {
   const { page } = await open("view=Sound");
-  await page.setViewportSize({ width: 900, height: 620 });
+  await page.setViewportSize({ width: 900, height: 520 });
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
   const off = async () => { await settled(page); return page.evaluate(() => {
     const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());

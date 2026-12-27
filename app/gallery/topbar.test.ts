@@ -7,7 +7,7 @@ import { settled, theGallery } from "./open.ts";
 const gallery = theGallery();
 
 test("from Play to the panels, in order, with the words beside icons only in a wide window", async () => {
-  const { page, faults } = await gallery.own("view=Song");
+  const { page, faults } = await gallery.own("view=Song&pretend&agents=0");
   const bar = page.locator(".topbar");
   await bar.getByRole("button", { name: "Agents", exact: true }).waitFor();
   const lefts = await Promise.all([".button.main", ".position", ".record button", ".keeps button", ".tempo .bpm", ".choices", ".volume", ".people", ".connect button", ".autoback button", ".stop-agents button", ".sides button"]

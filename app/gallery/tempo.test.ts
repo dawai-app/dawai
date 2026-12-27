@@ -40,7 +40,7 @@ test("7/8 from bar 9 moves the bar lines, counts the clips left off them, and re
   await signature.getByRole("combobox", { name: "Length of a beat" }).selectOption("8");
   await answered(page);
   assert.equal(await bars(), 42.5);
-  await page.waitForFunction(() => document.querySelector(".topbar .facts")!.textContent!.includes("7/8"));
+  await page.waitForFunction(() => document.querySelector(".topbar .facts")!.closest("button")!.title.includes("7/8"));
   assert.deepEqual(await problems(page), []);
   // The check tries the notice's Escape, which the panel takes first and closes on.
   await button(page).click();

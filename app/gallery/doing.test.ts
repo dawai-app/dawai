@@ -275,7 +275,7 @@ test("Escape takes away a notice that goes by itself, but only when nothing else
 });
 
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
-  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^(Captured|Put) the last/), keep = page.locator(".topbar .keeps button");
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^(Captured|Put) the last/);
   await page.clock.install();
   await capture(page);
   await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
