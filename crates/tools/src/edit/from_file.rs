@@ -1,5 +1,6 @@
 //! What the name of a sound file says, and the words for one that can't come in.
 use crate::about::{from_outside, seconds};
+use crate::find::folders::in_quotes;
 use crate::{NotImported, Refusal};
 use std::path::Path;
 
@@ -72,10 +73,10 @@ pub fn in_no_folder() -> Refusal {
     )
 }
 
-/// The files, as the agent wrote them.
-pub fn took_too_long(files: &[&str]) -> Refusal {
+/// What the files are called.
+pub fn took_too_long(files: &[String]) -> Refusal {
     let (what, shorter) = match files {
-        [file] => (format!("{} wasn't", called(file)), "a shorter file"),
+        [file] => (format!("{file} wasn't"), "a shorter file"),
         files => (
             format!("The {} sound files weren't", files.len()),
             "fewer or shorter files",
@@ -98,7 +99,7 @@ pub fn refused(file: &str, name: Option<&str>, why: NotImported) -> Refusal {
     match why {
         NotImported::NotWhole => Refusal::new(
             format!("\"{}\" doesn't say where the file is", from_outside(file)),
-            "Use its whole path, from / or ~/",
+            "Use its whole path, from / or ~/, or the number that `find` gave it",
         ),
         NotImported::NotThere => Refusal::new(says("The file isn't there"), "Check the path"),
         NotImported::NotAFile => {
@@ -144,6 +145,39 @@ pub fn refused(file: &str, name: Option<&str>, why: NotImported) -> Refusal {
         ),
         // Nobody waits for it any more, so nobody reads this.
         NotImported::Stopped => Refusal::new(says("Reading it was stopped"), "Try again"),
+        NotImported::NotListed => Refusal::new(
+            says("It isn't in the person's folders any more"),
+            "Look for it again with `find` and \"kind\": \"folder\"",
+        ),
+        NotImported::Gone => Refusal::new(
+            says("It isn't there now"),
+            "Ask the person whether its disk is connected, or use another",
+        ),
+        NotImported::NotAnswering => Refusal::new(
+            says("Its disk isn't answering"),
+            "Ask the person whether it's connected, or use another",
+        ),
+        NotImported::Changed => Refusal::new(
+            says("The file changed while dawai read it"),
+            "Try again once whatever is writing it has finished",
+        ),
+    }
+}
+
+/// The same for one in the person's folders, by its number. `file` is what it's called. The agent never wrote that, so it
+/// stands in quotes.
+pub fn refused_found(
+    number: u64,
+    file: Option<&str>,
+    name: Option<&str>,
+    why: NotImported,
+) -> Refusal {
+    match file {
+        Some(file) => {
+            let sample = name.map_or_else(|| name_from(file), str::to_string);
+            refused(&in_quotes(file), Some(&sample), why)
+        }
+        None => refused(&format!("Sound {number}"), name, why),
     }
 }
 

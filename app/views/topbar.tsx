@@ -1,7 +1,7 @@
 // The top bar, and what it says of a solo, of saving and of who's here.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button, Choices, IconButton, Mark, Names, Popover, Who, off as switchedOff, useFrame, type Person } from "../look/index.ts";
-import { position } from "./bars.ts";
+import { position, seconds } from "./bars.ts";
 import { Connect } from "./connect.tsx";
 import { GotoButtons, type Goto } from "./goto.tsx";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
@@ -12,16 +12,32 @@ import { Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";
 import { Volume } from "./volume.tsx";
 
+/** Where it is, in bars and beats, and the time from the song's start to there by its own tempos. */
 function Position({ song, now }: { song: Song; now: Now }) {
-  const ref = useRef<HTMLSpanElement>(null);
+  const bars = useRef<HTMLSpanElement>(null), clock = useRef<HTMLSpanElement>(null), said = useRef<HTMLSpanElement>(null);
+  const write = (at: RefObject<HTMLSpanElement | null>, text: string) => { if (at.current && at.current.textContent !== text) at.current.textContent = text; };
   useFrame(() => {
-    const text = position(song, now.beat());
-    if (ref.current && ref.current.textContent !== text) ref.current.textContent = text;
+    const beat = now.beat(), time = Math.max(0, Math.floor(seconds(song, beat) + 1e-6));
+    write(bars, position(song, beat));
+    write(clock, onClock(time));
+    write(said, `, ${spoken(time)}`);
   });
-  return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
+  return (
+    <span className="place" role="timer" aria-label="Position" title="Position">
+      <span ref={bars} className={"position" + (now.silent === undefined ? "" : " silent")} />
+      <span ref={clock} className="clock" aria-hidden />
+      <span ref={said} className="unseen" />
+    </span>
+  );
 }
+const two = (n: number) => String(n).padStart(2, "0");
+/** "0:39", "12:05", and from an hour "1:02:05". */
+const onClock = (s: number) => (s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`);
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** The same for a screen reader: "0 minutes 39 seconds". */
+const spoken = (s: number) => [s >= 3600 && many(Math.floor(s / 3600), "hour"), many(Math.floor(s / 60) % 60, "minute"), many(s % 60, "second")].filter(Boolean).join(" ");
 
-export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, volume, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped, pinned, onPinned }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; volume?: VolumeNow; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void; pinned: boolean; onPinned: (open: boolean) => void }) {
+export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, volume, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped, pinned, onPinned, onExport, onAbout }: { onExport: () => void; onAbout: () => void; song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; volume?: VolumeNow; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void; pinned: boolean; onPinned: (open: boolean) => void }) {
   const tracks = drawn(song), solo = tracks.filter((t) => t.soloed);
   // While dawai can't be reached nothing is drawn as launched. `last`, the song as it was, keeps the button in its place.
   const away = (last ? drawn(last) : tracks).filter((t) => t.launched !== undefined).map((t) => t.name);
@@ -35,7 +51,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       {!none && <Position song={song} now={now} />}
       {!none && !notYet(act, "record") && <Recording on={!!song.recording} playing={now.playing} off={off} onPress={() => act.record(!song.recording)} />}
       <span ref={keepAt} className="keeps" {...switchedOff(off)}><IconButton icon="capture" label="Capture" word="Capture" hint="Capture: puts the last bars you heard into Song." cannot={notYet(act, "keep")} onPress={() => onKeeping(keeping ? undefined : { bars: CAPTURES })} /></span>
-      {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} saved={saved} />}
+      {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} saved={saved} onExport={song.exports && onExport} onAbout={onAbout} />}
       {!none && <Times song={song} now={now} act={act} off={off} />}
       <LoopButton song={song} now={now} act={act} off={off} />
       {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} {...(!song.back && { label: "Back to Song" })} onPress={() => act.backToSong()}>{song.back ?? <Shorter whole="Back to Song" short="To Song" />}</Button></span>}
