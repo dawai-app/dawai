@@ -51,6 +51,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   await way.getByRole("button", { name: "+ Add send…" }).waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
+  await way.getByRole("button", { name: "+ Add send…" }).focus();
   await page.keyboard.press("Escape");
   await patch.waitFor();
   await patch.getByRole("slider", { name: "Push" }).focus();
