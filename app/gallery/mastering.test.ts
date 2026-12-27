@@ -1,4 +1,4 @@
-// Loudness and the limiter at the top of the Master tab, against a program that stands in for dawai.
+// Loudness at the top of the Master tab, and the limiter in Master's Sound tab, against a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -6,12 +6,13 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
 import type { FindingPush, FoundPush, Measuring } from "../link/messages.ts";
-import { mastered, small } from "../link/songs.ts";
+import { small } from "../link/songs.ts";
 import type { Id } from "../link/records.ts";
 
-const gallery = theGallery(), { limiter } = mastered();
-const open = async (scene: string) => {
-  const shown = await gallery.open(`view=Song&pretend${scene}`);
+const gallery = theGallery();
+/** `view`: Master’s sound is reached from Clips and Sound, not from Song. */
+const open = async (scene: string, view = "Song") => {
+  const shown = await gallery.open(`view=${view}&pretend${scene}`);
   await shown.page.getByRole("tab", { name: "Master" }).click();
   await shown.page.getByRole("heading", { name: "Loudness" }).waitFor();
   return shown;
@@ -27,7 +28,15 @@ const measured = async (page: Page, loudness: number) => {
   }, loudness);
 };
 
-test("the aim is the song's, the whole song is told against it, and the knobs are the limiter's own", async () => {
+/** The limiter's own box, in Master's Sound tab beside the panel. */
+const shows = async (page: Page) => {
+  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  await page.locator(".editor").getByRole("tab", { name: "Sound", exact: true }).click();
+  await page.locator(".editor .patch").waitFor();
+  return page.locator(".editor .patch");
+};
+
+test("the aim is the song's, the whole song is told against it, and the limiter is in the Sound tab alone", async () => {
   const { page, faults } = await open("=master"), part = page.locator(".mastering"), aim = part.getByRole("combobox", { name: "Target" });
   await part.getByText("Not measured yet").waitFor();
   assert.deepEqual(await problems(page), []);
@@ -53,22 +62,28 @@ test("the aim is the song's, the whole song is told against it, and the knobs ar
   await settled(page);
   assert.deepEqual(await problems(page), []);
 
-  await part.getByRole("slider", { name: "Push" }).focus();
-  await page.keyboard.press("ArrowUp");
-  await part.getByRole("slider", { name: "Ceiling" }).focus();
-  await page.keyboard.press("ArrowDown");
-  // A knob lets go a moment after its last key.
-  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "let_go").length === 2);
-  await answered(page);
-  // How many messages a key sends is the knob's business: what matters is which box and settings.
-  assert.deepEqual([...new Set((await heard(page)).filter((h) => h.startsWith(limiter)))], [`${limiter} set.push`, `${limiter} set.ceiling`]);
-  await part.getByText("before a change").waitFor();
-  await part.getByRole("radio", { name: "Off" }).click();
-  await part.locator(".knob [role=slider][aria-disabled=true]").first().waitFor();
-  await answered(page);
-  assert.equal((await heard(page)).at(-1), JSON.stringify([{ set: limiter, field: "on", now: false }]));
+  assert.equal(await part.getByRole("slider").count(), 0, "no knobs here");
+  assert.equal(await part.getByRole("radio").count(), 0, "and no On or Off");
+  assert.equal(await part.getByRole("heading", { name: "Limiter" }).count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("nothing in the Master tab is wider than the panel, with a target set", async () => {
+  const { page, faults } = await open("=master"), part = page.locator(".mastering");
+  await part.getByRole("combobox", { name: "Target" }).selectOption("−14 LUFS, streaming");
+  await answered(page);
+  for (const [width, height] of [[1440, 900], [1080, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Export stems…" }).waitFor();
+    await settled(page);
+    const past = await page.locator(".side > .scrolls").evaluate((panel) => {
+      const end = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
+      return [...panel.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > end + 0.5).map((e) => `${e.tagName} ${e.getAttribute("class") ?? ""} ${e.textContent}`);
+    });
+    assert.deepEqual(past, [], `${width} wide`);
+  }
   assert.deepEqual(faults, []);
 });
 
@@ -85,8 +100,8 @@ const finding = async (page: Page) => {
 };
 const finds = (page: Page, found: FoundPush) => page.evaluate((found) => { const { pretend } = window as unknown as Its; pretend.measuring({ ...(pretend.measured as FindingPush), how: "found", found } as FindingPush); }, found);
 
-test("Set Push to reach the aim finds it, sets it as one edit, and says how near it got", async () => {
-  const { page, faults } = await open("=master"), part = page.locator(".mastering"), push = part.getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
+test("Match finds the Push for the aim, sets it as one edit, and says how near it got", async () => {
+  const { page, faults } = await open("=master", "Clips"), part = page.locator(".mastering"), push = (await shows(page)).getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
   assert.equal(await part.getByRole("button", { name: /^Match / }).count(), 0, "there's no aim yet");
   const was = await push.getAttribute("aria-valuetext");
   await finding(page);
@@ -103,6 +118,7 @@ test("Set Push to reach the aim finds it, sets it as one edit, and says how near
   await answered(page);
   assert.equal(await push.getAttribute("aria-valuetext"), was);
 
+  assert.equal(await part.getByRole("button", { name: START }).getAttribute("title"), "Turns Push on the Limiter.");
   await finding(page);
   await finds(page, { push: 24, loudness: -9.8, reached: false, end: "up" });
   await says(page, "With Push all the way up, the song reaches −9.8 LUFS, not −9.");
@@ -113,7 +129,7 @@ test("Set Push to reach the aim finds it, sets it as one edit, and says how near
 });
 
 test("Push isn't set once it's cancelled, or if the song has changed meanwhile", async () => {
-  const { page, faults } = await open("=master"), push = page.locator(".mastering").getByRole("slider", { name: "Push" }), was = await push.getAttribute("aria-valuetext");
+  const { page, faults } = await open("=master", "Clips"), patch = await shows(page), push = patch.getByRole("slider", { name: "Push" }), was = await push.getAttribute("aria-valuetext");
   await finding(page);
   // The keyboard goes from the button to Cancel, and back.
   const held = (name: string) => page.getByRole("button", { name }).evaluate((e) => e === document.activeElement);
@@ -126,12 +142,18 @@ test("Push isn't set once it's cancelled, or if the song has changed meanwhile",
   assert.equal(await page.locator(".notice").count(), 0, "the person knows");
 
   await finding(page);
-  await page.locator(".mastering").getByRole("radio", { name: "Off" }).click();
+  await patch.getByRole("button", { name: "Limiter", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Switch off" }).click();
+  // The button stays away until dawai has looked.
+  await patch.getByRole("button", { name: "Limiter, Off" }).waitFor();
   await answered(page);
   await finds(page, { push: 4.3, loudness: -9, reached: true });
   await says(page, "Push wasn’t set. The song has changed meanwhile. Try again.");
   await answered(page);
   assert.equal(await push.getAttribute("aria-valuetext"), was);
+  const match = page.locator(".mastering").getByRole("button", { name: START, disabled: true });
+  await match.waitFor();
+  assert.equal(await match.getAttribute("title"), "The Limiter is off.");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
@@ -139,7 +161,7 @@ test("Push isn't set once it's cancelled, or if the song has changed meanwhile",
 test("with no limiter it says so, and Add a limiter puts one after Master's level", async () => {
   const { page, faults } = await open(""), part = page.locator(".mastering"), song = small().song;
   const level = song.find((t) => t.kind === "node" && t.in === "main" && t.is === "level")!.id as Id;
-  await part.getByText("There’s no limiter on Master, so loud moments can clip.").waitFor();
+  await part.getByText("No limiter on Master, so loud moments can clip.").waitFor();
   assert.deepEqual(await problems(page), []);
   await part.getByRole("button", { name: "Add a limiter" }).click();
   await answered(page);
@@ -150,7 +172,7 @@ test("with no limiter it says so, and Add a limiter puts one after Master's leve
     const made = [...pretend.song.values()].find((t) => t.kind === "node" && t.in === "main" && t.is === "limiter")!;
     pretend.louderIs({ set: made.id as never, field: "set.push" });
   });
-  await part.getByRole("slider", { name: "Push" }).waitFor();
+  await part.getByText("No limiter on Master, so loud moments can clip.").waitFor({ state: "detached" });
   assert.equal(await part.getByRole("button", { name: "Add a limiter" }).count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);

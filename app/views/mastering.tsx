@@ -1,10 +1,9 @@
-// Loudness and the limiter, at the top of the Master tab: the song's aim, how loud the whole song was last measured, and the
-// limiter on Master. Its knobs are the ones on its box, so they move together. dawai finds how far to turn Push for the aim.
+// Loudness, at the top of the Master tab: the song's aim, how loud the whole song was last measured, and the button that has
+// dawai find how far to turn the Push of Master's limiter for the aim. The limiter itself is a box in Master's Sound tab.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Blank, Button, Choices, Field, Heading, Knob, Menu, Progress, Refusal } from "../look/index.ts";
-import { useConnects } from "./connecting.tsx";
+import { Blank, Button, Field, Heading, Menu, Progress, Refusal } from "../look/index.ts";
 import type { Done } from "./measured.ts";
-import { typing, wayBack, type Act, type Song } from "./model.ts";
+import type { Act, Song } from "./model.ts";
 
 const AIMS = [{ aim: -14, name: "−14 LUFS, streaming" }, { aim: -9, name: "−9 LUFS, club" }, { aim: -7, name: "−7 LUFS, loud" }];
 const OTHER = "Another number", UNSET = "Not set";
@@ -41,6 +40,7 @@ function Loudness({ song, act, measured }: { song: Song; act: Act; measured?: Do
         <b>{loud != null ? `${fixed(loud)} LUFS` : measured.found.peak === null ? "Silent" : "Too quiet to say"}</b>
         {(stale || off !== undefined) && <><br /><span className="dim">{stale ? "before a change" : off ? `${fixed(Math.abs(off!))} ${off! < 0 ? "below" : "above"} target` : "at target"}</span></>}
       </span>}</div>
+      {song.master && <Limiter song={song} act={act} />}
     </section>
   );
 }
@@ -55,9 +55,10 @@ function Place({ onGo, children }: { onGo: () => void; children: ReactNode }) {
   return <div ref={at} className="push-place">{children}</div>;
 }
 
+/** What goes under Loudness for the limiter, which is turned in Master's Sound tab: the button that finds its Push. */
 function Limiter({ song, act }: { song: Song; act: Act }) {
-  const master = song.master!, connects = useConnects(), [adding, setAdding] = useState(false), [refused, setRefused] = useState<string>();
-  const at = master.nodes.findIndex((n) => n.id === song.limiter?.box), node = master.nodes[at];
+  const master = song.master!, [adding, setAdding] = useState(false), [refused, setRefused] = useState<string>();
+  const node = master.nodes.find((n) => n.id === song.limiter?.box);
   const add = async () => {
     setAdding(true);
     setRefused(undefined);
@@ -75,27 +76,22 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
     setAsking(false);
   };
   // The keyboard goes from the button to Cancel, and back to the button afterwards.
-  const place = useRef<HTMLElement>(null), had = useRef(false), keep = () => { had.current = true; };
+  const place = useRef<HTMLDivElement>(null), had = useRef(false), keep = () => { had.current = true; };
   useLayoutEffect(() => {
     if (!had.current) return;
     had.current = false;
     place.current?.querySelector<HTMLElement>(".push-place button")?.focus({ focusVisible: true } as FocusOptions);
   }, [!!finding]);
-  const knobs = node ? [song.limiter!.push, "ceiling"].map((id) => node.settings.findIndex((s) => s.id === id)).filter((i) => i >= 0) : [];
   return (
-    <section ref={place}>
-      <Heading action={node && <Choices label="Limiter" options={["On", "Off"] as const} value={node.off ? "Off" : "On"} onChoose={(v) => { if ((v === "Off") !== !!node.off) void act.box("main", node.id, "switch"); }} />}>Limiter</Heading>
-      {node ? <div className="knobs">
-        {knobs.map((i) => { const s = node.settings[i]!; return <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} movedBy={s.movedBy} disabled={node.off} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting("main", at, i, v)} onType={typing(s.read, (v, exact) => act.setting("main", at, i, v, false, exact))} />; })}
-      </div> : null}
+    <div ref={place} className="limiter-find">
       {node && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
-        : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button disabled={node.off || measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
+        : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button title="Turns Push on the Limiter." aria-description="Turns Push on the Limiter." cannot={node.off ? "The Limiter is off." : undefined} disabled={measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
       {!node && <>
-        <p>There’s no limiter on Master, so loud moments can clip.</p>
+        <p>No limiter on Master, so loud moments can clip.</p>
         {act.addNode && master.end && <span><Button disabled={adding} onPress={() => void add()}>Add a limiter</Button></span>}
       </>}
       {refused && <Refusal text={`Couldn’t add a limiter. ${refused}`} onClose={() => setRefused(undefined)} />}
-    </section>
+    </div>
   );
 }
 
@@ -104,7 +100,6 @@ export function Mastering({ song, act, measured }: { song: Song; act: Act; measu
   return (
     <div className="mastering">
       <Loudness song={song} act={act} measured={measured} />
-      {song.master && <Limiter song={song} act={act} />}
     </div>
   );
 }
