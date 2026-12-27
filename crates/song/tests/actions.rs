@@ -311,6 +311,107 @@ fn around_the_final_mixs_own_limiter() {
     assert_eq!(desk.ways(level), ["Level > Before > Last > Out"]);
 }
 
+#[test]
+fn a_limiter_goes_last_on_the_final_mix_and_other_effects_before_its_level() {
+    let mut desk = Desk {
+        song: Song::new(common::nodes_with_a_final_mix()),
+    };
+    let own = |part| desk.song.records().own_node(Id::MAIN, part).unwrap();
+    let [arrives, level, out] = [Part::In, Part::Level, Part::Out].map(own);
+    let last = |desk: &Desk| desk.song.records().final_mix_louder().map(|(id, _)| id);
+    // Taken out and added again, it's where a new song has it.
+    let new = desk.ways(arrives);
+    let first = last(&desk).unwrap();
+    desk.does(|draft| draft.take_out(first));
+    assert_eq!(last(&desk), None);
+    let again = desk.adds(Place::In(Id::MAIN), "squash", "Squash");
+    assert_eq!(desk.ways(arrives), new);
+    assert_eq!(last(&desk), Some(again));
+    desk.adds(Place::In(Id::MAIN), "wobbler", "Tone");
+    let ways = ["In > Tone > Mute > Level > Squash > Out"];
+    assert_eq!(desk.ways(arrives), ways);
+    // A place that's given counts, and moving it to the end is the same as adding it.
+    desk.does(|draft| draft.move_node(again, Place::After(arrives)));
+    let moved = ["In > Squash > Tone > Mute > Level > Out"];
+    assert_eq!(desk.ways(arrives), moved);
+    desk.does(|draft| draft.move_node(again, Place::In(Id::MAIN)));
+    assert_eq!(desk.ways(arrives), ways);
+    // After one that was put after the level.
+    desk.does(|draft| draft.take_out(again));
+    desk.adds(Place::After(level), "wobbler", "Late");
+    desk.adds(Place::In(Id::MAIN), "squash", "Squash");
+    assert_eq!(desk.ways(level), ["Level > Late > Squash > Out"]);
+    // And a second one after the first, also when something else goes to the way out beside that.
+    let beside = desk.song.new_id(Kind::Cable);
+    let ends = [
+        ("from", Value::Id(level)),
+        ("to", out.into()),
+        ("into", "sound".into()),
+    ];
+    let steps = vec![Step::make(beside, ends)];
+    desk.song.edit(steps, by("anna")).unwrap();
+    assert_eq!(last(&desk), None);
+    let second = desk.adds(Place::In(Id::MAIN), "squash", "Second");
+    assert_eq!(
+        desk.ways(level),
+        [
+            "Level > Late > Squash > Second > Out",
+            "Level > Second > Out"
+        ]
+    );
+    assert_eq!(last(&desk), Some(second));
+    // On any other track it's an effect like the rest.
+    let bass = desk.track("Bass");
+    let lid = desk.adds(Place::In(bass), "squash", "Lid");
+    assert_eq!(desk.ways(lid), ["Lid > Mute > Level > Out"]);
+}
+
+#[test]
+fn nothing_that_makes_sound_and_no_box_is_put_on_the_final_mix() {
+    let mut desk = Desk {
+        song: Song::new(common::nodes_with_a_final_mix()),
+    };
+    let keys = desk.track("Keys");
+    let tape = desk.adds(Place::In(keys), "tape", "Tape");
+    let tone = desk.adds(Place::In(Id::MAIN), "wobbler", "Tone");
+    let is_refused = |no: Refusal| {
+        assert_eq!((no.why, no.id), (Why::NotAllowed, Some(Id::MAIN)), "{no}");
+        assert!(no.name.is_some(), "{no}");
+        assert_eq!(no.wrong, "the final mix plays what the tracks send to it");
+        assert_eq!(no.fix, "Add a new track instead");
+    };
+    for is in ["tape", "case"] {
+        for place in [Place::In(Id::MAIN), Place::After(tone)] {
+            is_refused(desk.refuses(|draft| draft.add_node(node(place, is, "New"))));
+        }
+        let swap = Swap {
+            node: tone,
+            is: is.into(),
+            name: None,
+            box_name: "Box".into(),
+            set: vec![],
+        };
+        is_refused(desk.refuses(|draft| draft.swap(swap)));
+        let swap = SwapInstrument {
+            track: Id::MAIN,
+            is: is.into(),
+            name: "New".into(),
+            box_name: "Box".into(),
+            set: vec![],
+        };
+        is_refused(desk.refuses(|draft| draft.swap_instrument(swap)));
+    }
+    let copy = CopyNode {
+        node: tape,
+        place: Place::In(Id::MAIN),
+        name: "Copy".into(),
+        box_name: "Box".into(),
+    };
+    is_refused(desk.refuses(|draft| draft.copy_node(copy)));
+    // What makes no sound can be there, to move what does something to it.
+    desk.adds(Place::In(Id::MAIN), "sway", "Sway");
+}
+
 fn send(from: Id, to: Id, level: Option<f64>) -> AddSend {
     AddSend {
         from,

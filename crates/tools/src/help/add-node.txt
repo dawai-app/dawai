@@ -7,6 +7,8 @@ With `after`, an effect works on the sound of that one node. So with two Notes b
 
 `"after": "level"` puts it after the track's level, and `"after": "in"` before everything else, on what comes from other tracks.
 
+On Master a limiter goes last by itself, after the level and everything else there. Other effects go before the level, unless you say `after`. A source or a Notes box can't go on Master: add a track for it.
+
 A source added to a Notes box plays the same notes, and goes through the same effects:
 
 {"add": "node", "is": "tone", "name": "High", "to": "bass/voice", "set": {"tune": "12 st", "level": "-18 dB"}}
