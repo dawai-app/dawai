@@ -132,9 +132,10 @@ test("in a low window every clip and the Stop buttons stay whole above it, and â
   assert.equal(await isOpen(page), false);
   assert.equal(await mixer.isVisible(), true);
   assert.equal(await keyboard(page), "view: Bass");
-  // Master's name goes with the mixer, so the keyboard goes to the panel's.
+  // Master's column doesn't give way, so its name keeps the keyboard.
   await page.getByRole("button", { name: "Master: show its sound" }).press("Enter");
-  assert.equal(await keyboard(page), "bar: Master: panel");
+  assert.equal(await mixer.isVisible(), false);
+  assert.equal(await keyboard(page), "view: Master: show its sound");
   await clean(page);
   assert.deepEqual(faults, []);
 });
