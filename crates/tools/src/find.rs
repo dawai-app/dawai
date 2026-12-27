@@ -1372,6 +1372,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     fn every_kind_can_be_asked_for() {
         let mut kinds: Vec<_> = HEADINGS.iter().map(|(is, ..)| is.kind()).collect();
         kinds.dedup();
+        // Not in the song, and never in the list of all there is.
+        kinds.push(folders::KIND);
         let tools = crate::words::tools().as_array().unwrap();
         let find = tools.iter().find(|tool| tool["name"] == "find").unwrap();
         let kind = &find["inputSchema"]["properties"]["kind"];
