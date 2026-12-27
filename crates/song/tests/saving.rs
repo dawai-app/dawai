@@ -1305,7 +1305,7 @@ fn a_song_without_a_rack_is_saved_as_before_there_were_any() {
     ] {
         assert!(text.lines().any(|its| its == line), "{line}\n{text}");
     }
-    assert!(!text.contains("rack\"") && !text.contains("pinned"));
+    assert!(!text.contains("\"rack\"") && !text.contains("pinned"));
     // One that had a rack is the same again.
     does(&mut song, |draft| {
         let rack = draft.group(&[one], "Growl")?;
