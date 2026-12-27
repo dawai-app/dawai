@@ -3008,8 +3008,8 @@ fn a_clip_that_was_cut_is_removed_when_its_second_part_can_be_heard() {
     }
 }
 
-/// As sessions 3000145 and 3013320 found (#1168). An agent's edit removes a clip that was cut, and waits for the cut. It also sets the
-/// tempo, which was heard early. A person who cancels it hears the old tempo at once.
+/// As sessions 3000145 and 3013320 found (#1168). An agent's edit removes a clip that was cut, and waits for the cut. It also names
+/// the song, and that came early. When a person cancels it, the old name is back at once.
 #[test]
 fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     let mut t = tried();
@@ -3019,21 +3019,21 @@ fn a_removal_that_waits_for_a_cut_lands_with_its_undo() {
     let higher = t.stage.edit(higher, agent(When::FourBars)).unwrap();
     let higher = higher.unwrap().number;
     let (_, cut) = cut(&mut t, clip, 3 * BAR + 960);
-    let tempo = Id::new(Kind::Tempo, 1);
-    let faster = |to: f64| Step::set(tempo, "bpm", to);
-    let gone = vec![Step::Remove(clip), faster(130.0)];
+    let calls = |name: &str| Step::set(Id::SONG, "name", name);
+    t.stage.edit(vec![calls("First")], person()).unwrap();
+    let gone = vec![Step::Remove(clip), calls("Agent's")];
     let gone = t.stage.edit(gone, agent(When::Bar)).unwrap().unwrap();
-    // Undoing this gives back what the song has, so 130 is heard before its moment.
-    let persons = t.stage.edit(vec![faster(125.0)], person()).unwrap();
+    // Undoing this gives back what the song has, so the agent's name is there before its moment.
+    let persons = t.stage.edit(vec![calls("Person's")], person()).unwrap();
     t.stage.undo(persons.unwrap().number, person()).unwrap();
-    let bpm = |t: &Tried| t.stage.sound().value(tempo, "bpm");
+    let name = |t: &Tried| t.stage.sound().value(Id::SONG, "name");
     t.stage.play_to(3 * SAMPLES + 1_000);
-    assert_eq!(bpm(&t), Some(130.0.into()));
+    assert_eq!(name(&t), Some("Agent's".into()));
     assert!(t.waiting(&gone).held);
 
     t.stage.take_news();
     let back = t.stage.cancel(gone.number, by("person")).unwrap();
-    assert_eq!(bpm(&t), Some(120.0.into()));
+    assert_eq!(name(&t), Some("First".into()));
     // The clip comes back as the song has it, with the higher note. So the cut has nothing left to wait for.
     let landed = back.landed.unwrap().edits;
     assert_eq!(landed, [cut, gone.number, back.undo.unwrap()]);
