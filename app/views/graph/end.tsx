@@ -3,7 +3,7 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Amount, BackButton, Level, Mute, Solo } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
-import { WhereItGoes } from "../goes.tsx";
+import { WhereItGoes } from "../mixer/goes.tsx";
 import { notYet, reachesNothing, typing, wayBack, type Act, type Channel, type Now, type Song, type Track } from "../model.ts";
 import "./end.css";
 

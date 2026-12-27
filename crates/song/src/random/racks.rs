@@ -1,13 +1,13 @@
 //! Racks, for sessions that want them. They have a function of their own, so all others stay as they were.
 use super::{Dice, content_with, make};
 use crate::lookup::{is_own, node};
-use crate::{Id, Kind, Record, Records, Refusal, Song, SongDraft, Step};
+use crate::{CopyRack, Id, Kind, Place, Record, Records, Refusal, Song, SongDraft, Step};
 
 /// Something done to a rack or with one. Each thing in it is right by itself, but it may not fit with the rest of the song, as
 /// with [`proposed`](super::proposed). Nothing if what was drawn can't be done here.
 pub fn racks(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> {
     let mut draft = song.draft();
-    let what = dice.whole(1, 20);
+    let what = dice.whole(1, 27);
     let records = draft.records();
     let rack = dice.pick(records.of(Kind::Rack)).map(|(id, _)| id);
     let track = dice.pick(records.of(Kind::Track))?.0;
@@ -51,16 +51,46 @@ pub fn racks(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step
             ("pin", draft.step(step))
         }
         (13 | 14, _) => {
-            let knob = dice.pick(inside.into_iter().filter(|id| is_macro(records, *id)))?;
-            let cable = connected(&mut draft, knob, None, dice)?;
+            let macros = inside.iter().copied();
+            let knob = dice.pick(macros.filter(|id| is_macro(records, *id)))?;
+            // Mostly to something in there.
+            let to = dice.pick(inside).filter(|_| !dice.one_in(4));
+            let cable = connected(&mut draft, knob, to, dice)?;
             ("connect a rack's macro", draft.step(cable))
         }
-        (15..=17, Some(rack)) => {
+        (15 | 16, Some(rack)) => {
+            let place = place(records, track, any_node, dice);
+            ("move a rack", draft.move_rack(rack, place))
+        }
+        // Or copies of copies would make a long session longer and longer.
+        (17, Some(rack)) if records.len() < 3_000 => {
+            let place = match dice.one_in(2) {
+                true => Place::After(rack),
+                false => place(records, track, any_node, dice),
+            };
+            let name = "Growl 2".into();
+            let copy = CopyRack { rack, place, name };
+            ("copy a rack", draft.copy_rack(copy).map(drop))
+        }
+        (18 | 19, Some(rack)) => {
+            let on = records.get(rack).and_then(Record::owner)?;
+            let near = dice.pick(records.naming_of(on, Kind::Node));
+            let node = near.filter(|_| !dice.one_in(3)).or(any_node)?;
+            let done = draft.move_node(node, Place::In(rack));
+            ("move into a rack", done)
+        }
+        (20 | 21, _) => {
+            let after = dice.pick(inside.clone())?;
+            let node = dice.pick(inside).filter(|_| dice.one_in(2)).or(any_node)?;
+            let done = draft.move_node(node, Place::After(after));
+            ("move after one in a rack", done)
+        }
+        (22..=24, Some(rack)) => {
             let is_off = records.value(rack, "on").is_some();
             ("switch a rack", draft.switch_rack(rack, is_off))
         }
         // Mostly past something on its track, which is wrong if it's off.
-        (18..=20, Some(rack)) => {
+        (25..=27, Some(rack)) => {
             let on = records.get(rack).and_then(Record::owner)?;
             let passes = |id: &Id| node(records, *id).is_some_and(|info| info.takes_sound());
             let sounds = |id: &Id| node(records, *id).is_some_and(|info| info.gives_sound);
@@ -82,6 +112,16 @@ pub fn racks(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step
         _ => return None,
     };
     done.ok().map(|()| (name, draft.done().0))
+}
+
+fn place(records: &Records, track: Id, node: Option<Id>, dice: &mut Dice) -> Place {
+    let rack = dice.pick(records.of(Kind::Rack)).map(|(id, _)| id);
+    let after = match dice.whole(1, 3) {
+        1 => None,
+        2 => rack,
+        _ => node,
+    };
+    after.map_or(Place::In(track), Place::After)
 }
 
 fn is_macro(records: &Records, id: Id) -> bool {

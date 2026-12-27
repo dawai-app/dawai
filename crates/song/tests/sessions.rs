@@ -21,7 +21,7 @@ type Counts = BTreeMap<String, u64>;
 const FULL: u64 = 500;
 
 /// How many ways there are to be refused.
-const WAYS: usize = 37;
+const WAYS: usize = 38;
 
 #[test]
 fn undo_returns_exactly_what_was_there() {
@@ -107,6 +107,10 @@ fn sessions(usual: u64) {
             "racks: take out of a rack",
             "racks: pin",
             "racks: connect a rack's macro",
+            "racks: move a rack",
+            "racks: copy a rack",
+            "racks: move into a rack",
+            "racks: move after one in a rack",
             "racks: switch a rack",
             "racks: connect sound beside a rack",
         ] {

@@ -2,20 +2,19 @@
 import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import {
-  Amount, BackButton, Blank, Button, Level, Mute, Solo, Stop, trackVars,
+  Blank, Button, Level, Stop, trackVars,
 } from "../look/index.ts";
 import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
 import { useConnects } from "./connecting.tsx";
 import { Editor, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
 import { useLow } from "./layout.ts";
-import { Goes, saidLeaving, useLeavingMenu } from "./leaving.tsx";
-import { drawn, listeners, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { saidLeaving, useLeavingMenu } from "./leaving.tsx";
+import { drawn, notYet, typing, wayBack, type Act, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
-import { heardSays } from "./listens.tsx";
 import { openSound } from "./tabs/sound.tsx";
 import { GraphView } from "./graph/large.tsx";
-import { WhereItGoes } from "./goes.tsx";
+import { Strip } from "./mixer/strip.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
@@ -30,7 +29,7 @@ export const NoTracks = ({ act }: { act: Act }) => (
 /* ---- Clips ---- */
 
 /** What the grid needs for one row whole and half of the next: the names, those rows, "Stop all" and the mixer, as
- *  `.clips` in views.css has them, and a little for a scroll bar. */
+ *  `.clips` in clips.css has them, and a little for a scroll bar. */
 const ROW_AND_A_HALF = 34 + 64 + 6 + 32 + 30 + 112 + 10;
 /** In a low window the mixer gives way, and the panel begins low enough for every clip and the row of Stop buttons. */
 const allClips = (rows: number) => 34 + rows * 64 + 32 + 30 + 10;
@@ -101,33 +100,6 @@ function Name({ track: t, act, selected, open, onPress }: { track: Track; act: A
     <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-track-name={t.id} aria-expanded={open} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
     {menu}
   </>);
-}
-
-function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; act: Act; track: Track; onListens: (box: string) => void }) {
-  const connects = useConnects(), why = whyLeaving(t);
-  // Each thing it listens to once, with the first box that does.
-  const heard = new Map<string, string>();
-  for (const { node, hears } of listeners(t)) if (hears.from.length) { const name = heardSays(song, hears.from); if (!heard.has(name)) heard.set(name, node.id); }
-  /** Why one of them can't be turned. It's said to whoever points at it, and to a screen reader. */
-  const stays = (still: boolean | undefined, what: "level" | "pan") => {
-    const says = still ? `Something else had this ${what}, so it can’t be turned before ${t.name} goes.` : undefined;
-    return says ? { className: "still", title: says, role: "group", "aria-label": says } : { className: "stands" };
-  };
-  return (
-    <div className={"strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
-      {/* What's still heard can be turned down and panned, unless something else has had it: see `Strip` in going.ts. */}
-      <div {...stays(t.levelStill, "level")}><div className="stands" inert={t.levelStill}><Level name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} noMark meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "level" })} /></div></div>
-      <div>
-        <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
-        <div {...stays(t.panStill, "pan")}><div className="stands" inert={t.panStill}><Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} coming={t.panComing} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} onType={typing(t.panRead, (v, exact) => act.pan(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div></div>
-        {why ? <Goes track={t} act={act} /> : <WhereItGoes song={song} act={act} track={t} />}
-        {/* The fourth line: "Held, go back" has it until it's pressed. */}
-        {!why && !t.levelBack && [...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`Sidechain: ${name}, ${t.name}. Show where`} onPress={() => onListens(box)}>Sidechain: {name}</Button>)}
-        {t.levelBack && <BackButton name={`Overridden, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Overridden, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
-        {!why && t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `${song.macros.some((m) => m.name === t.levelBy) ? "Mapped" : "Moved"}: ${t.levelBy}`}</span>}
-      </div>
-    </div>
-  );
 }
 
 /* ---- Sound ---- */

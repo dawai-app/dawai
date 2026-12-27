@@ -4,12 +4,12 @@ use crate::value::Field;
 use crate::{Fact, Id, Kind, Record, Records, Refusal, Value};
 
 /// The rack this node is in.
-fn rack_of(records: &Records, id: Id) -> Option<Id> {
+pub(crate) fn rack_of(records: &Records, id: Id) -> Option<Id> {
     records.get(id)?.get("rack")?.id()
 }
 
 /// The rack that this is in, or the box it's in.
-fn rack_round(records: &Records, id: Id) -> Option<Id> {
+pub(crate) fn rack_round(records: &Records, id: Id) -> Option<Id> {
     let up = std::iter::successors(Some(id), |id| records.get(*id)?.owner());
     let mut up = up.take(records.len() + 1);
     up.find_map(|id| rack_of(records, id))
@@ -55,23 +55,29 @@ pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(
     Ok(())
 }
 
-/// A macro in a rack is only connected to what's in the same rack. That's asked of edits alone: undo, an opened file and
-/// the copy that's sounding take one that goes elsewhere.
+/// A macro in a rack is only connected to what's in the same rack, whichever end an edit changes. That's asked of edits
+/// alone: undo, an opened file and the copy that's sounding take one that goes elsewhere.
 pub(super) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     for fact in facts {
         let id = fact.id();
         let changed = |fields: &[&str]| match fact {
             Fact::Made(..) => true,
             Fact::Gone(..) => false,
-            Fact::Set { field, .. } => fields.iter().any(|name| field.is(name)),
+            Fact::Set {
+                field, was, now, ..
+            } => was != now && fields.iter().any(|name| field.is(name)),
         };
-        let asked: Vec<Id> = match id.kind() {
-            Kind::Cable if changed(&["from", "to"]) => vec![id],
-            Kind::Node if changed(&["rack", "is"]) => {
-                records.cables_from(id).map(|(cable, _)| cable).collect()
-            }
-            _ => continue,
-        };
+        let mut asked = vec![];
+        if id.kind() == Kind::Cable && changed(&["from", "to"]) {
+            asked.push(id);
+        }
+        if id.kind() == Kind::Node && changed(&["rack", "is"]) {
+            asked.extend(records.cables_from(id).map(|(cable, _)| cable));
+        }
+        // It can have left the rack of a macro that's connected to it, or to something in it.
+        if id.kind() == Kind::Node && changed(&["rack", "in"]) {
+            asked.extend(cables_into(records, id));
+        }
         for cable in asked {
             stays_inside(records, cable)?;
         }
@@ -79,13 +85,31 @@ pub(super) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusa
     Ok(())
 }
 
-fn stays_inside(records: &Records, cable: Id) -> Result<(), Refusal> {
+/// The cables that go into this node, or into something in it.
+pub(crate) fn cables_into(records: &Records, id: Id) -> Vec<Id> {
+    let (mut into, mut all, mut next) = (vec![], vec![id], 0);
+    while let Some(&id) = all.get(next) {
+        next += 1;
+        let cables = records.naming_of(id, Kind::Cable);
+        into.extend(cables.filter(|cable| records.value(*cable, "to") == Some(id.into())));
+        // In a draft, boxes can be in each other.
+        let inside = records.naming_of(id, Kind::Node);
+        let inside: Vec<Id> = inside.filter(|id| !all.contains(id)).collect();
+        all.extend(inside);
+    }
+    into
+}
+
+/// If this cable goes from a rack's macro to something outside the rack: the macro, the rack and what it goes to.
+pub(crate) fn leads_out(records: &Records, cable: Id) -> Option<[Id; 3]> {
     let end = |field| records.get(cable)?.get(field)?.id();
-    let (Some(from), Some(to)) = (end("from"), end("to")) else {
-        return Ok(()); // it's gone again
-    };
-    let rack = rack_of(records, from).filter(|_| is_macro(records, from));
-    let Some(rack) = rack.filter(|rack| rack_round(records, to) != Some(*rack)) else {
+    let (from, to) = (end("from")?, end("to")?);
+    let rack = rack_of(records, from).filter(|_| is_macro(records, from))?;
+    (rack_round(records, to) != Some(rack)).then_some([from, rack, to])
+}
+
+fn stays_inside(records: &Records, cable: Id) -> Result<(), Refusal> {
+    let Some([from, rack, to]) = leads_out(records, cable) else {
         return Ok(());
     };
     let name = |id| records.name(id).unwrap_or("Untitled");

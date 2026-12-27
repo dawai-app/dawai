@@ -242,6 +242,17 @@ fn talk(
             }
         };
     }
+    if hello.contains_key("sound") {
+        return match beside {
+            Some(Beside { browses, .. }) => {
+                files::talk_of_sound(socket, &to, line, &hello, &**browses, tell)
+            }
+            None => {
+                to.cut();
+                Ok(())
+            }
+        };
+    }
     if let Some(file) = Announced::read(&hello) {
         match file {
             Ok(file) => return files::talk(socket, &to, line, file, tell),

@@ -2,7 +2,7 @@
 // in the panel below.
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button, Heading, Holds, Knob, PickIn, failed } from "../../look/index.ts";
-import { Moves } from "../moves.tsx";
+import { Moves } from "../racks/moves.tsx";
 import { Ways } from "../ways.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";

@@ -29,8 +29,8 @@ mod steps;
 mod windows;
 
 pub use browse::{
-    Browses, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed, ListedFolder, ROWS,
-    WantsSounds,
+    BringsSound, Browses, CantRead, Coming, FolderIs, FoundSound, FoundSounds, Has, Listed,
+    ListedFolder, ROWS, WantsSounds,
 };
 pub use chosen::Chosen;
 pub use door::{Beside, Door, Heard, open, open_with};

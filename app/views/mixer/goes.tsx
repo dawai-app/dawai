@@ -2,10 +2,10 @@
 // taken, and Remove.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { Actions, BackButton, Button, Choices, Heading, HeardNumber, LeftAt, Level, Popover, Refusal, type MenuItem } from "../look/index.ts";
-import { useConnects } from "./connecting.tsx";
-import { typing, wayBack, type Act, type Goes, type SentOn, type Song, type Tap, type Track } from "./model.ts";
-import { wayRound, waySays } from "./round.ts";
+import { Actions, BackButton, Button, Choices, Heading, HeardNumber, LeftAt, Level, Popover, Refusal, type MenuItem } from "../../look/index.ts";
+import { useConnects } from "../connecting.tsx";
+import { typing, wayBack, type Act, type Goes, type SentOn, type Song, type Tap, type Track } from "../model.ts";
+import { wayRound, waySays } from "../round.ts";
 
 /** Where it goes, Master first and then as the tracks stand. */
 const inOrder = (song: Pick<Song, "tracks">, goes: readonly Goes[]) => {
