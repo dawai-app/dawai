@@ -1,7 +1,7 @@
 // Loudness, at the top of the Master tab: the song's aim, how loud the whole song was last measured, and the button that has
 // dawai find how far to turn the Push of Master's limiter for the aim. The limiter itself is a box in Master's Sound tab.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Blank, Button, Field, Heading, Menu, Progress, Refusal } from "../look/index.ts";
+import { Blank, Button, Field, Heading, Menu, Progress } from "../look/index.ts";
 import type { Done } from "./measured.ts";
 import type { Act, Song } from "./model.ts";
 
@@ -57,15 +57,7 @@ function Place({ onGo, children }: { onGo: () => void; children: ReactNode }) {
 
 /** What goes under Loudness for the limiter, which is turned in Master's Sound tab: the button that finds its Push. */
 function Limiter({ song, act }: { song: Song; act: Act }) {
-  const master = song.master!, [adding, setAdding] = useState(false), [refused, setRefused] = useState<string>();
-  const node = master.nodes.find((n) => n.id === song.limiter?.box);
-  const add = async () => {
-    setAdding(true);
-    setRefused(undefined);
-    const came = await act.addNode!("limiter", "Limiter", { after: master.end! }, "Master");
-    setAdding(false);
-    if (came?.wrong) setRefused(came.wrong);
-  };
+  const master = song.master!, node = master.nodes.find((n) => n.id === song.limiter?.box);
   const [asking, setAsking] = useState(false), push = song.measuring?.push, finding = push?.how === "waiting" || push?.how === "going" ? push : undefined;
   const measuring = song.measuring?.now?.how === "waiting" || song.measuring?.now?.how === "going"; // one at a time
   // The button isn't switched off while it's asked, or the keyboard would be gone before the line with Cancel is there.
@@ -86,11 +78,6 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
     <div ref={place} className="limiter-find">
       {master.limiter && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
         : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button title="Turns Push on the Limiter." aria-description="Turns Push on the Limiter." cannot={!node ? "This needs a limiter after Master’s level, with all of the sound going through it." : node.off ? "The Limiter is off." : undefined} disabled={measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
-      {!master.limiter && <>
-        <p>No limiter on Master, so loud moments can clip.</p>
-        {act.addNode && master.end && <span><Button disabled={adding} onPress={() => void add()}>Add a limiter</Button></span>}
-      </>}
-      {refused && <Refusal text={`Couldn’t add a limiter. ${refused}`} onClose={() => setRefused(undefined)} />}
     </div>
   );
 }

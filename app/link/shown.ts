@@ -358,10 +358,8 @@ export class Shown {
     this.#tracks.set(t.id, now); // what a macro moves of it is found as on a track
     const { colour: _, free: __, noNotes: ___, goes: ____, unreached: _____, ...master } = now;
     const after = master.late === undefined ? [] : master.nodes.slice(master.late);
-    const out = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "out");
-    const [last, other] = out ? this.#held.naming(out.id, "cable").filter((c) => c.to === out.id && (c.into ?? "sound") === "sound") : [];
     const limiter = this.#held.naming("main", "node").some((n) => n.is === "limiter");
-    return { ...master, ...(limiter && { limiter: true as const }), ...(last && !other && { end: last.from as string }), ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
+    return { ...master, ...(limiter && { limiter: true as const }), ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {

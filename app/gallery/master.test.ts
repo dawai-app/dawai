@@ -235,8 +235,6 @@ test("on Master a device steps past the level and back, and the Master tab says 
   const greyed = part.getByRole("button", { name: "Match −14 LUFS", disabled: true });
   await greyed.waitFor();
   assert.equal(await greyed.getAttribute("title"), "This needs a limiter after Master’s level, with all of the sound going through it.");
-  assert.equal(await part.getByText("No limiter on Master").count(), 0);
-  assert.equal(await part.getByRole("button", { name: "Add a limiter" }).count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await move("Limiter", "later", limiter, own("level"));
