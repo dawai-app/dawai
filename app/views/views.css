@@ -13,6 +13,9 @@ html { overscroll-behavior: none; }
 /* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
 @media (width < 1200px) { .browser .finds { flex-wrap: wrap; } .browser .finds .field { flex-basis: 100%; } }
 .topbar .sides { display: flex; gap: 4px; margin-left: auto; }
+/* Late among the steps the icons stand as close as can still be pressed. */
+.topbar[data-step~="5"] .icon-button { min-width: 24px; padding: 0 4px; }
+.topbar[data-step~="5"] .sides { gap: 2px; margin-left: auto; }
 .button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */

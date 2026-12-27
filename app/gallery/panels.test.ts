@@ -145,13 +145,13 @@ test("in the smallest window the bar doesn't run over, also with all that can st
 });
 
 test("with Agents shut a notice floats above the editor's panel, and with it open stands at its foot", async () => {
-  const { page, faults } = await first("&open=bass");
-  await page.getByRole("button", { name: "Mute Bass" }).first().waitFor();
-  await answered(page);
-  const notice = page.locator(".notice");
   const box = async (at: ReturnType<Page["locator"]>) => (await at.boundingBox())!;
+  // A page for each size: the screen check presses Escape, which also closes the editor's panel.
   for (const size of [LARGE, SMALL]) {
-    await page.setViewportSize(size);
+    const { page, faults } = await gallery.own("view=Song&pretend&layout=first&open=bass", (page) => page.setViewportSize(size));
+    await page.getByRole("button", { name: "Mute Bass" }).first().waitFor();
+    await answered(page);
+    const notice = page.locator(".notice");
     if (await panel(page, "Agents").count()) await button(page, "Agents").click();
     await page.keyboard.press("Control+s");
     await notice.waitFor();
@@ -165,6 +165,6 @@ test("with Agents shut a notice floats above the editor's panel, and with it ope
     const at = await box(notice), agents = await box(panel(page, "Agents"));
     assert.ok(at.x >= agents.x && at.y >= agents.y + agents.height - 1, JSON.stringify({ at, agents }));
     await clean(page); // after the measuring: it presses Escape, which takes a notice away
+    assert.deepEqual(faults, []);
   }
-  assert.deepEqual(faults, []);
 });
