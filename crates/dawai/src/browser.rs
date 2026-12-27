@@ -21,6 +21,11 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+mod brings;
+mod hears;
+
+pub(crate) use hears::{Beginning, CantHear, Reading};
+
 /// How many lengths are on their way at once.
 const AT_ONCE: usize = 4;
 /// While something is read, how often whoever waits for news looks how it goes: a disk that says nothing doesn't say so.
@@ -406,7 +411,7 @@ impl Browses for Browser {
                 "Add your folders again",
             ),
             Trouble::NotSaved => (
-                "The list of your folders couldn't be saved, so it will be as before when dawai starts again",
+                "The list of your folders couldn't be saved, so your changes to it are gone when dawai starts again",
                 "See whether the disk is full",
             ),
         });
@@ -588,6 +593,20 @@ fn how(read: &Read) -> FolderIs {
     }
 }
 
-mod brings;
+/// What a person can do about a sound that can't be read, the same whether they want to hear it or use it.
+fn what_helps(why: Why) -> &'static str {
+    match why {
+        Why::Gone => "Look whether its disk is connected, and then look again in its folder",
+        Why::NotAllowed => {
+            "Allow it in System Settings, under Privacy & Security, Files & Folders, and then try again"
+        }
+        Why::OnlyOnline => "Download it in Finder, and then try again",
+        Why::NotAnswering => "Look whether it's connected, and then try again",
+        Why::NotSafe | Why::MayNot(_) | Why::Failed => {
+            "Look whether it opens in Finder, and then try again"
+        }
+    }
+}
+
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

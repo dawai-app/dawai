@@ -12,7 +12,7 @@ use sound_files::float_wav;
 use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
 
-fn on(folders: &[&str]) -> (Arc<Browser>, Try) {
+pub(crate) fn on(folders: &[&str]) -> (Arc<Browser>, Try) {
     let mut tries = Try::new();
     let folders: Vec<&Path> = folders.iter().map(Path::new).collect();
     let library = std::mem::replace(&mut tries.library, Library::start().unwrap());
@@ -25,7 +25,7 @@ fn is(browser: &Browser, folder: u64) -> FolderIs {
 }
 
 /// Reads it, and waits until that's over.
-fn reads(browser: &Browser, folder: u64) -> FolderIs {
+pub(crate) fn reads(browser: &Browser, folder: u64) -> FolderIs {
     assert!(browser.reads(folder, false));
     is_over(browser, folder)
 }
@@ -42,7 +42,7 @@ fn is_going(browser: &Browser, folder: u64) -> bool {
     browser.all().folders[&folder].going.is_some()
 }
 
-fn finds(browser: &Browser, text: &str) -> FoundSounds {
+pub(crate) fn finds(browser: &Browser, text: &str) -> FoundSounds {
     let wants = WantsSounds {
         text: text.into(),
         ..WantsSounds::default()

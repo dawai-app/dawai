@@ -6,7 +6,7 @@ use crate::picks::CantPick;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Busy, Failed, NotHere, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -1286,6 +1286,11 @@ impl Answer {
             answer.by_itself["silent"] = silent.word().into();
         }
         answer
+    }
+
+    /// A sound from a folder that couldn't be read.
+    pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
+        Answer::no(ask, plain(ask, &why.wrong, why.fix))
     }
 
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
@@ -3158,6 +3163,14 @@ mod tests {
         for field in ["ask", "why", "id", "name"] {
             assert_eq!(written[field], example[field], "{field}");
         }
+
+        // And of a sound in a folder.
+        let gone = NotHeard {
+            wrong: "That sound isn't there now".into(),
+            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+        };
+        let written = Answer::not_heard(36, &gone).by_itself;
+        assert_eq!(written, self::example("dawai-refused-in-folder"));
 
         // And of an undo, with the change that the next one tries.
         let longer = |quarters| Step::set(clips, "for", Ticks::from_quarters(quarters));

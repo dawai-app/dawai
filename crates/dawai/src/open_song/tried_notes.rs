@@ -11,7 +11,7 @@ use mac::State;
 use song::{Id, Kind, Part, Record, Records, Value};
 use stage::Landed;
 use std::time::Instant;
-use translator::{is_on, node_id};
+use translator::node_id;
 
 /// Which note: the number of the window's connection, and the window's own number for it.
 type By = (u64, u64);
@@ -143,11 +143,13 @@ impl OpenSong {
 
     /// See [`link::Dawai::let_go_note`].
     pub(super) fn lets_go_of_a_note(&mut self, by: By) {
+        self.guests.reads_no_more(|its| its == by);
         self.keys_are_up(|note| note.by == by);
     }
 
     /// The window with this connection has gone.
     pub(super) fn lets_go_of_notes_by(&mut self, line: u64) {
+        self.guests.reads_no_more(|its| its.0 == line);
         self.keys_are_up(|note| note.by.0 == line);
     }
 
@@ -189,6 +191,7 @@ impl OpenSong {
 
     /// The person pauses, and every tried note ends too, also one that would play to the end of its sound.
     pub(super) fn ends_tried_notes(&mut self) {
+        self.guests.reads_no_more(|_| true);
         if self.held.count == 0 {
             return;
         }
@@ -351,7 +354,7 @@ fn boxes(sound: &Records, track: Id) -> impl Iterator<Item = Id> {
         };
         let is = node.get("is").and_then(Value::text);
         let holds = is.and_then(|is| Some(sound.nodes().get(is)?.holds_nodes));
-        holds == Some(true) && is_on(sound, *id)
+        holds == Some(true) && song::is_on(sound, *id)
     })
 }
 
