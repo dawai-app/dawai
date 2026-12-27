@@ -566,3 +566,17 @@ test("a refused Cancel: “Show it” takes the keyboard to the change that’s 
   await page.getByRole("button", { name: "Show it: More room, by Pico" }).press("Enter");
   assert.equal(await focus(), "change-n3");
 });
+
+test("with Agents open in the narrowest window, a failed node's three buttons stay inside their notice", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=failed");
+  await page.setViewportSize({ width: 1080, height: 720 });
+  const notice = page.locator(".notice", { hasText: "Filter on Bass failed" });
+  await notice.waitFor();
+  const agents = page.getByRole("button", { name: "Agents", exact: true });
+  if ((await agents.getAttribute("aria-pressed")) !== "true") await agents.click();
+  await settled(page);
+  assert.equal(await notice.locator(".does button").count(), 3);
+  assert.equal(await notice.evaluate((n) => { const box = n.getBoundingClientRect(); return [...n.querySelectorAll("button")].every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.bottom <= box.bottom; }); }), true);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});

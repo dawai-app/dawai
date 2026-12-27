@@ -38,6 +38,18 @@ test("muted or without sound there's no handle, and neither the mouse nor a key 
   }
 });
 
+test("in the narrowest window the words for why stay inside the level’s box", async () => {
+  for (const ask of ["volume=none", "volume=muted"]) {
+    const { page } = await gallery.open(`view=Song&${ask}`);
+    await page.setViewportSize({ width: 1080, height: 720 });
+    await slider(page).locator(".why").waitFor();
+    await settled(page);
+    assert.equal(await slider(page).evaluate((bar) => { const box = bar.getBoundingClientRect(), words = bar.querySelector(".why")!.getBoundingClientRect(); return words.left >= box.left && words.right <= box.right && words.height <= box.height; }), true, ask);
+    assert.deepEqual(await problems(page), [], ask);
+    await gallery.done(page);
+  }
+});
+
 test("a low window with sixteen pinned knobs: they scroll, and Volume stays whole in the top bar", async () => {
   const { page } = await gallery.open("view=Song");
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 16 }, (_, i) => ({ ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));

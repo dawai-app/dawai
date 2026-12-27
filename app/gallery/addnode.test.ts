@@ -154,3 +154,24 @@ test("A is left alone while it's typed, and Escape closes", async () => {
   await panel(page).waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
+
+test("one or two letters find the devices whose names begin with them, without asking dawai", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
+  await plus(page).click();
+  const field = panel(page).getByRole("searchbox"), names = () => panel(page).locator(".what .name").allInnerTexts();
+  const asked = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "find" ? [m.for] : [])));
+  await field.fill("sa");
+  await answered(page);
+  const found = await names();
+  assert.ok(found.includes("Saw") && found.every((name) => /(^| )sa/i.test(name)), found.join());
+  await field.fill("zz");
+  await answered(page);
+  await panel(page).getByText("Nothing here fits “zz”.").waitFor();
+  await clean(page);
+  assert.deepEqual(await asked(), []);
+  await field.fill("filt");
+  await answered(page);
+  assert.deepEqual(await names(), ["Filter"]);
+  assert.deepEqual(await asked(), ["filt"]);
+  assert.deepEqual(faults, []);
+});
