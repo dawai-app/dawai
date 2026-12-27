@@ -435,8 +435,8 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   function newRow() {
     const all = rows(), names = new Set(all.map((r) => r.name));
     let n = all.length + 1;
-    while (names.has(`Scene ${n}`)) n++;
-    return { name: `Scene ${n}`, step: { make: { id: "?row", kind: "row", name: `Scene ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
+    while (names.has(`Row ${n}`)) n++;
+    return { name: `Row ${n}`, step: { make: { id: "?row", kind: "row", name: `Row ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
   }
   function words(bars: Bars) { const { music } = dawai.known(); return music ? inWords(music, bars) : "those bars"; }
 }

@@ -451,7 +451,7 @@ test("a row is duplicated, moved and deleted as one edit each, and a delete says
     beat = w.clip(track("Bass"), "Beat", { row: verse, loop: 4 }).clip;
     keys = w.clip(track("Lead"), "Chords", { row: verse, loop: 16 }).clip;
   });
-  const sent = () => (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps, row = { make: { id: "?row", kind: "row", name: "Scene 3", order: 3 } };
+  const sent = () => (asked().at(-1) as Extract<Ask, { is: "edit" }>).steps, row = { make: { id: "?row", kind: "row", name: "Row 3", order: 3 } };
   pretend.acts = { did: [] };
   await act.duplicateRow(verse, "Verse");
   assert.deepEqual(sent(), [row, { do: "reorder", id: "?row", place: { after: verse } }, { do: "copy_clips", as: ["?copy0", "?copy1"], copies: [{ id: beat, to: { in: bass, row: "?row" } }, { id: keys, to: { in: lead, row: "?row" } }] }]);
