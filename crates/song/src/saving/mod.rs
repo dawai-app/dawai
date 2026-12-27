@@ -210,7 +210,7 @@ pub fn copy(
         let missing = samples.copy_to(disk, song.records(), goes_on)?;
         let missing = missing.iter().map(|name| {
             let says = format!(
-                "The recording of {name} isn't in the song it was copied from, so it isn't here."
+                "The sample {name} isn't in the song it was copied from, so it isn't here."
             );
             Note::new(Trouble::Other, says)
         });

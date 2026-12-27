@@ -514,7 +514,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
             return Err(Refusal::new(wrong, fix));
         }
         (false, false, _) => {
-            let fix = "Use \"at\": \"17|1\" for the timeline, or \"row\": \"Row 1\" for the grid";
+            let fix = "Use \"at\": \"17|1\" for the timeline, or \"row\": \"Scene 1\" for the grid";
             return Err(Refusal::new("A new clip needs a place", fix));
         }
     };
@@ -618,7 +618,7 @@ pub fn row_of(
         Json::String(name) => Ok(RowAt::In(row_called(reading, track, name, moved)?)),
         _ => {
             let wrong = "\"row\" takes the name of a row, or true";
-            let fix = "Use \"row\": \"Row 1\", or \"row\": true for the first one that's free";
+            let fix = "Use \"row\": \"Scene 1\", or \"row\": true for the first one that's free";
             Err(Refusal::new(wrong, fix))
         }
     }
@@ -647,7 +647,7 @@ fn row_called(reading: &Reading, track: Id, name: &str, moved: Option<Id>) -> Re
                 "{} is {kind}, and \"row\" takes a row of the grid",
                 names.name(thing.id)
             );
-            let fix = "Use {\"add\": \"row\", \"name\": \"Row 1\"} to make one";
+            let fix = "Use {\"add\": \"row\", \"name\": \"Scene 1\"} to make one";
             return Err(Refusal::new(wrong, fix));
         }
         // It could be two things.

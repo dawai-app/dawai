@@ -328,10 +328,20 @@ impl Kind {
         &KINDS[self as usize]
     }
 
+    /// What a sentence calls it, as the window does. In song files and agents' tools it keeps its own name.
+    pub fn called(self) -> &'static str {
+        match self {
+            Kind::Node => "device",
+            Kind::Row => "scene",
+            _ => self.info().name,
+        }
+    }
+
     /// `a clip`, `an entry`.
     pub(crate) fn with_article(self) -> String {
-        let vowel = self.info().name.starts_with(['a', 'e', 'i', 'o', 'u']);
-        format!("{} {self}", if vowel { "an" } else { "a" })
+        let called = self.called();
+        let vowel = called.starts_with(['a', 'e', 'i', 'o', 'u']);
+        format!("{} {called}", if vowel { "an" } else { "a" })
     }
 }
 

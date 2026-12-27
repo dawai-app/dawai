@@ -61,7 +61,7 @@ fn a_refusal_says_where_what_and_how_to_fix_it() {
         ),
         (
             set("n6", "is", "nonsense"),
-            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, pause, knob, sender, crate, tape.",
+            "n6.is: there's no device called \"nonsense\". It can be one of: plain, wobbler, pause, knob, sender, crate, tape.",
         ),
         (
             set("n6", "is", "plain"),
@@ -144,7 +144,7 @@ fn removing_a_track_takes_everything_and_undo_brings_it_back() {
     assert_eq!(left, ["song", "b1", "g2", "main", "t7", "n8"]);
     assert_eq!(
         song.change(removed).unwrap().lines,
-        ["removed the track Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"]
+        ["removed the track Bass, with 1 clip, 1 note, 1 device, 1 cable, 1 curve, 1 point"]
     );
 
     song.undo(removed, by("anna")).unwrap();
@@ -639,7 +639,7 @@ fn a_removal_says_which_tracks_now_go_nowhere() {
     assert_eq!(
         change.lines,
         [
-            "removed the track Hall, with 1 node, 2 cables, 1 curve",
+            "removed the track Hall, with 1 device, 2 cables, 1 curve",
             "Pads now goes nowhere"
         ]
     );
@@ -714,7 +714,7 @@ fn a_box_cant_go_inside_itself() {
     assert_eq!(song.edit(steps, by("anna")).unwrap_err().id, Some(inner));
     assert_eq!(
         refusal(&mut song, set("n7", "in", "n9")),
-        "n7.in: n9 isn't a node that holds other nodes. Put it in the song, a track, or a node that holds others."
+        "n7.in: n9 isn't a device that holds other devices. Put it in the song, a track, or a device that holds others."
     );
 }
 

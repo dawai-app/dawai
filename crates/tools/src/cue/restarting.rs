@@ -47,8 +47,8 @@ pub fn restart(
         return Err(Refusal::new(wrong, fix));
     }
     let title = match is_track {
-        true => format!("start what failed on {called} again"),
-        false => format!("start {called} again"),
+        true => format!("restart what failed on {called}"),
+        false => format!("restart {called}"),
     };
     does(vec![Act::Restart { node: id }], title)
 }

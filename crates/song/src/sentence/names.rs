@@ -215,7 +215,22 @@ impl<'a> Sides<'a> {
                 format!("the connection from {from} to {to}")
             }
             Kind::Curve => format!("the automation of {}", self.curve_name(side, id)),
-            kind => format!("the {kind} {}", name()),
+            Kind::Row => match self.scene(side, id) {
+                scene if scene.starts_with("scene ") => format!("the {scene}"),
+                scene => scene,
+            },
+            kind => format!("the {} {}", kind.called(), name()),
+        }
+    }
+
+    /// `scene Verse`. One that still has the name it was given, `Scene 2` or an older `Row 2`, is `Scene 2`, as in the window.
+    pub fn scene(&self, side: Side, row: Id) -> String {
+        let name = self.name(side, row);
+        let given = name.strip_prefix("Scene ").or(name.strip_prefix("Row "));
+        let is_number = |n: &&str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+        match given.filter(is_number) {
+            Some(number) => format!("Scene {number}"),
+            None => format!("scene {name}"),
         }
     }
 

@@ -1435,7 +1435,7 @@ fn an_edit_can_have_actions_and_steps_about_what_they_made() {
     assert_eq!(name(&id("?track")), "Bass 3");
     assert_eq!(name(&id("?reply")), "Reply again");
     let row = after.value(id("?two").parse().unwrap(), "row").unwrap();
-    assert_eq!(name(&row.id().unwrap().to_string()), "Row 1");
+    assert_eq!(name(&row.id().unwrap().to_string()), "Scene 1");
     assert!(after.get(id("?tempo").parse().unwrap()).is_some());
     assert_eq!(
         answer["outcome"]["copied"],
@@ -2283,7 +2283,7 @@ fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
     let ask = window.asks(json!({"is": "launch", "row": row, "when": "4 bars"}));
     let all = window.until(ask);
     let waits = &last(&all, "waiting")["waiting"][0];
-    assert_eq!(waits["title"], "Launch row “Loops”");
+    assert_eq!(waits["title"], "Launch scene “Loops”");
     assert_eq!(waits["does"], json!([{ "launch": clip }]));
 }
 
@@ -2962,7 +2962,7 @@ fn a_window_ramps_a_setting_and_stops_it() {
     let waiting = all.iter().rfind(|m| m["is"] == "waiting").unwrap();
     let line = &waiting["waiting"][0];
     let title = line["title"].as_str().unwrap();
-    assert!(title.starts_with("Ramp Bass depth to "), "{title}");
+    assert!(title.starts_with("Fade Bass depth to "), "{title}");
     assert!(title.ends_with(" over 4 bars"), "{title}");
     let at = |value: &Value| value.as_f64().unwrap();
     assert_eq!(at(&line["ramp_ends"]), at(&line["lands"]["running"]) + 16.0);

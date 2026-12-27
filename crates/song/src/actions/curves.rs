@@ -586,7 +586,7 @@ impl SongDraft<'_> {
             Some(setting) if setting.can_be_automated() => Ok(setting.clone()),
             _ => refuse(
                 format!("{} has no {} that a curve can move", of.node, of.setting),
-                "Name a node that's there and one of its settings",
+                "Name a device that's there and one of its settings",
                 Why::NotThere,
                 of.node,
             ),

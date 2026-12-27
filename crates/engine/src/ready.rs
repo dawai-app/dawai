@@ -777,7 +777,7 @@ fn check_set(setting: &Setting, by: &Set) -> Result<(), String> {
     let id = setting.id;
     match by {
         Set::Sample(_) if setting.unit == Unit::Sample => Ok(()),
-        Set::Sample(_) => Err(format!("{id} isn't a recording")),
+        Set::Sample(_) => Err(format!("{id} isn't a sample")),
         Set::Still(x) => setting.check(*x),
         Set::Curve(curve) => curve::check(setting, curve),
     }
