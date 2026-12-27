@@ -89,7 +89,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const openTab = useCallback<Open>((what) => {
     chose("track", ...(what.tab === "sound" && (what.at as AtBox | undefined)?.box ? ["box" as const] : []));
     select(what.track);
-    setTab(what.tab);
+    if (view !== "Sound" || what.tab !== "sound") setTab(what.tab); // in Sound it's the graph above the editor
     if (view !== "Sound") setBelow(view, true);
     setOpened({ ...what });
   }, [view]);
@@ -102,7 +102,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const { searched, findSound, back } = useSearch(setSide);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
-    if (tab === "sound" && open && (view !== "Song" || selected === track)) openSound(openTab, track, { box });
+    if (view === "Sound" || (tab === "sound" && open && (view !== "Song" || selected === track))) openSound(openTab, track, { box });
     else keeping.of("sound", track).set("box", { box });
   };
   // Runs once the Agents panel is showing.
@@ -194,9 +194,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     >
       {!none && view === "Song" && <SongView {...shared} {...editor} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
-      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} pinned={pinned} />}
+      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame>
-      {listing && <Shortcuts view={view} soundTab={tab === "sound" && open} onClose={() => list(false)} />}
+      {listing && <Shortcuts view={view} soundTab={view === "Sound" || (tab === "sound" && open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
     </Connects></Tools></Selected></MappedNames>
   );

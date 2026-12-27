@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery(), NAME = "Bounce to sample";
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "make_sample" ? [{ ...m.bars, tail: m.tail }] : [])));
@@ -103,6 +104,7 @@ test("a clip in Song is recorded by its bars, and is asked where its menu was", 
 
 test("a box's menu takes the loop, and says what to do without one", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter(,|$)/ }), menu = page.getByRole("menu"), item = menu.getByRole("menuitem", { name: `${NAME}…` });
+  await wholeSong(page);
   const opens = async () => { await box.focus(); await page.keyboard.press("ControlOrMeta+Enter"); await item.waitFor(); };
   await opens();
   assert.equal(await item.getAttribute("title"), "Select some bars in Song, or turn on the loop.");

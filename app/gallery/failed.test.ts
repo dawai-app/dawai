@@ -6,6 +6,7 @@ import type { Id } from "../link/records.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, frames, says, type Its } from "./pretending.ts";
+import { graphOf } from "./wholesong.ts";
 
 const gallery = theGallery();
 const notice = (page: Page) => page.locator(".notice", { hasText: /failed\.|restarts/ });
@@ -25,7 +26,7 @@ test("it's told in every view, and Show it goes to the box in Sound", async () =
     assert.deepEqual(await problems(page), [], view);
     await notice(page).getByRole("button", { name: "Show it" }).click();
     await page.getByRole("tab", { name: "Sound", selected: true }).first().waitFor();
-    const box = page.locator(".sound-row [data-box] .node.selected", { hasText: "Filter" });
+    const box = page.locator(".graph-main .patch .node.selected", { hasText: "Filter" });
     await box.waitFor();
     assert.match(await box.innerText(), /Failed, switched off/);
     assert.equal(await notice(page).count(), 1, "it's still so");
@@ -74,8 +75,8 @@ test("Start it again, from the notice and the box's menu", async () => {
   await fails(page);
   await fails(page, filter);
   await says(page, FILTER);
-  const box = page.locator(".sound-row [data-box] .node", { hasText: "Filter" });
-  await box.click({ button: "right" });
+  const box = (await graphOf(page, "Bass")).locator(".node", { hasText: "Filter" });
+  await box.locator("> [data-item]").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Restart" }).click();
   await answered(page);
   await notice(page).waitFor({ state: "detached" });

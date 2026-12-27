@@ -15,21 +15,19 @@ const down = async (page: Page) => (await page.locator('.patch [data-part="chain
 
 test("in each state the screen is fine, and each cable back says where it's from", async () => {
   for (const [state, says] of [["back", ["Return from Filter"]], ["back-two", ["Return from Drive", "Return from Filter"]], ["back-off", ["Return from Filter"]]] as const) {
-    const { page, faults } = await gallery.open(`view=Sound&state=${state}&open=bass&tab=Sound`);
+    const { page, faults } = await gallery.open(`view=Sound&state=${state}&open=bass`);
     await page.setViewportSize({ width: 1080, height: 900 });
     await settled(page);
     assert.deepEqual(await labels(page).evaluateAll((all) => all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => e.firstChild!.textContent)), says, state);
     assert.equal(await labels(page).first().getAttribute("title"), state === "back-off" ? "Delay is off, so nothing goes back." : null);
     assert.equal(await page.locator(".patch .cable.silent").count(), state === "back-off" ? 1 : 0);
-    // The row's mark for the chosen track is a pseudo element, which stops axe reading a box's state there (gallery/AGENTS.md).
-    await page.locator(".sound-row.selected").evaluate((e) => e.classList.remove("selected"));
     assert.deepEqual(await problems(page), [], state);
     assert.deepEqual(faults, []);
   }
 });
 
 test("a new cable back waits for a held knob, and Remove takes exactly it away, with the keyboard on the Delay", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend&open=bass&tab=Sound");
+  const { page, faults } = await gallery.open("view=Sound&pretend&open=bass");
   const tab = page.locator(".patch");
   await tab.waitFor();
   // A Delay after the Filter, which an agent then feeds back into.

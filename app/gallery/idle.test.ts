@@ -12,7 +12,6 @@ const answered = async (page: Page) => { await frames(page); await page.waitForF
 
 test("a control that moves nothing stands by itself, says so, and is connected to a knob on its track", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
-  await page.getByRole("tab", { name: "Sound", exact: true }).last().click();
   const patch = page.locator(".patch"), alone = patch.locator(".stack.alone");
   await patch.locator("[data-part=control]").first().waitFor();
   assert.equal(await alone.count(), 0);
@@ -28,7 +27,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Not mapped, in Notes box", "Wobble, Not mapped"]);
   // The one in the Notes box stands before what comes after it, and the track's at the end. Both are below every box in the row.
   const where = await patch.locator(".chain").evaluate((row) => [...row.children].map((c) => c.querySelector("b")!.textContent));
-  assert.deepEqual(where, ["Notes box", "Sampler", "Filter", "LFO", "Compressor", "Mixer", "Wobble"]);
+  assert.deepEqual(where, ["Notes box", "Sampler", "Filter", "LFO", "Compressor", "Level", "Wobble"]);
   const lowest = Math.max(...await patch.locator("[data-part=chain] > .node").evaluateAll((all) => all.map((n) => n.getBoundingClientRect().bottom)));
   for (const box of await alone.locator(".node").all()) assert.ok((await box.boundingBox())!.y > lowest);
   assert.deepEqual(await problems(page), []);

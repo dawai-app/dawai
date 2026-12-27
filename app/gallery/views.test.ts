@@ -7,6 +7,7 @@ import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
 import { settled, theGallery } from "./open.ts";
 import { cut, focused, seen, shows } from "./seeing.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
@@ -72,47 +73,18 @@ test("keys held down act once, and caps lock doesn't matter", async () => {
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
 });
 
-test("cables stay on their knobs when the pinned row or the window scroll", async () => {
+test("a macro shows what it moves in the whole song, also through another macro, when it's pointed at or reached by keyboard", async () => {
   const { page } = await open("view=Sound");
-  await page.setViewportSize({ width: 900, height: 700 });
-  // Three rows of knobs, so that the pinned row scrolls.
-  await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 18 }, (_, i) => (i < 3 ? s.macros[i]! : { ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
-  // How far each control cable's start is from the nearest knob's middle, the worst of them.
-  const off = async () => { await settled(page); return page.evaluate(() => {
-    const knobs = [...document.querySelectorAll(".pinned .face")].map((k) => k.getBoundingClientRect());
-    const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
-    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.left - 1 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
-  }); };
-  assert.ok(Number.isFinite(await off()), "there are cables to measure");
-  assert.ok((await off()) < 1);
-  await page.locator(".pins").evaluate((e) => e.scrollTo(0, 20));
-  assert.equal(await page.locator(".pins").evaluate((e) => e.scrollTop), 20);
-  assert.ok((await off()) < 1, "after the pinned row scrolls");
-  await page.evaluate(() => scrollTo(100, 0));
-  assert.equal(await page.evaluate(() => scrollX), 100);
-  assert.ok((await off()) < 1, "after the window scrolls");
-});
-
-test("a macro shows what it moves, also through another macro, when it's pointed at or reached by keyboard", async () => {
-  const { page } = await open("view=Sound");
-  // The boxes the bright cables end at, and how many cables are faded.
-  const bright = () => page.evaluate(() => {
-    const boxes = [...document.querySelectorAll(".sound-rows [data-node]")];
-    return [...document.querySelectorAll<SVGPathElement>(".sound-rows .cable.control.high")].map((c) => {
-      const p = c.getPointAtLength(c.getTotalLength());
-      const box = boxes.find((b) => { const r = b.getBoundingClientRect(); return Math.abs(r.top - p.y) < 3 && p.x > r.left && p.x < r.right; });
-      return `${box?.closest("[data-track]")?.getAttribute("data-track")} ${box?.textContent}`;
-    }).sort().join(", ");
-  });
+  await wholeSong(page);
+  /** The devices that are outlined. */
+  const bright = () => page.locator(".song-devices > [data-moved]").evaluateAll((all) => all.map((e) => `${e.closest("[data-track]")!.getAttribute("data-track")} ${e.textContent}`).sort().join(", "));
   const after = async () => { await settled(page); return bright(); };
-  await page.locator(".sound-rows .cable").first().waitFor();
-  const usual = await bright();
+  assert.equal(await after(), "");
   await page.locator(".pinned [aria-label=Energy]").hover();
   const energy = await after();
   assert.equal(energy.split(", ").length, 4, energy); // two of its own, two through Dirt
-  assert.ok(await page.locator(".sound-rows .cable.faded").count() > 0);
   await page.mouse.move(700, 850);
-  assert.equal(await after(), usual);
+  assert.equal(await after(), "");
   await page.locator(".pinned [aria-label=Dirt]").focus();
   // Back over Energy's button for what it moves, which brings out the same, to its knob.
   for (const at of ["2 mappings: Energy", "Energy"]) {
@@ -453,8 +425,8 @@ test("a launched clip that can't be heard isn't lit, and says why", async () => 
 });
 
 test("paused, nothing is lit, a launched clip says so, and Play lights it all again", async () => {
-  const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing, .source.playing");
-  const count = async (view: string) => { await page.keyboard.press(view); await settled(page); return lit.count(); };
+  const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing, .song-head > .track-name.playing");
+  const count = async (view: string) => { await page.keyboard.press(view); if (view === "3") await wholeSong(page); await settled(page); return lit.count(); };
   const playing = [await count("1"), await count("3"), await count("2")];
   assert.ok(playing.every((n) => n > 0), `playing: ${playing}`);
   await page.keyboard.press("Space");
@@ -471,7 +443,7 @@ test("when the sound stops: nothing looks like it plays, nothing changes, and it
   const { page, faults } = await open("view=Clips&state=stopped");
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.2"); // where it was
   await page.getByRole("alert").getByText("The sound has stopped").waitFor();
-  assert.equal(await page.locator(".tile.playing, .source.playing").count(), 0);
+  assert.equal(await page.locator(".tile.playing, .song-head > .track-name.playing").count(), 0);
   const mute = page.locator("[aria-label='Mute Bass']");
   await page.keyboard.press("m");
   await page.keyboard.press("Space");

@@ -11,7 +11,7 @@ const gallery = theGallery();
 test("every view with tracks that were just changed", { concurrency: 3 }, async (t) => { await everyOne(gallery, t, ["view=Song&state=changed", "view=Clips&state=changed", "view=Sound&state=changed"]); });
 
 test("no name moves when a mark comes, a long one gives way, and it's read aloud", async () => {
-  await Promise.all([["Song", ".head .track-name"], ["Clips", ".clips .names button"], ["Sound", ".source b"]].map(async ([view, names]) => {
+  await Promise.all([["Song", ".head .track-name"], ["Clips", ".clips .names button"], ["Sound", ".graph-rail .track-name"]].map(async ([view, names]) => {
     const places = async (state: string) => {
       const { page } = await gallery.open(`view=${view}&state=${state}`);
       await page.setViewportSize({ width: 1080, height: 900 });
