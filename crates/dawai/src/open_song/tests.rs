@@ -902,6 +902,25 @@ fn a_drag_of_several_that_dawai_ends_is_one_change() {
     let changes: Vec<_> = open.stage.song().since(0).skip(before).collect();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].facts.len(), 2);
+
+    // The one it comes to first is gone altogether, and the other keeps what the hand did.
+    let records = open.stage.song().records();
+    let tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let tracks = tracks.filter(|id| *id != Id::MAIN);
+    let level = |track| Some((records.own_node(track, song::Part::Level)?, track));
+    let levels: BTreeMap<Id, Id> = tracks.filter_map(level).collect();
+    let mut levels = levels.into_iter();
+    let [(first, track), (second, _)] = [levels.next().unwrap(), levels.next().unwrap()];
+    let to = [first, second].map(|id| Step::set(id, "set.level", -20.0));
+    let drag = Ask::person(by()).in_group("another");
+    open.hand_turns(to.to_vec(), drag).unwrap();
+    let gone = vec![Step::Remove(track)];
+    open.edit(gone, Ask::agent(by()).at(When::Now)).unwrap();
+    plays(&mut open, 4_000);
+    assert!(open.stage.sound().get(first).is_none());
+    open.all_let_go();
+    let is = open.stage.song().records().value(second, "set.level");
+    assert_eq!(is, Some((-20.0).into()));
 }
 
 /// Nothing that a hand does is refused today, so the refusal is one of another edit.
@@ -989,6 +1008,37 @@ fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() 
     open.hand_turns(vec![to(6.0)], drag("four")).unwrap();
     open.hand_lets_go(vec![to(6.0)], drag("four")).unwrap();
     assert_eq!(amount(&open), 6.0);
+
+    // In a drag of several it drops out, also if that goes on in the old numbers. The other one is the change.
+    let level = open.stage.song().records();
+    let level = level.own_node(Id::MAIN, song::Part::Level).unwrap();
+    let both = |x: f64| vec![to(x), Step::set(level, "set.level", -x)];
+    let is_level = |open: &OpenSong| open.stage.song().records().value(level, "set.level");
+    swap(&mut open, "multiply");
+    open.hand_turns(both(30.0), drag("five")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    let held = open.stage.is_at(node, "amount");
+    open.hand_turns(both(20.0), drag("five")).unwrap();
+    assert_eq!(open.stage.is_at(node, "amount"), held);
+    // With nothing else to move it's done, and does nothing. Named twice, so that it's no drag of one.
+    open.hand_turns(vec![to(10.0), to(10.0)], drag("five"))
+        .unwrap();
+    assert_eq!(open.stage.is_at(node, "amount"), held);
+    let went = open.hand_lets_go(both(20.0), drag("five")).unwrap();
+    let went = open.stage.song().change(went.unwrap().number).unwrap();
+    assert_eq!(went.facts.len(), 1);
+    assert_eq!(amount(&open), own);
+    assert_eq!(is_level(&open), Some((-20.0).into()));
+    assert_eq!(open.stage.settings(), []);
+    // The swap is undone while the hand is down, and the number fits again.
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_turns(both(30.0), drag("six")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    open.hand_turns(both(25.0), drag("six")).unwrap();
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_turns(both(20.0), drag("six")).unwrap();
+    open.hand_lets_go(both(20.0), drag("six")).unwrap();
+    assert_eq!(amount(&open), 20.0);
 }
 
 /// A song that plays with its final mix's limiter off, so what its level does is all that's between two of these.

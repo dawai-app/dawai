@@ -116,14 +116,15 @@ impl Hands {
 
 impl OpenSong {
     /// See [`link::Dawai::turns`]. In a drag of several, what someone else has taken stays out until it's over: whoever moves five
-    /// knobs isn't reaching for the one that another person holds. A drag of one takes it back.
+    /// knobs isn't reaching for the one that another person holds. A drag of one takes it back. A node that was swapped for one with
+    /// another unit stays out too, for as long as it's there: the window may still count in the old one.
     pub(super) fn hand_turns(&mut self, all: Vec<Step>, ask: Ask) -> Result<(), Refused> {
         let is = |wrong: &str| Refused::Stage {
             wrong: wrong.into(),
             fix: "Move a setting of a device that's in the song".into(),
         };
         let (several, group) = (all.len() > 1, ask.group.as_ref());
-        let (mut moves, mut gone, mut is_taken) = (vec![], None, false);
+        let (mut moves, mut gone, mut is_out) = (vec![], None, false);
         // Before anything moves, so that all of it is refused or nothing.
         for to in all {
             let Step::Set {
@@ -143,12 +144,20 @@ impl OpenSong {
                 self.hands.lost.contains(&lost)
             };
             if several && group.is_some_and(has_lost) {
-                is_taken = true;
+                is_out = true;
                 continue;
             }
             let hand = self.hands.on.get(&which);
-            let had = hand.is_some_and(|hand| hand.ask.group.as_ref() == group);
-            match self.with_the_node(*node).value(*node, field) {
+            let hand = hand.filter(|hand| hand.ask.group.as_ref() == group);
+            let had = hand.is_some();
+            let records = self.with_the_node(*node);
+            let now_in = unit(records, *node, setting);
+            if several && now_in.is_some() && hand.is_some_and(|hand| hand.unit != now_in) {
+                // Swapped for one that has it in another unit. Its hand stays as it was, so letting go finds the swap too.
+                is_out = true;
+                continue;
+            }
+            match records.value(*node, field) {
                 Some(Value::Number(_) | Value::Whole(_)) => {
                     let value = value.clone();
                     moves.push((which, value, to));
@@ -187,7 +196,7 @@ impl OpenSong {
             }
         }
         if !moved {
-            return match gone.filter(|_| !is_taken) {
+            return match gone.filter(|_| !is_out) {
                 Some(gone) => Err(is(gone)),
                 None => Ok(()),
             };
@@ -214,9 +223,9 @@ impl OpenSong {
         mut all: Vec<Step>,
         ask: Ask,
     ) -> Result<Option<Asked>, Refused> {
-        let is_one = all.len() == 1;
         let group = ask.group.clone();
         all.extend((self.hands).others_of(group.as_ref(), &set_by(&all)));
+        let is_one = all.len() == 1;
         let (mut steps, mut recorded) = (vec![], vec![]);
         for mut to in all {
             let Step::Set { id, field, .. } = &to else {
