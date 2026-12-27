@@ -17,7 +17,7 @@
 .song-head > .track-name.playing .just-changed .mark { fill: var(--dark); stroke: var(--dark); }
 .song-head > .track-name[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ink); }
 .song-card.master > .song-head > .track-name { background: var(--lifted); }
-.song-head > .dim, .song-head > .mute { position: relative; justify-self: start; background: var(--ground); } /* over the cables, so it can be read */
+.song-head > .dim, .song-head > .button.mute.hollow[aria-pressed="true"], .song-head > .button.mute { position: relative; justify-self: start; background: var(--ground); } /* over the cables, so it can be read */
 .song-head > .dim { padding: 0 8px; }
 
 .song-devices { position: relative; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 26px; }
