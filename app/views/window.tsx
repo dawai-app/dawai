@@ -26,7 +26,7 @@ import { type InSong, type NewMacro, type Act, type Fault, type Importing, type 
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import type { Open, Opened, Slots } from "./slot.ts";
-import { Road } from "./upcoming.tsx";
+import { hasRoad, Road, useSteady } from "./upcoming.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
 import { slots as ours } from "./slots.ts";
 import { SongView } from "./song.tsx";
@@ -123,8 +123,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [exporting, setExporting] = useState(NO_EXPORT); // the Master tab's form, also while another tab is shown
   const [measured, setMeasured] = useState(NOTHING_MEASURED); // the same, and earlier measurements for "was"
   if (kept(measured, live.song.measuring) !== measured) setMeasured(kept(measured, live.song.measuring));
-  const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
-  if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
   const about = useAbout({ given, songs, live, trouble });
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
@@ -134,6 +132,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const macroNames = useMemo(() => new Set(live.song.macros.map((m) => m.name)), [live.song.macros]);
 
   const { song, now, busy } = useAtRest({ live, trouble, none, line });
+  const road = useSteady(hasRoad(song));
   const { addTrack, addClip } = useAdding({ act: live.act, view, select, setSlot, setNaming });
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
@@ -171,7 +170,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       bar={bar}
       top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} />}
-      road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
+      road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>

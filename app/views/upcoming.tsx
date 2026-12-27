@@ -1,5 +1,5 @@
-// Upcoming changes on the next 8 bars, under the top bar.
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+// Upcoming changes on the next 8 bars, under the top bar. It only takes room while there's something to show there.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Drawing, WaitingLabel, colours, letters, useArrows, useFrame } from "../look/index.ts";
 import { barAt } from "./bars.ts";
 import { nextBars } from "./loop.ts";
@@ -9,9 +9,42 @@ const AHEAD = 8; // bars
 /** A ramp that's under way. It can only be stopped where it is. */
 export const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 
-/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row.
- *  `unused`: nothing has waited here yet, so it says what it's for. */
-export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unused?: boolean; onOpen: (change: string) => void }) {
+/** Whether there's a reason for the strip: a change with a place on it, a loop that goes round or is about to, or a launch or
+ *  a stop that waits. */
+export const hasRoad = (song: Song) => song.coming.some((c) => marked(c) && !c.when) || !!song.loop?.now?.on || !!song.loop?.waiting || song.tracks.some((t) => !!t.waiting);
+
+const HOLD = 1000; // ms after a click
+/** `wanted`, but it only changes while nothing is being clicked, so nothing jumps under the pointer: not while the mouse is
+ *  down, nor within a second of it. */
+export function useSteady(wanted: boolean) {
+  const [shown, show] = useState(wanted), mouse = useRef({ down: false, at: -HOLD });
+  useEffect(() => {
+    const done = new AbortController(), on = (type: string, fn: (e: PointerEvent) => void) => addEventListener(type, fn as EventListener, { capture: true, signal: done.signal });
+    const press = () => { mouse.current = { down: true, at: performance.now() }; };
+    const release = () => { if (mouse.current.down) mouse.current = { down: false, at: performance.now() }; };
+    on("pointerdown", press);
+    for (const type of ["pointerup", "pointercancel", "contextmenu", "blur"]) on(type, release);
+    on("pointermove", (e) => { if (!e.buttons) release(); }); // let go where the window didn't hear it
+    // A drag of a file or a sound takes the pointer's events away, and says where it is all the time instead.
+    for (const type of ["dragover", "drop", "dragend"]) on(type, () => { mouse.current = { down: false, at: performance.now() }; });
+    return () => done.abort();
+  }, []);
+  useEffect(() => {
+    if (shown === wanted) return;
+    let later: ReturnType<typeof setTimeout>;
+    const look = () => {
+      const { down, at } = mouse.current, left = down ? HOLD : at + HOLD - performance.now();
+      if (left > 0) later = setTimeout(look, left);
+      else show(wanted);
+    };
+    look();
+    return () => clearTimeout(later);
+  }, [shown, wanted]);
+  return shown;
+}
+
+/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row. */
+export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (change: string) => void }) {
   const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
   const [wide, measure] = useState(125); // one bar
   useLayoutEffect(() => {
@@ -71,7 +104,6 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
         c.fillStyle = now.silent === undefined ? colours.ink : colours.dim;
         c.fillRect(0, 0, 2, h);
       }} />
-      {unused && <p className="for">What’s about to change shows up here, in the bar where it lands.</p>}
       <div role="group" aria-label="The next 8 bars" {...arrows}>
         {across.map((c) => {
           const track = drawn(song).find((t) => t.id === c.track);
