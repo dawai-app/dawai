@@ -1771,13 +1771,14 @@ impl Landing {
     fn files_of(&self, asks: impl Fn(&Pending) -> bool) -> BTreeMap<u64, BTreeSet<Arc<str>>> {
         let mut asked = self.pending.iter().filter(|(_, change)| asks(change));
         let last = asked.next_back().map(|(number, _)| *number);
-        let everything = self.pending.keys().copied().collect();
+        let mut so_far = BTreeSet::new();
         let mut together = Together::new(self);
         let mut files = BTreeMap::new();
         for (number, change) in &self.pending {
             let mut own = BTreeSet::new();
             if Some(*number) <= last {
-                let added = together.add(*number, change, &everything);
+                so_far.insert(*number);
+                let added = together.add(*number, change, &so_far);
                 debug_assert!(added.is_ok(), "they were made in this order");
                 if asks(change) {
                     own = together.not_loaded(&change.facts).into_values().collect();
