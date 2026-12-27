@@ -367,7 +367,7 @@ input { user-select: text; -webkit-user-select: text; }
 .cab .thin { stroke: var(--dim); stroke-width: 1.5; } .cab circle { fill: var(--dim); } .cab .near { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; } .cab .near:hover { stroke: #f3eede30; } .cab .sc1 { stroke-width: 1.75; fill: none; }
 .port { position: absolute; width: 24px; height: 24px; padding: 0; cursor: crosshair; z-index: 2; } .port::after { content: ""; position: absolute; inset: 7px; border-radius: 9px; background: var(--ink); box-shadow: 0 0 0 2px var(--ground); opacity: 0; } .port.up { top: -12px; left: calc(50% - 12px); } .port.dn { bottom: -12px; left: calc(50% - 12px); }
 .gn:hover > .port::after, .gk:hover .port::after { opacity: 1; }
-.gk:has(.aim) , .aim { outline: 2px solid var(--ink); border-radius: 4px; }
+.hitk { outline: 2px solid var(--ink); border-radius: 4px; }
 .mapping { font-size: 13px; padding: 3px 9px; border-radius: 3px; background: var(--raised); }
 .graph:has(.rkf) .dv .kn { z-index: 1; }
 .sidec { min-height: 26px; padding: 0 9px; font-size: 12px; text-align: left; } .sidec b { color: var(--c); } .sidec:hover { background: var(--lifted); }
@@ -380,3 +380,4 @@ input { user-select: text; -webkit-user-select: text; }
 .whole .cab > path { stroke-width: 3; } .whole .cab > .idle { opacity: .35; } .whole .cab > .send { stroke-width: 1.25; opacity: .22; } .whole .cab > .send.on { opacity: 1; stroke-width: 2; }
 .inside { display: flex; gap: 6px; padding: 0 6px; border-left: 3px solid var(--edge); border-right: 3px solid var(--edge); border-radius: 4px; } .dev.rackd { box-shadow: inset 0 0 0 1.5px var(--edge); }
 .gk .nm { font-stretch: 90%; } .end .ms { background: var(--lifted); } .end .ms[aria-pressed="true"] { background: var(--ink); }
+.inp .kn.lookhere { box-shadow: none; }
