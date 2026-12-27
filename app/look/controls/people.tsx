@@ -33,8 +33,10 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
   useLayoutEffect(() => {
     const measure = () => {
       const names = [...row.current!.querySelectorAll<HTMLElement>(":scope > .name")].map((e) => e.offsetWidth + GAP), more = row.current!.querySelector<HTMLElement>(":scope > .more-names")!.offsetWidth;
-      let room = row.current!.clientWidth, n = 0;
       const total = names.reduce((a, b) => a + b, 0);
+      // As wide as all the names, whatever's shown, or what fits would depend on itself. In less room it gives way.
+      row.current!.style.width = `${total + (all.length > names.length ? more : -GAP)}px`;
+      let room = row.current!.clientWidth, n = 0;
       if (all.length <= names.length && total - GAP <= room) n = names.length;
       else for (room -= more; n < names.length && names[n]! <= room; n++) room -= names[n]!;
       setFit(n);

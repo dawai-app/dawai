@@ -45,7 +45,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
     const all = facts(song, now), here = words.current!, button = here.closest("button")!;
     // While picking what a macro should move, a press connects the tempo and opens nothing.
     const hint = pick ? `${all.bpm}${all.to}: tempo. ${pick.hint}` : `${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}: tempo, signature and key`;
-    for (const part of ["bpm", "to", "signature", "key"] as const) {
+    for (const part of ["bpm", "to"] as const) {
       const e = here.querySelector(`.${part}`)!;
       if (e.textContent !== all[part]) e.textContent = all[part];
     }
@@ -73,7 +73,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
   return (
     <span className={"tempo" + (moved ? " moved" : "") + (drag.can ? " can-drag" : "")} {...drag.props}>
       <Popover kind="quiet" button={<span className="facts" ref={words}>
-        <span className="bpm-part" data-pick={pick && (pick.can ? "can" : "cannot")}>{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm" /><span className="to" /></span><span className="signature" /><span className="key" />
+        <span className="bpm-part" data-pick={pick && (pick.can ? "can" : "cannot")}>{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm" /><span className="to" /></span>
       </span>} hint="Tempo, signature and key" label="Tempo, signature and key">
         <div className="times-panel">{opened && <Panel key={opened.n} song={song} now={now} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
       </Popover>

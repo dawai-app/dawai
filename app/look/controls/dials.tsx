@@ -203,7 +203,7 @@ export function Knob(p: KnobProps) {
 
 /** "Turn back on", or "Back to 35 %", under a control with room for it. */
 function Way({ setting, back, home }: { setting: Setting; back: Back; home: string }) {
-  const words = back.held === undefined ? "Turn back on" : backLine(back);
+  const words = back.held === undefined ? "Re-enable" : backLine(back);
   return <BackButton name={`${words}: ${setting.name}`} words={words} back={back} home={home} />;
 }
 

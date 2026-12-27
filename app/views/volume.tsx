@@ -1,6 +1,6 @@
-// Volume, at the foot of the left column: how loud it is here. It's never part of the song.
+// Volume, in the top bar: how loud it is here. It's never part of the song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useDial, useFrame } from "../look/index.ts";
+import { Icon, useDial, useFrame } from "../look/index.ts";
 import type { Act, Volume as State } from "./model.ts";
 
 const LOWEST = -60, START = -24; // dB
@@ -11,7 +11,7 @@ const placeOf = (db: State["db"]) => (db === "off" ? 0 : Math.max(0, Math.min(1,
 export const volumeAt = (place: number): State["db"] => (place <= 0 ? "off" : place >= 1 ? 0 : Math.max(LOWEST, Math.min(-0.1, Math.round((1 - place) * LOWEST * 10) / 10)));
 export const volumeText = (db: State["db"]) => (db === "off" ? "Off" : db >= 0 ? "Full" : `−${Math.max(1, Math.round(-db))} dB`);
 
-const HELP = "Volume. Only what you hear here. It never changes the song, or a file made from it.";
+const HELP = "Your listening volume. Not exported.";
 /** Why it can't be moved, in a word where the number stands, and what's said on pointing at it. */
 const why = (v: State) => (v.muted ? { word: "Muted", help: "Volume. dawai was started muted, so nothing is heard here. To hear it, start dawai without --muted." }
   : v.noSound ? { word: "No sound", help: "Volume. dawai has no sound on this Mac, so there’s nothing to turn up." } : undefined);
@@ -41,13 +41,13 @@ export function Volume({ volume, act }: { volume: State; act: Act }) {
     draw();
   });
   useLayoutEffect(draw, [no?.word]);
+  const hint = no?.help ?? `${text}. ${HELP}${volume.moved || mine !== undefined ? "" : " Starts quiet each time."}`;
   return (
-    <div className={"volume" + (no ? " none" : "")} title={no?.help ?? HELP}>
-      <div className="says"><b>Volume</b><span>{text}</span></div>
-      <span ref={bar} className="bar" {...props} aria-description={no?.help ?? HELP}>
-        {!no && <><i className="fill" /><i className="handle" style={{ left: `calc(${place} * (100% - 4px))` }} /></>}
+    <span className={"volume" + (no ? " none" : "")} title={hint}>
+      <Icon name="volume" />
+      <span ref={bar} className="bar" {...props} aria-description={hint}>
+        {no ? <span className="why">{no.word}</span> : <><i className="fill" /><i className="handle" style={{ left: `calc(${place} * (100% - 4px))` }} /></>}
       </span>
-      {!no && <p className={volume.moved || mine !== undefined ? "gone" : undefined}>Starts quiet each time</p>}
-    </div>
+    </span>
   );
 }

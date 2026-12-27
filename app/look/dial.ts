@@ -40,7 +40,7 @@ export interface Named extends Mover { who?: Person; left?: string }
  *  automation back by itself, "at bar 17" or "at the next Play". */
 export interface Back { held?: string; since?: string; again?: string; onBack: () => void }
 /** The line in its menu, and the words on its button where there's room for one. */
-export const backLine = (b: Back) => (b.held === undefined ? "Turn automation back on" : `Back to ${b.held}`);
+export const backLine = (b: Back) => (b.held === undefined ? "Re-enable automation" : `Back to ${b.held}`);
 /** Its automation is off, so where there's no room for words an "A" stands for it. */
 export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefined;
 /** Why it isn't following its automation: "automation off since Moss’s ramp", or "automation back at bar 17". */

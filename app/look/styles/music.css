@@ -5,7 +5,7 @@
 .just-changed .mark { width: 10px; height: 10px; }
 .who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 /* Names in the top bar take the room that's left. The ones that don't fit are kept, unseen, so they can be measured. */
-.people { flex: 1 1 0; min-width: 68px; display: flex; justify-content: flex-end; gap: 2px; position: relative; }
+.people { flex: 0 1 auto; min-width: 68px; display: flex; justify-content: flex-end; gap: 2px; position: relative; }
 .people .no-room { position: absolute; visibility: hidden; }
 .people .popover { visibility: visible; position-visibility: always; } /* also when its name has just given way */
 .widest { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }

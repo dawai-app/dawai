@@ -28,7 +28,7 @@ export function Head(p: HeadOf) {
   const items: MenuItem[] = [
     { name: "Open", onPress: () => { if (!p.open) p.onOpen(); } },
     ...(t.leaving ? [cancelItem(act, t.leaving)] : []),
-    ...(t.launched !== undefined ? [{ name: "Back to the song", cannot: notYet(act, "backToSong"), onPress: () => act.backToSong(t.id) }] : []),
+    ...(t.launched !== undefined ? [{ name: "Back to Song", cannot: notYet(act, "backToSong"), onPress: () => act.backToSong(t.id) }] : []),
     { name: "Rename", keys: "⌘R", cannot, onPress: p.onRename },
     { name: "Duplicate", keys: "⌘D", cannot, onPress: () => void act.duplicateTrack(t.id) },
     { name: "Add track below", keys: "⌘T", cannot, onPress: () => void act.addTrack(t.id) },
