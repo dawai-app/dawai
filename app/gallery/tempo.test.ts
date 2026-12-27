@@ -89,7 +89,7 @@ test("a typed tempo is one edit, on Enter or a click elsewhere, and Escape puts 
   await answered(page);
   assert.equal((await changes(page)).length, 1);
   await tempo.fill("90");
-  await page.mouse.click(700, 500);
+  await page.mouse.click(1100, 800); // outside the panel, which stands under the button
   await panel(page).waitFor({ state: "hidden" });
   await answered(page);
   assert.deepEqual((await changes(page)).map((s) => s.map((x) => "set" in x && [x.field, x.now])), [[["bpm", 200]], [["bpm", 90]]]);
