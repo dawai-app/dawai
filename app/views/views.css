@@ -147,7 +147,7 @@ html { overscroll-behavior: none; }
 /* The pinned row, over the whole width: two rows of knobs, and then they scroll. "+ Macro" stays at its end. */
 .pinned { grid-area: pinned; display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .pins { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 14px; min-width: 0; max-height: 108px; overflow: hidden auto; padding: 0 2px; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
-.pins > .none { margin: 0; line-height: 54px; color: var(--dim); }
+.pins > .none { margin: 0; padding: 0; line-height: 54px; color: var(--dim); }
 .pinned > .add-macro { display: flex; align-items: center; height: 54px; }
 .macro { width: 144px; height: 54px; }
 /* The face at the left, and beside it the name, the number and one line for what has it, which keeps its place while empty. */
