@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- A device, or a Notes box with everything in it, can be moved to another track in one step and one undo, and its automation comes with it where it can. ([#1753](https://github.com/dawai-app/dawai/pull/1753))
+- The window's own words use the new names: device for box, fade for ramp, scene for row, sample for recording, and others. Some words still wait for the next part. ([#1751](https://github.com/dawai-app/dawai/pull/1751))
+- On a choice or switch shown as a knob, the arrow keys move one choice at a time and stop at the ends. ([#1748](https://github.com/dawai-app/dawai/pull/1748))
+- For building dawai: the window is now given the loudness of the last 3 seconds; nothing shows it yet. ([#1746](https://github.com/dawai-app/dawai/pull/1746))
+- Nothing that makes sound can be put on Master any more, and a limiter added there now goes last. ([#1744](https://github.com/dawai-app/dawai/pull/1744))
 - For building dawai: the plan now takes drawing F as dawai's design, with its pictures and the list of names for the window. Plan only. ([#1743](https://github.com/dawai-app/dawai/pull/1743))
 - A small step on the tempo begins at the tempo that's heard while an agent's new tempo waits for its bar, so the step no longer jumps to the agent's value. ([#1726](https://github.com/dawai-app/dawai/pull/1726))
 - Mute, switches and choices show what's heard while an agent's change waits for its bar, so a track that still sounds no longer says it's muted. ([#1722](https://github.com/dawai-app/dawai/pull/1722))
