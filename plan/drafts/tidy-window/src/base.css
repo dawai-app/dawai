@@ -71,7 +71,7 @@ input { user-select: text; -webkit-user-select: text; }
 .views { margin-left: 6px; }
 .views kbd { margin-left: 5px; }
 .vol { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); }
-.vol .fd.h { width: 76px; }
+.vol .fd.h { width: 54px; }
 .ppl { display: inline-flex; margin: 0 4px; }
 .ics { display: inline-flex; gap: 4px; }
 .small .nav:not(.a), .small .sk, .small .views kbd, .small .ppl .b span { display: none; }

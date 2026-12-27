@@ -63,7 +63,7 @@ function busy() {
     name: "Night ferry", bpm: "122 bpm", sig: "4/4", key: "F minor", at: "21.2", rows: ["Intro", "Drop", "Drop 2", "Break", "Odd bits", ""],
     tracks, sends: SENDS,
     master: { id: "main", name: "Master", clips: [], boxes: chain(["EQ", "Compressor", "Tape", "Width", "Clipper", "Limiter"]), level: 0.82, levelOff: true },
-    macros: [m("Energy", 0.7, "6 things", { off: true }), m("Dirt", 0.52, "Bass Filter, Bass Drive", { by: "Pico" }), m("Space", 0.3, "4 things", { off: true }), m("Brightness", 0.61, "3 things"), m("Low end", 0.5, "Sub, Bass"), m("Swing", 0.2, "5 things"), m("Tape", 0.55, "3 things"), m("Haze", 0.62, "Pad, wide and slow", { off: true }), m("Crush", 0.69, "Crushed level"), m("Lift", 0.76, "4 things"), m("Drum room", 0.35, "Small room level"), m("Voice throw", 0, "Voice to Dub echo"), m("Width", 0.5, "Master Width"), m("Last chorus", 0.1, "9 things")],
+    macros: [m("Energy", 0.7, "6 knobs", { off: true }), m("Dirt", 0.52, "Bass Filter, Bass Drive", { by: "Pico" }), m("Space", 0.3, "4 knobs", { off: true }), m("Brightness", 0.61, "3 knobs"), m("Low end", 0.5, "Sub, Bass"), m("Swing", 0.2, "5 knobs"), m("Tape", 0.55, "3 knobs"), m("Haze", 0.62, "Pad, wide and slow", { off: true }), m("Crush", 0.69, "Crushed level"), m("Lift", 0.76, "4 knobs"), m("Drum room", 0.35, "Small room level"), m("Voice throw", 0, "Voice to Dub echo"), m("Width", 0.5, "Master Width"), m("Last chorus", 0.1, "9 knobs")],
     waiting: [{ who: "moss", track: "Bass", text: "swap to “Rolling”", bar: 23, w: 1.6 }, { who: "pico", track: "Closed hats", text: "open the filter a little", bar: 25, w: 1.7 }, { who: "moss", track: "Chords", text: "thin out the low notes", bar: 28, w: 1.4 }],
     players: [["pico", "Hat variations", "Closed hats"], ["moss", "Drifting grains", "Rain on a tin roof"]],
     log: [["moss", "Bass", "made it answer the kick", "bars 17–32"], ["pico", "Closed hats", "wrote “Offbeat”", "Clips"], ["you", "Bass", "turned the cutoff down", "bar 9"], ["moss", "Rain on a tin roof", "built it from your recording", "bar 6"], ["pico", "Drum bus", "added a Clipper", "bar 4"]],
@@ -79,8 +79,8 @@ function nearlyEmpty() {
 
 // What the browser holds. `drag`: what a drop does with it.
 const LIBRARY = [
-  ["Instruments", [["Saw bass", "Round and low", "sound"], ["Two oscillators", "Pads and chords", "sound"], ["FM pair", "Bells and growls", "sound"], ["Grains", "Clouds from a recording", "sound"], ["Kick drum", "Made, not recorded", "sound"], ["Clap", "Made, not recorded", "sound"], ["Cold organ", "Yours", "sound", "yours"]]],
-  ["Effects", [["Compressor", "Evens out, or ducks", "effect"], ["Echo", "Repeats in time", "effect"], ["EQ", "Low, mid and high", "effect"], ["Filter", "Takes away highs or lows", "effect"], ["Phaser", "Slow sweeps", "effect"], ["Reverb", "Rooms and halls", "effect"], ["Drive", "Warm to broken", "effect"], ["Width", "Narrow to wide", "effect"]]],
+  ["Instruments", [["Saw bass", "Round and low", "sound"], ["Two oscillators", "Pads and chords", "sound"], ["FM pair", "Bells and growls", "sound"], ["Grains", "Granular", "sound"], ["Kick drum", "Synth drum", "sound"], ["Clap", "Synth drum", "sound"], ["Cold organ", "Yours", "sound", "yours"]]],
+  ["Effects", [["Compressor", "Dynamics, sidechain", "effect"], ["Echo", "Synced delay", "effect"], ["EQ", "Low, mid and high", "effect"], ["Filter", "Lowpass, highpass", "effect"], ["Phaser", "Slow sweeps", "effect"], ["Reverb", "Rooms and halls", "effect"], ["Drive", "Warm to broken", "effect"], ["Width", "Narrow to wide", "effect"]]],
   ["Effect chains", [["Glue for drums", "EQ, Compressor, Clipper", "chain", "yours"], ["Dub throw", "Echo, Filter, Tape", "chain", "yours"], ["Loud but alive", "EQ, Compressor, Limiter", "chain"]]],
   ["This song", [["Harbour rain.wav", "2:14 · recorded", "sample"], ["Voice, take 3.wav", "0:41", "sample"], ["Night ferry, bars 17–32.wav", "0:31 · bounce", "sample"]]],
 ];
