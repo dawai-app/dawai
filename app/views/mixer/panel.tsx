@@ -151,8 +151,8 @@ function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: A
     watch.observe(room.current!);
     return () => watch.disconnect();
   }, []);
-  // The keyboard goes to what was just added, once it's drawn.
-  useLayoutEffect(() => {
+  // The keyboard goes to what was just added, once it's drawn, and after the panel has given it back to "+ Add".
+  useEffect(() => {
     const e = added === undefined ? undefined : list.current!.querySelector<HTMLElement>(`[data-device="${CSS.escape(added)}"]`);
     if (!e) return;
     e.focus();

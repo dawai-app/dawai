@@ -143,20 +143,21 @@ test("with more devices than fit, “+3 more” scrolls Master's list, red if on
   await panel.getByRole("button", { name: "Add Filter" }).click();
   await panel.waitFor({ state: "detached" });
   await answered(page);
-  await devices(page).getByRole("button", { name: "Filter" }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches("[data-device]") && document.activeElement.textContent === "Filter");
   assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit" && JSON.stringify(m.steps).includes("add_node")).length), 1);
 
   await pretend(page, crowd);
-  // The list holds what was just added where it was, so it's back at its top first.
   await page.waitForFunction(() => document.querySelectorAll(".mx-list > button").length === 9);
-  await devices(page).evaluate((e) => { e.scrollTop = 0; });
   const more = page.locator(".mx-more");
   await more.waitFor();
   const hidden = Number((await more.innerText()).match(/\+(\d+) more/)![1]);
   assert.ok(hidden >= 3, String(hidden));
   assert.equal(await page.locator(".mx-more.bad").count(), 0);
   await clean(page, "more than fit");
-  // The last in the list fails.
+  // Checking the screen goes through everything by keyboard, which scrolls the list. So it's back at its top, and then one
+  // that's out of sight fails.
+  await devices(page).evaluate((e) => { e.scrollTop = 0; });
+  await more.waitFor();
   await pretend(page, (p) => { const last = [...p.song.values()].filter((t) => t.kind === "node" && t.in === "main" && t.name === "Room"); p.fails(last[0]!.id as never); });
   await page.locator(".mx-more.bad").waitFor();
   await more.click();
