@@ -5,6 +5,7 @@
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
 //! - [`Exports`] are the files that are being made of songs.
 //! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
+//! - [`library`] reads the folders of sounds a person picked, and only reads.
 //! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`Shelf`] is for opening another one while it runs.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
@@ -25,6 +26,7 @@ mod keeping;
 mod kept;
 mod keys;
 pub mod launch;
+pub mod library;
 mod measuring;
 pub mod memory;
 mod open_song;
