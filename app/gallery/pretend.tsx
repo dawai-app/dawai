@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import type { Fault, MadeUp, Ref, Saving, Step } from "../link/messages.ts";
+import type { Fault, MadeUp, PickedFolder, Ref, Saving, SoundInFolder, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
@@ -26,6 +26,19 @@ const covered = (): Thing[] => {
 };
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
+/** Three folders: one that was read, with a folder in it, one that wasn't since dawai started, and one that's gone. */
+const FOLDERS: PickedFolder[] = [{ folder: 1, name: "Drum loops", how: "read", sounds: 4 }, { folder: 2, name: "Field recordings", how: "not_read" }, { folder: 3, name: "Old disk", how: "cant", why: "gone" }];
+const IN_FOLDERS: SoundInFolder[] = [
+  { sound: 11, folder: 1, name: "Rain on tin.wav", length: 4 }, { sound: 12, folder: 1, name: "Cloud only.wav", only_online: true },
+  { sound: 13, folder: 1, name: "Kick dry.wav", in: { id: 1, name: "Kicks" }, length: 0.4 }, { sound: 14, folder: 1, name: "Kick with a very long name, played in the kitchen on a biscuit tin.aif", in: { id: 1, name: "Kicks" } },
+  { sound: 21, folder: 2, name: "Gulls.wav", length: 71 },
+];
+/** Only the Mac app has the dialog. Here it "picks" one more folder. */
+const picks = (p: Pretend) => async () => {
+  const folder = Math.max(0, ...p.picked.map((f) => f.folder)) + 1;
+  p.picks([...p.picked, { folder, name: "Snares", how: "not_read" }]);
+  return { folder };
+};
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
 const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you silence it or quit dawai. Then open dawai again" }; // as in crates/link/messages
@@ -38,6 +51,7 @@ const LOST: Clock = { now: () => performance.now(), later: (run, after) => { con
 
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
+  folders: (p) => { p.inFolders = IN_FOLDERS; p.picks(FOLDERS); },
   going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20
   goingclip: (p) => { // Moss removed the bass's first clip in the grid and its first on the timeline, for bar 20
     const all = [...p.song.values()], mine = all.filter((t) => t.kind === "clip" && t.in === bass) as { id: Id; row?: Id; at?: number }[];
@@ -99,7 +113,8 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
   });
+  const [pick] = useState(() => (ask.has("mac") ? () => picks((window as unknown as { pretend: Pretend }).pretend)() : undefined));
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
   const view = (ask.get("view") as View) ?? "Song";
-  return <Live as={as} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "racks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "racks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
 }

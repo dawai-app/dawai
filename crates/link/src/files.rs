@@ -27,7 +27,7 @@ const PIECE_WITHIN: Duration = Duration::from_secs(60);
 /// wait for nothing without the writing side being told that too.
 const LOOKS: Duration = Duration::from_millis(50);
 const LOOK: Duration = Duration::from_millis(1);
-const IS_WRITTEN: &str = "Wait until nothing writes in it any more, and then try again";
+const IS_WRITTEN: &str = "Wait until whatever is writing it has finished, and then try again";
 
 /// What a window can tell apart, of why a file didn't come in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -8,6 +8,7 @@ import type {
   AboutFile,
   AskOfFolders,
   HelloFolders,
+  HelloSound,
   OfFolders,
   OnScreen,
   PickedFolder,
@@ -226,12 +227,24 @@ export class Pretend {
         if (!it.open) return;
         if (typeof what !== "string") { it.pieces.push(what); says({ is: "took", bytes: size() }); return reads(); }
         it.hello = JSON.parse(what) as HelloFile;
+        const there = JSON.parse(what) as HelloFile | HelloSound;
+        if ("sound" in there) { this.files.splice(this.files.indexOf(it), 1); return this.#bringsSound(there, says, end); }
         if (this.files.some((f) => f !== it && f.open && f.hello)) { says({ is: "no", version: this.version, why: "busy", wrong: "Another file from this window is still coming in", fix: "Wait for it, and then try again" }); return end(); }
         says({ is: "ready" });
         reads();
       } };
     },
+    folders: (to) => this.folders(to),
   };
+  /** The sounds from folders that windows asked for. */
+  readonly broughtSounds: HelloSound[] = [];
+  #bringsSound(hello: HelloSound, says: (...all: AboutFile[]) => void, end: () => void) {
+    this.broughtSounds.push(hello);
+    this.#named = this.inFolders.find((s) => s.sound === hello.sound)?.name.replace(/\.[^.]*$/, "") ?? "Sound";
+    if (this.aboutFile) { says(this.aboutFile); if (this.aboutFile.is !== "read") end(); return; }
+    says({ is: "ready", bytes: 100 });
+    if (!this.keepsFiles) says({ is: "took", bytes: 100 }, { is: "read", file: `${hello.sound}.wav`, name: this.#named });
+  }
   /** The folders that were picked, with what's in each: an example of its messages, and no disk. Opening one reads it at once. */
   picked: PickedFolder[] = [];
   /** What's in them, in the order it's shown. */
