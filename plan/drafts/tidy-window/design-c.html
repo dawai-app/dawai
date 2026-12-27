@@ -416,6 +416,7 @@ input { user-select: text; -webkit-user-select: text; }
 .cols > .col:not(.sel, .rowsc) { flex-basis: 106px; } .col .clip { font-stretch: 90%; } .cols > .col:not(.sel) .ft .ms { padding: 0 3px; }
 .small .cols > .col.sel .cl .clip:not(.on) { display: none; }
 .cols > .col:not(.sel) .ft .bts { flex-wrap: wrap; } .cols > .col:not(.sel) .ft .out { flex: 0 0 100%; min-height: 24px; }
+.small .cols > .col:not(.sel) { gap: 2px; } .small .cols > .col:not(.sel) .ft { padding-bottom: 2px; } .small .cols > .col:not(.sel) .ft .out { display: none; } .small .cols > .col:not(.sel) .fx { padding-top: 3px; gap: 2px; }
 </style>
 <div id="strip"><b>Drawing C: tracks open where they are</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>Also <button data-state="">Ordinary</button><button data-state="live">Looping, solo</button><button data-state="unsaved">Not saved</button><button data-state="stopped">dawai stopped</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master. Right-click anything.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>
