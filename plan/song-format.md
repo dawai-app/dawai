@@ -66,7 +66,7 @@ A rack is a name round nodes that are next to each other on one track. It's only
   - It's asked of edits, undo and what lands. An opened file isn't asked, nor is anything else that was done before, so a song always opens. If a rack is off like that already, other edits go on as usual.
 - **An older copy of dawai refuses a song that has a rack,** as it does one with [a text about it](#the-text-about-the-song). Once every rack is gone and the song is saved, it opens there again, without the history from before that. A song without a rack is saved byte for byte as it was before there were any.
 
-**What `song` does with them,** each one change and one undo. So far nothing but tests calls these:
+**What `song` does with them,** each one change and one undo. A window asks for each as an action, and no agent's tool can yet. Besides, a window's plain steps set only a rack's name and a macro's `pinned`:
 
 - **Group** makes a rack of some nodes, and takes only neighbours: if sound goes out of them and comes back through another node, it's refused and says which. Controls on the track that move something, and only what's in the rack, come along by themselves. A control that's named goes in and keeps its cables, but a macro that also moves something outside is refused.
 - **Ungroup** takes only the rack away. A macro of it that moves something stays, as a macro on the track. One that moves nothing goes, and that's the only time ungrouping asks the engine for a new plan, unless the rack is off. The sound is the same then too. **If the rack is off, each node in it is switched off by itself,** so it stays as it was heard. Undo gives back each node's own switch.
