@@ -18,9 +18,9 @@ const reads = (page: Page, name: string) => slider(page, name).getAttribute("ari
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent);
 
 test("by keyboard: it opens on the first control, an amount changes its own send, and Escape goes back to the button", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Output of Bass: Master +1");
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Output of Bass: Master");
   await button(page, "Output of Hats: No output").waitFor();
-  await button(page, "Output of Perc: Room +1").waitFor();
+  await button(page, "Output of Perc: No output").waitFor();
   await bass.focus();
   await page.keyboard.press("Enter");
   await panel(page, "Bass").waitFor();
@@ -37,7 +37,7 @@ test("by keyboard: it opens on the first control, an amount changes its own send
   assert.ok((all[0]![2] as number) > -20 && all[1]![2] === "after", String(all));
   await page.keyboard.press("Escape");
   await panel(page, "Bass").waitFor({ state: "hidden" });
-  assert.equal(await focused(page), "Output of Bass: Master +1");
+  assert.equal(await focused(page), "Output of Bass: Master");
   await button(page, "Output of Room: Master").click();
   await panel(page, "Room").getByText("Coming in: Bass, Perc").waitFor();
   assert.deepEqual(faults, []);
@@ -62,7 +62,7 @@ test("Remove takes that one cable, and Undo brings back the same amount", async 
 
 test("an agent removes a send that's being dragged: nothing else changes", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Perc: Room +1").click();
+  await button(page, "Output of Perc: No output").click();
   const other = await reads(page, "Perc to Echo"), box = (await slider(page, "Perc to Room").boundingBox())!, y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
@@ -80,7 +80,7 @@ test("an agent removes a send that's being dragged: nothing else changes", async
 
 test("an agent deletes a track it goes to: the panel says who, with Undo", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Bass: Master +1").click();
+  await button(page, "Output of Bass: Master").click();
   await slider(page, "Bass to Room").waitFor();
   await page.evaluate(({ room, low }) => (window as unknown as Its).pretend.by("a2", { remove: low.out }, { remove: low.in }, { remove: low.feed }, { remove: room }), ids);
   const said = panel(page, "Bass").getByRole("alert");
@@ -95,7 +95,7 @@ test("an agent deletes a track it goes to: the panel says who, with Undo", async
 
 test("while something moves a send, its number beside the place runs, and the line under it says where it was left", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Perc: Room +1").click();
+  await button(page, "Output of Perc: No output").click();
   await slider(page, "Perc to Echo").waitFor();
   const places = panel(page, "Perc").locator(".place"), room = places.first(), echo = places.last();
   const shows = (number: string, line: string) => page.waitForFunction(([number, line]) => {
@@ -121,7 +121,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   const cables = () => page.evaluate((feed) => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "cable" && x.to === feed ? [[x.into, "amount" in x && x.amount]] : [])).filter(([into]) => into === "level"), ids.second.feed);
   const move = async (from: string) => {
-    await button(page, "Output of Perc: Room +1").click();
+    await button(page, "Output of Perc: No output").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Map to macro…" }).click();
     await page.getByRole("menuitem", { name: from }).click();

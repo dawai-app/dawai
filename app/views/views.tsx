@@ -14,13 +14,19 @@ import { channels, drawn, heardAt, lineOf, listeners, notYet, sounding, typing, 
 import type { Opened, Part, Slots } from "./slot.ts";
 import { openSound } from "./tabs/sound.tsx";
 import { SoundRow } from "./soundrow.tsx";
+import { MixerPanel } from "./mixer/below.tsx";
+import { lettersOf } from "./mixer/letters.ts";
+import { Lettered } from "./mixer/sends.tsx";
 import { Strip } from "./mixer/strip.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
 export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keeping; selected?: string; onSelect: (track: string) => void; opened?: Opened }
 export interface WithEditor { tabs: Slots["tabs"]; tab: string; onTab: (tab: string) => void; tall: Tall;
-  open: boolean; onOpen: (open: boolean) => void } // the panel below, in Song and Clips
+  open: boolean; onOpen: (open: boolean) => void; // the track's editors: in Song and Clips the panel below, while it shows them
+  mixer?: MixerBelow } // a page of the gallery that's only a part of the window has none
+/** The mixer in the panel below, in Song and in Sound. `shown`: it's there. `last`: "Show" brings it back. */
+export interface MixerBelow { shown: boolean; last: boolean; show: () => void; hide: () => void; press: (track: string, device?: string) => void }
 
 export const NoTracks = ({ act }: { act: Act }) => (
   <Blank title="No tracks yet" action={[{ name: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Search sounds", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
@@ -28,16 +34,18 @@ export const NoTracks = ({ act }: { act: Act }) => (
 
 /* ---- Clips ---- */
 
-/** What the grid needs for one row whole and half of the next: the names, those rows, "Stop all" and the mixer, as
+/** What the grid needs for one row whole and half of the next: the names, those rows, "Stop all" and the mixer (`foot`), as
  *  `.clips` in clips.css has them, and a little for a scroll bar. */
-const ROW_AND_A_HALF = 34 + 64 + 6 + 32 + 30 + 112 + 10;
+const rowAndAHalf = (foot: number) => 34 + 64 + 6 + 32 + 30 + foot + 10;
+/** How high the mixer under the clips is: with something sent, the send knobs stand under each track's output. */
+const FOOT = 132, FOOT_WITH_SENDS = 186;
 /** In a low window the mixer gives way, and the panel begins low enough for every clip and the row of Stop buttons. */
 const allClips = (rows: number) => 34 + rows * 64 + 32 + 30 + 10;
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
   const { part: { song, now, act }, selected, onSelect, openSlot, open, onOpen } = p;
   const connects = useConnects(), gave = useLow() && open;
-  const rows = gridRows(song);
+  const rows = gridRows(song), letters = lettersOf(song), foot = letters.size ? FOOT_WITH_SENDS : FOOT;
   const tracks = drawn(song), page = useRef<HTMLDivElement>(null);
   const nameOf = (track: string) => page.current?.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(track)}"]`);
   const close = () => {
@@ -74,30 +82,30 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   };
   return (
     <>
-      <div ref={page} className={"clips scrolls" + (gave ? " gave" : "")} style={{ "--rows": rows, "--tracks": tracks.length } as Record<string, number>}>
+      <div ref={page} className={"clips scrolls" + (gave ? " gave" : "")} data-mixer-view style={{ "--rows": rows, "--tracks": tracks.length, "--foot": `${foot}px`, "--top": letters.size ? "72px" : "18px" } as Record<string, number | string>}>
         <div className="corner top" />
-        <NamesRow {...{ song, act, selected, open }} onPress={openOn} />
+        <NamesRow {...{ song, act, letters, selected, open }} onPress={openOn} />
         <RowHeads song={song} act={act} />
         <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} onShow={openClip} />
         <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
         <div className="stops">{tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
         <div className="corner foot">{song.master && <><button type="button" className="master-name" data-track-name="main" aria-expanded={open && selected === "main"} aria-pressed={selected === "main"} aria-label="Master: show its sound" onClick={showMaster}>Master</button><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} coming={song.master.levelComing} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} clipped={song.master.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(song.master.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>
-        <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} onListens={(box) => showTrigger(t, box)} />)}</div>
+        <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} chosen={selected === t.id} onOpen={onSelect} onListens={(box) => showTrigger(t, box)} />)}</div>
       </div>
-      {open ? <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={gave ? allClips(rows) : ROW_AND_A_HALF} panel={{ onHide: close, onName: () => onOpen(false), ...(gave && { onMixer: close }) }} />
+      {open ? <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={gave ? allClips(rows) : rowAndAHalf(foot)} panel={{ onHide: close, onName: () => onOpen(false), ...(gave && { onMixer: close }) }} />
         : <ShutPanel track={below} onOpen={() => { onSelect(below.id); onOpen(true); }} />}
     </>
   );
 }
 
-const NamesRow = ({ song, act, selected, open, onPress }: { song: Song; act: Act; selected?: string; open: boolean; onPress: (track: string) => void }) => (
-  <div className="names">{drawn(song).map((t) => <Name key={t.id} track={t} act={act} selected={selected === t.id} open={open && selected === t.id} onPress={() => onPress(t.id)} />)}</div>
+const NamesRow = ({ song, act, letters, selected, open, onPress }: { song: Song; act: Act; letters: ReadonlyMap<string, string>; selected?: string; open: boolean; onPress: (track: string) => void }) => (
+  <div className="names">{drawn(song).map((t) => <Name key={t.id} track={t} letter={letters.get(t.id)} act={act} selected={selected === t.id} open={open && selected === t.id} onPress={() => onPress(t.id)} />)}</div>
 );
 
-function Name({ track: t, act, selected, open, onPress }: { track: Track; act: Act; selected: boolean; open: boolean; onPress: () => void }) {
-  const { props, menu } = useLeavingMenu(act, t);
+function Name({ track: t, letter, act, selected, open, onPress }: { track: Track; letter?: string; act: Act; selected: boolean; open: boolean; onPress: () => void }) {
+  const { props, menu } = useLeavingMenu(act, t), said = `${letter ? `${letter}, ` : ""}${nameAloud(t)}`;
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-track-name={t.id} aria-expanded={open} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-track-name={t.id} aria-expanded={open} aria-pressed={selected} aria-label={t.leaving ? `${said}, ${saidLeaving(t.leaving)}` : said} style={trackVars(t.colour)} onClick={onPress} {...props}><Lettered letter={letter} colour={t.colour}><TrackName track={t} /></Lettered></button>
     {menu}
   </>);
 }
@@ -105,7 +113,7 @@ function Name({ track: t, act, selected, open, onPress }: { track: Track; act: A
 /* ---- Sound ---- */
 
 export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; pinned?: boolean }) {
-  const { part: { song, now, act, open }, keeping, selected, onSelect } = p;
+  const { part: { song, now, act, open }, keeping, selected, onSelect, mixer } = p;
   const [view, narrow] = useNarrow();
   const tracks = drawn(song);
   if (!tracks.length) return <NoTracks act={act} />;
@@ -120,7 +128,8 @@ export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
           {song.master && row(song.master)}
         </div>
       </div>
-      <Editor {...p} track={track} />
+      {mixer?.shown ? <MixerPanel under="Sound" part={p.part} keeping={keeping} selected={selected} onPress={mixer.press} onHide={mixer.hide} />
+        : <Editor {...p} track={track} onMixer={mixer?.show} />}
     </>
   );
 }

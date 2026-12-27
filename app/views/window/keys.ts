@@ -7,7 +7,9 @@ import type { Picked } from "../picked.ts";
 import { zoomKey } from "../scroll.ts";
 import type { Timeline } from "../timeline.ts";
 
-export function useKeys({ go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned }: { go: Goto["go"]; act: Act; selected?: string; trouble?: Trouble; fault?: Fault; view: View; line: Timeline; song: Song; now: Now; picked: Picked; setView: (view: View) => void; list: (open: boolean) => void; findSound: () => void; setPinned: (open: boolean) => void }) {
+export function useKeys({ go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer }: { go: Goto["go"]; act: Act; selected?: string; trouble?: Trouble; fault?: Fault; view: View; line: Timeline; song: Song; now: Now; picked: Picked; setView: (view: View) => void; list: (open: boolean) => void; findSound: () => void; setPinned: (open: boolean) => void; mixer: () => void }) {
+  const mixes = useRef(mixer);
+  mixes.current = mixer;
   const goes = useRef(go);
   goes.current = go;
 
@@ -19,6 +21,7 @@ export function useKeys({ go, act, selected, trouble, fault, view, line, song, n
       if (to) setView(to);
       else if (view === "Song" && zoomKey(key, line)) {}
       else if (key === "?") list(true);
+      else if (key === "x") { if (!e.repeat) mixes.current(); }
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       // Shift with the comma key gives another sign on some keyboards, so it goes by the key too.

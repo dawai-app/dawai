@@ -1,4 +1,4 @@
-// The mixer in the panel below, on the window's own parts and a program that stands in for dawai.
+// The mixer in the panel below Song and Sound, in the window on a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -8,9 +8,16 @@ import { settled, theGallery } from "./open.ts";
 import { answered, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = mixing();
-const open = (view: "Song" | "Sound", scene = "lowmixing") => gallery.open(`lowmixer&view=${view}&pretend=${scene}`);
+/** The window with the mixer open, as "Mixer" opens it. */
+const open = async (view: "Song" | "Sound", scene = "lowmixing") => {
+  const it = await gallery.open(`view=${view}&pretend=${scene}&layout=first`);
+  await it.page.getByRole("button", { name: "Mixer", exact: true }).click();
+  await it.page.locator(".mx").waitFor();
+  return it;
+};
 const clean = async (page: Page, where?: string) => { await settled(page); assert.deepEqual(await problems(page), [], where); };
 const bar = (page: Page) => page.getByRole("group", { name: "Below" });
+const mixerButton = (page: Page) => button(page, "Mixer");
 const mixer = (page: Page) => page.locator(".mx");
 const strip = (page: Page, track: string) => page.locator(`.mx-strip[data-drop-track="${track}"]`);
 const devices = (page: Page) => page.getByRole("group", { name: "Master’s devices" });
@@ -29,7 +36,8 @@ const crowd = (p: Its["pretend"]) => {
 test("a column for each track with its sends in rows, Master at the right, and all of it in a small window", async () => {
   const { page, faults } = await open("Song");
   await knob(page, "Keys to Crushed").waitFor();
-  assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Kick", "Mixer"]);
+  assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Kick", "Mixer", "Hide"]);
+  assert.equal(await mixerButton(page).getAttribute("aria-expanded"), "true");
   assert.equal(await mixer(page).locator(".mx-strip").count(), 10);
   assert.deepEqual(await page.locator(".mx-to").allTextContents(), ["A Big hall", "B Dub echo", "C Small room", "D Crushed"]);
   // A send stands on one line all the way across, with its name, and its amount beside it.
@@ -45,28 +53,26 @@ test("a column for each track with its sends in rows, Master at the right, and a
   assert.equal(await top(page, ".mx-master .level .slot"), await top(page, `.mx-strip[data-drop-track="${ids.kick}"] .level .slot`));
   assert.deepEqual(await devices(page).getByRole("button").allInnerTexts(), ["EQ", "Limiter"]);
   assert.equal(await page.locator(".mx-master").getByRole("button", { name: /Solo|Mute|Output/ }).count(), 0);
-  const last = await page.locator(".mx-master").evaluate((e) => Math.round(e.getBoundingClientRect().right));
-  assert.ok(last > 1400 && last <= 1440, String(last));
+  assert.equal(await page.locator(".mx-master").evaluate((e) => Math.round(e.getBoundingClientRect().right)), await mixer(page).evaluate((e) => Math.round(e.getBoundingClientRect().right)));
   await clean(page);
   assert.equal(await asked(page), 0);
 
   await page.setViewportSize({ width: 1080, height: 600 });
   await settled(page);
-  assert.equal(await page.locator(".mixer-panel").evaluate((e) => e.getBoundingClientRect().height), 292);
+  assert.equal(await page.locator(".mx-panel").evaluate((e) => e.getBoundingClientRect().height), 292);
   assert.deepEqual(await mixer(page).evaluate((e) => [e.scrollHeight - e.clientHeight, e.getBoundingClientRect().bottom <= innerHeight]), [0, true], "nothing is out of sight below");
   await clean(page, "small");
   assert.deepEqual(faults, []);
 });
 
-test("X, Mixer and Hide shut and open it, and Escape shuts it", async () => {
+test("X, Mixer and Hide shut and open it in Song, and Escape shuts it", async () => {
   const { page, faults } = await open("Song");
-  await mixer(page).waitFor();
   const shut = () => mixer(page).waitFor({ state: "detached" });
   await page.keyboard.press("x");
   await shut();
   await page.keyboard.press("x");
   await mixer(page).waitFor();
-  await bar(page).getByRole("button", { name: "Mixer" }).click();
+  await mixerButton(page).click();
   await shut();
   await button(page, "Show").click();
   await mixer(page).waitFor();
@@ -103,29 +109,47 @@ test("under Song a name opens that track and “Mixer” goes back, and a send, 
 
   await mixer(page).getByRole("button", { name: "Snare", exact: true }).click();
   await mixer(page).waitFor({ state: "detached" });
-  await page.getByRole("region", { name: "Snare" }).locator(".graph-low").waitFor();
-  assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Snare", "Mixer"]);
+  await page.getByRole("region", { name: "Snare editor" }).waitFor();
+  assert.equal(await button(page, "Snare: panel").getAttribute("aria-expanded"), "true");
   await clean(page, "a track");
-  await bar(page).getByRole("button", { name: "Mixer" }).click();
+  await mixerButton(page).click();
   await mixer(page).waitFor();
+  // The track's name in the mixer's bar goes to the track too.
+  await button(page, "Snare: panel").click();
+  await page.getByRole("region", { name: "Snare editor" }).waitFor();
+  await mixerButton(page).click();
   // One of Master's devices opens Master, with it chosen.
   await devices(page).getByRole("button", { name: "Limiter" }).click();
-  await page.getByRole("region", { name: "Master" }).locator(".graph-low [aria-pressed=true]", { hasText: "Limiter" }).waitFor();
+  await page.getByRole("region", { name: "Master editor" }).locator("[aria-pressed=true]", { hasText: "Limiter" }).waitFor();
   assert.deepEqual(faults, []);
 });
 
-test("under Sound a press shows the graph above and the mixer stays, and the bar has no name", async () => {
-  const { page, faults } = await open("Sound");
-  await mixer(page).waitFor();
-  assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Mixer"]);
+test("under Sound the mixer takes the editor's place, and “Mixer”, X or Escape brings the editor back with its tab", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=lowmixing");
+  const editor = page.locator(".editor:not(.mx-panel)"), tab = () => editor.getByRole("tab", { selected: true }).innerText();
+  await editor.getByRole("tab", { name: "Sound" }).click();
+  const back = async (how: () => Promise<unknown>) => {
+    await mixerButton(page).click();
+    await mixer(page).waitFor();
+    assert.equal(await mixerButton(page).getAttribute("aria-expanded"), "true");
+    assert.equal(await editor.count(), 0);
+    assert.equal(await button(page, "Hide").count(), 0, "nothing is hidden");
+    await how();
+    await editor.waitFor();
+    assert.equal(await tab(), "Sound");
+  };
+  await back(() => mixerButton(page).click());
+  await back(() => page.keyboard.press("x"));
+  await back(() => page.keyboard.press("Escape"));
+  // A press on a name or a device shows it in the rows above, and the mixer stays.
+  await mixerButton(page).click();
   await mixer(page).getByRole("button", { name: "Bass", exact: true }).click();
-  await page.locator(".graph-bar .track-name", { hasText: "Bass" }).waitFor();
-  assert.equal(await mixer(page).getByRole("button", { name: "Bass", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.locator(".sound-row.selected", { hasText: "Bass" }).waitFor();
   await page.locator(".mx-to", { hasText: "Dub echo" }).click();
-  await page.locator(".graph-bar .track-name", { hasText: "Dub echo" }).waitFor();
+  await page.locator(".sound-row.selected", { hasText: "Dub echo" }).waitFor();
   await devices(page).getByRole("button", { name: "Limiter" }).click();
-  await page.locator(".graph-bar .track-name", { hasText: "Master" }).waitFor();
-  await page.locator(".graph-view [aria-pressed=true]", { hasText: "Limiter" }).waitFor();
+  await page.locator(".sound-row.master.selected [aria-pressed=true]", { hasText: "Limiter" }).waitFor();
+  assert.equal(await devices(page).getByRole("button", { name: "Limiter" }).getAttribute("aria-pressed"), "true");
   assert.equal(await mixer(page).count(), 1);
   await clean(page);
   await page.setViewportSize({ width: 1080, height: 600 });

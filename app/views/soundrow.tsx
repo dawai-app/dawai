@@ -6,6 +6,8 @@ import { useTaking } from "./taking.tsx";
 import { useChangeTo } from "./changeto.tsx";
 import { useConnects } from "./connecting.tsx";
 import { WhereItGoes } from "./mixer/goes.tsx";
+import { lettersOf } from "./mixer/letters.ts";
+import { Lettered } from "./mixer/sends.tsx";
 import type { Kept } from "./kept.ts";
 import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "./leaving.tsx";
 import { closes, lineOf, whyLeaving, onLine, onRows, pitches, reachesNothing, sounding, typing, wayBack, type Act, type Channel, type Clip, type Lack, type Node, type Now, type Song, type Track, withGone } from "./model.ts";
@@ -17,6 +19,7 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
   const t = channel as Track; // Master is one without a colour, which is looked for before it's used
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
   const why = whyLeaving(t), leaving = useLeavingMenu(act, t), main = t.id === "main", level = main ? "Master level" : `${t.name} level`;
+  const letter = lettersOf(song).get(t.id);
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour ?? 0)[clip ? "lit" : "rest"];
   // A plain send's `feed` is in "To …", so it has no box here, unless there's something to see on it.
   const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
@@ -26,8 +29,8 @@ export function SoundRow({ song, now, act, track: channel, selected, kept, onSel
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (main ? " master" : (clip ? "" : " silent") + (why ? " leaving" : t.coming?.whole ? " coming" : ""))} style={t.colour === undefined ? undefined : trackVars(t.colour)} data-track={t.id} data-drop-track={main ? undefined : t.id}>
       {!t.unreached && <i className="wire" />}
-      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={main ? "Master: show its sound" : `${nameAloud(t)}: ${clip ? clip.name : "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={() => { choose({}); onSelect(); }} {...(!main && leaving.props)}>
-        <b><TrackName track={t} /></b>
+      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={main ? "Master: show its sound" : `${letter ? `${letter}, ` : ""}${nameAloud(t)}: ${clip ? clip.name : "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={() => { choose({}); onSelect(); }} {...(!main && leaving.props)}>
+        <b>{main ? t.name : <Lettered letter={letter} colour={t.colour}><TrackName track={t} /></Lettered>}</b>
         {!main && <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
           if (!clip) return;
           drawNotes(c, onRows(t, clip.notes), { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);

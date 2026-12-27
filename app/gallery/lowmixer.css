@@ -1,5 +1,0 @@
-/* The page of the mixer below: see lowmixer.tsx. The panel is as high as the drawing's, at both sizes. */
-.low-panel.mixer-panel { flex-basis: 328px; background: var(--ground); }
-.low-panel.mixer-panel.shut { flex-basis: 42px; }
-.low-song { flex: 1; margin: 0; padding: 12px; }
-@media (max-width: 1100px) { .low-panel.mixer-panel { flex-basis: 292px; } .low-panel.mixer-panel.shut { flex-basis: 42px; } }

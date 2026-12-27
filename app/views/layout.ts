@@ -62,6 +62,20 @@ export function useBelow(shown?: boolean): [Record<Below, boolean>, (view: Below
   return [{ Song: pressed.Song ?? false, Clips: pressed.Clips ?? !small }, set];
 }
 
+/** The views whose panel below can show the mixer. */
+export type Mixed = "Song" | "Sound";
+
+/** Whether the panel below shows the mixer, in each view by itself. In Song it may be shut and still show the mixer the next
+ *  time, so `useBelow` says whether it's open there. In Sound the mixer stands where the editor does. */
+export function useMixer(): [Record<Mixed, boolean>, (view: Mixed, on: boolean) => void] {
+  const [is, change] = useState<Record<Mixed, boolean>>(() => ({ Song: false, Sound: false, ...(remembered().mixer as Partial<Record<Mixed, boolean>> | undefined) }));
+  const set = useCallback((view: Mixed, on: boolean) => {
+    remember({ mixer: { ...(remembered().mixer as object), [view]: on } });
+    change((was) => (was[view] === on ? was : { ...was, [view]: on }));
+  }, []);
+  return [is, set];
+}
+
 const PANELS = ["browser", "agents"] as const;
 
 /** The browser at the left and Agents at the right. `tracks`: how many the song has, or nothing while there's no song.

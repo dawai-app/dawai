@@ -1,4 +1,4 @@
-// A track's output and sends in the mixer, on the window's own parts and a program that stands in for dawai.
+// A track's output and sends under its clips, in the window on a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -8,7 +8,7 @@ import { settled, theGallery } from "./open.ts";
 import { answered, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = mixing();
-const open = (more = "mixing") => gallery.open(`mixer&pretend=${more}`);
+const open = (more = "mixing") => gallery.open(`view=Clips&pretend=${more}`);
 const clean = async (page: Page, where?: string) => { await settled(page); assert.deepEqual(await problems(page), [], where); };
 const strip = (page: Page, track: string) => page.locator(`.strip[data-drop-track="${track}"]`);
 const knob = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
@@ -52,6 +52,8 @@ test("letters in the order of the tracks, where an output goes, and each send at
 
   await button(page, "Output of Bass: Master").click();
   await page.getByRole("dialog", { name: "Output of Bass" }).getByText("Sidechain: Kick").waitFor();
+  // With all four under the track, the panel has no knobs of them.
+  assert.equal(await page.getByRole("group", { name: "Sends of Bass" }).count(), 1);
   await clean(page, "the output panel");
   assert.deepEqual(faults, []);
 });
@@ -108,11 +110,17 @@ test("a send in use turns its own amount, and a fifth track sent to makes three 
   const more = button(page, "+2 more sends of Snare");
   await more.waitFor();
   assert.equal(await strip(page, ids.snare).locator(".track-sends > .send-knobs > .send").count(), 3);
+  // Neither of the two that have no place is used: it's dim, and names them.
+  assert.equal(await more.getAttribute("title"), "D Crushed, E Tape");
+  assert.equal(await strip(page, ids.snare).locator(".send-more.idle").count(), 1);
+  assert.equal(await strip(page, ids.kick).locator(".send-more.idle").count(), 0, "Kick's Tape is in use");
+  assert.equal(await strip(page, ids.kick).getByRole("button", { name: "+2 more sends of Kick" }).getAttribute("title"), "D Crushed, E Tape -12 dB");
   await clean(page, "five");
   await more.press("Enter");
   const all = page.getByRole("dialog", { name: "Output of Snare" }).getByRole("group", { name: "Sends of Snare" });
   await all.waitFor();
   assert.equal(await all.locator(".send").count(), 5);
+  assert.deepEqual(await all.locator("button.send-letter").allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, ""))), ["ABighall", "BDubecho", "CSmallroom", "DCrushed", "ETape"]);
   await clean(page, "all five in the panel");
   assert.deepEqual(faults, []);
 });

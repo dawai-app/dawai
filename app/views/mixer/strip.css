@@ -1,11 +1,14 @@
 /* The mixer’s columns, and where a track goes. */
-.strip { display: flex; gap: 4px; min-width: 0; }
+/* Its output and sends stand above, as high on every track (`--top`, from ClipsView), so the levels are in one line. */
+.strip { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: var(--top) auto; gap: 4px; align-content: start; min-width: 0; }
+.strip > .top { grid-column: 1 / -1; min-width: 0; font-size: var(--text-small); }
+.strip > .top > .goes-words { justify-self: start; }
 .strip > .stands > .stands > .level .slot, .strip > .still > .stands > .level .slot { height: 102px; }
-.strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
+.strip > .rest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
 .strip .where { min-width: 0; max-width: 100%; }
-.strip .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip .where > .button.quiet { min-height: 18px; justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .where > .popover { font-size: var(--text-body); line-height: normal; }
 /* It hangs under the level, which stays in line with its track's cable. */
 .out > .where { position: absolute; left: 8px; right: 8px; top: calc(100% - 2px); line-height: 18px; }

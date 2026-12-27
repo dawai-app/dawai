@@ -505,9 +505,12 @@ test("a track's strip: pan turns, a moved level says by what, Master has a level
   await settled(page);
   assert.notEqual(await says(master), "0.0 dB, mapped: Energy");
   assert.match(await says(pan), /% left/);
+  // It's in the panel of the track's output, which shuts as it shows the box.
+  await page.getByRole("button", { name: /^Output of Bass/ }).click();
   await page.getByRole("button", { name: "Sidechain: Kick, Bass. Show where" }).click();
   await page.locator('[data-listens] select:focus').waitFor();
   assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
+  assert.equal(await page.getByRole("dialog", { name: "Output of Bass" }).count(), 0);
   assert.deepEqual(faults, []);
 });
 
