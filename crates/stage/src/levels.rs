@@ -1,5 +1,5 @@
 //! How loud a source begins, by its `level` in dB. Agents and the window both read it here.
-//! And what it becomes when another source comes in its place.
+//! And what it becomes when another source comes in its place, or when it comes to another track in its box.
 //! A ready-made sound of several sources keeps their balance, and is turned down as a whole: see [`Old::turns_down`].
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
 
@@ -271,6 +271,84 @@ impl Old {
         }
         Ok(by)
     }
+}
+
+/// The most this cable can lift the level it goes to. What goes below 0 as well as above lifts it with either sign: a Touch does by
+/// pitch, for notes below C4. It counts also when its control is switched off: it can be switched on.
+fn lifts(records: &Records, cable: Id, amount: f64) -> f64 {
+    let from = records.value(cable, "from").and_then(|from| from.id());
+    let is = from.and_then(|from| records.value(from, "is"));
+    let is = is.as_ref().and_then(Value::text).unwrap_or_default();
+    match ["lfo", "free_lfo", "random", "touch"].contains(&is) || gives_sound(records, is) {
+        true => amount.abs(),
+        false => amount.max(0.0),
+    }
+}
+
+fn gives_sound(records: &Records, is: &str) -> bool {
+    records.nodes().get(is).is_some_and(|info| info.gives_sound)
+}
+
+/// Turns down a Notes box that comes to a track beside another source. `all` is the box and what's in it. No source in it may get
+/// above where one begins that's added there by hand, with its curves and with all that lifts it. An effect in it whose own
+/// `level` is above its start makes the sources louder, so that counts too. If one is too loud, all of them go down by as
+/// much, and stay as loud beside each other as they were. Gives by how many dB. At 0 it changes nothing.
+pub fn comes_beside(draft: &mut SongDraft, all: &[Id]) -> Result<f64, Refusal> {
+    let records = draft.records();
+    let is = |id: Id| Some(records.value(id, "is")?.text()?.to_string());
+    let highest = |id: Id, start: f64| {
+        let set = records.value(id, "set.level");
+        let set = set.and_then(|level| level.number()).unwrap_or(start);
+        let points = points_of_level(records, id).into_iter();
+        let highest = points.map(|(_, value)| value).fold(set, f64::max);
+        let cables = cables_to_level(records, id).into_iter();
+        highest
+            + cables
+                .map(|(cable, amount)| lifts(records, cable, amount))
+                .sum::<f64>()
+    };
+    let mut sources = vec![];
+    let mut lifted = 0.0;
+    for id in all {
+        let Some(is) = is(*id) else { continue };
+        if let Some((start, low, high)) = level_of(records, &is) {
+            let most = by_hand(&is).unwrap_or(start);
+            sources.push((*id, start, low, high, highest(*id, start) - most));
+            continue;
+        }
+        let level = records.nodes().get(&is).and_then(|n| n.setting("level"));
+        let start = level.and_then(|level| level.start.as_ref()?.number());
+        lifted += start.map_or(0.0, |start| (highest(*id, start) - start).max(0.0));
+    }
+    let too_loud = sources.iter().map(|(.., over)| over + lifted);
+    // In whole tenths, because agents are shown it. Up, so it's never louder.
+    let by = (too_loud.fold(0.0, f64::max) * 10.0 - 1e-6).ceil() / 10.0;
+    if by <= 0.0 {
+        return Ok(0.0);
+    }
+    let mut steps = vec![];
+    for (id, start, low, high, _) in sources {
+        let set = records.value(id, "set.level");
+        let set = set.and_then(|level| level.number()).unwrap_or(start);
+        let lower = |level: f64| (level - by).clamp(low, high);
+        steps.push(Step::set(id, "set.level", lower(set)));
+        let points = points_of_level(records, id);
+        let top = points.iter().map(|(_, value)| *value).fold(set, f64::max);
+        for (point, value) in points {
+            steps.push(Step::set(point, "value", lower(value)));
+        }
+        // What the bottom of the range didn't let the number go down by, what lifts it goes down by.
+        let mut left = by - (top - lower(top));
+        for (cable, amount) in cables_to_level(records, id) {
+            let less = left.min(lifts(records, cable, amount));
+            if less > 1e-6 {
+                steps.push(Step::set(cable, "amount", amount - less * amount.signum()));
+                left -= less;
+            }
+        }
+    }
+    steps.into_iter().try_for_each(|step| draft.step(step))?;
+    Ok(by)
 }
 
 /// The cables that move this source's level, and by how much.

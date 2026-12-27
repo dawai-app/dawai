@@ -15,6 +15,7 @@ export interface Setting {
   mover?: () => Mover | undefined; // what has it where `at` says. Nothing when that isn't known: then nobody guesses
   coming?: () => Coming | undefined; // what a change that waits will set it to. It's marked, and what's heard stays as it is
   start?: number; // where Delete and double-click put it back
+  notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
@@ -53,18 +54,19 @@ export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, pe
 /** Where it was left. What has it now is said beside this, so two things are left out: that it has automation, and that a ramp
  *  has turned that off. */
 const leftReads = (s: Setting, m?: Named) => reads({ ...s, ...(s.movedBy === "automation" && { movedBy: undefined }), ...(m && m.does !== "curve" && !m.on && m.curved && { back: undefined }) });
+const said = (does: Named["does"]) => (does === "ramp" ? "fade" : does);
 /** In the middle of a sentence. */
-const whose = ({ who, does }: Named) => (!who ? `a ${does}` : who.shape === 0 ? `your ${does}` : `${who.name}’s ${does}`);
+const whose = ({ who, does }: Named) => (!who ? `a ${said(does)}` : who.shape === 0 ? `your ${said(does)}` : `${who.name}’s ${said(does)}`);
 const first = (words: string) => words[0]!.toUpperCase() + words.slice(1);
 /** What has it, in a line of its own: "Moss: to 2 kHz, 3 bars left", or "Moss’s player". The line never breaks between a number and its unit. */
-export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Held") : m.does === "player" ? first(whose(m)) : `${m.who?.name ?? "Ramp"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
+export const moverLine = (m: Named) => (m.does === "curve" ? "Automation" : !m.on ? (m.curved ? "Automation off" : "Overridden") : m.does === "player" ? first(whose(m)) : `${m.who?.name ?? "Fade"}: to ${m.to?.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}`);
 /** Who has a setting that a macro moves, while something else has it, for "moved by …" under it. */
-export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a ramp" : m.who.shape === 0 ? "you" : m.who.name);
+export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does === "curve" ? "automation" : !m.who ? "a fade" : m.who.shape === 0 ? "you" : m.who.name);
 /** What has it, after where it was left. `left`: with how long it still takes, which is never read aloud, because it changes. */
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
   : m.does === "curve" ? "Automation is moving it."
   : m.on ? `${first(whose(m))} is moving it${m.to === undefined ? "" : ` to ${m.to}`}${left && m.left ? `, ${m.left}` : ""}.`
-  : m.curved ? `Automation off since ${whose(m)}.` : `Held where ${whose(m)} left it.`);
+  : m.curved ? `Automation off since ${whose(m)}.` : `Overridden by ${whose(m)}.`);
 /** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
 export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */
@@ -168,10 +170,13 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       } else if (e.key === "Enter" && s.onType) setTyping(true);
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.shiftKey, from, s.start);
+        const v = keyed(e.key, e.shiftKey, from, s.start, s.notches);
         if (v === undefined) return;
-        keying.current ??= from;
-        turn(v);
+        // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
+        if (!s.notches || v !== from || !STEPS.test(e.key)) {
+          keying.current ??= from;
+          turn(v);
+        }
       }
       e.preventDefault();
       e.stopPropagation();
@@ -180,12 +185,17 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
   return { props, typing, turning, startTyping: () => setTyping(true), stopTyping: () => setTyping(false) };
 }
 
+/** The keys that move it from where it is. */
+const STEPS = /^(Arrow|Page)/;
+
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
-export function keyed(key: string, fine: boolean, value: number, start?: number) {
+export function keyed(key: string, fine: boolean, value: number, start?: number, notches?: number) {
   const step = fine ? 0.001 : 0.01;
+  // Where `by` steps of this size from here are, or on a choice the next one that way.
+  const on = (by: number) => (notches ? (Math.round(value * notches) + Math.sign(by)) / notches : value + by);
   const to = ({
-    ArrowUp: value + step, ArrowRight: value + step, ArrowDown: value - step, ArrowLeft: value - step,
-    PageUp: value + 0.1, PageDown: value - 0.1, Home: 0, End: 1, Delete: start, Backspace: start,
+    ArrowUp: on(step), ArrowRight: on(step), ArrowDown: on(-step), ArrowLeft: on(-step),
+    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1, Delete: start, Backspace: start,
   } as Record<string, number | undefined>)[key];
   return to === undefined ? undefined : clamp(to);
 }

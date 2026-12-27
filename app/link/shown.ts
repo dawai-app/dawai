@@ -105,7 +105,7 @@ export class Shown {
     const now = new Map(taken.flatMap((t): [string, TakenHere][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
-      const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does}`;
+      const since = t.by === you || (t.does === "hand" && t.on) ? undefined : t.does === "hand" ? turnedIt(name(t.by)) : `${name(t.by)}’s ${t.does === "ramp" ? "fade" : t.does}`;
       return [[`${t.set} ${setting}`, { node: t.set, setting, curve: t.back === "curve", ...(t.file && { file: t.file }), ...(since && { since }), ...(t.comes_back && { comes: t.comes_back }) }]];
     }));
     for (const [all, other] of [[this.#taken, now], [now, this.#taken]] as const) for (const [key, t] of all) if (JSON.stringify(t) !== JSON.stringify(other.get(key))) this.#retaken.add(t.node);
@@ -179,7 +179,7 @@ export class Shown {
    *  name, with the box, for when two in one sentence would read the same: "Bass: Filter cutoff". */
   called(node: Ref, setting: string): [string, string?] {
     const n = this.#held.is(node, "node"), info = n && this.#nodes.get(n.is);
-    if (!n) return [`A node that’s gone: ${setting}`];
+    if (!n) return [`A device that’s gone: ${setting}`];
     if (n.is === "macro") return [n.name];
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     if (n.is === "feed") {
@@ -606,7 +606,7 @@ export class Shown {
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No recording" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
@@ -665,7 +665,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read"> {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
@@ -673,9 +673,10 @@ export class Shown {
     }
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
-    // A choice or a switch has nothing to type.
+    // A choice or a switch has nothing to type, and a key moves it from one to the next.
+    const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
     const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
-    return { value: place(s, x), text: written(s, x, this.#names), ...(read && { read }) };
+    return { value: place(s, x), text: written(s, x, this.#names), ...(notches && { notches }), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */

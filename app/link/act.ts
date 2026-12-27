@@ -408,7 +408,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const o = await change(steps);
       // Why not stands beside the box.
       if (o.is === "refused") return reason(o.why);
-      tell(o, { name: named(box) ?? "Box", done: "changed", doing: "changing" });
+      tell(o, { name: named(box) ?? "Device", done: "changed", doing: "changing" });
     },
     addSection: (at, name) => naming({ name, done: "added", doing: "adding" }, { make: { id: "?section", kind: "section", at, name } }),
     renameSection: (id, name) => naming({ name: section(id)?.name ?? name, done: "renamed", doing: "renaming" }, { set: id as Ref, field: "name", now: name }),

@@ -32,7 +32,7 @@ test("it asks for whole bars, says so while it's made, and what was made can be 
   await settled();
   const asked = pretend.heard.at(-1)!;
   assert.deepEqual(asked, { is: "make_sample", ask: "ask" in asked && asked.ask, of: bass, bars: { first: 9, last: 12 } });
-  assert.deepEqual(said.map((m) => m.text), ["Recording bars 9–12 of Bass…", "Made “Sample of bars 9-12”. It’s in Sounds. What Riff plays live isn’t in it."]);
+  assert.deepEqual(said.map((m) => m.text), ["Bouncing bars 9–12 of Bass…", "Made “Sample of bars 9-12”. It’s in Sounds. What Riff plays live isn’t in it."]);
   assert.equal(said[0]!.id, said[1]!.id, "one takes the other's place");
   assert.equal([...pretend.song.values()].filter((t) => t.kind === "sample").length, 1);
   said[1]!.actions!.find((a) => a.name === "Undo")!.onPress();
@@ -48,13 +48,13 @@ test("it asks for whole bars, says so while it's made, and what was made can be 
   await settled();
   const round = pretend.heard.at(-1)!;
   assert.deepEqual(round, { is: "make_sample", ask: "ask" in round && round.ask, of: "c1", tail: "keep" });
-  assert.deepEqual(said.slice(-2).map((m) => m.text.split("”")[0]), ["Recording “Riff", "Made “Once round"]);
+  assert.deepEqual(said.slice(-2).map((m) => m.text.split("”")[0]), ["Bouncing “Riff", "Made “Once round"]);
 
   gone.length = 0;
   pretend.refusal = { wrong: "Nothing comes out of Bass in bar 1. Use bars where something plays through it." };
   act.sample(bass, 0, 4);
-  assert.equal(said.at(-1)!.text, "Recording bar 1 of Bass…");
+  assert.equal(said.at(-1)!.text, "Bouncing bar 1 of Bass…");
   await settled();
   assert.deepEqual(gone, [said[0]!.id], "nothing is being recorded any more");
-  assert.equal(said.at(-1)!.text, "“Bass” wasn’t turned into a sample. Nothing comes out of Bass in bar 1. Use bars where something plays through it.");
+  assert.equal(said.at(-1)!.text, "“Bass” wasn’t bounced to a sample. Nothing comes out of Bass in bar 1. Use bars where something plays through it.");
 });

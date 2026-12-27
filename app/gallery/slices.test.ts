@@ -20,9 +20,9 @@ const starts = async (page: Page) => Promise.all((await slices(page).getByRole("
 async function open() {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await page.locator(".editor .patch").getByRole("button", { name: /^Saw(,|$)/ }).dblclick();
-  await panel(page).getByText("No recording", { exact: true }).waitFor();
+  await panel(page).getByText("No sample", { exact: true }).waitFor();
   await page.evaluate(() => (window as unknown as Its).pretend.by("a2", { make: { id: "?s", kind: "sample", name: "rain on tin", file: "0.wav", rate: 48000, frames: 96000, channels: 1, beats: 4 } }));
-  await panel(page).getByRole("button", { name: "+ Add a recording" }).click();
+  await panel(page).getByRole("button", { name: "+ Add sample" }).click();
   await page.getByRole("menuitem", { name: "rain on tin", exact: true }).click();
   await answered(page);
   await panel(page).getByText("Not cut yet.").waitFor();
@@ -86,7 +86,7 @@ test("a person cuts a recording, hears a slice, puts them on keys and takes a cu
 
   await press(page, "Put on keys");
   await says(page, "4 slices of rain on tin play from C2 to E♭2.");
-  const picks = panel(page).getByRole("list", { name: "Recordings" }).locator("button.pick");
+  const picks = panel(page).getByRole("list", { name: "Samples" }).locator("button.pick");
   assert.deepEqual(await picks.allTextContents(), ["C2", "D♭2", "D2", "E♭2"]);
 
   await press(page, "Remove cut, slice 2");

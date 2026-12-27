@@ -12,7 +12,7 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from About to lan
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "ramp" || m.is === "stop_ramp" || m.is === "give_back" ? [(({ ask: _, ...rest }) => rest)(m)] : [])));
   const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
   await knob(page).press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Ramp…" }).click();
+  await page.getByRole("menuitem", { name: "Fade to…" }).click();
   const box = page.locator(".ramp-box"), to = box.getByRole("textbox", { name: "to" });
   await page.waitForFunction(() => document.activeElement?.closest(".ramp-box") !== null);
   await page.keyboard.type("140");
@@ -26,13 +26,13 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from About to lan
   await coming.getByRole("button", { name: /^Cancel: Ramp/ }).waitFor();
   // It begins, and is under way for four bars.
   await pretend(page, (p) => p.land());
-  const stop = coming.getByRole("button", { name: "Stop: Ramp on Energy" });
+  const stop = coming.getByRole("button", { name: "Stop: Fade on Energy" });
   await stop.waitFor();
   await coming.getByText("4 bars left").waitFor();
   assert.deepEqual(await problems(page), []);
   await stop.press("Enter");
   await answered();
-  await coming.getByRole("button", { name: "Stop: Ramp on Energy" }).waitFor({ state: "detached" });
+  await coming.getByRole("button", { name: "Stop: Fade on Energy" }).waitFor({ state: "detached" });
   // A hand takes the knob. As dawai would with automation on it, the program then says that it's taken.
   await knob(page).press("ArrowUp");
   await answered();

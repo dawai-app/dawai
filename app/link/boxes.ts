@@ -14,7 +14,7 @@ interface With { dawai: Dawai; ask: Dawai["ask"]; say: (m: Said) => void; change
 const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
 
 export const removed = (name: string, inside: number, lostTrigger: readonly string[], still: readonly string[]) =>
-  `Removed ${name}${inside ? ` and the ${inside === 1 ? "box" : `${inside} boxes`} in it` : ""}.`
+  `Removed ${name}${inside ? ` and the ${inside === 1 ? "device" : `${inside} devices`} in it` : ""}.`
   + (lostTrigger.length ? ` ${and(lostTrigger)} lost ${lostTrigger.length === 1 ? "its" : "their"} trigger.` : "")
   + (still.length ? ` ${and(still)} now ${still.length === 1 ? "moves" : "move"} nothing.` : "");
 

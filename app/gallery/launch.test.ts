@@ -35,7 +35,7 @@ test("launch in Clips, see it waiting and then playing, stop it, and go back to 
   await land();
   await coming.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Stop Bass" }).waitFor();
-  await page.getByRole("button", { name: "Launch row 1" }).click();
+  await page.getByRole("button", { name: "Launch scene 1" }).click();
   await land();
   await page.getByRole("button", { name: /^Answer, Bass, playing/ }).waitFor();
   // Song draws the same: the button on the track's head, and the label over its lane.

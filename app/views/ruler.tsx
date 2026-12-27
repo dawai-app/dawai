@@ -25,7 +25,7 @@ export function Corner({ line, snap }: { line: Timeline; snap: Snap }) {
   return (
     <div className="corner-tools" ref={corner} {...keeps}>
       <GridMenu {...snap} line={line} />
-      {zoomed && <Button small onPress={() => line.whole()}>Whole song</Button>}
+      {zoomed && <Button small onPress={() => line.whole()}>Show all</Button>}
     </div>
   );
 }

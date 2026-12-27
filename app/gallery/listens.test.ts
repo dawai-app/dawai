@@ -14,7 +14,7 @@ const steps = (page: Page) => page.evaluate(() => (window as unknown as Its).pre
 test("a box with a trigger says what it listens to, and its menu changes only that one", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
   await page.getByRole("tab", { name: "Sound", exact: true }).last().click();
-  const menus = page.getByRole("combobox", { name: /listens to$/ }), chosen = () => menus.evaluateAll((all) => all.map((m) => (m as HTMLSelectElement).value));
+  const menus = page.getByRole("combobox", { name: /^Sidechain of / }), chosen = () => menus.evaluateAll((all) => all.map((m) => (m as HTMLSelectElement).value));
   const choose = async (at: number, what: string) => { await menus.nth(at).selectOption(what); await answered(page); };
   assert.deepEqual(await chosen(), ["Drums"]);
   assert.deepEqual(await menus.locator("option").allTextContents(), ["Its own sound", "Drums", "Drums: Kick", "Drums: Hats", "Drums: Clap"]);
@@ -47,16 +47,16 @@ test("a box with a trigger says what it listens to, and its menu changes only th
   // In its panel, where the track's sound is taken, and that a muted one is still heard.
   await page.getByRole("button", { name: /^Squash/ }).dblclick();
   const panel = page.getByRole("group", { name: "Squash" }), taps = panel.getByRole("radiogroup");
-  assert.deepEqual(await taps.getByRole("radio").allTextContents(), ["Even when it’s muted", "After its level"]);
+  assert.deepEqual(await taps.getByRole("radio").allTextContents(), ["Ignore mute", "Post-fader"]);
   await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, mute = [...p.song.values()].find((x) => x.kind === "node" && x.is === "mute" && (p.song.get(x.in as never) as { name?: string }).name === "Drums")!;
     p.by("a2", { set: mute.id as never, field: "set.mute", now: true });
   });
   await panel.getByText("Drums is muted, but this still hears it.").waitFor();
   assert.deepEqual(await problems(page), []);
-  await taps.getByRole("radio", { name: "After its level" }).click();
+  await taps.getByRole("radio", { name: "Post-fader" }).click();
   await answered(page);
-  assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "After its level");
+  assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Post-fader");
   assert.equal(await panel.getByText("still hears it").count(), 0);
   assert.deepEqual(faults, []);
 });
@@ -77,15 +77,15 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   for (const name of ["Pump", "Jitter"]) {
     const box = editor.getByRole("button", { name: new RegExp(`^${name}(, |$)`) }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
     await box.dblclick();
-    assert.equal(await panel.getByRole("combobox", { name: `What ${name} listens to` }).inputValue(), "Drums");
-    assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Even when it’s muted");
+    assert.equal(await panel.getByRole("combobox", { name: `Sidechain of ${name}` }).inputValue(), "Drums");
+    assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Ignore mute");
     assert.ok((await panel.getByRole("slider").count()) > 0);
     assert.deepEqual(await problems(page), []);
-    await taps.getByRole("radio", { name: "After its level" }).click();
+    await taps.getByRole("radio", { name: "Post-fader" }).click();
     await answered(page);
-    assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "After its level");
+    assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Post-fader");
     // Escape goes back to the patch, with the keyboard on the box it came from.
-    await taps.getByRole("radio", { name: "After its level" }).press("Escape");
+    await taps.getByRole("radio", { name: "Post-fader" }).press("Escape");
     await settled(page);
     assert.equal(await panel.count(), 0);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(", ")[0]), name);

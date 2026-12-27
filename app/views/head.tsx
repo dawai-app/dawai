@@ -31,7 +31,7 @@ export function Head(p: HeadOf) {
     ...(t.launched !== undefined ? [{ name: "Back to the song", cannot: notYet(act, "backToSong"), onPress: () => act.backToSong(t.id) }] : []),
     { name: "Rename", keys: "⌘R", cannot, onPress: p.onRename },
     { name: "Duplicate", keys: "⌘D", cannot, onPress: () => void act.duplicateTrack(t.id) },
-    { name: "Add a track after", keys: "⌘T", cannot, onPress: () => void act.addTrack(t.id) },
+    { name: "Add track below", keys: "⌘T", cannot, onPress: () => void act.addTrack(t.id) },
     { name: "Move up", keys: "⌥↑", cannot, disabled: !p.above && !why, onPress: () => p.onMove(true) },
     { name: "Move down", keys: "⌥↓", cannot, disabled: !p.below && !why, onPress: () => p.onMove(false) },
     { name: "Remove", keys: "⌫", cannot, onPress: p.onRemove },

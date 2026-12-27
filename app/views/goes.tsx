@@ -1,4 +1,4 @@
-// "To Master", and the panel it opens: where a track's sound goes and what comes in. Each send has its amount, where it's
+// The button with a track's output, and the panel it opens: where a track's sound goes and what comes in. Each send has its amount, where it's
 // taken, and Remove.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -31,10 +31,10 @@ export function WhereItGoes({ song, act, track: t }: { song: Song; act: Act; tra
   }, [!!t.goes]);
   if (!t.goes) return null;
   const [first, ...more] = inOrder(song, t.goes);
-  const says = first ? `To ${nameOf(song, first.to)}${more.length ? ` +${more.length}` : ""}` : "To nowhere";
+  const says = first ? `${nameOf(song, first.to)}${more.length ? ` +${more.length}` : ""}` : "No output";
   return (
     <span ref={at} className="where" data-where={id}>
-      <Popover kind="quiet" small button={says} hint={`${says}: ${t.name}`} label={`Where ${t.name} goes`}>
+      <Popover kind="quiet" small button={says} hint={`Output of ${t.name}: ${says}`} label={`Output of ${t.name}`}>
         {open && <Panel song={song} act={act} track={t} />}
       </Popover>
     </span>
@@ -100,16 +100,16 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
   return (
     <div ref={panel} className="goes" data-read onFocus={() => (had.current = true)}
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) had.current = false; }}>
-      <Heading>Where {t.name} goes</Heading>
+      <Heading>Output of {t.name}</Heading>
       {gone && !song.tracks.some((o) => o.id === gone.to) && <Refusal text={`${gone.who} removed ${gone.name}, so ${t.name} doesn’t go there any more.`}
         actions={gone.undo ? [{ name: "Undo", onPress: gone.undo }] : []} onClose={() => set(undefined)} />}
-      {!places.length && <p>Nowhere, so nobody hears it. Other tracks can still listen to it.</p>}
+      {!places.length && <p>No output, so nobody hears it. Other tracks can still use it as a sidechain.</p>}
       {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p}
         onRemove={() => panel.current!.querySelector<HTMLElement>(":scope > [popovertarget]")?.focus()} />)}
       {no && <Refusal text={no} onClose={() => setNo(undefined)} />}
       <div className="ways">
-        <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
-        {moves && <Actions small button="Move it to…" says={`Move it to another track instead of Master: ${t.name}`} label={`Move ${t.name} to`} items={moves} />}
+        <Actions small button="Add send…" label={`Send ${t.name} to`} items={items} />
+        {moves && <Actions small button="Change output…" says={`Change output from Master to another track: ${t.name}`} label={`Move ${t.name} to`} items={moves} />}
       </div>
       {coming.length > 0 && <p className="dim">Coming in: {coming.map((o) => o.name).join(", ")}</p>}
     </div>
@@ -118,7 +118,7 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
 
 /** A number and its line are only read. */
 const heardOnly = () => {};
-const TAPS: Record<Tap, string> = { after: "After its level", before: "Before", raw: "Even when muted" };
+const TAPS: Record<Tap, string> = { after: "Post-fader", before: "Pre-fader", raw: "Ignore mute" };
 
 function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: string; goes: Goes; onRemove: () => void }) {
   const { send } = goes, called = `${from} to ${to}`, level = send?.level, back = level && wayBack(act, level.back), connects = useConnects();
@@ -133,7 +133,7 @@ function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: 
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}
         <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
         <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
-        {back && <div className="off"><span className="dim">{back.held !== undefined ? "Held" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
+        {back && <div className="off"><span className="dim">{back.held !== undefined ? "Overridden" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
           <BackButton name={`${back.held === undefined ? "Turn back on" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Turn back on" : `Back to ${back.held}`} back={back} home=".place" /></div>}
         {/* A third one only for what an agent connected so. */}
         {send.tap && <Choices label={`${called}, taken`} options={[TAPS.after, TAPS.before, ...(send.tap === "raw" ? [TAPS.raw] : [])]} value={TAPS[send.tap]}

@@ -86,11 +86,11 @@ test("bars that are pasted bring theirs while their clips are as they were, on t
   // On another track.
   const moved = await paste(late, 40, lead);
   assert.deepEqual([moved.made, moved.step.do, moved.says], [["c9000"], "put_clip", ["Pasted the clips. The automation in those bars wasn’t copied."]]);
-  assert.deepEqual((await paste({ ...fill, song: dawai.songs - 1 })).says, ["Pasted the clips. The fills in those bars weren’t copied."]);
+  assert.deepEqual((await paste({ ...fill, song: dawai.songs - 1 })).says, ["Pasted the clips. The stutters in those bars weren’t copied."]);
   pretend.by("a2", { set: clip as never, field: "name", now: "Else" });
   await settled();
   const changed = await paste(both);
-  assert.deepEqual([changed.step.do, changed.says], ["put_clip", ["Pasted the clips. The automation and fills in those bars weren’t copied."]]);
+  assert.deepEqual([changed.step.do, changed.says], ["put_clip", ["Pasted the clips. The automation and stutters in those bars weren’t copied."]]);
   assert.equal(said[0]!.actions![0]!.name, "Undo");
   // The line from bar 1 to bar 9 goes across these, without a point in them.
   assert.deepEqual((await paste(nothing)).says, ["Pasted the clips. The automation in those bars wasn’t copied."]);
@@ -106,10 +106,10 @@ test("deleting bars says what of the song's own stays there, and only what there
     await act.clearBars({ tracks, from: (bar - 1) * 4, to: bar * 4 }, cut);
     return said.map((m) => m.text);
   };
-  assert.deepEqual(await clear([bass, lead], 9), ["Removed the clips in bar 9 on 2 tracks. The song’s automation and fills there stay."]);
+  assert.deepEqual(await clear([bass, lead], 9), ["Removed the clips in bar 9 on 2 tracks. The song’s automation and stutters there stay."]);
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "clear", tracks: [bass, lead], from: 32, until: 36 }] });
   assert.deepEqual(await clear([bass], 9, true), ["Cut the clips in bar 9 on Bass. The song’s automation there stays."]);
-  assert.deepEqual(await clear([lead], 9), ["Removed the clips in bar 9 on Lead. The fills there stay."]);
+  assert.deepEqual(await clear([lead], 9), ["Removed the clips in bar 9 on Lead. The stutters there stay."]);
   assert.deepEqual(await clear([bass], 3), []);
 });
 
@@ -151,7 +151,7 @@ test("put in the song and copy to Clips are dawai's own copy, each said with whe
   pretend.acts = { did: [made("c9000", bass, { at: 84, for: 8 })], ids: { "?copy0": "c9000" } };
   await act.putInSong(clip, 84);
   assert.deepEqual(asked().at(-1), { is: "edit", group: "put in song 1 1", steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, at: 84 } }] }] });
-  assert.deepEqual(said.map((m) => m.text), ["Put “Rolling” in the song, bars 22–23."]);
+  assert.deepEqual(said.map((m) => m.text), ["Added “Rolling” to Song, bars 22–23."]);
   said[0]!.actions![0]!.onPress();
   await settled();
   assert.deepEqual(asked().at(-1), { is: "undo", number: pretend.number - 1 });
@@ -163,7 +163,7 @@ test("put in the song and copy to Clips are dawai's own copy, each said with whe
   pretend.acts = { did: [newRow, made("c9001", bass, { row: "r9000" }), player], ids: { "?copy0": "c9001" }, outcome: { left_out: ["y9000" as never] } };
   await act.copyToClips([clip]);
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, row: "free" } }] }] });
-  assert.deepEqual([said.map((m) => m.text), said[0]!.clip], [["Copied “Rolling” to row 1 in Clips. Its player, Hat variations, wasn’t copied."], "c9001"]);
+  assert.deepEqual([said.map((m) => m.text), said[0]!.clip], [["Copied “Rolling” to scene 1 in Clips. Its player, Hat variations, wasn’t copied."], "c9001"]);
 
   said.length = 0;
   pretend.acts = { did: [made("c9002", bass, { row: "r9000" }), made("c9003", lead, { row: "r9000" })], ids: { "?copy0": "c9002", "?copy1": "c9003" } };
@@ -186,7 +186,7 @@ test("Change asks for the copy again in the same group, and the notice says the 
   pretend.acts = { did: [copy("c9001", 96, 16)], ids: { "?copy0": "c9001" } };
   assert.deepEqual(await act.changePut(first, 25, 4), { ids: ["c9001"] });
   assert.deepEqual(asked().at(-1), { is: "edit", group, again: true, steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, at: 96, for: 16 } }] }] });
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name, said.at(-1)!.put!.copies[0]!.id, said.at(-1)!.change], ["Put “Rolling” in the song, bars 25–28.", "Undo", "c9001", pretend.number]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name, said.at(-1)!.put!.copies[0]!.id, said.at(-1)!.change], ["Added “Rolling” to Song, bars 25–28.", "Undo", "c9001", pretend.number]);
 
   // Nothing changed in the form, so nothing is asked. What can't be a bar stays in the form.
   const before = asked().length, now = said.at(-1)!.put!;
@@ -259,19 +259,19 @@ test("a row goes in after the song's last clip, as long as its longest loop. The
   pretend.acts = { did: [made("c9000", bass, 40, 16), made("c9001", lead, 40, 16)], ids: { "?copy0": "c9000", "?copy1": "c9001" } };
   await act.putRowInSong(verse, "Verse");
   assert.deepEqual(to(), [[[drums, { in: bass, at: 40, for: 16 }], [keys, { in: lead, at: 40, for: 16 }]]]);
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name], ["Put “Verse” in the song, bars 11–14.", "Undo"]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions![0]!.name], ["Added “Verse” to Song, bars 11–14.", "Undo"]);
   const put = said.at(-1)!.put!, group = sent().group;
 
   // A loop of a bar and a half gets two whole bars.
   pretend.acts = { did: [made("c9002", lead, 56, 8)], ids: { "?copy0": "c9002" } };
   await act.putRowInSong(chorus, "Row 2");
   assert.deepEqual(to(), [[[fill, { in: lead, at: 56, for: 8 }]]]);
-  assert.equal(said.at(-1)!.text, "Put “Row 2” in the song, bars 15–16.");
+  assert.equal(said.at(-1)!.text, "Added “Row 2” to Song, bars 15–16.");
 
   pretend.acts = { did: [made("c9003", bass, 96, 8), made("c9004", lead, 96, 8)], ids: { "?copy0": "c9003", "?copy1": "c9004" } };
   assert.deepEqual(await act.changePut(put, 25, 2), { ids: ["c9003", "c9004"] });
   assert.deepEqual([sent().group, sent().again, to()], [group, true, [[[drums, { in: bass, at: 96, for: 8 }], [keys, { in: lead, at: 96, for: 8 }]]]]);
-  assert.equal(said.at(-1)!.text, "Put “Verse” in the song, bars 25–26.");
+  assert.equal(said.at(-1)!.text, "Added “Verse” to Song, bars 25–26.");
 
   // One of the copies is changed, and then it's gone.
   const now = said.at(-1)!.put!, before = () => asked().length;

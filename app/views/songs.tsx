@@ -35,7 +35,7 @@ export function Songs({ song, now, act, off, saved }: { song: Song; now: Now; ac
   return (
     <span ref={at} className="song-name" {...rests(off)}>
       <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title={`${song.name}. Open another, or start a new one. ⌘O`} onPress={press}><span className="name">{song.name}</span></Button>
-      {under && !off && <PanelUnder under={under} label="Your songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} saved={saved} /></PanelUnder>}
+      {under && !off && <PanelUnder under={under} label="Songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} saved={saved} /></PanelUnder>}
     </span>
   );
 }
@@ -114,7 +114,7 @@ function Panel({ song, now, act, saved }: { song: Song; now: Now; act: Act; save
       back();
     }}>
       {name === undefined ? (<>
-        <div className="top"><Heading>Your songs</Heading><Button small disabled={!!going} onPress={() => field()}>New song</Button></div>
+        <div className="top"><Heading>Songs</Heading><Button small disabled={!!going} onPress={() => field()}>New song</Button></div>
         <div className="names" {...arrows}>
           {open && <div className="one">
             <span className="name" title={open.name}>{open.name}</span><span className="dim">Open</span>

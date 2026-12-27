@@ -9,10 +9,10 @@ const gallery = theGallery();
 
 test("a painted fill asks once when it's let go, and so do a move, a resize, a cut and Delete", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass&tab=fills");
-  const lane = page.getByRole("application", { name: "Stutter fills" });
+  const lane = page.getByRole("application", { name: "Stutter", exact: true });
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
-  assert.equal(await lane.getByRole("img").getAttribute("aria-label"), "Stutter fills: 2");
+  assert.equal(await lane.getByRole("img").getAttribute("aria-label"), "Stutter: 2");
   const box = (await lane.boundingBox())!, strip = (await page.locator(".ruler-strip").boundingBox())!;
   // The whole song is in sight: 40 bars, with its grid a bar. The rows are 1/4 to 1/32 from the top.
   const x = (beat: number) => strip.x + (beat / 160) * strip.width, y = (row: number) => box.y + ((row + 0.5) * box.height) / 4;
@@ -59,7 +59,7 @@ test("a painted fill asks once when it's let go, and so do a move, a resize, a c
 
 test("by keyboard alone a fill is added, moved, made longer and removed, one request each", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass&tab=fills");
-  const lane = page.getByRole("application", { name: "Stutter fills" });
+  const lane = page.getByRole("application", { name: "Stutter", exact: true });
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps as unknown as Record<string, unknown>[]] : [])));
@@ -78,7 +78,7 @@ test("by keyboard alone a fill is added, moved, made longer and removed, one req
 
   // The playhead is at beat 40, so that's where the place shows first. Two bars back and a row down is the 1/32 fill.
   await press("ArrowLeft", "ArrowLeft", "ArrowDown");
-  assert.equal(await lane.getByRole("status").textContent(), "1/32 fill at beat 37, 4 beats");
+  assert.equal(await lane.getByRole("status").textContent(), "1/32 stutter at beat 37, 4 beats");
   assert.deepEqual(await asked(), []);
   assert.deepEqual(await ask("Alt+ArrowRight"), [{ do: "move_held", ...of, from: 36, until: 40, to: 40 }]);
   await press("ArrowLeft");

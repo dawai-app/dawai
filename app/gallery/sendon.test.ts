@@ -1,4 +1,4 @@
-// "Send it to…": what's asked for and at what amount, what would go round, and what's said when someone else was quicker.
+// "Add send…": what's asked for and at what amount, what would go round, and what's said when someone else was quicker.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -15,7 +15,7 @@ const focused = (page: Page) => page.evaluate(() => document.activeElement!.getA
 const steps = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => ("steps" in m ? [m.steps] : [])));
 const open = async (page: Page, row: string, track: string) => {
   await button(page, row).click();
-  await page.getByRole("dialog", { name: `Where ${track} goes` }).getByRole("button", { name: "Send it to…" }).click();
+  await page.getByRole("dialog", { name: `Output of ${track}` }).getByRole("button", { name: "Add send…" }).click();
   await page.getByRole("menu", { name: `Send ${track} to` }).waitFor();
 };
 /** A send as dawai makes it: what comes of the person's next action, or without `mine` made by Moss at once, which answers
@@ -36,7 +36,7 @@ const quicker = async (page: Page, why: object) => {
 
 test("on top of another way out a send starts at −12 dB, and the keyboard is on its amount", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await open(page, "To Master +1: Bass", "Bass");
+  await open(page, "Output of Bass: Master +1", "Bass");
   assert.equal(await item(page, "Master").count(), 0, "where it goes already isn't listed");
   assert.equal(await item(page, "Room").count(), 0);
   assert.deepEqual(await problems(page), []);
@@ -50,15 +50,15 @@ test("on top of another way out a send starts at −12 dB, and the keyboard is o
 
 test("from a track that goes nowhere it starts at 0 dB, Master is a plain connection, and a new track comes in the same edit", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await open(page, "To nowhere: Hats", "Hats");
+  await open(page, "Output of Hats: No output", "Hats");
   await made(page, ids.hats, ids.room, 0);
   await item(page, "Room").click();
   await answered(page);
-  await page.getByRole("dialog", { name: "Where Hats goes" }).getByRole("button", { name: "Send it to…" }).click();
+  await page.getByRole("dialog", { name: "Output of Hats" }).getByRole("button", { name: "Add send…" }).click();
   await pretend(page, (p) => void (p.acts = { did: [] }));
   await item(page, "Master").click();
   await answered(page);
-  await page.getByRole("dialog", { name: "Where Hats goes" }).getByRole("button", { name: "Send it to…" }).click();
+  await page.getByRole("dialog", { name: "Output of Hats" }).getByRole("button", { name: "Add send…" }).click();
   await pretend(page, (p) => void (p.acts = { did: [], ids: { "?track": "t900" } }));
   await item(page, "New track").click();
   await answered(page);
@@ -73,14 +73,14 @@ test("what would go round is greyed with the way, and someone quicker is named, 
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   // Room is sent on to Echo, so from Echo, Bass would be fine and Room wouldn't.
   await made(page, ids.room, ids.echo, -6, false);
-  await open(page, "To Master: Echo", "Echo");
+  await open(page, "Output of Echo: Master", "Echo");
   for (const name of ["Bass: already goes to Room, then Echo", "Room: already goes to Echo"]) assert.ok(await item(page, name).isDisabled(), name);
   assert.ok(await item(page, "Hats").isEnabled());
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   // Moss sends Hats to Room while the list is open. dawai refuses, and there's still one send.
-  await open(page, "To nowhere: Hats", "Hats");
+  await open(page, "Output of Hats: No output", "Hats");
   // It's still listed when it's picked: Moss is quicker than dawai's answer.
   await pretend(page, (p) => void (p.holding = true));
   await item(page, "Room").click();
@@ -88,7 +88,7 @@ test("what would go round is greyed with the way, and someone quicker is named, 
   const cable = await made(page, ids.hats, ids.room, -6, false);
   await quicker(page, { wrong: "Hats already goes to Room", why: "in_the_way", id: cable });
   await page.getByRole("alert").getByText("Hats already goes to Room. Moss just sent it there.").waitFor();
-  assert.equal(await page.getByRole("dialog", { name: "Where Hats goes" }).getByRole("slider").count(), 1);
+  assert.equal(await page.getByRole("dialog", { name: "Output of Hats" }).getByRole("slider").count(), 1);
   assert.equal(await focused(page), "Hats to Room");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
@@ -96,7 +96,7 @@ test("what would go round is greyed with the way, and someone quicker is named, 
 
 test("a way round that someone else has just made is refused with it", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await open(page, "To Master: Echo", "Echo");
+  await open(page, "Output of Echo: Master", "Echo");
   await pretend(page, (p) => void (p.holding = true));
   await item(page, "Room").click();
   await frames(page);
@@ -109,7 +109,7 @@ test("a way round that someone else has just made is refused with it", async () 
 
 test("a new track with Room takes one click, and the keyboard is on its amount", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await open(page, "To Master +1: Bass", "Bass");
+  await open(page, "Output of Bass: Master +1", "Bass");
   for (const name of ["New track", "New track with Room", "New track with Echo"]) assert.equal(await item(page, name).count(), 1, name);
   assert.deepEqual(await problems(page), []);
   await page.evaluate((bass) => {
@@ -125,9 +125,9 @@ test("a new track with Room takes one click, and the keyboard is on its amount",
 
 test("Move it to… takes the track off Master in one step, says so, and the keyboard is on Remove", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "To Master +1: Bass").click();
-  const panel = page.getByRole("dialog", { name: "Where Bass goes" });
-  await panel.getByRole("button", { name: "Move it to another track instead of Master: Bass", exact: true }).click();
+  await button(page, "Output of Bass: Master +1").click();
+  const panel = page.getByRole("dialog", { name: "Output of Bass" });
+  await panel.getByRole("button", { name: "Change output from Master to another track: Bass", exact: true }).click();
   await page.getByRole("menu", { name: "Move Bass to" }).waitFor();
   assert.ok(await item(page, "Room").isEnabled(), "a track it sends to already is offered too");
   assert.deepEqual(await problems(page), []);
@@ -142,7 +142,7 @@ test("Move it to… takes the track off Master in one step, says so, and the key
   assert.deepEqual(await steps(page), [[{ do: "add_track", as: "?track" }, { set: master, field: "to", now: "?track" }]]);
   await page.locator(".notice", { hasText: "Bass now goes to Track 9, not straight to Master." }).waitFor();
   await page.waitForFunction(() => document.activeElement!.getAttribute("aria-label") === "Remove: stop sending Bass to Track 9");
-  assert.equal(await panel.getByRole("button", { name: "Move it to another track instead of Master: Bass" }).count(), 0, "it isn't on Master any more");
+  assert.equal(await panel.getByRole("button", { name: "Change output from Master to another track: Bass" }).count(), 0, "it isn't on Master any more");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

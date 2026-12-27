@@ -49,7 +49,7 @@ pub struct Went {
 }
 
 /// Something of a node that was swapped, and that the new one has no place for. Or a cable of one that was moved into a box or out
-/// of one, and that isn't allowed there.
+/// of one, and that isn't allowed there, or a cable or a curve that couldn't come along to another track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cleared {
     /// The node or the line of its list whose setting was cleared. Or without a setting, what went: a curve, a line, a cable

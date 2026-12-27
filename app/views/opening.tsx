@@ -29,7 +29,7 @@ export const CouldNotStart = ({ why, exactly, first, again }: { why: string; exa
 
 /** It stopped by itself before this window had its song. */
 export const Stopped = ({ again }: { again?: () => void }) => (
-  <main className="no-song"><Blank failed title="dawai has stopped" action={again && { name: "Start dawai again", main: true, onPress: again }}>Something went wrong.</Blank></main>
+  <main className="no-song"><Blank failed title="dawai has stopped" action={again && { name: "Restart dawai", main: true, onPress: again }}>Something went wrong.</Blank></main>
 );
 
 /** `why`: what's wrong, in words, and that the song itself hasn't been touched. */

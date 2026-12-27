@@ -214,6 +214,11 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
             let beside = dice.pick(draft.records().naming_of(on, Kind::Node));
             let after = beside.filter(|_| !dice.one_in(3));
             let place = after.map_or(Place::In(on), Place::After);
+            // Looked for ahead, so the numbers after it stay what they were.
+            let place = match dice.clone().one_in(3) {
+                true => Place::In(track),
+                false => place,
+            };
             ("move a node", draft.move_node(old, place).map(drop))
         }
         (12, ..) => {

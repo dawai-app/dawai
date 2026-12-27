@@ -28,7 +28,7 @@ const measured = async (page: Page, loudness: number) => {
 };
 
 test("the aim is the song's, the whole song is told against it, and the knobs are the limiter's own", async () => {
-  const { page, faults } = await open("=master"), part = page.locator(".mastering"), aim = part.getByRole("combobox", { name: "Aim for" });
+  const { page, faults } = await open("=master"), part = page.locator(".mastering"), aim = part.getByRole("combobox", { name: "Target" });
   await part.getByText("Not measured yet").waitFor();
   assert.deepEqual(await problems(page), []);
 
@@ -37,14 +37,14 @@ test("the aim is the song's, the whole song is told against it, and the knobs ar
   assert.equal((await heard(page)).at(-1), JSON.stringify([{ set: "song", field: "aim", now: -9 }]));
   await measured(page, -10.8);
   await part.getByText("−10.8 LUFS").waitFor();
-  await part.getByText("1.8 below the aim").waitFor();
+  await part.getByText("1.8 below target").waitFor();
   // A new aim sounds no different, so the measurement still counts.
   await aim.selectOption("Another number");
-  const own = part.getByRole("textbox", { name: "Loudness to aim for" });
+  const own = part.getByRole("textbox", { name: "Target loudness" });
   await own.fill("-11.5");
   await own.press("Enter");
   await answered(page);
-  await part.getByText("0.7 above the aim").waitFor();
+  await part.getByText("0.7 above target").waitFor();
   assert.equal(await aim.inputValue(), "Another number");
   assert.equal((await heard(page)).at(-1), JSON.stringify([{ set: "song", field: "aim", now: -11.5 }]));
   await own.fill("3");
@@ -72,11 +72,11 @@ test("the aim is the song's, the whole song is told against it, and the knobs ar
   assert.deepEqual(faults, []);
 });
 
-const START = "Set Push to reach −9", FINDING = "Finding Push for −9";
+const START = "Match −9 LUFS", FINDING = "Finding Push for −9";
 const sets = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "set_push").length);
 /** Asks for −9 and presses the button. dawai is then at the second try. */
 const finding = async (page: Page) => {
-  await page.locator(".mastering").getByRole("combobox", { name: "Aim for" }).selectOption("−9 LUFS, club");
+  await page.locator(".mastering").getByRole("combobox", { name: "Target" }).selectOption("−9 LUFS, club");
   await page.getByRole("button", { name: START }).click();
   await page.getByRole("progressbar", { name: FINDING }).waitFor();
   await answered(page);
@@ -87,7 +87,7 @@ const finds = (page: Page, found: FoundPush) => page.evaluate((found) => { const
 
 test("Set Push to reach the aim finds it, sets it as one edit, and says how near it got", async () => {
   const { page, faults } = await open("=master"), part = page.locator(".mastering"), push = part.getByRole("slider", { name: "Push" }), notice = page.locator(".notice");
-  assert.equal(await part.getByRole("button", { name: /^Set Push/ }).count(), 0, "there's no aim yet");
+  assert.equal(await part.getByRole("button", { name: /^Match / }).count(), 0, "there's no aim yet");
   const was = await push.getAttribute("aria-valuetext");
   await finding(page);
   assert.equal(await page.getByRole("button", { name: "Measure", exact: true }).isDisabled(), true, "one at a time");
