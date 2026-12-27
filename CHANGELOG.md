@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- For building dawai: a larger track graph is added to the gallery only; the window is unchanged. ([#1797](https://github.com/dawai-app/dawai/pull/1797))
 - For building dawai: the patch drawing moves to its own folder; nothing shown changes. ([#1778](https://github.com/dawai-app/dawai/pull/1778))
 - The top bar holds the tools that were in the left column: Stop agents, Re-enable automation, Capture and the tempo and signature. Capture asks for 4, 8 or 16 bars. ([#1775](https://github.com/dawai-app/dawai/pull/1775))
 - History and refusals use the new names: scene, device, fade, sample and Notes box. ([#1771](https://github.com/dawai-app/dawai/pull/1771))
