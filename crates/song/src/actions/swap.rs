@@ -266,6 +266,9 @@ impl SongDraft<'_> {
         if moves_the_tempo && new.knob.is_none() {
             self.step(Step::clear(node, "tempo"))?;
         }
+        if self.records().value(node, "pinned").is_some() && new.knob.is_none() {
+            self.step(Step::clear(node, "pinned"))?;
+        }
         self.keep_settings(node, &old.settings, &new.settings)?;
         self.keep_lists(node, old, new)?;
         for (cable, brought) in brings {
@@ -361,6 +364,11 @@ impl SongDraft<'_> {
                 self.step(Step::set(around, place, at))?;
                 self.step(Step::clear(node, place))?;
             }
+        }
+        // The whole box is in the rack now.
+        if let Some(rack) = self.records().value(node, "rack") {
+            self.step(Step::set(around, "rack", rack))?;
+            self.leave_the_rack(node)?;
         }
         let gives = self.records().cables_from(node).map(|(id, _)| id);
         for cable in gives.collect::<Vec<_>>() {

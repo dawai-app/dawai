@@ -666,6 +666,76 @@ fn a_window_is_told_the_same_as_the_stage_says_also_after_the_curve_changed() {
     assert!((is - 3_000.0).abs() < 0.01, "{is}");
 }
 
+/// Some bars of the song, on their own.
+fn rendered(open: &OpenSong) -> Vec<[f32; 2]> {
+    let mut sound = vec![];
+    let bars = What::Bars {
+        from: Ticks(0),
+        to: Ticks(4 * 3_840),
+        tracks: vec![],
+        only_these: false,
+        launched: vec![],
+        given: None,
+    };
+    let render = open.to_hear(bars);
+    render
+        .run(|piece| sound.extend_from_slice(piece))
+        .expect("it's rendered");
+    sound
+}
+
+/// The same song plays twice, and only in one of them everything on a track goes into a rack and out of it again.
+#[test]
+fn a_rack_is_never_heard_and_asks_for_no_new_plan() {
+    let [(mut open, filter), (mut plain, _)] = [(); 2].map(|()| with_a_filter(1_000.0, true));
+    let mut goes_on = |open: &mut OpenSong| {
+        let heard = plays(open, 9_000);
+        assert!(heard.iter().any(|both| both[0] != 0.0));
+        assert!(heard == plays(&mut plain, 9_000), "it's heard");
+    };
+    goes_on(&mut open);
+    let before = rendered(&open);
+    let racks = |open: &OpenSong| open.stage.sound().of(Kind::Rack).count();
+    let does = |open: &mut OpenSong, act: &dyn Fn(&mut song::SongDraft)| {
+        // Every plan that's handed over moves on when there's room for another.
+        let plans = |open: &OpenSong| {
+            let heard = open.heard.as_ref().unwrap();
+            (heard.missing, heard.free)
+        };
+        let before = plans(open);
+        assert!(before.0.is_none());
+        let steps = open.make_steps(|song| {
+            let mut draft = song.draft();
+            act(&mut draft);
+            draft.done().0
+        });
+        // An agent's waits for the next bar, if any of it can be heard.
+        open.edit(steps, Ask::agent(by())).unwrap();
+        assert!(plans(open) == before, "it asks for a plan");
+    };
+    does(&mut open, &|draft| {
+        let records = draft.records();
+        let track = records.track_of(filter).unwrap();
+        let on_it = records.naming_of(track, Kind::Node).filter(|id| {
+            let node = records.get(*id).unwrap();
+            let goes = node.get("own").is_none() && node.get("is") != Some(&"feed".into());
+            goes && node.owner() == Some(track)
+        });
+        let on_it: Vec<Id> = on_it.collect();
+        draft.group(&on_it, "Growl").unwrap();
+    });
+    assert_eq!(racks(&open), 1);
+    goes_on(&mut open);
+    assert!(rendered(&open) == before, "it's rendered another way");
+    does(&mut open, &|draft| {
+        let rack = draft.records().of(Kind::Rack).next().unwrap().0;
+        draft.ungroup(rack).unwrap();
+    });
+    assert_eq!(racks(&open), 0);
+    goes_on(&mut open);
+    assert!(rendered(&open) == before, "it's rendered another way");
+}
+
 /// How far apart two sounds are at most.
 fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
     let pairs = a.iter().zip(b);

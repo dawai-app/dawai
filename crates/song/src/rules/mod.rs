@@ -6,6 +6,7 @@
 //! - [`boxes`]: what a cable or a curve can reach, and what gets out of a node that holds nodes.
 //! - [`loops`]: nothing feeds itself.
 //! - [`own`]: the nodes every track has.
+//! - [`racks`]: which nodes can be in a rack, and what an edit may connect a rack's macro to.
 use crate::lookup::*;
 use crate::refusal::IN_THE_SAME_EDIT;
 use crate::sentence::{After, Before, Sides};
@@ -26,6 +27,19 @@ mod apart;
 mod boxes;
 mod loops;
 mod own;
+mod racks;
+
+/// What an edit has to keep to: that the song is valid after it, and what's only asked of edits.
+pub(crate) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
+    check(records, facts)?;
+    racks::check_edit(records, facts)
+}
+
+/// The same by looking at all of the song.
+pub(crate) fn check_edit_whole(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
+    check_all(records)?;
+    racks::check_edit(records, facts)
+}
 
 /// Checks what these facts touched, now that they've all been done.
 pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
@@ -249,7 +263,8 @@ fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusa
     match id.kind() {
         Kind::Node => {
             own::check_node(records, id, record)?;
-            check_tempo(records, id, record)
+            check_tempo(records, id, record)?;
+            racks::check_node(records, id, record)
         }
         Kind::Cable => boxes::check_cable(records, id, record),
         Kind::Curve => boxes::check_curve(records, id, record),
@@ -293,6 +308,7 @@ fn depends_on(
             Kind::Node => &["is", "in"],
             Kind::Curve => &["node", "setting"],
             Kind::Sample => &["frames"],
+            Kind::Rack => &["in"],
             _ => continue,
         };
         all.push((named, decides.iter().map(|f| Field::own(f)).collect()));

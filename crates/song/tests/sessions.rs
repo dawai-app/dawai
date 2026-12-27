@@ -3,8 +3,8 @@
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
 use common::disk::Pretend;
-use common::fits::{Plain, after, broken};
-use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, refused};
+use common::fits::{Plain, after, broken, leads_out_of_a_rack};
+use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, racks, refused};
 use song::saving::testing::Steps;
 use song::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +21,7 @@ type Counts = BTreeMap<String, u64>;
 const FULL: u64 = 500;
 
 /// How many ways there are to be refused.
-const WAYS: usize = 33;
+const WAYS: usize = 36;
 
 #[test]
 fn undo_returns_exactly_what_was_there() {
@@ -74,7 +74,9 @@ fn sessions(usual: u64) {
     if end - first >= FULL {
         let seen = |what: &str| total.keys().any(|k| k.starts_with(what));
         for kind in KINDS {
-            assert!(seen(&format!("made a {}", kind.name)) || kind.kind == Kind::Song);
+            // Racks are counted by what was done with them.
+            let elsewhere = [Kind::Song, Kind::Rack].contains(&kind.kind);
+            assert!(seen(&format!("made a {}", kind.name)) || elsewhere);
         }
         assert_eq!(ways, WAYS, "every way to be wrong was tried");
         for what in [
@@ -97,6 +99,14 @@ fn sessions(usual: u64) {
             "undo refused: what it needs is gone",
             "undo refused: added to",
             "undo refused: done",
+            "racks: group",
+            "racks: ungroup",
+            "racks: take out a rack",
+            "racks: add a macro",
+            "racks: put into a rack",
+            "racks: take out of a rack",
+            "racks: pin",
+            "racks: connect a rack's macro",
         ] {
             assert!(total.contains_key(what), "no session had: {what}");
         }
@@ -111,6 +121,8 @@ type Spot = (Id, Option<String>);
 
 struct Session {
     dice: Dice,
+    /// Racks have dice of their own.
+    racks: Dice,
     song: Song,
     /// As it was when it was new.
     first: Song,
@@ -134,6 +146,7 @@ impl Session {
         Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
+            racks: Dice::new(!seed),
             states: vec![song.records().clone()],
             first: song.clone(),
             song,
@@ -235,6 +248,10 @@ impl Session {
                         }
                     }
                 }
+            }
+            if self.racks.one_in(4) {
+                let by = By::new(&self.racks.pick(&self.people).unwrap().clone(), turn, turn);
+                self.racks(by).into_iter().for_each(&mut count);
             }
             if turn % 40 == 0 {
                 self.check_everything();
@@ -342,12 +359,33 @@ impl Session {
     /// says, and for the same kind of reason.
     fn propose(&mut self, by: By) -> String {
         let steps = proposed(&mut self.song, &mut self.dice);
+        self.propose_these(steps, by)
+    }
+
+    /// Something with a rack, which may not fit either.
+    fn racks(&mut self, by: By) -> Option<String> {
+        let (what, steps) = racks(&mut self.song, &mut self.racks)?;
+        let removes = steps.iter().any(|step| matches!(step, Step::Remove(_)));
+        let fits = edit_seen_whole(self.song.records(), steps.clone()).is_ok();
+        if removes && !fits {
+            return None; // nothing here says why
+        }
+        let said = self.propose_these(steps, by);
+        Some(format!("{}: {what}", if fits { "racks" } else { &said }))
+    }
+
+    fn propose_these(&mut self, steps: Vec<Step>, by: By) -> String {
         let removes = steps.iter().any(|step| matches!(step, Step::Remove(_)));
         let wrong = if removes {
             BTreeSet::new()
         } else {
-            let after = after(plain(self.song.records()), &steps);
-            broken(&after, self.song.records().nodes())
+            let before = plain(self.song.records());
+            let (after, nodes) = (after(before.clone(), &steps), self.song.records().nodes());
+            let mut wrong = broken(&after, nodes);
+            if leads_out_of_a_rack(&before, &after, nodes) {
+                wrong.insert(("out of a rack", Why::NotAllowed));
+            }
+            wrong
         };
         let whole = edit_seen_whole(self.song.records(), steps.clone());
         let result = self.song.edit(steps.clone(), by);

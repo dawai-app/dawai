@@ -3192,9 +3192,9 @@ impl link::Dawai for OpenSong {
     }
 }
 
-/// Whether it can make a difference to the sound. A name or a colour can't.
+/// Whether it can make a difference to the sound. A name, a colour or a rack can't.
 fn can_be_heard(fact: &Fact) -> bool {
-    let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
-    let words = |field: &str| ["name", "colour"].contains(&field);
+    let silent = [Kind::Song, Kind::Section, Kind::Row, Kind::Rack].contains(&fact.id().kind());
+    let words = |field: &str| ["name", "colour", "rack", "pinned"].contains(&field);
     !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
 }
