@@ -36,7 +36,7 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
     // With dice of its own, so sessions without racks stay as they were.
     let mut own_dice = dice.clone();
     own_dice.0 = !own_dice.0;
-    if own_dice.one_in(6)
+    if own_dice.one_in(2)
         && let Some((how, id, step)) = wrong_in_a_rack(&records, new, &mut own_dice)
     {
         steps.push(step);
@@ -201,7 +201,7 @@ fn wrong_in_a_rack(
     let is_in = |id: &Id| records.value(*id, "rack") == Some(rack.into());
     let is_macro = |id: &Id| node(records, *id).is_some_and(|info| info.knob.is_some());
     // The last two are often not to be had.
-    match dice.whole(1, 8) {
+    match dice.whole(1, 9) {
         1 => {
             let cant = |id: &Id| {
                 let own = records.value(*id, "own").is_some();
@@ -218,7 +218,7 @@ fn wrong_in_a_rack(
             let step = Step::set(id, "pinned", true);
             Some(("pinned, and can't be", id, step))
         }
-        3..=5 => {
+        3..=6 => {
             // In any rack: few macros move anything.
             let moves = |cable: &Record| {
                 let from = cable.get("from")?.id().filter(is_macro)?;

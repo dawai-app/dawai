@@ -791,3 +791,74 @@ fn a_rack_goes_with_the_last_that_is_removed() {
     line.desk.does(|draft| draft.take_out(knob));
     assert!(line.desk.song.records().get(rack).is_none());
 }
+
+/// If One also goes somewhere else than Two, the rest of the rack isn't passed by where both would go to the same place.
+#[test]
+fn only_the_end_of_a_rack_goes_on_from_its_new_place() {
+    for (is_dry, ways) in [(false, vec!["One Two"]), (true, vec!["One", "One Two"])] {
+        for with_source in [false, true] {
+            let mut line = line();
+            let (tape, one, two, three) = (line.tape, line.one, line.two, line.three);
+            let hats = line.desk.track("Hats");
+            let mute = line.desk.song.records().own_node(line.track, Part::Mute);
+            // Beside Two into Three, or past Three.
+            let to = if is_dry { three } else { mute.unwrap() };
+            line.desk.does(|draft| {
+                let id = draft.new_id(Kind::Cable);
+                let ends = [("from", Value::Id(one)), ("to", to.into())];
+                let into = [("into", "sound".into())];
+                draft.step(Step::make(id, ends.into_iter().chain(into)))
+            });
+            let inside = [tape, one, two];
+            let rack = line.group(&inside[usize::from(!with_source)..]);
+            let place = Place::In(hats);
+            let copy = line
+                .desk
+                .does(|draft| draft.copy_rack(copy_of(rack, place)));
+            let copy = line.inside(copy.0)[usize::from(with_source)];
+            let mut its = line.sound(copy);
+            its.sort();
+            assert_eq!(its, ways, "copied, with a source: {with_source}");
+            let copied = line.desk.song.since(0).next_back().unwrap().number;
+            line.desk.song.undo(copied, by("anna")).unwrap();
+            line.desk.does(|draft| draft.move_rack(rack, place));
+            let mut its = line.sound(one);
+            its.sort();
+            assert_eq!(its, ways, "moved, with a source: {with_source}");
+        }
+    }
+}
+
+#[test]
+fn the_only_device_of_a_rack_stays_where_it_is_when_it_is_put_in_there() {
+    let mut line = line();
+    let two = line.two;
+    let rack = line.group(&[two]);
+    line.knob(rack, "Dirt", &[two]);
+    let mut draft = line.desk.song.draft();
+    draft.move_node(two, Place::In(rack)).unwrap();
+    assert_eq!(draft.done().0, []);
+}
+
+/// Only an edit is asked where a rack's macro goes. Two changes can each be right and give this together, and a file with it opens.
+#[test]
+fn a_macro_that_reaches_outside_its_rack_still_lands() {
+    let mut line = line();
+    let (track, one, two) = (line.track, line.one, line.two);
+    let rack = line.group(&[one, two]);
+    let knob = line.knob(rack, "Dirt", &[]);
+    let mut landed = line.desk.song.records().clone();
+    let newest = |line: &Line| {
+        let change = line.desk.song.since(0).next_back().unwrap();
+        (change.number, change.facts.clone())
+    };
+    line.desk
+        .does(|draft| draft.move_node(two, Place::In(track)));
+    let (moved, facts) = newest(&line);
+    landed.apply(facts).unwrap();
+    line.desk.song.undo(moved, by("anna")).unwrap();
+    let its = line.desk.does(|draft| cable(draft, knob, two, "speed")).0;
+    landed.apply(newest(&line).1).unwrap();
+    assert!(landed.get(its).is_some() && landed.value(two, "rack").is_none());
+    landed.check().unwrap();
+}
