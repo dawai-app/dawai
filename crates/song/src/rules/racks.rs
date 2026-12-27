@@ -55,8 +55,8 @@ pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(
     Ok(())
 }
 
-/// A macro in a rack is only connected to what's in the same rack, whichever end an edit changes. That's asked of edits alone: undo, an opened file and
-/// the copy that's sounding take one that goes elsewhere.
+/// A macro in a rack is only connected to what's in the same rack, whichever end an edit changes. That's asked of edits
+/// alone: undo, an opened file and the copy that's sounding take one that goes elsewhere.
 pub(super) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     for fact in facts {
         let id = fact.id();

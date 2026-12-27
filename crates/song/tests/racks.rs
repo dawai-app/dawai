@@ -85,13 +85,17 @@ impl Line {
     }
 
     /// The cables from here to there.
-    fn between(&self, from: Id, to: Id) -> usize {
+    fn cables(&self, from: Id, to: Id) -> Vec<Id> {
         let records = self.desk.song.records();
         let cables = records.of(Kind::Cable).filter(|(_, cable)| {
             let end = |field| cable.get(field).and_then(Value::id);
             (end("from"), end("to")) == (Some(from), Some(to))
         });
-        cables.count()
+        cables.map(|(id, _)| id).collect()
+    }
+
+    fn between(&self, from: Id, to: Id) -> usize {
+        self.cables(from, to).len()
     }
 
     fn title(&self) -> &str {
@@ -513,12 +517,6 @@ fn what_leaves_a_rack_loses_the_cables_of_its_macros_and_no_others() {
     let rack = line.group(&[one, two, three]);
     let knob = line.knob(rack, "Dirt", &[one, two, three]);
     let sway = line.control("sway", "Sway", &[(one, "depth")]);
-    let cable_to = |line: &Line, to| {
-        let records = line.desk.song.records();
-        let mut cables = records.cables_from(knob);
-        let is_it = |cable: &Record| cable.get("to").and_then(Value::id) == Some(to);
-        cables.find(|(_, cable)| is_it(cable)).unwrap().0
-    };
     // On its own track, into a box, and on another track.
     let hats = line.desk.track("Hats");
     for (node, place) in [
@@ -528,7 +526,7 @@ fn what_leaves_a_rack_loses_the_cables_of_its_macros_and_no_others() {
     ] {
         // By a plain step, it's refused.
         let no = line.edit_refused(|draft| draft.step(Step::clear(node, "rack")));
-        let its = cable_to(&line, node);
+        let its = line.cables(knob, node)[0];
         assert_eq!((no.id, no.why), (Some(its), Why::NotAllowed), "{no}");
         let (_, outcome) = line.desk.does(|draft| draft.move_node(node, place));
         assert_eq!(outcome.cleared, gone(&[its]));
@@ -546,7 +544,7 @@ fn what_leaves_a_rack_loses_the_cables_of_its_macros_and_no_others() {
     line.desk
         .does(|draft| draft.move_node(two, Place::In(around)));
     assert_eq!((line.between(knob, two), line.rack_of(two)), (1, None));
-    let its = cable_to(&line, two);
+    let its = line.cables(knob, two)[0];
     let (_, outcome) = line
         .desk
         .does(|draft| draft.move_node(around, Place::In(track)));
@@ -628,7 +626,7 @@ fn a_moved_rack_takes_all_of_it_along() {
     let sway = line.control("sway", "Sway", &[(one, "depth")]);
     let energy = line.desk.adds(Place::In(Id::SONG), "hand", "Energy");
     line.desk.does(|draft| cable(draft, energy, one, "speed"));
-    let stays = line.desk.song.records().cables_from(sway).next().unwrap().0;
+    let stays = line.cables(sway, one)[0];
 
     // On its own track nothing is lost.
     let (_, outcome) = line
