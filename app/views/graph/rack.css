@@ -22,3 +22,6 @@
 .rack-row { display: flex; gap: 34px; align-items: start; padding: 12px 14px 0; }
 /* A rack with what moves it from outside, or listens for it, under it. */
 .rack-stack { display: grid; gap: 30px; justify-items: start; }
+.rack .icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+/* An open one isn't a ground of its own, so what it says is lifted over the cables, which are drawn there. */
+.rack > header, .rack > .knobs, .rack > p { position: relative; z-index: 1; }
