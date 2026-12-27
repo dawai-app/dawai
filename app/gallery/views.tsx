@@ -163,7 +163,7 @@ const LIVE: Record<string, () => Partial<Song>> = {
     coming: [
       later("r1", you, "Space to 90 %", 0, { long: 3 }),
       later("w1", you, "Launch “Stabs” on Chords", 1, { track: "chords" }),
-      later("w2", you, "Launch row 2", 1),
+      later("w2", you, "Launch scene 2", 1),
       later("w3", you, "Jump to Drop 2", 1),
       later("w4", you, "Stop Lead", 1, { track: "lead" }),
       later("w5", you, "Energy to 90 %, over 4 bars", 1, { long: 4 }),
@@ -187,7 +187,7 @@ const LIVE: Record<string, () => Partial<Song>> = {
   // Knobs held and ramping, and every track on the song.
   knobs: () => ({ macros: base.macros.map((m) => (m.id === "energy" ? { ...m, value: 0.7, back: { id: "energy", held: "35 %" } } : m.id === "space" ? { ...m, ramp: { to: 0.9, text: "to 90 %, 6 bars left" } } : m)) }),
   // Twenty on one bar, two of them yours.
-  twenty: () => ({ coming: Array.from({ length: 20 }, (_, i) => later(`t${i}`, i === 7 || i === 15 ? you : i % 2 ? pico : moss, i === 7 ? "Stop Lead" : i === 15 ? "Launch row 2" : `Change number ${i + 1}`, 3)) }),
+  twenty: () => ({ coming: Array.from({ length: 20 }, (_, i) => later(`t${i}`, i === 7 || i === 15 ? you : i % 2 ? pico : moss, i === 7 ? "Stop Lead" : i === 15 ? "Launch scene 2" : `Change number ${i + 1}`, 3)) }),
   // Two long labels of agents' fill both lines of the bar before yours.
   crowd: () => ({ coming: [
     later("a", moss, "Chords: thin out the low notes and hold the top one", 1, { track: "chords" }),

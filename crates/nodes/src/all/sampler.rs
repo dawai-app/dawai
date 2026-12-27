@@ -4,30 +4,30 @@ choices!(Looping: AsRecorded = "As recorded", Off, On);
 
 node! {
     id: "sampler", name: "Sampler",
-    about: "Plays recordings, whole or chopped into slices, at the pitch of the note.",
+    about: "Plays samples: recordings, whole or chopped into slices, at the pitch of the note.",
     takes: [notes],
     gives: Sound,
     settings: {
         tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents.";
-        start: Percent(0.0..100.0) = 0.0, "How far into the recording each note begins. If the recording has a start or an end of its own in the list, it's how far from the one to the other.";
+        start: Percent(0.0..100.0) = 0.0, "How far into the sample each note begins. If the sample has a start or an end of its own in the list, it's how far from the one to the other.";
         level: Level(-60.0..12.0) fast = 0.0, "How loud it is.";
     }
-    list samples: "Which recording plays for which notes. The first that fits a note plays it. For two at once, use two samplers side by side." {
-        sample:  Sample = (), "The recording. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump.";
+    list samples: "Which sample plays for which notes. The first that fits a note plays it. For two at once, use two samplers side by side." {
+        sample:  Sample = (), "The sample. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump.";
         lowest:  Pitch(0.0..127.0) = 0.0, "The lowest note that plays it.";
         highest: Pitch(0.0..127.0) = 127.0, "The highest note that plays it.";
         follow:  Switch = true, "Whether the note changes its pitch.";
-        trim:    Db(-24.0..24.0) = 0.0, "Turns this recording up or down.";
-        tune:    Semitones(-48.0..48.0) = 0.0, "Moves this recording's pitch, and with it how fast it plays. Also with follow off.";
-        start:   Percent(0.0..100.0) = 0.0, "Where in the recording it begins. Counts from the next note on.";
-        end:     Percent(0.0..100.0) = 100.0, "Where in the recording it stops, with a short fade before it. At or before the start, nothing plays. Counts from the next note on.";
-        looping: Choice(Looping) = Looping::AsRecorded, "Whether it goes round for as long as the note plays. As recorded: by the recording's own loop, if it has one that's over before the end. Off: never. On: from loop_from to the end, with a short fade over the join. Counts from the next note on.";
-        loop_from: Percent(0.0..100.0) = 0.0, "With looping On: where in the recording it goes round from. Before the start, it's from the start. At the end or after it, there's no loop. Counts from the next note on.";
+        trim:    Db(-24.0..24.0) = 0.0, "Turns this sample up or down.";
+        tune:    Semitones(-48.0..48.0) = 0.0, "Moves this sample's pitch, and with it how fast it plays. Also with follow off.";
+        start:   Percent(0.0..100.0) = 0.0, "Where in the sample it begins. Counts from the next note on.";
+        end:     Percent(0.0..100.0) = 100.0, "Where in the sample it stops, with a short fade before it. At or before the start, nothing plays. Counts from the next note on.";
+        looping: Choice(Looping) = Looping::AsRecorded, "Whether it goes round for as long as the note plays. As recorded: by the sample's own loop, if it has one that's over before the end. Off: never. On: from loop_from to the end, with a short fade over the join. Counts from the next note on.";
+        loop_from: Percent(0.0..100.0) = 0.0, "With looping On: where in the sample it goes round from. Before the start, it's from the start. At the end or after it, there's no loop. Counts from the next note on.";
         backwards: Switch = false, "Plays it backwards, from its end to its start. Counts from the next note on.";
         pan:     Percent(-100.0..100.0) = 0.0, "Left or right. It only turns the other side down.";
     }
     shows: {
-        playing: Percent(0.0..100.0), "Where in the recording the newest note is playing.";
+        playing: Percent(0.0..100.0), "Where in the sample the newest note is playing.";
     }
 }
 

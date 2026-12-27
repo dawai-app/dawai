@@ -549,14 +549,14 @@ test("the next 8 bars: yours get their places first, the arrows go left to right
     return { page, labels: () => group.getByRole("button").allInnerTexts() };
   };
   const twenty = await (await road("twenty")).labels();
-  assert.deepEqual(twenty, ["Stop Lead", "Launch row 2"]);
+  assert.deepEqual(twenty, ["Stop Lead", "Launch scene 2"]);
   const crowd = await road("crowd"), shown = await crowd.labels();
   assert.equal(shown.length, 2);
   assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
   const paused = (await road("waiting&paused")).page;
   await paused.getByText("Paused. These land once you press Play.").waitFor();
   const row = (name: string) => paused.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem").filter({ hasText: name });
-  assert.match(await row("Launch row 2").innerText(), /on Play/);
+  assert.match(await row("Launch scene 2").innerText(), /on Play/);
   assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);
   assert.match(await row("Perc: add a rain loop").innerText(), /when loaded[\s\S]*Waits for rain\.wav to load/);
   await row("Space to 90 %").getByRole("button", { name: "Stop: Space to 90 %" }).waitFor();

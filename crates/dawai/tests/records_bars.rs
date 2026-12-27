@@ -631,7 +631,7 @@ fn a_node_that_is_silent_without_its_recording_says_so() {
 fn what_does_not_fit_in_memory_is_refused_before_it_is_made() {
     let mut desk = Desk::with_room(1_000_000);
     let says = desk.refuses(json!([chop()]));
-    let fits = "Chop doesn't fit: it needs 2 MB of memory, and the other recordings use 0 of 1 MB. Record fewer bars.";
+    let fits = "Chop doesn't fit: it needs 2 MB of memory, and the other samples use 0 of 1 MB. Record fewer bars.";
     assert!(says.starts_with(fits), "{says}");
 }
 

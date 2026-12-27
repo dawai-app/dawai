@@ -400,7 +400,7 @@ fn a_node_goes_into_a_box_and_out_again() {
     let far = desk.adds(Place::In(pad), "case", "Far");
     for (node, place, wrong) in [
         (horn, Place::In(bass), "plays the notes"),
-        (other, Place::In(case), "holds other nodes"),
+        (other, Place::In(case), "holds other devices"),
         (hand, Place::In(case), "runs once"),
         (horn, Place::In(far), "a whole Notes box"),
     ] {

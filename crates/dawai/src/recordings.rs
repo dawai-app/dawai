@@ -73,7 +73,7 @@ pub fn find_in(samples: Samples) -> Find {
     let find = move |file: &str| match samples.find(file) {
         Ok(Found::At(path)) => Ok(Some(path)),
         Ok(Found::Missing) => Ok(None),
-        Ok(Found::Changed) => Err("The file isn't the recording this song had.".into()),
+        Ok(Found::Changed) => Err("The file isn't the sample this song had.".into()),
         Err(e) => Err(format!("{e}.")),
     };
     Find::new(find, move |file| its.glance(file))
@@ -101,7 +101,7 @@ impl fmt::Display for State {
             State::CantBeRead(why) => write!(f, "can't be read: {why}"),
             State::DoesntFit(Full { needs, used, limit }) => write!(
                 f,
-                "doesn't fit in memory: it needs {} MB, and the other recordings use {} of {} MB",
+                "doesn't fit in memory: it needs {} MB, and the other samples use {} of {} MB",
                 mb(needs),
                 mb(used),
                 mb(limit)
@@ -159,7 +159,7 @@ impl Reader {
         };
         let thread = thread::Builder::new().name("recordings".into());
         let started = thread.spawn(work);
-        started.map_err(|e| format!("it couldn't start the thread for recordings: {e}"))?;
+        started.map_err(|e| format!("it couldn't start the thread for samples: {e}"))?;
         Ok(Reader {
             ask,
             read,

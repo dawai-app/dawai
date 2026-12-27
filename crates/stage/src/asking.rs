@@ -252,7 +252,7 @@ impl Stage {
                 node, setting, to, ..
             } if !can_ramp(self.song.records(), *node, setting, *to) => (
                 false,
-                "That isn't a value a setting of that node can go to",
+                "That isn't a value a setting of that device can go to",
                 "Name one that's in its range",
             ),
             Act::GiveBack { node, setting }
@@ -282,7 +282,7 @@ impl Stage {
             Act::Restart { node } => (
                 is_heard(node, Kind::Node) || is_heard(node, Kind::Track),
                 "That isn't in the song",
-                "Name a node or a track that is",
+                "Name a device or a track that is",
             ),
             Act::Solo { track } if *track == Id::MAIN => (
                 false,

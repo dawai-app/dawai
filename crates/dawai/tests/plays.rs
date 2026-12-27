@@ -1288,7 +1288,7 @@ fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
 
     // It fails again at once.
     let says = starts_again(&mut open, "bass/broken", None).unwrap();
-    assert!(says.contains("is done: start Bass/Broken again."), "{says}");
+    assert!(says.contains("is done: restart Bass/Broken."), "{says}");
     played(&mut open, 10_000);
     let all = is_told(&mut open);
     let why = Some(tools::WhyFailed::NotSound);
@@ -1306,7 +1306,7 @@ fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
         let says = starts_again(&mut open, "bass", Some("bar")).unwrap();
         assert!(
             says.contains(
-                "start what failed on Bass again. Your next reply after that says whether it runs."
+                "restart what failed on Bass. Your next reply after that says whether it runs."
             ),
             "{says}"
         );

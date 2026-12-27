@@ -197,8 +197,8 @@ impl SongDraft<'_> {
         let is = there.and_then(|record| nodes.get(record.get("is")?.text()?));
         let (Some(record), Some(old)) = (there, is) else {
             return refuse(
-                format!("there's no node {node}"),
-                "Name a node that's there",
+                format!("there's no device {node}"),
+                "Name a device that's there",
                 Why::NotThere,
                 node,
             );
@@ -209,11 +209,11 @@ impl SongDraft<'_> {
         let in_a_box = holder.kind() == Kind::Node;
         let is_no = |wrong: String, fix: &str| refuse(wrong, fix, Why::NotAllowed, node);
         if is_own {
-            let wrong = "it's one of the nodes every track has".into();
+            let wrong = "it's one of the devices every track has".into();
             return is_no(wrong, "Change its settings instead");
         }
         if old.only_sends_on || new.only_sends_on {
-            let wrong = "a node that sends sound on can't be swapped".into();
+            let wrong = "a device that sends sound on can't be swapped".into();
             return is_no(
                 wrong,
                 "Take it out, or send the track to another track instead",
@@ -224,7 +224,7 @@ impl SongDraft<'_> {
             self.takes_sources(holder)?;
         }
         if old.holds_nodes != new.holds_nodes {
-            let wrong = "one holds other nodes, and the other can't".into();
+            let wrong = "one holds other devices, and the other can't".into();
             return is_no(wrong, "Swap what's in it, or the track's whole instrument");
         }
         if role(old) != role(new) {
@@ -233,10 +233,11 @@ impl SongDraft<'_> {
             return is_no(wrong, "Take the old one out and add the new one");
         }
         if in_a_box && new.runs_once {
-            let wrong = "it can't be in a box, because it runs once and not for each note".into();
+            let wrong =
+                "it can't be in a Notes box, because it runs once and not for each note".into();
             return is_no(
                 wrong,
-                "Choose one that can be in a box, or add this one to the track",
+                "Choose one that can be in a Notes box, or add this one to the track",
             );
         }
         if new.plays_notes && !in_a_box && role(new) == Role::Control {
@@ -409,7 +410,7 @@ impl SongDraft<'_> {
         if role(known(&nodes, &swap.is, track)?) != Role::Source {
             return refuse(
                 "an instrument has to make sound by itself",
-                "Name a node that does, or add this one beside it",
+                "Name a device that does, or add this one beside it",
                 Why::NotAllowed,
                 track,
             );

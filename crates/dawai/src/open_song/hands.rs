@@ -90,7 +90,7 @@ impl OpenSong {
     pub(super) fn hand_turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
         let is = |wrong: &str| Refused::Stage {
             wrong: wrong.into(),
-            fix: "Move a setting of a node that's in the song".into(),
+            fix: "Move a setting of a device that's in the song".into(),
         };
         let Step::Set {
             id: node,
