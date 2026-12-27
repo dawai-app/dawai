@@ -23,13 +23,13 @@ A fairly standard DAW that agents can play as well as a person can.
 - Instruments and effects made of nodes, with a few open starter sounds.
 - Editing patches by hand as well as through agents.
 - **The graph:** a track's sound drawn as devices with cables between them, or the whole song with every track and where it goes. You zoom, and drag devices and cables.
-- **Racks:** devices next to each other on a track or on Master, grouped under one name with a few knobs of their own. A rack folds up to those knobs. It can hold an instrument, effects or both; on Master, effects only. A rack can't hold another rack yet. The whole rack can be switched off.
+- **Racks:** devices next to each other on a track or on Master, grouped under one name with a few knobs of their own. A rack folds up to those knobs. It can hold an instrument, effects or both; on Master, effects only. A rack can't hold another rack yet. Grouping devices, and ungrouping them, changes nothing you hear. The whole rack can be switched off.
 - A sampler, granular sounds and sample import. Any part can be rendered to a new sample.
 - Stutter, drawn on a timeline.
 - A mixer where any track can feed any other. Master is a track like the others, and its limiter is an effect like any other.
 - Sidechain. This is only a compressor whose trigger comes from another track, not a special feature. Other effects can have a trigger too.
 - One system for automation, LFOs, envelopes and macros.
-- **Macros:** one knob that moves several settings. A rack has its own, for what's inside it. The song can have some too, which can move anything on any track, and other macros. You can pin a rack's knobs, so they stand in one row with the song's. You show or hide that row from the top bar, in every view. Agents can make and turn macros too.
+- **Macros:** one knob that moves several settings. A rack has its own, for what's inside it. The song can have some too, which can move anything: any track, the tempo, and other macros. You can pin a rack's knobs, so they stand in one row with the song's. You show or hide that row from the top bar, in every view. Agents can make and turn macros too.
 - Recording knob moves as automation.
 - Measurements: loudness, balance, clashes, before and after.
 - Mastering: a limiter and a loudness target.
