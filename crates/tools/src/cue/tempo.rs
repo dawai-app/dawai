@@ -44,7 +44,7 @@ pub fn ramp(one: &Map<String, Json>, bars: &Bars) -> Result<Action, Refusal> {
 }
 
 pub fn stop() -> Action {
-    does(Act::EndTempoRamp, "stop the ramp on the tempo".into())
+    does(Act::EndTempoRamp, "stop the fade on the tempo".into())
 }
 
 pub fn back() -> Action {

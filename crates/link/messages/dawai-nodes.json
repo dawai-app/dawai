@@ -54,8 +54,8 @@
     {
       "id": "sampler",
       "name": "Sampler",
-      "about": "Plays recordings, whole or chopped into slices, at the pitch of the note.",
-      "add": "Plays a recording",
+      "about": "Plays samples, whole or chopped into slices, at the pitch of the note.",
+      "add": "Plays a sample",
       "inputs": [],
       "notes": true,
       "gives": "sound",
@@ -78,12 +78,12 @@
       ],
       "list": {
         "id": "samples",
-        "help": "Which recording plays for which notes.",
+        "help": "Which sample plays for which notes.",
         "each": [
           {
             "id": "sample",
             "name": "Sample",
-            "help": "The recording. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump.",
+            "help": "The sample. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump.",
             "unit": "sample",
             "moves": "never",
             "fast": false,
@@ -118,7 +118,7 @@
   "note_tools": [
     {
       "id": "snap",
-      "name": "Snap to grid",
+      "name": "Quantize",
       "about": "Moves the start of each note to the nearest line of a grid, to tighten it (quantize, quantise).",
       "pitch": false,
       "settings": [

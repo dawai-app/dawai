@@ -656,9 +656,9 @@ impl<'a> Names<'a> {
         name.unwrap_or_else(|| self.name(row))
     }
 
-    /// `Row 1`, or the first number that's free.
+    /// `Scene 1`, or the first number that's free.
     pub fn free_row(&self) -> String {
-        let mut all = (1..).map(|n| format!("Row {n}"));
+        let mut all = (1..).map(|n| format!("Scene {n}"));
         let free = all.find(|name| !self.is_called(name));
         free.expect("the numbers never run out")
     }

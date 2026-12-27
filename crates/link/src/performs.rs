@@ -90,7 +90,7 @@ fn ramp_title(records: &Records, node: Id, setting: &str, to: f64, bars: u32) ->
     let to = of.map_or_else(|| to.to_string(), |of| of.write(to, notes));
     let s = if bars == 1 { "" } else { "s" };
     let name = called(records, node, setting);
-    format!("Ramp {name} to {to} over {bars} bar{s}")
+    format!("Fade {name} to {to} over {bars} bar{s}")
 }
 
 /// What `launch`, `start`, `stop`, `back`, `solo`, `unsolo`, `ramp`, `stop_ramp`, `give_back` or `restart` is to do, or why it can't be read. `sound` is the song as it's heard
@@ -133,10 +133,14 @@ pub fn read<'a>(
             if acts.is_empty() {
                 return Err("that row has no clips".into());
             }
-            // One that still has the name it was given, "Row 2", reads as "row 2".
-            let title = match name(row).strip_prefix("Row ") {
-                Some(number) => format!("Launch row {number}"),
-                None => format!("Launch row “{}”", name(row)),
+            // One that still has the name it was given, "Scene 2" or an older "Row 2", reads as "scene 2".
+            let given = name(row);
+            let number = given
+                .strip_prefix("Scene ")
+                .or_else(|| given.strip_prefix("Row "));
+            let title = match number {
+                Some(number) => format!("Launch scene {number}"),
+                None => format!("Launch scene “{given}”"),
             };
             (title, acts)
         }
@@ -213,12 +217,12 @@ pub fn read<'a>(
             (title, vec![act])
         }
         "stop_ramp" if field("tempo") == Some(&Json::Bool(true)) => {
-            let title = "Stop the tempo's ramp".into();
+            let title = "Stop the tempo's fade".into();
             (title, vec![Act::EndTempoRamp])
         }
         "stop_ramp" => {
             let (node, setting, of) = a_setting(&field, [records, sound])?;
-            let title = format!("Stop the ramp on {}", called(of, node, &setting));
+            let title = format!("Stop the fade on {}", called(of, node, &setting));
             (title, vec![Act::EndRamp { node, setting }])
         }
         "give_back" => {

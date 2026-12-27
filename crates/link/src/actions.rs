@@ -284,7 +284,7 @@ fn clip_at(fields: &mut Fields, draft: &SongDraft) -> Result<ClipAt, Wrong> {
             long: fields.may("for", |fields, field| fields.time(field))?,
         });
     };
-    let new = || draft.records().free_name(Id::SONG, "Row 1");
+    let new = || draft.records().free_name(Id::SONG, "Scene 1");
     let row = match row.as_str() {
         "free" => RowAt::Free(new()),
         "new" => RowAt::New(new()),
@@ -574,7 +574,7 @@ fn place(fields: &mut Fields) -> Result<Place, Wrong> {
         }
         (None, Some(after)) => Ok(Place::After(after)),
         _ => Err(wrong_field(
-            "it takes `in`, a track or a box, or `after`, a node",
+            "it takes `in`, a track or a device, or `after`, a node",
         )),
     }
 }

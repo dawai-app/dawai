@@ -2,12 +2,12 @@ use kit::*;
 
 node! {
     id: "grains", name: "Grains",
-    about: "Plays tiny overlapping pieces of a recording, around one place in it. That's granular synthesis.",
+    about: "Plays tiny overlapping pieces of a sample, around one place in it. That's granular synthesis.",
     takes: [notes],
     gives: Sound,
     settings: {
-        sample:  Sample = (), "The recording.";
-        place:   Percent(0.0..100.0) = 20.0, "Where in the recording the pieces come from.";
+        sample:  Sample = (), "The sample.";
+        place:   Percent(0.0..100.0) = 20.0, "Where in the sample the pieces come from.";
         scatter: Percent(0.0..100.0) = 10.0, "How far from there they may be, to either side.";
         size:    Ms(5.0..500.0) = 80.0, "How long each piece is.";
         level:   Level(-60.0..6.0) = -6.0, "How loud it is.";
@@ -15,7 +15,7 @@ node! {
         width:   Percent(0.0..100.0) = 0.0, "How far left and right the pieces may be.";
     }
     shows: {
-        came_from: Percent(0.0..100.0), "Where in the recording the newest piece came from.";
+        came_from: Percent(0.0..100.0), "Where in the sample the newest piece came from.";
     }
 }
 

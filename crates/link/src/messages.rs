@@ -3053,7 +3053,7 @@ mod tests {
         let mut ramp = line(
             419,
             "p1",
-            "Ramp Energy to 90 % over 4 bars",
+            "Fade Energy to 90 % over 4 bars",
             &[],
             When::Bar,
             (96.0, 136.5),

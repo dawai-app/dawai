@@ -154,7 +154,7 @@ pub fn ramp(
         .unwrap_or_default();
     let (long, over) = long(&over, bars)?;
     let to_in_words = of.write(to, names.notes);
-    let title = format!("ramp {name} to {to_in_words} over {over}");
+    let title = format!("fade {name} to {to_in_words} over {over}");
     let over = long;
     Ok(does(
         Act::Ramp {
@@ -183,7 +183,7 @@ pub(super) fn long(over: &str, bars: &Bars) -> Result<(Long, String), Refusal> {
 
 /// Ends the ramp on a setting.
 pub fn stop((node, setting): Which, names: &Names) -> Action {
-    let title = format!("stop the ramp on {}", names.setting(node, &setting));
+    let title = format!("stop the fade on {}", names.setting(node, &setting));
     does(Act::EndRamp { node, setting }, title)
 }
 

@@ -14,8 +14,8 @@ export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...d
 /** The keyboard goes to that row's button, once it's drawn. */
 const toRow = (id: string) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.clips [data-row="${CSS.escape(id)}"] button`)?.focus()));
 
-/** The name a person gave a row. One that dawai named, "Row 3", reads as "Scene 3". */
-const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.test(name) ? undefined : name);
+/** The name a person gave a row. One that dawai named, "Scene 3" or an older "Row 3", reads as "Scene 3". */
+const given = (name: string | undefined) => (name === undefined || /^(Row|Scene) \d+$/.test(name) ? undefined : name);
 
 /** The number of the open slot's row, from 0. It goes with its row when rows move, or one above goes. */
 export function useOpenSlot(rows: Song["rows"]) {

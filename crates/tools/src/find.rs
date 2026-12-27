@@ -727,7 +727,7 @@ It plays notes, so it goes in a Notes box (notes).
         assert!(said(&["notes"]).starts_with("notes, a source. "));
         let sampler = said(&["sampler"]);
         assert!(
-            sampler.contains("\n  samples, a list. Which recording"),
+            sampler.contains("\n  samples, a list. Which sample"),
             "{sampler}"
         );
         assert!(
