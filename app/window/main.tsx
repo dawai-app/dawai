@@ -2,11 +2,17 @@
 import { createRoot } from "react-dom/client";
 import { Dawai } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
+import type { Picking } from "../views/model.ts";
 import { connectTo, read, stuckAt, type Ended, type Stuck } from "../link/socket.ts";
 
+/** Only the Mac app, which hands out this page itself, can show the Mac's own dialog: see shell/main.ts. */
+const pick = location.protocol === "dawai:" ? async (): Promise<Picking> => {
+  const answer = await fetch("/pick", { method: "POST", body: JSON.stringify({ for: "browse" }) });
+  return answer.status === 204 || answer.status === 409 ? {} : answer.json(); // 409: it's open already
+} : undefined;
 const root = createRoot(document.getElementById("root")!);
 let stuck: Stuck | Ended | undefined;
-const show = (now?: Stuck | Ended) => { stuck = now; root.render(<Live dawai={dawai} quit="To quit dawai, press Cmd Q." stuck={stuck} onFirst={onFirst} onAgain={onAgain} />); };
+const show = (now?: Stuck | Ended) => { stuck = now; root.render(<Live dawai={dawai} quit="To quit dawai, press Cmd Q." stuck={stuck} onFirst={onFirst} onAgain={onAgain} pick={pick} />); };
 /** Whether that worked is what /where says next. */
 let beginning: Promise<unknown> | undefined, begun = 0;
 const begin = (how: "/first-song" | "/start") => () => {

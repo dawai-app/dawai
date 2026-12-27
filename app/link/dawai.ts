@@ -16,12 +16,12 @@ import { byOrder, Shown, type Music, type WillSet } from "./shown.ts";
  *  looked up for each try. */
 export interface Line { send: (what: string | ArrayBuffer) => void; close: () => void }
 export interface Hears { opened: (secret: string) => void; heard: (text: string) => void; closed: () => void }
-export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line; file: (to: Hears) => Line }
+export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line; file: (to: Hears) => Line; folders: (to: Hears) => Line }
 /** So a test can say what time it is. `later` gives back what calls it off. Both are in milliseconds. */
 export interface Clock { now: () => number; later: (run: () => void, after: number) => () => void }
 /** Most calls take a few milliseconds. An agent is shown as working for at least this long, or nobody would ever see it. */
 const SEEN = 1000;
-const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
+export const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
 
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
  *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
@@ -364,6 +364,15 @@ export class Dawai {
     if (!this.#ready || !this.#known.takes.has("file")) return Promise.resolve(cut(file.name));
     return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, file, how);
   }
+
+  /** The same for a sound in a folder that a person picked, by its number. dawai reads it itself. */
+  bringSound(sound: number, name: string, how?: Bringing): Promise<Brought> {
+    if (!this.#ready || !this.#known.takes.has("folders")) return Promise.resolve(cut(name));
+    return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, { sound, name }, how);
+  }
+
+  /** The connection for the folders of sounds: see the end of messages.ts. */
+  folders(to: Hears): Line { return this.#connect.folders(to); }
 
   /** The window is closing. The music goes on. */
   close() {
