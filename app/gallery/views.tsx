@@ -121,7 +121,7 @@ function heard(song: Song): Song {
 }
 
 /** As a new song has it: a limiter after its level. */
-const MASTER: NonNullable<Song["master"]> = { id: "main", name: "Master", level: 0.85, levelText: "0.0 dB", clips: [], placed: [], fills: [], controls: [], late: 0, nodes: [{ ...n("Limiter", s("Push", 1 / 3, "0 dB"), s("Ceiling", 0.9, "−1 dB")), id: "master limiter" }] };
+const MASTER: NonNullable<Song["master"]> = { id: "main", name: "Master", level: 0.85, levelText: "0.0 dB", clips: [], placed: [], fills: [], controls: [], late: 0, nodes: [{ ...n("Limiter", s("Push", 1 / 3, "0 dB"), s("Ceiling", 0.9, "−1 dB")), id: "master limiter", is: "limiter" }] };
 
 const base: Song = {
   noteTools: NOTE_TOOLS, shared, master: MASTER, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
