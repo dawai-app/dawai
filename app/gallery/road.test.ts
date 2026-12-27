@@ -13,7 +13,7 @@ const comes = (page: Page) => strip(page).waitFor();
 const goes = (page: Page) => strip(page).waitFor({ state: "detached" });
 /** A change that waits for bar 15, or nothing that waits. */
 const waits = (page: Page, yes = true) => page.evaluate((yes) => { const { pretend: p } = window as unknown as Its; p.say({ is: "waiting", waiting: yes ? [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", lands: { at: 56, running: 56 }, held: false, needs: [], loading: [] }] : [] }); }, yes);
-const view = (page: Page, name: string) => page.getByRole("tab", { name, exact: true }).press("Enter");
+const view = (page: Page, name: string) => page.locator(".topbar").getByRole("tab", { name, exact: true }).press("Enter"); // the panel below has a "Sound" too
 
 test("it's there while a change waits, a loop goes round or a launch waits, and in Sound it isn't", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
