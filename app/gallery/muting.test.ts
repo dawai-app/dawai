@@ -13,7 +13,8 @@ const gallery = theGallery();
  *  heard. Or, with no `heard`, nothing waits any more. */
 const waits = (page: Page, one: { setting: "mute" | "kind"; to: boolean | string; heard?: boolean | string }) => page.evaluate((one) => {
   const p = (window as unknown as Its).pretend, song = () => [...p.song.values()] as { id: string; is?: string; in?: string; name?: string; kind: string }[];
-  const bass = song().find((x) => x.kind === "track" && x.name === "Bass")!.id, node = song().find((x) => x.kind === "node" && x.is === (one.setting === "mute" ? "mute" : "filter") && x.in === bass)!.id;
+  const bass = song().find((x) => x.kind === "track" && x.name === "Bass")!.id, synth = song().find((x) => x.kind === "node" && x.is === "notes" && x.in === bass)!.id;
+  const node = song().find((x) => x.kind === "node" && (one.setting === "mute" ? x.is === "mute" && x.in === bass : x.is === "filter" && x.in === synth))!.id;
   if (one.heard === undefined) p.say({ is: "waiting", waiting: (p.waiting = []) });
   else {
     p.by("a2", { set: node, field: `set.${one.setting}`, now: one.to } as never);
