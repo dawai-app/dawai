@@ -61,7 +61,7 @@ pub(super) fn check_cable(records: &Records, id: Id, cable: &Record) -> Result<(
             return Ok(());
         }
         let wrong = format!("only what's directly in {} can go in there", to_name());
-        let fix = format!("Connect a node that's in {to}");
+        let fix = format!("Connect a device that's in {to}");
         return refuse("from", wrong, fix);
     }
     let Some(holder) = inside.filter(|holder| sound && !is_in(records, to, *holder)) else {
@@ -109,7 +109,7 @@ pub(super) fn check_curve(records: &Records, id: Id, curve: &Record) -> Result<(
     let [clip_name, node_name] = [clip, node].map(|id| name(records, id));
     let track = track.map_or(String::new(), |track| name(records, track));
     let wrong = format!("{clip_name} only moves settings on {track}, and {node_name} isn't there");
-    let fix = "Choose a node on that track, or put the curve in the arrangement";
+    let fix = "Choose a device on that track, or put the curve in the arrangement";
     let place = vec![Field::own("in")];
     let mut behind = vec![(clip, place.clone())];
     behind.extend(holders(records, node).map(|id| (id, place.clone())));

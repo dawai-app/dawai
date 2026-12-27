@@ -290,7 +290,7 @@ impl Reader {
         // Otherwise it's refused for what the song has to have, such as a track's own nodes.
         let is = record.get("is").and_then(Value::text);
         if let Some(is) = is.filter(|is| !self.nodes.contains(is)) {
-            return Err(unknown(&format!("a node called {is:?}")));
+            return Err(unknown(&format!("a device called {is:?}")));
         }
         Ok((id, record))
     }
