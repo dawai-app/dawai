@@ -1,5 +1,5 @@
 // A track's patch: its boxes in their places and the cables between them.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Box, Button, Cable, Holds, Knob, PickIn, failed, type Point } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
@@ -10,6 +10,7 @@ import { useChangeTo } from "../changeto.tsx";
 import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
+import { EndOfGraph } from "./end.tsx";
 import "./patch.css";
 
 /** A cable back has a line of its own above the boxes, this high. */
@@ -35,7 +36,7 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd }: { barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
-  const connects = useConnects();
+  const connects = useConnects(), end = useContext(EndOfGraph);
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>(), [grounds, setGrounds] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
@@ -182,7 +183,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       {track.controls.map((k, c) => k.moves?.node === i && control(k, c))}
       {n.hears && <Listens song={song} track={track} node={n} act={act} />}
     </div>
-  ) }; }).toSpliced(mixer, 0, { id: "mixer", is: <div key="mixer" data-part="chain" data-mixer><Box name="Mixer" pick={connects.mixer(track.id)} /></div> });
+  ) }; }).toSpliced(mixer, 0, { id: "mixer", is: <div key="mixer" data-part="chain" data-mixer>{end ? end(connects.mixer(track.id)) : <Box name="Mixer" pick={connects.mixer(track.id)} />}</div> });
   track.controls.forEach((k, c) => {
     if (k.moves) return;
     const last = row.findLastIndex((x) => x.id === k.inside || track.nodes.some((n) => n.id === x.id && n.inside === k.inside));
