@@ -21,3 +21,5 @@
 .sound .grow1 > .urow:last-child { border-bottom: 1px solid transparent; }
 .small .top { gap: 2px; }
 .grow1.open .urow .addto { display: none; }
+.cols > .col:not(.sel, .rowsc) { flex-basis: 106px; } .col .clip { font-stretch: 90%; } .cols > .col:not(.sel) .ft .ms { padding: 0 3px; }
+.small .cols > .col.sel .cl .clip:not(.on) { display: none; }

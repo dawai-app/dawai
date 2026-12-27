@@ -167,3 +167,8 @@ addEventListener("keydown", (e) => { const k = document.activeElement?.closest?.
 /** A shade at an edge of the graph with more behind it. */
 function edges() { for (const c of $$(".canvas")) { const m = c.parentElement; m.classList.toggle("more-r", c.scrollLeft + c.clientWidth < c.scrollWidth - 6); m.classList.toggle("more-b", c.scrollTop + c.clientHeight < c.scrollHeight - 6); } }
 addEventListener("scroll", (e) => { if (e.target.matches?.(".canvas")) edges(); }, true);
+
+/** A list with more than fits says how many are out of sight. Pressed, it goes on. */
+function more() { for (const l of $$("[data-more], .fx, .mfx, .ibody")) { l.querySelector(":scope > .morec")?.remove(); const end = l.getBoundingClientRect().bottom - 24, n = $$(".chip, .dev, .addto", l).filter((e) => e.getBoundingClientRect().top > end - 8).length; if (l.scrollHeight > l.clientHeight + 6 && n && l.clientHeight > 40) l.insertAdjacentHTML("beforeend", `<button type="button" class="morec" data-more-in tabindex="-1">+${n} more</button>`); } }
+addEventListener("click", (e) => { const m = e.target.closest?.("[data-more-in]"); if (m) { const l = m.parentElement; l.scrollTop += l.clientHeight - 40; more(); } });
+addEventListener("scroll", (e) => { if (e.target.matches?.("[data-more], .fx, .mfx, .ibody")) more(); }, true);

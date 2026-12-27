@@ -230,7 +230,7 @@ function render(focus) {
   const seek = back ?? had, f = seek && ($$("[data-f]").find((e) => e.dataset.f === seek) ?? (S.open ? null : $(".addto, .add, .playb", $("#body")))); if (f) { f.focus({ preventScroll: true }); if (f.matches("input") && caret != null) f.setSelectionRange(caret, caret); }
   $$("#strip [data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === S.kind)); $$("#strip [data-state]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.state === (S.state ?? ""))); $$("#strip [data-size]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === S.size));
   if (S.goto) { $$(`.cols [data-track="${S.goto}"], .song [data-track="${S.goto}"], .sound [data-track="${S.goto}"]`)[0]?.scrollIntoView({ block: "nearest", inline: "nearest" }); $(".sound .grow1.open")?.scrollIntoView({ block: "start" }); S.goto = null; }
-  $$("[data-item]").forEach((e, i) => (e.tabIndex = i ? -1 : 0)); tipFor(); wires(); sides(); lightSends(); edges();
+  $$("[data-item]").forEach((e, i) => (e.tabIndex = i ? -1 : 0)); tipFor(); wires(); sides(); lightSends(); edges(); LAYOUT.after?.(); more();
 }
 /** What a macro moves, brought out while it's pointed at. */
 const MOVES = [["Bass", "Filter"], ["Chords", "Filter"], ["Closed hats", "Filter"], ["Percussion loop, dusty", "Filter"], ["Big hall", "Reverb"], ["Lead", "Echo"], ["Sub", "Filter"], ["Bass", "Saw"]];

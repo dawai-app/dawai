@@ -388,6 +388,7 @@ input { user-select: text; -webkit-user-select: text; }
 .foot { flex: none; height: 62px; border-top: 1px solid var(--edge); display: flex; align-items: center; gap: 8px; padding: 0 12px; position: relative; } .foot > .dim { font-size: 12px; margin-right: 6px; } .foot .mend { margin-left: auto; }
 .foot .kn { grid-template-columns: 38px 1fr; align-items: center; justify-items: start; text-align: left; gap: 12px; width: 132px; } .foot .kn .fc { width: 38px; height: 38px; } .small .foot .kn { width: 124px; }
 .gmain::after, .gmain::before { content: ""; position: absolute; z-index: 3; pointer-events: none; opacity: 0; } .gmain::after { right: 0; top: 44px; bottom: 0; width: 34px; background: linear-gradient(90deg, transparent, #050b0a); } .gmain::before { left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, #050b0a); } .gmain.more-r::after, .gmain.more-b::before { opacity: 1; }
+.morec { position: sticky; bottom: 0; z-index: 3; flex: none; min-height: 24px; width: 100%; background: var(--lifted); font-size: 12px; font-weight: 620; text-align: center; }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mid { flex: 1; min-height: 0; display: flex; } main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 0; }
@@ -411,6 +412,8 @@ input { user-select: text; -webkit-user-select: text; }
 .sound .grow1 > .urow:last-child { border-bottom: 1px solid transparent; }
 .small .top { gap: 2px; }
 .grow1.open .urow .addto { display: none; }
+.cols > .col:not(.sel, .rowsc) { flex-basis: 106px; } .col .clip { font-stretch: 90%; } .cols > .col:not(.sel) .ft .ms { padding: 0 3px; }
+.small .cols > .col.sel .cl .clip:not(.on) { display: none; }
 </style>
 <div id="strip"><b>Drawing C: tracks open where they are</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>Also <button data-state="">Ordinary</button><button data-state="live">Looping, solo</button><button data-state="unsaved">Not saved</button><button data-state="stopped">dawai stopped</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master. Right-click anything.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>
@@ -759,7 +762,7 @@ function render(focus) {
   const seek = back ?? had, f = seek && ($$("[data-f]").find((e) => e.dataset.f === seek) ?? (S.open ? null : $(".addto, .add, .playb", $("#body")))); if (f) { f.focus({ preventScroll: true }); if (f.matches("input") && caret != null) f.setSelectionRange(caret, caret); }
   $$("#strip [data-kind]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.kind === S.kind)); $$("#strip [data-state]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.state === (S.state ?? ""))); $$("#strip [data-size]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.size === S.size));
   if (S.goto) { $$(`.cols [data-track="${S.goto}"], .song [data-track="${S.goto}"], .sound [data-track="${S.goto}"]`)[0]?.scrollIntoView({ block: "nearest", inline: "nearest" }); $(".sound .grow1.open")?.scrollIntoView({ block: "start" }); S.goto = null; }
-  $$("[data-item]").forEach((e, i) => (e.tabIndex = i ? -1 : 0)); tipFor(); wires(); sides(); lightSends(); edges();
+  $$("[data-item]").forEach((e, i) => (e.tabIndex = i ? -1 : 0)); tipFor(); wires(); sides(); lightSends(); edges(); LAYOUT.after?.(); more();
 }
 /** What a macro moves, brought out while it's pointed at. */
 const MOVES = [["Bass", "Filter"], ["Chords", "Filter"], ["Closed hats", "Filter"], ["Percussion loop, dusty", "Filter"], ["Big hall", "Reverb"], ["Lead", "Echo"], ["Sub", "Filter"], ["Bass", "Saw"]];
@@ -1038,25 +1041,34 @@ addEventListener("keydown", (e) => { const k = document.activeElement?.closest?.
 /** A shade at an edge of the graph with more behind it. */
 function edges() { for (const c of $$(".canvas")) { const m = c.parentElement; m.classList.toggle("more-r", c.scrollLeft + c.clientWidth < c.scrollWidth - 6); m.classList.toggle("more-b", c.scrollTop + c.clientHeight < c.scrollHeight - 6); } }
 addEventListener("scroll", (e) => { if (e.target.matches?.(".canvas")) edges(); }, true);
+
+/** A list with more than fits says how many are out of sight. Pressed, it goes on. */
+function more() { for (const l of $$("[data-more], .fx, .mfx, .ibody")) { l.querySelector(":scope > .morec")?.remove(); const end = l.getBoundingClientRect().bottom - 24, n = $$(".chip, .dev, .addto", l).filter((e) => e.getBoundingClientRect().top > end - 8).length; if (l.scrollHeight > l.clientHeight + 6 && n && l.clientHeight > 40) l.insertAdjacentHTML("beforeend", `<button type="button" class="morec" data-more-in tabindex="-1">+${n} more</button>`); } }
+addEventListener("click", (e) => { const m = e.target.closest?.("[data-more-in]"); if (m) { const l = m.parentElement; l.scrollTop += l.clientHeight - 40; more(); } });
+addEventListener("scroll", (e) => { if (e.target.matches?.("[data-more], .fx, .mfx, .ibody")) more(); }, true);
 // C: nothing opens at the bottom. Every track opens where it stands: as a wider column in Clips, a taller row in Song, and in
 // Sound with its whole graph. Master stands at the right in Clips and Song, and is the last row in Sound.
-const col = (t) => { const on = S.sel === t.id; return `<section class="col${on ? " sel" : ""}" data-track="${t.id}" style="${tint(t)}" aria-label="${esc(t.name)}">${nameOf(t)}${t.clips.length ? `<div class="cl">${t.clips.map((_, r) => clip(t, r)).join("")}${btn("Stop", `launch:${t.id}:${t.playing}`, "s")}</div>` : `<div class="cl gets"><span class="dim">${sendersTo(t.id).length} inputs</span>${sendersTo(t.id).slice(0, 5).map((f) => `<span class="tn" style="${tint(f)}"><span>${esc(f.name)}</span></span>`).join("")}</div>`}
+const col = (t) => { const on = S.sel === t.id && S.openC !== false; return `<section class="col${on ? " sel" : ""}" data-track="${t.id}" style="${tint(t)}" aria-label="${esc(t.name)}">${nameOf(t)}${t.clips.length ? `<div class="cl">${t.clips.map((_, r) => clip(t, r)).join("")}${btn("Stop", `launch:${t.id}:${t.playing}`, "s")}</div>` : `<div class="cl gets"><span class="dim">${sendersTo(t.id).length} inputs</span>${sendersTo(t.id).slice(0, 5).map((f) => `<span class="tn" style="${tint(f)}"><span>${esc(f.name)}</span></span>`).join("")}</div>`}
 <div class="fx" data-scroll="fx${t.id}">${on ? devices(t, "y") : chips(t, "y") + addTo(t)}</div>${song.sends.length ? `<div class="sds">${sendsOf(t)}</div>` : ""}<div class="ft">${pan(t)}${levelOf(t, "h")}<span class="bts">${muteSolo(t)}${outOf(t)}</span></div></section>`; };
-const masterCol = () => { const t = song.master, on = S.sel === "main"; return `<section class="col mast${on ? " sel" : ""}" data-track="main" style="${tint(t)}" aria-label="Master">${nameOf(t)}<div class="fx" data-scroll="fxmain">${on ? devices(t, "y") : chips(t, "y") + addTo(t)}</div><div class="lvb">${levelOf(t)}<div class="side">${reading()}<span class="dim rd">${db(t.level)}</span></div></div></section>`; };
+const masterCol = () => { const t = song.master, on = S.sel === "main" && S.openC !== false; return `<section class="col mast${on ? " sel" : ""}" data-track="main" style="${tint(t)}" aria-label="Master">${nameOf(t)}<div class="fx" data-scroll="fxmain">${on ? devices(t, "y") : chips(t, "y") + addTo(t)}</div><div class="lvb">${levelOf(t)}<div class="side">${reading()}<span class="dim rd">${db(t.level)}</span></div></div></section>`; };
 /** Sound: every track in a row. The chosen one is open, with its graph. */
 const inRows = () => { const row = (t) => { const on = S.sel === t.id && !S.shut; return `<div class="grow1${on ? " open" : ""}">${soundRow(t)}${on ? gmain({ t, both: false }) : ""}</div>`; }; return `<div class="cs"><div class="ctop">${choices(["Track", "Whole song"], S.whole ? "Whole song" : "Track", "show", "Show")}${S.whole ? `<span class="dim">Thick: output. Thin: sends.</span>` : ""}</div>${S.whole ? `<div class="canvas" data-scroll="canvas">${songGraph()}</div>` : `<div class="sound" data-scroll="sound">${song.tracks.map(row).join("")}<div class="urow newt" data-newtrack>${btn("+ Track", "newtrack", "s")}<span class="dim">or drop a sound</span></div></div><div class="umaster${S.sel === "main" && !S.shut ? " open" : ""}">${row(song.master)}</div>`}</div>`; };
 const LAYOUT = {
   name: "C", graph: true,
   onSize() { S.agents = false; },
   /** A name opens its track where it is, and closes it again. */
-  onSel(id, open) { if (S.view === "sound") { S.shut = S.was === id && !S.shut && !open; S.was = id; S.pick = []; S.goto = id; return; } const was = S.unfold[id]; S.unfold = id === "main" || (was && !open) ? {} : { [id]: true }; },
-  onInto(id) { S.shut = false; S.was = id; S.goto = id; },
+  onSel(id, open) { S.hold = [id, LAYOUT.rowOf(id)?.getBoundingClientRect().top]; if (S.view === "sound") { S.shut = S.was === id && !S.shut && !open; S.was = id; S.pick = []; return; } const was = S.unfold[id]; S.openC = !(S.openC && S.wasC === id) || !!open; S.wasC = id; S.unfold = id === "main" || (was && !open) ? {} : { [id]: true }; },
+  onInto(id) { S.shut = false; S.was = id; S.hold = [id]; },
+  rowOf: (id) => $(`.song .srow[data-track="${id}"]:not(.sub), .sound .grow1:has(> .urow[data-track="${id}"])`),
+  /** The row that was pressed stays where it was. Then what opened under it is brought into view, but never past its name. */
+  after() { if (!S.hold) return; const [id, y] = S.hold; S.hold = null; const row = LAYOUT.rowOf(id), box = row?.closest("[data-scroll]"); if (!box) { $(`.cols [data-track="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); return; } if (y !== undefined) box.scrollTop += row.getBoundingClientRect().top - y; let last = row; while (last.nextElementSibling?.matches(".sub")) last = last.nextElementSibling; const b = box.getBoundingClientRect(), head = box.matches(".song") ? 40 : 0, over = last.getBoundingClientRect().bottom - b.bottom, room = row.getBoundingClientRect().top - b.top - head; if (over > 0) box.scrollTop += Math.min(over, room); else if (room < 0) box.scrollTop += room; },
+  esc() { if (S.view === "sound" ? S.shut : !Object.values(S.unfold).some(Boolean) && !(S.view === "clips" && S.sel !== "none" && S.openC)) return; if (S.view === "sound") S.shut = true; S.unfold = {}; S.openC = false; return true; },
   room: () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - 14,
   /** In Song: its notes and its devices, under the track. */
   inPlace: (t) => `${t.clips.length ? `<div class="srow sub tallr" style="${tint(t)}"><div class="shead"><span>Notes</span></div><div class="slane">${roll(t)}</div></div>` : ""}<div class="srow sub devr" data-track="${t.id}" style="${tint(t)}"><div class="shead"><span>Sound</span></div><div class="slane">${devices(t)}</div></div>`,
   pops: { log: () => agentsPanel() },
   window() {
-    const snd = S.view === "sound"; if (snd && S.was === undefined) { S.was = S.sel; S.goto = S.sel; }
+    const snd = S.view === "sound"; if (snd && S.was === undefined) { S.was = S.sel; S.hold = [S.sel]; }
     return topbar({ end: `<span class="ics pan2">${ibtn("browser", "Browser", "browser", "Sounds, effects and folders").replace("<button", `<button aria-pressed="${S.browser}"`)}${ibtn("agents", "Agents", "pop:log", "Upcoming changes and history")}</span>` }) + `<div class="mid">${S.browser ? browser() : ""}<main>${snd ? inRows() : `${next8()}
 ${S.view === "song" ? songView({ master: false, inPlace: LAYOUT.inPlace }) : `<div class="cols" data-scroll="cols"><section class="col rowsc"><span class="tn"></span><div class="cl">${song.rows.map((r, i) => `<button type="button" class="clip row" data-do="none" data-f="row:${i}" aria-label="Launch scene ${i + 1}">${r || i + 1}</button>`).join("")}${btn("Stop all", "none", "s")}</div>${btn("+ Scene", "none", "s q")}</section>${song.tracks.map(col).join("")}<section class="col addc" data-newtrack>${btn("+ Track", "newtrack", "s")}<span class="dim">or drop a sound</span></section></div>`}${sendKey()}`}</main>${snd ? "" : masterCol()}</div>${pinned("foot")}`;
   },
