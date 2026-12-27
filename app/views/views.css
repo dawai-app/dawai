@@ -103,11 +103,13 @@ html { overscroll-behavior: none; }
 .topbar[data-step~="2"] .song-name > .button { max-width: 110px; }
 .topbar[data-step~="3"] { gap: 4px; padding: 0 6px; }
 .topbar[data-step~="3"] .solo-note { gap: 6px; }
-.topbar[data-step~="3"] .choices button { padding: 0 8px; }
+.topbar[data-step~="3"] .choices button { padding: 0 6px; }
 .topbar[data-step~="3"] .button:has(> .facts) { margin: 0 -4px; }
 .topbar[data-step~="3"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
 .topbar[data-step~="3"] .tempo { gap: 4px; }
-.topbar[data-step~="3"] .button.main { padding: 0 10px; margin-right: 0; }
+.topbar[data-step~="3"] .button.main { min-width: 76px; padding: 0 8px; margin-right: 0; }
+.topbar[data-step~="3"] .volume .bar { width: 36px; }
+.topbar[data-step~="3"] .people .button.quiet { padding: 0 4px; }
 .topbar[data-step~="3"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
 .topbar[data-step~="4"] .goto-on, .topbar[data-step~="6"] .goto-start { display: none; }
 .topbar[data-step~="5"] .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -4px 0 0; } /* its panel still opens there */

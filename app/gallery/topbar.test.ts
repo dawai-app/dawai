@@ -9,7 +9,7 @@ const gallery = theGallery();
 test("from Play to the panels, in order, with the words beside icons only in a wide window", async () => {
   const { page, faults } = await gallery.own("view=Song");
   const bar = page.locator(".topbar");
-  await bar.getByRole("button", { name: "Agents" }).waitFor();
+  await bar.getByRole("button", { name: "Agents", exact: true }).waitFor();
   const lefts = await Promise.all([".button.main", ".position", ".record button", ".keeps button", ".tempo .bpm", ".choices", ".volume", ".people", ".connect button", ".autoback button", ".stop-agents button", ".sides button"]
     .map(async (at) => (await bar.locator(at).first().boundingBox())!.x));
   assert.deepEqual(lefts, [...lefts].sort((a, b) => a - b));
@@ -55,5 +55,18 @@ test("Capture asks how many bars, says what they replace, and its own button doe
   await panel.getByRole("button", { name: "Capture" }).press("Enter");
   await page.locator(".notice", { hasText: "Captured the last 4 bars" }).waitFor();
   assert.equal(await panel.count(), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("with all that can stand in it at once, at 1080, the bar doesn't run over and what matters stays", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=tempo-agent&loop=on&soloed=bass&launched&unheard&unsaved=failing");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  const bar = page.locator(".topbar");
+  await bar.locator(".not-heard button").waitFor();
+  await settled(page);
+  assert.equal(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
+  const stays = [".button.main", ".position", ".not-saved", ".solo-note .button", ".loops button", ".tempo .bpm", ".tempo-back button", ".back-to-song button", ".not-heard button"];
+  assert.deepEqual(await Promise.all(stays.map((at) => bar.locator(at).isVisible())), stays.map(() => true));
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

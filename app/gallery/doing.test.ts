@@ -114,10 +114,8 @@ test("Keep: after a jump it asks where first, and a refusal leaves the box open"
   const { page, faults } = await open("view=Clips&state=keep-jumped"), box = page.getByRole("dialog", { name: "Where should these 8 bars go?" });
   await box.getByText("The song jumped while you played").waitFor();
   assert.equal(await page.locator(".notice").count(), 0, "nothing is kept yet");
-  assert.equal(await box.getByRole("radio").count(), 0);
-  await page.keyboard.type("4"); // a shorter length has a place, and the choice is back
-  const four = page.getByRole("dialog", { name: "Where should these 4 bars go?" });
-  await four.getByRole("radio", { name: "Where I heard them" }).waitFor();
+  await box.getByRole("radio", { name: "4 bars" }).press("Enter"); // a shorter length has a place
+  const four = page.getByRole("dialog", { name: "Capture" });
   await four.getByText("Bars 19–22.").waitFor();
   assert.equal(await four.getByLabel("From bar").count(), 0);
 

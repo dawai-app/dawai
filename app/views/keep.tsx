@@ -69,7 +69,7 @@ export function KeepBox({ asked, under, song, now, act, onClose }: { asked: Keep
         {asked.of !== undefined
           ? <div aria-live="polite"><Field label="How many" unit="bars" value={v.bars} problem={under_("bars")} onChange={length} onEnter={keep} /></div>
           : <><p className="dim">Puts the last bars you heard into Song.</p><Choices label="How many" options={LENGTHS} value={`${v.bars} bars` as (typeof LENGTHS)[number]} onChoose={(to) => length(String(parseInt(to)))} />{under_("bars") && <p className="problem" role="alert">{under_("bars")}</p>}</>}
-        {!would.jumped && <Choices label="Where they go" options={[HEARD, FROM] as const} value={v.where} onChoose={(where) => change({ where })} />}
+        {asked.of !== undefined && !would.jumped && <Choices label="Where they go" options={[HEARD, FROM] as const} value={v.where} onChoose={(where) => change({ where })} />}
         {(would.jumped || v.where === FROM) && <div aria-live="polite"><Field label="From bar" value={v.from} problem={under_("from")} onChange={(from) => change({ from })} onEnter={keep} /></div>}
         <p className="says" aria-live="polite">{would.says}{would.jumped && " The song jumped while you played, so they have no place of their own."}</p>
         {would.newest && !would.gone && <span className="newest"><Button kind="quiet" onPress={other}><span>{chosen ? `Start ${would.newest.starts}` : many.current === 1 ? "Use the newest bar" : `Use the newest ${many.current} bars`}</span></Button></span>}

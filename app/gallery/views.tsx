@@ -369,7 +369,9 @@ const MOVED: Record<string, Song["tempoMoved"]> = {
   "tempo-you": { who: you }, "tempo-agent": { who: moss }, "tempo-macro": { macro: "Energy" }, "tempo-ramp": { who: moss, ramp: { to: 96, over: () => false } }, "tempo-changes": { who: moss },
 };
 function tempoMoved(song: Song): Song {
-  const by = ask.get("soloed"), tracks = by ? song.tracks.map((t) => (t.id === by ? { ...t, soloed: true, soloedBy: moss } : { ...t, hushed: true })) : song.tracks;
+  // `&launched`: a clip goes on instead of Song, so there's "Back to Song" too.
+  const by = ask.get("soloed"), soloed = by ? song.tracks.map((t) => (t.id === by ? { ...t, soloed: true, soloedBy: moss } : { ...t, hushed: true })) : song.tracks;
+  const tracks = ask.has("launched") ? soloed.map((t, i) => (i ? t : { ...t, launched: 0 })) : soloed;
   if (!MOVED[state]) return { ...song, tracks };
   const tempos = state === "tempo-changes" ? [...song.tempos, { id: "b2", at: 128, bpm: 140, glides: false }] : song.tempos;
   return { ...song, tracks, tempos, time: timed({ tempos, signatures: song.signatures }), tempoMoved: MOVED[state] };
@@ -598,5 +600,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.get("unsaved") === "failing" ? { failing: "dawai couldn’t write to the disk." } : ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={shown} now={now} act={act} volume={volume} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Window unheard={ask.has("unheard")} slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.get("unsaved") === "failing" ? { failing: "dawai couldn’t write to the disk." } : ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={shown} now={now} act={act} volume={volume} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
 }
