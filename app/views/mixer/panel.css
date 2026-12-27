@@ -17,7 +17,7 @@
 .mx-out .where { display: block; min-width: 0; }
 .mx-out .where > .button.quiet { display: block; min-height: 24px; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: var(--text-small); font-stretch: var(--width-narrow); color: var(--dim); }
 .mx-out .where > .popover { font-size: var(--text-body); line-height: normal; }
-.mx-send .send { gap: 2px; min-width: 0; }
+.mx-send .send { gap: 1px; min-width: 0; margin-right: -6px; } /* room for "−11.34 dB" */
 .send-amount { min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); font-stretch: var(--width-narrow); font-variant-numeric: tabular-nums; }
 .mx-pan .amount { width: 100%; }
 .mx-column > .mx-foot { align-self: stretch; display: grid; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 4px; min-height: 0; }
