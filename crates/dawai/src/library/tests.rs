@@ -262,7 +262,8 @@ fn what_has_become_a_link_leads_nowhere() {
 
 /// A disk where everything can happen. What's where goes by the name: `/many` has 60,000 sounds, `/deep` a folder in a folder
 /// and so on, `/top` has a sound and a folder that's stuck, `/no` isn't allowed, and `/stuck…` doesn't answer until it's let go.
-/// The files of `/half` don't either, and `/fault` ends whoever lists it. Anything else has one sound.
+/// The files of `/half` don't either, and `/fault` ends whoever lists it. The one of `/halfway` is a real file, and the disk hangs
+/// while it's read. Anything else has one sound.
 #[derive(Clone, Default)]
 pub struct Pretend(Arc<Pretends>);
 
@@ -273,6 +274,9 @@ struct Pretends {
     stuck: AtomicUsize,
     lets_go: Mutex<bool>,
     bell: Condvar,
+    /// What's in `/halfway`, and how often it was read.
+    halfway: Mutex<PathBuf>,
+    reads: AtomicUsize,
 }
 
 impl Pretend {
@@ -306,6 +310,10 @@ impl Pretend {
             true => Err(io::Error::from_raw_os_error(1)),
             false => Ok(()),
         }
+    }
+
+    pub fn has_halfway(&self, real: &Path) {
+        *self.0.halfway.lock().unwrap() = real.into();
     }
 
     pub fn lets_go(&self) {
@@ -357,7 +365,18 @@ impl Disk for Pretend {
         if at.starts_with("/half") {
             self.hangs();
         }
+        if at.starts_with("/halfway") {
+            let real = self.0.halfway.lock().unwrap().clone();
+            return File::open(real).map_err(NotOpened::Failed);
+        }
         Err(NotOpened::OnlyOnline)
+    }
+
+    fn read(&self, file: &mut File, into: &mut [u8]) -> io::Result<usize> {
+        if self.0.reads.fetch_add(1, Relaxed) == 3 {
+            self.hangs();
+        }
+        file.read(into)
     }
 }
 

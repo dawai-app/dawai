@@ -3,7 +3,7 @@
 import { createContext, type ReactNode } from "react";
 import { Amount, BackButton, Level, Mute, Solo } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
-import { WhereItGoes } from "../goes.tsx";
+import { WhereItGoes } from "../mixer/goes.tsx";
 import { notYet, reachesNothing, typing, wayBack, type Act, type Channel, type Now, type Song, type Track } from "../model.ts";
 
 /** What the patch draws in place of its mixer. `pick`: sound that's being sent can go there. Without it, the mixer's box. */

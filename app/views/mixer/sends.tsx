@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button, NoKnob, RoundKnob, trackVars } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
-import { WhereItGoes } from "../goes.tsx";
+import { WhereItGoes } from "./goes.tsx";
 import { heardSays } from "../listens.tsx";
 import { listeners, typing, wayBack, type Act, type Song, type Track } from "../model.ts";
 import { wayRound, waySays } from "../round.ts";
@@ -20,6 +20,20 @@ export const Lettered = ({ letter, colour, children }: { letter?: string; colour
 
 interface Given { song: Song; act: Act; track: Track; onOpen: (track: string) => void }
 
+/** Each thing a track follows once, with the first box that does. */
+function heardBy(song: Song, t: Track) {
+  const heard = new Map<string, string>();
+  for (const { node, hears } of listeners(t)) if (hears.from.length) { const name = heardSays(song, hears.from); if (!heard.has(name)) heard.set(name, node.id); }
+  return heard;
+}
+
+/** What the output panel says about them. `onListens`: shows the box that follows another track. */
+export const Sidechains = ({ song, track: t, onListens }: { song: Song; track: Track; onListens?: (box: string) => void }) => (
+  <>{[...heardBy(song, t)].map(([name, box]) => (onListens
+    ? <Button key={name} small kind="quiet" label={`Sidechain: ${name}, ${t.name}. Show where`} onPress={() => onListens(box)}>Sidechain: {name}</Button>
+    : <p key={name} className="dim">Sidechain: {name}</p>))}</>
+);
+
 /** `chosen`: its unused sends show, as they do while it's pointed at or has the keyboard. `onListens`: shows the box that
  *  follows another track. */
 export function Sends({ chosen, onListens, ...p }: Given & { chosen?: boolean; onListens?: (box: string) => void }) {
@@ -27,16 +41,11 @@ export function Sends({ chosen, onListens, ...p }: Given & { chosen?: boolean; o
   const letters = lettersOf(song), all = [...letters.keys()], shown = all.length > FIT ? all.slice(0, FIT - 1) : all;
   usePointed(at, t.id);
   if (t.leaving) return null;
-  // Each thing it follows once, with the first box that does.
-  const heard = new Map<string, string>();
-  for (const { node, hears } of listeners(t)) if (hears.from.length) { const name = heardSays(song, hears.from); if (!heard.has(name)) heard.set(name, node.id); }
   const cell = (to: string) => <Send key={to} {...p} to={song.tracks.find((o) => o.id === to)!} letter={letters.get(to)!} />;
   const panel = (
     <>
       {all.length > 0 && <div className="send-knobs all" role="group" aria-label={`Sends of ${t.name}`}>{all.map(cell)}</div>}
-      {[...heard].map(([name, box]) => (onListens
-        ? <Button key={name} small kind="quiet" label={`Sidechain: ${name}, ${t.name}. Show where`} onPress={() => onListens(box)}>Sidechain: {name}</Button>
-        : <p key={name} className="dim">Sidechain: {name}</p>))}
+      <Sidechains song={song} track={t} onListens={onListens} />
     </>
   );
   return (
@@ -65,8 +74,9 @@ function usePointed(ref: { current: HTMLElement | null }, track: string) {
   });
 }
 
-/** One track's send to another, with its letter. */
-function Send({ song, act, track: t, to, letter, onOpen }: Given & { to: Track; letter: string }) {
+/** One track's send to another, with its letter. `amount`: its amount stands beside it instead, for where the letters
+ *  stand once for all tracks. */
+export function Send({ song, act, track: t, to, letter, amount, onOpen }: Given & { to: Track; letter: string; amount?: boolean }) {
   const connects = useConnects(), name = `${t.name} to ${to.name}`;
   const goes = t.goes?.find((g) => g.to === to.id && g.send) ?? t.goes?.find((g) => g.to === to.id), send = goes?.send, level = send?.level;
   // A hand that began where there was no send goes on making it, also once it's there: so it's all one thing to undo.
@@ -88,7 +98,8 @@ function Send({ song, act, track: t, to, letter, onOpen }: Given & { to: Track; 
       ) : (
         <RoundKnob colour={to.colour} unused name={name} value={unsent.value} text={unsent.text} onTurn={(v) => turn(v)} onType={typing(unsent.read, (v, exact) => turn(v, exact))} />
       )}
-      <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} title={to.name} onClick={() => onOpen(to.id)}>{letter}</button>
+      {amount ? <span className="send-amount" aria-hidden>{!why && level?.text}</span>
+        : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} title={to.name} onClick={() => onOpen(to.id)}>{letter}</button>}
     </span>
   );
 }

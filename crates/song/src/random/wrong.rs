@@ -36,7 +36,7 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
     // With dice of its own, so sessions without racks stay as they were.
     let mut own_dice = dice.clone();
     own_dice.0 = !own_dice.0;
-    if own_dice.one_in(6)
+    if own_dice.one_in(2)
         && let Some((how, id, step)) = wrong_in_a_rack(&records, new, &mut own_dice)
     {
         steps.push(step);
@@ -188,7 +188,8 @@ fn one_refused(
     }
 }
 
-/// A node that can't be in that rack, one that can't be pinned, or a macro that's connected to something outside its rack.
+/// A node that can't be in that rack, one that can't be pinned, a rack that's said to be on, a macro that's connected to something
+/// outside its rack, or a node that leaves the rack without the cable from its macro.
 fn wrong_in_a_rack(
     records: &Records,
     number: u64,
@@ -199,7 +200,13 @@ fn wrong_in_a_rack(
     let nodes = || records.of(Kind::Node).map(|(id, _)| id);
     let is_in = |id: &Id| records.value(*id, "rack") == Some(rack.into());
     let is_macro = |id: &Id| node(records, *id).is_some_and(|info| info.knob.is_some());
-    match dice.whole(1, 3) {
+    // The last two are often not to be had.
+    match dice.whole(1, 10) {
+        3 => Some((
+            "a rack that's on, and says so",
+            rack,
+            Step::set(rack, "on", true),
+        )),
         1 => {
             let cant = |id: &Id| {
                 let own = records.value(*id, "own").is_some();
@@ -215,6 +222,23 @@ fn wrong_in_a_rack(
             let id = dice.pick(nodes().filter(cant))?;
             let step = Step::set(id, "pinned", true);
             Some(("pinned, and can't be", id, step))
+        }
+        4..=7 => {
+            // In any rack: few macros move anything.
+            let moves = |cable: &Record| {
+                let from = cable.get("from")?.id().filter(is_macro)?;
+                let to = cable.get("to")?.id().filter(|id| !is_macro(id))?;
+                let rack = records.value(from, "rack")?;
+                (records.value(to, "rack")? == rack).then_some(to)
+            };
+            let moved = records.of(Kind::Cable);
+            let moved = moved.filter_map(|(id, cable)| Some((id, moves(cable)?)));
+            let (cable, to) = dice.pick(moved)?;
+            // Another one would be wrong as well.
+            let mut others = records.naming_of(to, Kind::Cable).filter(|id| *id != cable);
+            let is_alone = !others.any(|id| records.get(id).and_then(moves) == Some(to));
+            let step = Step::clear(to, "rack");
+            is_alone.then_some(("left the rack of its macro", cable, step))
         }
         _ => {
             let from = dice.pick(nodes().filter(|id| is_in(id) && is_macro(id)))?;
@@ -412,7 +436,7 @@ fn bad(records: &Records, hold: Hold, new: u64, dice: &mut Dice) -> Value {
     if dice.one_in(3) {
         // The wrong sort of thing altogether.
         return match hold {
-            Hold::Switch | Hold::Own => Value::Whole(1),
+            Hold::Switch | Hold::Own | Hold::Off => Value::Whole(1),
             _ => Value::Switch(true),
         };
     }
@@ -437,6 +461,7 @@ fn bad(records: &Records, hold: Hold, new: u64, dice: &mut Dice) -> Value {
             .unwrap_or("")
             .into(),
         Hold::Own => false.into(),
+        Hold::Off => true.into(),
         Hold::Recording if below => Id::SONG.into(),
         Hold::Recording => Id::new(Kind::Sample, new + 1_000_000).into(),
         // Such as a line between on and off.

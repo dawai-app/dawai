@@ -7,6 +7,7 @@
 //! - [`value_before`] says what a setting was set to just before a moment, and [`Translator::values_before`] what many were.
 //! - [`shut_all_but`] says which cables to shut so that only some tracks are heard.
 //! - [`comes_from`] says which of the engine's nodes a cable's sound comes from.
+//! - [`is_on`] says whether a node is on, with the rack it's in.
 //! - [`Guest`] is a sound that isn't in the song, put beside it in a plan so that somebody can try it.
 //! - [`node_id`], [`cable_id`] and [`song_id`] turn the song's ids into the engine's and back.
 //!
@@ -50,5 +51,5 @@ pub use ids::{cable_id, is_guests, node_id, song_id};
 pub use nodes::{MACRO, nodes};
 pub use performed::{ByPlayer, Given, InLoop, InLoops, IsSet, Performed};
 pub use recordings::Recordings;
-pub use translate::{Translator, comes_from, place_in_plan, value_before};
+pub use translate::{Translator, comes_from, is_on, place_in_plan, value_before};
 pub use values::number;

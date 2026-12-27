@@ -78,9 +78,13 @@ pub fn not_picked(why: CantPick) -> Vec<u8> {
     text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
 }
 
-/// The first piece of a file can come.
-pub fn ready() -> Vec<u8> {
-    text(&json!({"is": "ready"}))
+/// The first piece of a file can come. `bytes`: how long it is, if dawai reads it itself.
+pub fn ready(bytes: Option<u64>) -> Vec<u8> {
+    let mut ready = json!({"is": "ready"});
+    if let Some(bytes) = bytes {
+        ready["bytes"] = bytes.into();
+    }
+    text(&ready)
 }
 
 /// How much of a file dawai has.
@@ -3163,7 +3167,7 @@ mod tests {
         // And of a sound in a folder.
         let gone = NotHeard {
             wrong: "That sound isn't there now".into(),
-            fix: Some("Press \"Look again\""),
+            fix: Some("Look whether its disk is connected, and then look again in its folder"),
         };
         let written = Answer::not_heard(36, &gone).by_itself;
         assert_eq!(written, self::example("dawai-refused-in-folder"));
@@ -3683,7 +3687,8 @@ mod tests {
 
     #[test]
     fn what_a_file_is_told_is_the_example() {
-        assert_eq!(json(ready()), example("dawai-ready"));
+        assert_eq!(json(ready(None)), example("dawai-ready"));
+        assert_eq!(json(ready(Some(1536044))), example("dawai-ready-sound"));
         assert_eq!(json(took(1 << 20)), example("dawai-took"));
         let file = "00c5a4c1d2e3f405162738495a6b7c8d.wav";
         assert_eq!(
@@ -3697,6 +3702,10 @@ mod tests {
         let fix = "Use a WAV, AIFF, FLAC, MP3 or M4A file";
         let no = NotTaken::new(crate::Cant::NotSound, wrong, fix);
         assert_eq!(json(no_file(&no)), example("dawai-no-file"));
+        let wrong = "break 120bpm.wav: Its disk isn't answering";
+        let fix = "Look whether it's connected, and then try again";
+        let no = NotTaken::new(crate::Cant::NotAnswering, wrong, fix);
+        assert_eq!(json(no_file(&no)), example("dawai-no-sound"));
     }
 
     #[test]

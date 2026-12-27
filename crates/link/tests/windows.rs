@@ -2882,7 +2882,7 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     desk.does(move |dawai| {
         let not = link::NotHeard {
             wrong: "that sound isn't there now".into(),
-            fix: Some("Press \"Look again\""),
+            fix: Some("Look whether its disk is connected, and then look again in its folder"),
         };
         dawai.read = vec![(two, Err(not)), (one, Ok(None))];
     });

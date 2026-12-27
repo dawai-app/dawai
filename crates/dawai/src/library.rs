@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -249,13 +249,26 @@ impl Open<'_> {
         self.here.life.is_wanted()
     }
 
-    /// Why it can't be read any further. The log has the number.
+    /// How long it is now.
+    pub fn bytes(&self) -> Result<u64, Why> {
+        let looked = self.here.does(Step::Reads, |_| self.file.metadata());
+        Ok(looked.map_err(|e| self.failed(&e))?.len())
+    }
+
+    /// The next of it, and how much that is. 0 at its end.
+    pub fn read(&mut self, into: &mut [u8]) -> Result<usize, Why> {
+        loop {
+            let file = &mut self.file;
+            match self.here.does(Step::Reads, |disk| disk.read(file, into)) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                read => return read.map_err(|e| self.failed(&e)),
+            }
+        }
+    }
+
+    /// Why it can't be read on. The log says so too.
     pub fn failed(&self, e: &io::Error) -> Why {
-        let fault = Fault::of(Step::Reads, e);
-        let mut faults = Faults::default();
-        faults.add(fault);
-        faults.say("a file from the browser", &*self.here.shared.log);
-        fault.why
+        self.here.not_a_file(Fault::of(Step::Reads, e))
     }
 }
 
@@ -330,6 +343,15 @@ impl Library {
         then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
     ) -> Asked {
         self.opens(Sort::LooksIn, sound, then)
+    }
+
+    /// The same, to copy it into a song. It neither waits for one that's being heard nor holds one up.
+    pub fn bring(
+        &self,
+        sound: &Sound,
+        then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
+    ) -> Asked {
+        self.opens(Sort::Brings, sound, then)
     }
 
     fn opens(
@@ -408,6 +430,7 @@ enum Sort {
     Reads,
     Opens,
     LooksIn,
+    Brings,
 }
 
 type Does = Box<dyn FnOnce(Result<&Here, Why>) + Send>;
@@ -786,11 +809,16 @@ impl Here<'_> {
                     Fault::new(Step::Opens, Why::Gone)
                 }
             };
-            let mut faults = Faults::default();
-            faults.add(fault);
-            faults.say("a file from the browser", &*self.shared.log);
-            fault.why
+            self.not_a_file(fault)
         })
+    }
+
+    /// Says in the log that a file couldn't be read, and gives why.
+    fn not_a_file(&self, fault: Fault) -> Why {
+        let mut faults = Faults::default();
+        faults.add(fault);
+        faults.say("a file from the browser", &*self.shared.log);
+        fault.why
     }
 
     /// The picked folder and all that's in it. None if nobody wants it any more.
@@ -1028,6 +1056,9 @@ trait Disk: Send + Sync {
     fn list(&self, at: &Path) -> io::Result<List>;
     /// Only to read.
     fn open(&self, at: &Path) -> Result<File, NotOpened>;
+    fn read(&self, file: &mut File, into: &mut [u8]) -> io::Result<usize> {
+        file.read(into)
+    }
 }
 
 struct Real;

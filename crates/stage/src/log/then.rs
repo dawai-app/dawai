@@ -48,7 +48,7 @@ impl Then {
         let all = facts.len();
         let facts = self.that_matter(facts);
         let left_out = all - facts.len();
-        if !facts.is_empty() && self.sound.apply(facts).is_err() {
+        if !facts.is_empty() && self.sound.apply_again(facts).is_err() {
             // It's all or nothing, so the sound is still as it was.
             self.refused += 1;
             return self.back_to_step_by_step(stage, running);
@@ -68,7 +68,7 @@ impl Then {
             let facts = noted.facts(stage)?.into_iter().rev();
             let facts: Vec<Fact> = facts.map(Fact::reversed).collect();
             if !facts.is_empty() {
-                self.sound.apply(facts).ok()?;
+                self.sound.apply_again(facts).ok()?;
             }
             self.undo_what_was_performed(noted);
         }

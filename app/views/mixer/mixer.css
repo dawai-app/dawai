@@ -12,4 +12,4 @@ b.send-letter { margin-right: 4px; }
 /* One with nothing in it is out of sight until its track is pointed at, chosen or has the keyboard. It's still reached. */
 .track-sends > .send-knobs > .send.empty { opacity: 0; }
 .track-sends:is([data-chosen], [data-pointed], :hover, :focus-within) > .send-knobs > .send.empty { opacity: 1; }
-[data-mixer-view] .track-name[data-brought], [data-mixer-view] .strip[data-brought] { outline: 1.5px solid var(--track); outline-offset: -1px; }
+[data-mixer-view] :is(.track-name, .mx-to)[data-brought], [data-mixer-view] :is(.strip, .mx-strip)[data-brought] { outline: 1.5px solid var(--track); outline-offset: -1px; }

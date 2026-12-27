@@ -7,11 +7,12 @@
 //!   keeps its number. Where anything is stays in the library.
 //! - A search copies the list of what there is, which takes no time, and then goes through it with nothing locked. So reading
 //!   goes on meanwhile.
+use self::brings::Brings;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Why, Within, order};
 use crate::picked::{Picked, Trouble};
 use link::{
-    Browses, CantPick, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed, ListedFolder,
-    PickFor, ROWS, WantsSounds,
+    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed,
+    ListedFolder, PickFor, ROWS, WantsSounds,
 };
 use sound_files::SoundFile;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -20,6 +21,7 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+mod brings;
 mod hears;
 
 pub(crate) use hears::{Beginning, CantHear, Reading};
@@ -330,13 +332,13 @@ impl Browser {
         Some((pieces, not_read))
     }
 
-    /// The sound with this number, and the picked folder it's in. It can go through a million of them.
+    /// A sound by its number, and the number of the folder that was picked. It can go through a million rows.
     fn sound_of(&self, number: u64) -> Option<(u64, Sound)> {
         let (folders, _) = self.pieces(None)?;
-        folders.iter().find_map(|(folder, pieces)| {
+        folders.into_iter().find_map(|(folder, pieces)| {
             let mut rows = pieces.iter().flat_map(|piece| piece.iter());
             let row = rows.find(|row| row.number == number)?;
-            Some((*folder, row.sound.clone()))
+            Some((folder, row.sound.clone()))
         })
     }
 }
@@ -559,6 +561,11 @@ impl Browses for Browser {
         all.screens.remove(&line);
         self.has_news(&mut all);
     }
+
+    fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>> {
+        let (folder, sound) = self.sound_of(number)?;
+        Some(Box::new(Brings::new(self.me.clone(), folder, sound)))
+    }
 }
 
 fn how(read: &Read) -> FolderIs {
@@ -583,6 +590,21 @@ fn how(read: &Read) -> FolderIs {
         }),
         None if read.found.is_some() => FolderIs::Read,
         None => FolderIs::NotRead,
+    }
+}
+
+/// What a person can do about a sound that can't be read, the same whether they want to hear it or use it.
+fn what_helps(why: Why) -> &'static str {
+    match why {
+        Why::Gone => "Look whether its disk is connected, and then look again in its folder",
+        Why::NotAllowed => {
+            "Allow it in System Settings, under Privacy & Security, Files & Folders, and then try again"
+        }
+        Why::OnlyOnline => "Download it in Finder, and then try again",
+        Why::NotAnswering => "Look whether it's connected, and then try again",
+        Why::NotSafe | Why::MayNot(_) | Why::Failed => {
+            "Look whether it opens in Finder, and then try again"
+        }
     }
 }
 

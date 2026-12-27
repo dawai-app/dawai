@@ -852,15 +852,21 @@ export type Droppable = PlaceNow;
 
 export interface HelloFile { is: "hello"; version: number; secret: string; window: string; file: { name: string; bytes: number } }
 export const PIECE = 1 << 20;
-export interface Ready { is: "ready" }
+/** The same for a sound in a folder that a person picked, by the number its row has. The window sends no pieces: dawai reads the
+ *  file itself, says `ready` once it's open, and `took` now and then. All else is as with a file. */
+export interface HelloSound { is: "hello"; version: number; secret: string; window: string; sound: number }
+/** `bytes`: how long it is, for a sound from a folder only. */
+export interface Ready { is: "ready"; bytes?: number }
 /** How many bytes dawai has in all. */
 export interface Took { is: "took"; bytes: number }
 /** `file`: what the sample has in `file`. `name`: what it would be called. `same`: the sample that has that file already. */
 export interface Read { is: "read"; file: string; name: string; same?: Id }
 /** Why a file can't come in. `not_sound`: it's no sound file. `unsupported`: a kind that dawai can't read, or far more in it
  *  than sound. `memory`, `disk`: no room there, or it couldn't be written. `stopped`: nothing came for a minute. `busy`: the
- *  window's last one is still there. `no_folder`: this song isn't kept in a folder. */
-export type CantBring = "not_sound" | "unsupported" | "damaged" | "memory" | "disk" | "stopped" | "busy" | "no_folder";
+ *  window's last one is still there. `no_folder`: this song isn't kept in a folder. The others are only about a sound from a
+ *  folder. `gone`: it isn't there now, or not listed any more. `not_answering`: its disk isn't. `failed`: it can't be read for
+ *  another reason, or it changed meanwhile. */
+export type CantBring = "not_sound" | "unsupported" | "damaged" | "memory" | "disk" | "stopped" | "busy" | "no_folder" | "gone" | "not_allowed" | "only_online" | "not_answering" | "failed";
 /** Instead of `ready`, `took` or `read`, and then the connection closes. `wrong` and `fix` are as in `refused`. */
 export interface NoFile extends No { why: CantBring }
 /** With the wrong secret, or from another version, it's a `No` without `why`. */

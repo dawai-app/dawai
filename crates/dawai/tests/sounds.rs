@@ -1471,6 +1471,81 @@ fn a_clap_moved_between_plain_tracks_is_as_loud_as_it_was() {
     }
 }
 
+/// A rack comes in as its Notes box would by itself. With an effect in it nobody knows how loud the box was heard, so it's as
+/// a new one, and its other sources go down by as much. A copy on another track always is.
+#[test]
+fn a_rack_that_comes_beside_a_source_is_no_louder_than_its_box_would_be() {
+    let mut open = empty();
+    let (pads, tone) = added_by_hand(&mut open, "tone");
+    let (bass, saw) = added_by_hand(&mut open, "saw");
+    let around = the(&open, bass, "notes");
+    let rack = does(&mut open, |draft| {
+        // Silent, so that only the saw is measured.
+        draft.step(Step::set(tone, "set.level", -60.0)).unwrap();
+        draft.step(Step::set(saw, "set.level", 0.0)).unwrap();
+        draft.group(&[around], "Growl").unwrap()
+    });
+    let rack = rack.0;
+    let loud = |open: &mut OpenSong| measured(open, pads, 60, Ticks(960)).loudness.unwrap();
+    let was = measured(&mut open, bass, 60, Ticks(960)).loudness.unwrap();
+    let before = open.stage().song().records().clone();
+    let to = Where::In(pads);
+
+    // Between two plain tracks it's as loud as it was.
+    let (came, number) = does(&mut open, |draft| {
+        stage::move_rack(draft, rack, to).unwrap()
+    });
+    let names: Vec<&str> = came.renamed.iter().map(|(_, was)| &**was).collect();
+    assert_eq!((came.lower, names), (0.0, vec!["Notes"]));
+    let heard = loud(&mut open);
+    println!("{heard} LUFS, and {was} before");
+    assert!((heard - was).abs() < 0.1, "{heard} LUFS, not {was}");
+    open.undo(number, ask()).unwrap();
+    assert!(*open.stage().song().records() == before);
+
+    let copy = |draft: &mut SongDraft| stage::copy_rack(draft, rack, to, None).unwrap();
+    let ((copy, came), number) = does(&mut open, copy);
+    assert_eq!((came.lower, name(&open, copy)), (15.0, "Growl".into()));
+    let new = loud(&mut open);
+    println!("{new} LUFS for a copy");
+    assert!(new < was - 14.0, "{new} LUFS, and {was} before");
+    open.undo(number, ask()).unwrap();
+
+    // Beside it in the rack is another box, and what holds that one back stays behind.
+    let (_, made) = does(&mut open, |draft| {
+        let other = link::add_node(draft, "saw", Where::In(bass)).ok().unwrap();
+        let its_box = draft.records().get(other).unwrap().owner().unwrap();
+        let level = link::add_node(draft, "level", Where::After(its_box)).ok();
+        let steps = [
+            Step::set(level.unwrap(), "set.level", -40.0),
+            Step::set(other, "set.level", 0.0),
+            Step::set(its_box, "rack", rack),
+        ];
+        for step in steps {
+            draft.step(step).unwrap();
+        }
+    });
+    let (came, number) = does(&mut open, |draft| {
+        stage::move_rack(draft, rack, to).unwrap()
+    });
+    assert_eq!(came.lower, 15.0);
+    open.undo(number, ask()).unwrap();
+    open.undo(made, ask()).unwrap();
+
+    does(&mut open, |draft| {
+        let level = link::add_node(draft, "level", Where::In(rack)).ok();
+        let level = level.expect("it's added");
+        draft.step(Step::set(level, "set.level", 6.0)).unwrap();
+    });
+    let (came, _) = does(&mut open, |draft| {
+        stage::move_rack(draft, rack, to).unwrap()
+    });
+    assert_eq!(came.lower, 21.0);
+    let heard = loud(&mut open);
+    println!("{heard} LUFS with a Level at +6 dB after it");
+    assert!(heard <= new + 0.1, "{heard} LUFS, and {new} for a new one");
+}
+
 fn own(open: &OpenSong, track: Id, part: Part) -> Id {
     let own = open.stage().song().records().own_node(track, part);
     own.expect("every track has it")

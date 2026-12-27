@@ -7,10 +7,10 @@
 // heard, and a drum plays again at every press.
 // dawai does the searching: the window only drops what can’t be added here, and what another category has.
 import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
-import { ActionsAt, Blank, Button, Choices, Day, Field, Icon, keyName, List, Progress, Refusal, Rename, Row, type MenuItem } from "../look/index.ts";
-import "./browser/browser.css";
-import "./browser/listen.css";
-import { closes, type Act, type Arriving, type Given, type Importing, type Song } from "./model.ts";
+import { ActionsAt, Blank, Button, Choices, Day, Field, Icon, keyName, List, Progress, Refusal, Rename, Row, type MenuItem } from "../../look/index.ts";
+import "./browser.css";
+import "./listen.css";
+import { closes, type Act, type Arriving, type Given, type Importing, type Song } from "../model.ts";
 
 const CATEGORIES = ["All", "Instruments", "Effects", "This song"] as const;
 type Category = (typeof CATEGORIES)[number];

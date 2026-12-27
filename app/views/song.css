@@ -1,0 +1,84 @@
+/* Song. */
+.song { flex: 1; scroll-padding-top: 52px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
+.pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
+.timeline { position: relative; }
+.timeline canvas { position: absolute; inset: 0; }
+.rename-clip { position: absolute; top: 2px; z-index: 1; margin-left: 3px; }
+.timeline { user-select: none; -webkit-user-select: none; } /* a drag selects bars, not words */
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ruler { position: sticky; top: 0; z-index: 3; height: 52px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
+.corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
+.corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */
+.ruler-place { position: relative; min-width: 0; }
+.ruler-strip { position: relative; z-index: 1; height: 48px; cursor: pointer; }
+.sections-drawn, .sections-row { position: absolute; left: 0; right: 0; top: 0; height: 24px; } /* drawn under the ruler's canvas, and taken over it */
+.sections-drawn canvas { position: absolute; inset: 0; }
+.sections-row { z-index: 2; }
+/* The changes of tempo and signature, in a row under the bar numbers. Its drawing starts higher, for the line while one is dragged. */
+.ruler:has(.marks-row) { height: 72px; }
+.song:has(.marks-row) { scroll-padding-top: 72px; }
+.ruler-place:has(.marks-row) { height: 72px; }
+.marks-drawn { position: absolute; left: 0; right: 0; top: 24px; height: 44px; z-index: 2; pointer-events: none; }
+.marks-drawn canvas { position: absolute; inset: 0; }
+.marks-row, .marks-under { position: absolute; top: 48px; height: 24px; } /* drawn 20 high. The 4 below that are pressed too */
+.marks-row { left: 0; right: 0; z-index: 2; }
+.marks-under { width: 1px; pointer-events: none; }
+.section-name { position: absolute; top: 0; z-index: 4; }
+.section-name .rename { width: 140px; }
+.way-back { position: absolute; z-index: 3; right: 0; top: 23px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
+.way-back.left { right: auto; left: 0; }
+.way-back .button:focus-visible { outline-offset: -2px; } /* or it would cover the section's name */
+.way-back .button::before, .way-back .button::after { width: 5px; height: 5px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; }
+.way-back.left .button::before { content: ""; margin: 0 5px 0 2px; transform: rotate(135deg); }
+.way-back:not(.left) .button::after { content: ""; margin: 0 2px 0 5px; transform: rotate(-45deg); }
+.song-track { border-top: 1px solid var(--line); }
+.song-track > .pair-row { height: 60px; }
+/* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
+.song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+.head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
+.head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head .launches { display: flex; gap: 3px; }
+.head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
+.head .launches:has(.launch[data-cannot]) .button { background: none; color: var(--dim); } /* it still opens the list, but it looks like the buttons beside it */
+.mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
+.head .track-name { touch-action: none; user-select: none; }
+.head .rename { width: 100%; }
+/* its room is always kept */
+.more-button { opacity: 0; }
+.more-button .button { width: 24px; padding: 0; }
+.song-track:hover .more-button, .more-button:focus-within, .more-button:has(:popover-open) { opacity: 1; }
+/* a track that's dragged by its name, and where it would go */
+.song-track.moving .head { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--size-radius); }
+.song-track.drop-before { box-shadow: inset 0 2px 0 var(--ink); }
+.song-track.drop-after { box-shadow: inset 0 -2px 0 var(--ink); }
+.lane-of { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; }
+.lane-of > .none { position: absolute; top: 50%; left: 8px; transform: translateY(-50%); margin: 0; padding: 2px 6px; background: var(--well); pointer-events: none; }
+.add-track { padding: 8px 0 24px; border-top: 1px solid var(--line); }
+.add-track .button { justify-self: start; }
+.two { display: flex; gap: 3px; min-width: 0; }
+.two .button { flex: 1 1 auto; min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
+/* What runs along the song, in the panel below Song: its lanes are as wide as the song's, and start where they do. */
+.along-song { flex: 1; display: flex; flex-direction: column; gap: 8px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; overflow-x: hidden; }
+.along-song .pair-row { flex: none; grid-template-columns: 196px var(--wide); }
+.along-song h3 { font-size: var(--text-body); padding: 4px 0 6px; }
+.row-head { padding-left: 18px; }
+.row-head h3, .row-head .tools { padding-left: 0; }
+.along-song .lane.auto { height: 96px; }
+.along-song > .pair-row:has(> .fills) { flex: 1; min-height: 80px; } /* all the height there is */
+.point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }
+.point-value { padding: 8px 10px; }
+.point-value .typed.shown .box { width: 112px; }
+.lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
+.lane-off { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; gap: 6px; padding-left: 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; white-space: nowrap; }
+/* The line is drawn under the words, so they never cover a point. No row moves for it. */
+.lane-of.off { background: var(--well); border-radius: var(--size-radius); }
+.lane-of.off > .lane { margin-top: 28px; }
+.along-song .lane-of.off > .lane.auto { height: 68px; }
+.lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.lane-head h3 { padding: 2px 0; }
+.lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+.lane-head .line-up .button { padding: 0 8px; }
+.lane-name { display: block; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-head .choices button { min-height: 24px; }
+.pair-row.auto-one { flex: 1; min-height: 0; }
+.auto-one > .row-head { padding-left: 0; }

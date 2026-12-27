@@ -1,0 +1,51 @@
+/* The panel's bar. */
+.mx-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 42px; padding: 0 12px; }
+.mx-bar > div { display: flex; gap: 6px; min-width: 0; }
+.mx-bar > div > button { min-height: 26px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 10px; background: none; color: var(--ink); }
+.mx-bar > div > button[aria-pressed="true"] { background: var(--raised); box-shadow: inset 0 -2px var(--ink); }
+
+/* Every column has the same rows, so a send stands on one line all the way across. With more sends than fit, it scrolls. */
+.mx { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 4px; padding: 0 12px 8px; overflow: hidden auto; font-size: var(--text-small); }
+.mx-column { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 26px 26px repeat(var(--sends), 26px) 28px minmax(56px, 1fr); min-height: calc(136px + var(--sends) * 26px); }
+/* With no sends there's no repeat: `repeat(0, …)` isn't allowed, and would take the whole list with it. */
+.mx[style*="--sends: 0"] .mx-column { grid-template-rows: 26px 26px 28px minmax(56px, 1fr); }
+.mx-column > * { min-width: 0; align-self: center; }
+.mx-names { flex: 0 0 100px; }
+.mx-to { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0; background: none; color: var(--ink); font-size: var(--text-small); text-align: left; }
+.mx-to .send-letter { color: var(--track); }
+.mx-to span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-tracks { flex: 1; min-width: 0; display: flex; gap: 4px; overflow: auto hidden; height: max-content; min-height: 100%; }
+.mx-strip { flex: 0 0 72px; padding: 0 2px; }
+.mx-name { display: flex; align-items: center; height: 24px; min-width: 0; padding: 0; background: none; color: var(--track, var(--ink)); font-size: var(--text-small); font-weight: var(--weight-strong); font-stretch: var(--width-narrow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.mx-name .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mx-name[aria-pressed="true"] { box-shadow: inset 0 -2px var(--ink); }
+.mx-strip.coming, .mx-strip.leaving { outline: 1.5px dashed var(--track); outline-offset: -1.5px; }
+.mx-out .where { display: block; min-width: 0; }
+.mx-out .where > .button.quiet { display: block; min-height: 24px; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; font-size: var(--text-small); font-stretch: var(--width-narrow); color: var(--dim); }
+.mx-out .where > .popover { font-size: var(--text-body); line-height: normal; }
+.mx-send .send { gap: 2px; min-width: 0; }
+.send-amount { min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); font-stretch: var(--width-narrow); font-variant-numeric: tabular-nums; }
+.mx-pan .amount { width: 100%; }
+.mx-column > .mx-foot { align-self: stretch; display: grid; grid-template-columns: 24px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 4px; min-height: 0; }
+.mx-foot > :first-child, .mx-foot > :first-child > div, .mx .level.up, .mx .level.up .slot { height: 100%; min-height: 0; }
+.mx-two { align-self: end; display: grid; gap: 4px; }
+.mx-two .button { min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
+
+/* Master, at the right: its level in the levels' row, and its devices beside it from under its name. */
+.mx-master { flex: 0 0 170px; grid-template-columns: 44px minmax(0, 1fr); column-gap: 6px; padding-left: 8px; border-left: 1px solid var(--line); }
+.mx-master > .mx-name { grid-area: 1 / 1 / 2 / -1; font-size: var(--text-name); font-stretch: var(--width-wide); }
+.mx-master > .mx-mute { grid-area: -3 / 1 / -2 / 2; }
+.mx-master > .mx-mute .button { min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
+.mx-master > .mx-level { grid-area: -2 / 1 / -1 / 2; align-self: stretch; justify-self: center; min-height: 0; }
+.mx-master > .mx-devices { grid-area: 2 / 2 / -1 / 3; align-self: stretch; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.mx-room { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.mx-list { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scrollbar-width: none; }
+.mx-list > button { flex: none; display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; background: var(--raised); color: var(--ink); font-size: var(--text-small); text-align: left; white-space: nowrap; overflow: hidden; }
+/* The name before what's wrong with it. */
+.mx-list > button b { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mx-list > button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.mx-list > button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ink); }
+.mx-list > button.bad, .mx-list > button.bad span, .mx-more.bad { background: var(--alarm); color: var(--dark); }
+.mx-list > button:is(.coming, .going) { outline: 1px dashed var(--dim); outline-offset: -1px; }
+.mx-more { flex: none; align-self: start; min-height: 24px; padding: 0 6px; background: none; color: var(--dim); font-size: var(--text-small); }
+.mx-add { flex: none; align-self: start; }

@@ -1,9 +1,9 @@
 // The row under the top bar: a knob for each of the song's macros. It opens and shuts from "Pinned", and `K` goes there.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Knob, Popover, off as switchedOff } from "../look/index.ts";
-import { useConnects, type ShowLink } from "./connecting.tsx";
+import { Button, Knob, Popover, off as switchedOff } from "../../look/index.ts";
+import { useConnects, type ShowLink } from "../connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { closes, channels, typing, wayBack, type Act, type NewMacro, type Song } from "./model.ts";
+import { closes, channels, typing, wayBack, type Act, type NewMacro, type Song } from "../model.ts";
 
 /** `knobs`: each macro's place, for the cables in Sound. `added`: a macro was just made elsewhere, so its name is ready to
  *  type. `shows`: the list to open. Each is said once, so `onAdded` and `onShown` take them away. */

@@ -4,7 +4,7 @@
 //!   copied into the song or on the disk. So playing never waits for that disk, also if it's unplugged meanwhile.
 //! - Whoever asks gets a [`Reading`] at once. It only says whether anything has come, so the song's thread never waits.
 //! - What's read counts in the song's [`Memory`], and is freed as soon as nothing plays it any more: see [`Kept`].
-use super::Browser;
+use super::{Browser, what_helps};
 use crate::bring_in::TOO_LOUD;
 use crate::library::{Open, State, Why};
 use crate::memory::Memory;
@@ -61,18 +61,18 @@ impl CantHear {
     /// What's wrong and what to do, for a person.
     pub fn says(self) -> (&'static str, &'static str) {
         match self {
-            CantHear::Gone => ("That sound isn't there now", "Press \"Look again\""),
+            CantHear::Gone => ("That sound isn't there now", what_helps(Why::Gone)),
             CantHear::OnlyOnline => (
                 "That sound is only online, not on this Mac yet",
-                "Download it in Finder first",
+                what_helps(Why::OnlyOnline),
             ),
             CantHear::NotAllowed => (
                 "The Mac doesn't let dawai read that sound",
-                "Allow it in System Settings, under Privacy & Security",
+                what_helps(Why::NotAllowed),
             ),
             CantHear::NotAnswering => (
                 "The disk with that sound isn't answering",
-                "Look whether it's still connected",
+                what_helps(Why::NotAnswering),
             ),
             CantHear::NotSound => (
                 "This isn't a sound file dawai can read",
@@ -87,7 +87,7 @@ impl CantHear {
                 "There isn't enough memory left to play that sound",
                 "Remove samples the song doesn't need, and then try again",
             ),
-            CantHear::Failed => ("That sound couldn't be read", "Try again"),
+            CantHear::Failed => ("That sound couldn't be read", what_helps(Why::Failed)),
         }
     }
 }
