@@ -5,25 +5,25 @@
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __setting {
-    ($id:ident Choice($choice:ident), $start:expr, $help:literal) => { {
+    ($id:ident Choice($choice:ident), $start:expr, $help:literal $(, $shown:literal)?) => { {
         const START: $choice = $start;
         const NAMES: &[&str] = <$choice as $crate::describe::Choices>::NAMES;
-        $crate::__setting!(@ $id Choice, 0.0, (NAMES.len() - 1) as f32, START as usize as f32, NAMES, false, $help)
+        $crate::__setting!(@ $id Choice, 0.0, (NAMES.len() - 1) as f32, START as usize as f32, NAMES, false, $help $(, $shown)?)
     } };
-    ($id:ident Switch, $start:expr, $help:literal) => { {
+    ($id:ident Switch, $start:expr, $help:literal $(, $shown:literal)?) => { {
         const START: bool = $start;
-        $crate::__setting!(@ $id Switch, 0.0, 1.0, START as u8 as f32, &["off", "on"], false, $help)
+        $crate::__setting!(@ $id Switch, 0.0, 1.0, START as u8 as f32, &["off", "on"], false, $help $(, $shown)?)
     } };
-    ($id:ident Sample, $start:expr, $help:literal) => { {
+    ($id:ident Sample, $start:expr, $help:literal $(, $shown:literal)?) => { {
         const _: () = $start;
-        $crate::__setting!(@ $id Sample, 0.0, 0.0, 0.0, &[], false, $help)
+        $crate::__setting!(@ $id Sample, 0.0, 0.0, 0.0, &[], false, $help $(, $shown)?)
     } };
-    ($id:ident Text, $start:expr, $help:literal) => { {
+    ($id:ident Text, $start:expr, $help:literal $(, $shown:literal)?) => { {
         const START: &str = $start;
         if !START.is_empty() {
             panic!(concat!("`", stringify!($id), "`: text starts empty, so write `= \"\"`"));
         }
-        $crate::__setting!(@ $id Text, 0.0, 0.0, 0.0, &[], false, $help)
+        $crate::__setting!(@ $id Text, 0.0, 0.0, 0.0, &[], false, $help $(, $shown)?)
     } };
     ($id:ident Count($($range:tt)*) fast, $($rest:tt)*) => {
         compile_error!(concat!("`", stringify!($id), "`: a Count is always whole, and changes between blocks, so it can't be `fast`"))
@@ -34,16 +34,16 @@ macro_rules! __setting {
     ($id:ident Choice $($rest:tt)*) => {
         compile_error!(concat!("`", stringify!($id), "`: a Choice is written `Choice(Shape) = Shape::Sine`, with `choices!(Shape: Sine, Saw);` above `node!`. It can't be `fast`"))
     };
-    ($id:ident $unit:ident $($fast:ident)?, $start:expr, $help:literal) => {
+    ($id:ident $unit:ident $($fast:ident)?, $start:expr, $help:literal $(, $shown:literal)?) => {
         compile_error!(concat!("`", stringify!($id), ": ", stringify!($unit), "` needs a range, as in `Percent(0.0..100.0)`. Only Switch, Sample and Text have none, and those can't be `fast`"))
     };
-    ($id:ident $unit:ident($range:expr), $start:expr, $help:literal) => {
-        $crate::__setting!(@range $id $unit $range, $start, false, $help)
+    ($id:ident $unit:ident($range:expr), $start:expr, $help:literal $(, $shown:literal)?) => {
+        $crate::__setting!(@range $id $unit $range, $start, false, $help $(, $shown)?)
     };
-    ($id:ident $unit:ident($range:expr) fast, $start:expr, $help:literal) => {
-        $crate::__setting!(@range $id $unit $range, $start, true, $help)
+    ($id:ident $unit:ident($range:expr) fast, $start:expr, $help:literal $(, $shown:literal)?) => {
+        $crate::__setting!(@range $id $unit $range, $start, true, $help $(, $shown)?)
     };
-    (@range $id:ident $unit:ident $range:expr, $start:expr, $fast:expr, $help:literal) => { {
+    (@range $id:ident $unit:ident $range:expr, $start:expr, $fast:expr, $help:literal $(, $shown:literal)?) => { {
         use $crate::describe::{Problem, Unit};
         const RANGE: ::std::ops::Range<f32> = $range;
         const START: f32 = $start;
@@ -59,14 +59,18 @@ macro_rules! __setting {
                 "`", stringify!($id), "`: a ", stringify!($unit), " is always whole, so its range and its start must be too")),
             Problem::NoRange => panic!(concat!("`", stringify!($id), "`: a ", stringify!($unit), " has no range")),
         }
-        $crate::__setting!(@ $id $unit, RANGE.start, RANGE.end, START, &[], $fast, $help)
+        $crate::__setting!(@ $id $unit, RANGE.start, RANGE.end, START, &[], $fast, $help $(, $shown)?)
     } };
-    (@ $id:ident $unit:ident, $lowest:expr, $highest:expr, $start:expr, $choices:expr, $fast:expr, $help:literal) => { {
+    (@ $id:ident $unit:ident, $lowest:expr, $highest:expr, $start:expr, $choices:expr, $fast:expr, $help:literal $(, $shown:literal)?) => { {
         if !$crate::describe::good_id(stringify!($id)) {
             panic!($crate::__bad_id!($id));
         }
+        $(if !$crate::describe::good_shown(stringify!($id), $shown) {
+            panic!(concat!("`", stringify!($id), " as \"", $shown, "\"`: a shown name starts with a capital, has no space at either end, and says something else than the id does. Without one, it's shown as its id in words"));
+        })?
         $crate::describe::Setting {
             id: stringify!($id),
+            shown: $crate::__or!(None $(, Some($shown))?),
             unit: $crate::describe::Unit::$unit,
             lowest: $lowest,
             highest: $highest,
@@ -167,16 +171,16 @@ macro_rules! __node_is_wrong {
 
     // One line of the settings, or of a list. Then it goes on to the part after.
     (@line [] @$next:ident $($rest:tt)*) => { $crate::__node_is_wrong!(@$next $($rest)*); };
-    (@line [$id:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal; $($more:tt)*] $($rest:tt)*) => {
+    (@line [$id:ident $(as $shown:literal)?: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal; $($more:tt)*] $($rest:tt)*) => {
         $crate::__node_is_wrong!(@line [$($more)*] $($rest)*);
     };
-    (@line [$id:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal $($more:tt)*] $($rest:tt)*) => {
+    (@line [$id:ident $(as $shown:literal)?: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal $($more:tt)*] $($rest:tt)*) => {
         $crate::__line_is_wrong!($id, "needs a `;` after its help");
     };
-    (@line [$id:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr; $($more:tt)*] $($rest:tt)*) => {
+    (@line [$id:ident $(as $shown:literal)?: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr; $($more:tt)*] $($rest:tt)*) => {
         $crate::__line_is_wrong!($id, "needs one line of help after its start");
     };
-    (@line [$id:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)?, $($more:tt)*] $($rest:tt)*) => {
+    (@line [$id:ident $(as $shown:literal)?: $unit:ident $(($($range:tt)*))? $($fast:ident)?, $($more:tt)*] $($rest:tt)*) => {
         $crate::__line_is_wrong!($id, "needs a value to start at, after `=`");
     };
     (@line [$id:ident $($more:tt)*] $($rest:tt)*) => { $crate::__line_is_wrong!($id, "can't be read"); };

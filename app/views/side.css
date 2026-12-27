@@ -1,0 +1,18 @@
+/* The panel at the right. */
+.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
+.side > .choices { margin-right: 14px; }
+/* Four tabs: each as wide as its word needs. */
+.side > .choices button { flex: auto; padding: 0 6px; }
+/* Marked, the tabs share the width by what's in them, so "Master clipped" isn't cut. */
+.side > .choices:has(.clipped-word) button { padding: 0 2px; }
+.side .clipped-word { padding: 1px 3px; border-radius: var(--size-radius); background: var(--alarm); color: var(--dark); } /* as "Clipped" on its level is: red letters are too faint on the chosen tab */
+.side > .scrolls { display: grid; align-content: start; gap: 14px; margin-left: -7px; padding: 2px 14px 20px 9px; } /* room for a row to reach out to the left */
+/* The box fills what's left of the panel. */
+.side > .about-panel { display: flex; flex-direction: column; flex: 1; gap: 8px; }
+.about-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-right: 14px; }
+.about-head h2 { font-size: var(--text-body); color: var(--dim); }
+.about-panel .theirs { display: grid; gap: 6px; padding: 8px 10px; background: var(--raised); border-radius: var(--size-radius); }
+.about-panel blockquote { margin: 0; min-height: var(--size-control); max-height: 130px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.about-panel .theirs .button { background: var(--lifted); }
+.line > .buttons:has(> .waits) { margin-top: 0; } /* the second line of what's waiting */
+.waits { color: var(--dim); }

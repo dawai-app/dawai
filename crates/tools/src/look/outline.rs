@@ -264,7 +264,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     let at = bars.place(room.at);
     let playing = match room.is_playing {
         true if room.is_silent => format!(
-            "Playing with the sound off, at {at}. Only the person can turn it on, by pressing \"Hear it\""
+            "Playing with the sound off, at {at}. Only the person can turn it on, by pressing \"Unmute\""
         ),
         true => format!("Playing, at {at}"),
         false if room.would_be_heard => {

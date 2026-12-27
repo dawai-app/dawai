@@ -1,0 +1,10 @@
+{"is": "folders", "folders": [
+  {"folder": 1, "name": "Drums", "how": "read", "sounds": 50000, "links": 3, "only_the_first": true, "left_out": 1},
+  {"folder": 3, "name": "Loops", "how": "reading", "so_far": 3200},
+  {"folder": 4, "name": "Voices", "how": "quiet", "so_far": 0},
+  {"folder": 5, "name": "Drums", "how": "cant", "why": "not_allowed"},
+  {"folder": 6, "name": "Stick", "how": "cant", "why": "gone"},
+  {"folder": 8, "name": "Studio disk", "how": "not_answering", "sounds": 12},
+  {"folder": 9, "name": "New", "how": "waiting"},
+  {"folder": 10, "name": "Old", "how": "not_read"}
+]}

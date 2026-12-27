@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, Menu, nativeTheme, net, protocol, session, 
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { PickFor } from "../link/messages.ts";
 import { about, licence, TEXTS } from "./about.ts";
 import { NAME, PAGE, places, PROGRAM, readStart, START } from "./ours.ts";
 import { Program } from "./program.ts";
@@ -36,7 +37,7 @@ function show(): BrowserWindow {
     window.focus();
     return window;
   }
-  // The page can't be drawn narrower: see views.css.
+  // The page can't be drawn narrower: see frame.css.
   window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
   window.once("closed", () => { window = undefined; menus(); });
   const w = window;
@@ -59,9 +60,30 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
   return [file.slice(page.length), file];
 }));
 
+/** The Mac's own dialog, on the window. It opens in Music the first time. After that macOS itself opens it where the last one was, so
+ *  that isn't kept here. If the window goes, so does the question. */
+async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
+  const on = window;
+  if (!on) return undefined;
+  const words = { browse: "Choose a folder with sounds. dawai only reads what’s in it.", exports: "Choose a folder for your exports." };
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: "Choose", properties: what === "exports" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
+  let gone!: () => void;
+  const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
+  on.once("closed", gone);
+  try {
+    return await Promise.race([dialog.showOpenDialog(on, set).then(({ canceled, filePaths }) => (canceled ? undefined : filePaths[0])), closed]);
+  } finally {
+    on.off("closed", gone);
+  }
+}
+
 async function answer(asked: Request): Promise<Response> {
   const { host, pathname } = new URL(asked.url), nothing = (status: number) => new Response(null, { status });
   if (host !== new URL(PAGE).host) return nothing(404);
+  if (asked.method === "POST" && pathname === "/pick") {
+    const { status, body } = await program.pick(await asked.text(), choose);
+    return body ? Response.json(body, { status, headers: { "cache-control": "no-store" } }) : nothing(status);
+  }
   if (asked.method === "POST") return nothing(pathname === "/first-song" || pathname === "/start" ? (await program.start(pathname === "/first-song") ? 204 : 409) : 404);
   if (pathname === "/where") {
     const { status, body } = program.where();

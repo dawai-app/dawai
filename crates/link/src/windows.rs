@@ -19,11 +19,11 @@ use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
-use crate::{Dawai, Heard, Line, Of, TryNote, TrySound};
+use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound};
 use serde_json::{Map, Value as Json, json};
 use song::{AddSample, By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
@@ -39,7 +39,8 @@ const UNKEPT: &str = "this song isn't kept in a folder, so it's gone when dawai 
 const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
-/// What can always be asked for. `file` is to bring a sound file, over a connection of its own.
+/// What can always be asked for. `file` is to bring a sound file, and `folders` to look through those a person picked, each over
+/// a connection of its own.
 /// Order doesn't matter: put a new one before the first that follows it in the alphabet, not at the end, where two changes clash.
 const TAKES: &[&str] = &[
     "edit",
@@ -88,9 +89,13 @@ const TAKES: &[&str] = &[
     "measure",
     "cancel_measure",
     "file",
+    "folders",
     "chosen",
     "here",
 ];
+/// Settings in one drag.
+const MOST_TURNED: usize = 64;
+const ONE_OF_THEM: &str = "it takes `sound`, `sample` or `in_folder`, one of them";
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
 /// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
@@ -291,8 +296,8 @@ struct Window {
     /// The last request that got here.
     until: u64,
     answers: VecDeque<Given>,
-    /// The drags that are under way in it, and what each has moved its setting to.
-    hands: BTreeMap<String, Step>,
+    /// The drags that are under way in it, and where each has its settings.
+    hands: BTreeMap<String, Vec<Step>>,
     /// Is there while the songs are being listed for it.
     listing: Weak<()>,
     /// Is there while an export is being taken on for it.
@@ -325,14 +330,21 @@ enum Said {
         since: Instant,
         _wanted: Arc<()>,
     },
-    /// Either was answered after later requests. So a window that comes back can't say with one number whether it has had this,
+    /// A sound from a folder is to be heard, and it's being read. The note is the connection's number and the window's own.
+    Reads {
+        note: (u64, u64),
+    },
+    /// Any of these was answered after later requests. So a window that comes back can't say with one number whether it has had this,
     /// and gets it again. The second time it means nothing to it.
     Late(Answer),
 }
 
 impl Given {
     fn waits(&self) -> bool {
-        matches!(self.answer, Said::Waits { .. } | Said::Songs { .. })
+        matches!(
+            self.answer,
+            Said::Waits { .. } | Said::Songs { .. } | Said::Reads { .. }
+        )
     }
 
     /// The answer, for a window that comes back and lacks those from this request on.
@@ -340,7 +352,7 @@ impl Given {
         match &self.answer {
             Said::Now(answer) => Some(answer).filter(|_| self.ask >= first),
             Said::Late(answer) => Some(answer),
-            Said::Waits { .. } | Said::Songs { .. } => None,
+            Said::Waits { .. } | Said::Songs { .. } | Said::Reads { .. } => None,
         }
     }
 }
@@ -1011,6 +1023,23 @@ impl Windows {
             self.keep(window, number, Said::Waits { change, since });
             return self.tell(dawai, None);
         }
+        if let Some(wants) = in_folder(&ask) {
+            let went = wants.and_then(|(note, sound)| {
+                let note = (self.windows[window].line, note);
+                dawai.try_in_folder(note, sound).map(|()| note)
+            });
+            return match went {
+                Ok(note) => {
+                    self.keep(window, number, Said::Reads { note });
+                    self.tell(dawai, None);
+                }
+                Err(why) => {
+                    let answer = Answer::cannot(number, &why);
+                    self.keep(window, number, Said::Now(answer.clone()));
+                    self.tell(dawai, Some((window, &answer)));
+                }
+            };
+        }
         let answer = match OfSongs::read(&ask) {
             Some(Ok(wants)) => match self.wants_of_songs(window, number, wants) {
                 Ok(()) => return self.tell(dawai, None),
@@ -1138,13 +1167,16 @@ impl Windows {
     }
 
     /// Answers those who asked for everything to be saved, once the disk has it, or it's known that it won't have it soon. And
-    /// those who asked about other songs, once that has taken too long.
+    /// those who asked about other songs, once that has taken too long. And those who wait for a sound from a folder.
     /// Everything new has to be handed to the disk before this. It never waits, so call it again while
     /// [`wait_for_the_disk`](Self::wait_for_the_disk) says so.
-    pub fn tell_who_waits(&mut self, dawai: &impl Dawai) {
+    pub fn tell_who_waits(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
         if !self.wait_for_the_disk() {
             return;
+        }
+        for (note, went) in dawai.tried_in_folder() {
+            self.was_read(note, went, dawai);
         }
         let (saving, saved) = (dawai.saving(), dawai.saved());
         let mut answers = vec![];
@@ -1177,6 +1209,31 @@ impl Windows {
         for (window, ask, answer) in answers {
             self.answers_late(window, ask, answer, dawai);
         }
+    }
+
+    /// What came of a sound from a folder that somebody tried.
+    fn was_read(
+        &mut self,
+        by: (u64, u64),
+        went: Result<Option<Silent>, NotHeard>,
+        dawai: &impl Dawai,
+    ) {
+        let waits = |given: &Given| matches!(given.answer, Said::Reads { note } if note == by);
+        let found = self.windows.iter().enumerate().find_map(|(n, window)| {
+            let given = window.answers.iter().find(|given| waits(given))?;
+            Some((n, given.ask))
+        });
+        let Some((window, ask)) = found else {
+            return;
+        };
+        let answer = match went {
+            Ok(silent) => {
+                self.heard = Some(Instant::now()); // as for any note
+                Answer::tried(ask, silent)
+            }
+            Err(why) => Answer::not_heard(ask, &why),
+        };
+        self.answers_late(window, ask, answer, dawai);
     }
 
     fn carry_out(
@@ -1312,26 +1369,17 @@ impl Windows {
                 }
             }
             ("try_note" | "try_sound", _) => {
-                let whole = |name: &str| ask.get(name).and_then(Json::as_u64);
                 let id = |name: &str| {
                     let id = ask.get(name).and_then(Json::as_str);
                     id.and_then(|id| id.parse::<Id>().ok())
                 };
-                let in_range = |name, from| {
-                    let x = whole(name).filter(|x| (from..=127).contains(x))?;
-                    u8::try_from(x).ok()
-                };
-                let Some(note) = whole("note") else {
-                    return Answer::cannot(number, "a note needs a number of its own");
+                let is_sound = what == "try_sound";
+                let has_pitch = !is_sound || ask.contains_key("pitch");
+                let (note, pitch, velocity) = match a_press(&ask, has_pitch) {
+                    Ok(press) => press,
+                    Err(wrong) => return Answer::cannot(number, &wrong),
                 };
                 let note = (self.windows[window].line, note);
-                let (pitch, velocity) = (in_range("pitch", 0), in_range("velocity", 1));
-                let is_sound = what == "try_sound";
-                let has_pitch = pitch.is_some() || is_sound && ask.get("pitch").is_none();
-                let Some(velocity) = velocity.filter(|_| has_pitch) else {
-                    let wrong = "a note's pitch goes from 0 to 127, and its velocity from 1 to 127";
-                    return Answer::cannot(number, wrong);
-                };
                 let sound = ask.get("sound").and_then(Json::as_str);
                 let tried = match (is_sound, id("track"), pitch) {
                     (false, Some(track), Some(pitch)) => dawai.try_note(
@@ -1347,8 +1395,7 @@ impl Windows {
                             (Some(sound), None) => Of::Sound(sound),
                             (None, Some(sample)) => Of::Recording(sample),
                             _ => {
-                                let wrong = "it takes `sound` or `sample`, one of them";
-                                return Answer::cannot(number, wrong);
+                                return Answer::cannot(number, ONE_OF_THEM);
                             }
                         };
                         dawai.try_sound(
@@ -1540,7 +1587,7 @@ impl Windows {
         }
     }
 
-    /// A hand on a setting has moved it, or lets go.
+    /// A hand on some settings has moved them, or lets go.
     fn turned(
         &mut self,
         window: usize,
@@ -1550,50 +1597,60 @@ impl Windows {
         by: By,
         dawai: &mut impl Dawai,
     ) -> Answer {
-        let word = |name| ask.get(name).and_then(Json::as_str);
-        let (Some(set), Some(field), Some(group)) = (word("set"), word("field"), word("group"))
-        else {
-            return Answer::cannot(
-                number,
-                "it doesn't say which setting, or which drag it's in",
-            );
+        let group = ask.get("group").and_then(Json::as_str);
+        let (Some(group), Some(Json::Array(all))) = (group, ask.get("all")) else {
+            let why = "it doesn't say which settings, or which drag they're in";
+            return Answer::cannot(number, why);
         };
+        if all.is_empty() || all.len() > MOST_TURNED {
+            let why = format!("a hand can move from 1 to {MOST_TURNED} settings at once");
+            return Answer::cannot(number, &why);
+        }
         let nothing_new = MadeUp::new();
+        let is_back = what == "let_go" && ask.get("back").and_then(Json::as_bool) == Some(true);
+        let (mut steps, mut which) = (vec![], BTreeSet::new());
+        for one in all {
+            let word = |name| one.get(name).and_then(Json::as_str);
+            let (Some(set), Some(field)) = (word("set"), word("field")) else {
+                return Answer::cannot(number, "it doesn't say which setting");
+            };
+            let Ok(node) = set.parse::<Id>() else {
+                return Answer::cannot(number, &format!("there's nothing called {set}"));
+            };
+            if !which.insert((node, field.to_string())) {
+                return Answer::cannot(number, "the same setting is in it twice");
+            }
+            if is_back {
+                continue;
+            }
+            let Some(now) = one.get("now").filter(|now| now.is_number()) else {
+                return Answer::cannot(number, "a hand can only move a setting to a number");
+            };
+            let step = json!({"set": set, "field": field, "now": now});
+            match steps::read_step(step, &nothing_new) {
+                Ok(step) => steps.push(step),
+                Err(wrong) => return Answer::wrong(number, &wrong),
+            }
+        }
         let window = &mut self.windows[window];
         // Two windows can call theirs the same.
         let group = format!("{} {group}", window.name);
         let asks = Ask::person(by).in_group(&group);
-        if ask.get("back").and_then(Json::as_bool) == Some(true) && what == "let_go" {
+        let went = if is_back {
             window.hands.remove(&group);
-            return match set.parse() {
-                Ok(node) => {
-                    dawai.gives_up(node, field, asks);
-                    Answer::done(number, None, &nothing_new)
-                }
-                Err(_) => Answer::cannot(number, &format!("there's nothing called {set}")),
-            };
-        }
-        let Some(now) = ask.get("now").filter(|now| now.is_number()) else {
-            return Answer::cannot(number, "a hand can only move a setting to a number");
+            dawai.gives_up(which.into_iter().collect(), asks);
+            Ok(None)
+        } else if what == "turn" {
+            let went = dawai.turns(steps.clone(), asks);
+            went.map(|()| {
+                window.hands.insert(group, steps);
+                None
+            })
+        } else {
+            window.hands.remove(&group);
+            dawai.lets_go(steps, asks)
         };
-        let step = json!({"set": set, "field": field, "now": now});
-        let step = match steps::read_step(step, &nothing_new) {
-            Ok(step) => step,
-            Err(wrong) => return Answer::wrong(number, &wrong),
-        };
-        if what == "turn" {
-            return match dawai.turns(step.clone(), asks) {
-                Ok(()) => {
-                    window.hands.insert(group, step);
-                    Answer::done(number, None, &nothing_new)
-                }
-                Err(refused) => {
-                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
-                }
-            };
-        }
-        window.hands.remove(&group);
-        match dawai.lets_go(step, asks) {
+        match went {
             Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
             Err(refused) => {
                 Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
@@ -1675,6 +1732,41 @@ fn sort_shown(is: Is) -> usize {
         Is::Sample => 2,
         Is::Node(Sort::Control) | Is::NoteTool | Is::Help => 3,
     }
+}
+
+/// If it's about trying a sound from a folder: the window's number for the note, and which sound. An error says what's wrong with it.
+fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), String>> {
+    let is_it = ask.get("is").and_then(Json::as_str) == Some("try_sound");
+    let sound = ask.get("in_folder").filter(|_| is_it)?;
+    let one_of_them = ask.get("sound").is_none() && ask.get("sample").is_none();
+    let Some(sound) = sound.as_u64().filter(|_| one_of_them) else {
+        return Some(Err(ONE_OF_THEM.into()));
+    };
+    let pressed = a_press(ask, ask.contains_key("pitch"));
+    Some(pressed.map(|(note, pitch, velocity)| {
+        let sound = TryInFolder {
+            sound,
+            pitch,
+            velocity,
+        };
+        (note, sound)
+    }))
+}
+
+/// Of a key that's pressed: the window's own number for the note, its pitch, which has to be there if it `has_pitch`, and its
+/// velocity.
+fn a_press(ask: &Map<String, Json>, has_pitch: bool) -> Result<(u64, Option<u8>, u8), String> {
+    let in_range = |name, from| {
+        let x = ask.get(name).and_then(Json::as_u64);
+        u8::try_from(x.filter(|x| (from..=127).contains(x))?).ok()
+    };
+    let note = ask.get("note").and_then(Json::as_u64);
+    let note = note.ok_or("a note needs a number of its own")?;
+    let (pitch, velocity) = (in_range("pitch", 0), in_range("velocity", 1));
+    let velocity = velocity.filter(|_| pitch.is_some() || !has_pitch);
+    let velocity =
+        velocity.ok_or("a note's pitch goes from 0 to 127, and its velocity from 1 to 127")?;
+    Ok((note, pitch, velocity))
 }
 
 /// The search agents have, for a window. It gets everything that fits: after what has exactly the name that was asked for

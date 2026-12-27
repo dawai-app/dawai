@@ -1,0 +1,21 @@
+/* Zoom, and moving devices by hand: see zoom.tsx and move.tsx. */
+/* At the right end of the line above the graph. */
+.graph-tools { order: 1; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.graph-zoom { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-small); }
+.graph-zoom .button { min-width: 28px; }
+.graph-zoom > span:not(:has(button)) { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
+/* At 60 % devices come closer and are only names. Letters are as big as ever. */
+.patch[data-far] .chain { gap: 18px; }
+.patch[data-far] .stack { gap: 16px; }
+.patch[data-far] .stack.beside { margin-left: 18px; }
+.patch[data-far] .node { min-width: 88px; }
+.patch[data-far] .graph-end { width: 150px; }
+.patch[data-far] .graph-end :is(.pan, .two, .where) { display: none; }
+.song-devices .node > [data-item], .patch [data-part] > .node > [data-item] { cursor: grab; touch-action: none; }
+.move-ghost { position: fixed; z-index: 20; display: grid; max-width: 280px; padding: 6px 10px; border-radius: 4px; background: var(--ink); color: var(--dark); pointer-events: none; box-shadow: 0 8px 24px #000a; }
+.move-ghost span { font-size: var(--text-small); }
+.move-ghost.cannot { outline: 2px solid var(--alarm); }
+.move-line { position: fixed; z-index: 19; border-radius: 2px; background: var(--ink); pointer-events: none; }
+[data-moving-over="can"]:not(.graph-main, .notes-ground) { outline: 2px solid var(--ink); outline-offset: -2px; }
+[data-moving-over="cannot"] { outline: 2px dashed var(--alarm); outline-offset: -2px; }
+.patch .notes-ground[data-moving-over] { border: 1px dashed var(--ink); }

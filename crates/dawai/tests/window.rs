@@ -204,7 +204,7 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     hears(&mut places, 800.0 * 16_f64.powf(91.0 / 60.0 / 8.0));
     // A hand has it now, so `moved` says where it is.
     let ask = window.asks(
-        json!({"is": "turn", "set": node, "field": "set.cutoff", "now": 500, "group": "drag 1"}),
+        json!({"is": "turn", "group": "drag 1", "all": [{"set": node, "field": "set.cutoff", "now": 500}]}),
     );
     window.until(ask);
     let mut told = (0..100).map(|_| places.hears("place"));
@@ -365,13 +365,13 @@ fn a_window_sees_another_ones_hand_on_a_track_that_goes() {
     };
     for (field, now) in [("set.level", -20), ("set.pan", 50)] {
         let group = format!("drag {field}");
-        let turn = json!({"is": "turn", "set": node, "field": field, "now": now, "group": group});
+        let all = json!([{"set": node, "field": field, "now": now}]);
+        let turn = json!({"is": "turn", "all": all, "group": group});
         let ask = first.asks(turn);
         first.until(ask);
         let hand = told(&mut second, field, true);
         assert_eq!(hand["now"].as_f64(), Some(now.into()), "{hand}");
-        let let_go =
-            json!({"is": "let_go", "set": node, "field": field, "now": now, "group": group});
+        let let_go = json!({"is": "let_go", "all": all, "group": group});
         let ask = first.asks(let_go);
         first.until(ask);
         let hand = told(&mut second, field, false);
@@ -450,6 +450,72 @@ fn every_node_is_told() {
             }
         }
     }
+}
+
+/// A setting with a name of its own, beside its id: a person sees the name in the window and in History, and an agent and the
+/// song's file keep the id.
+#[test]
+fn a_person_sees_a_settings_own_name_and_an_agent_its_id() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let agent = Agent::joins(&place, &dawai);
+    let add = |is: &str, name: &str| json!({"add": "node", "is": is, "name": name, "to": "bass"});
+    let steps = [
+        add("room", "Hall"),
+        add("lfo", "Slow"),
+        add("free_lfo", "Fast"),
+    ];
+    agent.does("edit", json!({"steps": steps}));
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret, None);
+    let all = whole["song"].as_array().unwrap();
+    let id = |name: &str| {
+        let one = all.iter().find(|one| one["name"] == name);
+        one.unwrap_or_else(|| panic!("no {name}"))["id"].clone()
+    };
+    let mut title = |name: &str, field: &str, now: f64| {
+        let steps = json!([{"set": id(name), "field": field, "now": now}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let done = window.until(ask).pop().expect("an answer");
+        let title = done["change"]["title"].as_str().expect("it's a change");
+        title.replace('\u{a0}', " ")
+    };
+    let turned = title("Hall", "set.wait", 40.0);
+    assert_eq!(turned, "changed Bass Pre-delay from 10 ms to 40 ms");
+    // Both are a Rate to a person, though their ids differ, so the title says whose.
+    let slow = title("Slow", "set.cycle", 2.0);
+    assert_eq!(slow, "changed Bass Slow Rate from 4 beats to 2 beats");
+    let fast = title("Fast", "set.speed", 7.0);
+    assert_eq!(fast, "changed Bass Fast Rate from 5 Hz to 7 Hz");
+
+    // At the very start the next bar line is now, so it wouldn't wait and be told.
+    let ask = window.asks(json!({"is": "jump", "at": 1}));
+    window.until(ask);
+    let ramp = json!({"is": "ramp", "set": id("Hall"), "field": "set.wait", "to": 80.0, "bars": 1});
+    let ask = window.asks(ramp);
+    let said = window.until(ask);
+    let told = Value::from(said).to_string();
+    assert!(told.contains("Fade Bass pre-delay to 80"), "{told}");
+
+    let room = agent.does("find", json!({"for": ["room"]}));
+    assert!(
+        room.contains("wait (\"Pre-delay\" in the window): "),
+        "{room}"
+    );
+    let hall = agent.does("look", json!({"at": ["bass/Hall"]}));
+    assert!(
+        hall.contains("wait") && !hall.contains("Pre-delay:"),
+        "{hall}"
+    );
+    let steps = json!([{"set": {"bass/Hall.pre-delay": "20 ms"}}]);
+    let no = agent.refused("edit", json!({"steps": steps}));
+    assert!(no.contains("Perhaps you mean wait."), "{no}");
+    agent.does(
+        "edit",
+        json!({"steps": [{"set": {"bass/Hall.wait": "20 ms"}}]}),
+    );
+    dawai.stops("TERM");
 }
 
 /// The window draws how far a macro moves a setting from this.
@@ -657,4 +723,200 @@ fn a_window_tries_a_note_and_it_ends_when_the_window_goes() {
         loudest(4_800) == 0.0
     });
     assert!(ended, "it goes on without its window");
+}
+
+#[test]
+fn a_picked_folder_comes_with_the_apps_secret_and_never_with_the_windows() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let (window, app) = (secret(&place), common::app_secret(&place.at("data")));
+    for folder in ["Drums", "dawai-safe-copies", "Library"] {
+        std::fs::create_dir(place.at(folder)).expect("a folder");
+    }
+    let brings = |secret: &str, what: &str, folder: &str| {
+        let mut brings = Window::at(dawai.window, None).expect("it's let in");
+        let picked = json!({"for": what, "path": place.at(folder)});
+        brings.say(&json!({"is": "hello", "version": 1, "secret": secret, "picked": picked}));
+        let first = brings.hear().expect("an answer");
+        assert!(!first.to_string().contains(folder), "where it is: {first}");
+        first
+    };
+    let one = brings(&app, "browse", "Drums");
+    assert_eq!(one, json!({"is": "picked", "folder": 1}));
+    assert_eq!(brings(&app, "exports", "Drums")["folder"], 2);
+    assert_eq!(brings(&app, "browse", "Drums"), one);
+    assert_eq!(brings(&app, "browse", "dawai-safe-copies")["folder"], 3);
+    for (what, folder, why) in [
+        ("exports", "dawai-safe-copies", "another_app"),
+        ("browse", "Library", "library"),
+        ("browse", "", "home"),
+        ("browse", "gone", "not_there"),
+    ] {
+        let mut says = Window::at(dawai.window, None).expect("it's let in");
+        let picked = json!({"for": what, "path": place.at(folder)});
+        says.say(&json!({"is": "hello", "version": 1, "secret": app, "picked": picked}));
+        let no = says.hears("no");
+        assert_eq!(no["why"], why, "{no}");
+        assert!(!no.to_string().contains(place.at("").to_str().unwrap()));
+    }
+    // With the window's it's only a window, and what it asks for later isn't known either.
+    let mut as_window = Window::at(dawai.window, None).expect("it's let in");
+    let picked = json!({"for": "browse", "path": place.at("Drums")});
+    as_window
+        .say(&json!({"is": "hello", "version": 1, "secret": window, "picked": picked.clone()}));
+    as_window.hears("hello");
+    as_window.hears("nodes");
+    as_window.hears("whole");
+    let ask = as_window.asks(json!({"is": "picked", "picked": picked}));
+    assert_eq!(as_window.hears("refused")["ask"], ask);
+    dawai.stops("TERM");
+    // Neither the secret nor a folder is in anything it said.
+    let said = dawai.said.clone() + &dawai.rest();
+    assert!(!said.contains(&app) && !said.contains("Drums"), "{said}");
+}
+
+/// A window's connection for folders, and what the list is at first.
+fn of_folders(dawai: &Dawai, place: &Place) -> (Window, Value) {
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let secret = secret(place);
+    window.say(&json!({"is": "hello", "version": 1, "secret": secret, "folders": true}));
+    let folders = window.hears("folders");
+    (window, folders)
+}
+
+#[test]
+fn a_window_sees_and_searches_the_folders_a_person_picked_and_nobody_says_where_they_are() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let file = place.at("Loops/Kicks/kick.wav");
+    std::fs::create_dir_all(file.parent().unwrap()).expect("a folder");
+    let sound = sound_files::float_wav(&[[0.0; 2]; 24_000], 48_000).unwrap();
+    std::fs::write(&file, &sound).unwrap();
+    let (mut window, none) = of_folders(&dawai, &place);
+    assert_eq!(none, json!({"is": "folders", "folders": []}));
+    let app = common::app_secret(&place.at("data"));
+    let mut brings = Window::at(dawai.window, None).expect("it's let in");
+    let picked = json!({"for": "browse", "path": place.at("Loops")});
+    brings.say(&json!({"is": "hello", "version": 1, "secret": app, "picked": picked}));
+    brings.hears("picked");
+    let new = json!({"folder": 1, "name": "Loops", "how": "not_read"});
+    assert_eq!(window.hears("folders")["folders"], json!([new]));
+
+    let mut said = vec![];
+    let ask = window.asks(json!({"is": "open_folder", "folder": 1}));
+    said.extend(window.until(ask));
+    let is_read = |one: &Value| one["folders"][0]["how"] == "read";
+    while !said.iter().any(is_read) {
+        said.push(window.hear().expect("it's read"));
+    }
+    let ask = window.asks(json!({"is": "sounds", "for": "kick"}));
+    let found = window.until(ask).pop().unwrap();
+    assert_eq!((&found["all"], &found["not_read"]), (&json!(1), &json!(0)));
+    let one = &found["sounds"][0];
+    assert_eq!(
+        (&one["name"], &one["in"]["name"]),
+        (&json!("kick.wav"), &json!("Kicks"))
+    );
+    window.say(&json!({"is": "on_screen", "sounds": [one["sound"]]}));
+    let lengths = window.hears("lengths");
+    assert_eq!(
+        lengths["lengths"],
+        json!([{"sound": one["sound"], "length": 0.5}])
+    );
+    said.extend([found, lengths]);
+
+    // Agents see none of it.
+    let moss = Agent::joins(&place, &dawai);
+    let looked = moss.told("look", json!({}));
+    let found = moss.told("find", json!({"for": ["kick.wav", "Loops"]}));
+    assert!(!looked.contains("Loops"), "{looked}");
+    assert!(
+        !found.contains("Kicks") && !found.contains("0.5"),
+        "{found}"
+    );
+
+    // After it has started again the folder is there, and nothing in it is read.
+    dawai.stops("TERM");
+    let mut out = dawai.said.clone() + &dawai.rest();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let (mut window, there) = of_folders(&dawai, &place);
+    assert_eq!(there["folders"], json!([new]));
+    let ask = window.asks(json!({"is": "remove_folder", "folder": 1}));
+    said.extend(window.until(ask));
+    assert_eq!(std::fs::read(&file).unwrap(), sound);
+    out += &dawai.said;
+    said.push(there);
+
+    let place = place.at("");
+    for text in said.iter().map(Value::to_string).chain([out]) {
+        assert!(!text.contains(place.to_str().unwrap()), "{text}");
+        assert!(
+            !text.contains("Loops/") && !text.contains("Kicks/"),
+            "{text}"
+        );
+    }
+}
+
+/// All of the way: a file on the disk, its row's number from the one connection, and a press on the other.
+#[test]
+fn a_window_hears_a_sound_from_a_folder_and_the_song_has_nothing_of_it() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    std::fs::create_dir(place.at("Loops")).expect("a folder");
+    let tone = (0..48_000).map(|i| [0.5 * (i as f32 * 0.05).sin(); 2]);
+    let tone = sound_files::float_wav(&tone.collect::<Vec<_>>(), 48_000).unwrap();
+    std::fs::write(place.at("Loops/tone.wav"), &tone).unwrap();
+    std::fs::write(place.at("Loops/words.wav"), "only words").unwrap();
+    let app = common::app_secret(&place.at("data"));
+    let mut brings = Window::at(dawai.window, None).expect("it's let in");
+    let picked = json!({"for": "browse", "path": place.at("Loops")});
+    brings.say(&json!({"is": "hello", "version": 1, "secret": app, "picked": picked}));
+    brings.hears("picked");
+    let (mut folders, _) = of_folders(&dawai, &place);
+    folders.asks(json!({"is": "open_folder", "folder": 1}));
+    while folders.hear().expect("it's read")["folders"][0]["how"] != "read" {}
+    let ask = folders.asks(json!({"is": "sounds"}));
+    let found = folders.until(ask).pop().unwrap();
+    let numbers: Vec<Value> = found["sounds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["sound"].clone())
+        .collect();
+
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    window.greet(&secret(&place), None);
+    let press = |sound: &Value, note: u64| json!({"is": "try_sound", "in_folder": sound, "velocity": 100, "note": note});
+    let mut loudest = |samples: usize| {
+        let went = dawai.does(&format!(r#"{{"do":"go on","samples":{samples}}}"#));
+        went["loudest"].as_f64().unwrap()
+    };
+    let mut said = vec![];
+    let ask = window.asks(press(&numbers[0], 1));
+    said.extend(window.until(ask));
+    assert_eq!(said.last(), Some(&json!({"is": "answer", "ask": ask})));
+    let loud = loudest(24_000);
+    assert!(loud > 0.05 && loud < 1.0, "{loud}");
+    let ask = window.asks(json!({"is": "let_go_note", "note": 1}));
+    window.until(ask);
+
+    let ask = window.asks(press(&numbers[1], 2));
+    let no = window.until(ask).pop().unwrap();
+    assert_eq!(no["wrong"], "This isn't a sound file dawai can read");
+    // Gone from the disk, the first is still there for a while: nothing of it is read again.
+    std::fs::remove_file(place.at("Loops/tone.wav")).unwrap();
+    let ask = window.asks(press(&numbers[0], 3));
+    assert_eq!(window.until(ask).pop().unwrap()["is"], "answer");
+    assert!(loudest(24_000) > 0.05);
+    said.push(no);
+
+    let agent = Agent::joins(&place, &dawai);
+    let looked = agent.told("look", json!({}));
+    assert!(!looked.contains("tone") && !looked.contains("Loops"));
+    dawai.stops("TERM");
+    let out = dawai.said.clone() + &dawai.rest();
+    for text in said.iter().map(Value::to_string).chain([out]) {
+        assert!(!text.contains("tone") && !text.contains("Loops"), "{text}");
+    }
+    assert!(!place.at("data").join("samples").exists());
 }

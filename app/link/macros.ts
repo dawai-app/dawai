@@ -7,7 +7,7 @@ import { ON_TEMPO, nameOf } from "./shown.ts";
 import { FIRST_TEMPO, firstAmount } from "./units.ts";
 import { removedBy } from "./who.ts";
 
-interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice; window: Pick<Window, "gesture"> }
+interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice; turn: (id: string, which: string, at: number, called?: string, exact?: number) => unknown; rename: (id: string, name: string, group?: string) => Promise<string | undefined>; window: Pick<Window, "gesture"> }
 
 let made = 0; // for a name of its own for each new macro's group
 
@@ -24,7 +24,7 @@ export function settingAt(dawai: Dawai, to: MoveTarget) {
   return node && s ? { node, s } : undefined;
 }
 
-export function macroActs({ dawai, change, tell, notice, window: { gesture } }: With): Pick<Act, "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
+export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -60,6 +60,9 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
     tell(o, { name: nameOf(from, dawai.known().nodes.find((n) => n.id === from.is)), done, doing });
   };
   return {
+    macro: (id, value, exact) => void turn(id, "value", value, song.is(id as Ref, "node")?.name, exact),
+    renameMacro: rename,
+    renameRack: rename,
     laneOf: (to) => {
       const at = settingAt(dawai, to), id = at && `${at.node.id} ${at.s.id}`;
       return id !== undefined && dawai.lane(id) ? id : undefined;

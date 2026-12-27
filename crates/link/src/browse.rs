@@ -1,0 +1,534 @@
+//! The folders of sounds that a person picked, for the browser in a window. Each window has a connection of its own for them. So
+//! nothing here goes to the thread with the song, or stands in front of anything that does, and it goes on when another song is
+//! opened.
+//!
+//! The connection's own thread answers what's asked, and searches. A second one says what's new without being asked. Whoever has
+//! the folders is behind [`Browses`]. There's no room for a path in anything it gives, so none can get into a message.
+use crate::door::{Reads, next};
+use crate::files::NotTaken;
+use crate::line::Text;
+use crate::picks::CantPick;
+use crate::{Line, messages};
+use serde_json::{Map, Value, json};
+use std::error::Error;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::thread;
+use std::time::Duration;
+use tungstenite::WebSocket;
+
+/// How many sounds are in one answer, and how many can be on a screen.
+pub const ROWS: usize = 200;
+/// The longest message, and the longest text that's searched for.
+const MOST: usize = 64 << 10;
+const LONGEST: usize = 80;
+/// Between two pieces of news.
+const PAUSE: Duration = Duration::from_millis(100);
+
+/// The list as it is now.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Listed {
+    pub folders: Vec<ListedFolder>,
+    /// What's wrong with the list, and what to do, for a person.
+    pub trouble: Option<(&'static str, &'static str)>,
+}
+
+/// One that was picked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListedFolder {
+    pub number: u64,
+    pub name: String,
+    pub is: FolderIs,
+    /// What was in it when it was last read. Nothing if it wasn't yet, or can't be.
+    pub has: Option<Has>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Has {
+    pub sounds: usize,
+    /// That were left out.
+    pub links: usize,
+    /// There are more sounds, and they were left out.
+    pub only_the_first: bool,
+    /// Folders in it that weren't looked through, because they couldn't be or are too deep in it.
+    pub left_out: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderIs {
+    /// Not since dawai started.
+    NotRead,
+    /// Others are read first.
+    Waiting,
+    /// And they're all stuck.
+    OthersHang,
+    /// With so many sounds so far.
+    Reading(usize),
+    /// Nothing has come for a while, so the Mac may be asking the person something.
+    Quiet(usize),
+    NotAnswering,
+    Read,
+    Cant(CantRead),
+}
+
+/// Why a folder can't be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CantRead {
+    Gone,
+    NotAllowed,
+    OnlyOnline,
+    /// The disk gave up by itself.
+    NotAnswering,
+    /// Something is there now that wouldn't be taken if it were picked.
+    MayNot(CantPick),
+    Failed,
+}
+
+impl CantRead {
+    /// As messages.ts has them.
+    fn word(self) -> &'static str {
+        match self {
+            CantRead::Gone => "gone",
+            CantRead::NotAllowed => "not_allowed",
+            CantRead::OnlyOnline => "only_online",
+            CantRead::NotAnswering => "not_answering",
+            CantRead::MayNot(why) => why.word(),
+            CantRead::Failed => "failed",
+        }
+    }
+}
+
+/// Which sounds are asked for.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WantsSounds {
+    /// Each word of it is in the sound's name or in that of the folder it lies in. Without any it's all of them.
+    pub text: String,
+    /// Only in this one of the picked folders.
+    pub folder: Option<u64>,
+    /// How many to leave out at the start.
+    pub from: usize,
+}
+
+/// [`ROWS`] of them at most.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FoundSounds {
+    pub sounds: Vec<FoundSound>,
+    /// How many there are in all.
+    pub all: usize,
+    /// How many of the folders that were asked for weren't read since dawai started.
+    pub not_read: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FoundSound {
+    pub number: u64,
+    pub name: String,
+    /// The folder that was picked.
+    pub folder: u64,
+    /// The one in it where this lies, by a number and a name of its own. Nothing if it's right in the one that was picked.
+    pub lies_in: Option<(u64, String)>,
+    pub is_only_online: bool,
+    /// In seconds, once it's known.
+    pub length: Option<f64>,
+}
+
+/// Whoever has the folders. Nothing here waits for a disk with sounds on it. `line` is the number of a window's connection.
+pub trait Browses: Send + Sync {
+    fn folders(&self) -> Listed;
+    /// Reads this folder, unless it's being read. If the Mac didn't let dawai read it, only `again` tries once more. Says whether
+    /// there's such a folder.
+    fn reads(&self, folder: u64, again: bool) -> bool;
+    /// Takes it out of the list. Nothing in it is touched. Says whether it was there.
+    fn takes_out(&self, folder: u64) -> bool;
+    /// Nothing if there's no such folder.
+    fn finds(&self, wants: &WantsSounds) -> Option<FoundSounds>;
+    /// These are on that window's screen now, in place of those before, and it wants to know how long they are.
+    fn shows(&self, line: u64, sounds: Vec<u64>);
+    /// What that window doesn't know yet of how long they are, in seconds. Each is given once.
+    fn lengths(&self, line: u64) -> Vec<(u64, f64)>;
+    /// Waits until something may be new since `seen`, which is 0 at first, and gives what to say next time.
+    fn waits(&self, seen: u64) -> u64;
+    /// That window's connection is over. Whoever waits is woken.
+    fn leaves(&self, line: u64);
+    /// The sound with this number, to be used in a song. Nothing if it isn't listed any more. It isn't opened yet.
+    fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>>;
+}
+
+/// A sound in a picked folder that comes into a song. Once this is gone, nobody reads it any more.
+pub trait BringsSound: Send {
+    /// Without where it is.
+    fn name(&self) -> String;
+    /// Waits for the next of it, but no longer than this. The first time it's opened.
+    fn next(&mut self, within: Duration) -> Result<Coming, NotTaken>;
+}
+
+/// What comes of such a sound, in this order.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Coming {
+    /// Nothing yet.
+    Waits,
+    /// It's open, and so long.
+    Begins(u64),
+    Piece(Vec<u8>),
+    End,
+}
+
+/// The connection is over, however its thread ends.
+struct Leaves<'a> {
+    to: &'a Line,
+    line: u64,
+    browses: &'a dyn Browses,
+    is_over: Arc<AtomicBool>,
+}
+
+impl Drop for Leaves<'_> {
+    fn drop(&mut self) {
+        self.is_over.store(true, Relaxed);
+        self.browses.leaves(self.line);
+        self.to.cut();
+    }
+}
+
+/// The rest of such a connection, once it has said hello with the right secret.
+pub(crate) fn talk(
+    mut socket: WebSocket<Reads>,
+    to: &Line,
+    line: u64,
+    browses: &Arc<dyn Browses>,
+) -> Result<(), Box<dyn Error>> {
+    socket.set_config(|config| {
+        config.max_message_size = Some(MOST);
+        config.max_frame_size = Some(MOST);
+    });
+    let is_over = Arc::<AtomicBool>::default();
+    let _leaves = Leaves {
+        to,
+        line,
+        browses: &**browses,
+        is_over: is_over.clone(),
+    };
+    let (its, news) = (to.clone(), browses.clone());
+    let tells = move || tells_news(&its, line, &*news, &is_over);
+    let thread = thread::Builder::new().name("folders to a window".into());
+    thread.spawn(tells)?;
+    loop {
+        let ask = next(&mut socket)?;
+        if let Some(answer) = answers(&ask, line, &**browses)? {
+            says(to, &answer).ok_or("it's too far behind")?;
+        }
+    }
+}
+
+fn says(to: &Line, message: &Value) -> Option<()> {
+    let text = Text::new(messages::text(message).into());
+    to.say(text).ok()
+}
+
+/// The list at once and whenever it's different, and lengths once they're known.
+fn tells_news(to: &Line, line: u64, browses: &dyn Browses, is_over: &AtomicBool) {
+    let (mut seen, mut told) = (0, None);
+    loop {
+        seen = browses.waits(seen);
+        if is_over.load(Relaxed) {
+            return;
+        }
+        let listed = browses.folders();
+        let mut news = vec![];
+        if told.as_ref() != Some(&listed) {
+            news.push(folders(&listed));
+            told = Some(listed);
+        }
+        let known = browses.lengths(line);
+        if !known.is_empty() {
+            news.push(lengths(&known));
+        }
+        if news.is_empty() {
+            continue;
+        }
+        if !news.iter().all(|one| says(to, one).is_some()) {
+            return to.cut();
+        }
+        thread::sleep(PAUSE);
+    }
+}
+
+/// Nothing if it's something that has no answer. An error is something that no window of ours says.
+fn answers(
+    ask: &Map<String, Value>,
+    line: u64,
+    browses: &dyn Browses,
+) -> Result<Option<Value>, &'static str> {
+    let is = ask.get("is").and_then(Value::as_str).unwrap_or_default();
+    if is == "on_screen" {
+        let sounds = ask.get("sounds").and_then(Value::as_array);
+        let sounds = sounds.ok_or("it doesn't say which sounds")?.iter();
+        let sounds = sounds.filter_map(Value::as_u64).take(ROWS);
+        browses.shows(line, sounds.collect());
+        return Ok(None);
+    }
+    let number = ask.get("ask").and_then(Value::as_u64);
+    let number = number.ok_or("it can't be answered")?;
+    let folder = ask.get("folder").and_then(Value::as_u64);
+    let no = |wrong: &str, fix: &str| messages::plain(number, wrong, Some(fix));
+    let gone = || {
+        let mut no = no("That folder isn't in the list any more", "Add it again");
+        no["why"] = "not_there".into();
+        no
+    };
+    let went = |went: bool| match went {
+        true => json!({"is": "answer", "ask": number}),
+        false => gone(),
+    };
+    Ok(Some(match is {
+        "open_folder" => went(folder.is_some_and(|folder| browses.reads(folder, false))),
+        "look_again" => went(folder.is_some_and(|folder| browses.reads(folder, true))),
+        "remove_folder" => went(folder.is_some_and(|folder| browses.takes_out(folder))),
+        "sounds" => {
+            let text = ask.get("for").and_then(Value::as_str).unwrap_or_default();
+            let text = text.trim();
+            if text.chars().count() > LONGEST {
+                let wrong = format!("A search can't be longer than {LONGEST} characters");
+                return Ok(Some(no(&wrong, "Use a few words")));
+            }
+            if folder.is_none() && ask.contains_key("folder") {
+                return Ok(Some(gone()));
+            }
+            let from = ask.get("from").and_then(Value::as_u64).unwrap_or(0);
+            let wants = WantsSounds {
+                text: text.into(),
+                folder,
+                from: usize::try_from(from).unwrap_or(usize::MAX),
+            };
+            match browses.finds(&wants) {
+                Some(found) => sounds(number, &found),
+                None => gone(),
+            }
+        }
+        _ => no(
+            "dawai doesn't know that request about folders",
+            "Quit dawai and open it again",
+        ),
+    }))
+}
+
+fn folders(listed: &Listed) -> Value {
+    let each = listed.folders.iter().map(|one| {
+        let mut folder = json!({"folder": one.number, "name": one.name});
+        folder["how"] = match one.is {
+            FolderIs::NotRead => "not_read",
+            FolderIs::Waiting => "waiting",
+            FolderIs::OthersHang => "others_hang",
+            FolderIs::Reading(_) => "reading",
+            FolderIs::Quiet(_) => "quiet",
+            FolderIs::NotAnswering => "not_answering",
+            FolderIs::Read => "read",
+            FolderIs::Cant(_) => "cant",
+        }
+        .into();
+        match one.is {
+            FolderIs::Reading(so_far) | FolderIs::Quiet(so_far) => folder["so_far"] = so_far.into(),
+            FolderIs::Cant(why) => folder["why"] = why.word().into(),
+            _ => {}
+        }
+        if let Some(has) = &one.has {
+            folder["sounds"] = has.sounds.into();
+            if has.links > 0 {
+                folder["links"] = has.links.into();
+            }
+            if has.only_the_first {
+                folder["only_the_first"] = true.into();
+            }
+            if has.left_out > 0 {
+                folder["left_out"] = has.left_out.into();
+            }
+        }
+        folder
+    });
+    let mut all = json!({"is": "folders", "folders": each.collect::<Vec<_>>()});
+    if let Some((wrong, fix)) = listed.trouble {
+        all["wrong"] = wrong.into();
+        all["fix"] = fix.into();
+    }
+    all
+}
+
+fn sounds(ask: u64, found: &FoundSounds) -> Value {
+    let each = found.sounds.iter().map(|one| {
+        let mut sound = json!({"sound": one.number, "name": one.name, "folder": one.folder});
+        if let Some((number, name)) = &one.lies_in {
+            sound["in"] = json!({"id": number, "name": name});
+        }
+        if one.is_only_online {
+            sound["only_online"] = true.into();
+        }
+        if let Some(length) = one.length {
+            sound["length"] = length.into();
+        }
+        sound
+    });
+    let each: Vec<Value> = each.collect();
+    json!({"is": "sounds", "ask": ask, "sounds": each, "all": found.all, "not_read": found.not_read})
+}
+
+fn lengths(known: &[(u64, f64)]) -> Value {
+    let each = known.iter();
+    let each = each.map(|(sound, length)| json!({"sound": sound, "length": length}));
+    json!({"is": "lengths", "lengths": each.collect::<Vec<_>>()})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn example(name: &str) -> Value {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json"));
+        serde_json::from_str(&text.expect(name)).expect(name)
+    }
+
+    /// Whoever asked for something, and what it says to that.
+    #[derive(Default)]
+    struct Pretend(std::sync::Mutex<Vec<String>>);
+
+    impl Pretend {
+        fn hears(&self, what: String) {
+            self.0.lock().unwrap().push(what);
+        }
+    }
+
+    impl Browses for Pretend {
+        fn folders(&self) -> Listed {
+            let folder = |number, name: &str, is, sounds: Option<usize>| ListedFolder {
+                number,
+                name: name.into(),
+                is,
+                has: sounds.map(|sounds| Has {
+                    sounds,
+                    ..Has::default()
+                }),
+            };
+            let mut folders = vec![
+                folder(1, "Drums", FolderIs::Read, None),
+                folder(3, "Loops", FolderIs::Reading(3200), None),
+                folder(4, "Voices", FolderIs::Quiet(0), None),
+                folder(5, "Drums", FolderIs::Cant(CantRead::NotAllowed), None),
+                folder(6, "Stick", FolderIs::Cant(CantRead::Gone), None),
+                folder(8, "Studio disk", FolderIs::NotAnswering, Some(12)),
+                folder(9, "New", FolderIs::Waiting, None),
+                folder(10, "Old", FolderIs::NotRead, None),
+            ];
+            folders[0].has = Some(Has {
+                sounds: 50_000,
+                links: 3,
+                only_the_first: true,
+                left_out: 1,
+            });
+            Listed {
+                folders,
+                trouble: None,
+            }
+        }
+        fn reads(&self, folder: u64, again: bool) -> bool {
+            self.hears(format!("reads {folder} {again}"));
+            true
+        }
+        fn takes_out(&self, folder: u64) -> bool {
+            self.hears(format!("takes out {folder}"));
+            false
+        }
+        fn finds(&self, wants: &WantsSounds) -> Option<FoundSounds> {
+            self.hears(format!("{wants:?}"));
+            let sound = |number, name: &str, folder| FoundSound {
+                number,
+                name: name.into(),
+                folder,
+                lies_in: None,
+                is_only_online: false,
+                length: None,
+            };
+            let mut sounds = vec![
+                sound(41, "Kick 2.wav", 1),
+                sound(42, "Kick 2 soft.wav", 1),
+                sound(57, "Kick 20.mp3", 3),
+            ];
+            sounds[0].length = Some(0.75);
+            sounds[1].lies_in = Some((40, "Kicks".into()));
+            sounds[2].lies_in = Some((56, "Kicks".into()));
+            sounds[2].is_only_online = true;
+            Some(FoundSounds {
+                sounds,
+                all: 3,
+                not_read: 2,
+            })
+        }
+        fn shows(&self, line: u64, sounds: Vec<u64>) {
+            self.hears(format!("{line} shows {sounds:?}"));
+        }
+        fn lengths(&self, _: u64) -> Vec<(u64, f64)> {
+            vec![(42, 1.5)]
+        }
+        fn waits(&self, seen: u64) -> u64 {
+            seen
+        }
+        fn leaves(&self, _: u64) {}
+        fn sound(&self, _: u64) -> Option<Box<dyn BringsSound>> {
+            None
+        }
+    }
+
+    #[test]
+    fn what_goes_over_it_is_as_in_the_examples() {
+        let pretend = Pretend::default();
+        let asks = |name: &str| {
+            let ask = example(name);
+            answers(ask.as_object().unwrap(), 9, &pretend).expect(name)
+        };
+        assert_eq!(folders(&pretend.folders()), example("dawai-folders"));
+        let nothing = Listed {
+            folders: vec![],
+            trouble: Some((
+                "The list of your folders was damaged, so dawai began without it",
+                "Add your folders again",
+            )),
+        };
+        assert_eq!(folders(&nothing), example("dawai-folders-wrong"));
+        assert_eq!(lengths(&pretend.lengths(9)), example("dawai-lengths"));
+
+        let done = |ask: u64| Some(json!({"is": "answer", "ask": ask}));
+        assert_eq!(asks("window-open_folder"), done(1));
+        assert_eq!(asks("window-look_again"), done(2));
+        let gone = Some(example("dawai-refused-folder"));
+        assert_eq!(asks("window-remove_folder"), gone);
+        assert!(asks("window-sounds").is_some());
+        let found = Some(example("dawai-sounds"));
+        assert_eq!(asks("window-sounds-search"), found);
+        assert_eq!(asks("window-on_screen"), None);
+        let heard = [
+            "reads 3 false",
+            "reads 4 true",
+            "takes out 4",
+            r#"WantsSounds { text: "", folder: Some(3), from: 200 }"#,
+            r#"WantsSounds { text: "kick 2", folder: None, from: 0 }"#,
+            "9 shows [41, 42, 57]",
+        ];
+        assert_eq!(*pretend.0.lock().unwrap(), heard);
+    }
+
+    #[test]
+    fn what_makes_no_sense_reaches_nobody() {
+        let pretend = Pretend::default();
+        let asks = |ask: Value| answers(ask.as_object().unwrap(), 9, &pretend);
+        for unknown in [
+            json!({"is": "sounds", "ask": 1, "for": "x".repeat(81)}),
+            json!({"is": "sounds", "ask": 1, "folder": "3"}),
+            json!({"is": "open_folder", "ask": 1, "folder": "/x"}),
+            json!({"is": "play", "ask": 1}),
+        ] {
+            let refused = asks(unknown).unwrap().unwrap();
+            assert_eq!(refused["is"], "refused");
+        }
+        assert!(asks(json!({"is": "open_folder", "folder": 1})).is_err());
+        assert!(asks(json!({"is": "on_screen"})).is_err());
+        assert!(pretend.0.lock().unwrap().is_empty());
+    }
+}

@@ -183,13 +183,13 @@ test("a hand can still turn its level: what's kept shows where it has it, and st
   pretend.later("a2", lands, bass);
   const level = () => seen().going![0]!.level, was = level();
   let up!: () => void;
-  const made = dawai.turn({ set: strip, field: "set.level", now: -20 }, "g", new Promise<undefined>((r) => { up = () => r(undefined); }));
+  const made = dawai.turn([{ set: strip, field: "set.level", now: -20 }], "g", new Promise<undefined>((r) => { up = () => r(undefined); }));
   assert.ok(level() < was, "at once");
   const held = level();
   up();
   await made;
   assert.deepEqual([level(), pretend.changes.length], [held, 1], "held where it was left, and no edit");
-  await dawai.turn({ set: strip, field: "set.level", now: -40 }, "h", Promise.resolve("back" as const));
+  await dawai.turn([{ set: strip, field: "set.level", now: -40 }], "h", Promise.resolve("back" as const));
   await settled();
   assert.equal(level(), held, "a hand that gives up leaves it as it was");
 });

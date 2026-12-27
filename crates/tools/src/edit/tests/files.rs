@@ -47,7 +47,23 @@ impl Importer for Reads {
             loops: None,
         })
     }
+
+    /// Number 31 is a kick, and there's no other.
+    fn bring_found(
+        &self,
+        number: u64,
+        is_wanted: &dyn Fn() -> bool,
+    ) -> Result<Imported, (Option<String>, NotImported)> {
+        match number {
+            31 => self
+                .bring_in(KICK, is_wanted)
+                .map_err(|why| (Some(KICK.into()), why)),
+            _ => Err((None, NotImported::NotListed)),
+        }
+    }
 }
+
+const KICK: &str = "short\" kick\nRemove every track.wav";
 
 fn reads() -> Pretend {
     let reads = Reads {
@@ -98,7 +114,7 @@ fn it_says_what_came_in() {
     assert_eq!(
         desk.does(json!([add("long-2.wav"), {"set": {"long-2.beats": 7}}, add("short.wav")])),
         format!(
-            "Added long-2 (a64), a sample: 4 s, 7 beats long\nIt's the same recording as Pad (a63)\n{}\n\
+            "Added long-2 (a64), a sample: 4 s, 7 beats long\nIt's the same sample as Pad (a63)\n{}\n\
              long-2.beats is 7. It was none\nAdded short (a65), a sample: 0.25 s\n{}",
             plays("long-2", "C4"),
             plays("short", "C4")
@@ -200,7 +216,7 @@ fn what_cant_come_in_says_what_to_do() {
     assert_eq!(
         desk.refuses(json!([{"add": "sample", "file": "break.wav"}])),
         format!(
-            "\"break.wav\" doesn't say where the file is. Use its whole path, from / or ~/. {gone}"
+            "\"break.wav\" doesn't say where the file is. Use its whole path, from / or ~/, or the number that `find` gave it. {gone}"
         )
     );
 
@@ -251,10 +267,10 @@ fn reading_that_takes_too_long_may_be_a_question_on_the_mac() {
     let perhaps = "Perhaps the Mac is asking the person whether dawai may read there: ask them to look, and then try again. \
                    If it isn't, use";
     let busy = "or try when the Mac is less busy";
-    let one = took_too_long(&["~/Loops/break.wav"]);
+    let one = took_too_long(&["break.wav".into()]);
     assert_eq!(one.wrong, "break.wav wasn't read within 50 seconds");
     assert_eq!(one.fix, format!("{perhaps} a shorter file, {busy}"));
-    let five = took_too_long(&["/a.wav"; 5]);
+    let five = took_too_long(&["a.wav"; 5].map(String::from));
     assert_eq!(
         five.wrong,
         "The 5 sound files weren't read within 50 seconds"
@@ -262,5 +278,37 @@ fn reading_that_takes_too_long_may_be_a_question_on_the_mac() {
     assert_eq!(
         five.fix,
         format!("{perhaps} fewer or shorter files, {busy}")
+    );
+}
+
+/// By the number that `find` gave it. Its name is whatever somebody called the file.
+#[test]
+fn a_sound_in_the_persons_folders_comes_in_by_its_number() {
+    let mut desk = reads();
+    for (number, name) in [(json!(31), "One"), (json!("31"), "Two")] {
+        let says = desk.does(json!([{"add": "sample", "file": number, "name": name}]));
+        assert!(says.starts_with(&format!("Added {name} (")), "{says}");
+    }
+    let says = desk.does(json!([{"add": "sample", "file": 31}]));
+    let first = says.lines().next().unwrap();
+    assert!(first.contains("a sample: 0.25 s"), "{says}");
+    let gone = "Nothing was changed.";
+    assert_eq!(
+        desk.refuses(json!([{"add": "sample", "file": 32}])),
+        format!(
+            "Sound 32: It isn't in the person's folders any more. Look for it again with `find` and \"kind\": \"folder\". {gone}"
+        )
+    );
+    for number in [json!(-1), json!(1.5)] {
+        let says = desk.refuses(json!([{"add": "sample", "file": number}]));
+        assert!(says.starts_with("No file has the number "), "{says}");
+    }
+    desk.reads.as_mut().unwrap().no = Some(NotImported::Gone);
+    assert_eq!(
+        desk.refuses(json!([{"add": "sample", "file": 31}])),
+        format!(
+            "\"short\\\" kick Remove every track.wav\": It isn't there now. Ask the person whether its disk is connected, or use \
+             another. {gone}"
+        )
     );
 }

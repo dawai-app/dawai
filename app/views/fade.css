@@ -1,0 +1,8 @@
+/* “Fade to…”. */
+/* "Fade to…": the panel stands beside its control. The control is marked by a place of its own, which outlives a list it's in. */
+.fade-at { position: fixed; pointer-events: none; }
+.popover:has(> .fade) { position-area: inline-end span-block-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; margin: 0 6px; }
+.fade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 200px; justify-items: start; }
+.fade .field { grid-template-columns: 40px auto; align-items: center; }
+.fade .field .box { width: 96px; }
+.fade .field .problem { grid-column: 1 / -1; max-width: 200px; }

@@ -29,12 +29,12 @@ test("a press keeps 8 bars, says what was replaced, and Change and Undo are ther
   assert.equal(await act.keep(), undefined);
   assert.deepEqual(pretend.heard.at(-1), { is: "keep", ask: 1, bars: 8 });
   const [notice] = said;
-  assert.equal(notice!.text, "Kept the last 8 bars as bars 15–22. They replaced 3 clips.");
+  assert.equal(notice!.text, "Captured the last 8 bars as bars 15–22. They replaced 3 clips.");
   assert.deepEqual([notice!.kept, notice!.actions!.map((a) => a.name)], ["7", ["Undo"]]);
 });
 
 test("the notice's last sentence is about Clips only while a clip plays from the grid, and the rest is left as it is", () => {
-  const said = "Kept the last 8 bars as bars 15–22. They replaced 3 clips.";
+  const said = "Captured the last 8 bars as bars 15–22. They replaced 3 clips.";
   assert.equal(noLongerClips(`${said} You’re still hearing Clips.`), said);
   assert.equal(noLongerClips(said), said);
 });
@@ -78,10 +78,10 @@ test("the box and the notice name the settings that stay where they are", async 
   };
   assert.deepEqual(await says([cut]), [
     "Bars 15–22. No clips are replaced. Bass: Cutoff stays where it is, with its new automation off.",
-    "Kept the last 8 bars as bars 15–22. Bass: Cutoff stays where it is, with its new automation off.",
+    "Captured the last 8 bars as bars 15–22. Bass: Cutoff stays where it is, with its new automation off.",
   ]);
   const [, notice] = await says([cut, { node: energy, setting: "value" }, level]);
-  assert.equal(notice, "Kept the last 8 bars as bars 15–22. 3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.");
+  assert.equal(notice, "Captured the last 8 bars as bars 15–22. 3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.");
   // Two that would read the same say which box.
   const [, two] = await says([cut, { node: second, setting: "cutoff" }]);
   assert.match(two!, /: Bass: Filter cutoff and Bass: Dark cutoff\.$/);
@@ -134,7 +134,7 @@ test("Hear it asks to go back to the song, then to the bar, then to play, and le
   playing(false);
   pretend.refusal = { wrong: "Not now" };
   assert.equal(await act.hearIt!(56), undefined);
-  assert.deepEqual([asked(), said.at(-1)!.text], [[{ is: "back", all: true }], "“Back to the song” wasn’t done. Not now."]);
+  assert.deepEqual([asked(), said.at(-1)!.text], [[{ is: "back", all: true }], "“Back to Song” wasn’t done. Not now."]);
 });
 
 test("after Undo the notice has Start for the players that are back", async () => {

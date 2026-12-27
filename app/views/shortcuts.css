@@ -1,0 +1,15 @@
+/* “Keyboard shortcuts”. */
+/* "Keyboard shortcuts", over the window. The whole of it scrolls, so the arrows do with the keyboard on Close. */
+.shortcuts { box-sizing: border-box; margin: auto; width: min(1000px, calc(100vw - 48px)); max-height: calc(100vh - 48px); padding: 0; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; overflow-y: auto; overscroll-behavior: contain; }
+.shortcuts::backdrop { background: #000a; }
+.shortcuts header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; background: var(--raised); }
+.shortcuts h2 { margin: 0; font-size: var(--text-body); }
+.shortcuts .groups { padding: 0 24px 16px; }
+@media (min-width: 1080px) { .shortcuts .groups { columns: 2; column-gap: 32px; } }
+.shortcuts section { break-inside: avoid; padding-bottom: 16px; }
+.shortcuts h3 { margin: 0 0 4px; font-size: var(--text-small); color: var(--dim); }
+.shortcuts dl { margin: 0; }
+.shortcuts dl > div { display: grid; grid-template-columns: 148px 1fr; gap: 12px; padding: 2px 0; }
+.shortcuts dt { position: relative; }
+.shortcuts dt kbd { margin: 0; font-size: inherit; color: inherit; }
+.shortcuts dd { margin: 0; }

@@ -53,16 +53,21 @@ impl Desk {
         other.greet(&secret(&self.place), None).1["song"].take()
     }
 
+    fn says_hello(&self, name: &str, bytes: u64) -> (Window, Value) {
+        self.says(json!({"file": {"name": name, "bytes": bytes}}))
+    }
+
     /// Says hello for a file, and hears the answer. The window's last file counts until dawai has seen that its connection
     /// is gone, which can be after the test has seen it. So while the answer is "busy", it says hello again.
-    fn says_hello(&self, name: &str, bytes: u64) -> (Window, Value) {
+    fn says(&self, which: Value) -> (Window, Value) {
+        let mut hello = json!({"is": "hello", "version": 1, "secret": secret(&self.place), "window": self.name});
+        for (key, value) in which.as_object().expect("what's brought") {
+            hello[key] = value.clone();
+        }
         let mut answered = None;
         until("the window's last file is gone", || {
             let mut file = Window::at(self.dawai.window, None).expect("it's let in");
-            file.say(
-                &json!({"is": "hello", "version": 1, "secret": secret(&self.place), "window": self.name,
-                "file": {"name": name, "bytes": bytes}}),
-            );
+            file.say(&hello);
             let answer = file.hear().expect("the hello is answered");
             let is_busy = answer["why"] == "busy";
             answered = Some((file, answer));
@@ -96,6 +101,37 @@ impl Desk {
         self.window.until(ask).pop().unwrap()
     }
 
+    /// A person picks this folder and opens it. Gives the number of the sound with this name in it.
+    fn finds_in(&self, folder: &str, name: &str) -> Value {
+        let apps = common::app_secret(&self.place.at("data"));
+        let mut app = Window::at(self.dawai.window, None).expect("it's let in");
+        let picked = json!({"for": "browse", "path": self.place.at(folder)});
+        app.say(&json!({"is": "hello", "version": 1, "secret": apps, "picked": picked}));
+        let number = app.hears("picked")["folder"].clone();
+        let mut folders = Window::at(self.dawai.window, None).expect("it's let in");
+        let own = secret(&self.place);
+        folders.say(&json!({"is": "hello", "version": 1, "secret": own, "folders": true}));
+        folders.asks(json!({"is": "open_folder", "folder": number}));
+        let is_read = |one: &Value| one["folders"][0]["how"] == "read";
+        while !is_read(&folders.hear().expect("it's read")) {}
+        let ask = folders.asks(json!({"is": "sounds", "for": name}));
+        folders.until(ask).pop().unwrap()["sounds"][0]["sound"].clone()
+    }
+
+    /// Has a sound from a folder read. Gives how long it said that is, and the last that was said.
+    fn uses(&self, sound: &Value) -> (Window, Value, Value) {
+        let (mut file, ready) = self.says(json!({"sound": sound}));
+        assert_eq!(ready["is"], "ready", "{ready}");
+        let last = loop {
+            let next = file.hear().expect("what came of it");
+            if next["is"] != "took" {
+                break next;
+            }
+            assert!(next["bytes"].as_u64() <= ready["bytes"].as_u64());
+        };
+        (file, ready["bytes"].clone(), last)
+    }
+
     /// Nothing came of it: not in the song, nor in its folder.
     fn is_as_it_was(&self) {
         until("nothing of it is left", || self.kept().is_empty());
@@ -117,8 +153,15 @@ fn names(folder: PathBuf) -> Vec<String> {
 
 /// Eight beats at 120, which take two pieces.
 fn a_break() -> Vec<u8> {
+    beats(8)
+}
+
+/// So many at 120.
+fn beats(how_many: usize) -> Vec<u8> {
     let sound = |i: usize| (i % 24_000) as f32 / 48_000.0;
-    let sound: Vec<[f32; 2]> = (0..4 * 48_000).map(|i| [sound(i), -sound(i)]).collect();
+    let sound: Vec<[f32; 2]> = (0..how_many * 24_000)
+        .map(|i| [sound(i), -sound(i)])
+        .collect();
     float_wav(&sound, 48_000).unwrap()
 }
 
@@ -188,6 +231,119 @@ fn it_becomes_the_sample_that_an_agent_gets_of_the_same_file() {
 }
 
 #[test]
+fn a_sound_from_a_picked_folder_comes_in_like_a_dropped_one_and_never_needs_the_folder_again() {
+    let wav = beats(1);
+    let dropped = {
+        let mut desk = Desk::new();
+        let (_file, read) = desk.brings("break 120bpm.wav", &wav);
+        desk.edits(json!([{"do": "add_sample", "file": read["file"]}]));
+        (sample(&desk.whole()), desk.kept())
+    };
+
+    let mut desk = Desk::new();
+    let around = names(desk.place.at(""));
+    let folder = desk.place.at("Loops");
+    fs::create_dir(&folder).unwrap();
+    let original = folder.join("break 120bpm.wav");
+    fs::write(&original, &wav).unwrap();
+    fs::write(folder.join("notes.wav"), "only some text").unwrap();
+    let was = || {
+        let looked = fs::metadata(&original).unwrap();
+        (fs::read(&original).unwrap(), looked.modified().unwrap())
+    };
+    let before = was();
+    let sound = desk.finds_in("Loops", "break");
+    let (mut file, bytes, read) = desk.uses(&sound);
+    assert_eq!((&read["is"], &bytes), (&json!("read"), &json!(wav.len())));
+    let add = json!({"do": "add_sample", "as": "?sample", "file": read["file"]});
+    let made = desk.edits(json!([add]));
+    let id = made["answer"]["ids"]["?sample"].clone();
+    file.close();
+    while file.hear().is_some() {}
+    assert_eq!((sample(&desk.whole()), desk.kept()), dropped);
+
+    // Used twice, it's one recording. One that isn't used leaves nothing, nor does one that's no sound.
+    let (file, _, read) = desk.uses(&sound);
+    assert_eq!(read["same"], id);
+    drop(file);
+    let notes = {
+        let mut folders = Window::at(desk.dawai.window, None).expect("it's let in");
+        folders.say(
+            &json!({"is": "hello", "version": 1, "secret": secret(&desk.place), "folders": true}),
+        );
+        let ask = folders.asks(json!({"is": "sounds", "for": "notes"}));
+        folders.until(ask).pop().unwrap()["sounds"][0]["sound"].clone()
+    };
+    let (_, _, no) = desk.uses(&notes);
+    assert_eq!(
+        (&no["why"], &no["wrong"]),
+        (
+            &json!("not_sound"),
+            &json!("notes.wav: This isn't a sound file dawai can read")
+        )
+    );
+    assert_eq!((was(), desk.kept()), (before, dropped.1.clone()));
+
+    // One undo takes it away.
+    let undo = json!({"is": "undo", "number": made["change"]["edit"]});
+    let ask = desk.window.asks(undo);
+    assert_eq!(desk.window.until(ask).pop().unwrap()["is"], "change");
+    assert_eq!(desk.whole(), desk.song);
+
+    // Played by a track, it sounds the same once the folder is gone and the song is opened again.
+    let (file, _, read) = desk.uses(&sound);
+    let add = json!({"do": "add_sample", "as": "?sample", "file": read["file"]});
+    let id = desk.edits(json!([add]))["answer"]["ids"]["?sample"].clone();
+    drop(file);
+    let agent = Agent::joins(&desk.place, &desk.dawai);
+    agent.does(
+        "edit",
+        json!({"steps": [
+            {"add": "track", "name": "Hums"},
+            {"add": "node", "is": "notes", "name": "Kit", "to": "hums", "inside": [
+                {"is": "sampler", "set": {"samples": [{"sample": id}]}}
+            ]},
+            {"add": "clip", "to": "hums", "name": "Hum", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1 v127"}
+        ]}),
+    );
+    let song = desk.dawai.song();
+    let first = render(&mut desk.dawai, &desk.place, "first.wav");
+    assert!(first[1_000..].iter().any(|byte| *byte != 0), "it's silent");
+    desk.dawai.stops("TERM");
+    fs::remove_dir_all(&folder).unwrap();
+    let mut again = Dawai::keeps(&desk.place, "data", &["--song", song.to_str().unwrap()]);
+    assert!(render(&mut again, &desk.place, "again.wav") == first);
+
+    // Nothing says where it was: not the song, nor what dawai printed. Only the list of folders does.
+    again.stops("TERM");
+    let mut to_go = vec![song];
+    while let Some(at) = to_go.pop() {
+        if at.is_dir() {
+            to_go.extend(names(at.clone()).iter().map(|name| at.join(name)));
+            continue;
+        }
+        let text = fs::read(&at).unwrap();
+        let has = |what: &[u8]| text.windows(what.len()).any(|part| part == what);
+        assert!(!has(b"Loops"), "{}", at.display());
+    }
+    assert!(!again.rest().contains("Loops"));
+    for name in names(desk.place.at("")) {
+        let ours = ["songs", "first.wav", "again.wav"].contains(&&*name);
+        assert!(around.contains(&name) || ours, "{name}");
+    }
+}
+
+/// All of the song, once its recordings are there.
+fn render(dawai: &mut Dawai, place: &Place, name: &str) -> Vec<u8> {
+    until("it's loaded", || {
+        dawai.does(r#"{"do":"how are you"}"#)["recordings"][0]["is"] == "loaded"
+    });
+    let to = place.at(name);
+    dawai.does(&json!({"do": "render", "to": to}).to_string());
+    fs::read(to).unwrap()
+}
+
+#[test]
 fn whatever_doesnt_come_in_leaves_nothing() {
     let mut desk = Desk::new();
     let wav = a_break();
@@ -254,4 +410,64 @@ fn whatever_doesnt_come_in_leaves_nothing() {
     assert_eq!((&read["is"], desk.kept().len()), (&json!("read"), 1));
     desk.dawai.stops("TERM");
     assert_eq!(desk.kept(), Vec::<String>::new());
+}
+
+/// As an agent does it that was only asked for a kick from the person's folders.
+#[test]
+fn an_agent_finds_a_sound_in_a_persons_folder_and_uses_it_by_its_number() {
+    let desk = Desk::new();
+    let folder = desk.place.at("Loops");
+    fs::create_dir_all(folder.join("808")).unwrap();
+    fs::write(folder.join("808/kick.wav"), beats(1)).unwrap();
+    let was = || {
+        let looked = fs::metadata(folder.join("808/kick.wav")).unwrap();
+        (
+            looked.modified().unwrap(),
+            looked.len(),
+            names(folder.join("808")),
+        )
+    };
+    let before = was();
+    let agent = Agent::joins(&desk.place, &desk.dawai);
+    let asks = || agent.does("find", json!({"for": ["kick"], "kind": "folder"}));
+    assert!(asks().starts_with("The person hasn't added a folder"));
+    let number = desk.finds_in("Loops", "kick");
+    let found = asks();
+    let line = format!("  {number}: \"kick.wav\", in \"808\", in \"Loops\"\n");
+    assert!(found.contains(&line), "{found}");
+    // Nowhere where it is.
+    let home = desk.place.at("");
+    let home = home.to_str().unwrap().trim_end_matches('/');
+    let steps = json!({"steps": [
+        {"add": "sample", "name": "Low", "file": number},
+        {"add": "track", "name": "Kicks"},
+        {"add": "node", "is": "notes", "name": "Kit", "to": "kicks", "inside": [
+            {"is": "sampler", "set": {"samples": [{"sample": "low"}]}}
+        ]},
+        {"add": "clip", "to": "kicks", "name": "Four", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1"}
+    ]});
+    let said = agent.does("edit", steps);
+    assert!(said.contains("Added Low ("), "{said}");
+    assert_eq!(desk.kept().len(), 1);
+    let heard = agent.does("hear", json!({"what": ["kicks"], "bars": "1"}));
+    assert!(heard.contains("LUFS"), "{heard}");
+    let all = agent.does("find", json!({"kind": "folder"}));
+    assert!(all.contains("  \"Loops\": 1 sound\n"), "{all}");
+    assert_eq!(was(), before);
+    fs::remove_file(folder.join("808/kick.wav")).unwrap();
+    let gone = agent.refused(
+        "edit",
+        json!({"steps": [{"add": "sample", "file": number}]}),
+    );
+    assert!(
+        gone.starts_with("\"kick.wav\": It isn't there now. "),
+        "{gone}"
+    );
+    for said in [&found, &said, &all, &gone] {
+        assert!(!said.contains(home), "{said}");
+    }
+
+    // It was one edit, so one undo takes all of it away.
+    agent.does("undo", json!({}));
+    assert_eq!(desk.whole(), desk.song);
 }

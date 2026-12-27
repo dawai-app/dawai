@@ -1,0 +1,108 @@
+/* The panel below, in every view: its lanes, note tools and boxes. */
+/* the editor's lanes, in every view */
+.lane { position: relative; flex: 1; min-height: 0; background: var(--well); border-radius: var(--size-radius); overflow: hidden; }
+.lane canvas { position: absolute; inset: 0; }
+.lane .inside { padding: 14px; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The note tools: one row. What doesn't fit is out of sight where "More…" is, so that what it opens comes up there. */
+.tools.one-row { position: relative; flex-wrap: nowrap; }
+.tools.one-row > * { flex: none; }
+.tools.one-row > .gap { flex: 1; }
+.tools.one-row > [data-over] { position: absolute; left: var(--more); top: 0; visibility: hidden; }
+.tools.one-row > [data-over] .popover { visibility: visible; position-visibility: always; } /* or it goes with its button */
+.tools.one-row > .more:not(.there) { position: absolute; visibility: hidden; }
+.lane.none-here > .blank { max-width: none; }
+/* What an empty Fills tab is for, over its rows and right of their names. */
+.fills-hint { position: absolute; inset: 25% 8px 50% 48px; /* in the second row, not on an edge between two */ display: flex; align-items: center; pointer-events: none; }
+.fills-hint p { margin: 0; color: var(--dim); }
+/* A note tool's panel. It covers its popover, so a press on its edge is a press on it. Below Clips and Sound it opens upwards. */
+.popover:has(> .tool-panel) { padding: 0; }
+.editor .popover:has(> .tool-panel) { position-area: block-start span-inline-end; }
+.tool-panel { display: grid; gap: 10px; width: 260px; padding: 14px 16px; justify-items: start; }
+.tool-panel .knobs { display: flex; gap: 14px; }
+.tool-panel p { margin: 0; }
+.tool-panel > [aria-live]:empty { display: none; }
+/* The note editor. The strip is left of the first beat: inside the lane. */
+.with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
+.lane.notes { display: flex; flex-direction: column; }
+.lane.notes > .rows { flex: 1; min-height: 0; }
+.notes .velocity { position: relative; flex: none; height: 36px; border-top: 1px solid var(--ground); }
+.notes .velocity .bars { position: absolute; inset: 0 0 0 var(--strip); cursor: ns-resize; }
+.notes .velocity .bars:focus-visible { outline-offset: -2px; }
+.notes .velocity span { position: absolute; left: 7px; top: 10px; width: calc(var(--strip) - 11px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-small); line-height: 14px; }
+.notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
+.notes .rows:focus-visible { outline-offset: -2px; }
+/* The strip with the keys would hide its left side, so it's drawn once more over that, all the way round. */
+.lane.notes:has(> .rows:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink); border-radius: inherit; pointer-events: none; }
+.notes .stays { position: sticky; top: 0; height: 100%; }
+.notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
+.notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }
+.notes .strip-rows > div > div.down { background: var(--ink); color: var(--dark); }
+.notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
+.notes .area { position: absolute; inset: 0 0 0 var(--strip); }
+.editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+/* The panel below while it's shut: its bar, as wide as the view. */
+.panel-shut { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 0 8px; margin-top: 10px; border-top: 1px solid var(--line); }
+.panel-shut > .track-name, .editor .bar button.track-name { min-height: 28px; padding: 0 4px; background: none; border: 0; font-family: inherit; color: var(--track, var(--ink)); }
+.panel-shut > .track-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.panel-mixer { min-height: 28px; padding: 0 8px; background: none; border: 0; color: var(--ink); font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
+/* What the panel shows stands out. */
+:is(.editor, .panel-shut) :is([data-panel="name"], .panel-mixer)[aria-expanded="true"] { background: var(--raised); box-shadow: inset 0 -2px var(--ink); }
+/* The mixer is as high as the drawing's, and a little lower in a small window. */
+.editor.mx-panel { height: 328px; gap: 7px; padding: 7px 0 0; }
+@media (width < 1200px), (height < 660px) { .editor.mx-panel { height: 292px; } }
+.editor .bar .track-name { color: var(--track); min-width: 40px; }
+.editor .bar > * { flex-shrink: 0; }
+.editor .bar .bar-end { display: contents; }
+.editor .bar :is(.track-name, .clip-name) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* names give way before anything that's pressed */
+.editor .bar .clip-name { min-width: 0; }
+.editor .bar .typed { flex: none; }
+/* In a small window all of it only fits closer together. No word goes, as at the top bar's second step. */
+@media (max-width: 1200px) {
+  .editor .bar { gap: 5px; }
+  .editor .bar :is(.choices button, .button.small) { padding: 0 5px; }
+}
+.typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
+.typed.shown .problem { grid-column: 1 / -1; }
+.editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
+.typed.shown .box { width: 72px; }
+.typed.shown input { padding: 0 6px; min-height: var(--size-small); }
+/* “Listens to”, under a box with a trigger and in its panel. */
+.listens { display: grid; justify-items: start; gap: 3px; }
+.listens > .node { grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 4px 4px 11px; white-space: nowrap; }
+.listens .menu { max-width: 190px; }
+.listens .bad { position: relative; z-index: 1; background: var(--well); margin: 0; max-width: 230px; color: var(--alarm); font-size: var(--text-small); }
+.box-panel .hears { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 18px; padding-top: 12px; }
+.box-panel .hears p.dim { margin: 0; align-self: center; }
+.box-panel { overflow: auto; padding: 0 14px 14px; scroll-padding-top: 48px; }
+/* The way back and the name stay where they are while the rest scrolls. */
+.box-panel > .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding-top: 6px; background: var(--well); }
+.box-panel > .top h2 { flex: 0 1 auto; min-width: 0; color: var(--ink); overflow: hidden; text-overflow: ellipsis; }
+.box-panel > .top .heading { min-width: 0; }
+.box-panel .back { flex: none; margin-left: -8px; }
+.box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
+.box-panel .bad { color: var(--alarm); }
+.box-panel .plays { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.box-panel .plays .menu { min-width: 0; max-width: 400px; }
+.box-panel .plays p { margin: 0; }
+.box-panel :is(.recordings, .drums) { max-width: 560px; padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
+.box-panel .drums > .control-rows { justify-self: stretch; }
+.box-panel .recordings > .control-rows { justify-self: stretch; }
+.box-panel .recordings .control-row .pick { flex: 0 0 110px; }
+.box-panel .recordings .control-row .what .menu { min-width: 0; }
+.box-panel .slices { justify-self: stretch; display: grid; gap: 8px; justify-items: start; }
+.box-panel .slices > .control-rows { justify-self: stretch; }
+.box-panel .slices .control-row { min-height: 32px; padding-block: 3px; }
+.box-panel .slices .control-row .what > :first-child { flex: 0 0 56px; }
+.slice-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A tick where each slice begins, and the one that's heard or looked at stands out. */
+.slice-strip { justify-self: stretch; position: relative; height: 20px; background: var(--raised); }
+.slice-strip span { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--ink); }
+.slice-strip span.shown { background: var(--lifted); box-shadow: inset 0 0 0 1px var(--ink); }
+.box-panel > .moves { max-width: 300px; padding-top: 12px; }
+.move > .does { display: flex; gap: 2px; }
+.ways > .buttons { justify-self: start; }
+.broken { display: flex; align-items: center; gap: 8px; margin: 0; }
+.broken span { color: var(--alarm); }

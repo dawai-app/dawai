@@ -1,4 +1,4 @@
-// To the start, back and on, without dragging along the timeline: the three buttons beside Play. Their keys are in window.tsx.
+// To the start, back and on, without dragging along the timeline: the three buttons beside Play. Their keys are in window/keys.ts.
 import { useRef, useState } from "react";
 import { Button, off as switchedOff } from "../look/index.ts";
 import { notYet, type Act, type Now, type Song, type Trouble } from "./model.ts";

@@ -4,11 +4,14 @@
 //! - [`Windows`] is what's known of each window. It lives on the thread that has the song. Every request goes there, and
 //!   after everything that's done there it looks at what's new and puts that in each window's [`Line`].
 //! - `files` takes in a sound file, on a connection of its own.
+//! - `browse` is about the folders of sounds a person picked, on a connection of its own too.
+//! - `picks` takes a folder that a person picked, from the Mac app alone.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
 
 mod actions;
+mod browse;
 mod chosen;
 mod door;
 mod edits;
@@ -19,13 +22,18 @@ mod line;
 mod measuring;
 mod messages;
 mod performs;
+mod picks;
 mod songs;
 mod sounds;
 mod steps;
 mod windows;
 
+pub use browse::{
+    BringsSound, Browses, CantRead, Coming, FolderIs, FoundSound, FoundSounds, Has, Listed,
+    ListedFolder, ROWS, WantsSounds,
+};
 pub use chosen::Chosen;
-pub use door::{Door, Heard, open};
+pub use door::{Beside, Door, Heard, open, open_with};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
@@ -33,6 +41,7 @@ pub use measuring::{
     Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
 };
 pub use messages::{Fault, Is, Opened, Someone, node_list};
+pub use picks::{App, CantPick, PickFor};
 pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
@@ -89,6 +98,27 @@ pub struct TrySound<'a> {
     /// From 1 to 127.
     pub velocity: u8,
 }
+
+/// The same with one that lies in a folder that a person picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TryInFolder {
+    /// The number its row has.
+    pub sound: u64,
+    /// Without one it's middle C.
+    pub pitch: Option<u8>,
+    /// From 1 to 127.
+    pub velocity: u8,
+}
+
+/// Why a sound from a folder can't be heard, for a person. It never says where that is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotHeard {
+    pub wrong: String,
+    pub fix: Option<&'static str>,
+}
+
+/// What came of one: the number of the window's connection with the window's own for the note, and whether it's heard.
+pub type TriedInFolder = ((u64, u64), Result<Option<Silent>, NotHeard>);
 
 /// Why nobody hears a note that was tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,14 +188,17 @@ pub trait Dawai {
     }
     /// That connection is over. What it brought goes too, unless an edit used it.
     fn file_goes(&mut self, _line: u64) {}
-    /// A person's hand has moved a setting to this. It's heard at once, and is no edit yet. The group in `ask` is the drag. If
-    /// another one has the setting, this one takes it.
-    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused>;
-    /// The hand is off, and what it did becomes one edit. If another drag has taken the setting since, nothing happens.
-    /// A number outside the range becomes the nearest one inside it. If it's refused, the setting is held where the hand left it.
-    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused>;
-    /// The hand is off, and it's to be as if this drag had never been.
-    fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
+    /// A person's hand has moved these settings, each to its value. They're heard at once, and it's no edit yet. The group in `ask` is
+    /// the drag, and each time all of its settings are named. If another one has a setting, this one takes it. **In a drag of
+    /// several, a setting that someone else takes stays out until it's over.** So does one whose device goes, and the others go on.
+    /// Refused if nothing is left because of that, or if one of them isn't a number: then nothing moves.
+    fn turns(&mut self, all: Vec<Step>, ask: Ask) -> Result<(), Refused>;
+    /// The hand is off, and what it did becomes one edit, without what someone else has taken since. While it's recorded, what goes
+    /// into automation is one edit and the rest another, and the later one is given. A number outside the range becomes the nearest
+    /// one inside it. If it's refused, the settings are held where the hand left them.
+    fn lets_go(&mut self, all: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// The hand is off, and it's to be as if this drag had never been. Each is a node and a field such as `set.cutoff`.
+    fn gives_up(&mut self, all: Vec<(Id, String)>, ask: Ask);
     /// A person's hand has the tempo here now, in quarter notes a minute. It's no edit, also once the hand is off.
     fn turns_the_tempo(&mut self, to: f64, who: &Who);
     /// The hand is off, and the tempo stays. Nobody else can give it back before that, so a window that goes away lets go too.
@@ -179,6 +212,16 @@ pub trait Dawai {
     /// The same through a sound that isn't in the song. It's as loud as once it's added, and goes through Master, whatever is soloed.
     /// One of a recording that isn't loaded yet isn't heard, and a later press is.
     fn try_sound(&mut self, by: (u64, u64), sound: TrySound) -> Result<Option<Silent>, String>;
+    /// The same with a sound from a folder that a person picked. It has to be read first, and nothing waits for that: what came of
+    /// it is in [`tried_in_folder`](Self::tried_in_folder), once for each that isn't refused here.
+    fn try_in_folder(&mut self, _by: (u64, u64), _sound: TryInFolder) -> Result<(), String> {
+        Err("this dawai can't play sounds from folders".into())
+    }
+    /// What came of those since this was last asked, each with its `by`. If its key was up or another sound was pressed before it
+    /// was read, nobody hears it, and it's [`Silent::NotLoaded`].
+    fn tried_in_folder(&mut self) -> Vec<TriedInFolder> {
+        vec![]
+    }
     /// The key is up. Nothing happens if the note has ended already.
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.

@@ -6,6 +6,13 @@ import type {
   Recording,
   Trouble,
   AboutFile,
+  AskOfFolders,
+  HelloFolders,
+  HelloSound,
+  OfFolders,
+  OnScreen,
+  PickedFolder,
+  SoundInFolder,
   Ask,
   Busy,
   Chose,
@@ -50,6 +57,8 @@ import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
 /** What it gives for agents to read. */
 export const INSTRUCTIONS = "# Making music in dawai\n\nLook first.\n";
+/** What's asked of racks by an action. */
+const RACKS = ["group", "ungroup", "switch_rack", "add_macro", "take_out_rack", "move_rack", "copy_rack"];
 // Order doesn't matter in the lists of names here: put a new one before the first that follows it in the alphabet, not at the
 // end, where two changes clash.
 const TAKES = [
@@ -100,6 +109,7 @@ const TAKES = [
   "keep",
   "keep_notes",
   "file",
+  "folders",
   "chosen",
   "here",
 ];
@@ -217,12 +227,51 @@ export class Pretend {
         if (!it.open) return;
         if (typeof what !== "string") { it.pieces.push(what); says({ is: "took", bytes: size() }); return reads(); }
         it.hello = JSON.parse(what) as HelloFile;
+        const there = JSON.parse(what) as HelloFile | HelloSound;
+        if ("sound" in there) { this.files.splice(this.files.indexOf(it), 1); return this.#bringsSound(there, says, end); }
         if (this.files.some((f) => f !== it && f.open && f.hello)) { says({ is: "no", version: this.version, why: "busy", wrong: "Another file from this window is still coming in", fix: "Wait for it, and then try again" }); return end(); }
         says({ is: "ready" });
         reads();
       } };
     },
+    folders: (to) => this.folders(to),
   };
+  /** The sounds from folders that windows asked for. */
+  readonly broughtSounds: HelloSound[] = [];
+  #bringsSound(hello: HelloSound, says: (...all: AboutFile[]) => void, end: () => void) {
+    this.broughtSounds.push(hello);
+    this.#named = this.inFolders.find((s) => s.sound === hello.sound)?.name.replace(/\.[^.]*$/, "") ?? "Sound";
+    if (this.aboutFile) { says(this.aboutFile); if (this.aboutFile.is !== "read") end(); return; }
+    says({ is: "ready", bytes: 100 });
+    if (!this.keepsFiles) says({ is: "took", bytes: 100 }, { is: "read", file: `${hello.sound}.wav`, name: this.#named });
+  }
+  /** The folders that were picked, with what's in each: an example of its messages, and no disk. Opening one reads it at once. */
+  picked: PickedFolder[] = [];
+  /** What's in them, in the order it's shown. */
+  inFolders: SoundInFolder[] = [];
+  readonly heardOfFolders: (HelloFolders | AskOfFolders | OnScreen)[] = [];
+  #ofFolders: Hears | undefined;
+  /** The connection for folders. */
+  folders(to: Hears): Line { return this.#line(to, (m) => this.#hearOfFolders(m as HelloFolders | AskOfFolders | OnScreen), (now) => { this.#ofFolders = now; }); }
+  sayOfFolders(...all: OfFolders[]) { for (const m of all) this.#ofFolders?.heard(JSON.stringify(m)); }
+  /** How the folders are now. */
+  picks(picked: PickedFolder[]) { this.sayOfFolders({ is: "folders", folders: (this.picked = picked) }); }
+  #hearOfFolders(m: HelloFolders | AskOfFolders | OnScreen) {
+    this.heardOfFolders.push(m);
+    if (m.is === "hello") return this.picks(this.picked);
+    if (m.is === "on_screen") return;
+    const at = m.folder === undefined ? undefined : this.picked.find((f) => f.folder === m.folder);
+    if (m.folder !== undefined && !at) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That folder isn't in the list any more", fix: "Add it again", why: "not_there" });
+    if (m.is === "sounds") {
+      const words = (m.for ?? "").toLowerCase().split(/\s+/), asked = at ? [at] : this.picked, read = asked.filter((f) => f.sounds !== undefined).map((f) => f.folder);
+      const all = this.inFolders.filter((s) => read.includes(s.folder) && words.every((w) => `${s.name} ${s.in?.name ?? ""}`.toLowerCase().includes(w)));
+      const from = m.from ?? 0;
+      return this.sayOfFolders({ is: "sounds", ask: m.ask, sounds: all.slice(from, from + 200), all: all.length, not_read: asked.filter((f) => f.how === "not_read").length });
+    }
+    this.sayOfFolders({ is: "answer", ask: m.ask });
+    if (m.is === "remove_folder") return this.picks(this.picked.filter((f) => f !== at));
+    this.picks(this.picked.map((f) => (f === at ? { folder: f.folder, name: f.name, how: "read", sounds: this.inFolders.filter((s) => s.folder === f.folder).length } : f)));
+  }
   /** The files that windows brought, and those that still come. */
   readonly files: { hello?: HelloFile; open: boolean; pieces: ArrayBuffer[] }[] = [];
   /** What it says once it has a file, if that isn't that it can be used. */
@@ -388,7 +437,7 @@ export class Pretend {
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
-  get changes() { return this.heard.filter((m) => m.is === "edit" || (m.is === "let_go" && "now" in m)); }
+  get changes() { return this.heard.filter((m) => m.is === "edit" || (m.is === "let_go" && !("back" in m))); }
   /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
   get unanswered() { return this.#waits.length; }
   /** Answers the oldest requests, or all. */
@@ -457,14 +506,14 @@ export class Pretend {
     if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
     // As dawai does, it says nothing of where a hand has what's gone from the song.
-    if (m.is === "turn" && this.song.has(m.set)) {
-      const { set, field, now } = m;
-      this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
+    if (m.is === "turn" && m.all.some((to) => this.song.has(to.set))) {
+      for (const { set, field, now } of m.all) if (this.song.has(set)) this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
       this.say({ is: "moved", moved: this.moved });
     }
-    if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
+    if (m.is === "let_go") this.moved = this.moved.filter((x) => !m.all.some((to) => x.set === to.set && x.field === to.field));
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
-    if (m.is === "let_go" && "now" in m && !this.song.has(m.set)) return this.say(done({ is: "answer", ask: m.ask })); // gone from the song: the hand keeps it, and that's no edit
+    const off = m.is === "let_go" && !("back" in m) ? m.all.filter((to) => this.song.has(to.set)) : [];
+    if (m.is === "let_go" && !("back" in m) && !off.length) return this.say(done({ is: "answer", ask: m.ask })); // gone from the song: the hand keeps it, and that's no edit
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
@@ -472,9 +521,11 @@ export class Pretend {
     else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
     if (node && !this.acts) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
+    // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
+    if (m.is === "edit" && !this.acts && m.steps.some((s) => "do" in s && RACKS.includes(s.do))) return this.say(done({ is: "answer", ask: m.ask }));
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
-    if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
-      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
+    if (m.is === "edit" || (m.is === "let_go" && !("back" in m))) {
+      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : off, ids, m.group, back);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
       this.say({ is: "change", change, answer: { ask: m.ask, ids } });
       if (m.is === "let_go") this.say({ is: "moved", moved: this.moved });
@@ -515,7 +566,7 @@ export class Pretend {
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
       if (off.length) this.turnsOn({ by: "p1", ended, left: held.map(of) });
     }
-    if (m.is === "try_note") return this.say(done({ is: "answer", ask: m.ask, ...(this.unheard && { silent: this.unheard }) }));
+    if (m.is === "try_note" || m.is === "try_sound") return this.say(done({ is: "answer", ask: m.ask, ...(this.unheard && { silent: this.unheard }) }));
     if (m.is === "volume") this.say({ is: "volume", volume: (this.volume = { ...this.volume, db: m.to, moved: true }) });
     // It knows no tempo map and glides nothing: the number is heard at once.
     if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);
@@ -683,8 +734,8 @@ export class Pretend {
     make(node, is, holder, name);
     if (info.gives === "sound") {
       if (source || info.holds) wire(node, end(holder));
-      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", now: node }); wire(after, node); }
-      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", now: node }); wire(node, end(holder)); }
+      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", was: after, now: node }); wire(after, node); }
+      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", was: c.to, now: node }); wire(node, end(holder)); }
     }
     this.acts = { did: made, ids: { "?node": node } };
   }

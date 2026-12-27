@@ -1,4 +1,5 @@
 //! What things, places and values are called, before a change and after it.
+use super::name_of_setting;
 use crate::pitch::NoteNames;
 use crate::value::Field;
 use crate::{Fact, Hold, Id, Kind, NodeInfo, Record, Records, Setting, Value, lookup};
@@ -24,7 +25,7 @@ pub(crate) struct Sides<'a> {
     after: &'a Records,
     /// Only what the facts touch: how it was, or nothing if it wasn't there.
     before: HashMap<Id, Option<Cow<'a, Record>>>,
-    /// For facts from longer ago: what they set, as they left it. Others can have set it again since.
+    /// For facts from longer ago: what they set, as they left it. Others can have set it again since, or removed what was made.
     then: HashMap<Id, Record>,
     bars: [OnceCell<Option<TimeMap>>; 2],
     /// By the key after them. A change of key spells what it says itself in the new one.
@@ -56,20 +57,30 @@ impl<'a> Sides<'a> {
         }
     }
 
-    /// For facts from longer ago, in the song as it is now. What they set is as they left it. The rest is as it is.
+    /// For facts from longer ago, in the song as it is now. What they set is as they left it, and what they made is there, also
+    /// if it's gone since. The rest is as it is.
     pub fn as_they_left_it(now: &'a Records, facts: &'a [Fact]) -> Sides<'a> {
         let mut sides = Sides::new(now, facts);
         for fact in facts {
-            if let Fact::Set {
-                id,
-                field,
-                now: value,
-                ..
-            } = fact
-                && let Some(record) = now.get(*id)
-            {
-                let then = sides.then.entry(*id).or_insert_with(|| record.clone());
-                then.put(*field, value.clone());
+            let id = fact.id();
+            let is_there = now.get(id);
+            match fact {
+                Fact::Set {
+                    field, now: value, ..
+                } => {
+                    if let Some(then) = sides.then.get_mut(&id) {
+                        then.put(*field, value.clone());
+                    } else if let Some(record) = is_there {
+                        let mut then = record.clone();
+                        then.put(*field, value.clone());
+                        sides.then.insert(id, then);
+                    }
+                }
+                Fact::Made(_, record) if is_there.is_none() => {
+                    sides.then.insert(id, record.clone());
+                }
+                Fact::Gone(..) if is_there.is_none() => drop(sides.then.remove(&id)),
+                Fact::Made(..) | Fact::Gone(..) => {}
             }
         }
         sides
@@ -97,7 +108,7 @@ impl<'a> Sides<'a> {
 
     /// Where to look for something: how it is now, unless it's gone.
     pub fn there(&self, id: Id) -> Side {
-        if self.after.get(id).is_some() {
+        if self.get(After, id).is_some() {
             After
         } else {
             Before
@@ -116,6 +127,11 @@ impl<'a> Sides<'a> {
     pub fn node(&self, side: Side, id: Id) -> Option<&'a NodeInfo> {
         let is = self.get(side, id)?.get("is")?.text()?;
         self.after.nodes().get(is)
+    }
+
+    /// A setting of a node, or of a line in a list.
+    pub fn setting(&self, side: Side, id: Id, name: &str) -> Option<&'a Setting> {
+        lookup::setting(self.after, id.kind(), self.get(side, id)?, name)
     }
 
     /// The track something is on, however many boxes it's in.
@@ -173,9 +189,10 @@ impl<'a> Sides<'a> {
         if self.node(side, node).is_some_and(|n| n.settings.len() == 1) {
             return self.node_name(side, node);
         }
-        let setting_words = capital(&in_words(setting));
+        let info = self.node(side, node).and_then(|n| n.setting(setting));
+        let setting_words = info.map_or_else(|| capital(&in_words(setting)), name_of_setting);
         let of = match self.track(side, node) {
-            Some(track) if !self.another_has(track, node, setting) => self.name(side, track),
+            Some(track) if !self.another_has(track, node, &setting_words) => self.name(side, track),
             _ if capital(&self.name(side, node)) == setting_words => {
                 return self.node_name(side, node);
             }
@@ -184,14 +201,19 @@ impl<'a> Sides<'a> {
         format!("{of} {setting_words}")
     }
 
-    fn another_has(&self, holder: Id, node: Id, setting: &str) -> bool {
+    /// Whether another node there has a setting that's shown with this name, whatever its id.
+    fn another_has(&self, holder: Id, node: Id, shown: &str) -> bool {
         self.after.naming_of(holder, Kind::Node).any(|other| {
             let info = lookup::node(self.after, other);
             // One with a single setting goes by its own name, so there's nothing to confuse.
-            let has = info.is_some_and(|n| n.settings.len() > 1 && n.setting(setting).is_some());
+            let is = |one: &Setting| match one.shown {
+                Some(its) => its == shown,
+                None => one.id.len() == shown.len() && name_of_setting(one) == shown,
+            };
+            let has = info.is_some_and(|n| n.settings.len() > 1 && n.settings.iter().any(is));
             let has = has && other != node;
             let inside = info.is_some_and(|n| n.holds_nodes) && other != holder;
-            has || (inside && self.another_has(other, node, setting))
+            has || (inside && self.another_has(other, node, shown))
         })
     }
 

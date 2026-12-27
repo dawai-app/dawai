@@ -8,9 +8,9 @@ node! {
     settings: {
         tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents.";
         level: Level(-60.0..6.0) fast = -6.0, "How loud it is.";
-        copies: Count(1.0..7.0)       = 1.0,   "How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.";
-        detune: Semitones(0.0..1.0)   = 0.2,   "How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more.";
-        spread: Percent(0.0..100.0)   = 70.0, "How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other.";
+        copies as "Voices": Count(1.0..7.0) = 1.0, "How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.";
+        detune: Semitones(0.0..1.0)   = 0.2,   "How far apart the voices are in pitch: the outermost are this far below and above the note. It needs 2 voices or more.";
+        spread: Percent(0.0..100.0)   = 70.0, "How far the voices go to the left and right. At 0 % they're all in the middle. It needs 2 voices or more. With just 2, the further apart they go, the less they wobble against each other.";
     }
     // With one copy `detune` and `spread` do nothing.
     test_with: { copies: 3.0 }

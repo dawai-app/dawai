@@ -1,7 +1,7 @@
 // Where a box's sound goes, in its panel: one row for each way, which can be changed or removed, and "+ Send it to…".
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../look/index.ts";
-import { Line } from "./moves.tsx";
+import { Line } from "./racks/moves.tsx";
 import type { Act, Node, SoundWay } from "./model.ts";
 
 /** A way that moves no setting, so there's no amount. Why it couldn't be removed stands under it. */
@@ -10,10 +10,10 @@ function Plain({ way, how, act, onRemove, onChange }: { way: SoundWay; how: stri
   return (
     <div className="move" data-link={way.id}>
       <span className="what">{way.says}</span>
-      <span className="does">
+      {!way.stays && <span className="does">
         <Button small kind="quiet" label={`Change: ${how}`} onPress={onChange}>Change…</Button>
         <Button small kind="quiet" label={`Remove: ${how}`} onPress={() => { refuse(undefined); onRemove(); void Promise.resolve(act.unlink(way.id)).then((no) => refuse(no || undefined)); }}>Remove</Button>
-      </span>
+      </span>}
       {wrong && <p className="problem" role="alert">{wrong}</p>}
     </div>
   );

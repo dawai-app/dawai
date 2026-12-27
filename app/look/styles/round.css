@@ -1,0 +1,22 @@
+/* A send's knob: a ring with a hand. Its words are on pointing. */
+.round-knob { display: inline-block; flex: none; width: 24px; height: 24px; }
+.round-knob .knob.small { width: 24px; --d: 24px; }
+.round-knob .knob .face { margin: 0; }
+.round-knob .knob :is(.name, .reads, .note) { display: none; }
+.round-knob .knob .face > svg path { stroke-width: 11; }
+.round-knob .knob .face > svg path:is(.dashes, .tick) { stroke-width: 1.5px; }
+.round-knob .knob .face .value { stroke: var(--track); }
+.round-knob .knob .face .hand { stroke-width: 10; }
+.round-knob .cap { r: 30px; }
+.round-knob.unused .knob .face .track { opacity: .55; }
+.round-knob.unused .knob .face .hand { stroke: var(--edge); }
+.round-knob .knob .cap { fill: var(--raised); }
+.round-knob .knob :is(.off-mark, .wave) { right: -7px; top: -6px; width: 13px; height: 13px; }
+.round-knob .wave svg { width: 11px; height: 11px; }
+/* The field stands over what's below, so nothing moves. */
+.round-knob { position: relative; }
+.round-knob .knob .typing { position: absolute; left: 50%; top: 100%; z-index: 5; translate: -50% 2px; }
+.round-knob .knob .typing input { margin: 0; }
+.round-knob .knob .typing .problem { width: max-content; max-width: 180px; padding: 4px 8px; background: var(--raised); border-radius: 4px; }
+.round-knob.none { position: relative; }
+.round-knob.none::after { content: ""; position: absolute; left: 9px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--line); }

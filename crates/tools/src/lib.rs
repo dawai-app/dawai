@@ -55,9 +55,10 @@ pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
 pub use edit::by_hand::{CutAt, Made, cut_sample, make_sample};
 pub use edit::edit;
-pub use edit::files::{not_imported, sample_of};
+pub use edit::files::{beats_of, not_imported, sample_of};
 pub use edit::private::Tries;
 pub use find::find;
+pub use find::folders::{AddedFolder, FolderIs, Folders, FoundFile};
 pub use hear::{
     Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Silence, Sound,
     Stretch, Tail, ToHear, can_find_push, hear, loudness, not_loaded,
@@ -227,6 +228,10 @@ pub trait Dawai {
     fn importer(&mut self) -> Option<Box<dyn Importer>> {
         None
     }
+    /// The folders of sounds that the person added to the browser. `None` if this dawai has no such thing.
+    fn folders(&self) -> Option<Arc<dyn Folders>> {
+        None
+    }
     /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
     /// until they answer, nothing else that's asked for here gets done.
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
@@ -365,6 +370,15 @@ pub trait Importer: Send {
     /// Opens the file that an agent named, copies it into the song's folder and reads the copy. It waits
     /// for the disk, so never on the thread that has the song. It asks now and then whether it's still wanted.
     fn bring_in(&self, file: &str, is_wanted: &dyn Fn() -> bool) -> Result<Imported, NotImported>;
+    /// The same with a sound from one of the person's folders, by the number that [`Folders::finds`] gave it. With why it can't
+    /// comes what the file is called, if that's known.
+    fn bring_found(
+        &self,
+        _number: u64,
+        _is_wanted: &dyn Fn() -> bool,
+    ) -> Result<Imported, (Option<String>, NotImported)> {
+        Err((None, NotImported::NotListed))
+    }
 }
 
 /// A sound file that has come in, and what it says of itself.
@@ -404,6 +418,13 @@ pub enum NotImported {
     },
     NotCopied(String),
     Stopped,
+    /// This and the next ones are only about a sound in one of the person's folders. Here none has this number, or not any more.
+    NotListed,
+    /// It was there when its folder was read.
+    Gone,
+    NotAnswering,
+    /// Someone wrote in it while it was read.
+    Changed,
 }
 
 /// A recording that's in the song's folder, and that nothing in the song uses yet.
@@ -664,10 +685,13 @@ enum Tool {
     Halfway(fn(&mut Call) -> Result<hear::Halfway, Refusal>),
     /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
     Between(fn(&mcp::Turns) -> Result<String, Refusal>),
-    /// Works without knowing who's asking, and only reads the song. It's handed the sounds that come with dawai, and the
-    /// fields, without `me`.
-    ForAnyone(fn(&Records, &[song::saving::Sound], &Map<String, Value>) -> Result<String, Refusal>),
+    /// Works without knowing who's asking, and only reads the song. It's handed the sounds that come with dawai, how many
+    /// folders of sounds the person added, and the fields, without `me`.
+    ForAnyone(ForAnyone),
 }
+
+type ForAnyone =
+    fn(&Records, &[song::saving::Sound], usize, &Map<String, Value>) -> Result<String, Refusal>;
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
 pub type Later = Box<dyn FnOnce(GoesOn) -> Result<String, Refusal> + Send>;
@@ -684,7 +708,7 @@ const TOOLS: [(&str, Tool); 7] = [
     ("edit", Tool::InTurns(edit::in_turns)),
     ("cue", Tool::TakesLong(cue::in_time)),
     ("undo", Tool::WithSong(undo::undo)),
-    ("find", Tool::ForAnyone(find::find)),
+    ("find", Tool::ForAnyone(find::find_beside)),
     ("hear", Tool::Halfway(hear::in_turns)),
     ("project", Tool::Between(project::project)),
 ];

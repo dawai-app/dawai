@@ -86,6 +86,7 @@ fn setting(s: &'static describe::Setting) -> Setting {
     };
     Setting {
         id: s.id,
+        shown: s.shown,
         holds,
         scale: match s.unit.moves() {
             Moves::BySemitones | Moves::ByTimes => Scale::ByTimes,

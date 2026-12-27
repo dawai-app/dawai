@@ -26,7 +26,7 @@ const inOneSecond = (page: Page) => page.evaluate(async () => {
 });
 
 test("a paused window where nothing changes draws nothing for a second", { concurrency: true }, async (t) => {
-  await Promise.all(["view=Song", "view=Clips&state=live", "view=Sound", "view=Song&state=full&open=t0"].map((ask) => t.test(ask, async () => {
+  await Promise.all(["view=Song", "view=Clips&state=live", "view=Sound&selected=kick", "view=Song&state=full&open=t0"].map((ask) => t.test(ask, async () => {
     const { page } = await gallery.own(ask), seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
     /** The furthest a meter's peak is above it. */
     const above = () => page.locator(".level .slot").evaluateAll((all) => Math.max(...all.map((e) => { const s = (e as HTMLElement).style; return Number(s.getPropertyValue("--peak")) - Number(s.getPropertyValue("--now")); })));
@@ -118,7 +118,8 @@ test("no picture is out of date after a change, whatever changed", { concurrency
 
 test("while paused, a jump within one beat shows the clip that's there, and a meter goes on being read", async () => {
   // Paused, no track is lit, and the editor below is what shows the clip that's at the playhead.
-  const { page } = await gallery.open("view=Sound&selected=kick&tab=notes"), says = () => page.locator(".editor").getByRole("group", { name: /, (notes|steps)$/ }).getAttribute("aria-label"), bars = () => page.locator(".sound .level .slot").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.getPropertyValue("--now")).join());
+  const { page } = await gallery.open("view=Song&selected=kick&tab=notes"), says = () => page.locator(".editor").getByRole("group", { name: /, (notes|steps)$/ }).getAttribute("aria-label"), bars = () => page.locator(".head .level .slot").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.getPropertyValue("--now")).join());
+  await page.locator('[data-track-name="kick"]').click();
   await page.keyboard.press("Space");
   const seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
   await page.evaluate(() => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: [{ clip: t.clips[0]!, from: 0, beats: 40.5 }, { clip: t.clips[1]!, from: 40.5, beats: 16 }] })) })));

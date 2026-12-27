@@ -1,4 +1,4 @@
-// Volume at the foot of the left column: every state, by mouse and by keyboard, in a low window, and with a program behind it.
+// Volume in the top bar: every state, by mouse and by keyboard, in a low window, and with a program behind it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -17,7 +17,7 @@ test("each state says what it is, in every view", async () => {
   for (const [ask, text, quiet] of [["view=Song", "−24 dB", true], ["view=Clips&volume=moved", "−10 dB", false], ["view=Sound&volume=full", "Full", false], ["view=Song&volume=off", "Off", false], ["view=Song&volume=muted", "Muted", false], ["view=Song&volume=none", "No sound", false]] as const) {
     const { page, faults } = await gallery.open(ask);
     assert.equal(await reads(page), text);
-    assert.equal(await page.getByText("Starts quiet each time").isVisible(), quiet, ask);
+    assert.equal((await page.locator(".volume").getAttribute("title"))!.includes("Starts quiet each time"), quiet, ask);
     assert.deepEqual(await problems(page), [], ask);
     assert.deepEqual(faults, []);
     await gallery.done(page);
@@ -38,17 +38,25 @@ test("muted or without sound there's no handle, and neither the mouse nor a key 
   }
 });
 
-test("a low window with eight knobs: they scroll, and Volume stays whole at the foot", async () => {
+test("in the narrowest window the words for why stay inside the level’s box", async () => {
+  for (const ask of ["volume=none", "volume=muted"]) {
+    const { page } = await gallery.open(`view=Song&${ask}`);
+    await page.setViewportSize({ width: 1080, height: 720 });
+    await slider(page).locator(".why").waitFor();
+    await settled(page);
+    assert.equal(await slider(page).evaluate((bar) => { const box = bar.getBoundingClientRect(), words = bar.querySelector(".why")!.getBoundingClientRect(); return words.left >= box.left && words.right <= box.right && words.height <= box.height; }), true, ask);
+    assert.deepEqual(await problems(page), [], ask);
+    await gallery.done(page);
+  }
+});
+
+test("a low window with sixteen pinned knobs: they scroll, and Volume stays whole in the top bar", async () => {
   const { page } = await gallery.open("view=Song");
-  await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 8 }, (_, i) => ({ ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 16 }, (_, i) => ({ ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
   await page.setViewportSize({ width: 1080, height: 600 });
   await settled(page);
-  const inSight = () => page.locator(".volume").evaluate((e) => { const r = e.getBoundingClientRect(), all = e.parentElement!.getBoundingClientRect(); return r.bottom <= all.bottom && r.height > 50; });
-  assert.equal(await inSight(), true);
-  assert.equal(await page.getByText("Starts quiet each time").evaluate((e) => e.scrollWidth <= e.clientWidth), true, "all of it can be read");
-  assert.ok(await page.locator(".bigs").evaluate((e) => e.scrollHeight > e.clientHeight));
-  await page.locator(".bigs").evaluate((e) => e.scrollTo(0, e.scrollHeight));
-  assert.equal(await inSight(), true);
+  assert.ok(await page.locator(".pins").evaluate((e) => e.scrollHeight > e.clientHeight));
+  assert.equal(await page.locator(".topbar .volume").evaluate((e) => { const r = e.getBoundingClientRect(); return r.width > 60 && r.right <= innerWidth; }), true);
   assert.deepEqual(await problems(page), []);
   await gallery.done(page);
 });
@@ -60,12 +68,12 @@ test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes
   const box = (await slider(page).boundingBox())!, y = box.y + box.height / 2, x = box.x + box.width * 0.6;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + box.width / 4, y, { steps: 5 });
+  await page.mouse.move(x + 120 / 4, y, { steps: 5 }); // a quarter of the way
   // Another window's hand doesn't pull it out of this one.
   await pretend(page, (p) => p.say({ is: "volume", volume: { db: -50, moved: true } }));
   await settled(page);
   assert.equal(await reads(page), "−9 dB");
-  await page.mouse.move(x + box.width, y, { steps: 5 });
+  await page.mouse.move(x + 120, y, { steps: 5 });
   await page.mouse.up();
   await until(page, "Full");
   await page.waitForFunction(() => (window as unknown as Its).pretend.volume.db === 0);
@@ -73,7 +81,7 @@ test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
   await slider(page).dblclick();
   await until(page, "−24 dB");
-  assert.equal(await page.getByText("Starts quiet each time").isVisible(), false);
+  assert.equal((await page.locator(".volume").getAttribute("title"))!.includes("Starts quiet each time"), false);
   // The slider shows that at once, and dawai's answer comes later. Until then the other window's move isn't the last one.
   await page.waitForFunction(() => { const p = (window as unknown as Its).pretend; return p.volume.db === -24 && !p.unanswered; });
   // With no hand on it, it goes where another window puts it, and asks for nothing.
@@ -93,5 +101,26 @@ test("by keyboard: Home is off, End is Full, and Delete is where it starts", asy
     await page.keyboard.press(key);
     await until(page, text);
   }
+  await gallery.done(page);
+});
+
+test("a drag of 12 px moves it a tenth of the way, however short the level is drawn", async () => {
+  const { page } = await gallery.open("view=Song&pretend");
+  const drag = async () => {
+    await slider(page).focus();
+    await page.keyboard.press("Delete");
+    await until(page, "−24 dB");
+    await settled(page); // the bar may still move along in the top bar, and the pointer has to land on it
+    const box = (await slider(page).boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 12, y, { steps: 3 });
+    await page.mouse.up();
+    await until(page, "−18 dB");
+    return box.width;
+  };
+  const wide = await drag();
+  await page.addStyleTag({ content: ".topbar .volume .bar { width: 36px; }" }); // as narrow as a full bar makes it
+  assert.ok((await drag()) < wide, "squeezed");
   await gallery.done(page);
 });

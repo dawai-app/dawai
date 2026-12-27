@@ -3,7 +3,7 @@
 //! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
 //! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
 use crate::value::Field;
-use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records};
+use crate::{Change, Deed, Fact, Hold, Id, KINDS, Kind, Part, Records, Setting};
 use std::collections::HashSet;
 
 mod deeds;
@@ -40,7 +40,21 @@ pub(crate) fn what_changed_then(records: &Records, facts: &[Fact]) -> String {
     cut(&items.title_of_all())
 }
 
-/// The same for an edit that was one larger action, if it's known which.
+/// The title for facts that made this one thing and then only set it, whether or not it's still there. Nothing if they made or
+/// changed anything else that's told, or if what it was on is gone.
+pub(crate) fn what_was_made(records: &Records, facts: &[Fact], id: Id) -> Option<String> {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    let is_it = match items.all[..] {
+        [Item::Made(made)] => made == id,
+        [Item::Small(small)] => (small.added, small.changed, small.deleted) == (1, 0, 0),
+        _ => false,
+    };
+    let owner = items.sides.owner(After, id);
+    let is_on_something = owner.is_none_or(|owner| records.get(owner).is_some());
+    (is_it && is_on_something).then(|| cut(&items.title_of_all()))
+}
+
+/// As [`what_changed`], for an edit that was one larger action, if it's known which.
 pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
     let title = deed.and_then(|deed| items.title_of_deed(deed));
@@ -130,9 +144,26 @@ pub(crate) fn full_name(
     }
 }
 
-/// What a person calls a setting: `turned_down` as `Turned down`.
-pub fn name_of_setting(id: &str) -> String {
-    capital(&in_words(id))
+/// What a person calls a setting: the name its node gives it, or else its id in words, `turned_down` as `Turned down`.
+/// Everything that shows a setting asks this, so a window and History can't differ.
+pub fn name_of_setting(setting: &Setting) -> String {
+    match setting.shown {
+        Some(shown) => shown.into(),
+        None => capital(&in_words(setting.id)),
+    }
+}
+
+/// The same inside a sentence: `pre-delay`, but `FM amount`.
+pub fn setting_in_a_sentence(setting: &Setting) -> String {
+    let name = name_of_setting(setting);
+    let mut rest = name.chars();
+    let first = rest.next();
+    match first {
+        Some(first) if !rest.clone().next().is_some_and(char::is_uppercase) => {
+            first.to_lowercase().chain(rest).collect()
+        }
+        _ => name,
+    }
 }
 
 pub(crate) fn cut(text: &str) -> String {
@@ -576,7 +607,10 @@ impl Items<'_> {
         let changes = self.changed_fields(id).into_iter().map(|field| {
             let [was, is] = [Before, After].map(|side| self.value(side, id, field));
             let name = match (field.setting, field.name) {
-                (true, name) => in_words(name),
+                (true, name) => match self.sides.setting(After, id, name) {
+                    Some(setting) => setting_in_a_sentence(setting),
+                    None => in_words(name),
+                },
                 (false, "at") => "start".into(),
                 (false, name) => field_words(name).into(),
             };
@@ -639,6 +673,9 @@ impl Items<'_> {
             let all = sides.subject(sides.there(*all), *all);
             return format!("{verb} {things} {to} {all}");
         }
+        if let Some(title) = self.numbers_set(items) {
+            return title;
+        }
         let mut tracks: Vec<Id> = vec![];
         let mut seen = HashSet::new();
         for within in &within {
@@ -660,6 +697,59 @@ impl Items<'_> {
         }
         let names = tracks.iter().map(|t| sides.name(sides.there(*t), *t));
         format!("{verb} {count}: {}", listed(names.collect()))
+    }
+
+    /// Several numbers on several devices, such as volumes that a person moved together: `changed 3 levels: Bass, Drums and Keys`, or
+    /// `changed 5 settings on Bass and Hats` if they aren't all of one sort. Nothing if it did anything else too.
+    fn numbers_set(&self, items: &[Item]) -> Option<String> {
+        let sides = &self.sides;
+        let (mut nouns, mut names, mut tracks) = (HashSet::new(), vec![], vec![]);
+        for item in items {
+            let Item::Field(id, field) = *item else {
+                return None;
+            };
+            let side = sides.there(id);
+            let node = sides.node(side, id).filter(|_| field.setting)?;
+            let holds = node.setting(field.name)?.holds;
+            if !matches!(holds, Hold::Number { .. } | Hold::Whole { .. }) {
+                return None;
+            }
+            let is_own = sides.get(side, id)?.get("own").is_some();
+            let is_level = is_own && self.sides.now().nodes().part(node.id) == Some(Part::Level);
+            let track = sides.track(side, id);
+            let noun = match field.name {
+                name if node.knob == Some(name) => "macro",
+                _ if node.only_sends_on => "send",
+                "level" if is_level => "level",
+                "pan" if is_level => "pan",
+                _ => "setting",
+            };
+            nouns.insert(noun);
+            names.push(match (noun, track) {
+                ("level" | "pan", Some(track)) => sides.name(side, track),
+                _ => sides.setting_name(side, id, field.name),
+            });
+            tracks.push(track);
+        }
+        let mut nouns = nouns.into_iter();
+        if let (Some(noun), None) = (nouns.next().filter(|n| *n != "setting"), nouns.next()) {
+            let count = counted(items.len(), noun);
+            return Some(match items.len() {
+                ..=3 => format!("changed {count}: {}", listed(names)),
+                _ => format!("changed {count}"),
+            });
+        }
+        let count = counted(items.len(), "setting");
+        let mut seen = HashSet::new();
+        tracks.retain(|track| seen.insert(*track));
+        let on: Option<Vec<Id>> = tracks.into_iter().collect();
+        Some(match on.filter(|on| on.len() <= 3) {
+            Some(on) => {
+                let on = on.iter().map(|t| sides.name(sides.there(*t), *t));
+                format!("changed {count} on {}", listed(on.collect()))
+            }
+            None => format!("changed {count}"),
+        })
     }
 
     /// `changed the loop of "Answer" on Bass from 1 bar to 2 bars, and its length from 1 bar to 4 bars`: a longer loop often

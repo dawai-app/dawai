@@ -26,12 +26,12 @@ export function stemWords({ files, without }: Stems) {
 
 const NAMED = 3; // so many settings are named. Of more, the first two
 const some = (all: string[]) => (all.length > NAMED ? `${all[0]}, ${all[1]} and ${all.length - 2} more` : and(all));
-const OFF = ["Automation is off on ", ", but the file follows it. Turn it back on to hear what the file will have."] as const;
+const OFF = ["Automation is off on ", ", but the file follows it. Re-enable it to hear what the file will have."] as const;
 const movedEnd = (all: Apart[]) => (all.length === 1 ? ` was moved while playing, and that isn’t in the song. The file has ${all[0]!.has}.` : " were moved while playing, and that isn’t in the song. The file has them as the song does.");
 
-const KEEP = "“Keep what I’m hearing”";
-const runEnd = (n: number) => ` ${n === 1 ? "is" : "are"} running. The file only has what ${n === 1 ? "it gives" : "they give"} where you’ve kept it. To have ${n === 1 ? "it" : "them"} there, use ${KEEP} first.`;
-const ranEnd = (n: number) => ` ${n === 1 ? "was" : "were"} running. The file only has what ${n === 1 ? "it" : "they"} gave where that was kept. Use ${KEEP}, then export again to have ${n === 1 ? "it" : "them"} there.`;
+const KEEP = "“Capture”";
+const runEnd = (n: number) => ` ${n === 1 ? "is" : "are"} running. The file only has what ${n === 1 ? "it gives" : "they give"} where you’ve captured it. To have ${n === 1 ? "it" : "them"} there, use ${KEEP} first.`;
+const ranEnd = (n: number) => ` ${n === 1 ? "was" : "were"} running. The file only has what ${n === 1 ? "it" : "they"} gave where that was captured. Use ${KEEP}, then export again to have ${n === 1 ? "it" : "them"} there.`;
 
 /** Some names in a sentence. With many, the rest are behind a button. */
 function Named({ all, onAll }: { all: string[]; onAll: () => void }) {
@@ -62,7 +62,7 @@ function BackOn({ onPress }: { onPress: () => void }) {
     const here = at.current!;
     return () => { if (here.contains(document.activeElement)) toExport(); };
   }, []);
-  return <span ref={at} className="back-on"><Button kind="quiet" onPress={onPress}>Turn automation back on</Button></span>;
+  return <span ref={at} className="back-on"><Button kind="quiet" onPress={onPress}>Re-enable automation</Button></span>;
 }
 
 /** What the "Done" row says. */
@@ -160,7 +160,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
   return (
     <section className="export" ref={at} aria-label="Export">
       <Heading>{!form ? "Export" : form.stems ? "Export stems" : "Export WAV"}</Heading>
-      {!inSong ? <p className="none">There’s nothing in the song yet. Add clips to Song, or use “Keep what I’m hearing”. Then export.</p>
+      {!inSong ? <p className="none">There’s nothing in the song yet. Add clips to Song, or use “Capture”. Then export.</p>
         : !form ? <span className="open-export">
           <Button data-stems="false" onPress={() => open(false)}>Export WAV…</Button>
           <Button data-stems="true" onPress={() => open(true)}>Export stems…</Button>
@@ -183,7 +183,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
           <p>In the folder Exports, with your songs.</p>
           {!form.some && <p className="dim">It ends when the last echo has gone.</p>}
           {stems && <><p>{stemWords(stems)}</p><p className="dim">Together they make the mix as it is before Master’s level and limiter.</p></>}
-          <p className="dim">The song as written. Launched clips and players are left out until you keep them. Solo is ignored.</p>
+          <p className="dim">The song as written. Launched clips and players are left out until you capture them. Solo is ignored.</p>
           {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && <Refusal text={form.wrong.text} onClose={() => change({})} />}
           <Differs key={String(form.stems)} all={apart} players={players} id={differs} onBack={act.allBack} onChange={say} />
           <span className="buttons">

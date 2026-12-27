@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type WebSocketRoute } from "playwright";
 import { build, preview, type PreviewServer } from "vite";
 import type { Line } from "../link/dawai.ts";
-import type { HelloAgain, WindowHello } from "../link/messages.ts";
+import type { HelloAgain, HelloFolders, WindowHello } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { NODES, small } from "../link/songs.ts";
 
@@ -38,7 +38,7 @@ async function open(set: { there: boolean; wrong?: { wrong?: string; first_song?
     let line: Line | undefined;
     ws.onMessage((text) => {
       if (line) return line.send(String(text));
-      const { window } = JSON.parse(String(text)) as WindowHello & HelloAgain, l = pretend.connect[window ? "place" : "all"]({ opened: () => l.send(String(text)), heard: (t) => ws.send(t), closed: () => void ws.close() }); // the first thing it says is `hello`
+      const { window, folders } = JSON.parse(String(text)) as WindowHello & HelloAgain & Partial<HelloFolders>, l = pretend.connect[folders ? "folders" : window ? "place" : "all"]({ opened: () => l.send(String(text)), heard: (t) => ws.send(t), closed: () => void ws.close() }); // the first thing it says is `hello`
       line = l;
     });
   });
@@ -82,7 +82,7 @@ test("dawai starts again somewhere else, with another secret: the window finds i
   const asked = here.asked;
   here.port = 5002;
   pretend.restart(small().song);
-  await page.locator(".notice", { hasText: "dawai stopped and started again." }).waitFor();
+  await page.locator(".notice", { hasText: "dawai restarted." }).waitFor();
   assert.ok(here.asked > asked);
   assert.equal(await page.getByText("Reconnecting to the sound…").count(), 0);
 });

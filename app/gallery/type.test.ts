@@ -15,7 +15,7 @@ const open = async (view = "Song") => {
 const slider = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole("textbox", { name: `${name}, type a value` });
 /** Every number that was let go or edited in, in order. */
-const set = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "let_go" && "now" in m ? m.now : m.is === "edit" ? "edit" : null)));
+const set = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "let_go" && !("back" in m) ? m.all[0]!.now : m.is === "edit" ? "edit" : null)));
 /** Return on it, type over what's there, and Return. */
 async function type(page: Page, name: string, words: string) {
   await slider(page, name).focus();
@@ -87,12 +87,12 @@ test("a pan takes its own words, and a bare number stays on its side", async () 
     await answered(page);
   }
   assert.deepEqual(await set(page), [-30, -40, 25, 10, 0, -5]);
-  // The same in the Ramp box: the pan is on the left, so a bare 40 is too.
+  // The same in the "Fade to…" panel: the pan is on the left, so a bare 40 is too.
   await slider(page, "Bass pan").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Fade to…" }).click();
   await settled(page);
-  await page.getByRole("textbox", { name: "to" }).fill("40");
-  await page.getByRole("textbox", { name: "to" }).press("Enter");
+  await page.getByRole("textbox", { name: "To" }).fill("40");
+  await page.getByRole("textbox", { name: "To" }).press("Enter");
   await answered(page);
   assert.deepEqual(await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "ramp" && "to" in m ? [m.to] : []))), [-40]);
   assert.deepEqual(faults, []);
@@ -100,7 +100,9 @@ test("a pan takes its own words, and a bare number stays on its side", async () 
 
 test("the field on a level and a pan of the last track is whole, at 1080 px", async () => {
   const { page, faults } = await open("Clips");
-  await page.setViewportSize({ width: 1080, height: 700 });
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await page.locator(".clips.gave").waitFor();
+  await page.keyboard.press("x"); // the mixer has given way to the panel: X brings it back
   await settled(page);
   for (const what of ["level", "pan"]) {
     const last = page.getByRole("slider", { name: new RegExp(` ${what}$`) }).filter({ hasNot: page.locator("[aria-label^=Master]") }).last();
@@ -108,7 +110,7 @@ test("the field on a level and a pan of the last track is whole, at 1080 px", as
     await last.focus();
     await page.keyboard.press("Enter");
     const box = (await field(page, name).boundingBox())!;
-    assert.ok(box.height >= 24 && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1080 && box.y + box.height <= 700, `${name}: ${JSON.stringify(box)}`);
+    assert.ok(box.height >= 24 && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1080 && box.y + box.height <= 600, `${name}: ${JSON.stringify(box)}`);
     assert.equal(await field(page, name).evaluate((e) => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === e; }), true, `${name} is on top`);
     await page.keyboard.press("Escape");
   }
@@ -118,8 +120,8 @@ test("the field on a level and a pan of the last track is whole, at 1080 px", as
 
 test("a number in Hz is kept as it was typed, and a bare one is in kHz where that stands", async () => {
   const { page, faults } = await open("Sound&tab=sound");
-  const cutoff = page.locator(".editor").getByRole("slider", { name: "Cutoff" }).first(), hz = () => page.locator(".editor").getByRole("textbox", { name: "Cutoff, type a value" });
-  const around = () => page.locator(".editor .knob .face").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+  const cutoff = page.locator(".graph-view").getByRole("slider", { name: "Cutoff" }).first(), hz = () => page.locator(".graph-view").getByRole("textbox", { name: "Cutoff, type a value" });
+  const around = () => page.locator(".graph-view .knob .face").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
   for (const words of ["1234 Hz", "8"]) {
     await cutoff.focus();
     await settled(page);

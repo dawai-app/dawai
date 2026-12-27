@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "switch_rack", "id": "k1", "on": false}]
+}

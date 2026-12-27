@@ -2,7 +2,7 @@
 // follow the table in crates/song/src/kinds.rs. Times are in quarter notes, and settings in their real unit.
 
 /** Such as `t3`. The song itself is `song` and the final mix is `main`. */
-export type Id = "song" | "main" | `${"b" | "g" | "s" | "t" | "r" | "a" | "c" | "x" | "n" | "i" | "w" | "v" | "p" | "y"}${number}`;
+export type Id = "song" | "main" | `${"b" | "g" | "s" | "t" | "k" | "r" | "a" | "c" | "x" | "n" | "i" | "w" | "v" | "p" | "y"}${number}`;
 
 /** What a setting or a curve holds. A recording, or a slice of one, is `{ id }`. `ticks` is a time that three decimals can't
  *  say, and `whole`, `number`, `switch` and `text` are for a value of a sort that its field doesn't usually hold. */
@@ -20,11 +20,13 @@ export interface Kinds<R = Id> {
   section: { at: number; name: string };
   track: { name: string; colour: number; order: number };
   row: { name: string; order: number };
+  /** A name round some of a track's nodes. `on` is only there while the whole rack is off. */
+  rack: { in: R; name: string; on?: boolean };
   sample: { name: string; file: string; source?: string; rate: number; frames: number; channels: number; root?: number; beats?: number; loop_from?: number; loop_to?: number };
   /** On the timeline it has `at` and `for`, and in the grid `row`, which can have a signature beside it. */
   clip: { in: R; name: string; loop: number; from: number } & ({ row: R; top?: number; bottom?: number; at?: never; for?: never } | { at: number; for: number; row?: never });
   note: { in: R; at: number; pitch: number; len: number; vel: number };
-  node: { in: R; is: string; own?: true; name: string; on: boolean; x?: number; y?: number; tempo?: number; set?: Settings };
+  node: { in: R; is: string; own?: true; name: string; on: boolean; x?: number; y?: number; tempo?: number; set?: Settings; rack?: R; pinned?: boolean };
   entry: { in: R; list: string; order?: number; set?: Settings };
   cable: { from: R; tap?: "raw" | "before" | "after"; to: R; into?: string; amount?: number };
   curve: { in?: R; node: R; setting: string };

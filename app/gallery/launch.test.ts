@@ -9,7 +9,7 @@ const gallery = theGallery();
 
 test("launch in Clips, see it waiting and then playing, stop it, and go back to the song", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend"), tile = page.locator(".tile", { hasText: "Reply" }), stop = page.getByRole("button", { name: /Bass$/ }).and(page.locator(".stop"));
-  const back = page.getByRole("button", { name: "Back to the song" });
+  const back = page.getByRole("button", { name: "Back to Song" });
   const land = async () => { await page.waitForFunction(() => (window as unknown as Its).pretend.waiting.length > 0); await pretend(page, (p) => p.land()); };
   await tile.waitFor();
   assert.equal(await back.count(), 0);

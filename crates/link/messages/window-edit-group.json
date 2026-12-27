@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "group", "as": "?rack", "nodes": ["n1", "n2"], "name": "Growl"}]
+}

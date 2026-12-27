@@ -5,8 +5,8 @@
 //! Mac has slept, the same player goes on. Only for another sample rate does it need a new one. Without a sound device it
 //! waits for one.
 //!
-//! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way` has the one other
-//! call to the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
+//! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way` and
+//! `only_reads` have the other calls to the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
 //! as [`Devices`], and the tests hand it a pretend one.
 //!
 //! **Nothing here changes the Mac's settings:** not its volume, its device, nor that device's rate or format. That's why
@@ -24,6 +24,7 @@ mod gives_way;
 mod keep;
 mod keeper;
 mod memory;
+mod only_reads;
 mod person;
 mod speakers;
 mod voice;
@@ -39,6 +40,7 @@ pub use gives_way::gives_way;
 pub use keep::{Began, Kept, Progress};
 pub use keeper::{Device, Devices, Keeper, State};
 pub use memory::memory;
+pub use only_reads::{OnlyReads, Refused, only_reads};
 pub use person::account_name;
 pub use speakers::Speakers;
 pub use voice::{Cut, Hands, Heard};

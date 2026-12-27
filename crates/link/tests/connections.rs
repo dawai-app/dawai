@@ -1,7 +1,17 @@
 //! Who's let in, coming back after a break, and how a connection ends.
-use common::{Desk, FAULT, PAGE, SECRET, Window};
+use common::{Desk, FAULT, PAGE, SECRET, Window, example};
+use link::{
+    App, Beside, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken, PickFor, TakesFile,
+};
+use link::{FoundSounds, Listed, WantsSounds};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io::Write;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
 
 mod common;
 
@@ -256,4 +266,269 @@ fn that_a_person_is_here_reaches_dawai_and_gets_no_answer_also_after_a_fault() {
     window.say(&here);
     let ask = window.asks(json!({"is": "find", "for": "x"}));
     assert_eq!(window.until(ask).len(), 1, "and the connection holds");
+}
+
+const APP: &str = "made-new-at-each-start";
+/// Only a fault takes this long.
+const LONG: Duration = Duration::from_secs(20);
+
+/// There are no folders, and nobody is told of any.
+struct Nobodys;
+
+impl Browses for Nobodys {
+    fn folders(&self) -> Listed {
+        Listed::default()
+    }
+    fn reads(&self, _: u64, _: bool) -> bool {
+        false
+    }
+    fn takes_out(&self, _: u64) -> bool {
+        false
+    }
+    fn finds(&self, _: &WantsSounds) -> Option<FoundSounds> {
+        None
+    }
+    fn shows(&self, _: u64, _: Vec<u64>) {}
+    fn lengths(&self, _: u64) -> Vec<(u64, f64)> {
+        vec![]
+    }
+    fn waits(&self, seen: u64) -> u64 {
+        std::thread::sleep(Duration::from_millis(10));
+        seen
+    }
+    fn leaves(&self, _: u64) {}
+    fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>> {
+        let comes = match number {
+            7 => vec![Coming::Begins(5), Coming::Piece(vec![1; 5]), Coming::End],
+            8 => vec![Coming::Begins(5), Coming::Piece(vec![1; 4]), Coming::End],
+            9 => vec![Coming::Begins(5), Coming::Piece(vec![1; 6]), Coming::End],
+            _ => return None,
+        };
+        Some(Box::new(Comes(comes.into())))
+    }
+}
+
+/// A sound of which this comes.
+struct Comes(VecDeque<Coming>);
+
+impl BringsSound for Comes {
+    fn name(&self) -> String {
+        "kick.wav".into()
+    }
+    fn next(&mut self, _: Duration) -> Result<Coming, NotTaken> {
+        Ok(self.0.pop_front().expect("nothing comes after the end"))
+    }
+}
+
+/// Says so once it reads.
+struct Reads(Sender<()>);
+
+impl TakesFile for Reads {
+    fn begins(&mut self, bytes: u64) -> Result<(), NotTaken> {
+        assert_eq!(bytes, 5);
+        Ok(())
+    }
+    fn piece(&mut self, _: &[u8]) -> Result<(), NotTaken> {
+        Ok(())
+    }
+    fn read(&mut self, _: &dyn Fn() -> bool) -> Result<(), NotTaken> {
+        self.0.send(()).unwrap();
+        Ok(())
+    }
+}
+
+/// A file can change while it's read, and then nothing of it is used.
+#[test]
+fn a_sound_from_a_folder_is_only_used_if_all_of_it_came() {
+    let (port, _brought, told) = with_app();
+    let mut hello = example("window-hello-sound");
+    hello["secret"] = SECRET.into();
+    for (number, is_whole) in [(7, true), (8, false), (9, false)] {
+        hello["sound"] = number.into();
+        let mut window = Window::at(port, Some(PAGE)).unwrap();
+        window.say(&hello);
+        let (reads, was_read) = channel();
+        match told.recv_timeout(LONG) {
+            Ok(Heard::CameWithFile { name, takes, .. }) => {
+                assert_eq!(name, "kick.wav");
+                takes.send(Box::new(Reads(reads))).unwrap();
+            }
+            _ => panic!("the song isn't asked"),
+        }
+        assert_eq!(window.hears("ready")["bytes"], 5);
+        if is_whole {
+            assert_eq!(window.hears("took")["bytes"], 5);
+            assert!(matches!(told.recv_timeout(LONG), Ok(Heard::HasRead { .. })));
+            drop(window);
+        } else {
+            let no = window.hears("no");
+            let wrong = "kick.wav: The file changed while dawai read it";
+            assert_eq!(
+                (&no["why"], &no["wrong"]),
+                (&json!("failed"), &json!(wrong))
+            );
+            assert_eq!(window.hear(), None);
+        }
+        assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Gone { .. })));
+        assert_eq!(was_read.try_iter().count(), usize::from(is_whole));
+    }
+}
+
+/// Only the door, with an app and nobody's folders: which port it's on, the folders that were brought, and what the song's thread would hear.
+/// One whose name is "theirs" is refused.
+fn with_app() -> (u16, Receiver<(PickFor, PathBuf)>, Receiver<Heard>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let door = Door {
+        secret: SECRET.into(),
+        pages: vec![PAGE.into()],
+    };
+    let ((brings, brought), (tell, told)) = (channel(), channel());
+    let app = App {
+        secret: APP.into(),
+        takes: Box::new(move |what, folder| {
+            brings.send((what, folder.to_path_buf())).unwrap();
+            match folder.ends_with("theirs") {
+                true => Err(CantPick::AnotherApp),
+                false => Ok(7),
+            }
+        }),
+    };
+    let hears = move |heard| drop(tell.send(heard));
+    let browses = Arc::new(Nobodys);
+    let beside = Beside { app, browses };
+    link::open_with(listener, door, beside, hears).unwrap();
+    (port, brought, told)
+}
+
+#[test]
+fn the_app_brings_a_picked_folder_and_can_do_nothing_else() {
+    let (port, brought, told) = with_app();
+    let hello = example("window-hello-app");
+    let says = |hello: &Value| {
+        let mut app = Window::at(port, None).unwrap();
+        app.say(hello);
+        // Whatever it says after that is never read.
+        app.say(&json!({"is": "play", "ask": 1}));
+        let answer = app.hear();
+        assert_eq!(app.hear(), None, "it's closed");
+        answer
+    };
+    assert_eq!(says(&hello), Some(example("dawai-picked")));
+    let drums = PathBuf::from("/Volumes/Sounds/Drums");
+    assert_eq!(brought.try_recv(), Ok((PickFor::Browse, drums)));
+
+    let mut theirs = hello.clone();
+    theirs["picked"] = json!({"for": "exports", "path": "/x/theirs"});
+    assert_eq!(says(&theirs), Some(example("dawai-no-folder")));
+    assert_eq!(brought.try_recv().unwrap().0, PickFor::Exports);
+
+    // With that secret it can't be a window, bring a sound file or hear where the song is.
+    let mut other = hello.clone();
+    other.as_object_mut().unwrap().remove("picked");
+    assert_eq!(says(&other), None);
+    other["window"] = "w1".into();
+    assert_eq!(says(&other), None);
+    other["file"] = json!({"name": "kick.wav", "bytes": 4});
+    assert_eq!(says(&other), None);
+    for picked in [
+        json!({"for": "all", "path": "/x"}),
+        json!({"path": "/x"}),
+        json!({"for": "browse"}),
+        json!("/x"),
+    ] {
+        other["picked"] = picked;
+        assert_eq!(says(&other), None);
+    }
+    assert!(brought.try_recv().is_err());
+    assert!(told.try_recv().is_err(), "the song hears nothing of it");
+}
+
+#[test]
+fn neither_a_window_nor_a_page_can_bring_a_folder() {
+    let (port, brought, told) = with_app();
+    let mut hello = example("window-hello-app");
+    let refused = |page: Option<&str>, hello: &Value| {
+        let mut window = Window::at(port, page).unwrap();
+        window.say(hello);
+        assert_eq!(window.hears("no").get("why"), None);
+        assert_eq!(window.hear(), None);
+    };
+    // A page that had found out the app's secret, and a program that guesses it.
+    refused(Some(PAGE), &hello);
+    hello["secret"] = "made-new-at-each-star".into();
+    refused(None, &hello);
+    assert!(told.try_recv().is_err());
+
+    // With the window's secret it's a window, whatever else it says.
+    hello["secret"] = SECRET.into();
+    let mut windows = [None, Some(PAGE)].map(|page| Window::at(port, page).unwrap());
+    for window in &mut windows {
+        window.say(&hello);
+        assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Came { .. })));
+        window.say(&hello);
+        assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Asked { .. })));
+    }
+    assert!(brought.try_recv().is_err());
+
+    // And without an app, nobody can.
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.say(&example("window-hello-app"));
+    assert_eq!(window.hears("no").get("why"), None);
+}
+
+/// The one for folders is let in as any window's is, and the thread with the song hears nothing of it.
+#[test]
+fn a_windows_connection_for_folders_is_only_about_folders() {
+    let (port, _brought, told) = with_app();
+    let mut hello = example("window-hello-folders");
+    for secret in [APP, "wrong"] {
+        hello["secret"] = secret.into();
+        let mut window = Window::at(port, Some(PAGE)).unwrap();
+        window.say(&hello);
+        window.hears("no");
+        assert_eq!(window.hear(), None);
+    }
+    hello["secret"] = SECRET.into();
+    let mut window = Window::at(port, Some(PAGE)).unwrap();
+    window.say(&hello);
+    let none = json!({"is": "folders", "folders": []});
+    assert_eq!(window.hears("folders"), none);
+    for asks in ["open_folder", "look_again", "remove_folder"] {
+        let ask = window.asks(json!({"is": asks, "folder": 1}));
+        let refused = window.hears("refused");
+        assert_eq!(
+            (&refused["ask"], &refused["why"]),
+            (&json!(ask), &json!("not_there"))
+        );
+    }
+    let ask = window.asks(json!({"is": "play"}));
+    assert_eq!(window.hears("refused")["ask"], ask);
+    window.say_text("this ends it");
+    assert_eq!(window.hear(), None);
+    assert!(told.try_recv().is_err(), "the song hears of it");
+
+    // A sound that isn't listed comes no further, and one that isn't a number is nothing a window says.
+    let mut hello = example("window-hello-sound");
+    hello["secret"] = SECRET.into();
+    let mut window = Window::at(port, Some(PAGE)).unwrap();
+    window.say(&hello);
+    assert_eq!(window.hears("no")["why"], "gone");
+    assert_eq!(window.hear(), None);
+    hello["sound"] = "/x/kick.wav".into();
+    let mut window = Window::at(port, Some(PAGE)).unwrap();
+    window.say(&hello);
+    assert_eq!(window.hear(), None);
+    assert!(told.try_recv().is_err(), "the song hears of it");
+
+    // Whoever has no folders lets nobody in for them.
+    let desk = Desk::new();
+    for hello in ["window-hello-folders", "window-hello-sound"] {
+        let mut hello = example(hello);
+        hello["secret"] = SECRET.into();
+        let mut window = desk.window();
+        window.say(&hello);
+        assert_eq!(window.hear(), None);
+    }
 }

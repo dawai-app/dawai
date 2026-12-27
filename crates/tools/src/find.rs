@@ -11,6 +11,8 @@ use song::{Id, Kind, Part as TrackPart, Record, Records, Song};
 use stage::{About, AboutSetting, AboutTool, Added, Found, Is, Item, Sort, Things};
 use std::fmt::Write;
 
+pub(crate) mod folders;
+
 /// The longest name that's repeated back, and how many of them.
 const NAME: usize = 40;
 const NAMES: usize = 10;
@@ -67,12 +69,8 @@ struct Part {
     short: String,
 }
 
-/// `ready` are the sounds that come with dawai.
-pub fn find(
-    song: &Records,
-    ready: &[Sound],
-    fields: &Map<String, Value>,
-) -> Result<String, Refusal> {
+/// What's asked for, each without the space around it.
+fn searches(fields: &Map<String, Value>) -> Result<Vec<&str>, Refusal> {
     let searches = fields.get("for").and_then(Value::as_array);
     let searches = searches.into_iter().flatten().filter_map(Value::as_str);
     let searches: Vec<&str> = searches.map(str::trim).collect();
@@ -84,11 +82,38 @@ pub fn find(
         let wrong = format!("A search can't be longer than {LONGEST} characters");
         return Err(Refusal::new(wrong, "Use a few words"));
     }
+    Ok(searches)
+}
+
+/// `ready` are the sounds that come with dawai.
+pub fn find(
+    song: &Records,
+    ready: &[Sound],
+    fields: &Map<String, Value>,
+) -> Result<String, Refusal> {
+    find_beside(song, ready, 0, fields)
+}
+
+/// The same, where the person has added so many folders of their own. What's in those is in [`folders`].
+pub(crate) fn find_beside(
+    song: &Records,
+    ready: &[Sound],
+    added: usize,
+    fields: &Map<String, Value>,
+) -> Result<String, Refusal> {
+    if folders::are_asked_for(fields) {
+        return folders::find(None, fields);
+    }
+    let searches = searches(fields)?;
     let mut things = Things::of(song);
     let help = pages().map(|page| Item::help(&page.name, page.about, page.also));
     things.all.extend(ready.iter().map(Item::sound));
     things.all.extend(help);
     let kind = fields.get("kind").and_then(Value::as_str);
+    let theirs = match kind {
+        None => folders::are_there(added),
+        Some(_) => String::new(),
+    };
     if let Some(kind) = kind {
         things.all.retain(|item| item.is.kind() == kind);
         if things.all.is_empty() {
@@ -148,7 +173,7 @@ pub fn find(
         // Only their names, unless they're what was asked for.
         let pages_in_lines = kind == Some("help");
         let first = format!("{GIVE_A_NAME}\n");
-        let text = list(song, ready, &things, first, ROOM - 100, pages_in_lines);
+        let text = list(song, ready, &things, first, ROOM - 100, pages_in_lines) + &theirs;
         return Ok(text.trim_end().into());
     }
     let all_too = searches.contains(&"");
@@ -156,7 +181,7 @@ pub fn find(
     if parts.is_empty() && !not_found.is_empty() && !all_too {
         let first = nothing_found(&not_found, "the list below");
         let first = format!("{first} {GIVE_A_NAME}\n");
-        let text = list(song, ready, &things, first, ROOM - 100, false);
+        let text = list(song, ready, &things, first, ROOM - 100, false) + &theirs;
         return Ok(text.trim_end().into());
     }
     // First, so that it's never cut away.
@@ -165,11 +190,12 @@ pub fn find(
         false => nothing_found(&not_found, "the names at the end"),
     };
     let last = match all_too || !not_found.is_empty() {
-        true => names_of_all(song, &things),
+        true => format!("{theirs}{}", names_of_all(song, &things)),
         false => {
             if let Some(last) = last_by_words {
                 parts[last].text += GIVE_A_NAME;
                 parts[last].text.push('\n');
+                parts[last].text += &theirs;
             }
             String::new()
         }
@@ -573,6 +599,7 @@ fn tool_in_full(tool: &AboutTool) -> String {
 fn setting_line(space: &str, setting: &AboutSetting) -> String {
     let AboutSetting {
         id,
+        shown,
         range,
         start,
         help,
@@ -581,7 +608,8 @@ fn setting_line(space: &str, setting: &AboutSetting) -> String {
     } = setting;
     // Anything that moves settings can move the others as well.
     let fast = if *fast { " A sound can move it." } else { "" };
-    format!("{space}{id}: {range}. {start}. {help}{fast}\n")
+    let shown = shown.map_or(String::new(), |name| format!(" (\"{name}\" in the window)"));
+    format!("{space}{id}{shown}: {range}. {start}. {help}{fast}\n")
 }
 
 /// Everything that can be used, after `first` and in this many characters: a line each, but the pages of help have only
@@ -697,9 +725,9 @@ mod tests {
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
   level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
-  copies: 1 to 7. Starts at 1. How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.
-  detune: 0 st to +1 st. Starts at +0.2 st. How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more.
-  spread: 0 % to 100 %. Starts at 70 %. How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other.";
+  copies (\"Voices\" in the window): 1 to 7. Starts at 1. How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.
+  detune: 0 st to +1 st. Starts at +0.2 st. How far apart the voices are in pitch: the outermost are this far below and above the note. It needs 2 voices or more.
+  spread: 0 % to 100 %. Starts at 70 %. How far the voices go to the left and right. At 0 % they're all in the middle. It needs 2 voices or more. With just 2, the further apart they go, the less they wobble against each other.";
         // Any node's description may have these words, so what else was found is looked at by itself.
         let without_also = |asked: &[&str]| -> String {
             let text = said(asked);
@@ -834,12 +862,13 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
                 text.starts_with(node.id) && text.contains(node.about),
                 "{text}"
             );
-            assert!(
-                node.settings
-                    .iter()
-                    .all(|s| text.contains(&format!("\n  {}: ", s.id))),
-                "{text}"
-            );
+            for one in &node.settings {
+                let begins = match one.shown {
+                    Some(name) => format!("\n  {} (\"{name}\" in the window): ", one.id),
+                    None => format!("\n  {}: ", one.id),
+                };
+                assert!(text.contains(&begins), "{text}");
+            }
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
@@ -1343,6 +1372,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     fn every_kind_can_be_asked_for() {
         let mut kinds: Vec<_> = HEADINGS.iter().map(|(is, ..)| is.kind()).collect();
         kinds.dedup();
+        // Not in the song, and never in the list of all there is.
+        kinds.push(folders::KIND);
         let tools = crate::words::tools().as_array().unwrap();
         let find = tools.iter().find(|tool| tool["name"] == "find").unwrap();
         let kind = &find["inputSchema"]["properties"]["kind"];

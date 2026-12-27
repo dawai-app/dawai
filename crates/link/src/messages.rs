@@ -2,10 +2,11 @@
 //! for them.
 use crate::edits::Told;
 use crate::files::NotTaken;
+use crate::picks::CantPick;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Busy, Failed, NotHere, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -66,9 +67,24 @@ pub fn no_file(no: &NotTaken) -> Vec<u8> {
     text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
 }
 
-/// The first piece of a file can come.
-pub fn ready() -> Vec<u8> {
-    text(&json!({"is": "ready"}))
+/// The number a picked folder has from now on.
+pub fn picked(folder: u64) -> Vec<u8> {
+    text(&json!({"is": "picked", "folder": folder}))
+}
+
+/// Instead of that.
+pub fn not_picked(why: CantPick) -> Vec<u8> {
+    let (wrong, fix) = why.says();
+    text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
+}
+
+/// The first piece of a file can come. `bytes`: how long it is, if dawai reads it itself.
+pub fn ready(bytes: Option<u64>) -> Vec<u8> {
+    let mut ready = json!({"is": "ready"});
+    if let Some(bytes) = bytes {
+        ready["bytes"] = bytes.into();
+    }
+    text(&ready)
 }
 
 /// How much of a file dawai has.
@@ -1272,6 +1288,11 @@ impl Answer {
         answer
     }
 
+    /// A sound from a folder that couldn't be read.
+    pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
+        Answer::no(ask, plain(ask, &why.wrong, why.fix))
+    }
+
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
     pub fn recorded(ask: u64, over: &RecordingOver) -> Answer {
         let mut answer = Answer::done(ask, over.number, &MadeUp::new());
@@ -1529,7 +1550,7 @@ fn outcome(told: &Told) -> Map<String, Json> {
     out
 }
 
-fn plain(ask: u64, wrong: &str, fix: Option<&str>) -> Json {
+pub(crate) fn plain(ask: u64, wrong: &str, fix: Option<&str>) -> Json {
     let mut refused = json!({"is": "refused", "ask": ask, "wrong": sentence(wrong)});
     if let Some(fix) = fix {
         refused["fix"] = sentence(fix).into();
@@ -1788,7 +1809,7 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
     let each = all.iter().zip(defs).map(|(setting, def)| {
         let mut about = json!({
             "id": setting.id,
-            "name": name_of_setting(setting.id),
+            "name": name_of_setting(setting),
             "help": def.help,
             "unit": def.unit.word(),
             "moves": moves(def.unit.moves()),
@@ -1840,7 +1861,7 @@ fn moves(moves: Moves) -> &'static str {
     }
 }
 
-fn text(message: &Json) -> Vec<u8> {
+pub(crate) fn text(message: &Json) -> Vec<u8> {
     let mut out = vec![];
     put(&mut out, message);
     out
@@ -1901,6 +1922,7 @@ mod tests {
     fn nodes() -> Arc<Nodes> {
         let setting = |id, holds, start| Setting {
             id,
+            shown: None,
             holds,
             scale: match holds {
                 Hold::Number { .. } => Scale::Evenly,
@@ -3142,6 +3164,14 @@ mod tests {
             assert_eq!(written[field], example[field], "{field}");
         }
 
+        // And of a sound in a folder.
+        let gone = NotHeard {
+            wrong: "That sound isn't there now".into(),
+            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+        };
+        let written = Answer::not_heard(36, &gone).by_itself;
+        assert_eq!(written, self::example("dawai-refused-in-folder"));
+
         // And of an undo, with the change that the next one tries.
         let longer = |quarters| Step::set(clips, "for", Ticks::from_quarters(quarters));
         let mut edit = |step| stage.edit(vec![step], Ask::person(by())).unwrap().unwrap();
@@ -3657,7 +3687,8 @@ mod tests {
 
     #[test]
     fn what_a_file_is_told_is_the_example() {
-        assert_eq!(json(ready()), example("dawai-ready"));
+        assert_eq!(json(ready(None)), example("dawai-ready"));
+        assert_eq!(json(ready(Some(1536044))), example("dawai-ready-sound"));
         assert_eq!(json(took(1 << 20)), example("dawai-took"));
         let file = "00c5a4c1d2e3f405162738495a6b7c8d.wav";
         assert_eq!(
@@ -3671,13 +3702,24 @@ mod tests {
         let fix = "Use a WAV, AIFF, FLAC, MP3 or M4A file";
         let no = NotTaken::new(crate::Cant::NotSound, wrong, fix);
         assert_eq!(json(no_file(&no)), example("dawai-no-file"));
+        let wrong = "break 120bpm.wav: Its disk isn't answering";
+        let fix = "Look whether it's connected, and then try again";
+        let no = NotTaken::new(crate::Cant::NotAnswering, wrong, fix);
+        assert_eq!(json(no_file(&no)), example("dawai-no-sound"));
+    }
+
+    #[test]
+    fn what_the_app_is_told_of_a_picked_folder_is_the_example() {
+        assert_eq!(json(picked(7)), example("dawai-picked"));
+        let no = not_picked(CantPick::AnotherApp);
+        assert_eq!(json(no), example("dawai-no-folder"));
     }
 
     /// A new example has to get a test here too.
     #[test]
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
-        let source = include_str!("messages.rs");
+        let source = [include_str!("messages.rs"), include_str!("browse.rs")].concat();
         let elsewhere = ["dawai-nodes", "dawai-taken-player"]; // the second is in tests/players.rs
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();

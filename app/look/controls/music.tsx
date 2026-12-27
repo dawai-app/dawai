@@ -134,7 +134,7 @@ export function Box({ name, within, hint, label, track, selected, state, bad: wr
       style={track === undefined ? undefined : trackVars(track)}>
       {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
-        aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "moved by a macro", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
+        aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
         {state && <span className="state">{state}</span>}

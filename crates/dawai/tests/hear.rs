@@ -400,7 +400,7 @@ fn a_note_without_a_recording_says_so() {
     desk.with_call(kit, edit).unwrap();
     let e2 = json!({"what": ["kit"], "note": "E2 1"});
     let said = desk.hears(e2.clone());
-    let none = "Kit: silent. Kit/Pads has no recordings at all";
+    let none = "Kit: silent. Kit/Pads has no samples at all";
     assert_eq!(line(&said, "Kit"), none);
     assert!(!said.contains("automation"));
 
@@ -449,7 +449,7 @@ fn a_note_without_a_recording_says_so() {
     let by = By::new(&Who::new("p1"), 0, 1);
     desk.song.edit(steps, stage::Ask::person(by)).unwrap();
     let said = desk.hears(e2);
-    let some = "Kit: silent. Kit/Pads has no recording for E2. It has some for C2 and D3 to E3";
+    let some = "Kit: silent. Kit/Pads has no sample for E2. It has some for C2 and D3 to E3";
     assert_eq!(line(&said, "Kit"), some);
     let left_out = "\n\nKit has automation, and it's left out here: each setting is as it's set. To hear it with that, use `bars`.\n\n";
     assert!(said.contains(left_out), "{said}");
@@ -471,7 +471,7 @@ fn a_note_without_a_recording_says_so() {
     let outside = "Kit: silent. Kit/Hits only plays C4 to C5, not E2";
     assert_eq!(line(&said, "Kit"), outside);
     let said = desk.hears(json!({"what": ["kit"], "note": "C4 1"}));
-    let apart = "Kit: silent. Kit/Pads only has recordings for C2 and D3 to E3, and Kit/Hits only plays C4 to C5";
+    let apart = "Kit: silent. Kit/Pads only has samples for C2 and D3 to E3, and Kit/Hits only plays C4 to C5";
     assert_eq!(line(&said, "Kit"), apart);
 }
 

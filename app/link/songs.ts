@@ -13,7 +13,7 @@ export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
   node("eq", [setting("bass", "db", "evenly", { low: -18, high: 18, start: 0 })]),
-  node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })]),
+  node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })], { add: "Holds a ceiling" }),
   node("feed", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 })]),
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000, fast: true })], { add: "Darker or thinner" }),
@@ -202,6 +202,29 @@ export function sending() {
   return { song: w.song, bass, perc, hats, room: room.track, echo: echo.track, low, first, second };
 }
 
+/** A mixer's worth, for the gallery: three drum tracks on a Drum bus, a Bass whose compressor follows the Kick, Keys, and four
+ *  tracks that are sent to. Big hall is sent on to Dub echo, so Dub echo can't send back. */
+export function mixing() {
+  const w = new Writing(), rows = [1, 2, 3].map((order) => w.add("row", "r", { name: `Row ${order}`, order }));
+  w.track("Master", 0, "main");
+  const track = (name: string, order: number, to: Id | "main", clips: number) => {
+    const t = w.track(name, order);
+    w.cable(t.track, to, undefined, { tap: "after" });
+    for (let i = 0; i < clips; i++) w.clip(t.track, `${name} ${i + 1}`, { row: rows[i] }, [[0, 36], [2, 36]]);
+    return t;
+  };
+  const bus = track("Drum bus", 4, "main", 0).track, kick = track("Kick", 1, bus, 3).track, snare = track("Snare", 2, bus, 2).track, hats = track("Closed hats", 3, bus, 3).track;
+  const bass = track("Bass", 5, "main", 2), keys = track("Keys", 6, "main", 1).track;
+  const [hall, dub, room, crush] = ["Big hall", "Dub echo", "Small room", "Crushed"].map((name, i) => track(name, 7 + i, "main", 0).track) as [Id, Id, Id, Id];
+  const duck = w.node(bass.track, "compressor", { name: "Compressor" });
+  w.cable(duck, bass.mute); w.cable(kick, duck, "trigger", { tap: "raw" });
+  for (const [from, to, level] of [[snare, hall, -12], [snare, room, -20], [hats, room, -16], [bass.track, dub, -18], [keys, hall, -9], [keys, dub, -24], [keys, crush, -30], [hall, dub, -18]] as const) {
+    const feed = w.node(from, "feed", { name: "Feed", set: { level } });
+    w.cable(from, feed, "sound", { tap: "after" }); w.cable(feed, to);
+  }
+  return { song: w.song, kick, snare, hats, bass: bass.track, keys, bus, hall, dub, room, crush };
+}
+
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */
 export function small() {
   const w = new Writing(), eight = [0, 1, 2, 3, 4, 5, 6, 7], main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
@@ -225,9 +248,39 @@ export function small() {
   return { song: w.song, bass: bass.track, filter };
 }
 
+/** For racks: Bass has Saw and Filter, then the rack "Growl" with an EQ and an Echo, then a Compressor. "Dirt" is one of the
+ *  rack's knobs and moves the EQ, and "Space" moves nothing yet. Drums has the rack "Kit glue" round its box and compressor. */
+export function racked() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const drums = w.track("Drums", 1), bass = w.track("Bass", 3);
+  const glue = w.add("rack", "k", { in: drums.track, name: "Kit glue" }), box = w.node(drums.track, "notes", { name: "Kit", rack: glue }), hit = w.node(box, "sampler", { name: "Kick" }), press = w.node(drums.track, "compressor", { name: "Press", rack: glue });
+  w.cable(hit, box, "out"); w.cable(box, press); w.cable(press, drums.mute); main(drums.track);
+  const saw = w.node(bass.track, "sampler", { name: "Saw" }), filter = w.node(bass.track, "filter", { name: "Filter", set: { cutoff: 420 } });
+  const growl = w.add("rack", "k", { in: bass.track, name: "Growl" }), eq = w.node(bass.track, "eq", { name: "EQ", rack: growl }), echo = w.node(bass.track, "echo", { name: "Echo", rack: growl });
+  const duck = w.node(bass.track, "compressor", { name: "Duck" });
+  [saw, filter, eq, echo, duck, bass.mute].reduce((from, to) => (w.cable(from, to), to));
+  main(bass.track);
+  const dirt = w.node(bass.track, "macro", { name: "Dirt", rack: growl, x: 0, set: { value: 52 } }), space = w.node(bass.track, "macro", { name: "Space", rack: growl, x: 1, set: { value: 35 } });
+  w.cable(dirt, eq, "bass", { amount: 6 });
+  const energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  w.cable(energy, filter, "cutoff", { amount: 24 });
+  w.clip(bass.track, "Answer", { at: 0, for: 64, loop: 4 }, [[0.5, 33], [1.5, 33], [2.75, 36]]);
+  return { song: w.song, bass: bass.track, drums: drums.track, saw, filter, eq, echo, duck, box, press, dirt, space, growl, glue };
+}
+
+/** A nearly empty song with one rack. */
+export function oneRack() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const kick = w.track("Kick", 1), saw = w.node(kick.track, "sampler", { name: "Saw" }), rack = w.add("rack", "k", { in: kick.track, name: "Rack" }), eq = w.node(kick.track, "eq", { name: "EQ", rack });
+  w.cable(saw, eq); w.cable(eq, kick.mute); main(kick.track);
+  return { song: w.song, kick: kick.track };
+}
+
 /** The small song, with an EQ on Master and the limiter a new song has after its level. */
-export function mastered() {
-  const s = small(), own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;
+export function mastered<S extends { song: Thing[] } = ReturnType<typeof small>>(s = small() as unknown as S) {
+  const own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;
   const [inside, mute, level, out] = ["in", "mute", "level", "out"].map(own), eq: Id = "n900", limiter: Id = "n901";
   const song: Thing[] = [
     ...s.song.filter((x) => x.kind !== "cable" || !((x.from === inside && x.to === mute) || (x.from === level && x.to === out))),

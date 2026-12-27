@@ -1,7 +1,9 @@
 //! Lets windows in. It only listens on this Mac, and only lets in who says the secret. A web page also has to be one that
 //! dawai was started with.
+use crate::browse::{self, Browses};
 use crate::files::{self, Announced, TakesFile};
 use crate::line::Text;
+use crate::picks::App;
 use crate::{Line, VERSION, messages};
 use serde_json::{Map, Value};
 use std::io::{self, Read, Write};
@@ -104,15 +106,13 @@ impl Door {
         let mut pages = request.headers().get_all("origin").iter();
         pages.all(|page| self.pages.iter().any(|known| page == known.as_str()))
     }
+}
 
-    /// How long it takes says nothing about how much of it was right.
-    fn knows(&self, secret: &str) -> bool {
-        let (ours, theirs) = (self.secret.as_bytes(), secret.as_bytes());
-        let differs = |all, (a, b): (&u8, &u8)| all | (a ^ b);
-        !ours.is_empty()
-            && ours.len() == theirs.len()
-            && ours.iter().zip(theirs).fold(0, differs) == 0
-    }
+/// Whether somebody knows this secret. How long it takes says nothing about how much of it was right.
+fn is_known(ours: &str, theirs: &str) -> bool {
+    let (ours, theirs) = (ours.as_bytes(), theirs.as_bytes());
+    let differs = |all, (a, b): (&u8, &u8)| all | (a ^ b);
+    !ours.is_empty() && ours.len() == theirs.len() && ours.iter().zip(theirs).fold(0, differs) == 0
 }
 
 /// Starts letting windows in. What they say goes to `tell`, which returns at once and is called from several threads.
@@ -121,8 +121,35 @@ pub fn open(
     door: Door,
     tell: impl Fn(Heard) + Send + Sync + 'static,
 ) -> io::Result<()> {
+    begin(listener, door, None, tell)
+}
+
+/// What else can come in, that the thread with the song hears nothing of.
+pub struct Beside {
+    /// The Mac app, which brings the folders that a person picks.
+    pub app: App,
+    /// Whoever has those that are to be looked through, for windows.
+    pub browses: Arc<dyn Browses>,
+}
+
+/// The same, with those.
+pub fn open_with(
+    listener: TcpListener,
+    door: Door,
+    beside: Beside,
+    tell: impl Fn(Heard) + Send + Sync + 'static,
+) -> io::Result<()> {
+    begin(listener, door, Some(beside), tell)
+}
+
+fn begin(
+    listener: TcpListener,
+    door: Door,
+    beside: Option<Beside>,
+    tell: impl Fn(Heard) + Send + Sync + 'static,
+) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let (door, tell) = (Arc::new(door), Arc::new(tell));
+    let (doors, tell) = (Arc::new((door, beside)), Arc::new(tell));
     let let_in = move || {
         for stream in listener.incoming() {
             let Ok(stream) = stream else {
@@ -130,9 +157,9 @@ pub fn open(
                 thread::sleep(Duration::from_millis(100));
                 continue;
             };
-            let (door, tell) = (door.clone(), tell.clone());
+            let (doors, tell) = (doors.clone(), tell.clone());
             let line = NEXT.fetch_add(1, Ordering::Relaxed);
-            let talk = move || drop(talk(stream, line, &door, &*tell));
+            let talk = move || drop(talk(stream, line, &doors, &*tell));
             // Without a thread it can't be answered, so it's closed. The window tries again.
             let _ = thread::Builder::new().name("window".into()).spawn(talk);
         }
@@ -145,7 +172,7 @@ pub fn open(
 fn talk(
     stream: TcpStream,
     line: u64,
-    door: &Door,
+    (door, beside): &(Door, Option<Beside>),
     tell: &(dyn Fn(Heard) + Send + Sync),
 ) -> Result<(), Box<dyn std::error::Error>> {
     stream.set_read_timeout(Some(HELLO_WITHIN))?;
@@ -156,7 +183,9 @@ fn talk(
         from: stream,
         line: None,
     };
+    let mut is_a_page = false;
     let check = |request: &Request, response: Response| {
+        is_a_page = request.headers().contains_key("origin");
         if door.lets_in(request) {
             return Ok(response);
         }
@@ -177,7 +206,24 @@ fn talk(
     let secret = hello.get("secret").and_then(Value::as_str);
     let says_hello = hello.get("is").and_then(Value::as_str) == Some("hello");
     let same = hello.get("version").and_then(Value::as_u64) == Some(VERSION);
-    if !says_hello || !same || !secret.is_some_and(|secret| door.knows(secret)) {
+    let knows =
+        |ours: &str| says_hello && same && secret.is_some_and(|theirs| is_known(ours, theirs));
+    // The app is no page, so a page that had found out its secret still couldn't use it.
+    if let Some(Beside { app, .. }) = beside
+        && !is_a_page
+        && knows(&app.secret)
+    {
+        match app.answers(&hello) {
+            Some(answer) => {
+                to.begin(Text::new(answer.into()));
+                to.end();
+            }
+            None => to.cut(),
+        }
+        // Nothing more is read from it, whatever it says.
+        return Ok(());
+    }
+    if !knows(&door.secret) {
         to.begin(Text::new(messages::no(says_hello && !same).into()));
         to.end();
         return Ok(());
@@ -187,6 +233,26 @@ fn talk(
     // A window can be busy for a while. If it falls too far behind, the line sees to that.
     socket.get_mut().from.set_read_timeout(None)?;
     socket.get_mut().from.set_write_timeout(None)?;
+    if hello.contains_key("folders") {
+        return match beside {
+            Some(beside) => browse::talk(socket, &to, line, &beside.browses),
+            None => {
+                to.cut();
+                Ok(())
+            }
+        };
+    }
+    if hello.contains_key("sound") {
+        return match beside {
+            Some(Beside { browses, .. }) => {
+                files::talk_of_sound(socket, &to, line, &hello, &**browses, tell)
+            }
+            None => {
+                to.cut();
+                Ok(())
+            }
+        };
+    }
     if let Some(file) = Announced::read(&hello) {
         match file {
             Ok(file) => return files::talk(socket, &to, line, file, tell),
@@ -221,7 +287,9 @@ fn talk(
 }
 
 /// The next message. Whatever isn't one JSON object ends the connection: no window of ours says that.
-fn next(socket: &mut WebSocket<Reads>) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
+pub(crate) fn next(
+    socket: &mut WebSocket<Reads>,
+) -> Result<Map<String, Value>, Box<dyn std::error::Error>> {
     loop {
         match socket.read()? {
             Message::Text(text) => return Ok(serde_json::from_str(&text)?),

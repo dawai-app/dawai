@@ -33,8 +33,10 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
   useLayoutEffect(() => {
     const measure = () => {
       const names = [...row.current!.querySelectorAll<HTMLElement>(":scope > .name")].map((e) => e.offsetWidth + GAP), more = row.current!.querySelector<HTMLElement>(":scope > .more-names")!.offsetWidth;
-      let room = row.current!.clientWidth, n = 0;
       const total = names.reduce((a, b) => a + b, 0);
+      // As wide as all the names, whatever's shown, or what fits would depend on itself. In less room it gives way.
+      row.current!.style.width = `${total + (all.length > names.length ? more : -GAP)}px`;
+      let room = row.current!.clientWidth, n = 0;
       if (all.length <= names.length && total - GAP <= room) n = names.length;
       else for (room -= more; n < names.length && names[n]! <= room; n++) room -= names[n]!;
       setFit(n);
@@ -54,7 +56,7 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
         <span className={"more-names" + (hidden ? "" : " no-room")}>
           <Popover item={hidden > 0} kind="quiet" label="Also here" button={
             // As wide whatever it says, or what fits would depend on what it says, and that on what fits.
-            <span className="widest"><span>{fit ? `${hidden} more` : `${all.length} here`}</span><i aria-hidden>{all.length} more</i><i aria-hidden>{all.length} here</i></span>}>
+            <span className="widest"><span>{fit ? `${hidden} more` : <>{all.length}<b className="here"> here</b></>}</span><i aria-hidden>{all.length} more</i><i aria-hidden>{all.length} here</i></span>}>
             <div className="name-list" {...inMore}>{rest.map((p) => <span key={p.name}>{panel(p, true)}</span>)}</div>
           </Popover>
         </span>

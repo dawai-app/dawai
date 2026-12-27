@@ -1,0 +1,146 @@
+/* The top bar, and what opens from it. */
+.topbar .sides, .topbar .pins-button, .agent-icons, .agent-icons > span { display: flex; gap: 4px; }
+@media (width < 1200px) { .topbar .pins-button .word { display: none; } }
+.topbar .spacer { flex: 1 1 0; min-width: 0; }
+/* In the top bar an icon has no ground until it's pointed at, lit or pressed. */
+.topbar .button.icon-button:not(.lit, [aria-pressed="true"], :hover) { background: none; }
+/* Late among the steps the icons stand as close as can still be pressed. */
+.topbar[data-step~="6"] .icon-button { min-width: 24px; padding: 0 4px; }
+.topbar[data-step~="6"] :is(.sides, .agent-icons) { gap: 2px; }
+.button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
+.topbar { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.topbar .button.main { min-width: 92px; margin-right: 6px; } /* as wide as "Unmute" */
+.topbar .goto { display: flex; gap: 2px; }
+.topbar .goto .button { min-width: 24px; padding: 0 5px; }
+.goto svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.place { display: grid; justify-items: start; min-width: 66px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.position { font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
+.position.silent { color: var(--dim); }
+.clock { font-size: var(--text-small); color: var(--dim); }
+.facts { display: flex; }
+.facts .bpm-part { display: flex; align-items: center; }
+.tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
+.facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
+.facts .bpm-part > .mark { width: 12px; height: 12px; }
+.facts .bpm-part[data-pick="cannot"] { opacity: 1; color: var(--dim); } /* faded, and still readable */
+.tempo { display: flex; flex: none; align-items: center; gap: 8px; }
+.tempo.can-drag > .button:has(> .facts) { cursor: ns-resize; touch-action: none; user-select: none; }
+.button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
+/* In the top bar buttons stand close, and may not lie over the one before. */
+.topbar .button:has(> .facts), .topbar .song-name > .button { margin: 0 -4px; }
+.times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.times-panel section { display: grid; gap: 8px; justify-items: start; }
+.times-panel .heading { width: 100%; }
+.times-panel .heading h2 { display: flex; justify-content: space-between; width: 100%; }
+.times-panel .from { font-weight: 400; }
+.times-panel p { margin: 0; }
+.times-panel .until { display: grid; justify-items: start; gap: 4px; }
+.times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
+.times-panel .side-by-side .field .box { width: 64px; }
+/* One column of words and one of fields, all one height. The headings and the two explanations keep the full width. */
+.times-panel:not(.marks-panel) section > :is(.buttons, .side-by-side, .until) { margin-left: 74px; }
+.times-panel:not(.marks-panel) .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.times-panel:not(.marks-panel) .typed.shown .field { grid-template-columns: 68px auto; }
+.times-panel .typed.shown .box input { min-height: var(--size-control); }
+.song-name { flex: none; }
+.song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
+.song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.songs-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; white-space: normal; }
+.songs-panel .rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; }
+.songs-panel .names { max-height: 256px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel .one { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--size-radius); background: none; color: inherit; font: inherit; text-align: left; }
+.songs-panel button.one:not([aria-disabled]):hover { background: var(--lifted); }
+.songs-panel .one:focus-visible { outline-offset: -2px; }
+.songs-panel button.one[aria-disabled]:not(:has(.dim)) { color: var(--dim); }
+.songs-panel .one .dim { flex: none; }
+.songs-panel .one .name { flex: 1; }
+.songs-panel .copy-it { flex: none; display: flex; }
+.songs-panel .rows .problem { margin: 0 8px 8px; }
+.songs-panel .rows > p.dim { margin: 0 8px; }
+.songs-panel p { margin: 0; }
+.songs-panel .field .box { width: 100%; }
+.songs-panel .buttons { display: flex; gap: 8px; }
+.songs-panel .hints { display: grid; gap: 6px; }
+.topbar .not-saved { color: var(--ink); }
+.topbar .not-saved.failed { color: var(--alarm); }
+.topbar .says { margin: 0; max-width: 300px; white-space: normal; }
+.steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
+.popover:has(> .steps) { max-width: none; }
+/* If the steps don't all fit, the end fades out. The 12 px under them are all that fades once it's scrolled there. */
+.steps { margin-bottom: -12px; padding-bottom: 12px; mask-image: linear-gradient(to top, transparent, #000 12px); }
+.steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
+.steps :is(li, .ways) > * { margin: 0 0 8px; }
+.steps :is(li, .ways) > :last-child, .steps > p { margin: 0; }
+.steps > p:not(:empty) + *, .steps > * + .buttons { margin-top: 12px; }
+.steps > ol + p { margin-top: 12px; }
+.steps .buttons { display: flex; gap: 8px; }
+.loops .which { white-space: pre; }
+.solo-note { display: flex; align-items: center; gap: 10px; }
+.solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
+.solo-note .room { width: max-content; height: 0; visibility: hidden; font-style: normal; }
+.solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
+.solo-note .by { display: flex; flex: none; min-width: max-content; /* or the note would be squeezed under it */ align-items: center; gap: 4px; }
+.solo-note .button { flex: none; }
+/* With no room, the top bar gives way a step at a time: `useSteps` in topbar.tsx sets data-step. The smallest window is 1080. */
+/* What gives way while the bar is too wide, a step at a time: see `useSteps`. */
+@media (max-width: 1199px) { .topbar :is(span.record:not(.on), .keeps) .word { display: none; } }
+.topbar[data-step~="1"] .sides > .button .word { display: none; }
+.topbar[data-step~="2"] .pins-button .word { display: none; }
+.topbar:not([data-step~="3"]) .people { flex-shrink: 0; } /* who's here matters more than those words */
+.topbar[data-step~="4"] :is(span.record:not(.on), .keeps) .word { display: none; }
+.topbar[data-step~="5"] :is(.loops .which, .solo-note .who b, .solo-note .who .dim) { display: none; }
+.topbar[data-step~="5"] .song-name > .button { max-width: 110px; }
+.topbar[data-step~="6"] { gap: 4px; padding: 0 6px; }
+.topbar[data-step~="6"] .solo-note { gap: 6px; }
+.topbar[data-step~="6"] .choices button { padding: 0 6px; }
+.topbar[data-step~="6"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
+.topbar[data-step~="6"] .tempo { gap: 4px; }
+.topbar[data-step~="6"] .button.main { min-width: 76px; padding: 0 8px; margin-right: 0; }
+.topbar[data-step~="6"] .volume .bar { width: 36px; }
+.topbar .volume.none .bar { width: auto; min-width: 36px; padding: 0 5px; white-space: nowrap; } /* "No sound" is longer than the level */
+.topbar[data-step~="6"] .people .button.quiet { padding: 0 4px; }
+.topbar[data-step~="6"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
+.topbar[data-step~="7"] .goto-on, .topbar[data-step~="9"] .goto-start { display: none; }
+.topbar[data-step~="8"] .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -4px 0 0; } /* its panel still opens there */
+.topbar[data-step~="10"] .tempo:not(.moved) { display: none; }
+/* What gives way only when all sorts of things stand there at once. */
+.topbar[data-step~="11"] .solo-note > :is(b, .by) { display: none; }
+.topbar[data-step~="12"] .facts .unit { display: none; }
+.topbar[data-step~="13"] .not-heard .whole { display: none; }
+.topbar[data-step~="14"] :is(.back-to-song, .tempo-back) .whole { display: none; }
+.topbar:not([data-step~="13"]) .not-heard .short, .topbar:not([data-step~="14"]) :is(.back-to-song, .tempo-back) .short { display: none; }
+.topbar[data-step~="15"] .listening > .volume > :is(.icon, .bar) { display: none; }
+.topbar:not([data-step~="15"]) .volume > .speaker { display: none; }
+.topbar[data-step~="16"] { gap: 2px; }
+.topbar[data-step~="16"] .button:has(> .facts) { margin: 0; }
+.topbar[data-step~="16"] .song-name > .button { margin: 0 -2px 0 0; }
+.topbar[data-step~="16"] :is(.button.quiet, .back-to-song > .button, .tempo-back > .button, .loops > .button, .solo-note > .button, .choices button) { padding: 0 4px; }
+/* And for the fullest bar of all. */
+.topbar[data-step~="16"] .pins-button .count { display: none; }
+.topbar[data-step~="17"] .people:has(> :nth-child(3)) { flex: none; min-width: 0; width: max-content !important; } /* all of them in "3 here" */
+.topbar[data-step~="17"] .people:has(> :nth-child(3)) > .name { position: absolute; visibility: hidden; }
+.topbar[data-step~="18"] .tempo.moved .bpm { min-width: 5ch; }
+.topbar[data-step~="19"] .people .here { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still read aloud */
+.topbar[data-step~="19"] .people .widest > i { display: none; }
+.topbar[data-step~="19"] .people .more-names > .button { min-width: 24px; }
+.topbar .volume .popover .bar { width: 120px; }
+.topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
+.topbar .choices kbd { display: none; } /* the keys are on "Keyboard shortcuts" */
+.topbar [data-off] .button.button { background: none; color: var(--dim); box-shadow: none; outline: none; }
+
+/* Volume, in the top bar: a short level lying down. The handle is where it was put, and the bar behind it is what's heard. */
+.volume { display: flex; align-items: center; gap: 5px; color: var(--dim); }
+.volume .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.volume .bar { position: relative; display: block; width: 54px; height: 24px; cursor: ew-resize; touch-action: none; border-radius: var(--size-radius); }
+.volume .bar::before, .volume .fill { content: ""; position: absolute; inset: 9px 0; border-radius: 3px; background: var(--well); }
+.volume .fill { background: var(--dim); transform: scaleX(var(--now, 0)); transform-origin: 0 0; }
+.volume .handle { position: absolute; top: 3px; bottom: 3px; width: 4px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); }
+.volume.none .bar { display: flex; align-items: center; justify-content: center; background: var(--well); cursor: default; }
+.volume.none .bar::before { display: none; }
+.volume .why { font-size: var(--text-small); }
+/* As wide whatever it says, and two lines are kept for what would happen. */
+.keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
+.keep-box .says { margin: 0; min-height: 2lh; }
+.keep-box .newest .button { max-width: 100%; white-space: normal; }
+.keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */

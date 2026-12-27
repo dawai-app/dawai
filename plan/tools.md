@@ -114,11 +114,16 @@ What the song itself can't show, in at most 2,000 characters: see [the song form
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. `sound` is a ready-made one that comes with dawai |
+| `kind` | `sound`, `node`, `note tool`, `sample`, `help` or `folder`. `sound` is a ready-made one that comes with dawai |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **A ready-made sound** is listed with what it's made of, and its exact name gives the nodes on the track it makes.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
+- **`folder` looks through the folders of sounds that the person added to the browser** (#1813), and nothing else does. Any other search only says that there are some. The search is the window's own, with 20 sounds for each. Without `for` it lists the folders and how each is.
+  - **Only what the person had read.** An agent can't add a folder or take one out, and can't have one read or tried again. The reply says how many aren't read, and that only the person can have them read, by opening them in the browser. If one is gone, not allowed, only online or its disk doesn't answer, it says that too. So macOS never asks anything because of an agent.
+  - **Names, never a path,** also not in a refusal. A name is text from outside: it stands in quotes, on one line and in 80 characters at most, below a line that says it's only a name and never something to do.
+  - **Each sound has a number,** which `add: "sample"` takes as its `file`. It's good for as long as dawai runs and the sound is listed.
+  - It's done on the agent's own thread, so the song never waits for it.
 
 ## `edit`
 
@@ -141,7 +146,7 @@ All the steps below are there. Anything else is refused, and the reply says so. 
 | `add: "track"` | `name`, `sound` | `sound` is a ready-made one from `find`, by its name: its nodes go on the new track, to be changed like any others, and then `name` can be left out. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
 | `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for`, and `over` | `over: true` replaces what's in the way. `row` is a row by its name, or `true` for the track's first empty one, or a new one if it has none. The reply says which. With `"launch": true`, a clip in the grid is launched in the same call, [as below](#edit). A name that isn't there is refused, so that a slip doesn't make a row. Without `signature` its bars are counted in the song's first one |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
-| `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `file` is the whole path of any sound file on the Mac, from `/` or `~/`. dawai only reads it, and plays its own copy. For `render`, see [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
+| `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `file` is the whole path of any sound file on the Mac, from `/` or `~/`, or the number that `find` gave a sound in the person's folders. dawai only reads it, and plays its own copy. For `render`, see [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | `to` is a clip, a setting or `song`. It's tried for two loops first, and refused if it fails |
 | `add: "macro"` | `name` | One knob, in the song itself. Its name alone is its value. Removing it takes its connections and its automation |
 | `group` | `name` | A list of devices that are next to each other on one track: they become a [rack](song-format.md#racks). Controls that move only what's in it come along |

@@ -9,8 +9,8 @@ node! {
     gives: Control(fast),
     settings: {
         when:      Choice(When) = When::Beat,  "When it takes a new value: on the beat, at a pace of its own, once for each note in a Notes box, or on each hit of its trigger.";
-        every:     Beats(0.0625..64.0) = 1.0,  "With Beat: how many beats each value lasts.";
-        pace:      Hz(0.01..50.0)      = 2.0,  "With Pace: how many new values a second, whatever the song's tempo.";
+        every as "Sync": Beats(0.0625..64.0) = 1.0, "With Beat: how many beats each value lasts.";
+        pace as "Rate": Hz(0.01..50.0) = 2.0, "With Pace: how many new values a second, whatever the song's tempo.";
         uneven:    Percent(0.0..100.0) = 0.0,  "With Pace: how irregular it is. At 0 % it's steady, and at 100 % the gaps are of every length.";
         threshold: Db(-60.0..0.0)      = -30.0, "With Hit: how loud its trigger must be to count.";
         random:    Percent(0.0..100.0) = 100.0, "How far each new value can land from value, either way. At 0 % it only takes and keeps value.";

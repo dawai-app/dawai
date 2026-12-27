@@ -197,7 +197,7 @@ fn a_knob_thats_held_is_in_it() {
     let mut plays = plays();
     let level = plays.own(plays.tune, Part::Level);
     let quiet = Step::set(level, "set.level", -30.0);
-    plays.open.turns(quiet, person()).unwrap();
+    plays.open.turns(vec![quiet], person()).unwrap();
     plays.on(LONG);
     plays.is_what_plays(4);
 }

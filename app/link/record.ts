@@ -1,4 +1,4 @@
-// "Record moves": turning it on and off, and the designer's words for what was recorded.
+// "Record automation": turning it on and off, and the designer's words for what was recorded.
 import { barAt } from "../views/bars.ts";
 import type { Act, Said } from "../views/model.ts";
 import type { telling } from "./act.ts";
@@ -29,8 +29,8 @@ export function recordedSays(recorded: readonly Recorded[], names: Names): strin
   const name = (lines: readonly Recorded[]) => names.setting(lines[0]!.set, lines[0]!.field);
   const newInSong = [...settings.values()].filter((lines) => lines.some((line) => line.first && line.in === undefined));
   if (settings.size > 1) {
-    const follow = newInSong.length === 0 ? "" : newInSong.length === 1 ? ` ${name(newInSong[0]!)} now follows a line for the whole song.`
-      : ` ${newInSong.length === 2 ? `${name(newInSong[0]!)} and ${name(newInSong[1]!)}` : `${newInSong.length} of them`} now follow lines for the whole song.`;
+    const follow = newInSong.length === 0 ? "" : newInSong.length === 1 ? ` ${name(newInSong[0]!)} is now automated.`
+      : ` ${newInSong.length === 2 ? `${name(newInSong[0]!)} and ${name(newInSong[1]!)}` : `${newInSong.length} of them`} are now automated.`;
     return `Recorded ${settings.size} settings${clips.length ? "" : bars()}.${follow}`;
   }
   const where = (line: Recorded) => (line.in === undefined ? "the song" : `“${names.clip(line.in)}”`);
@@ -39,7 +39,7 @@ export function recordedSays(recorded: readonly Recorded[], names: Names): strin
   const at = one.length > 2 ? ` in ${one.length} places`
     : b ? ` in ${where(a!)} and ${b.in === undefined ? "in " : ""}${where(b)}`
     : a!.in === undefined ? "" : ` in ${where(a!)}`;
-  const follow = newInSong.length ? " It now follows a line for the whole song." : one.length === 1 && a!.first ? " It now follows the clip’s line." : "";
+  const follow = newInSong.length ? " It is now automated." : one.length === 1 && a!.first ? " It now follows the clip’s line." : "";
   return `Recorded ${name(one)}${at}${one.length === 1 || !clips.length ? bars() : ""}.${follow}`;
 }
 

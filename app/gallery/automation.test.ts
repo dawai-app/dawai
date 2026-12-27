@@ -6,6 +6,7 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
 import type { Id } from "../link/records.ts";
+import { graphOf } from "./wholesong.ts";
 
 const gallery = theGallery();
 
@@ -87,6 +88,8 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
 /** The bass, open, on a song whose cutoff has points at beats 8 and 32 and a jump at 64. */
 async function drawing() {
   const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation"), lane = page.getByRole("application", { name: "Filter: Cutoff line" });
+  await page.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
+  await settled(page);
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const box = (await lane.boundingBox())!, strip = (await page.locator(".ruler-strip").boundingBox())!;
@@ -333,7 +336,7 @@ for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an ag
     await lane(page).scrollIntoViewIfNeeded();
     await settled(page);
     await hand(page, who, false);
-    const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Turn back on: Filter: Cutoff" });
+    const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Re-enable: Filter: Cutoff" });
     await words.waitFor();
     assert.equal(await words.getAttribute("title"), says);
     assert.equal(await lane(page).getByText("Overridden by").count(), 0);
@@ -380,7 +383,7 @@ test("a lane says nothing once the hand is off a setting without a curve", async
   await hand(page, "", false, "song");
   await settled(page);
   assert.equal(await page.getByText("Automation off").count(), 0);
-  assert.equal(await page.getByRole("button", { name: /^Turn back on/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^Re-enable: / }).count(), 0);
   assert.deepEqual(faults, []);
 });
 
@@ -420,14 +423,14 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(faults, []);
 });
 
-test("a knob’s menu in Sound, and a big knob’s before anything’s selected, show the lane below", async () => {
+test("a knob’s menu in Sound, and a macro’s before anything’s selected, show the lane below Song", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=drawn&selected=");
-  await page.getByRole("region", { name: "Drums editor" }).waitFor(); // the first track, unasked
+  await page.locator(".graph-view").waitFor();
   await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
   await page.getByRole("region", { name: "Drums editor" }).waitFor();
-  await page.locator("[data-item][aria-label^=Filter]").click();
-  await page.getByRole("region", { name: "Drums editor" }).or(page.getByRole("region", { name: "Bass editor" })).getByRole("tab", { name: "Sound", exact: true }).click();
+  await page.keyboard.press("3");
+  await (await graphOf(page, "Bass")).locator("[data-item][aria-label^=Filter]").click();
   await settled(page);
   await show(page, page.getByRole("slider", { name: "Cutoff", exact: true }));
   assert.deepEqual(await lanes(page), ["Filter: Cutoff"]);
@@ -438,17 +441,18 @@ test("a knob’s menu in Sound, and a big knob’s before anything’s selected,
 
 test("a setting no line can move hasn't got it, and a send's amount has", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=filled&tab=sound");
-  await page.locator("[data-item][aria-label^=Stutter]").first().click();
+  await (await graphOf(page, "Bass")).locator("[data-item][aria-label^=Stutter]").first().click();
   await page.getByRole("slider", { name: "Slice", exact: true }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move this with…" }).waitFor();
+  await page.getByRole("menuitem", { name: "Map to macro…" }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "Automation…" }).count(), 0);
 
   const song = await gallery.open("view=Clips&pretend=sends");
   await song.page.getByRole("button", { name: /^Output of Perc: / }).click();
-  await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
-  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Move this with…", "Fade to…", "Automation…"]);
+  await song.page.getByRole("dialog").getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
+  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Map to macro…", "Fade to…", "Automation…"]);
   await choose(song.page, "Automation…");
   await song.page.getByRole("application", { name: "Echo: Level line", exact: true }).waitFor();
+  await song.page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Echo: Level line");
   assert.ok(await inSight(song.page, "Echo: Level"));
   assert.equal(await song.page.locator(".goes").isVisible(), false, "the list it was in is out of the way");
   assert.equal(await pretend(song.page, (p) => p.changes.length), 0);

@@ -2,6 +2,7 @@
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
 use crate::bring_in::Importer;
+use crate::browser::Browser;
 use crate::exports::STOPS;
 use crate::fresh::Fresh;
 use crate::from_window::{Came, FromWindow, no_more_files};
@@ -121,7 +122,7 @@ impl Moves {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wanted {
     No,
-    /// They pressed Play, or "Hear it" for what an agent had started. An agent can stop the song and start it again, and it's
+    /// They pressed Play, or "Unmute" for what an agent had started. An agent can stop the song and start it again, and it's
     /// heard.
     UntilTheyPause,
 }
@@ -615,6 +616,11 @@ impl OpenSong {
         }
     }
 
+    /// From here on a person can hear what's in the folders they picked.
+    pub fn has_folders(&mut self, folders: Arc<Browser>) {
+        self.guests.folders = Some(folders);
+    }
+
     /// Where agents connect, or why they can't, for a person who wants to connect one.
     pub fn lets_agents_in(&mut self, at: Result<(link::Address, Arc<Keys>), String>) {
         self.agents = at;
@@ -832,7 +838,17 @@ impl OpenSong {
     pub(crate) fn importer(&mut self) -> Option<Importer> {
         let fresh = self.fresh().ok()?;
         let home = self.home.clone();
-        Some(Importer { fresh, home })
+        let folders = self.guests.folders.clone();
+        Some(Importer {
+            fresh,
+            home,
+            folders,
+        })
+    }
+
+    /// The folders that a person picked, for agents.
+    pub(crate) fn folders(&self) -> Option<Arc<Browser>> {
+        self.guests.folders.clone()
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -912,7 +928,7 @@ impl OpenSong {
     /// A person launches clips, stops tracks or gives them back to the song, in the window. This is the one way in for that.
     ///
     /// While the song plays it's on the next bar line, unless they say another moment. If it plays with the sound off, a launch
-    /// turns the sound on at once and is their press of Play, as "Hear it" is, and the clip still waits for its moment.
+    /// turns the sound on at once and is their press of Play, as "Unmute" is, and the clip still waits for its moment.
     ///
     /// While nothing plays, a stop or a way back happens at once, and a ramp waits for Play and its moment, unless that's `now`.
     /// A launch starts the music from the start of the bar the song stands in, or of the bars that go round if that's later.
@@ -932,7 +948,7 @@ impl OpenSong {
         let launches = acts.iter().any(|act| matches!(act, Act::Launch { .. }));
         let ask = Ask::person(by.clone());
         if self.stage.is_playing() {
-            // The sound first, so that nothing waits if it can't come on. It's their Play, as "Hear it" is.
+            // The sound first, so that nothing waits if it can't come on. It's their Play, as "Unmute" is.
             if launches && !self.is_wanted() {
                 let heard = self.pressed(by.clone(), Press::Play, Self::play_aloud);
                 heard.map_err(cant)?;
@@ -1345,6 +1361,7 @@ impl OpenSong {
             self.sets_spares_aside(&used, &memory);
         }
         self.gives_up_old_plans();
+        self.lets_go_of_what_was_read();
     }
 
     /// Whatever isn't used goes to the memory's spares.
@@ -1868,7 +1885,7 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If it plays silently
+    /// The same, and it's heard. Only for a person who pressed Play or "Unmute" in the window. If it plays silently
     /// already, its sound comes on. Either way, what an agent starts later is heard too, until the person pauses.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
@@ -2907,16 +2924,16 @@ impl link::Dawai for OpenSong {
         self.edit_in_a_window(steps, ask)
     }
 
-    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
-        self.hand_turns(to, ask)
+    fn turns(&mut self, all: Vec<Step>, ask: Ask) -> Result<(), Refused> {
+        self.hand_turns(all, ask)
     }
 
-    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
-        self.hand_lets_go(to, ask)
+    fn lets_go(&mut self, all: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.hand_lets_go(all, ask)
     }
 
-    fn gives_up(&mut self, node: Id, field: &str, ask: Ask) {
-        self.hand_gives_up(node, field, &ask);
+    fn gives_up(&mut self, all: Vec<(Id, String)>, ask: Ask) {
+        self.hand_gives_up(&all, &ask);
     }
 
     fn turns_the_tempo(&mut self, to: f64, who: &Who) {
@@ -2965,6 +2982,14 @@ impl link::Dawai for OpenSong {
         sound: link::TrySound,
     ) -> Result<Option<Silent>, String> {
         self.tries_a_sound(by, sound)
+    }
+
+    fn try_in_folder(&mut self, by: (u64, u64), sound: link::TryInFolder) -> Result<(), String> {
+        self.tries_in_folder(by, sound)
+    }
+
+    fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
+        self.what_came_from_folders()
     }
 
     fn let_go_note(&mut self, by: (u64, u64)) {

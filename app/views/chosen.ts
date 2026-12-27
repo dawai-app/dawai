@@ -14,7 +14,7 @@ type Kind = "notes" | "picked" | "tile" | "box" | "track";
 
 interface Shown {
   song: Song; view: View;
-  open: boolean; // the panel at the bottom of Song
+  open: boolean; // the panel below shows: in Song and Clips while it's open, and in Sound always
   tab: string; selected?: string; slot: number; picked: Picked; keeping: Keeping;
 }
 
@@ -44,7 +44,7 @@ export function useChosen(shown: Shown, tell?: (what: Choice) => void) {
       else if (hand) { mine.current.add(kind); if (kind !== "track" && touched.has(kind)) last.current = kind; }
       else if (changed && !less(now, before)) mine.current.delete(kind);
     }
-    const panel = view !== "Song" || open, on = { notes: panel && tab === "notes" && selected !== undefined && kept(keeping.of("notes", selected)).clip === keeping.shown, picked: view === "Song", tile: view === "Clips", box: view === "Sound" || (panel && tab === "sound"), track: true };
+    const on = { notes: open && tab === "notes" && selected !== undefined && kept(keeping.of("notes", selected)).clip === keeping.shown, picked: view === "Song", tile: view === "Clips", box: view === "Sound" || (open && tab === "sound"), track: true };
     // The last one first: after a clip and then a box in it, it's the box, and the other way round.
     const kind = [...(last.current ? [last.current] : []), ...NARROWEST, "track" as const].find((k) => on[k] && mine.current.has(k));
     const what = kind ? all[kind] : NOTHING, says = JSON.stringify(what);

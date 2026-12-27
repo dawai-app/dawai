@@ -51,16 +51,17 @@ export function useBoxActs(act: Act, track: string, within: RefObject<HTMLElemen
     for (const id of want.ids) {
       const box = e.querySelector<HTMLElement>(`[data-box-id="${id}"]`);
       if (!box) continue;
-      // One that has no room is in “3 more”.
-      (box.inert ? e.querySelector<HTMLElement>(":scope > [data-nodes] button") : box.querySelector<HTMLElement>("[data-item]"))?.focus();
+      box.querySelector<HTMLElement>("[data-item]")?.focus();
       return;
     }
   }, [want]);
-  return (box: string, does: Does) => {
+  /** `does`: what's in a box's menu, or in a rack's with "rack " before it. */
+  return (box: string, does: Does | "rack duplicate" | "rack remove") => {
     const all = [...(within.current?.querySelectorAll<HTMLElement>("[data-box-id]") ?? [])].map((x) => x.dataset.boxId!), at = all.indexOf(box);
-    void Promise.resolve(act.box(track, box, does)).then((copy) => {
-      if (does === "remove") set({ ids: [...all.slice(0, at).reverse(), ...all.slice(at + 1)] });
-      else if (does === "duplicate" && copy) set({ ids: [copy] });
+    const asked = does === "rack duplicate" ? act.rack?.(box, "duplicate") : does === "rack remove" ? act.rack?.(box, "remove") : act.box(track, box, does);
+    void Promise.resolve(asked).then((copy) => {
+      if (does === "remove" || does === "rack remove") set({ ids: [...all.slice(0, at).reverse(), ...all.slice(at + 1)] });
+      else if ((does === "duplicate" || does === "rack duplicate") && copy) set({ ids: [copy] });
       else if (does !== "switch" && does !== "restart") set({ ids: [box] });
     });
   };

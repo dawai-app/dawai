@@ -7,7 +7,10 @@ import { createRoot } from "react-dom/client";
 import { Choices, trackVars, useFrame } from "../../look/index.ts";
 import { moss, pico, you } from "../../gallery/song.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../../time/map.ts";
-import { AgentsPanel, Frame, Macros, Road, TopBar } from "../../views/frame.tsx";
+import { AgentsPanel } from "../../views/agents.tsx";
+import { Frame } from "../../views/frame.tsx";
+import { TopBar } from "../../views/topbar.tsx";
+import { Road } from "../../views/upcoming.tsx";
 import type { Act, Now, Song } from "../../views/model.ts";
 import "../../views/views.css";
 import "./draft.css";
@@ -47,7 +50,7 @@ function Page() {
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
-    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} agents connecting={false} onConnecting={() => {}} sides={{ browser: false, agents: true }} onSide={() => {}} onClipped={() => {}} />} macros={<Macros song={song} playing={now.playing} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} agents onConnect={() => {}} />} open panel="Agents" onPanel={() => {}}>
+    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} agents connecting={false} onConnecting={() => {}} sides={{ browser: false, agents: true }} onSide={() => {}} onClipped={() => {}} pinned={false} onPinned={() => {}} onExport={() => {}} onAbout={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} agents onConnect={() => {}} />} open panel="Agents" onPanel={() => {}} onHideAbout={() => {}}>
       {ask.get("view") === "Clips" ? <Below all={all} beat={beat} song={song} now={now} act={act} /> : <Timeline time={time} beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} onMark={() => {}} />}
     </Frame><TimesSaid /></>
   );
@@ -68,7 +71,7 @@ function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; 
   const lane = { track, clip: first.clip, bars: own, range: (): [number, number] => [0, first.clip.long], beat: () => beat() % first.clip.long, grid, song: { bars: all, range: near, beat } };
   return (
     <>
-      <ClipsView part={{ song: shown, now, act, grid, onGrid: setGrid, open: () => {} }} keeping={KEEPING} selected={id} onSelect={() => {}} tabs={slots.tabs} tab="notes" onTab={() => {}} openSlot={0} onSlot={() => {}} tall={{ onTall: () => {} }} />
+      <ClipsView part={{ song: shown, now, act, grid, onGrid: setGrid, open: () => {} }} keeping={KEEPING} selected={id} onSelect={() => {}} tabs={slots.tabs} tab="notes" onTab={() => {}} openSlot={0} onSlot={() => {}} tall={{ onTall: () => {} }} open onOpen={() => {}} />
       {tab === "Automation" ? <section className="editor mine below" aria-label={`${track.name} editor`} style={trackVars(track.colour)}><div className="bar">{extra}<span>{first.clip.name}</span><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={SONG_LINE} /></div><Automation {...lane} /></section> : <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} extra={extra} />}
     </>
   );

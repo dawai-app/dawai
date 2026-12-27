@@ -1,0 +1,95 @@
+// What can be given to a track, and recordings: those in the song and those on their way in.
+import type { Setting } from "./graph.ts";
+import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
+import type { Wrong } from "./song.ts";
+
+/** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
+ *  `loops`: its Loop is On, so "Loop from" counts. */
+/** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
+/** `seconds`: how long it is, however its cuts are written. `loops`: it goes round while its note is held. */
+export interface Sample { id: string; name: string; seconds?: number; loops?: true; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+
+/** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
+export interface Cut { id: string; at: number; text: string }
+
+export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
+
+/** What a track or a box plays that can't be heard. `says`: on its clips and in its box, such as "1 sample missing" or "Loading".
+ *  `why`: each one's name and what's wrong with it, for pointing at it and hearing it read. `wrong`: it's red, and otherwise it's
+ *  only still loading. `all`: nothing it plays is heard. */
+export interface Lack { says: string; why: string; wrong?: true; all?: true }
+
+/** A sound that comes with dawai. */
+export interface Sound { id: string; name: string; about: string; sort?: "instrument" | "drum" | "effect" }
+
+/** What becomes of what rings after a new sample's last bar: it rings on, or it's folded onto the start. */
+export type Tail = "keep" | "wrap";
+
+/** What a track is given: a sound that comes with dawai, or a recording of the song. */
+export type Given = { sound: string } | { sample: string };
+/** What can be listened to: that, or a sound in a folder that a person picked, by its number. */
+export type Heard = Given | { in_folder: number };
+/** A sound file that dawai has just brought in from a folder: one edit puts it in the song. `same`: the recording that has it
+ *  already. `name`: what it would be called. */
+export interface FromFolder { file: string; name: string; same?: string }
+
+/** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
+ *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. `unsure`: the connection broke, so nobody knows whether it did. */
+export interface Arriving { id: number; name: string; done?: number; waits?: boolean; landing?: boolean; refused?: string; unsure?: boolean }
+
+/** Bringing sound files into the song. `to`: the track with no sound that they were dropped on. `folder`: it's a folder, which
+ *  can't come in. */
+export interface Importing { rows: readonly Arriving[]; add: (files: readonly { file: File; folder?: boolean }[], to?: string) => void; cancel: (id: number) => void; close: (id: number) => void }
+
+/** What a person does with sounds and recordings. */
+export interface BrowserActs {
+  /** Plays a sound or a recording without putting it in the song, and gives back what stops it. `over` is called if it ends
+   *  otherwise, with why nothing is heard, or why dawai wouldn't. */
+  audition?: (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number) => (() => void) | void;
+  findSound: () => void;
+  /** Gives a recording of the song another name. It answers as `renameMacro` does. */
+  renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
+  /** Takes a recording out of the song. `wrong`: why it stays, such as what plays it. `gone`: it's out. */
+  removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
+}
+
+/** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that
+ *  adds it is on its way, so it can't be cancelled. `wrong`: why it didn't come. */
+export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; wrong?: string }
+/** What the Mac's dialog came to: the folder's number, or why not, or nothing if nothing was chosen. */
+export interface Picking { folder?: number; wrong?: string; fix?: string }
+
+/** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
+ *  with it. `opened`: the folder whose sounds are shown. `found`: the rows of what was asked for, by folder and search.
+ *  `unpicked`: why a folder wasn't taken. */
+export interface FoldersState {
+  list?: readonly PickedFolder[];
+  wrong?: string;
+  fix?: string;
+  opened?: number;
+  found?: { folder?: number; for: string; sounds: readonly SoundInFolder[]; all: number; notRead: number };
+  lengths: ReadonlyMap<number, number>;
+  coming: ReadonlyMap<number, FromAFolder>;
+  refused?: { folder: number; text: string };
+  picking?: boolean;
+  unpicked?: string;
+}
+export interface FoldersActs {
+  canPick: boolean;
+  /** Connects, and gives back what says that it isn't shown any more. */
+  use: () => () => void;
+  show: (want?: { folder?: number; for: string }) => void;
+  more: () => void;
+  screen: (sounds: number[]) => void;
+  enter: (folder: number) => void;
+  back: () => void;
+  lookAgain: (folder: number) => void;
+  readAll: () => void;
+  remove: (folder: number) => Promise<boolean>;
+  pick: () => void;
+  unpickedClosed: () => void;
+  refusedClosed: () => void;
+  add: (sound: number, name: string, to?: string, instead?: boolean) => Promise<{ id?: string } | void>;
+  close: (sound: number) => void;
+}
+export type FoldersHere = FoldersState & FoldersActs;

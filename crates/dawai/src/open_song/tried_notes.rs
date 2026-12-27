@@ -105,7 +105,7 @@ impl OpenSong {
     /// It goes through the same final mix, so it can't be heard without what an agent started.
     pub(super) fn may_be_tried(&self) -> Result<(), String> {
         match self.stage.is_playing() && !self.is_wanted() {
-            true => Err("the song plays with its sound off. Press \"Hear it\" first".into()),
+            true => Err("the song plays with its sound off. Press \"Unmute\" first".into()),
             false => Ok(()),
         }
     }
@@ -143,11 +143,13 @@ impl OpenSong {
 
     /// See [`link::Dawai::let_go_note`].
     pub(super) fn lets_go_of_a_note(&mut self, by: By) {
+        self.guests.reads_no_more(|its| its == by);
         self.keys_are_up(|note| note.by == by);
     }
 
     /// The window with this connection has gone.
     pub(super) fn lets_go_of_notes_by(&mut self, line: u64) {
+        self.guests.reads_no_more(|its| its.0 == line);
         self.keys_are_up(|note| note.by.0 == line);
     }
 
@@ -189,6 +191,7 @@ impl OpenSong {
 
     /// The person pauses, and every tried note ends too, also one that would play to the end of its sound.
     pub(super) fn ends_tried_notes(&mut self) {
+        self.guests.reads_no_more(|_| true);
         if self.held.count == 0 {
             return;
         }

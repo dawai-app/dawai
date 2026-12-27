@@ -1,0 +1,7 @@
+{
+  "is": "no",
+  "version": 1,
+  "why": "not_answering",
+  "wrong": "break 120bpm.wav: Its disk isn't answering",
+  "fix": "Look whether it's connected, and then try again"
+}
