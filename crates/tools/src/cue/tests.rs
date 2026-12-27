@@ -723,10 +723,7 @@ fn where_a_ramp_is_has_no_more_digits_than_say_something() {
 fn an_agent_is_told_that_a_person_went_first_on_a_track() {
     for (theirs, did) in [
         (Act::Silence { track: Id::MAIN }, "stopped that track"),
-        (
-            Act::Back { track: None },
-            "gave that track back to Song",
-        ),
+        (Act::Back { track: None }, "gave that track back to Song"),
         (Act::Launch { clip: Id::MAIN }, "launched Bass/Idea"),
     ] {
         let mut song = playing();
@@ -843,7 +840,10 @@ fn a_section_named_like_a_track_leaves_the_tracks_cues_clear() {
     for (word, says) in [
         ("stop", format!(": stop {bass}.")),
         ("back", format!(": give {bass} back to Song.")),
-        ("automation_on", format!(": re-enable the automation on {bass}.")),
+        (
+            "automation_on",
+            format!(": re-enable the automation on {bass}."),
+        ),
         ("restart", format!("Nothing on {bass} has failed")),
     ] {
         let said = song.cues(json!({"do": [{word: "bass"}]}));

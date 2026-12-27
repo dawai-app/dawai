@@ -19,7 +19,11 @@ fn one(named: Option<&Json>, kind: Kind, records: &Records) -> Result<Id, String
     let id = id.and_then(|id| id.parse::<Id>().ok());
     let is_there = |id: &Id| id.kind() == kind && records.get(*id).is_some();
     // The song's file calls a scene a row, and people don't.
-    let name = if kind == Kind::Row { "scene" } else { kind.info().name };
+    let name = if kind == Kind::Row {
+        "scene"
+    } else {
+        kind.info().name
+    };
     id.filter(is_there)
         .ok_or_else(|| format!("that {name} isn't in the song"))
 }
