@@ -252,7 +252,7 @@ From #1634. **Done when**
   - a new name, because the old one was taken: "Filter is on Bass now, as Filter 2."
   - both: "Clap is on Bass now, as Clap 2, 6 dB quieter so it isn't suddenly loud."
   - neither: no notice. The device is chosen where it landed.
-  The number is the one dawai gives, in whole dB; under 1 dB it isn't mentioned.
+  The number is the one dawai gives, in whole dB; under 1 dB it isn't mentioned. How the window learns the number and the new name is written on #1755.
 - "Tidy" shows once something has been put somewhere by hand.
 
 ## G6. Cables by hand
