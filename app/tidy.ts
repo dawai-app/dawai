@@ -13,7 +13,7 @@ await Promise.all(jobs.map(async ([d, size, part]) => {
   const shot = async (n: string) => { await page.locator("#win").screenshot({ path: `${out}/${d}-${size}-${n}.png` }); };
   const check = async (n: string) => { const bad = await page.evaluate(() => {
     const w = document.querySelector("#win")!.getBoundingClientRect(), said = new Set<string>();
-    for (const e of document.querySelectorAll<HTMLElement>("#body button, #body [role=slider], #body input")) { const r = e.getBoundingClientRect(); if (!r.width) continue; const at = (e.getAttribute("aria-label") ?? e.innerText).slice(0, 30).replace(/\n/g, " "); if (r.width < 23.5 || r.height < 21.5) said.add(`small ${Math.round(r.width)}x${Math.round(r.height)} ${e.className} ${at}`); if ((r.right > w.right + 1 || r.bottom > w.bottom + 1) && !e.closest("[data-scroll]")) said.add(`outside ${e.className} ${at}`); if (!e.getAttribute("aria-label") && !e.innerText.trim() && !e.matches("input")) said.add(`no name ${e.className}`); }
+    for (const e of document.querySelectorAll<HTMLElement>("#body button, #body [role=slider], #body input")) { const r = e.getBoundingClientRect(); if (!r.width) continue; const at = (e.getAttribute("aria-label") ?? e.innerText).slice(0, 30).replace(/\n/g, " "); if (r.width < 23.5 || r.height < 21.5) said.add(`small ${Math.round(r.width)}x${Math.round(r.height)} ${e.className} ${at}`); if ((r.right > w.right + 1 || r.bottom > w.bottom + 1) && !e.closest("[data-scroll]")) said.add(`outside ${e.className} ${at}`); if (!e.closest("[aria-hidden]") && !e.getAttribute("aria-label") && !e.innerText.trim() && !e.matches("input")) said.add(`no name ${e.className}`); }
     const top = document.querySelector(".top")!; if (top.scrollWidth > top.clientWidth) said.add(`top bar runs over by ${top.scrollWidth - top.clientWidth}`);
     for (const e of document.querySelectorAll<HTMLElement>("#body *")) if (e.childNodes.length && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 12) said.add("lettering under 12 " + e.className);
     return [...said].slice(0, 14); }); if (bad.length) console.log(d, size, n, bad.join(" | ")); };
@@ -46,7 +46,7 @@ await Promise.all(jobs.map(async ([d, size, part]) => {
   await go("view=sound&sel=dub"); await shot("graph-dub");
   await go("view=sound"); await step("group", async () => { await page.locator(".graph .gn[data-box] .grip", { hasText: "Compressor" }).last().click(); await page.locator('[data-do="group"]').click(); });
   await step("knob", () => page.locator('[data-do^="rackknob"]').last().click());
-  await step("mapped", async () => { await page.locator(".rkf").last().waitFor(); const box = page.locator('.gn[aria-label="Compressor"] [role=slider]').last(); await box.click(); });
+  await step("mapped", async () => { await page.locator(".rkf").last().waitFor(); const q = (await page.locator('.gn[aria-label="Compressor"] [role=slider]').last().boundingBox())!; await page.mouse.click(q.x + 20, q.y + 20); });
   await step("folded", async () => { await page.locator('[data-do="mapdone"]').click(); await page.locator('.rkf .ib.tiny').first().click(); });
   await step("menu-rack", () => page.locator('.gn.rk header, .gn.rkf header').first().click({ button: "right" })); await step("saved", () => page.locator('#pop button', { hasText: "Save to browser" }).click());
   await step("menu-rackknob", () => page.locator('.rk .gk .kn').first().click({ button: "right" }));
