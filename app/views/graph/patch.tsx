@@ -10,6 +10,7 @@ import { useChangeTo } from "../changeto.tsx";
 import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
+import "./patch.css";
 
 /** A cable back has a line of its own above the boxes, this high. */
 const LINE = 28;
