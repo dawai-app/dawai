@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use std::fmt::Write;
 
 /// What `kind` is for these.
-const KIND: &str = "folder";
+pub(super) const KIND: &str = "folder";
 
 /// The most sounds that one search gives.
 const SOUNDS: usize = 20;
