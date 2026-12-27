@@ -33,7 +33,9 @@ test("tracks that others go into stand to their right, Master last, with thick o
   // Bass, the chosen track, has its send bright. Perc's are faint.
   const chosen = await cables(page);
   for (const one of ["out Bass>Master", "out Room>Master", "out Echo>Master"]) assert.ok(chosen.some((c) => c.startsWith(one)), `${one} in ${chosen.join()}`);
-  assert.deepEqual(chosen.filter((c) => c.startsWith("send ")), ["send Bass>Room bright", "send Perc>Echo faint", "send Perc>Room faint"]);
+  // Bass is silent, so its send is as dim as its output, and thicker than the others. Bright means heard.
+  assert.deepEqual(chosen.filter((c) => c.startsWith("send ")), ["send Bass>Room faint", "send Perc>Echo faint", "send Perc>Room faint"]);
+  assert.deepEqual(await page.locator(".song-cables path.send").evaluateAll((all) => all.map((p) => parseFloat(getComputedStyle(p).strokeWidth)).sort()), [1.25, 1.25, 2]);
   await clean(page, "sends");
 
   await title(page, "Perc").hover();

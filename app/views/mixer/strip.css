@@ -7,9 +7,6 @@
 .strip .where { min-width: 0; max-width: 100%; }
 .strip .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .where > .popover { font-size: var(--text-body); line-height: normal; }
-/* It hangs under the level, which stays in line with its track's cable. */
-.out > .where { position: absolute; left: 8px; right: 8px; top: calc(100% - 2px); line-height: 18px; }
-.out > .where > .button.quiet { justify-content: start; padding: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 /* Where a track goes, and what comes in. */
 .goes { display: grid; gap: 10px; width: 244px; }
 .goes > * { justify-self: start; min-width: 0; }

@@ -24,7 +24,7 @@ export function WholeSong({ part: { song, now, act, open }, keeping, tracks, sel
   const content = useRef<HTMLDivElement>(null), point = usePointing(content, song, selected, macroAt);
   const card = (t: Channel, hub: boolean) => (
     <Card key={t.id} {...{ song, act, hub }} track={t} chosen={t.id === selected} playing={heard.get(t.id)} kept={keeping.of("sound", t.id)}
-      onGraph={() => onGraph(t.id)} onDevice={(box, panel, keys) => openSound(open, t.id, { box, panel, keys })} />
+      onGraph={() => onGraph(t.id)} onDevice={(box, panel, keys = true) => openSound(open, t.id, { box, panel, keys })} />
   );
   return (
     <div className="song-graph scrolls">

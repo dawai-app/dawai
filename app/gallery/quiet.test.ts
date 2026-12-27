@@ -4,9 +4,10 @@ import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
 import { theGallery } from "./open.ts";
 import { answered, pretend } from "./pretending.ts";
+import { graphOf } from "./wholesong.ts";
 
 const gallery = theGallery();
-const open = async (view: string, more = "") => { const it = await gallery.open(`view=${view}&pretend=${more}`); await it.page.locator(".song-track, .sound-row, .strip").first().waitFor(); await answered(it.page); return it; };
+const open = async (view: string, more = "") => { const it = await gallery.open(`view=${view}&pretend=${more}`); await it.page.locator(".song-track, .graph-rail, .strip").first().waitFor(); await answered(it.page); return it; };
 
 test("a track that others play through says who, and one that nothing goes into has no sound yet", async () => {
   const { page, faults } = await open("Song");
@@ -56,6 +57,7 @@ test("a track whose only clip still waits for its bar shows that clip in the pan
 test("a track whose sound reaches nothing is dim in all three views, as a muted one is", async () => {
   for (const view of ["Song", "Clips", "Sound"]) {
     const { page, faults } = await open(view);
+    if (view === "Sound") await graphOf(page, "Bass");
     // Bass's level gets nothing any more.
     await pretend(page, (p) => {
       const all = [...p.song.values()] as unknown as { id: never; kind: string; name?: string; in?: string; is?: string; to?: string }[];
@@ -64,7 +66,7 @@ test("a track whose sound reaches nothing is dim in all three views, as a muted 
     });
     await page.locator(".level.muted").first().waitFor();
     assert.equal(await page.locator(".level.muted").count(), 1, view);
-    if (view === "Sound") assert.equal(await page.locator(".sound-row.silent", { hasText: "Bass" }).locator(".level.muted").count(), 1);
+    if (view === "Sound") assert.equal(await page.locator(".graph-end .level.muted").count(), 1);
     else assert.equal(await page.getByRole("slider", { name: "Bass level" }).locator("xpath=ancestor::*[contains(@class,'muted')]").count(), 1, view);
     assert.deepEqual(await problems(page), [], view);
     assert.deepEqual(faults, [], view);

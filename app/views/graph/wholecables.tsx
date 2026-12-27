@@ -34,6 +34,8 @@ export function Cables({ song, channels, heard }: { song: Song; channels: readon
   );
 }
 
+const SEND = 6;
+
 /** Where every cable goes, from where the cards are. */
 function find(all: HTMLElement, song: Song, channels: readonly Channel[], heard: ReadonlyMap<string, string>): Way[] {
   // Master stands under the hubs, so that what goes straight to it passes below them.
@@ -57,16 +59,18 @@ function find(all: HTMLElement, song: Song, channels: readonly Channel[], heard:
       if (!to) continue;
       const hub = from.column > 0, y = (from.name.top + from.name.bottom) / 2, end = hub ? from.box.right : places[0]!.right;
       const x = to.box.left, at = (to.name.top + to.name.bottom) / 2 + (g.send ? 7 : 0);
-      let d = `M${hub ? from.box.right : from.name.left + 20} ${y}H${end}`;
+      // A send leaves a few pixels under the output and runs beside it, so that both can be followed.
+      const out = g.send ? y + SEND : y;
+      let d = `M${hub ? from.box.right : from.name.left + 20} ${out}H${end}`;
       const between = places.slice(from.column + 1, to.column), under = Math.max(0, ...between.map((p) => p.bottom));
       if (between.length && y < under) {
         const gap = under + 13 + ((straight++ % 7) - 3) * 4, first = between[0]!.left, last = between[between.length - 1]!.right;
-        d += `C${end + 40} ${y} ${first - 50} ${gap} ${first} ${gap}H${last}C${last + 24} ${gap} ${x - 24} ${at} ${x} ${at}`;
+        d += `C${end + 40} ${out} ${first - 50} ${gap} ${first} ${gap}H${last}C${last + 24} ${gap} ${x - 24} ${at} ${x} ${at}`;
       } else {
         const pull = Math.max(30, Math.min(60, Math.abs(x - end) / 2));
-        d += `C${end + pull} ${y} ${x - pull} ${at} ${x} ${at}`;
+        d += `C${end + pull} ${out} ${x - pull} ${at} ${x} ${at}`;
       }
-      found.push({ kind: g.send ? "send" : "out", from: t.id, to: g.to, d, colour: t.colour, idle: !g.send && !heard.has(t.id), waits: waits(t) || waits(by.get(g.to)) });
+      found.push({ kind: g.send ? "send" : "out", from: t.id, to: g.to, d, colour: t.colour, idle: !heard.has(t.id), waits: waits(t) || waits(by.get(g.to)) });
     }
   }
   // Who listens to whom, from the name down the left edge and between the rows.

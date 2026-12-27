@@ -115,7 +115,7 @@ test("an effect goes last on the chosen track, its box is chosen, and with no tr
   await page.locator(".notice", { hasText: "Added Echo to Bass." }).waitFor();
   const [step] = await added(page);
   assert.ok(step && "to" in step && "sound" in step && step.sound === "echo");
-  assert.equal(await page.locator(".sound-row.selected .row-nodes button[aria-pressed=true]").filter({ hasText: "Echo" }).count(), 1, "the new box is chosen");
+  assert.equal(await page.locator(".graph-main .patch .node [aria-pressed=true]").filter({ hasText: "Echo" }).count(), 1, "the new box is chosen");
   assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label")), "Add Echo", "the keyboard stays");
   await clean(page);
   // The chosen track goes, and the one after it is shown. With no track left, there's nowhere for it.

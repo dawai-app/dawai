@@ -6,6 +6,7 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
@@ -13,7 +14,6 @@ const steps = (page: Page) => page.evaluate(() => (window as unknown as Its).pre
 
 test("a box with a trigger says what it listens to, and its menu changes only that one", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
-  await page.getByRole("tab", { name: "Sound", exact: true }).last().click();
   const menus = page.getByRole("combobox", { name: /^Sidechain of / }), chosen = () => menus.evaluateAll((all) => all.map((m) => (m as HTMLSelectElement).value));
   const choose = async (at: number, what: string) => { await menus.nth(at).selectOption(what); await answered(page); };
   assert.deepEqual(await chosen(), ["Drums"]);
@@ -63,7 +63,6 @@ test("a box with a trigger says what it listens to, and its menu changes only th
 
 test("a control that listens, a Follow or a Random, has a panel with the same choices, and nothing said in it carries over", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
-  await page.getByRole("tab", { name: "Sound", exact: true }).last().click();
   // An agent puts one of each on the bass's filter, listening to the drums.
   await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()], drums = all.find((x) => x.kind === "track" && x.name === "Drums")!;
@@ -73,7 +72,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
       { make: { id: "?w", kind: "cable", from: "?c", to: filter.id as never, into, amount: 6 } }, { make: { id: "?t", kind: "cable", from: drums.id as never, to: "?c", into: "trigger", tap: "raw" } });
   });
   await settled(page);
-  const editor = page.getByRole("region", { name: "Bass editor" });
+  const editor = page.locator(".graph-view");
   for (const name of ["Pump", "Jitter"]) {
     const box = editor.getByRole("button", { name: new RegExp(`^${name}(, |$)`) }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
     await box.dblclick();
@@ -91,12 +90,13 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")?.split(", ")[0]), name);
   }
   // Refused in one's panel, then straight on to the other's: the other says nothing of it.
-  const row = page.getByRole("group", { name: "Bass: sound" });
+  const row = page.getByRole("group", { name: "Bass: sound" }); // its card, in the whole song
   await editor.getByRole("button", { name: /^Pump(, in |$)/ }).dblclick();
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.getByRole("group", { name: "Pump" }).getByRole("combobox").selectOption("Drums: Kick");
   await page.getByRole("alert").getByText("That goes round in a circle.").waitFor();
-  await row.getByRole("button", { name: /^Compressor/ }).press("Enter"); // a click first would show the patch in between
+  await wholeSong(page);
+  await row.getByRole("button", { name: /^Compressor/ }).press("Enter");
   await page.getByRole("group", { name: "Compressor" }).waitFor();
   assert.equal(await page.getByText("That goes round in a circle.").count(), 0);
   assert.deepEqual(faults, []);
