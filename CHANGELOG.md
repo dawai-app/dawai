@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- Mute, switches and choices show what's heard while an agent's change waits for its bar, so a track that still sounds no longer says it's muted. ([#1722](https://github.com/dawai-app/dawai/pull/1722))
+- A level no longer jumps to an old value and stays there after an undo for a later bar. ([#1720](https://github.com/dawai-app/dawai/pull/1720))
 - Setting a knob, level, Mute or box to exactly the value an agent's change is waiting for is heard at once, instead of being dropped. ([#1717](https://github.com/dawai-app/dawai/pull/1717))
 - "The sound is breaking up" goes away 20 seconds after the sound is fine again, instead of staying while the Mac is busy. ([#1714](https://github.com/dawai-app/dawai/pull/1714))
 - A knob you've turned yourself no longer says "just changed by" an agent; the mark comes back if you undo your turn in time. ([#1709](https://github.com/dawai-app/dawai/pull/1709))
