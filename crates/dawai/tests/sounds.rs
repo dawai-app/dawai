@@ -1521,7 +1521,9 @@ fn a_rack_that_comes_beside_a_source_is_no_louder_than_its_box_would_be() {
             Step::set(other, "set.level", 0.0),
             Step::set(its_box, "rack", rack),
         ];
-        steps.map(|step| draft.step(step).unwrap());
+        for step in steps {
+            draft.step(step).unwrap();
+        }
     });
     let (came, number) = does(&mut open, |draft| {
         stage::move_rack(draft, rack, to).unwrap()
