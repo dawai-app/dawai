@@ -161,7 +161,7 @@ const BY_HAND: [ByHand; 16] = [
     // Silent until a recording is chosen. A sampler's own start is 9 dB louder than what plays a recording begins at.
     ByHand {
         begins: &[("level", levels::RECORDING)],
-        ..words("sampler", "Plays a recording")
+        ..words("sampler", "Plays a sample")
     },
     words("grains", "A cloud of tiny pieces"),
     words("notes", "An empty one, for a layer"),
@@ -569,7 +569,7 @@ impl What {
                 let records = draft.records();
                 let name = records.name(id).filter(|_| id.kind() == Kind::Sample);
                 let Some(name) = name else {
-                    let wrong = "that recording isn't in the song".into();
+                    let wrong = "that sample isn't in the song".into();
                     return Err(not_there(Some(id), wrong));
                 };
                 let whole = |field| records.value(id, field).and_then(|value| value.whole());

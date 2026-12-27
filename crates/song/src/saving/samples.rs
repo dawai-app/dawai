@@ -184,7 +184,7 @@ impl Samples {
         let (mut has_any, mut missing) = (false, vec![]);
         for (file, called) in files {
             if !goes_on() {
-                return Err(io::Error::other("copying its recordings took too long"));
+                return Err(io::Error::other("copying its samples took too long"));
             }
             // Only an ordinary file with the right sound in it is ever read, whatever is in a folder that came from someone else.
             let Found::At(from) = self.find(&file)? else {

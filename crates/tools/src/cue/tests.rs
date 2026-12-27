@@ -590,7 +590,7 @@ fn a_ramp_says_when_it_begins_and_where_it_arrives() {
     let mut song = playing();
     let said = song.cues(json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}));
     let says =
-        "lands at bar 2, in 1.5 s: ramp Energy to 90 % over 16 bars. It gets there at bar 18.";
+        "lands at bar 2, in 1.5 s: fade Energy to 90 % over 16 bars. It gets there at bar 18.";
     assert_eq!(after_number(&said), says);
     let number = song.stage().waiting()[0].number;
     let said = song.cues(json!({"do": [{"stop": "energy"}]}));

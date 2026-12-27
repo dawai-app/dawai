@@ -18,7 +18,7 @@ export const NODES: NodeInfo[] = [
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000, fast: true })], { add: "Darker or thinner" }),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"], add: "Evens loudness" }),
-  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true, add: "Plays a recording", list: { id: "samples", help: "", each: [
+  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true, add: "Plays a sample", list: { id: "samples", help: "", each: [
     setting("sample", "sample", "never", { automates: false }),
     setting("lowest", "pitch", "never", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "never", { low: 0, high: 127, start: 127 }), setting("follow", "switch", "never", { start: true }),
     setting("trim", "db", "evenly", { low: -24, high: 24, start: 0 }), setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 }),
@@ -48,7 +48,7 @@ const toolSetting = (id: string, unit: SettingInfo["unit"], more: Partial<Settin
 const tool = (id: string, settings: SettingInfo[], more: Partial<NoteTool> = {}): NoteTool => ({ id, name: id[0]!.toUpperCase() + id.slice(1), about: "", pitch: false, settings, ...more });
 /** One of each sort. The app only knows the tools from dawai's list, so what's here is for tests and the gallery alone. */
 export const NOTE_TOOLS: NoteTool[] = [
-  tool("snap", [toolSetting("grid", "choice", { choices: ["1/8", "1/16", "1/8 T"], start: "1/16" })], { name: "Snap to grid", main: "grid", grid: "grid" }),
+  tool("snap", [toolSetting("grid", "choice", { choices: ["1/8", "1/16", "1/8 T"], start: "1/16" })], { name: "Quantize", main: "grid", grid: "grid" }),
   tool("swing", [toolSetting("percent", "percent", { name: "Amount", low: 50, high: 70, start: 50 }), toolSetting("notes", "choice", { name: "Which notes", choices: ["1/8", "1/16"], start: "1/16" })], { main: "percent" }),
   tool("humanise", [toolSetting("timing", "percent", { low: 0, high: 100, start: 0 }), toolSetting("velocity", "percent", { low: 0, high: 100, start: 0 }), toolSetting("seed", "count", { low: 0, high: 999_999, start: 1 })], { main: "timing" }),
   tool("transpose", [toolSetting("semitones", "semitones", { low: -48, high: 48, start: 0 })], { pitch: true, main: "semitones" }),

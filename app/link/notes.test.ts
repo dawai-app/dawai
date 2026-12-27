@@ -98,7 +98,7 @@ test("at one start a selected note's bar shows, then the highest. A paste leaves
 });
 
 test("a note tool is sent with the selected notes, a stretch or neither, and the notice counts the notes that went", async () => {
-  const { pretend, act, said, asked, clip, first, second } = await start(), snap = { id: "snap", name: "Snap to grid" };
+  const { pretend, act, said, asked, clip, first, second } = await start(), snap = { id: "snap", name: "Quantize" };
   pretend.acts = { did: [] };
   await act.shape(clip, snap, { grid: "1/16" }, { notes: [first] });
   pretend.acts = { did: [] };

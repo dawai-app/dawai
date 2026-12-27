@@ -248,15 +248,27 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         r#"make verse row name=Verse order=1.0"#,
-        r#"added the row Verse
-         added the row Verse"#,
+        r#"added the scene Verse
+         added the scene Verse"#,
+    ),
+    (
+        r#"make second row name=Scene_2 order=2.0
+         make third row name=Row_3 order=3.0"#,
+        r#"added 2 scenes
+         added Scene 2
+         added Scene 3"#,
+    ),
+    (
+        r#"set second order=0.5"#,
+        r#"changed the order of the scenes
+         Scene 2: moved in the order"#,
     ),
     (
         r#"clear chop2 at
          clear chop2 for
          set chop2 row=@verse"#,
-        r#"moved "Chop" on Voice from bar 29 to row Verse
-         moved "Chop" on Voice from bar 29 to row Verse"#,
+        r#"moved "Chop" on Voice from bar 29 to scene Verse
+         moved "Chop" on Voice from bar 29 to scene Verse"#,
     ),
     (
         r#"set chop loop=6q"#,
@@ -273,7 +285,7 @@ const EXAMPLES: &[(&str, &str)] = &[
          make dustout cable from=@dust tap=after to=@main
          make grit node in=@dust is=tape name=Grit on=yes"#,
         r#"added the track Dust
-         added the track Dust, with 1 node, 1 cable"#,
+         added the track Dust, with 1 device, 1 cable"#,
     ),
     (
         r#"set dust name=Rain"#,
@@ -295,7 +307,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         r#"remove dust"#,
         r#"removed the track Rain
-         removed the track Rain, with 2 nodes, 3 cables
+         removed the track Rain, with 2 devices, 3 cables
          Voice now goes nowhere"#,
     ),
     (
@@ -909,13 +921,13 @@ fn several_nodes_in_a_row_go_in_and_come_out() {
          make pq cable from=@p to=@q into=sound
          make qb cable from=@q to=@b into=sound",
     );
-    assert_eq!((&*put_in[0], put_in.len()), ("added 2 nodes to Bass", 3));
+    assert_eq!((&*put_in[0], put_in.len()), ("added 2 devices to Bass", 3));
     let taken_out = told.told(
         "remove p
          remove q
          make ab cable from=@a to=@b into=sound",
     );
-    let title = "removed 2 nodes from Bass";
+    let title = "removed 2 devices from Bass";
     assert_eq!((&*taken_out[0], taken_out.len()), (title, 3));
 }
 

@@ -76,7 +76,7 @@ fn settings_and_lists_are_checked() {
         ("cycle", line(&[(0, 1.0), (9, 99.0)]), "cycle goes from"),
         ("cycle", line(&[(9, 1.0), (9, 2.0)]), "aren't in order"),
         ("cycle", line(&[]), "empty curve"),
-        ("cycle", Set::Sample(None), "isn't a recording"),
+        ("cycle", Set::Sample(None), "isn't a sample"),
         ("speed", Set::Still(1.0), "no setting \"speed\""),
     ] {
         let said = refused(|w| {

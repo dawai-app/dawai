@@ -323,7 +323,7 @@ fn clip(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Ref
             }
             (false, false) => {
                 let fix =
-                    "Use \"at\": \"17|1\" for the timeline, or \"row\": \"Row 1\" for the grid";
+                    "Use \"at\": \"17|1\" for the timeline, or \"row\": \"Scene 1\" for the grid";
                 return Err(Refusal::new("A copy needs a place", fix));
             }
             _ => return Err(one_of_the_two()),
@@ -431,7 +431,7 @@ pub(super) fn move_clip(
                 _ => return Err(one_of_the_two()),
             },
             (false, false) => {
-                let fix = "Use \"at\": \"17|1\" for the timeline, \"row\": \"Row 1\" for the grid, or \"to\" for another \
+                let fix = "Use \"at\": \"17|1\" for the timeline, \"row\": \"Scene 1\" for the grid, or \"to\" for another \
                            track";
                 return Err(Refusal::new("A move needs a place", fix));
             }

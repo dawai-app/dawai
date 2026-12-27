@@ -182,15 +182,15 @@ impl SongDraft<'_> {
             let there = records.get(node).filter(|_| node.kind() == Kind::Node);
             let Some(record) = there else {
                 return refuse(
-                    format!("there's no node {node}"),
-                    "Name a node that's there",
+                    format!("there's no device {node}"),
+                    "Name a device that's there",
                     Why::NotThere,
                     node,
                 );
             };
             if record.get("own").is_some() {
                 return refuse(
-                    "it's one of the nodes every track has",
+                    "it's one of the devices every track has",
                     "Add a new one instead, or copy the track",
                     Why::NotAllowed,
                     node,

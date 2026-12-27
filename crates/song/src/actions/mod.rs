@@ -366,8 +366,8 @@ impl SongDraft<'_> {
             Order::After(after) => match all.iter().position(|id| *id == after) {
                 Some(at) => at + 1,
                 None => {
-                    let wrong = format!("there's no {kind} {after}");
-                    let fix = format!("Name a {kind} that's there");
+                    let wrong = format!("there's no {} {after}", kind.called());
+                    let fix = format!("Name a {} that's there", kind.called());
                     return refuse(wrong, fix, Why::NotThere, after);
                 }
             },
@@ -402,8 +402,8 @@ impl SongDraft<'_> {
             let can_move = [Kind::Track, Kind::Row].contains(&kind) && id != Id::MAIN;
             if !can_move || draft.records().get(id).is_none() {
                 return refuse(
-                    format!("{id} isn't a track or a row that can be moved"),
-                    "Name a track or a row that's there. The final mix is always last",
+                    format!("{id} isn't a track or a scene that can be moved"),
+                    "Name a track or a scene that's there. The final mix is always last",
                     Why::NotAllowed,
                     id,
                 );
@@ -483,7 +483,7 @@ impl SongDraft<'_> {
         let types = self.records().nodes().all();
         let Some(sends) = types.iter().find(|node| node.only_sends_on) else {
             return refuse(
-                "there's no node that sends sound on",
+                "there's no device that sends sound on",
                 "Use a plain cable",
                 Why::NotThere,
                 from,

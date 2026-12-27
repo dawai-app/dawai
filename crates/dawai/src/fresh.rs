@@ -231,7 +231,7 @@ impl tools::Recorder for Fresh {
 fn too_big(Full { needs, used, limit }: &Full) -> String {
     let mb = |bytes: &u64| bytes.div_ceil(1_000_000);
     format!(
-        "it needs {} MB of memory, and the other recordings use {} of {} MB",
+        "it needs {} MB of memory, and the other samples use {} of {} MB",
         mb(needs),
         mb(used),
         mb(limit)
