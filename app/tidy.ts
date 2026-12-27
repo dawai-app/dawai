@@ -21,9 +21,11 @@ await Promise.all(jobs.map(async ([d, size]) => {
   for (const v of ["clips", "song", "sound"]) { await go(`view=${v}`); await shot(v); await check(v); }
   for (const v of ["clips", "song", "sound"]) { await go(`view=${v}&kind=empty`); await shot(`empty-${v}`); await check("empty " + v); }
   await go("view=clips&agents=1"); await check("agents"); await shot("clips-agents");
-  await go("view=clips"); await step("master-pressed", () => page.locator('[data-do="sel:main"]').first().click());
+  for (const v of ["song", "clips", "sound"]) { await go(`view=${v}`); await step("master-from-" + v, async () => { await page.locator('[data-do="sel:main"]').first().click(); await page.waitForTimeout(100); const n = await page.locator('.devs[data-chain="main"] .dev:visible').count(); console.log(d, size, "Master pressed in", v, "-> boxes with knobs:", n); }); }
+  await go("view=clips"); await step("recording", () => page.locator('[data-do="rec"]').click());
+  await go("view=song"); await step("track-from-song", () => page.locator('[data-do^="sel:"]').nth(3).click());
   await go("view=clips&sel=dub"); await shot("clips-echo-chosen");
-  await go("view=song&unfold="); await step("song-unfolded", () => page.evaluate(() => { const g = globalThis as any; (document.querySelectorAll("[data-do^=unfold]")[2] as HTMLElement).click(); }));
+  await go("view=song"); await step("song-unfolded", () => page.evaluate(() => { const g = globalThis as any; (document.querySelectorAll("[data-do^=unfold]")[2] as HTMLElement).click(); }));
   await go("view=clips"); await step("catch", () => page.locator('[data-f="pop:catch"]').click());
   await go("view=clips"); await step("tip-auto", async () => { await page.locator('.ics [data-do="autoall"]').hover(); await page.waitForTimeout(450); });
   await go("view=clips"); await step("macros", () => page.locator('[data-f="pop:macros"]').first().click());
@@ -33,7 +35,7 @@ await Promise.all(jobs.map(async ([d, size]) => {
   const mid = async (q: string, dx = 0.5, dy = 0.5) => { const b = (await page.locator(q).first().boundingBox())!; return { x: b.x + b.width * dx, y: b.y + b.height * dy }; };
   await drag("Echo", () => mid('[data-chain="main"] [data-box]:nth-child(3)', 0.9, 0.9), "drag-master", "clips");
   await drag("Reverb", () => mid('[data-track]:not([data-track="main"]) .ct .clip', 0.5, 0.5), "drag-track", "clips");
-  await drag("Dub throw", () => mid(".sound .sel [data-box]:nth-child(3)", 0.95, 0.5), "drag-between", "sound");
+  await drag("Dub throw", () => mid(".sound .urow:nth-child(4) [data-box]:nth-child(2)", 0.95, 0.5), "drag-between", "sound");
   await drag("Harbour", () => mid("[data-slot].empty"), "drag-sample", "clips");
   const sent = await page.locator(".kn.mini[role=slider]").count(); console.log(d, size, "send knobs", sent);
   await page.close();
