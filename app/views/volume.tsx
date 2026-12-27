@@ -4,6 +4,8 @@ import { Icon, IconButton, PanelUnder, useDial, useFrame } from "../look/index.t
 import type { Act, Volume as State } from "./model.ts";
 
 const LOWEST = -60, START = -24; // dB
+/** The pixels of dragging from Off to Full, however short the level is drawn: about half a dB each. */
+const DRAG = 120;
 /** Upward the sound follows at 30 dB a second, as in dawai itself. The bar shows that. */
 const RISES = 30 / -LOWEST;
 const placeOf = (db: State["db"]) => (db === "off" ? 0 : Math.max(0, Math.min(1, 1 - db / LOWEST)));
@@ -41,7 +43,7 @@ function Level({ volume, act }: { volume: State; act: Act }) {
     void Promise.resolve(act.volume(volumeAt(to))).finally(() => setWaits((n) => n - 1));
   };
   const text = no ? no.word : volumeText(db);
-  const { props, turning } = useDial({ name: "Volume", value: place, text, start: placeOf(START), disabled: !!no, onTurn: turn }, { along: "right", reach: "itself" });
+  const { props, turning } = useDial({ name: "Volume", value: place, text, start: placeOf(START), disabled: !!no, onTurn: turn }, { along: "right", reach: DRAG });
   // An answer can come before React has drawn the waiting for it. So it looks again whenever the hand's place changes.
   useEffect(() => { if (!turning && !waits) setMine(undefined); }, [turning, waits, mine]);
   // What's heard: up slowly and down at once. It's drawn on every frame, and never goes through React.

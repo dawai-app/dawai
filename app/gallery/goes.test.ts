@@ -54,8 +54,8 @@ test("Remove takes that one cable, and Undo brings back the same amount", async 
   await page.keyboard.press("Control+z");
   await button(page, "Output of Perc: Room +1").waitFor();
   assert.equal(await reads(page, "Perc to Echo"), was);
-  assert.match((await reads(page, "Perc to Room"))!, /moved by Energy/);
-  await panel(page, "Perc").getByText("Moved by Energy", { exact: true }).waitFor();
+  assert.match((await reads(page, "Perc to Room"))!, /mapped: Energy/);
+  await panel(page, "Perc").getByText("Mapped: Energy", { exact: true }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
@@ -113,7 +113,7 @@ test("while something moves a send, its number beside the place runs, and the li
   assert.deepEqual(await problems(page), []);
   await move();
   await shows(stored, "Moved by automation");
-  await room.getByText("Moved by Energy", { exact: true }).waitFor();
+  await room.getByText("Mapped: Energy", { exact: true }).waitFor();
   assert.deepEqual(faults, []);
 });
 
@@ -123,7 +123,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const move = async (from: string) => {
     await button(page, "Output of Perc: Room +1").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Move this with…" }).click();
+    await page.getByRole("menuitem", { name: "Map to…" }).click();
     await page.getByRole("menuitem", { name: from }).click();
   };
   await move("A new macro");
@@ -136,7 +136,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   await answered(page);
   assert.deepEqual(await cables(), []);
   await move("Energy");
-  await page.getByRole("dialog", { name: "What Energy moves" }).getByRole("slider", { name: /Echo/ }).waitFor();
+  await page.getByRole("dialog", { name: "Mappings of Energy" }).getByRole("slider", { name: /Echo/ }).waitFor();
   await answered(page);
   assert.deepEqual(await cables(), [["level", 6]]);
   assert.deepEqual(await problems(page), []);

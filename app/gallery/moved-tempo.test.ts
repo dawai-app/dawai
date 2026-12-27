@@ -84,7 +84,7 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
   for (const [state, hint, way] of [
     ["tempo-you", "96 bpm, moved by you", "Back to 122"],
     ["tempo-agent", "96 bpm, moved by Moss", "Back to 122"],
-    ["tempo-macro", "96 bpm, moved by Energy", "Back to 122"],
+    ["tempo-macro", "96 bpm, mapped: Energy", "Back to 122"],
     ["tempo-ramp", "104 bpm, to 96, moved by Moss", "Back to 122"],
     ["tempo-changes", "96 bpm, moved by Moss", "Song’s tempo"],
   ] as const) {
@@ -148,10 +148,10 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   const { page, faults } = await open();
   const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
   const edits = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => ("field" in s ? [s.field, "now" in s ? s.now : null] : [])));
-  const list = page.getByRole("dialog", { name: "What Energy moves" }), row = list.getByRole("slider", { name: "How far Energy moves the tempo" });
+  const list = page.getByRole("dialog", { name: "Mappings of Energy" }), row = list.getByRole("slider", { name: "How far Energy moves the tempo" });
   const pick = async () => {
-    await page.getByRole("button", { name: /^Moves .*: Energy$/ }).click();
-    await list.getByRole("button", { name: "+ Move something else…" }).click();
+    await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).click();
+    await list.getByRole("button", { name: "+ Map to…" }).click();
     await page.locator(".tempo [data-pick=can]").waitFor();
   };
   // Escape leaves it, and then the button is what it was.
@@ -173,7 +173,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await list.getByText("up to +10 bpm").waitFor();
   assert.deepEqual(await problems(page), []);
   // The check of the screen puts the notice away with Escape, and that closes the list first.
-  await page.getByRole("button", { name: "Moves 2 things: Energy" }).click();
+  await page.getByRole("button", { name: "2 mappings: Energy" }).click();
   // Typed, it goes further than the slider.
   await row.focus();
   await page.keyboard.press("Enter");
@@ -188,14 +188,14 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await page.keyboard.press("Escape");
   // The other way round, from the panel.
   await button(page).click();
-  await panel(page).getByRole("button", { name: "Move this with…" }).click();
+  await panel(page).getByRole("button", { name: "Map to…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await row.waitFor();
   await answered();
   assert.deepEqual((await edits()).at(-1), ["tempo", 10]);
   await page.keyboard.press("Escape");
   await button(page).click();
-  await panel(page).getByRole("button", { name: "What moves this" }).waitFor();
+  await panel(page).getByRole("button", { name: "Mappings" }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

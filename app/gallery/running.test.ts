@@ -20,7 +20,7 @@ test("the number follows what's heard, keeps its width, and says where it was le
   const { page, faults } = await gallery.open("view=Song&pretend=");
   const big = page.locator(".knob", { has: knob(page) }), number = big.locator(".reads"), wide = () => big.evaluate((e) => [e.getBoundingClientRect().width, e.querySelector(".reads")!.scrollWidth <= e.clientWidth]);
   const said = () => knob(page).getAttribute("aria-valuetext");
-  const shows = (text: string) => page.waitForFunction((text) => document.querySelector(".knob.large .reads")!.textContent === text, text);
+  const shows = (text: string) => page.waitForFunction((text) => document.querySelector(".knob.row .reads")!.textContent === text, text);
   const before = await wide();
   assert.equal(await number.textContent(), "35 %");
   assert.equal(await big.locator(".wave").isVisible(), false);
@@ -86,14 +86,14 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   const small = page.locator(".patch .knob", { has: page.getByRole("slider", { name: "Cutoff" }) }).nth(1), cutoff = small.getByRole("slider");
   await small.waitFor();
-  const shows = (text: string | null) => page.waitForFunction((text) => (document.querySelector(".knob.large .note")?.textContent ?? null) === text, text);
+  const shows = (text: string | null) => page.waitForFunction((text) => (document.querySelector(".knob.row .note")?.textContent ?? null) === text, text);
   const heard = () => Promise.all([knob(page), cutoff].map((k) => k.getAttribute("aria-valuetext"))), height = () => small.evaluate((e) => e.getBoundingClientRect().height), tall = await height();
   const signs = () => small.evaluate((e) => [".wave", ".by .mark", ".off-mark"].map((s) => !!e.querySelector(s)?.checkVisibility()));
   const stored = (await cutoff.getAttribute("aria-valuetext"))!;
 
   const ramp = { does: "ramp", by: "a2", on: true, to: 90, ends: 52 } as const;
   await has(page, ramp);
-  await shows("Moss: to 90\u00a0%, 3 bars left");
+  await shows("to 90\u00a0%, 3 bars");
   const said = ["Left at 35 %. Moss’s fade is moving it to 90 %.", `Left at ${stored}. Moss’s fade is moving it to 2 kHz.`];
   assert.deepEqual(await heard(), said);
   assert.equal(await cutoff.getAttribute("title"), `Left at ${stored}. Moss’s fade is moving it to 2 kHz, 3 bars left.`);
@@ -102,14 +102,14 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   await frames(page);
   assert.deepEqual(await problems(page), []);
   await has(page, { ...ramp, ends: 44 });
-  await shows("Moss: to 90\u00a0%, 1 bar left");
+  await shows("to 90\u00a0%, 1 bar");
   assert.deepEqual(await heard(), said, "the bars that are left aren't read out");
   // It has arrived, or was stopped, and nothing brings back what was stored.
   await has(page, { does: "ramp", by: "a2", on: false });
   await shows("Overridden");
   assert.deepEqual(await heard(), ["Left at 35 %. Overridden by Moss’s fade.", `Left at ${stored}. Overridden by Moss’s fade.`]);
   await has(page, { does: "ramp", on: true, to: 90, ends: 48 });
-  await shows("Fade: to 90\u00a0%, 2 bars left");
+  await shows("to 90\u00a0%, 2 bars");
   assert.deepEqual(await signs(), [true, false, false], "nobody's");
   await has(page, { does: "curve" });
   await shows("Automation");

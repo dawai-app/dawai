@@ -1,8 +1,8 @@
 /* Where things go. How they look comes from look/. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) auto / var(--browser-wide) 124px minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top top" "browser macros road side" "browser macros view side" "browser macros view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
-.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px auto 80px minmax(0, 1fr) auto / var(--browser-wide) minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top" "pinned pinned pinned" "browser road side" "browser view side" "browser view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame:has(> .road.grows) { grid-template-rows: 54px auto minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
 /* What each panel takes, while it's open. The small window's browser is narrower. */
 .frame { --browser-wide: 0px; --side-wide: 0px; }
 .frame.has-browser { --browser-wide: 256px; }
@@ -12,7 +12,8 @@ html { overscroll-behavior: none; }
 .browser > .scrolls { flex: 1; padding: 6px 10px 20px; }
 /* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
 @media (width < 1200px) { .browser .sounds .finds { flex-wrap: wrap; } .browser .sounds .finds .field { flex-basis: 100%; } }
-.topbar .sides, .agent-icons, .agent-icons > span { display: flex; gap: 4px; }
+.topbar .sides, .topbar .pins-button, .agent-icons, .agent-icons > span { display: flex; gap: 4px; }
+@media (width < 1200px) { .topbar .pins-button .word { display: none; } }
 .topbar .spacer { flex: 1 1 0; min-width: 0; }
 /* In the top bar an icon has no ground until it's pointed at, lit or pressed. */
 .topbar .button.icon-button:not(.lit, [aria-pressed="true"], :hover) { background: none; }
@@ -22,7 +23,7 @@ html { overscroll-behavior: none; }
 .button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
-.scrolls, .bigs, .box-panel { position: relative; }
+.scrolls, .pins, .box-panel { position: relative; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 
@@ -132,19 +133,22 @@ html { overscroll-behavior: none; }
 .topbar .choices kbd { display: none; } /* the keys are on "Keyboard shortcuts" */
 .topbar [data-off] .button.button { background: none; color: var(--dim); box-shadow: none; outline: none; }
 
-.macros { grid-area: macros; position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
-/* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
-.bigs { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 8px; flex: 0 1 auto; min-height: 0; margin: -10px -8px 0; padding: 10px 8px 0; overflow: hidden auto; scrollbar-width: none; scroll-padding-block: 12px; }
-.bigs > * { flex: none; }
-/* Cut-off words fade out. Only the mask's opacity counts, not its colour. */
-.bigs:is([data-above], [data-below]) { mask-image: linear-gradient(transparent, var(--ink) var(--fade-top, 0px), var(--ink) calc(100% - var(--fade-foot, 0px)), transparent); }
-.bigs[data-above] { --fade-top: 12px; }
-.bigs[data-below] { --fade-foot: 12px; }
-/* Knob, name, number and button stand close, and below them is room for the knob's line of two rows, so the next knob
- *  stays where it is when one comes. */
-.macro { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: calc(131px + 2.6 * var(--text-small)); }
-/* What a macro moves opens beside the column, up or down, whichever has more room. */
-.popover:has(> .moves) { position-area: inline-end span-block-end; position-try-order: most-height; position-try-fallbacks: flip-block; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+/* The pinned row, over the whole width: two rows of knobs, and then they scroll. "+ Macro" stays at its end. */
+.pinned { grid-area: pinned; display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.pins { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 14px; min-width: 0; max-height: 108px; overflow: hidden auto; padding: 0 2px; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.pins > .none { margin: 0; line-height: 54px; color: var(--dim); }
+.pinned > .add-macro { display: flex; align-items: center; height: 54px; }
+.macro { width: 144px; height: 54px; }
+/* The face at the left, and beside it the name, the number and one line for what has it, which keeps its place while empty. */
+.macro .knob.row { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 24px 15px 15px; column-gap: 10px; width: 100%; height: 54px; text-align: left; justify-items: start; }
+.macro .knob.row > * { grid-column: 2; min-width: 0; max-width: 100%; line-height: 15px; }
+.macro .knob.row > .face { grid-column: 1; grid-row: 1 / 4; align-self: center; margin: 0; --d: 32px; }
+.macro .knob.row > .name, .macro .knob.row > .rename { grid-row: 1; align-self: center; line-height: 24px; }
+.macro .knob.row .name .button { display: block; max-width: 100%; min-height: 24px; height: 24px; padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.macro .knob.row > .reads, .macro .knob.row > .typing { grid-row: 2; white-space: nowrap; }
+.macro .knob.row > .note { grid-row: 3; display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
+/* What a macro moves opens under its name. */
+.popover:has(> .moves) { position-area: block-end span-inline-end; position-try-order: most-height; position-try-fallbacks: flip-inline; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .moves { display: grid; gap: 8px; }
 .moves h3 { margin: 4px 0 0; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--dim); }
 .moves p { margin: 0; }
@@ -153,12 +157,13 @@ html { overscroll-behavior: none; }
 .move > .amount, .move > .problem { grid-column: 1 / -1; }
 .move .amount { width: 100%; }
 .move .what { overflow-wrap: anywhere; }
-/* Close to what's round it: at 1440 × 900 there's still room for three knobs and the Ramp box. */
-.macros > .add-macro { display: grid; justify-items: center; margin: -10px 0 -6px; }
-.macros > .add-macro, .macros > .autoback, .macros > .record, .macros > .ramp-box, .macros > .ramp-fold { flex: none; }
-.ramp-box { width: 100%; }
-/* Volume is at the foot, and stays in sight while the knobs scroll. */
-/* Folded, the box keeps its width, out of sight and out of reach, so that how high it would be can be measured. */
+/* "Fade to…": the panel stands beside its control. The control is marked by a place of its own, which outlives a list it's in. */
+.fade-at { position: fixed; pointer-events: none; }
+.popover:has(> .fade) { position-area: inline-end span-block-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; margin: 0 6px; }
+.fade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 200px; justify-items: start; }
+.fade .field { grid-template-columns: 40px auto; align-items: center; }
+.fade .field .box { width: 96px; }
+.fade .field .problem { grid-column: 1 / -1; max-width: 200px; }
 /* Volume, in the top bar: a short level lying down. The handle is where it was put, and the bar behind it is what's heard. */
 .volume { display: flex; align-items: center; gap: 5px; color: var(--dim); }
 .volume .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -169,24 +174,6 @@ html { overscroll-behavior: none; }
 .volume.none .bar { display: flex; align-items: center; justify-content: center; background: var(--well); cursor: default; }
 .volume.none .bar::before { display: none; }
 .volume .why { font-size: var(--text-small); }
-.ramp-box.folded { position: absolute; top: 0; left: 8px; right: 8px; width: auto; visibility: hidden; }
-.ramp-fold { display: grid; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
-/* It has the column's whole width: a second line would take room from the big knobs. */
-.ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
-/* A line each, so "2000 Hz" fits. A refusal has the whole width. */
-.ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }
-.ramp-box .field .problem { grid-column: 1 / -1; }
-.ramp-box .field .box { width: 100%; padding-right: 5px; font-size: var(--text-small); }
-.ramp-box .field input { padding: 0 0 0 5px; }
-/* A low window: smaller big knobs that stand closer, so three fit whole. Each still keeps two rows for a line. */
-@media (height < 800px) {
-  .macros { gap: 10px; padding-bottom: 10px; }
-  .macros .bigs { gap: 0; }
-  .macros > .add-macro { margin: 0; }
-  .macros .knob.large { --d: 51px; } /* a 48 px ring */
-  .macros .macro { min-height: calc(114px + 2.6 * var(--text-small)); }
-}
-.ramp-box { margin-top: auto; }
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
@@ -525,7 +512,7 @@ html { overscroll-behavior: none; }
 .out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .out.muted { grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
 .sound-row > .row-nodes { position: relative; flex: 1; min-width: 0; }
-/* From the macros, across the window, behind every box. */
+/* From the pinned row, across the window, behind every box. */
 .sound .cables { position: fixed; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }

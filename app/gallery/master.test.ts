@@ -126,7 +126,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   // A macro moves the limiter's Push: the box is on Master's row as it's on a track's, and a cable comes to it.
   const cables = page.locator(".sound .cables .cable"), before = await cables.count();
   await patch.getByRole("slider", { name: "Push" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move this with…" }).click();
+  await page.getByRole("menuitem", { name: "Map to…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await answered(page);
   await page.waitForFunction((n) => document.querySelectorAll(".sound .cables .cable").length === n + 1, before);

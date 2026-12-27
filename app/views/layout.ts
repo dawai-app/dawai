@@ -19,6 +19,13 @@ export function remember(by: Record<string, unknown>) {
   } catch {} // then it's forgotten when the window closes
 }
 
+/** The row behind "Pinned": shut until it's pressed, and then open until it's pressed again. */
+export function usePinned(): [boolean, (open: boolean) => void] {
+  const [is, change] = useState(() => remembered().pinned === true);
+  const set = useCallback((open: boolean) => { remember({ pinned: open }); change(open); }, []);
+  return [is, set];
+}
+
 export interface Sides { browser: boolean; agents: boolean }
 
 const narrowNow = () => matchMedia(NARROW).matches;

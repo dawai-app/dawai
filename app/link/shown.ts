@@ -503,7 +503,7 @@ export class Shown {
         return { ...this.#node(n), moves, links, ...(also.length && { also }) };
       }
       const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${one.says.toLowerCase()}` : one.says);
-      const state = what === undefined ? (n.on ? "Moves nothing yet" : "Off, moves nothing yet") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
+      const state = what === undefined ? (n.on ? "Not mapped" : "Off, not mapped") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
       return this.#node(n, undefined, { state, links, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) } as Partial<Control>);
     });
     // One that this window doesn't know may play notes, for all it can tell.

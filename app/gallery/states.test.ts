@@ -20,7 +20,7 @@ test("no cable in Sound goes behind anything, in every state", { concurrency: 3 
       for (let at = 0; ; at += 23) { // however far it's scrolled
         rows.scrollTo(0, at);
         await (window as unknown as { settled: () => Promise<void> }).settled();
-        const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .macros .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
+        const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .pinned .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
         for (const c of document.querySelectorAll<SVGPathElement>(".sound-rows .cable")) {
           cables++;
           for (let d = 0, all = c.getTotalLength(); d < all; d += 2) {

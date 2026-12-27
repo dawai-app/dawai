@@ -71,20 +71,22 @@ test("keys held down act once, and caps lock doesn't matter", async () => {
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
 });
 
-test("cables stay on their knobs when the macros or the window scroll", async () => {
+test("cables stay on their knobs when the pinned row or the window scroll", async () => {
   const { page } = await open("view=Sound");
   await page.setViewportSize({ width: 900, height: 560 });
+  // Three rows of knobs, so that the pinned row scrolls.
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 18 }, (_, i) => (i < 3 ? s.macros[i]! : { ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
   const off = async () => { await settled(page); return page.evaluate(() => {
-    const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
+    const knobs = [...document.querySelectorAll(".pinned .face")].map((k) => k.getBoundingClientRect());
     const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
-    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
+    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.left - 1 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
   }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
-  await page.locator(".macros .bigs").evaluate((e) => e.scrollTo(0, 20));
-  assert.equal(await page.locator(".macros .bigs").evaluate((e) => e.scrollTop), 20);
-  assert.ok((await off()) < 1, "after the macros scroll");
+  await page.locator(".pins").evaluate((e) => e.scrollTo(0, 20));
+  assert.equal(await page.locator(".pins").evaluate((e) => e.scrollTop), 20);
+  assert.ok((await off()) < 1, "after the pinned row scrolls");
   await page.evaluate(() => scrollTo(100, 0));
   assert.equal(await page.evaluate(() => scrollX), 100);
   assert.ok((await off()) < 1, "after the window scrolls");
@@ -104,15 +106,15 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   const after = async () => { await settled(page); return bright(); };
   await page.locator(".sound-rows .cable").first().waitFor();
   const usual = await bright();
-  await page.locator(".macros [aria-label=Energy]").hover();
+  await page.locator(".pinned [aria-label=Energy]").hover();
   const energy = await after();
   assert.equal(energy.split(", ").length, 4, energy); // two of its own, two through Dirt
   assert.ok(await page.locator(".sound-rows .cable.faded").count() > 0);
   await page.mouse.move(700, 850);
   assert.equal(await after(), usual);
-  await page.locator(".macros [aria-label=Dirt]").focus();
+  await page.locator(".pinned [aria-label=Dirt]").focus();
   // Back over Energy's button for what it moves, which brings out the same, to its knob.
-  for (const at of ["Moves 2 things: Energy", "Energy"]) {
+  for (const at of ["2 mappings: Energy", "Energy"]) {
     await page.keyboard.press("Shift+Tab");
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), at);
     assert.equal(await after(), energy);
@@ -120,7 +122,7 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
   await page.mouse.move(720, 840);
   assert.equal(await after(), energy);
-  const space = page.locator(".macros [aria-label=Space]");
+  const space = page.locator(".pinned [aria-label=Space]");
   await space.hover();
   assert.notEqual(await after(), energy);
   await space.dispatchEvent("pointerout", { bubbles: true });
@@ -129,10 +131,10 @@ test("a macro shows what it moves, also through another macro, when it's pointed
 
 test("turning a macro turns the macro it moves", async () => {
   const { page } = await open("view=Sound");
-  const dirt = page.locator(".macros [aria-label=Dirt]"), was = await dirt.getAttribute("aria-valuetext") ?? await dirt.getAttribute("aria-valuenow");
-  await page.locator(".macros [aria-label=Energy]").focus();
+  const dirt = page.locator(".pinned [aria-label=Dirt]"), was = await dirt.getAttribute("aria-valuetext") ?? await dirt.getAttribute("aria-valuenow");
+  await page.locator(".pinned [aria-label=Energy]").focus();
   await page.keyboard.press("End");
-  await page.waitForFunction((w) => { const d = document.querySelector(".macros [aria-label=Dirt]")!; return (d.getAttribute("aria-valuetext") ?? d.getAttribute("aria-valuenow")) !== w; }, was);
+  await page.waitForFunction((w) => { const d = document.querySelector(".pinned [aria-label=Dirt]")!; return (d.getAttribute("aria-valuetext") ?? d.getAttribute("aria-valuenow")) !== w; }, was);
 });
 
 test("a name opens a panel about that person, also from “more”, by keyboard", async () => {
@@ -406,7 +408,7 @@ test("the editor: the Grid button's name stays still when another clip is shown"
 test("the sound is lost partway: launched clips go dark, a drag stops counting, and the keyboard's place comes back", async () => {
   const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing");
   assert.equal(await lit.count(), 5);
-  const knob = page.locator(".macros [aria-label=Energy]"), box = (await knob.boundingBox())!, reached = () => page.evaluate(() => (window as unknown as { reached: () => number }).reached());
+  const knob = page.locator(".pinned [aria-label=Energy]"), box = (await knob.boundingBox())!, reached = () => page.evaluate(() => (window as unknown as { reached: () => number }).reached());
   await knob.focus();
   await page.mouse.move(box.x + 30, box.y + 30);
   await page.mouse.down();

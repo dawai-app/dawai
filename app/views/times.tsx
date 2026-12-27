@@ -27,7 +27,7 @@ function facts(song: Song, now: Now) {
   const who = moved?.macro ?? (moved?.who && (moved.who.shape === 0 ? "you" : moved.who.name));
   return {
     bpm: `${number} bpm`, to: ramp ? `, to ${Math.round(ramp.to)}` : "", signature: `${top}/${bottom}`, key: keyName(song.key),
-    moved: moved && `, moved${who ? ` by ${who}` : ""}. The song’s tempo is ${Math.round(own * 10) / 10}.`,
+    moved: moved && `, ${moved.macro ? `mapped: ${moved.macro}` : `moved${who ? ` by ${who}` : ""}`}. The song’s tempo is ${Math.round(own * 10) / 10}.`,
   };
 }
 

@@ -440,13 +440,13 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   const { page, faults } = await gallery.open("view=Sound&pretend=filled&tab=sound");
   await page.locator("[data-item][aria-label^=Stutter]").first().click();
   await page.getByRole("slider", { name: "Slice", exact: true }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move this with…" }).waitFor();
+  await page.getByRole("menuitem", { name: "Map to…" }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "Automation…" }).count(), 0);
 
   const song = await gallery.open("view=Clips&pretend=sends");
   await song.page.getByRole("button", { name: /^Output of Perc: / }).click();
   await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
-  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Move this with…", "Fade to…", "Automation…"]);
+  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Map to…", "Fade to…", "Automation…"]);
   await choose(song.page, "Automation…");
   await song.page.getByRole("application", { name: "Echo: Level line", exact: true }).waitFor();
   assert.ok(await inSight(song.page, "Echo: Level"));
