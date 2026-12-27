@@ -123,6 +123,8 @@ html { overscroll-behavior: none; }
 .topbar:not([data-step~="10"]) .not-heard .short, .topbar:not([data-step~="11"]) :is(.back-to-song, .tempo-back) .short { display: none; }
 .topbar[data-step~="12"] .listening > .volume > :is(.icon, .bar) { display: none; }
 .topbar:not([data-step~="12"]) .volume > .speaker { display: none; }
+.topbar[data-step~="13"] { gap: 2px; }
+.topbar[data-step~="13"] :is(.button.quiet, .back-to-song > .button, .tempo-back > .button, .loops > .button, .solo-note > .button, .choices button) { padding: 0 4px; }
 .topbar .volume .popover .bar { width: 120px; }
 .topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
 .topbar .choices kbd { display: none; } /* the keys are on "Keyboard shortcuts" */

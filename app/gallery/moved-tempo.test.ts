@@ -107,6 +107,7 @@ test("with “Not saved”, a loop and a solo too, the words beside icons go, an
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
     const word = page.locator(".topbar .keeps .word"), clear = page.getByRole("button", { name: "Clear solo" });
     const fits = async () => assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
+    await page.setViewportSize({ width: 1700, height: 900 }); // room for the words
     assert.equal(await word.isVisible(), true, state);
     await page.setViewportSize({ width: 1080, height: 700 });
     await settled(page);
@@ -121,7 +122,6 @@ test("with “Not saved”, a loop and a solo too, the words beside icons go, an
     await fits();
     assert.equal(await page.getByRole("button", { name: "Back", exact: true }).isVisible(), true, state);
     assert.deepEqual(faults, [], state);
-    await page.setViewportSize({ width: 1440, height: 900 });
   }
 });
 

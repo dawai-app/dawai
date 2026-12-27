@@ -70,7 +70,7 @@ test("a knob somebody holds is left out, one turned back says whose ramp ended, 
 
 test("a low window: only the big knobs scroll, and the ramp goes with them", async () => {
   const { page } = await gallery.open("view=Song&state=off");
-  await page.setViewportSize({ width: 1080, height: 420 });
+  await page.setViewportSize({ width: 1080, height: 270 });
   await settled(page);
   assert.equal(await page.locator(".bigs .ramp-box").count(), 1, "not even one knob would fit, so the ramp scrolls with them");
   assert.deepEqual(await problems(page), []);
@@ -80,11 +80,12 @@ test("a low window: only the big knobs scroll, and the ramp goes with them", asy
 test("the keyboard stays in the ramp's field when the window gets so low that the ramp scrolls, and back", async () => {
   const { page } = await gallery.open("view=Song&state=off"), field = page.locator(".ramp-box input").last();
   // This window is too short for the knobs and the box, so it's folded.
+  await page.setViewportSize({ width: 1440, height: 720 });
   await page.getByRole("button", { name: "Fade to…", exact: true }).click();
   await field.focus();
   const here = () => field.evaluate((e) => e === document.activeElement && !!e.closest(".bigs"));
   assert.equal(await here(), false);
-  await page.setViewportSize({ width: 1080, height: 420 });
+  await page.setViewportSize({ width: 1080, height: 270 });
   await page.waitForFunction(() => document.activeElement?.matches(".bigs .ramp-box input"));
   assert.equal(await here(), true);
   await page.setViewportSize({ width: 1440, height: 900 });

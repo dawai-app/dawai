@@ -130,7 +130,7 @@ test("an agent comes while the steps are open: they stay, and all the rest is as
 
 test("names fill while an agent works and stay in their places. With five, one that works gets a place", async () => {
   const { page } = await open("&agents=5"), names = page.locator(".people > .name:not(.no-room)");
-  await page.setViewportSize({ width: 1560, height: 900 }); // room for four names
+  await page.setViewportSize({ width: 1700, height: 900 }); // room for four names
   const now = () => names.evaluateAll((all) => all.map((e) => [e.querySelector("b")!.textContent, e.querySelector(".mark")!.classList[1]].join(" ")));
   const says = (is: Record<string, "working" | "quiet">) => page.evaluate((is) => { const p = (window as unknown as { pretend: Pretend }).pretend; p.people = p.people.map((one) => (one.person ? one : { ...one, is: is[one.name] ?? "here" })); p.say({ is: "people", people: p.people }); }, is);
   const until = async (...wanted: string[]) => { for (let i = 0; i < 100 && String(await now()) !== String(wanted); i++) await page.waitForTimeout(50); assert.deepEqual(await now(), wanted); };
