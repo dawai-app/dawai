@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- A Notes box moved to another track comes in as loud as it was, where that's safe, and is turned down where it isn't. ([#1762](https://github.com/dawai-app/dawai/pull/1762))
+- For building dawai: the plan now says what design F adds and changes. Plan only. ([#1729](https://github.com/dawai-app/dawai/pull/1729))
+- Picking the source an agent has waiting brings only that source forward; the rest of the agent's change still waits for its bar. ([#1759](https://github.com/dawai-app/dawai/pull/1759))
+- The browser stands at the left and Agents at the right, and two buttons, Browser and Agents, open and shut them. ([#1752](https://github.com/dawai-app/dawai/pull/1752))
 - A device, or a Notes box with everything in it, can be moved to another track in one step and one undo, and its automation comes with it where it can. ([#1753](https://github.com/dawai-app/dawai/pull/1753))
 - The window's own words use the new names: device for box, fade for ramp, scene for row, sample for recording, and others. Some words still wait for the next part. ([#1751](https://github.com/dawai-app/dawai/pull/1751))
 - On a choice or switch shown as a knob, the arrow keys move one choice at a time and stop at the ends. ([#1748](https://github.com/dawai-app/dawai/pull/1748))
