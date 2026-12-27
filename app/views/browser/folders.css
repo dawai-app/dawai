@@ -7,7 +7,7 @@
 .sounds .folders .what > .count { white-space: nowrap; }
 .sounds .folders .line { cursor: default; }
 .sounds .folder-top { padding: 2px 0 4px; }
-.sounds .folder-top .of { display: flex; align-items: center; gap: 4px; }
+.sounds .folder-top .of { display: flex; align-items: center; gap: 8px; }
 .sounds .folder-top .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
 /* In the narrow browser there's no room for the name between the two, so it goes under them. */
 @media (width < 1200px) {
