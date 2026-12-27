@@ -211,13 +211,17 @@ fn a_clip_on_its_way_out_takes_no_other_knob_with_it() {
     let removes = vec![Step::Remove(clip)];
     let removed = t.stage.edit(removes, Ask::agent(by("a1")).at(When::Bar));
     assert!(removed.unwrap().unwrap().waiting.is_some());
-    let went = t.stage.lets_go_recording(t.filter, "cutoff", &by("p1"));
-    assert_eq!((went.unwrap().is_held, t.is()), (false, 300.0));
+    let went = t
+        .stage
+        .lets_go_recording(&[(t.filter, "cutoff".into())], &by("p1"));
+    assert_eq!((went.unwrap().held, t.is()), (vec![], 300.0));
     // A typed value would be nowhere, so it's an ordinary edit.
     let typed = [Step::set(t.filter, "set.cutoff", 3_000.0)];
     assert!(t.stage.records_an_edit(&typed, &by("p1")).is_none());
-    let level = t.stage.lets_go_recording(level, "level", &by("p1"));
-    assert!(level.unwrap().is_held);
+    let level = t
+        .stage
+        .lets_go_recording(&[(level, "level".into())], &by("p1"));
+    assert_eq!(level.unwrap().held.len(), 1);
     let recorded = t.over();
     assert_eq!(recorded.len(), 1);
     assert_eq!(recorded[0].setting, "level");

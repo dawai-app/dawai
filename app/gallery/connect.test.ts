@@ -192,7 +192,7 @@ test("a break too short to be called one, just as the steps open: they still com
 });
 
 test("the old key was damaged: the steps say who has to do them again, and otherwise nothing", async () => {
-  const { page } = await open(), why = steps(page).getByText("The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.");
+  const { page } = await open(), why = steps(page).getByText("The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then restart that app.");
   await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { (window as unknown as { copied: string }).copied = text; }; });
   await button(page).click();
   await steps(page).getByText(DOTS, { exact: true }).waitFor();

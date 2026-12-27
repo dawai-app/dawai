@@ -40,5 +40,5 @@ export function connectTo(where: () => Promise<Where>, Socket: Pick<typeof WebSo
     }).catch(end);
     return { send: (what) => { if (!over) socket?.send(what); }, close: () => { socket?.close(); queueMicrotask(end); } };
   };
-  return { all: line, place: line, file: line };
+  return { all: line, place: line, file: line, folders: line };
 }

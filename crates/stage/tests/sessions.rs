@@ -3571,8 +3571,8 @@ impl Session {
                         continue;
                     };
                     let is = stage.are_at(&[(node, id.clone())]);
-                    let went = stage.lets_go_recording(node, &id, &by).unwrap();
-                    if went.is_held {
+                    let went = stage.lets_go_recording(&[(node, id.clone())], &by).unwrap();
+                    if !went.held.is_empty() {
                         let here = stage.are_at(&[(node, id)]);
                         assert_eq!(here, is, "letting go is no jump");
                         count("a recorded knob was let go");

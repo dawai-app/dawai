@@ -2745,11 +2745,11 @@ fn hand(jam: &mut Jam, node: Id, values: impl IntoIterator<Item = f64>) {
     for value in values {
         last = value;
         let to = Step::set(node, "set.more", value);
-        link::Dawai::turns(&mut jam.open, to, person()).unwrap();
+        link::Dawai::turns(&mut jam.open, vec![to], person()).unwrap();
         jam.goes(32);
     }
     let to = Step::set(node, "set.more", last);
-    link::Dawai::lets_go(&mut jam.open, to, person()).unwrap();
+    link::Dawai::lets_go(&mut jam.open, vec![to], person()).unwrap();
 }
 
 fn is_at(jam: &Jam, node: Id) -> f32 {
@@ -2975,11 +2975,11 @@ fn a_keep_under_a_hand_leaves_no_hold_once_its_undone() {
     jam.plays();
     jam.goes(BAR + 960);
     let to = Step::set(node, "set.more", 30.0);
-    link::Dawai::turns(&mut jam.open, to.clone(), person()).unwrap();
+    link::Dawai::turns(&mut jam.open, vec![to.clone()], person()).unwrap();
     jam.goes(BAR);
     let keep = jam.would(2, None).unwrap();
     let number = jam.keeps(&keep);
-    link::Dawai::lets_go(&mut jam.open, to, person()).unwrap();
+    link::Dawai::lets_go(&mut jam.open, vec![to], person()).unwrap();
     jam.goes(480);
     assert_eq!(is_at(&jam, node), 30.0);
     assert_eq!(jam.open.stage().settings().len(), 1, "it's held");
@@ -3011,11 +3011,11 @@ fn a_knob_that_a_hand_turned_in_no_time_is_kept_too() {
         for (node, to) in says.iter().zip([40.0, 60.0]) {
             for value in [10.0, 25.0, to] {
                 let step = Step::set(*node, "set.more", value);
-                link::Dawai::turns(&mut jam.open, step, person()).unwrap();
+                link::Dawai::turns(&mut jam.open, vec![step], person()).unwrap();
                 jam.open.go_on(samples, |_| ()).unwrap();
             }
             let step = Step::set(*node, "set.more", to);
-            link::Dawai::lets_go(&mut jam.open, step, person()).unwrap();
+            link::Dawai::lets_go(&mut jam.open, vec![step], person()).unwrap();
             jam.open.go_on(apart, |_| ()).unwrap();
         }
         jam.goes(BAR);

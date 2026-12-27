@@ -13,6 +13,7 @@ const ICONS = {
   record: <circle cx="8" cy="8" r="5" />,
   instrument: <path d="M2.5 3h11v10h-11zM6.2 3v6M9.8 3v6" />,
   effect: <path d="M2.5 5h11v6h-11z" />,
+  folder: <path d="M2 3.8h4l1.5 1.7H14v6.7H2z" />,
   sample: <path d="M2 8h1.5M5 5v6M7.5 3v10M10 6v4M12.5 7v2" />,
   volume: <path d="M2.5 6.2v3.6H5L8.5 13V3L5 6.2zM11 5.8c1.3 1.3 1.3 3.1 0 4.4" />,
 };

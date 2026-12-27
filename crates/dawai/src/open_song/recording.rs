@@ -52,45 +52,38 @@ impl OpenSong {
         true
     }
 
-    /// The hand is off a setting, at this value. If what it did is recorded, that goes into the song, and the setting stays where it is
-    /// until its automation comes to it. Nothing if it isn't recorded, or not into anything: then it's an edit like any other.
-    pub(super) fn hand_lets_go_recorded(
+    /// The hand is off these, each at this value, and what it did to them is recorded. That goes into the song as one edit, and they
+    /// stay where they are until their automation comes to them. `held` has those that do: any other wasn't recorded into anything,
+    /// so it's an edit like any other.
+    pub(super) fn hands_let_go_recorded(
         &mut self,
-        node: Id,
-        setting: &str,
-        to: &Value,
+        all: &[((Id, String), Value)],
         ask: &Ask,
-    ) -> Option<Result<Option<Asked>, Refused>> {
-        if !self.stage.records_the_hand_on(node, setting) {
-            return None;
-        }
+    ) -> Result<LetGo, Refused> {
         let who = &ask.by.who;
-        if self.stage.turns(node, setting, to.clone(), who) {
-            self.hears_now(node, setting, to);
-        }
-        let went = self.stage.lets_go_recording(node, setting, &ask.by);
-        self.was_let_go(node, setting, who, went)
+        let mut heard = all.to_vec();
+        heard.retain(|((node, id), to)| self.stage.turns(*node, id, to.clone(), who));
+        self.hears_now(&heard);
+        let all: Vec<_> = all.iter().map(|(which, _)| which.clone()).collect();
+        let went = self.stage.lets_go_recording(&all, &ask.by);
+        self.were_let_go(&all, who, went)
     }
 
-    /// What came of it. If the song refused what the hand did, the hand is off all the same: the setting stays where it was left,
-    /// and whoever turned it is told why that wasn't recorded.
-    pub(super) fn was_let_go(
+    /// What came of it. If the song refused what the hand did, the hand is off all the same: the settings stay where they were left,
+    /// and whoever turned them is told why that wasn't recorded.
+    pub(super) fn were_let_go(
         &mut self,
-        node: Id,
-        setting: &str,
+        all: &[(Id, String)],
         who: &Who,
         went: Result<LetGo, Refused>,
-    ) -> Option<Result<Option<Asked>, Refused>> {
-        match went {
-            Ok(went) => {
-                self.was_recorded(went.asked.as_ref());
-                went.is_held.then_some(Ok(went.asked))
-            }
-            Err(refused) => {
-                self.holds_still(node, setting, who);
-                Some(Err(not_recorded(refused)))
+    ) -> Result<LetGo, Refused> {
+        match &went {
+            Ok(went) => self.was_recorded(went.asked.as_ref()),
+            Err(_) => {
+                self.holds_still(all, who);
             }
         }
+        went.map_err(not_recorded)
     }
 
     /// An edit from a window. While recording, one that only sets settings is a turn of each, let go at once.

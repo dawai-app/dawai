@@ -30,11 +30,11 @@ export function brokeOf(dawai: Pick<Dawai, "song" | "known">, id: Id): Broke | u
 export function inWords([first, ...more]: readonly [Broke, ...Broke[]]): { failed: string; text: string } {
   const what = first.box && first.track ? `${first.name} on ${first.track.name}` : first.name;
   if (more.length) return { failed: `${what} and ${more.length} more failed.`, text: "They’re switched off, and the rest plays on." };
-  return { failed: `${what} failed.`, text: first.makes ? "It’s switched off and makes no sound until it’s started again. The rest plays on." : "It’s switched off, and the rest plays on." };
+  return { failed: `${what} failed.`, text: first.makes ? "It’s switched off and makes no sound until it’s restarted. The rest plays on." : "It’s switched off, and the rest plays on." };
 }
 
 /** In place of the notice, if there is one: nothing plays, so there's nothing to try it with yet. */
-export const withPlay = (name: string): Said => ({ id: ID, text: `${name} starts again with the next Play.` });
+export const withPlay = (name: string): Said => ({ id: ID, text: `${name} restarts with the next Play.` });
 
 /** One notice for all of them, for as long as any is off. Closed, it comes back once there's a newer failure than those it was about,
  *  also of the same box. It watches dawai itself, so that none is missed. Call what it gives when the notice is closed. */
@@ -58,7 +58,7 @@ export function useFailed(dawai: Dawai, act: Act, setSaid: Dispatch<SetStateActi
       setSaid((said) => {
         const there = said.find((m) => m.id === ID);
         if (!there || isNew) return [...said.filter((m) => m !== there), now];
-        return there.stays ? said.map((m) => (m === there ? now : m)) : said; // not over "starts again with the next Play"
+        return there.stays ? said.map((m) => (m === there ? now : m)) : said; // not over "restarts with the next Play"
       });
     };
     look();

@@ -46,7 +46,7 @@ export function recordingActs({ dawai, ask, change, tell, named, notice, window 
     const slice = song.is(v.id as Ref, "entry"), name = song.is((slice ? slice.in : v.id) as Ref, "sample")?.name ?? "Nothing";
     return slice ? `Slice of ${name}` : name;
   };
-  const sampleName = (sample: string) => song.is(sample as Ref, "sample")?.name ?? "Recording";
+  const sampleName = (sample: string) => song.is(sample as Ref, "sample")?.name ?? "Sample";
   const keyNames = () => noteNames(song.is("song", "song")?.key ?? "No key");
   const keyName = (k: number) => written({ unit: "pitch", moves: "evenly" }, k, keyNames());
   const slicesOf = (sample: string) => song.naming(sample as Ref, "entry").filter((e) => e.list === "slices").map((e) => ({ id: e.id as Id, at: Number(e.set?.at ?? 0) })).sort((a, b) => a.at - b.at);
@@ -120,7 +120,7 @@ export function recordingActs({ dawai, ask, change, tell, named, notice, window 
       notice("put on keys", curly(range), o.number, { name });
     },
     addRecording: async (node, sample) => {
-      const there = lines(node), name = song.is(sample as Ref, "sample")?.name ?? "Recording";
+      const there = lines(node), name = song.is(sample as Ref, "sample")?.name ?? "Sample";
       const taken = there.map((e): Keys => [Number(e.set?.lowest ?? 0), Number(e.set?.highest ?? 127)]);
       const free = there.length ? freeKey(taken) : undefined;
       // The first in the list that fits a note plays it. So with no key free, the new one goes before the others, on one key.
@@ -138,7 +138,7 @@ export function recordingActs({ dawai, ask, change, tell, named, notice, window 
       return o.ids?.["?line"];
     },
     useRecording: (line, sample) => {
-      const name = song.is(sample as Ref, "sample")?.name ?? "Recording";
+      const name = song.is(sample as Ref, "sample")?.name ?? "Sample";
       void change([{ set: line as Ref, field: "set.sample", now: { id: sample as Id } }]).then((o) => tell(o, { name, done: "chosen", doing: "choosing" }));
     },
     setRecording: (line, setting, at, exact) => {

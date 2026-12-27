@@ -257,8 +257,8 @@ function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
           if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
         }} />
       {empty && <div className="fills-hint" id={hint}>
-        <p>Drag along a row to repeat the sound in steps of that length, like a stutter.</p>
-        <span className="spoken">By keyboard, the arrows choose a place on a row, and Return puts a stutter there.</span>
+        <p>Drag along a row to add a stutter.</p>
+        <span className="spoken">Arrows move, Return adds a stutter.</span>
       </div>}
       <span className="spoken" role="status">{said()}</span>
     </div>

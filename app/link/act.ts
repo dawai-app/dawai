@@ -148,7 +148,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: exact === undefined ? atPlace(s, at) : asValue(s, exact) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo() ?? (isGone ? Promise.resolve(undefined) : undefined), { now } = step; // what's gone takes a hand and no edit, also from a double-click
     if (typeof now !== "number" || !until || !takes.has("turn") || !here()) return edit(what, [step], group);
     // Every move gives the same end, which is told once.
-    const made = dawai.turn({ ...step, now }, group, until);
+    const made = dawai.turn([{ ...step, now }], group, until);
     const going = isGone && dawai.known().going.find((g) => g.strip?.id === id)?.track.id;
     if (group !== turning) void made.then((o) => { if (!going || !left(going, o)) tell(o, what); });
     turning = group;
@@ -276,7 +276,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   /** When it works, the answer is the other song: what was asked in this one is gone with it. */
   const another = (is: "open_song" | "new_song" | "copy_song", name: string) => ask(is, { name }).then((o) => (o.is === "refused" ? { wrong: curly(reason(o.why)), ...(o.why.field === "name" && { field: true }) }
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
-    : dawai.songs === songs ? { wrong: "dawai stopped and started again, so that may not have happened." } : undefined));
+    : dawai.songs === songs ? { wrong: "dawai restarted, so that may not have happened." } : undefined));
   const cannot = new Set<string>();
   if (!startAgain) cannot.add("startSound"); // nobody here can
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["keep_notes", ["keepNotes"]], ["make_sample", ["sample", "sampleRound"]], ["cut", ["cutSample"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["restart", ["restart"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
@@ -345,13 +345,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to Song", done: "done", doing: "doing" }));
       // One that's only still heard can be given back too.
       const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? dawai.known().going.find((g) => g.track.id === track)?.track;
-      if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
+      if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "returned to Song", doing: "returning to Song" }); });
     },
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
-    // "Hear it" on a notice. It's playing, not an edit. In this order, so that with a "back" that waits for a bar line, the jump
+    // "Play" on a notice. It's playing, not an edit. In this order, so that with a "back" that waits for a bar line, the jump
     // to one lands both, and the clips aren't heard over the first bar.
     hearIt: async (beat) => {
-      const WHAT = { name: "Hear it", done: "done", doing: "doing" };
+      const WHAT = { name: "Play", done: "done", doing: "doing" };
       if (dawai.known().plays.length) {
         const o = await ask("back", { all: true });
         if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to Song" });

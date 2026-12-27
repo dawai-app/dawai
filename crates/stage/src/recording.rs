@@ -127,10 +127,10 @@ pub struct ComesBack {
 /// What came of a hand that let go.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LetGo {
-    /// The edit that wrote what was recorded.
+    /// The edit that wrote what was recorded, of all that were let go together.
     pub asked: Option<Asked>,
-    /// The setting stays by what was recorded. If not, letting go is to be an edit like any other.
-    pub is_held: bool,
+    /// The settings that stay by what was recorded. For any other, letting go is to be an edit like any other.
+    pub held: Vec<(Id, String)>,
 }
 
 /// What came of turning recording off.
@@ -288,17 +288,20 @@ impl Stage {
         self.hand_on(node, id).is_some() && knob.is_some_and(|knob| knob.is_turned)
     }
 
-    /// The hand is off a knob. If it was recorded, that goes into the song now, and the setting stays where it is until its line comes
-    /// to it. What's stored doesn't change. If the edit is refused, the hand is still on.
-    pub fn lets_go_recording(&mut self, node: Id, id: &str, by: &By) -> Result<LetGo, Refused> {
-        let which = (node, id.to_string());
-        if !self.records_the_hand_on(node, id) {
+    /// The hand is off these knobs. What was recorded of them goes into the song now, as one edit, and each setting stays where it is
+    /// until its line comes to it. What's stored doesn't change. If the edit is refused, the hand is still on.
+    pub fn lets_go_recording(&mut self, all: &[(Id, String)], by: &By) -> Result<LetGo, Refused> {
+        let mut held = all.to_vec();
+        held.retain(|(node, id)| self.records_the_hand_on(*node, id));
+        if held.is_empty() {
             return Ok(LetGo::default());
         }
-        self.is_over_here(&which);
+        for which in &held {
+            self.is_over_here(which);
+        }
         let asked = self.writes(by)?;
-        let is_held = self.holds_for_its_line(&which, &by.who);
-        Ok(LetGo { asked, is_held })
+        held.retain(|which| self.holds_for_its_line(which, &by.who));
+        Ok(LetGo { asked, held })
     }
 
     /// A person's edit that only sets settings, such as a typed value, an arrow key or a switch, is a turn that's let go at once. Nothing

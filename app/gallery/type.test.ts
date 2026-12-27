@@ -15,7 +15,7 @@ const open = async (view = "Song") => {
 const slider = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
 const field = (page: Page, name: string) => page.getByRole("textbox", { name: `${name}, type a value` });
 /** Every number that was let go or edited in, in order. */
-const set = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "let_go" && "now" in m ? m.now : m.is === "edit" ? "edit" : null)));
+const set = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "let_go" && !("back" in m) ? m.all[0]!.now : m.is === "edit" ? "edit" : null)));
 /** Return on it, type over what's there, and Return. */
 async function type(page: Page, name: string, words: string) {
   await slider(page, name).focus();

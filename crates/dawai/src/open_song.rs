@@ -2914,16 +2914,16 @@ impl link::Dawai for OpenSong {
         self.edit_in_a_window(steps, ask)
     }
 
-    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
-        self.hand_turns(to, ask)
+    fn turns(&mut self, all: Vec<Step>, ask: Ask) -> Result<(), Refused> {
+        self.hand_turns(all, ask)
     }
 
-    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
-        self.hand_lets_go(to, ask)
+    fn lets_go(&mut self, all: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.hand_lets_go(all, ask)
     }
 
-    fn gives_up(&mut self, node: Id, field: &str, ask: Ask) {
-        self.hand_gives_up(node, field, &ask);
+    fn gives_up(&mut self, all: Vec<(Id, String)>, ask: Ask) {
+        self.hand_gives_up(&all, &ask);
     }
 
     fn turns_the_tempo(&mut self, to: f64, who: &Who) {

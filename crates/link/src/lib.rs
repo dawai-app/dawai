@@ -188,14 +188,17 @@ pub trait Dawai {
     }
     /// That connection is over. What it brought goes too, unless an edit used it.
     fn file_goes(&mut self, _line: u64) {}
-    /// A person's hand has moved a setting to this. It's heard at once, and is no edit yet. The group in `ask` is the drag. If
-    /// another one has the setting, this one takes it.
-    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused>;
-    /// The hand is off, and what it did becomes one edit. If another drag has taken the setting since, nothing happens.
-    /// A number outside the range becomes the nearest one inside it. If it's refused, the setting is held where the hand left it.
-    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused>;
-    /// The hand is off, and it's to be as if this drag had never been.
-    fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
+    /// A person's hand has moved these settings, each to its value. They're heard at once, and it's no edit yet. The group in `ask` is
+    /// the drag, and each time all of its settings are named. If another one has a setting, this one takes it. **In a drag of
+    /// several, a setting that someone else takes stays out until it's over.** So does one whose device goes, and the others go on.
+    /// Refused if nothing is left because of that, or if one of them isn't a number: then nothing moves.
+    fn turns(&mut self, all: Vec<Step>, ask: Ask) -> Result<(), Refused>;
+    /// The hand is off, and what it did becomes one edit, without what someone else has taken since. While it's recorded, what goes
+    /// into automation is one edit and the rest another, and the later one is given. A number outside the range becomes the nearest
+    /// one inside it. If it's refused, the settings are held where the hand left them.
+    fn lets_go(&mut self, all: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// The hand is off, and it's to be as if this drag had never been. Each is a node and a field such as `set.cutoff`.
+    fn gives_up(&mut self, all: Vec<(Id, String)>, ask: Ask);
     /// A person's hand has the tempo here now, in quarter notes a minute. It's no edit, also once the hand is off.
     fn turns_the_tempo(&mut self, to: f64, who: &Who);
     /// The hand is off, and the tempo stays. Nobody else can give it back before that, so a window that goes away lets go too.

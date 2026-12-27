@@ -16,12 +16,12 @@ import { byOrder, Shown, type Music, type WillSet } from "./shown.ts";
  *  looked up for each try. */
 export interface Line { send: (what: string | ArrayBuffer) => void; close: () => void }
 export interface Hears { opened: (secret: string) => void; heard: (text: string) => void; closed: () => void }
-export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line; file: (to: Hears) => Line }
+export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line; file: (to: Hears) => Line; folders: (to: Hears) => Line }
 /** So a test can say what time it is. `later` gives back what calls it off. Both are in milliseconds. */
 export interface Clock { now: () => number; later: (run: () => void, after: number) => () => void }
 /** Most calls take a few milliseconds. An agent is shown as working for at least this long, or nobody would ever see it. */
 const SEEN = 1000;
-const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
+export const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
 
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
  *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
@@ -165,7 +165,7 @@ export class Dawai {
   #keys = 0;
   #pending: Pending[] = []; // edits, undos and saves, in order
   #plain: Pending[] = []; // the rest: they don't wait for those
-  readonly #hands = new Map<string, { last: Turn; was?: Gone["strip"]; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
+  readonly #hands = new Map<string, { last: Turn[]; was: Map<Id, Gone["strip"]>; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   /** Of jumps and of searches only one is open at a time: the newest one that waits for it to be answered. */
   readonly #next = new Map<Latest, { what: Ask; made: Pending }>();
@@ -257,23 +257,24 @@ export class Dawai {
     return p.until;
   }
 
-  /** A hand moves a setting, and it's heard at once. It's one edit when it lets go, or none if it gives up. What becomes of that
+  /** A hand moves these settings, all of its drag each time, and they're heard at once. It's one edit when it lets go, or none if it gives up. What becomes of that
    *  is the same for each call with this `group`. */
-  turn(to: Turn, group: string, letGo: Promise<"back" | undefined>): Promise<Outcome> {
+  turn(all: Turn[], group: string, letGo: Promise<"back" | undefined>): Promise<Outcome> {
     let hand = this.#hands.get(group);
-    const kept = this.#gone.find((g) => g.strip?.id === to.set);
-    if (hand) hand.last = to;
+    if (hand) hand.last = all;
     else {
       let done!: (what: Outcome) => void;
       const until = new Promise<Outcome>((r) => { done = r; });
-      this.#hands.set(group, (hand = { last: to, done, until }));
+      this.#hands.set(group, (hand = { last: all, was: new Map(), done, until }));
       void letGo.then((how) => this.#letGo(group, how));
     }
-    if (kept) {
-      hand.was ??= kept.strip;
+    for (const to of all) {
+      const kept = this.#gone.find((g) => g.strip?.id === to.set);
+      if (!kept) continue;
+      if (!hand.was.has(to.set)) hand.was.set(to.set, kept.strip);
       kept.strip = withField(kept.strip!, to.field, to.now) as Gone["strip"];
     }
-    void this.edit([to], group, letGo, "on");
+    void this.edit(all, group, letGo, "on");
     return hand.until;
   }
   #letGo(group: string, how: "back" | undefined) {
@@ -281,10 +282,9 @@ export class Dawai {
     if (!hand) return; // there's another song now
     this.#hands.delete(group);
     // Given up, what's gone is as it was before this hand.
-    const kept = how === "back" && this.#gone.find((g) => g.strip?.id === hand.last.set);
-    if (kept && hand.was) kept.strip = hand.was;
+    if (how === "back") for (const [id, strip] of hand.was) { const kept = this.#gone.find((g) => g.strip?.id === id); if (kept) kept.strip = strip; }
     if (!this.#ready && this.#known.state !== "on") hand.done({ is: "unknown" }); // dawai has let go of it by itself
-    else void this.edit([hand.last], group, undefined, how ?? "off").then(hand.done);
+    else void this.edit(hand.last, group, undefined, how ?? "off").then(hand.done);
   }
   #noHands() {
     this.#hands.forEach((hand) => hand.done({ is: "gone" }));
@@ -364,6 +364,15 @@ export class Dawai {
     if (!this.#ready || !this.#known.takes.has("file")) return Promise.resolve(cut(file.name));
     return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, file, how);
   }
+
+  /** The same for a sound in a folder that a person picked, by its number. dawai reads it itself. */
+  bringSound(sound: number, name: string, how?: Bringing): Promise<Brought> {
+    if (!this.#ready || !this.#known.takes.has("folders")) return Promise.resolve(cut(name));
+    return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, { sound, name }, how);
+  }
+
+  /** The connection for the folders of sounds: see the end of messages.ts. */
+  folders(to: Hears): Line { return this.#connect.folders(to); }
 
   /** The window is closing. The music goes on. */
   close() {
@@ -915,9 +924,9 @@ const stillHeard = ({ moving, movers, waits = {} }: PlaceNow, isCable: (id: Id) 
 /** The request for these steps. */
 function asked({ steps, group, again, turn }: Pending, ask: number): Ask {
   if (!turn) return { is: "edit", ask, steps: steps!, ...(group && again ? { group, again } : group ? { group } : {}) };
-  const { set, field, now } = steps![0] as Turn;
-  const which = { ask, set, field, group: group! };
-  return turn === "on" ? { is: "turn", ...which, now } : { is: "let_go", ...which, ...(turn === "back" ? { back: true } : { now }) };
+  const all = steps as Turn[], which = { ask, group: group! };
+  if (turn === "back") return { is: "let_go", ...which, all: all.map(({ set, field }) => ({ set, field })), back: true };
+  return turn === "on" ? { is: "turn", ...which, all } : { is: "let_go", ...which, all };
 }
 /** When the connection breaks, dawai lets go for a hand, with the last value that got there. */
 const notMade = ({ turn }: Pending) => (turn ? "unknown" : "not made");

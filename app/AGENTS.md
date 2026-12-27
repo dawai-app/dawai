@@ -17,6 +17,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
   - "Keep what I'm hearing" became "Capture"
   - "Hear it" became "Unmute"
   - "Turn one and they all turn" went: you see it when you turn one
+  - "Agents get the same ones" went: whoever reads it can do nothing with it
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
 - **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
 - **Where a beat is** comes from the timeline object in `views/timeline.ts`, for everything along the song: `x`, `beatAt`, `view` and `bars()`. Read it while drawing. The window keeps the one for Song.
