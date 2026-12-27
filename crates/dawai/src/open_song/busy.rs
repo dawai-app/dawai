@@ -304,8 +304,8 @@ mod tests {
             (after("90! 90!", " 90", 25), breaks, 20, nearly),
             (after("70! 70!", " 70+2", 25), breaks, 20, nearly),
             (after("70! 70!", " 70", 25), breaks, 20, None),
-            // The song had little to do with it, and then grew.
-            (after("20! 20!", " 90", 25), other, 20, nearly),
+            // The song had little to do with it, and grew once the late ones were a while ago.
+            (after("20! 20! 20 20 20", " 90", 25), other, 20, nearly),
             // A heavy place in a loop comes back every eight seconds.
             (
                 after("90! 90!", " 90 90 90 90 90 90 90! 90!", 5),
