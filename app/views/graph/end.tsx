@@ -1,6 +1,6 @@
 // The end of a track's graph: its level, pan, Mute, Solo and where it goes. It stands where the patch has its mixer, so the
 // last cable runs into it and sound can be sent to it.
-import { createContext, type ReactNode } from "react";
+import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Amount, BackButton, Level, Mute, Solo } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "../goes.tsx";
@@ -13,8 +13,9 @@ export const EndOfGraph = createContext<((pick?: "can") => ReactNode) | undefine
 export function GraphEnd({ song, now, act, track: channel, pick }: { song: Song; now: Now; act: Act; track: Channel; pick?: "can" }) {
   const t = channel as Track, main = channel.id === "main", connects = useConnects(); // Master has no colour, pan, mute or output
   const name = main ? "Master level" : `${t.name} level`;
+  const at = useStaysOpen();
   return (
-    <section className="graph-end" aria-label={main ? "Master: level" : `${t.name}: level, pan and output`}>
+    <section ref={at} className="graph-end" aria-label={main ? "Master: level" : `${t.name}: level, pan and output`}>
       <header data-pick={pick}>
         {pick ? <button type="button" data-item>Level</button> : <b>Level</b>}
         <span className="dim">{t.levelText}</span>
@@ -28,4 +29,16 @@ export function GraphEnd({ song, now, act, track: channel, pick }: { song: Song;
       {t.levelBack && <BackButton name={`Overridden, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Overridden, go back" back={wayBack(act, t.levelBack)!} home=".graph-end" />}
     </section>
   );
+}
+
+/** The patch can move this in the page, as when an undo brings a send back. The browser then shuts the output's panel without
+ *  a word of it, so it's opened again, with the keyboard where it was. What was open is read while the page is as it was. */
+function useStaysOpen() {
+  const at = useRef<HTMLElement>(null);
+  const open = at.current?.querySelector<HTMLElement>(".popover:popover-open"), held = open?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : undefined;
+  useLayoutEffect(() => {
+    // Not at once: opening it draws it anew, which can't be done from here.
+    if (open) queueMicrotask(() => { if (open.isConnected && !open.matches(":popover-open")) { open.showPopover(); held?.focus({ preventScroll: true }); } });
+  });
+  return at;
 }

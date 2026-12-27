@@ -56,6 +56,7 @@ test("in Sound a new box is dashed and says its bar, in the row and in the tab",
   await answered(page);
   assert.deepEqual(await problems(page), []);
   await lands(page);
+  await wholeSong(page); // Rain’s name went to its graph
   assert.equal(await page.locator(".song-card .node", { hasText: "Echo" }).count(), 1);
   assert.deepEqual(faults, []);
 });
