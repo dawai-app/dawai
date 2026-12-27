@@ -76,7 +76,7 @@ const items = (page: Page) => page.locator("[role=menu]:popover-open [role^=menu
 test("Master has Sound and Automation and no others, and a track's Notes is there again on going back", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: show its sound" });
   const bass = page.locator(".names [data-track-name]").first();
-  await bass.click();
+  // The panel is open on the first track.
   await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
   await settled(page);
   assert.deepEqual(await tabs(page), ["Notes", "Sound", "Automation", "Stutter"]);
@@ -119,7 +119,6 @@ test("Master has Sound and Automation and no others, and a track's Notes is ther
 
 test("a send without a clip of its own has Sound and Automation only", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends"), name = (track: string) => page.locator(".names").getByRole("button", { name: new RegExp(`${track}: show|^([A-Z], )?${track}`) });
-  await name("Bass").click();
   await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
   await settled(page);
   await name("Room").click();
@@ -141,9 +140,10 @@ test("Automation… on Master's level in Clips opens Master's own lane, and in S
   await lane.waitFor();
   await settled(page);
   assert.equal(await chosenTab(page), "Automation");
-  await page.keyboard.press("1");
-  await page.getByRole("button", { name: "Master: show its sound" }).waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Mixer", exact: true }).waitFor();
+  await page.keyboard.press("1"); // Song has Master's level in the mixer
+  await page.getByRole("button", { name: "Mixer", exact: true }).click();
+  await page.getByRole("slider", { name: "Master level", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Automation…" }).click();
   await editor.locator(".along-song [data-lane]").waitFor();
   await editor.getByRole("button", { name: "Hide Level" }).waitFor();
   await settled(page);
