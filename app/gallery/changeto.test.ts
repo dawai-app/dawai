@@ -53,7 +53,7 @@ test("from the keyboard, in a Notes box and outside one, and refused", async () 
   assert.deepEqual(await asked(page), [{ do: "swap_node", id: ids.filter, is: "compressor" }, { do: "swap_node", id: ids.filter, is: "compressor" }]);
   // Outside a Notes box an Echo can come.
   await change(page, ids.duck);
-  assert.deepEqual(await rows(page, "compressor"), ["Filter", "Echo"]);
+  assert.deepEqual(await rows(page, "compressor"), ["Limiter", "Filter", "Echo"]);
   assert.doesNotMatch(await panel(page, "compressor").innerText(), /Notes box/);
   await page.keyboard.press("Escape");
   await panel(page, "compressor").waitFor({ state: "detached" });
