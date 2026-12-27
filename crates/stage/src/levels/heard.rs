@@ -2,9 +2,7 @@
 //!
 //! That's only known between two plain tracks: see [`Plain`]. Whenever something else could make it louder there, nothing is
 //! known, and [`comes_beside`](super::comes_beside) does what it does for any box.
-use super::{
-    cables_to_level, gives_sound, highest, is, level_of, lifts, points_of, points_of_level,
-};
+use super::{cables_to_level, gives_sound, highest, is, level_of, lifts, points_of};
 use song::{Hold, Id, Kind, Part, Record, Records, Value};
 use std::collections::BTreeMap;
 
@@ -52,7 +50,11 @@ impl Heard {
         Some(Heard { track, has })
     }
 
-    /// By how many dB the box has to go down where it is now, to be no louder than it was. Nothing if that isn't known.
+    /// By how many dB the box has to go down where it is now, so that at its loudest it's no louder than it was heard. Nothing if
+    /// that isn't known.
+    ///
+    /// A source that's off and is lifted loses its cut from the lift, so its quieter moments go down by less. That's how dawai's own
+    /// Clap comes to a higher track.
     pub fn enough(&self, records: &Records, all: &[Id]) -> Option<f64> {
         let here = Plain::of(records, *all.first()?)?;
         if (here.to, here.pan) != (self.track.to, self.track.pan) {
@@ -64,7 +66,6 @@ impl Heard {
         }
         // Its sources have to go down then, and what comes out of the box by as much.
         let mut over: f64 = 0.0;
-        let mut room = f64::INFINITY;
         for id in all {
             let is = is(records, *id)?;
             let info = records.nodes().get(&is)?;
@@ -80,26 +81,15 @@ impl Heard {
                 return None;
             }
             if !info.takes_sound() && !info.holds_nodes {
-                let (start, low, high) = level_of(records, &is)?;
+                let (start, _, high) = level_of(records, &is)?;
                 if is_played(records, *id) {
                     return None;
                 }
                 // What's past the top of its range isn't heard, so that has to go first.
-                let highest = highest(records, *id, start);
-                over = over.max(highest - high);
-                // Nor can it go lower than off. If it's off and something lifts it, only the lift can get smaller. That
-                // makes the top of a hit quieter, but its tail by less.
-                if highest > low {
-                    let points = points_of_level(records, *id).into_iter();
-                    let set = records.value(*id, "set.level");
-                    let set = set.and_then(|level| level.number()).unwrap_or(start);
-                    let lowest = points.map(|(_, value)| value).fold(set, f64::min);
-                    room = room.min(lowest - low);
-                }
+                over = over.max(highest(records, *id, start) - high);
             }
         }
-        // It goes down in whole tenths.
-        Some(louder + over).filter(|by| by + 0.1 <= room)
+        Some(louder + over)
     }
 }
 

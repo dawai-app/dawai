@@ -1445,13 +1445,11 @@ fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
 /// Its noise is far above where one begins that's added by hand, and a filter after it takes most of that away.
 #[test]
 fn a_clap_moved_between_plain_tracks_is_as_loud_as_it_was() {
-    // Its hands are off until an envelope lifts them. With less lift their tails don't get quieter by as much as their tops, so to
-    // a higher track it comes in as it does when nobody knows how loud it was.
-    for (louder, by) in [(0.0, 0.0), (-10.0, 0.0), (4.0, 20.0)] {
+    for (louder, by) in [(0.0, 0.0), (-10.0, 0.0), (4.0, 4.0)] {
         let mut open = empty();
         let (claps, _) = gives(&mut open, Of::Sound("clap"), None);
         let clap = the(&open, claps, "notes");
-        let was = measured(&mut open, claps, 39, Ticks(960)).loudness.unwrap();
+        let was = measured(&mut open, claps, 39, Ticks(960)).peak.unwrap();
         let (pads, saw) = added_by_hand(&mut open, "saw");
         let level = own(&open, pads, Part::Level);
         does(&mut open, |draft| {
@@ -1462,11 +1460,12 @@ fn a_clap_moved_between_plain_tracks_is_as_loud_as_it_was() {
         let before = open.stage().song().records().clone();
         let (lower, number) = moves(&mut open, clap, pads);
         assert_eq!(lower, by, "to a track at {louder} dB");
-        let heard = measured(&mut open, pads, 39, Ticks(960)).loudness.unwrap();
-        println!("to a track at {louder} dB: {heard:.2} LUFS, and {was:.2} before");
-        let wanted = was + louder.min(0.0);
-        assert!(heard <= wanted + 0.01, "{heard} LUFS, not {wanted}");
-        assert!(by > 0.0 || heard >= wanted - 0.01, "{heard} LUFS");
+        let heard = measured(&mut open, pads, 39, Ticks(960)).peak.unwrap();
+        println!("to a track at {louder} dB: its peak is {heard:.2} dB, and {was:.2} before");
+        // Its hands are off until an envelope lifts them. With less lift a tail goes down by less than the top, and noise can peak a
+        // moment after the top.
+        let wanted = was + louder - by;
+        assert!((heard - wanted).abs() < 0.5, "{heard} dB, not {wanted}");
         open.undo(number, ask()).unwrap();
         assert!(*open.stage().song().records() == before);
     }
@@ -1578,7 +1577,7 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
         }),
         (
             "off until something lifts it, and it has to go down",
-            15.0,
+            1.0,
             &|d| {
                 set(d, saw, "set.level", (-60.0).into());
                 moved(d, "envelope", around, (saw, "level"), 60.0);
