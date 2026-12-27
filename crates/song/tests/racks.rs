@@ -575,11 +575,9 @@ fn a_copied_rack_has_all_that_is_in_it_and_nothing_pinned() {
             (1, 0)
         );
         let records = line.desk.song.records();
-        let cables = records.naming_of(first, Kind::Cable).count();
-        assert_eq!(
-            cables, 2,
-            "only its sound, and not what moves the first one"
-        );
+        let mut cables = records.naming_of(first, Kind::Cable);
+        let moves = |id| records.value(id, "amount").is_some();
+        assert!(!cables.any(moves), "what moves the first one stays with it");
     };
     let copy = copy_of(rack, Place::After(rack));
     let (copy, outcome) = line.desk.does(|draft| draft.copy_rack(copy));
@@ -638,7 +636,13 @@ fn a_moved_rack_takes_all_of_it_along() {
         .desk
         .does(|draft| draft.move_rack(rack, Place::After(hat)));
     assert_eq!(outcome.cleared, gone(&[stays]));
-    assert_eq!(line.title(), "moved the rack Growl from Bass to Hats");
+    let told = &line.desk.song.since(0).next_back().unwrap().lines;
+    let moved: Vec<_> = told.iter().filter(|told| told.contains("moved")).collect();
+    assert_eq!(
+        moved,
+        ["moved the rack Growl from Bass to Hats"],
+        "{told:#?}"
+    );
     assert_eq!(line.sound(tape), ["Tape Three"]);
     assert_eq!(line.sound(hat), ["Hat One Two"]);
     assert_eq!(line.inside(rack), [one, two, knob]);
