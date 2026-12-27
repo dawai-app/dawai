@@ -11,7 +11,7 @@ html { overscroll-behavior: none; }
 .browser { grid-area: browser; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
 .browser > .scrolls { flex: 1; padding: 6px 10px 20px; }
 /* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
-@media (width < 1200px) { .browser .finds { flex-wrap: wrap; } .browser .finds .field { flex-basis: 100%; } }
+@media (width < 1200px) { .browser .sounds .finds { flex-wrap: wrap; } .browser .sounds .finds .field { flex-basis: 100%; } }
 .topbar .sides { display: flex; gap: 4px; margin-left: auto; }
 /* Late among the steps the icons stand as close as can still be pressed. */
 .topbar[data-step~="5"] .icon-button { min-width: 24px; padding: 0 4px; }
