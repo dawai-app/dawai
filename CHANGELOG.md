@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- The browser has Folders: on the Mac app you can add a folder of your own, read it, search it, hear a sound and add it to the song. Adding a folder needs the Mac app. ([#1878](https://github.com/dawai-app/dawai/pull/1878))
+- The strip with the next 8 bars shows only while a change waits, a fade runs, or a loop is about to go round, so it takes no room otherwise. ([#1876](https://github.com/dawai-app/dawai/pull/1876))
+- The last old words in the window are now the new words, such as "restart that app". ([#1877](https://github.com/dawai-app/dawai/pull/1877))
 - For building dawai: the plan's drawing gets a bar at the bottom, for what's pointed at, connecting and selecting several; nothing is built yet. Plan only. ([#1874](https://github.com/dawai-app/dawai/pull/1874))
 - For building dawai: app/AGENTS.md has the short rule for words on a screen and where the list of names is. ([#1865](https://github.com/dawai-app/dawai/pull/1865))
 - Sound shows the new graph: the list of tracks, one track's devices or the whole song, with the level at the end of each track. The old rows and cables are gone. ([#1859](https://github.com/dawai-app/dawai/pull/1859))
