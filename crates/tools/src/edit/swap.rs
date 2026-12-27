@@ -52,6 +52,14 @@ pub(super) struct Kept {
     says: String,
 }
 
+impl Kept {
+    /// The same, with what it's of, for something in a box.
+    pub(super) fn of(self, name: &str) -> Kept {
+        let says = format!("{} (on {name})", self.says);
+        Kept { says, ..self }
+    }
+}
+
 /// Everything of a node that another in its place may have no room for.
 pub(super) fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
     let song = reading.song;

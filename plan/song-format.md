@@ -135,7 +135,10 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Copying a node** takes its settings, its lists, and what's in it if it's a box. Its connections, curves and players stay with the first. The copy is joined to what's there as a new node is, on any track.
 
-**Moving a node** puts it after another one, or last, on its track, also into a Notes box or out of one. The ends are joined where it was. Its settings, curves and players stay, and so does what moves and triggers it where that's allowed; a cable that isn't is taken away, and whoever asked is told. What runs once and a box stay out of a box, and what plays or follows notes stays in one. A control has no place in the order of the sound, so it only moves across a box's edge. A track or a row goes first, last, or after another.
+**Moving a node** puts it after another one, or last, on its track, also into a Notes box or out of one, or on another track. The ends are joined where it was. Its settings, curves and players stay, and so does what moves and triggers it where that's allowed; a cable that isn't is taken away, and whoever asked is told. What runs once and a box stay out of a box, and what plays or follows notes stays in one. A control has no place in the order of the sound, so it only moves across a box's edge. A track or a row goes first, last, or after another.
+
+- **Only an effect or a whole Notes box goes to another track.** It keeps its id, its settings, its lists, its players and its curves in the arrangement. Taken away and told: its curves in the old track's clips, what moves or triggers it from the old track, and any sound between it and the rest but the one joined up. What macros and third tracks do to it stays, and so does what it triggers and moves.
+- **A Notes box that comes to a track with a source is turned down as a whole,** until no source in it is above where one added by hand begins. Its curves on those levels go down as much.
 
 **Clips:** put, move, copy, make longer or shorter, split, clear some bars, and copy some bars to another place. **Whatever is in the way makes way:** a clip that's covered goes, one that's covered in part is trimmed, and one that's covered in its middle becomes two. Clips that move or are copied together are never in each other's way.
 
