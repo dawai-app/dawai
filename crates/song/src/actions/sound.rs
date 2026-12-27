@@ -77,6 +77,8 @@ impl SongDraft<'_> {
                 let wrong = format!("there's no track {track}");
                 return refuse(wrong, "Name a track that's there", Why::NotThere, track);
             }
+            // Every sound has something in it that makes one.
+            draft.takes_sources(track)?;
             let records = in_order(records)?;
             // Before anything is there, or the sound would be led by its own nodes.
             let way_out = Flow::new(draft.records(), track).for_a_source();

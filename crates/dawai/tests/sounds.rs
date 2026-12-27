@@ -10,8 +10,8 @@ use nodes as _; // so that this test program has them too
 use serde_json::{Value as Json, json};
 use song::saving::{Sound as Ready, SoundSort};
 use song::{
-    AddNode, AddSample, AddSend, By, ClipAt, Id, Kind, NewClip, NewNote, Place as Where, Recording,
-    Song, SongDraft, Step, Who, Why,
+    AddNode, AddSample, AddSend, By, ClipAt, Id, Kind, NewClip, NewNote, Part, Place as Where,
+    Recording, Song, SongDraft, Step, Who, Why,
 };
 use stage::{Ask, levels};
 use time::Ticks;
@@ -131,6 +131,7 @@ fn refused(open: &mut OpenSong, to: Id) -> (Why, String) {
     let (why, _) = does(open, |draft| {
         match add_sound(draft, ready_sounds(), Of::Sound("saw"), Some(to)) {
             Err(NotAdded::Here(not)) => (not.why, not.wrong),
+            Err(NotAdded::Song(no)) => (no.why, no.wrong),
             _ => panic!("it isn't refused"),
         }
     });
@@ -270,11 +271,15 @@ fn an_effect_goes_last_on_any_track_and_one_undo_takes_it_out() {
     for sound in all_of(Sort::Effect) {
         for track in [saw, bare, Id::MAIN] {
             let records = open.stage().song().records();
+            // A limiter on Master goes after its level, and all the rest before.
+            let end = match (track, sound.id) {
+                (Id::MAIN, "limiter") => records.own_node(track, Part::Out).unwrap(),
+                _ => mute(&open, track),
+            };
             let last = |records: &song::Records| {
-                let to = mute(&open, track);
                 let into = records.of(Kind::Cable).filter_map(|(_, c)| {
                     let id = |end| c.get(end).and_then(|value| value.id());
-                    (id("to") == Some(to)).then(|| id("from")).flatten()
+                    (id("to") == Some(end)).then(|| id("from")).flatten()
                 });
                 into.collect::<Vec<_>>()
             };
@@ -288,10 +293,10 @@ fn an_effect_goes_last_on_any_track_and_one_undo_takes_it_out() {
             // Master has a Limiter from the start, so the next one there is "Limiter 2".
             assert!(name(&open, node).starts_with(sound.name), "{}", sound.id);
             assert_eq!(of_its_kind(on(&open, track)), had + 1);
-            assert!(joined(&open, node, mute(&open, track)), "{}", sound.id);
+            assert!(joined(&open, node, end), "{}", sound.id);
             for from in came {
                 assert!(joined(&open, from, node), "{}", sound.id);
-                assert!(!joined(&open, from, mute(&open, track)), "{}", sound.id);
+                assert!(!joined(&open, from, end), "{}", sound.id);
             }
             open.undo(number, ask()).unwrap();
             assert!(*open.stage().song().records() == before, "{}", sound.id);
@@ -351,6 +356,7 @@ fn a_sound_takes_the_place_of_another_and_the_effects_stay() {
         let why = |draft: &mut SongDraft| match use_sound(draft, ready_sounds(), Of::Sound(of), to)
         {
             Err(NotAdded::Here(not)) => not.why,
+            Err(NotAdded::Song(no)) => no.why,
             _ => panic!("it isn't refused"),
         };
         assert_eq!(does(&mut open, why).0, Why::NotAllowed);

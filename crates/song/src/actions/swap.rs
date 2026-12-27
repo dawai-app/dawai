@@ -219,6 +219,10 @@ impl SongDraft<'_> {
                 "Take it out, or send the track to another track instead",
             );
         }
+        let gets_a_box = new.plays_notes && !in_a_box && role(new) != Role::Control;
+        if role(new) == Role::Source || gets_a_box {
+            self.takes_sources(holder)?;
+        }
         if old.holds_nodes != new.holds_nodes {
             let wrong = "one holds other nodes, and the other can't".into();
             return is_no(wrong, "Swap what's in it, or the track's whole instrument");

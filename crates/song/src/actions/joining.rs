@@ -9,6 +9,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     /// On this track or in this box: an effect last, and a source beside the others. A control can also be in the song.
+    /// On the final mix, the kind of effect that a new song has there, such as a limiter, goes after everything else.
     In(Id),
     /// Right after this node, in what holds that.
     After(Id),
@@ -278,6 +279,21 @@ impl SongDraft<'_> {
         self.whole(|draft| draft.add_node_in(add))
     }
 
+    /// Whether something that makes sound, or a Notes box, can be put here, on a track or in a box. Not on the final mix: no
+    /// clip can be there, so nothing would ever play it. Everything that puts one somewhere asks this. It's no rule of the
+    /// song's own: one that has such a thing already still opens, and it can be set, connected and taken out.
+    pub fn takes_sources(&self, holder: Id) -> Result<(), Refusal> {
+        if self.records().track_of(holder) != Some(Id::MAIN) {
+            return Ok(());
+        }
+        let wrong = "the final mix plays what the tracks send to it";
+        let no = Refusal::new(wrong, "Add a new track instead").why(Why::NotAllowed);
+        Err(Refusal {
+            name: self.records().name(Id::MAIN).map(String::from),
+            ..no.on(Id::MAIN)
+        })
+    }
+
     /// Where a node of this type goes, if it can be there.
     pub(super) fn spot(&self, is: &str, place: Place) -> Result<Spot, Refusal> {
         let records = self.records();
@@ -371,11 +387,15 @@ impl SongDraft<'_> {
             let wrong = "it follows notes, so it has to be in the box with the notes it follows";
             return refuse(wrong, "Put it in a Notes box", Why::NotAllowed, holder);
         }
+        let needs_a_box = plays_notes && !is_box;
+        if role == Role::Source || needs_a_box {
+            self.takes_sources(holder)?;
+        }
         Ok(Spot {
             role,
             holder,
             after,
-            needs_a_box: plays_notes && !is_box,
+            needs_a_box,
         })
     }
 
@@ -462,7 +482,10 @@ impl SongDraft<'_> {
                 self.cable(node, to, holder)
             }
             (Role::Effect, None) => {
-                let end = flow.end(Part::Mute);
+                let end = flow.end(match self.goes_after_all(node, &flow) {
+                    true => Part::Out,
+                    false => Part::Mute,
+                });
                 let (input, end_input) = (flow.input(node), flow.input(end));
                 let all: Vec<Id> = flow.coming_into(end).map(|(cable, _)| cable).collect();
                 // Only some tests have tracks without a mute.
@@ -482,6 +505,16 @@ impl SongDraft<'_> {
                 self.cable(after, node, holder)
             }
         }
+    }
+
+    /// Whether this is of the kind that a new song has last on its final mix, such as a limiter, and goes there. Then all that
+    /// comes to the way out goes through it, by one cable or more. Without any there's nothing to come after.
+    fn goes_after_all(&self, node: Id, flow: &Flow) -> bool {
+        let records = self.records();
+        let is = records.get(node).and_then(|node| node.get("is")?.text());
+        let is_it = is.is_some() && is == records.nodes().final_mix_is();
+        let out = flow.end(Part::Out);
+        flow.holder == Id::MAIN && is_it && flow.coming_into(out).next().is_some()
     }
 
     /// The same cable, into another node.

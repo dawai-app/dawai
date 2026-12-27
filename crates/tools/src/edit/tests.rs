@@ -1096,7 +1096,8 @@ fn a_track_that_exists_can_be_given_a_ready_made_sound() {
     let no = desk.refuses(json!([{"swap": "bass", "sound": "Thud", "is": "tone"}]));
     assert!(no.contains("can't have \"is\""), "{no}");
     let no = desk.refuses(json!([{"swap": "main", "sound": "Thud"}]));
-    assert!(no.contains("has no instrument"), "{no}");
+    let says = "the final mix plays what the tracks send to it. Add a new track instead";
+    assert!(no.contains(says), "{no}");
 }
 
 /// So that whoever adds a step is told to write its page.

@@ -187,6 +187,9 @@ fn can_take_its_place(reading: &Reading, id: Id, new: &NodeInfo) -> Result<(), R
         let fix = "Disconnect that track, and connect another";
         return Err(Refusal::new(wrong, fix));
     }
+    if role(new) == Role::Source && track_of(song, id) == Some(Id::MAIN) {
+        return Ok(()); // The song refuses it in the same words as anything else that would make sound there.
+    }
     if role(old) != role(new) {
         let wrong = format!(
             "{name} is {}, and {} is {}",
@@ -405,15 +408,6 @@ fn begins_low(draft: &mut Making, node: Id, old: &levels::Old) -> Result<Option<
     Ok(Some(format!("{name} is {level} dB")))
 }
 
-/// What an agent asks to have on the master track, which has nothing to swap.
-fn not_on_master(track: Id, on: &str) -> Result<(), Refusal> {
-    if track != Id::MAIN {
-        return Ok(());
-    }
-    let wrong = format!("{on} has no instrument: every other track ends there");
-    Err(Refusal::new(wrong, "Swap that of another track"))
-}
-
 /// What was on a track, to tell what went with its old sound.
 struct Before {
     nodes: Vec<(Id, String)>,
@@ -486,10 +480,10 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     }
     let ready = draft.ready;
     let sound = ready_sound(ready, maybe(fields, "sound")?.unwrap_or_default())?;
+    from_draft(draft, |draft| draft.takes_sources(track))?;
     let (on, before) = {
         let reading = draft.reading();
         let on = reading.names.name(track);
-        not_on_master(track, &on)?;
         (on, Before::of(&reading, track))
     };
     // It's asked while the old one is still there.
@@ -519,11 +513,11 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
 }
 
 fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
+    from_draft(draft, |draft| draft.takes_sources(track))?;
     let (swap, on, inside, before) = {
         let reading = draft.reading();
         let names = &reading.names;
         let on = names.name(track);
-        not_on_master(track, &on)?;
         let kind = kind_of(reading.song, maybe(fields, "is")?, &on)?;
         if role(kind) != Role::Source {
             let wrong = format!(
