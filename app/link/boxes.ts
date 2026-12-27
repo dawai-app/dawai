@@ -23,6 +23,15 @@ export const lostWay = (who: string, what: string, into: string, setting: string
   return into === "trigger" ? `${who} no longer triggers ${what}.` : setting ? `${who} no longer moves ${what} ${setting.toLowerCase()}.` : `${who} no longer goes into ${what}.`;
 };
 
+/** What's said of a device that's on another track now, or nothing: only what couldn't have been expected. `by`: how many dB
+ *  it was turned down. `lost`: what didn't come along. */
+export const arrived = (name: string, now: string, track: string, by: number, lost: readonly string[]) => {
+  const renamed = now !== name, quieter = by >= 1 ? Math.round(by) : 0;
+  if (!renamed && !quieter && !lost.length) return undefined;
+  const first = `${name} is on ${track} now` + (renamed ? `, as ${now}` : "") + (quieter ? `, ${quieter} dB quieter so it isn’t suddenly loud` : "") + ".";
+  return [first, ...lost].join(" ");
+};
+
 /** What's said once a box is another: what it had that the new one has no place for, by the settings' names. */
 export const changed = (name: string, is: string, gone: readonly string[], moved: readonly string[], more: boolean) =>
   `${name} is ${/^([aeio]|FM|LFO)/.test(is) ? "an" : "a"} ${is} now.`
@@ -116,16 +125,11 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     const clips = new Map(all.flatMap((x) => song.naming(x.id, "curve")).flatMap((c) => (c.in ? [[c.id as string, c.in as string] as const] : [])));
     const o = await change([{ do: "move_node", id: n.id as Id, in: track as Id }]);
     if (o.is !== "done") return tell(o, { name, done: "moved", doing: "moving" }), false;
-    const by = o.outcome?.turned_down?.find((x) => x.id === n.id)?.by ?? 0, quieter = by >= 1 ? Math.round(by) : 0;
-    const now = named(n.id) ?? name, cleared = o.outcome?.cleared ?? [];
-    const lost = lostOf(ways, cleared);
-    const gone = new Set(cleared.flatMap((c) => clips.get(c.id) ?? [])).size;
+    const by = o.outcome?.turned_down?.find((x) => x.id === n.id)?.by ?? 0, now = named(n.id) ?? name, cleared = o.outcome?.cleared ?? [];
+    const lost = lostOf(ways, cleared), gone = new Set(cleared.flatMap((c) => clips.get(c.id) ?? [])).size;
     if (gone) lost.push(`Its automation in ${gone} ${gone === 1 ? "clip" : "clips"} was removed.`);
-    if (now !== name || quieter || lost.length) {
-      const first = `${name} is on ${named(track) ?? "the other track"} now`
-        + (now !== name ? `, as ${now}` : "") + (quieter ? `${now !== name ? "," : ""} ${quieter} dB quieter so it isn’t suddenly loud` : "") + ".";
-      notice("moved box", curly([first, ...lost].join(" ")), o.number, { name: now });
-    }
+    const says = arrived(name, now, named(track) ?? "the other track", by, lost);
+    if (says) notice("moved box", curly(says), o.number, { name: now });
     return true;
   };
   return {
