@@ -1,4 +1,4 @@
-// The page never scrolls, up or sideways: only the panels in it do. On every view, with each tab at the right open.
+// The page never scrolls, up or sideways: only the panels in it do. On every view, with the browser and each tab at the right.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -10,7 +10,7 @@ import type { Id } from "../link/records.ts";
 const gallery = theGallery();
 // The second is as small as the window is tried: there the panels hold far more than they show.
 const SIZES = [{ width: 1440, height: 900 }, { width: 1080, height: 600 }];
-const TABS = ["Agents", "Sounds", "Master"];
+const TABS = ["Agents", "Master"];
 
 /** The page is no bigger than the window, and wheeling over the top bar moves nothing. */
 async function still(page: Page, where: string) {
@@ -63,11 +63,17 @@ test("on every view, with each tab open", async () => {
     const { page, faults } = await gallery.open(ask);
     for (const size of SIZES) {
       await page.setViewportSize(size);
+      await settled(page); // a narrow window shuts one of the two
+      const panel = (name: string) => page.getByRole("button", { name, exact: true });
       for (const tab of TABS) {
+        if ((await panel("Agents").getAttribute("aria-pressed")) !== "true") await panel("Agents").click();
         await page.getByRole("tab", { name: tab }).click();
         await settled(page);
         await still(page, `${ask}, ${tab}, ${size.height} high`);
       }
+      if ((await panel("Browser").getAttribute("aria-pressed")) !== "true") await panel("Browser").click();
+      await settled(page);
+      await still(page, `${ask}, browser, ${size.height} high`);
     }
     assert.deepEqual(faults, []);
     await gallery.done(page);

@@ -359,11 +359,11 @@ test("a macro can be renamed from its menu or by Cmd R, and keeps the keyboard",
 });
 
 test("a list in use stays still while an agent changes it", async () => {
-  const { page } = await open("view=Song"), list = page.getByRole("list", { name: "About to land" }), rows = () => list.getByRole("listitem").allInnerTexts();
+  const { page } = await open("view=Song"), list = page.getByRole("list", { name: "Upcoming changes" }), rows = () => list.getByRole("listitem").allInnerTexts();
   const change = () => page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new" + s.coming.length, text: "Kick: half time", bar: 1 }, ...s.coming.slice(1)] })));
   await list.getByRole("button", { name: /^Cancel: Hats/ }).focus();
   await change();
-  await page.getByRole("button", { name: "1 new in About to land. Show" }).waitFor();
+  await page.getByRole("button", { name: "1 new in Upcoming changes. Show" }).waitFor();
   assert.match((await rows())[0]!, /No longer waiting/);
   assert.match(await place(page), /^Cancel: Hats/);
   await page.keyboard.press("Enter"); // cancelled by the person: also stays, and keeps the keyboard's place
@@ -375,7 +375,7 @@ test("a list in use stays still while an agent changes it", async () => {
 });
 
 test("a list in use: what's gone keeps its words, and “new” hands the keyboard on", async () => {
-  const { page } = await open("view=Song"), happened = page.getByRole("list", { name: "What’s happened" }), part = page.getByRole("list", { name: "About to land" });
+  const { page } = await open("view=Song"), happened = page.getByRole("list", { name: "History" }), part = page.getByRole("list", { name: "Upcoming changes" });
   await happened.getByRole("listitem").first().focus();
   await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ happened: s.happened.slice(1) })));
   await page.waitForFunction(() => /No longer listed/.test(document.body.innerText));
@@ -383,7 +383,7 @@ test("a list in use: what's gone keeps its words, and “new” hands the keyboa
 
   await part.getByRole("button", { name: /^Cancel: Hats/ }).focus();
   await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new", text: "Kick: half time", bar: 1 }, ...s.coming] })));
-  await page.getByRole("button", { name: "1 new in About to land. Show" }).press("Enter");
+  await page.getByRole("button", { name: "1 new in Upcoming changes. Show" }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.matches("li") && document.activeElement.textContent!.includes("half time"));
 });
 
@@ -555,7 +555,7 @@ test("the next 8 bars: yours get their places first, the arrows go left to right
   assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
   const paused = (await road("waiting&paused")).page;
   await paused.getByText("Paused. These land once you press Play.").waitFor();
-  const row = (name: string) => paused.getByRole("list", { name: "About to land" }).getByRole("listitem").filter({ hasText: name });
+  const row = (name: string) => paused.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem").filter({ hasText: name });
   assert.match(await row("Launch scene 2").innerText(), /on Play/);
   assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);
   assert.match(await row("Perc: add a rain loop").innerText(), /when loaded[\s\S]*Waits for rain\.wav to load/);

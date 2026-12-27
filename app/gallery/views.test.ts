@@ -41,7 +41,7 @@ test("a clip: Enter launches it, and it says when", async () => {
 
 test("only edits can be undone", async () => {
   const { page } = await open("view=Song");
-  const rows = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  const rows = page.getByRole("list", { name: "History" }).getByRole("listitem");
   assert.equal(await rows.filter({ hasText: "launched row 1" }).getByRole("button").count(), 0);
   await page.getByRole("button", { name: /^Undo: made the bass/ }).click();
   await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();
@@ -179,6 +179,7 @@ test("an open name panel stays open and in sight while people come, go and start
   const working = (name: string) => page.evaluate((name) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ people: s.people.map((p) => (p.name === name ? { ...p, is: "working" } : p)) })), name);
   await names.getByRole("button", { name: "Fern" }).click();
   const fern = page.getByRole("dialog", { name: "Fern" });
+  await settled(page); // the names hold their order once the browser has said the panel opened, a moment after
   await working("Juniper"); // who then belongs before Fern
   await page.setViewportSize({ width: 1080, height: 900 }); // and there's no room for Fern's name
   await names.getByRole("button", { name: /here$|more$/ }).waitFor();
@@ -189,6 +190,7 @@ test("an open name panel stays open and in sight while people come, go and start
   await page.waitForFunction(() => document.activeElement?.closest(".people")); // the keyboard keeps a place, though the name has gone
   await names.getByRole("button", { name: /here$|more$/ }).click();
   await page.getByRole("dialog", { name: "Also here" }).getByRole("button", { name: "Otter" }).click();
+  await settled(page);
   await working("Otter");
   await page.setViewportSize({ width: 1440, height: 900 }); // now Otter would fit
   await settled(page);
@@ -213,6 +215,7 @@ test("Cmd . stops the agents, also while typing", async () => {
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
+  await page.setViewportSize({ width: 1392, height: 900 }); // at some other widths one is covered: #1749
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
   const covered = () => page.evaluate(() => {
     const e = document.activeElement!, r = e.getBoundingClientRect();

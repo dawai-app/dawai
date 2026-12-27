@@ -95,7 +95,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   const { page, faults } = await gallery.open("view=Sound&pretend=master"), row = page.locator(".sound-row.master"), patch = page.locator(".editor .patch");
   await row.getByRole("button", { name: "Master: show its sound" }).click();
   await patch.waitFor();
-  await page.getByText("Sounds", { exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
   const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name, exact: true });
   await sounds.getByText("At the end of Master, before the limiter").waitFor();
   await sounds.getByText("Adds a new track").waitFor();

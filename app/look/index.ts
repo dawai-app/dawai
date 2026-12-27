@@ -17,6 +17,7 @@ export * from "./controls/arrows.ts";
 export * from "./controls/basic.tsx";
 export * from "./controls/board.tsx";
 export * from "./controls/grips.tsx";
+export * from "./controls/icons.tsx";
 export * from "./controls/dials.tsx";
 export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";

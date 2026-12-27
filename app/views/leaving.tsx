@@ -7,11 +7,11 @@ export const cancelItem = (act: Act, leaving: Leaving) => ({ name: cancelWords(l
 /** What a screen reader hears after its name: "goes at bar 20, asked for by Moss". */
 export const saidLeaving = ({ words, who }: Leaving) => `${words[0]!.toLowerCase()}${words.slice(1)}, asked for by ${who.name}`;
 
-/** "▲ Goes at bar 20". Pressing it shows the change in About to land. */
+/** "▲ Goes at bar 20". Pressing it shows the change in Upcoming changes. */
 export function Goes({ track, act }: { track: Track; act: Act }) {
   const { who, words, change } = track.leaving!;
   return (
-    <button type="button" className="goes-words" title={words} aria-label={`${words}: ${track.name}, asked for by ${who.name}. Show it in About to land`} onClick={() => act.showChange?.(change)}>
+    <button type="button" className="goes-words" title={words} aria-label={`${words}: ${track.name}, asked for by ${who.name}. Show it in Upcoming changes`} onClick={() => act.showChange?.(change)}>
       <Mark who={who} />
       <span>{words}</span>
     </button>

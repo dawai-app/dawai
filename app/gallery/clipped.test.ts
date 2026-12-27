@@ -22,7 +22,7 @@ test("Master over 0 dB says Clipped until it's pressed, and a track over 0 dB on
   await mark.waitFor();
   assert.equal(await mark.innerText(), "Clipped");
   assert.match((await bass.getAttribute("aria-valuetext"))!, /, peaks at \+2\.1 dB$/);
-  assert.equal(await page.getByRole("button", { name: /clipped/i }).count(), 1, "a track has no mark");
+  assert.equal(await page.getByRole("button", { name: /clipped/i }).count(), 2, "a track has no mark: Master's level and the top bar");
   await settled(page);
   assert.deepEqual(await problems(page), []);
   // While the song plays, the number is shown and not read out.
@@ -54,7 +54,6 @@ test("in Song and Sound the Master tab says it has clipped, and Clear there or C
   assert.equal(await page.getByRole("tab", { name: "Agents" }).getAttribute("aria-selected"), "true", "it never opens by itself");
   // By keyboard: along the tabs, into the panel, and Clear.
   await page.getByRole("tab", { name: "Agents" }).focus();
-  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await page.getByText("Master has been over 0 dB, so the loudest moments may crackle.").waitFor();

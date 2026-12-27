@@ -32,7 +32,7 @@ test("it asks for whole bars, says so while it's made, and what was made can be 
   await settled();
   const asked = pretend.heard.at(-1)!;
   assert.deepEqual(asked, { is: "make_sample", ask: "ask" in asked && asked.ask, of: bass, bars: { first: 9, last: 12 } });
-  assert.deepEqual(said.map((m) => m.text), ["Bouncing bars 9–12 of Bass…", "Made “Sample of bars 9-12”. It’s in Sounds. What Riff plays live isn’t in it."]);
+  assert.deepEqual(said.map((m) => m.text), ["Bouncing bars 9–12 of Bass…", "Made “Sample of bars 9-12”. It’s in the browser. What Riff plays live isn’t in it."]);
   assert.equal(said[0]!.id, said[1]!.id, "one takes the other's place");
   assert.equal([...pretend.song.values()].filter((t) => t.kind === "sample").length, 1);
   said[1]!.actions!.find((a) => a.name === "Undo")!.onPress();

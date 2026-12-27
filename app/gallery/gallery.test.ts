@@ -81,7 +81,7 @@ test("a grid and a list: one Tab stop, and arrows inside", async () => {
   assert.match(await focused(), /^Sixteens/);
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Rain on tin/);
-  const list = page.getByRole("list", { name: "What’s happened" });
+  const list = page.getByRole("list", { name: "History" });
   await list.locator("[data-item]").first().focus(); // the first is a day, which the arrows pass by
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Moss/);

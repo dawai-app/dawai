@@ -1,7 +1,7 @@
 import "./gallery.css";
 import { useCallback, useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
+  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
@@ -141,20 +141,20 @@ function Lists() {
   const act = (name: string, what: string) => ({ name, label: `${name}: ${what}`, onPress: nothing });
   return <>
     <Item wide says="Up and down go between rows, right and left to a row’s buttons.">
-      <Heading count={2}>About to land</Heading>
-      <List label="About to land">
+      <Heading count={2}>Upcoming changes</Heading>
+      <List label="Upcoming changes">
         <Row who={moss} what="Bass: swap to “Rolling”" when="in 2 bars" actions={[act("Cancel", "swap Bass to Rolling")]} />
         <Row who={pico} what="Hats: open the filter a little, and close it again after the drop" when="next bar" actions={[act("Cancel", "open the Hats filter")]} />
       </List>
       <Heading>Players</Heading>
       <List label="Players">
-        <Row who={pico} what="Hat variations on Hats" when="every 4 bars" actions={[act("Stop", "Hat variations")]}><Button small>Keep as notes</Button></Row>
+        <Row who={pico} what="Hat variations on Hats" when="every 4 bars" actions={[act("Stop", "Hat variations")]}><Button small>Convert to notes</Button></Row>
         <Row who={moss} what="Drifting grains on Dust" when={playing ? "every loop" : "Stopped"} past={!playing} actions={[{ ...act(playing ? "Stop" : "Start", "Drifting grains"), onPress: () => setPlaying(!playing) }]} />
       </List>
     </Item>
     <Item wide says="Only edits have Undo. Enter opens a row that has details.">
-      <Heading action={<Menu small label="Whose changes" options={["Everyone", "You", "Moss", "Pico"]} value="Everyone" onChoose={nothing} />}>What’s happened</Heading>
-      <List label="What’s happened">
+      <Heading action={<Menu small label="Whose changes" options={["Everyone", "You", "Moss", "Pico"]} value="Everyone" onChoose={nothing} />}>History</Heading>
+      <List label="History">
         <Day>Today</Day>
         <PastLine who={you}>launched row 1 at bar 18</PastLine>
         <Row who={moss} what="made the bass answer the kick" when="bars 17–32" actions={[act("Undo", "made the bass answer the kick")]} details="Bass, clip “Answer”: 12 notes removed, 16 added." />
@@ -170,12 +170,12 @@ function Lists() {
       <small>All on one line, at the top of an editor</small>
     </div>
     <Item wide says="Sounds, and a list with nothing in it.">
-      <Field label="Find" hideLabel search placeholder="Find a sound" value="" onChange={nothing} />
+      <Field label="Find" hideLabel search placeholder="Search sounds" value="" onChange={nothing} />
       <List label="Sounds">
         <Row title="Tin rain" when="granular" actions={[act("Try", "Tin rain"), act("Add", "Tin rain")]} />
         <Row title="Vinyl clap" when="playing" actions={[act("Stop", "Vinyl clap"), act("Add", "Vinyl clap")]} />
       </List>
-      <Heading>About to land</Heading>
+      <Heading>Upcoming changes</Heading>
       <List label="Nothing waiting" empty="Nothing is waiting to land." />
     </Item>
   </>;
@@ -281,6 +281,7 @@ export function Controls() {
       <Item says="On and off: try them"><span className="buttons"><OnOff kind="mute" /><OnOff kind="solo" /></span></Item>
       <Item says="Muted, and soloed"><span className="buttons"><Mute track="Kick" on onPress={nothing} /><Solo track="Kick" on onPress={nothing} /></span></Item>
       <Item says="Recording is red, with a word"><span className="buttons"><OnOff kind="record" /><Button kind="alarm" on>Recording moves</Button></span></Item>
+      <Item says="Only an icon: shut, and open with a number"><span className="buttons"><IconButton icon="browser" label="Browser" hint="Browser: sounds, effects and samples" pressed={false} onPress={nothing} /><IconButton icon="agents" label="Agents" hint="Agents: upcoming changes, players and history" count={2} counted="2 upcoming changes" pressed onPress={nothing} /><IconButton icon="stop" label="Stop agents" hint="Stop agents (⌘.)" onPress={nothing} /></span></Item>
       <Item says="Tabs"><Pick label="View" options={["Song", "Clips", "Sound"]} tabs keys={["1", "2", "3"]} /></Item>
       <Item says="A choice of a few"><Pick label="Filter kind" options={["Low", "Band", "High"]} /></Item>
       <Item says="A choice of many"><Menu label="Aim for" options={["−14 LUFS, streaming", "−9 LUFS, club"]} value="−9 LUFS, club" onChoose={nothing} /></Item>
@@ -367,7 +368,7 @@ export function Controls() {
 
     <Section name="Samples and settings">
       <Item says="Handles work with the arrow keys"><Wave /></Item>
-      <Item wide says="No sample yet"><Waveform name="Empty" peaks={[]} track={0} handles={[]} state={{ text: "Drop a sound here, or find one", action: <Button>Find a sound</Button> }} onMove={nothing} /></Item>
+      <Item wide says="No sample yet"><Waveform name="Empty" peaks={[]} track={0} handles={[]} state={{ text: "Drop a sound here, or find one", action: <Button>Search sounds</Button> }} onMove={nothing} /></Item>
       <Item wide says="A setting in a node’s panel"><SettingRow name="Release" help="How long it takes to let go." control={<Dial name="Release" first={0.4} words={(v) => Math.round(5 + v * v * 2000) + " ms"} />} movedBy={<Button small kind="quiet">Energy adds 20 %</Button>} /></Item>
     </Section>
 
