@@ -16,7 +16,7 @@
 
 # Part 1: the frame
 
-F1 to F4 change the same files (`frame.tsx`, `window.tsx`, `views.css`), so one after the other. After F4 the frame stands, and the owner gets a copy. F5 to F8 can go side by side after that. F9 can start at once.
+F1 to F4 change the same files (`frame.tsx`, `window.tsx`, `views.css`), so one after the other. New things go in files of their own from the start. After F4 the frame stands, and the owner gets a copy. Then F4b, and after it F5 to F8 side by side. F9 can start at once.
 
 ## F1. The browser stands at the left, Agents at the right, and both open and close
 
@@ -25,7 +25,7 @@ F1 to F4 change the same files (`frame.tsx`, `window.tsx`, `views.css`), so one 
 - Two buttons at the right end of the top bar, "Browser" and "Agents", with an icon and a hint. Agents has the number of upcoming changes on it. Each opens and shuts its panel, and looks pressed while it's open.
 - The browser is at the left, in all three views: 256 px, 206 in the small window. It holds today's Sounds tab, whole: search, what the menu shows, Add, Use, import, a recording's menu. `/` opens it with the search ready.
 - Agents is at the right, 236 px: Upcoming changes, Players, History, as today.
-- When dawai is first opened the browser is open and Agents is shut. In a window narrower than 1200 px both are shut, except the browser in a song with one track or none. Opening one there shuts the other. After that the window remembers.
+- When dawai is first opened the browser is open and Agents is shut. In a window narrower than 1200 px both are shut, except the browser in a song with one track or none. Opening one there shuts the other. After that the window remembers, in the Mac app's own browser storage and never in the song: one small file for that, which F3 and F4 use too.
 - "Master" and "About" stay as tabs beside Agents until F7 and part 2 take them.
 - While Master is clipped, a red "Clipped" stands in the top bar before these buttons, whatever is open. Pressing it opens the Master tab.
 - **Notices** float at the bottom right of the view, above the editor's panel, so they never cover its knobs. With Agents open they're at its foot, as today.
@@ -77,6 +77,17 @@ F1 to F4 change the same files (`frame.tsx`, `window.tsx`, `views.css`), so one 
 **In the drawing:** Clips and Song, press "Bass", then press it again.
 
 **→ After F4 the owner gets a copy.**
+
+## F4b. The window's code in smaller files; nothing visible changes
+
+Asked for by chief-architect-1, so that parts 2, 3 and 4 can be built side by side.
+**Done when**
+- `frame.tsx` has a file each for the top bar, the pinned row, upcoming changes and the Agents panel. `window.tsx`: its one long function is split the same way.
+- `views.css` is a file per part, and `model.ts` has its types by part.
+- The mixer, the graph, racks and the browser each have a folder of their own under `app/views`, and what they ask of dawai a file of its own under `app/link`.
+- Every picture is the same as before, and no test changes except where a file is imported from.
+
+**Yes:** chief-architect-1.
 
 ## F5. Upcoming changes only take room while something waits
 
