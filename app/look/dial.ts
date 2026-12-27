@@ -15,6 +15,7 @@ export interface Setting {
   mover?: () => Mover | undefined; // what has it where `at` says. Nothing when that isn't known: then nobody guesses
   coming?: () => Coming | undefined; // what a change that waits will set it to. It's marked, and what's heard stays as it is
   start?: number; // where Delete and double-click put it back
+  notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
@@ -168,10 +169,13 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       } else if (e.key === "Enter" && s.onType) setTyping(true);
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.shiftKey, from, s.start);
+        const v = keyed(e.key, e.shiftKey, from, s.start, s.notches);
         if (v === undefined) return;
-        keying.current ??= from;
-        turn(v);
+        // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
+        if (!s.notches || v !== from || !STEPS.test(e.key)) {
+          keying.current ??= from;
+          turn(v);
+        }
       }
       e.preventDefault();
       e.stopPropagation();
@@ -180,12 +184,17 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
   return { props, typing, turning, startTyping: () => setTyping(true), stopTyping: () => setTyping(false) };
 }
 
+/** The keys that move it from where it is. */
+const STEPS = /^(Arrow|Page)/;
+
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
-export function keyed(key: string, fine: boolean, value: number, start?: number) {
+export function keyed(key: string, fine: boolean, value: number, start?: number, notches?: number) {
   const step = fine ? 0.001 : 0.01;
+  // Where `by` steps of this size from here are, or on a choice the next one that way.
+  const on = (by: number) => (notches ? (Math.round(value * notches) + Math.sign(by)) / notches : value + by);
   const to = ({
-    ArrowUp: value + step, ArrowRight: value + step, ArrowDown: value - step, ArrowLeft: value - step,
-    PageUp: value + 0.1, PageDown: value - 0.1, Home: 0, End: 1, Delete: start, Backspace: start,
+    ArrowUp: on(step), ArrowRight: on(step), ArrowDown: on(-step), ArrowLeft: on(-step),
+    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1, Delete: start, Backspace: start,
   } as Record<string, number | undefined>)[key];
   return to === undefined ? undefined : clamp(to);
 }

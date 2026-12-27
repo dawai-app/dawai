@@ -76,6 +76,28 @@ for (const view of ["Song", "Clips"] as const) test(`in ${view} Mute says what's
   assert.deepEqual(faults, []);
 });
 
+test("an arrow key moves a choice one along, and at its end asks for nothing", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).click();
+  const kind = page.getByRole("slider", { name: "Kind" }).first();
+  await kind.waitFor();
+  await plays(page);
+  await waits(page, { setting: "kind", heard: "Low", to: "High" });
+  await page.waitForFunction(() => document.querySelector("[role=slider][aria-label=Kind]")?.getAttribute("aria-valuetext") === "Low. Moss changes it to High at bar 20.");
+  await kind.focus();
+  // It's at the first choice already, so the change still waits.
+  const had = await pretend(page, (p) => p.changes.length);
+  for (const key of ["ArrowDown", "ArrowLeft", "PageDown"]) await page.keyboard.press(key);
+  await answered(page);
+  assert.equal(await pretend(page, (p) => p.changes.length), had);
+  assert.equal(await kind.getAttribute("aria-valuetext"), "Low. Moss changes it to High at bar 20.");
+  // One along from what's heard, not from what waits.
+  const done = await presses(page, () => page.keyboard.press("ArrowUp"));
+  assert.deepEqual(await done(), [{ field: "set.kind", now: "Band" }]);
+  assert.deepEqual(faults, []);
+});
+
 test("a choice has its hand at what's heard, says what's coming, and picking that is asked for", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
