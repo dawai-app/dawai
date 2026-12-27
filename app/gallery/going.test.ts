@@ -99,15 +99,15 @@ test("in Sound: its name in the list has the dashed edge and says the bar it goe
   assert.deepEqual(other.faults, []);
 });
 
-test("in Sound: its boxes and level can't be pressed, and the panel cancels", async () => {
+test("in Sound: its boxes and level can't be pressed, and its name's menu cancels", async () => {
   const { page, faults } = await open("Sound"), row = page.locator(".song-card.leaving");
   await wholeSong(page);
   await row.locator(".goes-words").waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual([await row.getByRole("slider").count(), await row.locator(".song-devices [data-box]:not([inert])").count()], [0, 0]);
   const number = await pretend(page, (p) => p.waiting[0]!.number);
-  await row.locator(".goes-words").click();
-  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).or(page.getByRole("button", { name: "Cancel, so it stays" })).first().click();
+  await row.locator(".track-name").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).click();
   await answered(page);
   assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
   await row.waitFor({ state: "detached" });

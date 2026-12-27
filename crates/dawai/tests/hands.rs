@@ -95,14 +95,16 @@ impl Fader {
     /// The hand moves there, and it has faded.
     fn turns(&mut self, db: f64) {
         let to = self.to(db);
-        self.open.turns(to, person().in_group("drag")).unwrap();
+        self.open
+            .turns(vec![to], person().in_group("drag"))
+            .unwrap();
         self.plays(BAR / 8);
     }
 
     /// Whether that's an edit.
     fn lets_go(&mut self, db: f64) -> bool {
         let to = self.to(db);
-        let went = self.open.lets_go(to, person().in_group("drag"));
+        let went = self.open.lets_go(vec![to], person().in_group("drag"));
         went.unwrap().is_some()
     }
 
@@ -212,7 +214,9 @@ fn giving_up_is_as_if_the_hand_had_never_been_there() {
     fader.is_removed_later(20);
     fader.turns(-40.0);
     let ask = person().in_group("drag");
-    fader.open.gives_up(fader.level, "set.level", ask);
+    fader
+        .open
+        .gives_up(vec![(fader.level, "set.level".into())], ask);
     assert!(!fader.is_held());
     assert!(fader.plays(2 * BAR) > 0.9 * fader.full);
 }
@@ -300,15 +304,15 @@ fn a_number_for_a_swap_that_waits_never_goes_to_what_sounds() {
         let hand = Step::set(drive, "set.amount", 90.0);
         let ask = || person().in_group("drag");
         if before {
-            fader.open.turns(hand.clone(), ask()).unwrap();
+            fader.open.turns(vec![hand.clone()], ask()).unwrap();
         }
         fader.is_removed_later(31);
         if moves {
-            assert!(fader.open.turns(hand.clone(), ask()).is_err());
+            assert!(fader.open.turns(vec![hand.clone()], ask()).is_err());
             let loudest = fader.plays(4 * BAR);
             assert!(loudest < 1.1 * full, "{loudest}, of {full}");
         }
-        let _ = fader.open.lets_go(hand, ask());
+        let _ = fader.open.lets_go(vec![hand], ask());
         let loudest = fader.plays(4 * BAR);
         assert!(loudest < 1.1 * full, "{loudest}, of {full}");
         assert_eq!(fader.open.stage().settings(), []);
@@ -372,11 +376,11 @@ fn a_swap_for_a_node_without_that_setting_comes_under_a_hand() {
         });
         let hand = Step::set(node.unwrap(), "set.amount", 1.0);
         let ask = || person().in_group("drag");
-        fader.open.turns(hand.clone(), ask()).unwrap();
+        fader.open.turns(vec![hand.clone()], ask()).unwrap();
         fader.plays(BAR / 8);
         fader.is_quiet();
         let swap = swaps(&mut fader.open, node.unwrap(), "filter", When::AtBar(12));
-        assert_eq!(fader.open.lets_go(hand, ask()), Ok(None));
+        assert_eq!(fader.open.lets_go(vec![hand], ask()), Ok(None));
         fader.is_quiet();
         if is_cancelled {
             fader.open.cancel(swap, by("a1")).unwrap();
@@ -409,7 +413,10 @@ fn a_drive_comes_under_a_hand(with: impl FnOnce(&mut OpenSong, Id) -> Vec<Step>)
     });
     let node = node.unwrap();
     let hand = Step::set(node, "set.amount", 1.0);
-    fader.open.turns(hand, person().in_group("drag")).unwrap();
+    fader
+        .open
+        .turns(vec![hand], person().in_group("drag"))
+        .unwrap();
     fader.plays(BAR / 8);
     fader.is_quiet();
     let with = with(&mut fader.open, node);
@@ -425,7 +432,7 @@ impl Swapped {
     /// Whether that's an edit. The hand is off after it.
     fn lets_go(&mut self, amount: f64) -> bool {
         let to = self.to(amount);
-        let went = self.fader.open.lets_go(to, person().in_group("drag"));
+        let went = self.fader.open.lets_go(vec![to], person().in_group("drag"));
         assert_eq!(self.fader.open.stage().hand_on(self.node, "amount"), None);
         went.unwrap().is_some()
     }
@@ -434,7 +441,7 @@ impl Swapped {
     fn turns(&mut self, db: f64) {
         let to = self.to(db);
         let ask = person().in_group("drag");
-        self.fader.open.turns(to, ask).unwrap();
+        self.fader.open.turns(vec![to], ask).unwrap();
         self.fader.is_quiet();
     }
 
@@ -552,9 +559,9 @@ fn a_second_hand_that_came_for_the_new_node_takes_the_first_one_off() {
     let mut it = a_drive_comes_under_a_hand(|_, _| vec![]);
     let to = it.to(6.0);
     let second = || Ask::person(by("p2")).in_group("second");
-    it.fader.open.turns(to.clone(), second()).unwrap();
+    it.fader.open.turns(vec![to.clone()], second()).unwrap();
     it.fader.open.cancel(it.swap, by("a1")).unwrap();
-    assert_eq!(it.fader.open.lets_go(to, second()), Ok(None));
+    assert_eq!(it.fader.open.lets_go(vec![to], second()), Ok(None));
     assert!(!it.lets_go(1.0), "the second one took it");
     it.is_held();
 }
@@ -627,13 +634,19 @@ fn a_swap_for_a_node_with_a_smaller_range_comes_under_a_hand() {
     let (mut fader, node) = through_an_echo(20_000.0);
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
-    fader.open.turns(to(200.0), ask()).unwrap();
+    fader.open.turns(vec![to(200.0)], ask()).unwrap();
     waits_for_a_room(&mut fader.open, node, vec![], When::AtBar(30));
     each_piece(&mut fader.open, 1);
     // An agent is told that it's wrong.
     let agents = fader.open.edit(vec![to(200.0)], agent(When::Now));
     assert!(agents.is_err());
-    assert!(fader.open.lets_go(to(200.0), ask()).unwrap().is_some());
+    assert!(
+        fader
+            .open
+            .lets_go(vec![to(200.0)], ask())
+            .unwrap()
+            .is_some()
+    );
     let records = fader.open.stage().song().records();
     assert_eq!(records.value(node, "set.tone"), Some(Value::Number(500.0)));
     let sounds = fader.open.stage().sound().get(node).unwrap();
@@ -654,11 +667,11 @@ fn a_swap_that_cant_land_yet_leaves_the_old_node_down() {
     let (mut fader, node) = through_an_echo(20_000.0);
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
-    fader.open.turns(to(200.0), ask()).unwrap();
+    fader.open.turns(vec![to(200.0)], ask()).unwrap();
     let with = vec![kick(&mut fader.open)];
     waits_for_a_room(&mut fader.open, node, with, When::AtBar(30));
     each_piece(&mut fader.open, 1);
-    let went = fader.open.lets_go(to(200.0), ask()).unwrap().unwrap();
+    let went = fader.open.lets_go(vec![to(200.0)], ask()).unwrap().unwrap();
     assert_eq!(went.landed, None, "it waits for the recording");
     let is_a = |fader: &Fader, is: &str| {
         let sounds = fader.open.stage().sound().get(node).unwrap();
@@ -703,7 +716,9 @@ fn an_edit_thats_refused_leaves_it_where_the_hand_was() {
     let mut fader = fader(|_| ());
     fader.turns(-40.0);
     let nonsense = fader.to(f64::NAN);
-    let went = fader.open.lets_go(nonsense, person().in_group("drag"));
+    let went = fader
+        .open
+        .lets_go(vec![nonsense], person().in_group("drag"));
     assert!(went.is_err());
     fader.is_quiet();
     assert!(fader.is_held());
@@ -824,8 +839,12 @@ fn a_small_step_is_one(
         if node.kind() == Kind::Cable {
             fader.open.edit(vec![to(from + step)], ask()).unwrap();
         } else {
-            fader.open.turns(to(from + step), ask()).unwrap();
-            fader.open.lets_go(to(from + step), ask()).unwrap().unwrap();
+            fader.open.turns(vec![to(from + step)], ask()).unwrap();
+            fader
+                .open
+                .lets_go(vec![to(from + step)], ask())
+                .unwrap()
+                .unwrap();
         }
         if paused {
             fader.open.play().unwrap();
@@ -907,10 +926,10 @@ fn a_nearest_number_that_the_new_node_has_already_makes_no_jump() {
     let (mut fader, node) = through_an_echo(20_000.0);
     let to = |hz: f64| Step::set(node, "set.tone", hz);
     let ask = || person().in_group("drag");
-    fader.open.turns(to(200.0), ask()).unwrap();
+    fader.open.turns(vec![to(200.0)], ask()).unwrap();
     waits_for_a_room(&mut fader.open, node, vec![to(500.0)], When::AtBar(30));
     each_piece(&mut fader.open, 1);
-    fader.open.lets_go(to(200.0), ask()).unwrap();
+    fader.open.lets_go(vec![to(200.0)], ask()).unwrap();
     let [right, bright] = [500.0, 20_000.0].map(|tone| {
         let (mut other, _) = through_an_echo(tone);
         each_piece(&mut other.open, 1);
@@ -1140,4 +1159,41 @@ fn ridden() -> (Fader, Id) {
     ];
     fader.open.edit(makes, person()).unwrap();
     (fader, cable)
+}
+
+/// Its device is gone from the song and from what's heard, and the drag goes on without it.
+#[test]
+fn a_device_that_goes_drops_out_of_a_drag_of_several() {
+    let mut fader = fader(|_| ());
+    let records = fader.open.stage().song().records();
+    let is_bass = |(id, _): &(Id, &Record)| records.name(*id) == Some("Bass");
+    let bass = records.of(Kind::Track).find(is_bass).unwrap().0;
+    let bass = records.own_node(bass, Part::Level).unwrap();
+    let mute = records.own_node(fader.track, Part::Mute).unwrap();
+    let both = |db: f64| vec![fader.to(db), Step::set(bass, "set.level", db)];
+    let [first, second, third] = [-20.0, -25.0, -30.0].map(both);
+    let drag = || person().in_group("drag");
+
+    // Anything that's no number, and nothing moves.
+    let mut wrong = first.clone();
+    wrong.push(Step::set(mute, "set.mute", 1.0));
+    assert!(fader.open.turns(wrong, drag()).is_err());
+    assert!(!fader.is_held());
+
+    fader.open.turns(first, drag()).unwrap();
+    let gone = vec![Step::Remove(fader.track)];
+    fader.open.edit(gone, person()).unwrap();
+    fader.plays(BAR);
+    fader.open.turns(second.clone(), drag()).unwrap();
+    let only_gone = vec![second[0].clone()];
+    let other = person().in_group("other");
+    assert!(fader.open.turns(only_gone, other).is_err());
+    let went = fader.open.lets_go(second, drag()).unwrap().unwrap();
+    let song = fader.open.stage().song();
+    assert_eq!(song.change(went.number).unwrap().facts.len(), 1);
+    let is = song.records().value(bass, "set.level");
+    assert_eq!(is, Some(Value::Number(-25.0)));
+    // It was gone before this drag began.
+    fader.open.turns(third.clone(), drag()).unwrap();
+    assert!(fader.open.lets_go(third, drag()).unwrap().is_some());
 }

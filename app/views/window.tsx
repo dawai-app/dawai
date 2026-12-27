@@ -1,6 +1,7 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere. What it keeps and does is
 // in `window/`, a file for each part.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AboutPanel } from "./about.tsx";
 import { AboutText } from "./about-text.ts";
 import { AgentsPanel, changeRow, toHappened } from "./agents.tsx";
@@ -20,7 +21,7 @@ import { KeepBox } from "./keep.tsx";
 import { openSound, type AtBox } from "./tabs/sound.tsx";
 import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
-import { useBelow, usePinned, useSides, type Sides } from "./layout.ts";
+import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
 import { type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
@@ -77,7 +78,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
   // `below`: the panel below, in Song and in Clips. It shows the selected track. `open`: it shows in this view.
   const [selected, select] = useState(first.open ?? first.selected), [below, setBelow] = useBelow(first.open !== undefined), [slot, setSlot] = useOpenSlot(live.song.rows);
-  const open = view === "Sound" || below[view];
+  // Whether the panel below has the mixer, in Song and in Sound. `open`: it shows the track's editors.
+  const [mixer, setMixer] = useMixer(), mixed = view !== "Clips" && mixer[view] && (view === "Sound" || below.Song);
+  const open = view !== "Sound" && !mixed && below[view];
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
@@ -90,8 +93,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const openTab = useCallback<Open>((what) => {
     chose("track", ...(what.tab === "sound" && (what.at as AtBox | undefined)?.box ? ["box" as const] : []));
     select(what.track);
-    if (view !== "Sound" || what.tab !== "sound") setTab(what.tab); // in Sound it's the graph above the editor
-    if (view !== "Sound") setBelow(view, true);
+    // In Sound the sound is the graph. What a panel below shows, such as automation, is in Song's.
+    const at = view === "Sound" && what.tab !== "sound" ? "Song" : view;
+    if (at !== view) setView(at);
+    if (at !== "Sound") { setTab(what.tab); setBelow(at, true); }
+    if (at === "Song") setMixer(at, false);
     setOpened({ ...what });
   }, [view]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
@@ -141,7 +147,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // "Show in the song", in an opened line. It's read when it's pressed, so it goes by the song as it is then.
   const shown = useRef<(at: InSong) => void>(undefined);
   const showInSong = useCallback((at: InSong) => shown.current!(at), []);
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf, unsent: live.act.unsent } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
   const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: (made) => { setPinned(true); setAddedMacro(made); }, onFade: openFade, onList: (macro, link) => { setPinned(true); setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })); } });
 
@@ -150,10 +156,28 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   useEachBeat(song, now);
 
   const goto = useGoto(song, now, act, line);
-  useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned });
+  const showMixer = (at: Mixed) => {
+    setMixer(at, true);
+    if (at === "Song") setBelow(at, true);
+  };
+  /** Shuts it: in Song the panel, and in Sound the editor comes back. Had the keyboard been in it, "Mixer" gets it. */
+  const hideMixer = (at: Mixed) => {
+    const had = document.activeElement?.closest(".mx-panel");
+    flushSync(() => (at === "Song" ? setBelow(at, false) : setMixer(at, false)));
+    if (had) document.querySelector<HTMLElement>("button[data-panel=mixer]")?.focus();
+  };
+  /** `X`. Under Clips the mixer is there already, unless the panel has taken its room in a low window. */
+  const toggleMixer = () => {
+    if (none || !song.tracks.length) return;
+    // In Clips the mixer is in sight, unless it has given way to the panel.
+    if (view === "Clips") { if (document.querySelector(".clips.gave")) setBelow(view, false); }
+    else if (mixed) hideMixer(view);
+    else showMixer(view);
+  };
+  useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer });
   const held = useDrop({ song, importing, onDrop, trouble, setSide });
 
-  const { toClip, intoSight, inTheSong, showMeasured } = showing({ song, now, act, trouble, line, picked, setView, select, setBelow, pick });
+  const { toClip, intoSight, inTheSong, showMeasured } = showing({ song, now, act, trouble, line, picked, setView, select, setBelow: (at, to) => { setMixer(at, false); setBelow(at, to); }, pick });
   shown.current = inTheSong;
   /** A copy has another id each time, and what was picked goes over to it. */
   const changePut = async (put: Put, from: number, bars: number) => {
@@ -163,7 +187,25 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   };
   const actions = noticeActions({ song, act, trouble, line, selected, onSaid, openTab, chose, select, setTab, setOpened, setView, setSlot, toClip, intoSight, showPanel, want, openPut, openKeep });
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
-  const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall }, open, onOpen: (to: boolean) => { if (view !== "Sound") setBelow(view, to); } };
+  /** A track was pressed in the mixer, or with `device` one of its devices. Under Song the panel then shows that track. Under
+   *  Sound the mixer stays, and what's above shows it. */
+  const pressed = (track: string, device?: string) => {
+    document.querySelector<HTMLElement>(".mx .popover:popover-open")?.hidePopover(); // "Sidechain" is pressed in one
+    pick(track);
+    if (view === "Sound") {
+      if (device !== undefined) keeping.of("sound", track).set("box", { box: device });
+    } else if (device !== undefined) openSound(openTab, track, { box: device });
+    else {
+      if (track === "main") setTab("sound"); // Master has no notes
+      setMixer("Song", false);
+    }
+  };
+  const mixerBelow = { shown: mixed, last: view === "Song" && mixer.Song, show: () => { if (view !== "Clips") showMixer(view); }, hide: () => { if (view !== "Clips") hideMixer(view); }, press: pressed };
+  const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall }, open, onOpen: (to: boolean) => {
+    if (view === "Sound") return;
+    if (view === "Song" && to) setMixer(view, false);
+    setBelow(view, to);
+  }, mixer: mixerBelow };
   // What's typed in About is never dropped without a word.
   const { unsaid, closed } = aboutNotices(about, panel === "About" && sides.agents, () => showPanel("About"), onSaid);
   return (

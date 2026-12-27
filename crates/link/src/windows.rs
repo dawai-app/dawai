@@ -23,7 +23,7 @@ use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TryS
 use serde_json::{Map, Value as Json, json};
 use song::{AddSample, By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
@@ -93,6 +93,8 @@ const TAKES: &[&str] = &[
     "chosen",
     "here",
 ];
+/// Settings in one drag.
+const MOST_TURNED: usize = 64;
 const ONE_OF_THEM: &str = "it takes `sound`, `sample` or `in_folder`, one of them";
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -294,8 +296,8 @@ struct Window {
     /// The last request that got here.
     until: u64,
     answers: VecDeque<Given>,
-    /// The drags that are under way in it, and what each has moved its setting to.
-    hands: BTreeMap<String, Step>,
+    /// The drags that are under way in it, and where each has its settings.
+    hands: BTreeMap<String, Vec<Step>>,
     /// Is there while the songs are being listed for it.
     listing: Weak<()>,
     /// Is there while an export is being taken on for it.
@@ -1585,7 +1587,7 @@ impl Windows {
         }
     }
 
-    /// A hand on a setting has moved it, or lets go.
+    /// A hand on some settings has moved them, or lets go.
     fn turned(
         &mut self,
         window: usize,
@@ -1595,50 +1597,60 @@ impl Windows {
         by: By,
         dawai: &mut impl Dawai,
     ) -> Answer {
-        let word = |name| ask.get(name).and_then(Json::as_str);
-        let (Some(set), Some(field), Some(group)) = (word("set"), word("field"), word("group"))
-        else {
-            return Answer::cannot(
-                number,
-                "it doesn't say which setting, or which drag it's in",
-            );
+        let group = ask.get("group").and_then(Json::as_str);
+        let (Some(group), Some(Json::Array(all))) = (group, ask.get("all")) else {
+            let why = "it doesn't say which settings, or which drag they're in";
+            return Answer::cannot(number, why);
         };
+        if all.is_empty() || all.len() > MOST_TURNED {
+            let why = format!("a hand can move from 1 to {MOST_TURNED} settings at once");
+            return Answer::cannot(number, &why);
+        }
         let nothing_new = MadeUp::new();
+        let is_back = what == "let_go" && ask.get("back").and_then(Json::as_bool) == Some(true);
+        let (mut steps, mut which) = (vec![], BTreeSet::new());
+        for one in all {
+            let word = |name| one.get(name).and_then(Json::as_str);
+            let (Some(set), Some(field)) = (word("set"), word("field")) else {
+                return Answer::cannot(number, "it doesn't say which setting");
+            };
+            let Ok(node) = set.parse::<Id>() else {
+                return Answer::cannot(number, &format!("there's nothing called {set}"));
+            };
+            if !which.insert((node, field.to_string())) {
+                return Answer::cannot(number, "the same setting is in it twice");
+            }
+            if is_back {
+                continue;
+            }
+            let Some(now) = one.get("now").filter(|now| now.is_number()) else {
+                return Answer::cannot(number, "a hand can only move a setting to a number");
+            };
+            let step = json!({"set": set, "field": field, "now": now});
+            match steps::read_step(step, &nothing_new) {
+                Ok(step) => steps.push(step),
+                Err(wrong) => return Answer::wrong(number, &wrong),
+            }
+        }
         let window = &mut self.windows[window];
         // Two windows can call theirs the same.
         let group = format!("{} {group}", window.name);
         let asks = Ask::person(by).in_group(&group);
-        if ask.get("back").and_then(Json::as_bool) == Some(true) && what == "let_go" {
+        let went = if is_back {
             window.hands.remove(&group);
-            return match set.parse() {
-                Ok(node) => {
-                    dawai.gives_up(node, field, asks);
-                    Answer::done(number, None, &nothing_new)
-                }
-                Err(_) => Answer::cannot(number, &format!("there's nothing called {set}")),
-            };
-        }
-        let Some(now) = ask.get("now").filter(|now| now.is_number()) else {
-            return Answer::cannot(number, "a hand can only move a setting to a number");
+            dawai.gives_up(which.into_iter().collect(), asks);
+            Ok(None)
+        } else if what == "turn" {
+            let went = dawai.turns(steps.clone(), asks);
+            went.map(|()| {
+                window.hands.insert(group, steps);
+                None
+            })
+        } else {
+            window.hands.remove(&group);
+            dawai.lets_go(steps, asks)
         };
-        let step = json!({"set": set, "field": field, "now": now});
-        let step = match steps::read_step(step, &nothing_new) {
-            Ok(step) => step,
-            Err(wrong) => return Answer::wrong(number, &wrong),
-        };
-        if what == "turn" {
-            return match dawai.turns(step.clone(), asks) {
-                Ok(()) => {
-                    window.hands.insert(group, step);
-                    Answer::done(number, None, &nothing_new)
-                }
-                Err(refused) => {
-                    Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
-                }
-            };
-        }
-        window.hands.remove(&group);
-        match dawai.lets_go(step, asks) {
+        match went {
             Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
             Err(refused) => {
                 Answer::refused(number, &refused, &nothing_new, &self.you, dawai.people())
