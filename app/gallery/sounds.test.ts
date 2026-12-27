@@ -11,6 +11,8 @@ const inTheField = (page: Page) => page.waitForFunction(() => document.activeEle
 const open = (view = "Song", more = "") => gallery.open(`view=${view}&pretend=${more}`);
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
+/** A row's buttons stand on it once it has the keyboard. */
+const onto = (page: Page, name: string) => panel(page).locator("li[id^='sound-']").filter({ has: page.locator(".name").getByText(name, { exact: true }) }).focus();
 const goes = (page: Page) => panel(page).locator(".goes").innerText();
 const tracks = (page: Page) => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].flatMap((t) => (t.kind === "track" ? [t.name] : [])));
 const added = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).filter((s) => "do" in s && s.do === "add_sound"));
@@ -29,7 +31,7 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   const list = panel(page).getByRole("list", { name: "Sounds" });
   assert.equal(await goes(page), "Use puts it on Bass. Add makes a new track.");
-  assert.equal(await list.getByRole("button", { name: /^Add / }).count(), 20);
+  assert.equal(await list.getByRole("button", { name: /^Add /, includeHidden: true }).count(), 20);
   // In Song the bass is chosen from the start, so effects say where they would go.
   assert.equal(await list.locator(".day .where").innerText(), "At the end of Bass");
   assert.equal(await list.getByText("This song").count(), 0, "no recordings");
@@ -37,6 +39,7 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   await empty(page);
   assert.equal(await goes(page), "Adds to Track 3");
   await clean(page);
+  await onto(page, "Saw");
   await list.getByRole("button", { name: "Add Saw" }).click();
   await answered(page);
   await page.locator(".notice", { hasText: "Track 3 now plays Saw." }).waitFor();
@@ -45,6 +48,7 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   assert.equal(await goes(page), "Use puts it on Track 3. Add makes a new track.", "it has one now");
   // The person's last word is dawai's: its reason stands under the row.
   await pretend(page, (p) => { p.refusal = { wrong: "Track 3 has a sound already", fix: "Add a new track instead", why: "in_the_way" }; });
+  await onto(page, "Kick");
   await list.getByRole("button", { name: "Add Kick" }).click();
   await answered(page);
   assert.match(await panel(page).getByRole("alert").innerText(), /Track 3 has a sound already\. Add a new track instead\. Nothing was added\./);
@@ -86,11 +90,12 @@ test("with no tracks, Search sounds opens the list, and it can all be done and u
   await inTheField(page);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await answered(page);
   await page.locator(".notice", { hasText: "Added the track Tone." }).waitFor();
   assert.deepEqual(await tracks(page), ["Master", "Tone"]);
-  assert.match(await focused(), /^Tone/, "the keyboard stays on the row");
+  assert.equal(await page.evaluate(() => document.activeElement!.getAttribute("aria-label")), "Add Tone", "the keyboard stays on the row");
   await page.keyboard.press("Control+z");
   await answered(page);
   assert.deepEqual(await tracks(page), ["Master"]);
@@ -100,8 +105,9 @@ test("with no tracks, Search sounds opens the list, and it can all be done and u
 test("an effect goes last on the chosen track, its box is chosen, and with no track it's off", async () => {
   const { page, faults } = await open("Sound");
   await page.keyboard.press("/");
-  const list = panel(page).getByRole("list", { name: "Sounds" }), where = list.locator(".day .where"), add = list.getByRole("button", { name: "Add Echo" });
+  const list = panel(page).getByRole("list", { name: "Sounds" }), where = list.locator(".day .where"), add = list.getByRole("button", { name: "Add Echo", includeHidden: true });
   assert.equal(await where.innerText(), "At the end of Bass");
+  await onto(page, "Echo");
   await add.focus();
   await page.keyboard.press("Enter");
   await answered(page);
@@ -188,6 +194,7 @@ test("a sound made of several nodes stands after the plain ones, and is found an
   assert.deepEqual(await names(page), ["Clap"]);
   assert.match(await panel(page).locator("li", { hasText: "Clap" }).innerText(), /Drum · Three hands, one room/);
   await clean(page);
+  await onto(page, "Clap");
   await panel(page).getByRole("button", { name: "Add Clap" }).click();
   await answered(page);
   await page.locator(".notice", { hasText: "Added the track Clap." }).waitFor();
@@ -210,6 +217,7 @@ test("search, add and undo from the keyboard alone, and Escape empties the field
   await page.keyboard.press("ArrowUp");
   assert.equal(await focused(), "filter");
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await answered(page);
   await page.locator(".notice", { hasText: "Added Filter to Bass." }).waitFor();
@@ -250,14 +258,17 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   const { page, faults } = await open();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   const list = panel(page).getByRole("list", { name: "Sounds" }), use = (name: string, on = "Bass") => list.getByRole("button", { name: `Use ${name} on ${on}`, exact: true });
+  const uses = () => list.getByRole("button", { name: /^Use /, includeHidden: true }).count();
   const onIt = () => page.evaluate(() => { const all = [...(window as unknown as Its).pretend.song.values()], bass = all.find((t) => t.kind === "track" && t.name === "Bass")!.id; return all.flatMap((t) => (t.kind === "node" && t.in === bass ? [t.name] : [])).sort(); });
   const label = () => page.evaluate(() => document.activeElement!.getAttribute("aria-label"));
   const before = await onIt();
+  await onto(page, "Saw");
   assert.equal(await use("Saw").innerText(), "Use");
   assert.equal(await use("Saw").getAttribute("title"), "Use Saw on Bass");
   // Not on an effect, which only goes last.
-  assert.equal(await list.getByRole("button", { name: /^Use / }).count(), 8);
+  assert.equal(await uses(), 8);
   await clean(page);
+  await onto(page, "Saw");
   await use("Saw").focus();
   await page.keyboard.press("Enter");
   await answered(page);
@@ -267,6 +278,7 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   assert.ok(steps.length === 1 && "instead" in steps[0]! && steps[0].instead === true);
   assert.equal((await tracks(page)).filter((t) => t.startsWith("Saw")).length, 0, "no new track");
   const saw = await onIt();
+  await onto(page, "Clap");
   await use("Clap").click();
   await answered(page);
   await page.locator(".notice", { hasText: /Clap only plays (E♭|D♯)2, so (some of )?Bass’s notes are silent\./ }).waitFor();
@@ -279,17 +291,18 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   assert.deepEqual(await onIt(), before);
   // Refused: dawai's reason stands under the row.
   await pretend(page, (p) => { p.refusal = { wrong: "Bass isn't there any more", fix: "Choose another track", why: "not_there" }; });
+  await onto(page, "Pluck");
   await use("Pluck").click();
   await answered(page);
   assert.match(await panel(page).getByRole("alert").innerText(), /Bass isn’t there any more\. Choose another track\. Nothing was changed\./);
   await clean(page);
   // On a track without a sound Add does it, and with none chosen there's nothing to use it on.
   await empty(page);
-  assert.equal(await list.getByRole("button", { name: /^Use / }).count(), 0);
+  assert.equal(await uses(), 0);
   await clean(page);
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.id !== "main" ? [{ remove: t.id }] : []))));
   await settled(page);
   assert.equal(await goes(page), "Adds a new track");
-  assert.equal(await list.getByRole("button", { name: /^Use / }).count(), 0);
+  assert.equal(await uses(), 0);
   assert.deepEqual(faults, []);
 });
