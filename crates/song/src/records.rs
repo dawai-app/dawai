@@ -592,6 +592,13 @@ impl Records {
         Ok(())
     }
 
+    /// Does again what was done before, or goes back over it: for a file, and for whoever looks at how things were. It isn't asked
+    /// what's only asked of something new, so a song from before there was such a rule still opens.
+    pub fn apply_again(&mut self, facts: Vec<Fact>) -> Result<(), Refusal> {
+        let work = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
+        self.change_if(work, rules::check_again).map(drop)
+    }
+
     fn land(&mut self, facts: Vec<Fact>) -> Result<Vec<Fact>, Refusal> {
         let done = self.change(|draft| facts.into_iter().try_for_each(|fact| draft.put(fact)));
         done.map_err(|refusal| refusal.or_what_decides(self))
@@ -608,7 +615,7 @@ impl Records {
 
     /// Does every step or none, and says what it did.
     pub(crate) fn edit(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
-        self.edit_if(steps, rules::check)
+        self.edit_if(steps, rules::check_edit)
     }
 
     /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
@@ -733,7 +740,9 @@ impl Records {
         let on = self.track_of(on);
         let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
         let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
-        let kinds = alone.into_iter().chain([Kind::Node, Kind::Clip]);
+        let kinds = alone
+            .into_iter()
+            .chain([Kind::Node, Kind::Clip, Kind::Rack]);
         let all = kinds.flat_map(|kind| self.of(kind));
         let there = all.filter(|(id, _)| {
             let its = self.track_of(*id).filter(|_| !alone.contains(&id.kind()));

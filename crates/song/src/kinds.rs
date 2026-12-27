@@ -45,6 +45,11 @@ kinds! {
         must("colour", Whole { low: 1, high: 12 }),
         must("order", Order),
     }
+    Rack "rack" "k" {
+        must("in", Names(&[Kind::Track])).decides(),
+        must("name", NAME),
+        may("on", Off),
+    }
     Row "row" "r" {
         must("name", NAME),
         must("order", Order),
@@ -88,6 +93,8 @@ kinds! {
         may("x", PLACE),
         may("y", PLACE),
         may("tempo", Number { low: -380.0, high: 380.0 }),
+        may("rack", Names(&[Kind::Rack])),
+        may("pinned", Own),
         may("set", Settings),
     }
     Entry "entry" "i" {
@@ -246,8 +253,10 @@ pub enum Hold {
     Recording,
     /// A note and a mode, such as `F minor`.
     Key,
-    /// On, for the nodes a track always has. It's never off, only left out.
+    /// On, such as for the nodes a track always has. It's never off, only left out.
     Own,
+    /// Off, for a whole rack. It's never on, only left out, so a song where none is off is saved as it always was.
+    Off,
     /// One of the nodes that exist.
     NodeId,
     /// `set`: the settings of the node in `is`.

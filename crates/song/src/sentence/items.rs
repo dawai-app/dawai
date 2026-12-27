@@ -321,6 +321,16 @@ impl<'a> Items<'a> {
     /// Something that was there before and still is.
     fn compare(&mut self, id: Id) {
         let mut fields = self.changed_fields(id);
+        if id.kind() == Kind::Node && fields.iter().any(|field| field.is("rack")) {
+            // It leaves its rack when it goes elsewhere, and is pinned nowhere then.
+            let moves = fields.iter().any(|field| field.is("in"));
+            let hidden = moves || self.told_with_its_rack(id);
+            let switched = self.told_with_a_rack_that_is_off(id);
+            fields.retain(|field| {
+                let is_told = hidden && field.is("rack") || switched && field.is("on");
+                !(field.is("pinned") || is_told)
+            });
+        }
         let mut told_by = |item: Item, by: &[&str], also: &[&str]| {
             let is = |field: &Field, names: &[&str]| names.iter().any(|name| field.is(name));
             if fields.iter().any(|field| is(field, by)) {
@@ -383,6 +393,42 @@ impl<'a> Items<'a> {
     pub fn copied_from(&self, side: Side, clip: Id) -> Option<Id> {
         let new = side == After && !self.is_undo;
         new.then(|| self.sides.copied_from(clip)).flatten()
+    }
+
+    /// If only the rack came or went and not what's in it: how many nodes it was put round.
+    pub fn only_the_rack(&self, side: Side, rack: Id) -> Option<usize> {
+        let other = if side == After { Before } else { After };
+        let nodes = self.sides.touched().filter(|id| id.kind() == Kind::Node);
+        let inside = nodes.filter(|id| self.sides.named(side, *id, "rack") == Some(rack));
+        let (stay, go): (Vec<Id>, Vec<Id>) =
+            inside.partition(|id| self.sides.get(other, *id).is_some());
+        // One that has just been made is empty, and one that's ungrouped can be too.
+        (!stay.is_empty() || go.is_empty() && side == Before).then_some(stay.len())
+    }
+
+    /// Whether this node came into a rack that's new, or out of one that's gone. That's told with the rack.
+    fn told_with_its_rack(&self, node: Id) -> bool {
+        [Before, After].into_iter().any(|side| {
+            let rack = self.sides.named(side, node, "rack");
+            rack.is_some_and(|rack| {
+                self.sides.touches(rack)
+                    && [Before, After].map(|side| self.sides.get(side, rack).is_some()) != [true; 2]
+            })
+        })
+    }
+
+    /// The same for a rack that's off: what was in it is switched off by itself when it's ungrouped.
+    fn told_with_a_rack_that_is_off(&self, node: Id) -> bool {
+        [(Before, After), (After, Before)]
+            .into_iter()
+            .any(|(side, other)| {
+                let rack = self.sides.named(side, node, "rack");
+                rack.is_some_and(|rack| {
+                    let was = self.sides.get(side, rack);
+                    let is_off = was.is_some_and(|rack| rack.get("on").is_some());
+                    is_off && self.sides.get(other, rack).is_none()
+                })
+            })
     }
 
     /// How many there are now.

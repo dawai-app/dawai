@@ -684,6 +684,8 @@ impl SongDraft<'_> {
                 self.step(Step::clear(node, at))?;
             }
         }
+        // A rack stays with what it was on.
+        self.leave_the_rack(node)?;
         // It may have given sound to something in there already. Joined as well, it'd be twice as loud.
         let flow = Flow::new(self.records(), holder);
         let goes = flow.next(node).filter(|(_, to)| *to != node);

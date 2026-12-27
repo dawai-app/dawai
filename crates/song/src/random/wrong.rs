@@ -1,9 +1,13 @@
 //! Edits that must be refused.
-use super::{Dice, allowed, always_there, any, can_hold, content, do_all, make, used, value};
+use super::{
+    Dice, OF_A_RACK, allowed, always_there, any, can_hold, content, do_all, make, used, value,
+};
 use crate::lookup::{automated, is_so, node, settings, settled};
 use crate::places::place;
 use crate::value::Field;
-use crate::{Fact, Hold, Id, KINDS, Kind, LONGEST, Needed, Record, Records, Song, Step, Value};
+use crate::{
+    Fact, FieldInfo, Hold, Id, KINDS, Kind, LONGEST, Needed, Record, Records, Song, Step, Value,
+};
 use time::Ticks;
 
 /// An edit that has to be refused, and what the refusal has to point at.
@@ -29,6 +33,20 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
         _ => None,
     });
     let gone: Vec<Id> = gone.collect();
+    // With dice of its own, so sessions without racks stay as they were.
+    let mut own_dice = dice.clone();
+    own_dice.0 = !own_dice.0;
+    if own_dice.one_in(6)
+        && let Some((how, id, step)) = wrong_in_a_rack(&records, new, &mut own_dice)
+    {
+        steps.push(step);
+        return Wrong {
+            steps,
+            how,
+            id,
+            field: None,
+        };
+    }
     let mut tries = 0;
     let mut way = 0;
     loop {
@@ -63,7 +81,9 @@ fn one_refused(
 ) -> Option<Refused> {
     let (id, record) = any(records, dice)?;
     let kind = id.kind();
-    let info = dice.pick(kind.info().fields)?;
+    let fields = kind.info().fields.iter();
+    let of_a_rack = |info: &&FieldInfo| kind == Kind::Node && OF_A_RACK.contains(&info.name);
+    let info = dice.pick(fields.filter(|info| !of_a_rack(info)))?;
     let has_settings = kind.info().field("set").is_some();
     let nowhere = Id::new(kind, new + 1_000_000);
     let there = record.get(info.name).is_some();
@@ -165,6 +185,62 @@ fn one_refused(
             on_record(how, id, step)
         }
         _ => None,
+    }
+}
+
+/// A node that can't be in that rack, one that can't be pinned, a rack that's said to be on, or a macro that's connected to something outside its rack.
+fn wrong_in_a_rack(
+    records: &Records,
+    number: u64,
+    dice: &mut Dice,
+) -> Option<(&'static str, Id, Step)> {
+    let (rack, its) = dice.pick(records.of(Kind::Rack))?;
+    let track = its.owner();
+    let nodes = || records.of(Kind::Node).map(|(id, _)| id);
+    let is_in = |id: &Id| records.value(*id, "rack") == Some(rack.into());
+    let is_macro = |id: &Id| node(records, *id).is_some_and(|info| info.knob.is_some());
+    match dice.whole(1, 4) {
+        3 => Some((
+            "a rack that's on, and says so",
+            rack,
+            Step::set(rack, "on", true),
+        )),
+        1 => {
+            let cant = |id: &Id| {
+                let own = records.value(*id, "own").is_some();
+                let sends = node(records, *id).is_some_and(|info| info.only_sends_on);
+                own || sends || records.get(*id).and_then(Record::owner) != track
+            };
+            // One of a macro's cables would be wrong as well.
+            let id = dice.pick(nodes().filter(cant).filter(|id| !is_macro(id)))?;
+            Some(("a rack it can't be in", id, Step::set(id, "rack", rack)))
+        }
+        2 => {
+            let cant = |id: &Id| !is_macro(id) || records.value(*id, "rack").is_none();
+            let id = dice.pick(nodes().filter(cant))?;
+            let step = Step::set(id, "pinned", true);
+            Some(("pinned, and can't be", id, step))
+        }
+        _ => {
+            let from = dice.pick(nodes().filter(|id| is_in(id) && is_macro(id)))?;
+            let outside = |id: &Id| {
+                let mut up = std::iter::successors(Some(*id), |id| records.get(*id)?.owner());
+                !up.any(|id| is_in(&id))
+            };
+            let to = nodes().filter(|id| outside(id) && records.hanging_from(*id).len() == 1);
+            let to = dice.pick(to)?;
+            let mut settings = node(records, to)?.settings.iter();
+            let setting = settings.find(|s| s.amount.is_some())?;
+            let fields = [
+                ("from", from.into()),
+                ("to", to.into()),
+                ("into", setting.id.into()),
+                ("amount", 1.0.into()),
+            ];
+            let cable = Id::new(Kind::Cable, number);
+            let step = Step::make(cable, fields);
+            Some(("a macro connected outside its rack", cable, step))
+        }
     }
 }
 
@@ -341,7 +417,7 @@ fn bad(records: &Records, hold: Hold, new: u64, dice: &mut Dice) -> Value {
     if dice.one_in(3) {
         // The wrong sort of thing altogether.
         return match hold {
-            Hold::Switch | Hold::Own => Value::Whole(1),
+            Hold::Switch | Hold::Own | Hold::Off => Value::Whole(1),
             _ => Value::Switch(true),
         };
     }
@@ -366,6 +442,7 @@ fn bad(records: &Records, hold: Hold, new: u64, dice: &mut Dice) -> Value {
             .unwrap_or("")
             .into(),
         Hold::Own => false.into(),
+        Hold::Off => true.into(),
         Hold::Recording if below => Id::SONG.into(),
         Hold::Recording => Id::new(Kind::Sample, new + 1_000_000).into(),
         // Such as a line between on and off.

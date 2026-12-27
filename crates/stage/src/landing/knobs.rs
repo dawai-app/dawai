@@ -119,7 +119,10 @@ impl Knobs {
 
     fn of(&self, (id, field): Knob) -> Option<&[Setter]> {
         // That's asked first, because an edit can have thousands of others.
-        if !matches!(id.kind(), Kind::Node | Kind::Cable | Kind::Tempo) {
+        if !matches!(
+            id.kind(),
+            Kind::Node | Kind::Rack | Kind::Cable | Kind::Tempo
+        ) {
             return None;
         }
         self.0.get(&(id, field)).map(Vec::as_slice)
