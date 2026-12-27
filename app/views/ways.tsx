@@ -10,10 +10,10 @@ function Plain({ way, how, act, onRemove, onChange }: { way: SoundWay; how: stri
   return (
     <div className="move" data-link={way.id}>
       <span className="what">{way.says}</span>
-      <span className="does">
+      {!way.stays && <span className="does">
         <Button small kind="quiet" label={`Change: ${how}`} onPress={onChange}>Change…</Button>
         <Button small kind="quiet" label={`Remove: ${how}`} onPress={() => { refuse(undefined); onRemove(); void Promise.resolve(act.unlink(way.id)).then((no) => refuse(no || undefined)); }}>Remove</Button>
-      </span>
+      </span>}
       {wrong && <p className="problem" role="alert">{wrong}</p>}
     </div>
   );

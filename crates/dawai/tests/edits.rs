@@ -895,7 +895,15 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "envelope", "to": "main"})),
-            "An envelope follows the notes of a Notes box, and Master has none yet. Add one",
+            "An envelope follows the notes of a Notes box, and Master can't have one. Add it to a Notes box on another track",
+        ),
+        (
+            node(json!({"is": "saw", "to": "main"})),
+            "the final mix plays what the tracks send to it. Add a new track instead",
+        ),
+        (
+            node(json!({"is": "notes", "to": "main"})),
+            "the final mix plays what the tracks send to it. Add a new track instead",
         ),
         (
             node(json!({"is": "lfo", "after": "voice"})),
@@ -1583,7 +1591,11 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "main", "is": "saw"}),
-            "Master has no instrument",
+            "the final mix plays what the tracks send to it. Add a new track instead",
+        ),
+        (
+            json!({"swap": "main/limiter", "is": "saw"}),
+            "the final mix plays what the tracks send to it. Add a new track instead",
         ),
     ] {
         let no = desk.refuses(json!([step]));

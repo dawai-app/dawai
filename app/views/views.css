@@ -569,7 +569,7 @@ html { overscroll-behavior: none; }
 .over-said { display: grid; justify-items: start; gap: 4px; }
 .mastering p { margin: 0; }
 .mastering .pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
-.mastering .knobs { display: flex; gap: 14px; }
+.mastering .limiter-find { display: grid; gap: 8px; }
 
 /* Export, in the Master tab. */
 .export, .export-form { display: grid; gap: 8px; }

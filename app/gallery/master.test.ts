@@ -42,6 +42,17 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   await settled(page);
   assert.deepEqual(await problems(page), []);
 
+  // After Master's level, the limiter's way to the end can't be changed or removed: it couldn't be picked again.
+  await patch.getByRole("button", { name: "Limiter", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const way = page.locator(".box-panel .ways");
+  await way.getByText("The end of Master").waitFor();
+  assert.equal(await way.getByRole("button", { name: /^(Change|Remove):/ }).count(), 0);
+  await way.getByRole("button", { name: "+ Send it to…" }).waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await patch.waitFor();
   await patch.getByRole("slider", { name: "Push" }).focus();
   await page.keyboard.press("ArrowUp");
   await page.waitForFunction(() => (window as unknown as Its).pretend.changes.length === 1);

@@ -2,7 +2,7 @@
 // works out how it's joined up, and does the searching.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Blank, Day, Field, List, Menu, PanelUnder, Row } from "../look/index.ts";
-import type { Act, Channel, Module, Node, PlaceFor, Song } from "./model.ts";
+import type { Act, Channel, Master, Module, Node, PlaceFor, Song } from "./model.ts";
 
 const WHOLE = "The whole track";
 const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["control", "Moves settings"]] as const;
@@ -13,7 +13,9 @@ export interface Changing { id: string; name: string; is: string; kind: Module["
 /** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. `change`: it's "Change to…" of this
  *  box, so nothing is added: the pressed one takes its place, and `onAdded` has the box. */
 export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, change }: { under: HTMLElement; song: Song; track: Channel; act: Act; chosen?: string; change?: Changing; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
-  const notes = track.nodes.filter((n) => n.holds);
+  // Master has no clips, so nothing there would ever play a source or a Notes box.
+  const master = track.id === "main";
+  const notes = master ? [] : track.nodes.filter((n) => n.holds);
   /** The Notes box that a box is or is in. A control that moves something is where what it moves is. */
   const boxOf = (n?: Node & { moves?: { node: number } }) => (n?.holds ? n.id : (n?.inside ?? (n?.moves && track.nodes[n.moves.node]?.inside)));
   // What was so when it was opened. If it's gone by the time of a press, nothing is added: it never goes somewhere else.
@@ -29,8 +31,11 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const names = boxes.map((n, i) => { const before = boxes.slice(0, i).filter((o) => o.name === n.name).length; return before ? `${n.name} (${before + 1})` : n.name; });
   const at = into ? names[boxes.findIndex((n) => n.id === into.id)]! : WHOLE;
   // An effect goes after the chosen node, if that's in the place that's chosen and sound goes through it.
-  const after = was.node && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
-  const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes box", effect: after ? `After ${after.name}` : `At the end of ${into?.name ?? track.name}`, control: undefined };
+  // On Master it never goes after the limiter by itself, or it could be louder than the limiter lets through.
+  const late = master && was.node && track.late !== undefined && track.nodes.findIndex((n) => n.id === was.node!.id) >= track.late;
+  const after = was.node && !late && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
+  const end = `At the end of ${into?.name ?? track.name}${master && (track as Master).limited ? ", before the limiter" : ""}`;
+  const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes box", effect: after ? `After ${after.name}` : end, control: undefined };
 
   const [text, setText] = useState(""), [found, setFound] = useState<{ for: string; ids: string[]; wrong?: string }>();
   const asked = act.find && text.trim() ? text : undefined, typed = useRef(asked);
@@ -43,9 +48,11 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
     })();
   }, [asked]);
   const searching = asked !== undefined && found !== undefined;
-  const fits = (m: Module) => !change || (m.kind === change.kind && !m.holds && m.id !== change.is);
+  const fits = (m: Module) => !(master && (m.kind === "source" || m.holds)) && (!change || (m.kind === change.kind && !m.holds && m.id !== change.is));
   const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || found.ids.includes(m.id)));
 
+  /** The limiter goes last on Master, after its level, wherever the others go. */
+  const last = (m: Module) => master && !change && m.id === "limiter";
   // A Notes box runs once too, so it's asked about first.
   const cannot = (m: Module) => (m.holds && into ? "One Notes box can’t go in another."
     : m.once && into ? `${m.name} works on the whole track${change ? ", so not in a Notes box." : `. Choose “${WHOLE}” above.`}`
@@ -63,9 +70,10 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
       else if (made) onAdded(change.id, false);
       return;
     }
-    const gone = into && !notes.some((n) => n.id === into.id) ? into : m.kind === "effect" && after && !track.nodes.some((n) => n.id === after.id) ? after : undefined;
+    const follows = m.kind === "effect" && !last(m) ? after : undefined;
+    const gone = into && !notes.some((n) => n.id === into.id) ? into : follows && !track.nodes.some((n) => n.id === follows.id) ? follows : undefined;
     if (gone) return setRefused({ row: m.id, text: `${gone.name} has been removed. Nothing was added.` });
-    const place: PlaceFor = m.kind === "effect" && after ? { after: after.id } : { in: into?.id ?? track.id };
+    const place: PlaceFor = follows ? { after: follows.id } : { in: into?.id ?? track.id };
     busy.current = true;
     const made = await act.addNode!(m.id, m.name, place, into?.name ?? track.name);
     busy.current = false;
@@ -86,8 +94,8 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
     if (e.key === "Enter" && on.matches("[data-item]")) { e.preventDefault(); if (!e.repeat) on.querySelector("button")!.click(); }
   };
   const row = (m: Module) => {
-    const not = cannot(m);
-    return <Row key={m.id} flat past={!!not} title="" what={<><span className="name">{m.name}</span><span className="dim" title={not ?? m.words}>{not ?? m.words}</span></>}
+    const not = cannot(m), words = last(m) ? "Goes last, after Master’s level" : m.words;
+    return <Row key={m.id} flat past={!!not} title="" what={<><span className="name">{m.name}</span><span className="dim" title={not ?? words}>{not ?? words}</span></>}
       refusal={refused?.row === m.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
       actions={[{ name: change ? "Change" : "Add", label: change ? `Change to ${m.name}` : `Add ${m.name}`, cannot: not, onPress: () => void add(m) }]} />;
   };

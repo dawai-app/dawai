@@ -81,7 +81,9 @@ export function SoundsPanel({ song, selected, act, search: [{ text, only }, setS
     const effect = i.group === "Effects";
     // What it is, then what it does, unless that only says the same.
     // Under "In this song" a recording needn't be called one.
-    const about = !searching && i.group === "Recordings" ? undefined : searching && i.about !== i.kind ? `${i.kind} · ${i.about}` : i.about;
+    // On Master the limiter goes last, wherever the other effects go.
+    const its = master && i.id === "limiter" ? "Goes last, after Master’s level" : i.about;
+    const about = !searching && i.group === "Recordings" ? undefined : searching && its !== i.kind ? `${i.kind} · ${its}` : its;
     const name = renaming === i.id && i.group === "Recordings"
       ? <Rename label={`Name of ${i.name}`} name={i.name} onDone={(to) => closes(to && to !== i.name ? act.renameSample!(i.id, to) : undefined, () => setRenaming(undefined))} />
       : <span className="name" title={i.name}>{i.name}</span>;
