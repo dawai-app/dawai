@@ -100,7 +100,7 @@ fn no_rack(id: Id, field: Option<&str>) -> Result<(), Wrong> {
     let is_a_racks = field.is_some_and(|field| ["rack", "pinned"].contains(&field));
     match id.kind() {
         Kind::Rack => wrong("a rack can't be changed by a plain step", FIX_RACK),
-        Kind::Node if is_a_racks => wrong("a node's rack can't be set by a plain step", FIX_RACK),
+        Kind::Node if is_a_racks => wrong("a device's rack can't be set by a plain step", FIX_RACK),
         _ => Ok(()),
     }
 }

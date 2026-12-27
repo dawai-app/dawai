@@ -184,8 +184,8 @@ fn what_cannot_be_in_a_rack_is_refused_with_the_reason() {
         (of_the_song, "on a track"),
         (feed, "sends sound on"),
         (level, "every track has"),
-        (missing, "there's no node"),
-        (track, "there's no node"),
+        (missing, "there's no device"),
+        (track, "there's no device"),
     ] {
         let no = line.desk.refuses(|draft| draft.group(&[one, id], "Growl"));
         assert_eq!(no.id, Some(id), "{no}");

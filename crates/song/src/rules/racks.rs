@@ -36,18 +36,19 @@ pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(
     };
     let no = |wrong: &str, fix: &str| Refusal::new(wrong, fix).at(id, "rack");
     if record.get("own").is_some() {
-        let wrong = "it's one of the nodes every track has, and those are in no rack";
+        let wrong = "it's one of the devices every track has, and those are in no rack";
         let refusal = no(wrong, "Leave it out of the rack");
         return Err(refusal.or_hangs_on(|| vec![own(&["rack", "own"])]));
     }
     if node(records, id).is_some_and(|info| info.only_sends_on) {
-        let wrong = "a node that sends sound on can't be in a rack";
+        let wrong = "a device that sends sound on can't be in a rack";
         let refusal = no(wrong, "Leave it out of the rack");
         return Err(refusal.or_hangs_on(|| vec![own(&["rack", "is"])]));
     }
     if records.get(rack).and_then(Record::owner) != record.owner() {
         let wrong = "a rack only has what's directly on its own track";
-        let fix = "Take it out of the rack, or put it on the rack's track. A box goes in whole";
+        let fix =
+            "Take it out of the rack, or put it on the rack's track. A Notes box goes in whole";
         let hangs_on = || vec![own(&["rack", "in"]), (rack, vec![Field::own("in")])];
         return Err(no(wrong, fix).or_hangs_on(hangs_on));
     }

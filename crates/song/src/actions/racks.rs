@@ -53,15 +53,15 @@ impl SongDraft<'_> {
             let no = |wrong: &str, fix: &str| refuse(wrong, fix, Why::NotAllowed, id);
             let there = records.get(id).filter(|_| id.kind() == Kind::Node);
             let Some(node) = there else {
-                let wrong = format!("there's no node {id}");
-                return refuse(wrong, "Name nodes that are there", Why::NotThere, id);
+                let wrong = format!("there's no device {id}");
+                return refuse(wrong, "Name devices that are there", Why::NotThere, id);
             };
             if node.get("own").is_some() {
-                let wrong = "it's one of the nodes every track has, and those are in no rack";
+                let wrong = "it's one of the devices every track has, and those are in no rack";
                 return no(wrong, "Leave it out");
             }
             if lookup::node(records, id).is_some_and(|info| info.only_sends_on) {
-                let wrong = "a node that sends sound on can't be in a rack";
+                let wrong = "a device that sends sound on can't be in a rack";
                 return no(wrong, "Leave it out");
             }
             if node.get("rack").is_some() {
@@ -72,16 +72,16 @@ impl SongDraft<'_> {
                 Some(on) if on.kind() == Kind::Track => on,
                 Some(on) if on.kind() == Kind::Node => {
                     let wrong = "it's inside a Notes box, and a rack takes the whole box";
-                    return no(wrong, "Name the box instead");
+                    return no(wrong, "Name the Notes box instead");
                 }
                 _ => return no("only what's on a track can be in a rack", "Leave it out"),
             };
             if *track.get_or_insert(on) != on {
                 let wrong = "a rack is on one track, and this is on another than the first";
-                return no(wrong, "Name nodes of one track");
+                return no(wrong, "Name devices of one track");
             }
         }
-        let empty = || Refusal::new("a rack needs something in it", "Name at least one node");
+        let empty = || Refusal::new("a rack needs something in it", "Name at least one device");
         track.ok_or_else(empty)
     }
 
