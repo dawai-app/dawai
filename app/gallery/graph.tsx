@@ -30,7 +30,7 @@ export function Graph({ song: sent, now, act, trouble, said = [], onSaid = () =>
       <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
         <main className="view" style={{ flex: 1 }}>
           {bar}
-          {ask.has("macros") && <div>{song.macros.map((m) => <button key={m.id} type="button" ref={(e) => { if (e) macros.current.set(m.id, e); }}>{m.name}</button>)}</div>}
+          {ask.has("macros") && <div style={{ flex: "none" }}>{song.macros.map((m) => <button key={m.id} type="button" style={{ minHeight: 28 }} ref={(e) => { if (e) macros.current.set(m.id, e); }}>{m.name}</button>)}</div>}
           <GraphView part={{ song, now, act, open, grid: { by: "zoom", triplets: false }, onGrid() {} }} keeping={keeping} selected={selected} onSelect={select} opened={opened}
             tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} macroAt={macroAt} />
         </main>

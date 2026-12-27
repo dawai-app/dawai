@@ -101,7 +101,8 @@ export function usePointing(content: RefObject<HTMLDivElement | null>, song: Son
   const track = (on: EventTarget | null) => (on as Element | null)?.closest?.<HTMLElement>(".song-card")?.dataset.track;
   const pointed = useRef<{ under?: string; on?: string }>({});
   const show = () => {
-    const all = content.current!, over = pointed.current.under ?? pointed.current.on;
+    const all = content.current, over = pointed.current.under ?? pointed.current.on;
+    if (!all) return; // a card with the keyboard is blurred while it goes
     if (over === undefined) delete all.dataset.over;
     else all.dataset.over = over;
     light(all);
@@ -112,7 +113,9 @@ export function usePointing(content: RefObject<HTMLDivElement | null>, song: Son
     const macro = (at: EventTarget | Element | null) => song.macros.find((m) => macroAt(m.id)?.contains(at as globalThis.Node | null))?.id;
     let under: string | undefined; // the pointer. Without one, the macro the keyboard is on.
     const look = () => {
-      const all = content.current!, moving = new Set([under ?? macro(document.querySelector(":focus-visible"))].filter((id) => id !== undefined));
+      const all = content.current;
+      if (!all) return;
+      const moving = new Set([under ?? macro(document.querySelector(":focus-visible"))].filter((id) => id !== undefined));
       for (const id of moving) song.macros.find((m) => m.id === id)?.movesMacros.forEach((other) => moving.add(other));
       const lit = new Set<Element>();
       for (const m of song.macros.filter((m) => moving.has(m.id))) for (const to of m.moves) {
