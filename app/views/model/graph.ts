@@ -130,6 +130,8 @@ export interface GraphActs {
   sendSound?: (from: string, to: SoundTo, was?: string) => Promise<{ refused: string } | { link: string } | void>;
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "remove" | "earlier" | "later" | "out" | `into ${string}`) => void | Promise<string | void>; // a box in a track's sound. It answers once it's done, with a copy's id
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  /** Puts a device somewhere else: in its track's sound, or on another track. It answers once that's done with whether it is. */
+  moveBox?: (box: string, to: { on: string; before?: string; late?: true }) => Promise<boolean>;
   /** A Sampler's recordings, and Grains', where `line` is the node. Adding answers with the new line's id, and `setRecording` takes where a knob is. */
   addRecording?: (node: string, sample: string) => Promise<string | undefined | void>;
   useRecording?: (line: string, sample: string) => void;

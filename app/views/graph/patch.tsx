@@ -12,6 +12,9 @@ import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
 import { Picture, Pictured } from "./picture.tsx";
+import { useMoves, type Placed } from "./move.tsx";
+import { useFar, useWheelZoom, Zoom } from "./zoom.tsx";
+import { usePointed } from "./pointed.ts";
 import "./patch.css";
 
 /** A cable back has a line of its own above the boxes, this high. */
@@ -36,8 +39,12 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
 /** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
-export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd }: { barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
+export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd, placed, onPlaced, onMoved }: { placed: Placed; onPlaced: (to: Placed) => void; onMoved: (to: string, box: string) => void; barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
   const connects = useConnects(), end = useContext(EndOfGraph), pictured = useContext(Pictured);
+  // To pick a knob, the knobs have to be there.
+  const far = useFar() && connects.picking === undefined && !connects.sending, lane = useRef<HTMLDivElement>(null);
+  useWheelZoom(lane);
+  usePointed(lane, song, track);
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>(), [grounds, setGrounds] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
@@ -111,7 +118,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       setCables(out);
       // Behind each Notes box and all that's in it.
       setGrounds(track.nodes.filter((n) => n.holds).flatMap((n) => {
-        const all = [...e.querySelectorAll(`[data-in="${CSS.escape(n.id)}"]`)].map((x) => x.getBoundingClientRect());
+        const all = [...e.querySelectorAll(`[data-in="${CSS.escape(n.id)}"], [data-in="${CSS.escape(n.id)}"] > [data-part]`)].map((x) => x.getBoundingClientRect());
         if (!all.length) return [];
         const left = Math.min(...all.map((r) => r.left)) - home.left - BEYOND, top = Math.min(...all.map((r) => r.top)) - home.top - BEYOND;
         return [{ id: n.id, left, top, width: Math.max(...all.map((r) => r.right)) - home.left + BEYOND - left, height: Math.max(...all.map((r) => r.bottom)) - home.top + BEYOND - top }];
@@ -121,7 +128,14 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     const watch = new ResizeObserver(measure);
     watch.observe(box.current!);
     return () => watch.disconnect();
-  }, [track, song.tracks, goesBack]);
+  }, [track, song.tracks, goesBack, far, placed]);
+  // An LFO or envelope stays within the graph: what's to the left of it or above it can't be scrolled to.
+  const putAt = (id: string, by: { x: number; y: number }) => {
+    const at = box.current!.querySelector<HTMLElement>(`[data-part="control"][data-box-id="${CSS.escape(id)}"]`)!.getBoundingClientRect(), home = box.current!.getBoundingClientRect(), was = placed[id] ?? { x: 0, y: 0 };
+    onPlaced({ ...placed, [id]: { x: was.x + Math.max(by.x, home.left - at.left), y: was.y + Math.max(by.y, home.top - at.top) } });
+  };
+  const moves = useMoves(box, { song, track, act, onMoved, place: putAt });
+  const tidies = track.controls.some((k) => placed[k.id]);
   // "+ Add" and what it made. That's chosen once it's here, the keyboard goes to it, and for a control, picking starts.
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<{ id: string; control: boolean }>(), plus = useRef<HTMLSpanElement>(null);
   const adds = !!act.addNode && !!song.modules?.length, add = () => setAdding(plus.current!.querySelector("button")!);
@@ -160,7 +174,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
     s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
-  const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{here}</PickIn>;
+  const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => !far && here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{here}</PickIn>;
   const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */
   const does = (n: Node, more: { control?: boolean; open?: () => void; connect?: () => void }) => ({
@@ -169,7 +183,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   });
   /** The name of the Notes box that a box is in. */
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.takes(k.id) ? "can" : undefined} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.takes(k.id) ? "can" : undefined} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
   // One that moves nothing has a place of its own: after its Notes box's boxes, or else at the end of the row.
   const row = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, is: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
@@ -179,7 +193,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
           <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
         </span>
       ); })}
-      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} within={boxName(n.inside)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} within={boxName(n.inside)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && control(k, c))}
       {n.hears && <Listens song={song} track={track} node={n} act={act} />}
     </div>
@@ -192,12 +206,17 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     row.splice(at, 0, { id: k.id, is: <div key={k.id} data-in={k.inside} className="stack alone">{control(k, c)}</div> });
   });
   return (
-    <div className={"lane patch" + (connects.sending ? " sending" : "")} onKeyDown={plusKey}>
-      {track.free ? <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Search sounds</Button> {plusButton}</p> : plusButton && barEnd && createPortal(plusButton, barEnd)}
+    <div ref={lane} className={"lane patch" + (connects.sending ? " sending" : "")} data-far={far || undefined} onKeyDown={plusKey}>
+      {track.free && <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Search sounds</Button> {plusButton}</p>}
+      {barEnd && createPortal(<>
+        {!track.free && plusButton}
+        <span className="graph-tools">{tidies && <Button small title="Lines the devices up again." onPress={() => onPlaced({})}>Tidy</Button>}<Zoom /></span>
+      </>, barEnd)}
+      {moves.drawn}
       {swaps.panel}
       {taking.menu}
       {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}
-      <div className="inner" ref={box} onPointerDownCapture={hold} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
+      <div className="inner" ref={box} {...moves.on} onPointerDownCapture={(e) => { hold(e); moves.on.onPointerDownCapture(e); }} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
         {grounds.map(({ id, ...at }) => <i key={id} className="notes-ground" data-ground={id} style={at} aria-hidden />)}
         <svg className="cables" aria-hidden>{cables.map(({ back: id, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
         <div className="chain">

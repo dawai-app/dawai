@@ -15,25 +15,28 @@ import { nameAloud, TrackName } from "../trackname.tsx";
 import type { ViewProps } from "../views.tsx";
 import { Cables, usePointing } from "./wholecables.tsx";
 import { columns, heardTracks } from "./wholeplaces.ts";
+import { useMoves } from "./move.tsx";
 import "./whole.css";
 
 /** `onGraph`: a track's name was pressed. `macroAt`: a macro's knob, so what it moves lights up while it's pointed at. */
-export function WholeSong({ part: { song, now, act, open }, keeping, tracks, selected, onGraph, macroAt }: ViewProps & { tracks: Track[]; onGraph: (track: string) => void; macroAt: (id: string) => HTMLElement | null | undefined }) {
+export function WholeSong({ part: { song, now, act, open }, keeping, tracks, selected, onSelect, onGraph, macroAt }: ViewProps & { tracks: Track[]; onGraph: (track: string) => void; macroAt: (id: string) => HTMLElement | null | undefined }) {
   const all: readonly Channel[] = song.master ? [...tracks, song.master] : tracks;
   const heard = heardTracks(tracks, now.beat()), { rows, hubs } = columns(tracks);
   const content = useRef<HTMLDivElement>(null), point = usePointing(content, song, selected, macroAt);
+  const moves = useMoves(content, { song, act, onMoved: (to, box) => { keeping.of("sound", to).set("box", { box }); onSelect(to); } });
   const card = (t: Channel, hub: boolean) => (
     <Card key={t.id} {...{ song, act, hub }} track={t} chosen={t.id === selected} playing={heard.get(t.id)} kept={keeping.of("sound", t.id)}
       onGraph={() => onGraph(t.id)} onDevice={(box, panel, keys = true) => openSound(open, t.id, { box, panel, keys })} />
   );
   return (
     <div className="song-graph scrolls">
-      <div ref={content} className="song-cards" {...point}>
+      <div ref={content} className="song-cards" {...point} {...moves.on}>
         <Cables song={song} channels={all} heard={heard} />
         <div className="song-rows">{rows.map((t) => card(t, false))}</div>
         {hubs.map((column, i) => <div key={i} className="song-hubs">{column.map((t) => card(t, true))}</div>)}
         {song.master && <div className="song-master">{card(song.master, true)}</div>}
       </div>
+      {moves.drawn}
     </div>
   );
 }
