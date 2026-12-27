@@ -20,6 +20,10 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+mod hears;
+
+pub(crate) use hears::{Beginning, CantHear, Reading};
+
 /// How many lengths are on their way at once.
 const AT_ONCE: usize = 4;
 /// While something is read, how often whoever waits for news looks how it goes: a disk that says nothing doesn't say so.
@@ -325,6 +329,16 @@ impl Browser {
         }
         Some((pieces, not_read))
     }
+
+    /// The sound with this number, and the picked folder it's in. It can go through a million of them.
+    fn sound_of(&self, number: u64) -> Option<(u64, Sound)> {
+        let (folders, _) = self.pieces(None)?;
+        folders.iter().find_map(|(folder, pieces)| {
+            let mut rows = pieces.iter().flat_map(|piece| piece.iter());
+            let row = rows.find(|row| row.number == number)?;
+            Some((*folder, row.sound.clone()))
+        })
+    }
 }
 
 type Pieces = (u64, Vec<Arc<Vec<Row>>>);
@@ -395,7 +409,7 @@ impl Browses for Browser {
                 "Add your folders again",
             ),
             Trouble::NotSaved => (
-                "The list of your folders couldn't be saved, so it will be as before when dawai starts again",
+                "The list of your folders couldn't be saved, so your changes to it are gone when dawai starts again",
                 "See whether the disk is full",
             ),
         });
@@ -573,4 +587,4 @@ fn how(read: &Read) -> FolderIs {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

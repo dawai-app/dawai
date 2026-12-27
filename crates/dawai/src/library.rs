@@ -248,6 +248,15 @@ impl Open<'_> {
         self.here.life.sign(Step::Reads, (self.here.shared.now)());
         self.here.life.is_wanted()
     }
+
+    /// Why it can't be read any further. The log has the number.
+    pub fn failed(&self, e: &io::Error) -> Why {
+        let fault = Fault::of(Step::Reads, e);
+        let mut faults = Faults::default();
+        faults.add(fault);
+        faults.say("a file from the browser", &*self.here.shared.log);
+        fault.why
+    }
 }
 
 /// Reads folders, and opens what's in them. Nothing asked here waits for a disk.

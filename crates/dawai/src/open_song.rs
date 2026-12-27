@@ -2,6 +2,7 @@
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
 use crate::bring_in::Importer;
+use crate::browser::Browser;
 use crate::exports::STOPS;
 use crate::fresh::Fresh;
 use crate::from_window::{Came, FromWindow, no_more_files};
@@ -613,6 +614,11 @@ impl OpenSong {
             reader: Some(reader),
             ..self
         }
+    }
+
+    /// From here on a person can hear what's in the folders they picked.
+    pub fn has_folders(&mut self, folders: Arc<Browser>) {
+        self.guests.folders = Some(folders);
     }
 
     /// Where agents connect, or why they can't, for a person who wants to connect one.
@@ -1345,6 +1351,7 @@ impl OpenSong {
             self.sets_spares_aside(&used, &memory);
         }
         self.gives_up_old_plans();
+        self.lets_go_of_what_was_read();
     }
 
     /// Whatever isn't used goes to the memory's spares.
@@ -2964,6 +2971,14 @@ impl link::Dawai for OpenSong {
         sound: link::TrySound,
     ) -> Result<Option<Silent>, String> {
         self.tries_a_sound(by, sound)
+    }
+
+    fn try_in_folder(&mut self, by: (u64, u64), sound: link::TryInFolder) -> Result<(), String> {
+        self.tries_in_folder(by, sound)
+    }
+
+    fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
+        self.what_came_from_folders()
     }
 
     fn let_go_note(&mut self, by: (u64, u64)) {

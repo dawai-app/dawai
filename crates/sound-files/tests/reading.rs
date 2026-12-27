@@ -1,7 +1,7 @@
 //! Files whose sound is known, because it's worked out from its place alone. Those in `files/` were made by `make.py`,
 //! and three by the Mac: `afconvert -f m4af` on macOS 27.3, with `-d aac`, `aach` and `aacp`, from the same sound.
 //! To try one of your own, and see how long it takes: `cargo run --release -p sound-files --example look -- <file>`
-use sound_files::{Kind, SoundFile, Unreadable};
+use sound_files::{Kind, SoundFile, Unreadable, UpTo};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -703,6 +703,73 @@ fn counting_how_long_it_is_can_be_stopped() {
     assert!(matches!(stopped, Err(Unreadable::Stopped)));
     assert_eq!(told.len(), 2);
     assert!(told[1] > told[0]);
+}
+
+/// The first so many frames, or seconds at 44,100, and how far it was told it is.
+fn first(bytes: &[u8], up_to: UpTo) -> (SoundFile, u64, std::fs::File) {
+    let scratch = Scratch::new(bytes);
+    let file = std::fs::File::open(&scratch.0).unwrap();
+    // The two share their place in it.
+    let same = file.try_clone().unwrap();
+    let mut furthest = 0;
+    let looked = SoundFile::first(file, up_to, |frames| {
+        furthest = furthest.max(frames);
+        ControlFlow::Continue(())
+    });
+    (looked.unwrap(), furthest, same)
+}
+
+#[test]
+fn the_beginning_is_as_in_the_whole_file() {
+    let wav = wav(PLAIN, &plain(FRAMES, 2), &sampler(&[[0, 100, 1_999]]));
+    let mut files = vec![("a WAV", wav)];
+    for name in [
+        "stereo-16.flac",
+        "lossless.m4a",
+        "aac.m4a",
+        "apple-aac.m4a",
+        "stereo.mp3",
+        "no-length.mp3",
+    ] {
+        files.push((name, std::fs::read(made(name)).unwrap()));
+    }
+    for (name, bytes) in files {
+        let whole = read(&bytes).unwrap();
+        for frames in [1_500, 2_000, 1 << 40] {
+            let up_to = UpTo { seconds: 1, frames };
+            let (file, ..) = first(&bytes, up_to);
+            let goes_on = frames < whole.len() as u64;
+            let loops = file.loops;
+            assert_eq!(file.goes_on, goes_on, "{name}");
+            // One that ends later isn't there.
+            let is_there = name == "a WAV" && frames >= 2_000;
+            assert_eq!(loops, is_there.then_some((100, 2_000)), "{name}");
+            let sound = file.read(|_| ControlFlow::Continue(())).unwrap();
+            let right = &whole[..whole.len().min(frames as usize)];
+            assert!(*sound == *right, "{name}, {frames} frames");
+        }
+    }
+}
+
+/// Nothing past its first seconds is read, also if it doesn't say how long it is.
+#[test]
+fn a_long_file_costs_only_its_beginning() {
+    use std::io::Seek;
+    let up_to = UpTo {
+        seconds: 2,
+        frames: u64::MAX,
+    };
+    let long = std::fs::read(made("no-length.mp3")).unwrap().repeat(400); // a minute
+    let wav = wav(PLAIN, &plain(60 * 44_100, 2), &[]);
+    for bytes in [long, wav] {
+        let (file, counted, mut same) = first(&bytes, up_to);
+        assert_eq!((file.frames, file.goes_on), (88_200, true));
+        assert!(counted < 100_000, "it was counted up to {counted}");
+        let sound = file.read(|_| ControlFlow::Continue(())).unwrap();
+        assert_eq!(sound.len(), 88_200);
+        let read = same.stream_position().unwrap();
+        assert!(read < bytes.len() as u64 / 10, "{read} of {}", bytes.len());
+    }
 }
 
 #[test]

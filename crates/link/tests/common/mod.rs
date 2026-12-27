@@ -54,6 +54,9 @@ pub struct Program {
     pub held: Vec<((u64, u64), link::TryNote)>,
     /// And those on sounds that aren't in the song: which sound, its pitch and velocity.
     pub held_sounds: Vec<((u64, u64), (String, Option<u8>, u8))>,
+    /// Those that are tried from a folder, and what came of them.
+    pub in_folders: Vec<((u64, u64), link::TryInFolder)>,
+    pub read: Vec<link::TriedInFolder>,
     /// What's said of a note that's tried.
     pub silent: Result<Option<link::Silent>, String>,
     pub run: u64,
@@ -147,6 +150,14 @@ impl Dawai for Program {
         self.held_sounds
             .push((by, (of, sound.pitch, sound.velocity)));
         Ok(silent)
+    }
+    fn try_in_folder(&mut self, by: (u64, u64), sound: link::TryInFolder) -> Result<(), String> {
+        self.silent.clone()?;
+        self.in_folders.push((by, sound));
+        Ok(())
+    }
+    fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
+        std::mem::take(&mut self.read)
     }
     fn let_go_note(&mut self, by: (u64, u64)) {
         self.held.retain(|(its, _)| *its != by);
@@ -374,6 +385,8 @@ impl Desk {
                 clipped: 0,
                 moving: vec![],
                 held: vec![],
+                in_folders: vec![],
+                read: vec![],
                 held_sounds: vec![],
                 silent: Ok(None),
                 run: 0,
@@ -417,7 +430,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.look(&program);
-                    windows.tell_who_waits(&program);
+                    windows.tell_who_waits(&mut program);
                     program.songs.extend(windows.wants_songs());
                 }
             }

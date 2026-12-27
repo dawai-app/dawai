@@ -99,6 +99,27 @@ pub struct TrySound<'a> {
     pub velocity: u8,
 }
 
+/// The same with one that lies in a folder that a person picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TryInFolder {
+    /// The number its row has.
+    pub sound: u64,
+    /// Without one it's middle C.
+    pub pitch: Option<u8>,
+    /// From 1 to 127.
+    pub velocity: u8,
+}
+
+/// Why a sound from a folder can't be heard, for a person. It never says where that is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotHeard {
+    pub wrong: String,
+    pub fix: Option<&'static str>,
+}
+
+/// What came of one: the number of the window's connection with the window's own for the note, and whether it's heard.
+pub type TriedInFolder = ((u64, u64), Result<Option<Silent>, NotHeard>);
+
 /// Why nobody hears a note that was tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Silent {
@@ -188,6 +209,16 @@ pub trait Dawai {
     /// The same through a sound that isn't in the song. It's as loud as once it's added, and goes through Master, whatever is soloed.
     /// One of a recording that isn't loaded yet isn't heard, and a later press is.
     fn try_sound(&mut self, by: (u64, u64), sound: TrySound) -> Result<Option<Silent>, String>;
+    /// The same with a sound from a folder that a person picked. It has to be read first, and nothing waits for that: what came of
+    /// it is in [`tried_in_folder`](Self::tried_in_folder), once for each that isn't refused here.
+    fn try_in_folder(&mut self, _by: (u64, u64), _sound: TryInFolder) -> Result<(), String> {
+        Err("this dawai can't play sounds from folders".into())
+    }
+    /// What came of those since this was last asked, each with its `by`. If its key was up or another sound was pressed before it
+    /// was read, nobody hears it, and it's [`Silent::NotLoaded`].
+    fn tried_in_folder(&mut self) -> Vec<TriedInFolder> {
+        vec![]
+    }
     /// The key is up. Nothing happens if the note has ended already.
     fn let_go_note(&mut self, by: (u64, u64));
     /// The connection with this number is over, and so all its keys are up.

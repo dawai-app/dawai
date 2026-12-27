@@ -71,7 +71,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 ## 7. Hearing and using a file (C-B2, C-B3)
 
 Both begin with a number. The module of part 3 gives an open file, or says why not: gone, only online, not allowed.
-- **Hearing** reads it piece by piece, on a thread that may hang.
+- **Hearing** reads its first 30 seconds into memory, on a thread that may hang, and then plays it as a guest ([core.md](../../core.md), "Trying something out"). It's `try_sound` with `in_folder`.
 - **Using** hands it to `bring_in`, as a dropped file: copied into the song, then one ordinary edit. So a song never needs the folder again.
 
 ## 8. The tickets

@@ -6,7 +6,7 @@ use crate::picks::CantPick;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Busy, Failed, NotHere, Playback, Saving, Silent, VERSION, Volume};
+use crate::{Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -1282,6 +1282,11 @@ impl Answer {
             answer.by_itself["silent"] = silent.word().into();
         }
         answer
+    }
+
+    /// A sound from a folder that couldn't be read.
+    pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
+        Answer::no(ask, plain(ask, &why.wrong, why.fix))
     }
 
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
