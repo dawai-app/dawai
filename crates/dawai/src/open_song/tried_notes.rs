@@ -11,7 +11,7 @@ use mac::State;
 use song::{Id, Kind, Part, Record, Records, Value};
 use stage::Landed;
 use std::time::Instant;
-use translator::node_id;
+use translator::{is_on, node_id};
 
 /// Which note: the number of the window's connection, and the window's own number for it.
 type By = (u64, u64);
@@ -216,7 +216,10 @@ impl OpenSong {
             Kind::Curve,
             Kind::Point,
         ];
-        let mut facts = landed.facts.iter().filter(|fact| can_be_heard(fact));
+        let mut facts = landed
+            .facts
+            .iter()
+            .filter(|fact| can_be_heard(self.stage.sound(), fact));
         let is_other = facts.any(|fact| through.contains(&fact.id().kind()));
         if let Some(heard) = &mut self.heard {
             let went = landed.turn.is_some();
@@ -348,7 +351,7 @@ fn boxes(sound: &Records, track: Id) -> impl Iterator<Item = Id> {
         };
         let is = node.get("is").and_then(Value::text);
         let holds = is.and_then(|is| Some(sound.nodes().get(is)?.holds_nodes));
-        holds == Some(true) && node.get("on").and_then(Value::switch) != Some(false)
+        holds == Some(true) && is_on(sound, *id)
     })
 }
 

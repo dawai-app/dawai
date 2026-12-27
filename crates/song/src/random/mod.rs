@@ -3,7 +3,7 @@
 use crate::lookup::{
     automated, cable_inputs, is_own, is_so, lists, node, node_in, places, settings, settled,
 };
-use crate::records::{Draft, Fits};
+use crate::records::Draft;
 use crate::rules;
 use crate::saving::Sound;
 use crate::value::Field;
@@ -144,8 +144,7 @@ pub fn edit_seen_whole(records: &Records, steps: Vec<Step>) -> Result<(), Refusa
 /// The same for facts.
 pub fn apply_seen_whole(records: &Records, facts: Vec<Fact>) -> Result<(), Refusal> {
     let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
-    let whole: Fits = |records, _| records.check();
-    records.clone().change_if(put, whole).map(drop)
+    records.clone().change_if(put, rules::check_whole).map(drop)
 }
 
 /// Enough new ids for a track with its own nodes. This is the first of them.

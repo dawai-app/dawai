@@ -156,7 +156,8 @@ impl SongDraft<'_> {
         Ok(self.records().naming_of(rack, Kind::Node).collect())
     }
 
-    /// Takes only the rack away. What's in it stays on the track as it is, but for a macro that moves nothing.
+    /// Takes only the rack away. What's in it stays on the track as it is, but for a macro that moves nothing. If the rack
+    /// is off, each node is switched off by itself, so it sounds the same.
     pub fn ungroup(&mut self, rack: Id) -> Result<(), Refusal> {
         self.whole(|draft| {
             draft.in_rack(rack)?;
@@ -170,10 +171,30 @@ impl SongDraft<'_> {
                 let Some(idle) = idle else { break };
                 draft.step(Step::Remove(idle))?;
             }
+            let is_off = draft.is_rack_off(rack);
             for node in draft.in_rack(rack)? {
                 draft.leave_the_rack(node)?;
+                if is_off && draft.records().value(node, "on") != Some(false.into()) {
+                    draft.step(Step::set(node, "on", false))?;
+                }
             }
             draft.step(Step::Remove(rack))
+        })
+    }
+
+    fn is_rack_off(&self, rack: Id) -> bool {
+        self.records().value(rack, "on") == Some(false.into())
+    }
+
+    /// Switches a whole rack off, or on again. Each node keeps its own switch, which counts while the rack is on.
+    pub fn switch_rack(&mut self, rack: Id, on: bool) -> Result<(), Refusal> {
+        self.whole(|draft| {
+            draft.in_rack(rack)?;
+            // Also if it's so already: it may wait still, and then a person who does it hears it at once.
+            draft.step(match on {
+                true => Step::clear(rack, "on"),
+                false => Step::set(rack, "on", false),
+            })
         })
     }
 

@@ -592,6 +592,13 @@ impl Records {
         Ok(())
     }
 
+    /// Does again what was done before, or goes back over it: for a file, and for whoever looks at how things were. It isn't asked
+    /// what's only asked of something new, so a song from before there was such a rule still opens.
+    pub fn apply_again(&mut self, facts: Vec<Fact>) -> Result<(), Refusal> {
+        let work = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
+        self.change_if(work, rules::check_again).map(drop)
+    }
+
     fn land(&mut self, facts: Vec<Fact>) -> Result<Vec<Fact>, Refusal> {
         let done = self.change(|draft| facts.into_iter().try_for_each(|fact| draft.put(fact)));
         done.map_err(|refusal| refusal.or_what_decides(self))

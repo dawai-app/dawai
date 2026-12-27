@@ -53,6 +53,10 @@ impl<'a> About<'a> {
         now.into_iter().flatten().chain(had)
     }
 
+    fn is_a_rack_off(&self, rack: Id) -> bool {
+        self.versions(rack).any(|rack| rack.get("on").is_some())
+    }
+
     /// Whether the edit itself made or removed it.
     fn made_or_gone(&self, id: Id) -> bool {
         self.had.binary_search_by_key(&id, |(of, _)| *of).is_ok()
@@ -108,9 +112,18 @@ impl<'a> About<'a> {
             _ => false,
         };
         match id.kind() {
-            Kind::Song | Kind::Row | Kind::Section | Kind::Rack => false,
+            Kind::Song | Kind::Row | Kind::Section => false,
+            // Only one that's off makes a difference.
+            Kind::Rack => sets(&["on"]) || self.made_or_gone(id) && self.is_a_rack_off(id),
+            Kind::Node if sets(&["rack"]) => {
+                let Fact::Set { was, now, .. } = fact else {
+                    return true;
+                };
+                let mut racks = [was, now].into_iter().flatten().filter_map(Value::id);
+                racks.any(|rack| self.is_a_rack_off(rack))
+            }
             Kind::Track => !sets(&["name", "colour", "order"]),
-            Kind::Node => !sets(&["name", "x", "y", "rack", "pinned"]),
+            Kind::Node => !sets(&["name", "x", "y", "pinned"]),
             // By itself, one that has just come is only there to be used.
             Kind::Sample => !sets(&["name"]) && !matches!(fact, Fact::Made(..)),
             Kind::Clip if sets(&["name"]) => false,
