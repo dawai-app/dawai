@@ -1,61 +1,38 @@
-// Throwaway: pictures of every screen for the polish pass (#1500). Never merged.
+// Throwaway: pictures of a drawing. Never merged.
 import { mkdirSync, writeFileSync } from "node:fs";
-import type { Page } from "playwright";
-import { openGallery, settled } from "./open.ts";
+import { join } from "node:path";
+import { chromium, type Page } from "playwright";
 const out = process.env.SHOTS!; mkdirSync(out, { recursive: true });
-const S = { width: 1080, height: 720 }, W = { width: 1440, height: 900 };
-type Do = (p: Page) => Promise<unknown>;
-const b = (name: string | RegExp, exact = true): Do => (p) => p.getByRole("button", { name, exact }).first().click({ timeout: 4000 });
-const tab = (name: string): Do => (p) => p.getByRole("tab", { name }).first().click({ timeout: 4000 });
-const right = (sel: string): Do => (p) => p.locator(sel).first().click({ button: "right", timeout: 4000 });
-const key = (k: string): Do => (p) => p.keyboard.press(k);
-const all = (...d: Do[]): Do => async (p) => { for (const x of d) { await x(p); await settled(p); } };
-const hoverAt = (sel: string): Do => (p) => p.locator(sel).first().hover({ timeout: 4000 });
-const wheel = (sel: string, y = 3000): Do => (p) => p.locator(sel).first().evaluate((e, y) => { e.scrollTop = y; }, y);
-const shots: [string, string, typeof S, Do?][] = [];
-const both = (n: string, ask: string, d?: Do) => { shots.push([n, ask, S, d], [`${n}-wide`, ask, W, d]); };
-const one = (n: string, ask: string, d?: Do, s = S) => shots.push([n, ask, s, d]);
-const at = (x: number, y: number): Do => (p) => p.mouse.click(x, y, { button: "right" });
-const L = { width: 1080, height: 600 };
-const each = (n: string, ask: string, d?: Do) => { shots.push([n, ask, W, d], [`${n}-small`, ask, L, d]); };
-for (const v of ["Song", "Clips", "Sound"]) { each(`first-${v}`, `view=${v}&pretend&layout=first`); each(`large-${v}`, `view=${v}&pretend=large&layout=first`); each(`full-${v}`, `view=${v}&state=full&layout=first`); each(`empty-${v}`, `view=${v}&state=empty&layout=first`); }
-const sound: Do = tab("Sound");
-each("song-panel", "view=Song&pretend&layout=first", all((p) => p.locator(".song-track .track-name").first().click({ timeout: 4000 }), sound));
-each("song-automation", "view=Song&pretend&layout=first", all((p) => p.locator(".song-track .track-name").first().click({ timeout: 4000 }), tab("Automation")));
-each("clips-sound", "view=Clips&pretend=boxes&layout=first&open=bass&tab=sound");
-each("master-tab", "view=Clips&pretend=master", tab("Master")); each("about-tab", "view=Song&pretend", tab("About"));
-each("browser", "view=Song&pretend=recordings", (p) => p.locator(".topbar").getByRole("button", { name: /^Browser/ }).first().click({ timeout: 4000 }));
-each("fade", "view=Song&pretend", all(right('.pinned [role="slider"]'), (p) => p.getByRole("menuitem", { name: "Fade to…" }).click({ timeout: 4000 })));
-each("mapped-menu", "view=Clips&pretend=boxes&open=bass&tab=sound", right('.editor [role="slider"]'));
-each("capture", "view=Song&pretend", (p) => p.locator(".topbar").getByRole("button", { name: /^Capture/ }).first().click({ timeout: 4000 }));
-each("tempo", "view=Song&pretend", (p) => p.locator(".topbar").getByRole("button", { name: /bpm/ }).first().click({ timeout: 4000 }));
-each("songs", "view=Song&pretend", key("Control+o")); one("keys", "view=Song&pretend", key("?"), W);
-for (const s of ["failing", "failed", "lost", "stopped", "silent", "loops", "coming", "sends"]) each(`p-${s}`, `view=${s === "sends" ? "Clips" : "Song"}&pretend=${s}`);
-each("bar-crowded", "view=Song&state=solo-long&unsaved&loop=on&volume=muted&people=many"); one("no-connect", "view=Song&pretend&agents=0&layout=first", undefined, W);
-
-const g = await openGallery(), said: string[] = [];
-const work = [...shots];
-await Promise.all([0, 1, 2].map(async () => {
-  for (let s; (s = work.shift()); ) {
-    const [name, ask, size, does] = s;
-    const page = await (await g.browser.newContext({ viewport: size, deviceScaleFactor: 1 })).newPage(); page.setDefaultTimeout(9000);
-    await page.addInitScript(() => { const idle = () => new Promise<void>((d) => requestAnimationFrame(() => requestIdleCallback(() => d(), { timeout: 3000 }))); Object.assign(window, { settled: async () => { await document.fonts.ready; await idle(); await idle(); } }); });
-    page.on("pageerror", (e) => said.push(`${name}: ERROR ${e.message.slice(0, 200)}`));
-    try {
-      await page.goto(`${g.url}?still&${ask}`); await page.locator("main").waitFor(); await settled(page); await page.waitForTimeout(ask.includes("pretend=") ? 700 : 150);
-      try { await does?.(page); await settled(page); await page.waitForTimeout(150); } catch (e) { said.push(`${name}: ${String(e).slice(0, 160).replace(/\n/g, " ")}`); }
-      await page.screenshot({ path: `${out}/${name}.jpg`, type: "jpeg", quality: 82 });
-      // Words cut off, small things to press, and lettering that's too small: what the eye misses.
-      said.push(...(await page.evaluate(() => {
-        const r: string[] = [];
-        for (const e of document.querySelectorAll<HTMLElement>("button, [role=slider], [role=tab], select, input, a")) { const q = e.getBoundingClientRect(); if (e.checkVisibility() && q.width && (q.width < 24 || q.height < 24)) r.push(`small ${Math.round(q.width)}x${Math.round(q.height)} ${(e.getAttribute("aria-label") ?? e.textContent ?? "").slice(0, 40)} .${e.className}`); }
-        for (const e of document.querySelectorAll<HTMLElement>("body *")) if (e.childNodes.length === 1 && e.firstChild!.nodeType === 3 && e.checkVisibility() && getComputedStyle(e).overflow !== "visible" && e.scrollWidth > e.clientWidth + 1) r.push(`cut "${e.textContent!.slice(0, 50)}" ${e.clientWidth}/${e.scrollWidth} .${e.className}`);
-        return [...new Set(r)].slice(0, 25);
-      })).map((x) => `${name}: ${x}`));
-    } catch (e) { said.push(`${name}: FAILED ${String(e).slice(0, 200).replace(/\n/g, " ")}`); }
-    await page.context().close();
-  }
-}));
-writeFileSync(`${out}/said.txt`, said.sort().join("\n"));
-await g.close();
-console.log(`${shots.length} pictures`);
+const b = await chromium.launch(), said: string[] = [], file = "file://" + join(import.meta.dirname, "bar.html");
+const right = async (p: Page, sel: string, item: string) => { await p.locator(sel).first().click({ button: "right" }); await p.locator("#pop").getByRole("button", { name: item, exact: true }).click(); };
+const lfo = '[data-modbox] header .grip:text-is("LFO")', drive = '.graph [data-box] header .grip:text-is("Drive")', kn = (d: string, n: string) => `.graph .dv:has(.grip:text-is("${d}")) .kn[aria-label^="${n}"]`;
+const k5 = (p: Page, i: number) => p.locator(`.mrowtop .kn[data-set="macro:${i}"]`);
+const all = (p: Page) => p.evaluate(() => (0, eval)("JSON.stringify(song.macros.map((m)=>+m.v.toFixed(2)))"));
+const do3 = async (p: Page) => { for (const i of [1, 2, 3]) await k5(p, i).click({ modifiers: ["Shift"] }); };
+const shots: [string, string, (p: Page) => Promise<unknown>][] = [
+  ["1-hover", "view=clips&pins=1", (p) => k5(p, 1).hover()],
+  ["1b-hover-button", "view=song", (p) => p.locator('[data-f="pop:catch"]').first().hover()],
+  ["1c-tab", "view=clips", async (p) => { await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); }],
+  ["2-lfo", "view=sound", async (p) => { await right(p, lfo, "Map to…"); await p.mouse.move(700, 420); }],
+  ["3-lfo-over", "view=sound", async (p) => { await right(p, lfo, "Map to…"); await p.locator(kn("Drive", "Tone")).hover(); }],
+  ["3b-lfo-done", "view=sound", async (p) => { await right(p, lfo, "Map to…"); await p.locator(kn("Drive", "Tone")).click(); }],
+  ["3c-lfo-shift", "view=sound", async (p) => { await right(p, lfo, "Map to…"); await p.locator(kn("Drive", "Tone")).click({ modifiers: ["Shift"] }); await p.locator(kn("Filter", "Drive")).hover(); }],
+  ["4-out", "view=sound", (p) => right(p, drive, "Change output…")],
+  ["5-out-over", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.locator('.graph .dv:has(.grip:text-is("Compressor"))').hover(); }],
+  ["6-out-done", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.locator('.graph .dv:has(.grip:text-is("Compressor"))').click(); }],
+  ["6b-send-done", "view=sound", async (p) => { await right(p, drive, "Add send…"); await p.locator(".graph .gn.end").click(); }],
+  ["6c-out-keys", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); }],
+  ["6d-out-escape", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.keyboard.press("Escape"); }],
+  ["7-several", "view=clips&pins=1", do3],
+  ["8-several-turned", "view=clips&pins=1", async (p) => { const a = await all(p); await do3(p); const r = (await k5(p, 1).boundingBox())!; await p.mouse.move(r.x + 15, r.y + 20); await p.mouse.down(); await p.mouse.move(r.x + 15, r.y - 12, { steps: 4 }); await p.mouse.up(); return `${a} -> ${await all(p)}`; }],
+  ["9-several-removed", "view=clips&pins=1", async (p) => { await do3(p); await p.keyboard.press("Backspace"); const a = await all(p); return a; }],
+  ["9b-remove-button", "view=clips&pins=1", async (p) => { await do3(p); await p.locator(".foot").getByRole("button", { name: "Remove" }).click(); const a = await all(p); await p.locator("#note").getByRole("button", { name: "Undo" }).click(); return `${a} -> undo ${await all(p)}`; }],
+];
+const work = shots.flatMap((s) => (["large", "small"] as const).map((z) => [...s, z] as const));
+await Promise.all([0, 1, 2].map(async () => { for (let s; (s = work.shift()); ) {
+  const [name, ask, does, size] = s, n = `${name}-${size}`, p = await b.newPage({ viewport: { width: size === "small" ? 1100 : 1460, height: size === "small" ? 680 : 960 } }); p.setDefaultTimeout(4000);
+  p.on("pageerror", (e) => said.push(`${n}: ERROR ${e.message}`));
+  try { await p.goto(`${file}#${ask}&size=${size}`); await p.waitForTimeout(300); const r = await does(p); if (typeof r === "string") said.push(`${n}: ${r}`); } catch (e) { said.push(`${n}: ${String(e).slice(0, 300)}`); }
+  await p.waitForTimeout(200); said.push(`${n}: bar "${(await p.locator(".foot").innerText().catch(() => "none")).replace(/\s+/g, " ")}"`); await p.locator("#win").screenshot({ path: `${out}/${n}.png` }); await p.close();
+} }));
+writeFileSync(`${out}/said.txt`, said.sort().join("\n")); await b.close();
