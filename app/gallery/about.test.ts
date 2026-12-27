@@ -13,8 +13,8 @@ const about = async (page: Page) => {
   await page.getByRole("dialog", { name: "Songs" }).getByRole("button", { name: "About this song…" }).click();
 };
 const agents = (page: Page) => page.locator(".sides").getByRole("button", { name: "Agents" });
-const open = async (more = "") => {
-  const shown = await gallery.open(`view=Song&pretend${more}`);
+const open = async () => {
+  const shown = await gallery.open("view=Song&pretend");
   await about(shown.page);
   return { ...shown, box: shown.page.getByRole("textbox", { name: "About this song" }) };
 };
@@ -140,8 +140,12 @@ test("closing the window saves what was just typed, and asks about what can't be
 const keyboard = (page: Page, on: string) => page.waitForFunction((on) => document.activeElement!.textContent === on, on);
 
 test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide or Escape puts back what was there", async () => {
-  const { page, faults, box } = await open("&agents=0"), side = page.locator("aside.side"), name = page.locator(".song-name > .button");
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  const side = page.locator("aside.side"), name = page.locator(".song-name > .button"), box = page.getByRole("textbox", { name: "About this song" });
   const was = (await name.textContent())!;
+  await agents(page).click(); // the gallery starts with it open
+  await side.waitFor({ state: "detached" });
+  await about(page);
   await keyboard(page, "Hide");
   assert.equal(await page.getByRole("tab", { name: "Agents" }).count(), 0, "no tabs over it");
   assert.equal(await agents(page).getAttribute("aria-pressed"), "false");
