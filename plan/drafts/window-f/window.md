@@ -266,15 +266,16 @@ K1 is chief-architect-1's to shape. Nothing about racks shows in the window befo
 
 ## K1. Racks in the core
 
-A rack: neighbours on one track, with a name, whether it's folded, and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside, but not a part of one; on Master, effects only; no rack in a rack. Agents make, open and turn them too.
+On GitHub: #1763 to #1767.
+
+A rack: neighbours on one track, with a name and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside, but not a part of one; on Master, effects only; no rack in a rack. Agents make, open and turn them too.
 
 ## K2. The window shows racks
 
-**Done when** a rack is a frame in the graph with its name, its knobs and its devices, and folded it's one device with its knobs and the names of what's inside. The cable goes through it. Agents' racks appear the same way. Rename, Duplicate and Remove work.
+**Done when** a rack is a frame in the graph with its name, its knobs and its devices, and folded it's one device with its knobs and the names of what's inside. The cable goes through it. A rack an agent made looks the same (agents get racks with #1765, once this is in). Whether it's folded isn't in the song: each window keeps it for itself, as it does with open panels, and folding is no undo step. Rename, Duplicate and Remove work.
 
 ## K3. Making one and taking it apart
 
-**Comes after** C-R2 in the core's tickets.
 **Done when** `Shift`-click picks devices next to each other, and "Group into rack" or `Cmd G` makes a rack of them. "Ungroup" takes the frame away and nothing you hear changes: a knob that moves something stays on the track as a small device, drawn like an LFO, and one that moves nothing goes. A device dropped between two in a rack joins it, and one dragged out leaves it, with a word about knobs that lose it. Everything is one undo.
 
 ## K4. A rack's knobs
@@ -283,7 +284,7 @@ A rack: neighbours on one track, with a name, whether it's folded, and knobs of 
 
 ## K5. Pinning
 
-**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. A pin is saved with the song, can be undone, and agents see it. "Show its rack" goes there.
+**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. A pin is saved with the song, can be undone, and agents see it. A copied track or rack has none of its knobs pinned. "Show its rack" goes there.
 
 ## K6. The whole rack off and on
 
