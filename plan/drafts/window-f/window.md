@@ -147,11 +147,12 @@ M1, M2 and M5 can start beside the frame, M2 and M5 only in the gallery. M8 puts
 The window's half. The core's half is #1733 and goes first. The window's half of #1436, #1707 and #1546 is written, but was never run, on `aaw/builder-280-3234`.
 **Done when**
 - Master has "+ Add". An instrument is refused there, for agents too, in the same words everywhere.
-- The limiter is turned, switched off, removed and put back in Master's Sound tab. Added again, it lands last.
-- Its way to the end of Master can't be removed by hand.
+- The limiter is turned, switched off, removed and put back in Master's Sound tab. Added again, it lands last, only as a starting place.
+- **Any order (the owner, 27 December):** effects on Master can stand in any order, also after the limiter and after Master's level, by the menu and by dragging. The limiter can be replaced like any other effect. Nothing refuses it or warns. By the menu: #1816.
+- The last cable into the end of Master can't be removed by hand: Master would be silent, and that isn't an order.
 - The Master tab has no Limiter section. "Match −14 LUFS" stays there, with the hint "Turns Push on the Limiter." Without a limiter: "No limiter on Master, so loud moments can clip."
 
-**Must stay true:** new songs start with a limiter, and what protects people's ears doesn't change.
+**Must stay true:** new songs start with a limiter, and what dawai does after Master to protect the Mac's output doesn't change.
 
 ## M2. Sends are small round knobs
 
@@ -263,6 +264,7 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 From #1634. **Done when**
 - Zoom with "−" and "+", a pinch, and Cmd with the wheel. At 60 % a device is its name; letters never shrink.
 - A device is dragged by its name to another place in the order, in and out of the Notes box. A line shows where it goes, and beside the pointer it says so. Ask dawai at the drop and say its reason if it refuses; while dragging, say only what's certain, such as "Stays on Bass". `Option` with the arrows does the same.
+- **On Master a device can be dropped anywhere,** also after the limiter and on either side of Level. The line stands there as in any other place, without a warning.
 - **To another track, once #1755 is in main** (the move itself is #1742). Beside the pointer: "To Bass". Afterwards a notice with "Undo" says only what the person couldn't have expected, in this order:
   - turned down: "Clap is on Bass now, 6 dB quieter so it isn't suddenly loud."
   - a new name, because the old one was taken: "Filter is on Bass now, as Filter 2."
@@ -290,7 +292,7 @@ K1 is chief-architect-1's to shape. Nothing about racks shows in the window befo
 
 On GitHub: #1763 to #1767.
 
-A rack: neighbours on one track, with a name and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside, but not a part of one; on Master, effects only; no rack in a rack. Agents make, open and turn them too.
+A rack: neighbours on one track, with a name and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside, but not a part of one; on Master, effects only, in any order and on either side of its level, with or without a limiter (its level itself isn't in a rack); no rack in a rack. Agents make, open and turn them too.
 
 ## K2. The window shows racks
 
@@ -328,6 +330,7 @@ By keyboard: the arrows only move from row to row, Enter plays and stops, and �
 ## B2. Dragging out of the browser
 
 **Done when** a sound, an effect or a recording is dragged onto a track (in Song, Clips, Sound and the mixer), between two devices, onto Master, to an empty slot, or to "+ Track". The place lights up, and beside the pointer it says what will happen: "Bass: between Filter and Drive". Where it can't go, it says why. The notice has Undo.
+- **On Master an effect goes exactly where it's let go,** also after the limiter: "Master: after Limiter". Dropped on Master itself, it goes where "+ Add" puts it with nothing chosen.
 - **An instrument on a track that has one** takes its place, and says so before it's dropped: "Bass: replaces Saw". Never silently. Beside it, "+ Track" lights up too.
 - **A sample on an empty slot** of a track with no sound yet gives the track that sound and makes a clip that plays it once: "New clip: Harbour rain". On a track that has an instrument it's the same as dropping it on the track.
 - By keyboard: "Add to…" in the row's menu.
