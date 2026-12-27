@@ -87,6 +87,8 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
 /** The bass, open, on a song whose cutoff has points at beats 8 and 32 and a jump at 64. */
 async function drawing() {
   const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation"), lane = page.getByRole("application", { name: "Filter: Cutoff line" });
+  await page.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
+  await settled(page);
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const box = (await lane.boundingBox())!, strip = (await page.locator(".ruler-strip").boundingBox())!;

@@ -68,6 +68,8 @@ test("an edge dragged asks for nothing until it's let go, and then once, with bo
 
 test("by keyboard: ⌥⇧→ moves the end, ⌘E splits at the place and selects the second part, and outside the clip says so", async () => {
   const { page, faults, ids } = await open();
+  await page.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
+  await settled(page);
   await lane(page, "Bass").focus();
   await page.keyboard.press("ArrowRight");
   for (const key of ["Meta+ArrowRight", "Meta+ArrowRight"]) await page.keyboard.press(key);

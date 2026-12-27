@@ -96,7 +96,7 @@ html { overscroll-behavior: none; }
 .solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
 .solo-note .room { width: max-content; height: 0; visibility: hidden; font-style: normal; }
 .solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
-.solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
+.solo-note .by { display: flex; flex: none; min-width: max-content; /* or the note would be squeezed under it */ align-items: center; gap: 4px; }
 .solo-note .button { flex: none; }
 /* With no room, the top bar gives way a step at a time: `useSteps` in frame.tsx sets data-step. The smallest window is 1080. */
 /* What gives way while the bar is too wide, a step at a time: see `useSteps`. */

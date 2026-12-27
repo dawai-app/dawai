@@ -107,7 +107,7 @@ test("while something moves a send, its number beside the place runs, and the li
   await move({ room: -3, echo: -20 });
   await shows("−20 dB", `Moved by automation, left at ${stored}`);
   assert.equal(await room.locator(".heard-number").textContent(), "−3 dB");
-  await room.getByText("Moved by Energy, left at −12 dB", { exact: true }).waitFor();
+  await room.getByText("Mapped: Energy, left at −12 dB", { exact: true }).waitFor();
   await move({ room: -3, echo: -30 });
   await shows("−30 dB", `Moved by automation, left at ${stored}`);
   assert.deepEqual(await problems(page), []);

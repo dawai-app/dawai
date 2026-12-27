@@ -98,7 +98,7 @@ test("a macro's list: each amount is dragged or typed, each connection removed, 
   // Delete, from the knob's menu: the keyboard goes to the next macro.
   await agentAdds(page, 0);
   await page.getByRole("slider", { name: "Energy" }).click({ button: "right" });
-  await page.getByRole("button", { name: "Mappings" }).or(page.getByRole("menuitem", { name: "Mappings" })).click();
+  await page.getByRole("button", { name: "Mappings", exact: true }).or(page.getByRole("menuitem", { name: "Mappings" })).click();
   await amount.first().waitFor();
   assert.match((await focused(page))!, /^How far Energy moves/);
   await list.getByRole("button", { name: "Remove Energy" }).click();
