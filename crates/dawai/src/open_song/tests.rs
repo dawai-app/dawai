@@ -697,7 +697,13 @@ fn a_rack_is_never_heard_and_asks_for_no_new_plan() {
     let before = rendered(&open);
     let racks = |open: &OpenSong| open.stage.sound().of(Kind::Rack).count();
     let does = |open: &mut OpenSong, act: &dyn Fn(&mut song::SongDraft)| {
-        assert!(open.heard.as_ref().unwrap().missing.is_none());
+        // Every plan that's handed over moves on when there's room for another.
+        let plans = |open: &OpenSong| {
+            let heard = open.heard.as_ref().unwrap();
+            (heard.missing, heard.free)
+        };
+        let before = plans(open);
+        assert!(before.0.is_none());
         let steps = open.make_steps(|song| {
             let mut draft = song.draft();
             act(&mut draft);
@@ -705,8 +711,7 @@ fn a_rack_is_never_heard_and_asks_for_no_new_plan() {
         });
         // An agent's waits for the next bar, if any of it can be heard.
         open.edit(steps, Ask::agent(by())).unwrap();
-        let is_owed = open.heard.as_ref().unwrap().missing.is_some();
-        assert!(!is_owed, "it asks for a plan");
+        assert!(plans(open) == before, "it asks for a plan");
     };
     does(&mut open, &|draft| {
         let records = draft.records();

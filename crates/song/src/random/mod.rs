@@ -75,13 +75,23 @@ pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
         let number = numbers(song);
         all.extend(loop {
             let steps = one_proposed(&ahead, number, dice);
-            if ahead.edit(steps.clone()).is_ok() {
+            if fits_as_one(song.records(), &all, &steps) && ahead.edit(steps.clone()).is_ok() {
                 break steps;
             }
         });
     }
     all.extend(moves_the_tempo(&ahead, own_dice));
     all
+}
+
+/// Whether these still fit in one edit with the ones before. Only a rack's macro is asked about at the end of an edit: it can be
+/// connected to something that a later step then takes out of the rack.
+fn fits_as_one(records: &Records, before: &[Step], steps: &[Step]) -> bool {
+    let no_racks = records.of(Kind::Rack).next().is_none();
+    no_racks || before.is_empty() || {
+        let all = [before, steps].concat();
+        records.clone().edit(all).is_ok()
+    }
 }
 
 /// Another tempo on a macro in the song, or none. It has dice of its own, so sessions with no such node stay as they were.
