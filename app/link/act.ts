@@ -549,7 +549,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const s = sendScale();
       if (!s) return;
       const level = exact ?? atPlace(s, at) as number, group = `send ${gesture()} ${track} ${to}`, what = changed(called);
-      const feed = () => sounds().find((t) => t.id === track)?.goes?.find((g) => g.to === to)?.send?.node as Ref | undefined;
+      const feed = () => sounds().find((t) => t.id === track)?.goes?.find((g) => g.to === to && g.send)?.send?.node as Ref | undefined;
       if (sent?.busy && sent.from === track && sent.to === to) return void (sent.level = level);
       const set = (is: Ref, now: number, group: string) => void change([{ set: is, field: "set.level", now }], group, letGo()).then((o) => tell(o, what));
       const made = sent?.group === group ? feed() : undefined;

@@ -97,6 +97,23 @@ macro_rules! choices {
 ///     }
 /// }
 /// ```
+/// And at a shown name that only says the id again:
+/// ```compile_fail
+/// # use kit::*;
+/// # pub struct State<const V: usize>;
+/// # impl<const V: usize> Node<V> for State<V> {
+/// #     type Settings<'a> = Settings<'a, V>;
+/// #     fn new(_: SampleRate) -> Self { State }
+/// #     fn run(&mut self, _: &Settings<V>, _: &mut Io<V>) {}
+/// # }
+/// node! {
+///     id: "echo", name: "Echo", about: "Repeats the sound.", takes: [sound], gives: Sound,
+///     settings: {
+///         time:  Ms(0.1..500.0) fast = 100.0, "How long until it repeats.";
+///         how_many as "How many": Count(1.0..8.0) = 3.0, "How many times it repeats.";
+///     }
+/// }
+/// ```
 /// And at an id that isn't all small letters, digits and `_`:
 /// ```compile_fail
 /// # use kit::*;
@@ -124,9 +141,9 @@ macro_rules! node {
         $(late_on_purpose: $late:literal,)?
         $(only_sends: $only_sends:literal,)?
         $(holds_nodes: $holds_nodes:literal,)?
-        settings: { $($set:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal;)* } $(,)?
+        settings: { $($set:ident $(as $shown:literal)?: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal;)* } $(,)?
         $(list $list:ident: $list_help:literal {
-            $($each:ident: $each_unit:ident $(($($each_range:tt)*))? = $each_start:expr, $each_help:literal;)*
+            $($each:ident $(as $each_shown:literal)?: $each_unit:ident $(($($each_range:tt)*))? = $each_start:expr, $each_help:literal;)*
         } $(,)?)?
         $(shows: { $($show:ident: $show_unit:ident($($show_range:tt)*), $show_help:literal;)* } $(,)?)?
         $(test_with: { $($with:ident: $value:expr),* $(,)? } $(,)?)?
@@ -224,11 +241,11 @@ macro_rules! node {
                 late_on_purpose: $crate::__or!(false $(, $late)?),
                 only_sends: $crate::__or!(false $(, $only_sends)?),
                 holds_nodes: $crate::__or!(false $(, $holds_nodes)?),
-                settings: &[$($crate::__setting!($set $unit $(($($range)*))? $($fast)?, $start, $help)),*],
+                settings: &[$($crate::__setting!($set $unit $(($($range)*))? $($fast)?, $start, $help $(, $shown)?)),*],
                 list: $crate::__or!(None $(, Some($crate::describe::List {
                     id: stringify!($list),
                     help: $list_help,
-                    each: &[$($crate::__setting!($each $each_unit $(($($each_range)*))?, $each_start, $each_help)),*],
+                    each: &[$($crate::__setting!($each $each_unit $(($($each_range)*))?, $each_start, $each_help $(, $each_shown)?)),*],
                 }))?),
                 shows,
                 test_with: &[$($((stringify!($with), || $crate::AsNumber::number($value))),*)?],

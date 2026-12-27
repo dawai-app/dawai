@@ -1788,7 +1788,7 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
     let each = all.iter().zip(defs).map(|(setting, def)| {
         let mut about = json!({
             "id": setting.id,
-            "name": name_of_setting(setting.id),
+            "name": name_of_setting(setting),
             "help": def.help,
             "unit": def.unit.word(),
             "moves": moves(def.unit.moves()),
@@ -1901,6 +1901,7 @@ mod tests {
     fn nodes() -> Arc<Nodes> {
         let setting = |id, holds, start| Setting {
             id,
+            shown: None,
             holds,
             scale: match holds {
                 Hold::Number { .. } => Scale::Evenly,

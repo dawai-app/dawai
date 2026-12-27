@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 static NUMBER: Setting = Setting {
     id: "x",
+    shown: None,
     unit: Unit::Semitones,
     lowest: -100.0,
     highest: 100.0,

@@ -68,7 +68,7 @@ function usePointed(ref: { current: HTMLElement | null }, track: string) {
 /** One track's send to another, with its letter. */
 function Send({ song, act, track: t, to, letter, onOpen }: Given & { to: Track; letter: string }) {
   const connects = useConnects(), name = `${t.name} to ${to.name}`;
-  const goes = t.goes?.find((g) => g.to === to.id), send = goes?.send, level = send?.level;
+  const goes = t.goes?.find((g) => g.to === to.id && g.send) ?? t.goes?.find((g) => g.to === to.id), send = goes?.send, level = send?.level;
   // A hand that began where there was no send goes on making it, also once it's there: so it's all one thing to undo.
   const fresh = useRef(false);
   const begins = () => { fresh.current = !send; };

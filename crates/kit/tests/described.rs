@@ -18,14 +18,14 @@ node! {
         cutoff: Hz(20.0..20000.0) fast = 1000.0, "Where it acts.";
         loud:   Level(-60.0..6.0) = -6.0, "How loud it is.";
         swell:  Level(-60.0..6.0) fast = 0.0, "How loud it is, quickly.";
-        times:  Count(1.0..8.0) = 3.0, "How many.";
+        times as "Rounds": Count(1.0..8.0) = 3.0, "How many.";
         tone:   Choice(Tone) = Tone::Bright, "How bright it is.";
         hold:   Switch = true, "Whether it holds.";
         tape:   Sample = (), "A recording.";
     }
     list rows: "Its rows." {
         name:  Text = "", "What it's called.";
-        key:   Pitch(0.0..127.0) = 36.0, "The note that plays it.";
+        key as "Plays on": Pitch(0.0..127.0) = 36.0, "The note that plays it.";
         level: Level(-60.0..6.0) = 0.0, "How loud it is.";
         tape:  Sample = (), "The recording.";
         tone:  Choice(Tone) = Tone::Dark, "How bright it is.";
@@ -103,6 +103,11 @@ fn the_description_has_everything() {
         (Unit::Hz, 20.0, 20_000.0, 1000.0)
     );
     assert_eq!((cutoff.fast, cutoff.help), (true, "Where it acts."));
+    let shown = |id| def.setting(id).unwrap().shown;
+    assert_eq!((shown("cutoff"), shown("times")), (None, Some("Rounds")));
+    let in_list = def.list.as_ref().unwrap().each.iter();
+    let in_list: Vec<_> = in_list.filter_map(|s| s.shown).collect();
+    assert_eq!(in_list, ["Plays on"]);
     let words: Vec<_> = def
         .settings
         .iter()
