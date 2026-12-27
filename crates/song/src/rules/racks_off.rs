@@ -34,7 +34,8 @@ pub(super) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Whether it can make another way for sound, or switch a rack off.
+/// Whether it can make another way for sound, or switch a rack off. Taking something away is never refused for this: it can change
+/// which cable goes back, so that two ways count that didn't, but it makes nothing louder.
 fn matters(fact: &Fact) -> bool {
     let fields: &[&str] = match fact.id().kind() {
         Kind::Cable => &["from", "to", "into", "tap"],

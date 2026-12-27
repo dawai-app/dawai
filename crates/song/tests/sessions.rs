@@ -3,7 +3,7 @@
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
 use common::disk::Pretend;
-use common::fits::{Plain, after, broken, leads_out_of_a_rack};
+use common::fits::{Plain, after, broken, leads_out_of_a_rack, lets_sound_out_twice};
 use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, racks, refused};
 use song::saving::testing::Steps;
 use song::*;
@@ -387,6 +387,9 @@ impl Session {
             if leads_out_of_a_rack(&before, &after, nodes) {
                 wrong.insert(("out of a rack", Why::NotAllowed));
             }
+            if lets_sound_out_twice(&before, &after, nodes) {
+                wrong.insert(("out twice", Why::NotAllowed));
+            }
             wrong
         };
         let whole = edit_seen_whole(self.song.records(), steps.clone());
@@ -561,6 +564,17 @@ impl Session {
         let facts = &newest.facts;
         let silent: Vec<Id> = silent.collect();
         assert_eq!(now.left_going_nowhere(facts), silent, "{facts:?}");
+        let is_off = |(_, rack): (Id, &Record)| rack.get("on").is_some();
+        if now.of(Kind::Rack).any(is_off) {
+            // Only what sound goes through, because looking at every note after each change takes long.
+            let sounds = [Kind::Track, Kind::Rack, Kind::Node, Kind::Cable];
+            let only = |records: &Records| -> Plain {
+                let all = sounds.iter().flat_map(|kind| records.of(*kind));
+                all.map(|(id, record)| (id, fields(record))).collect()
+            };
+            let twice = lets_sound_out_twice(&only(was), &only(now), now.nodes());
+            assert!(!twice, "it's too loud with a rack off: {facts:?}");
+        }
         self.is_short(&newest.title, &newest.lines);
         // And so are the words for it and the one before it together. One in four is still thousands.
         if self.newest().is_multiple_of(4) {

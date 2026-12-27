@@ -638,3 +638,50 @@ fn landing_is_asked_whether_sound_comes_out_twice_and_going_over_it_again_is_not
     sounding.apply(facts(&line)).unwrap();
     assert!(sounding.get(other).is_some());
 }
+
+/// Without the other sound, another cable is the one that goes back, and then there are two ways. They were there before too.
+#[test]
+fn a_cable_can_always_be_taken_away_beside_a_rack_that_is_off() {
+    let mut desk = Desk::new(nodes_with_a_macro());
+    let track = desk.track("Bass");
+    let mut adds = |is, name| desk.adds(Place::In(track), is, name);
+    let [tape, other] = ["Tape", "Other"].map(|name| adds("tape", name));
+    let one = adds("wobbler", "One");
+    let echo = adds("pause", "Echo");
+    let two = adds("wobbler", "Two");
+    let mute = desk.song.records().own_node(track, Part::Mute).unwrap();
+    let all = desk.song.records().of(Kind::Cable);
+    let there = |id: &Id| [tape, other, one, echo, two].contains(id);
+    let old = all.filter(|(_, cable)| there(&cable.get("from").unwrap().id().unwrap()));
+    let old: Vec<Id> = old.map(|(id, _)| id).collect();
+    let built = desk.does(|draft| {
+        for id in &old {
+            draft.step(Step::Remove(*id))?;
+        }
+        for (from, to) in [
+            (tape, two),
+            (two, one),
+            (one, echo),
+            (two, echo),
+            (echo, two),
+        ] {
+            sound(draft, from, to)?;
+        }
+        sound(draft, two, mute)?;
+        let last = sound(draft, other, echo)?;
+        let rack = draft.new_id(Kind::Rack);
+        let fields = [("in", Value::Id(track)), ("name", "Growl".into())];
+        draft.step(Step::make(rack, fields))?;
+        draft.step(Step::set(one, "rack", rack))?;
+        draft.switch_rack(rack, false)?;
+        Ok((rack, last))
+    });
+    let (rack, last) = built.0;
+    desk.does(|draft| draft.step(Step::Remove(last)));
+    // Nor is anything else refused from then on. But once it's on, it can't go off.
+    desk.does(|draft| draft.add_node(common::desk::node(Place::In(track), "wobbler", "Three")));
+    desk.does(|draft| draft.switch_rack(rack, true));
+    let steps = vec![Step::set(rack, "on", false)];
+    let no = desk.song.edit(steps, by("anna")).unwrap_err();
+    assert!(no.wrong.contains("twice"), "{no}");
+}

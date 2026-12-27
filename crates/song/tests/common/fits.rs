@@ -47,8 +47,36 @@ pub fn broken(song: &Plain, nodes: &Nodes) -> BTreeSet<(&'static str, Why)> {
     fits.inside();
     fits.own();
     fits.loops();
-    fits.racks_off();
     fits.broken
+}
+
+/// What's asked of a change and not of a song: whether it lets sound come out twice where a rack is off. Not if the rack was like
+/// that before. And not if things were only taken away: that can change which cable goes back, but it makes nothing louder.
+pub fn lets_sound_out_twice(before: &Plain, after: &Plain, nodes: &Nodes) -> bool {
+    let is_new = after.iter().any(|(id, record)| {
+        let fields: &[&str] = match id.kind() {
+            Kind::Cable => &["from", "to", "into", "tap"],
+            Kind::Node => &["rack", "is", "in"],
+            Kind::Rack => &["on", "in"],
+            _ => return false,
+        };
+        let was = before.get(id);
+        was.is_none_or(|was| {
+            fields
+                .iter()
+                .any(|name| was.get(*name) != record.get(*name))
+        })
+    });
+    let twice = |song: &Plain| {
+        let broken = BTreeSet::new();
+        let fits = Fits {
+            song,
+            nodes,
+            broken,
+        };
+        fits.out_twice()
+    };
+    is_new && !twice(after).is_subset(&twice(before))
 }
 
 /// What only an edit is asked: whether it connected a rack's macro to something outside the rack.
@@ -244,16 +272,16 @@ impl Fits<'_> {
 
     /// With a rack off, the sound of one thing never gets anywhere twice because of it. Here every way there is is walked, from
     /// each source, but for what goes back on a circle, and any two that end in the same place are compared.
-    fn racks_off(&mut self) {
-        let mut found = false;
-        for rack in self.all(Kind::Rack) {
-            if self.get(rack, "on") == Some(&false.into()) {
-                let ways = self.ways_with_it_off(rack);
-                let twice = |a: &Vec<End>, b: &Vec<End>| self.twice(rack, a, b);
-                found |= ways.iter().any(|a| ways.iter().any(|b| twice(a, b)));
-            }
-        }
-        self.refuse(found, "out twice", Why::NotAllowed);
+    /// The racks where it does.
+    fn out_twice(&self) -> BTreeSet<Id> {
+        let racks = self.all(Kind::Rack).into_iter();
+        let off = racks.filter(|rack| self.get(*rack, "on") == Some(&false.into()));
+        let twice = off.filter(|rack| {
+            let ways = self.ways_with_it_off(*rack);
+            let twice = |a: &Vec<End>, b: &Vec<End>| self.twice(*rack, a, b);
+            ways.iter().any(|a| ways.iter().any(|b| twice(a, b)))
+        });
+        twice.collect()
     }
 
     /// Whether these go from one place to another, and the first goes through a node of the rack that the second goes past.
