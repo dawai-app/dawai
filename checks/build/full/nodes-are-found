@@ -1,3 +1,0 @@
-#!/bin/sh
-# The same command as the step, so nothing is built twice.
-exec checks/full/nodes-are-found --no-run
