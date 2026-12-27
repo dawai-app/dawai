@@ -1180,6 +1180,7 @@ fn a_rack_that_is_off_cannot_go_where_sound_would_come_out_twice() {
     }
     line.switch(rack, true);
     line.desk.does(|draft| draft.move_rack(rack, place));
+}
 
 /// If One also goes somewhere else than Two, the rest of the rack isn't passed by where both would go to the same place.
 #[test]
