@@ -59,7 +59,6 @@ fn a_person_who_picks_the_source_that_waits_hears_only_that_and_undo_gives_back_
     let steps = json!([
         {"disconnect": "faint", "from": "pad/compressor.trigger"},
         {"connect": "loud", "to": "pad/compressor.trigger"},
-        {"set": {"pad.name": "Pumped"}},
         {"set": {"pad.level": "+3 dB"}},
     ]);
     let edit = json!({"steps": steps, "when": "bar 7"});
