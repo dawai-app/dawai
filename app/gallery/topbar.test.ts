@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
+import { pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 
@@ -90,4 +91,32 @@ test("\"Not saved\" stands the bar's gap from \"Clear solo\"", async () => {
   const clear = (await bar.locator(".solo-note .button").boundingBox())!, saved = (await bar.getByRole("button", { name: /Not saved/ }).boundingBox())!;
   assert.ok(saved.x - clear.x - clear.width >= 6, `${saved.x - clear.x - clear.width}`);
   await gallery.done(page);
+});
+
+test("under the bars and beats, the time there by the song's own tempos: after a change, inside a glide and past an hour", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend"), place = page.getByRole("timer", { name: "Position" });
+  const jumps = (at: number) => page.evaluate((at) => { const { pretend: p } = window as unknown as Its; p.playback = { ...p.playback, turn: p.playback.turn + 1, place: { at, running: at } }; p.say({ is: "playback", playback: p.playback }); }, at);
+  const reads = async (bars: string, time: string, spoken: string) => {
+    await page.waitForFunction(([bars, time]) => document.querySelector(".position")!.textContent === bars && document.querySelector(".clock")!.textContent === time, [bars, time]);
+    assert.equal(await place.locator(".unseen").textContent(), `, ${spoken}`);
+  };
+  // 120 from the start, 60 from bar 5, then from bar 9 a glide from 60 up to 120 at bar 13.
+  await pretend(page, (p) => p.by("a2", { make: { id: "?t", kind: "tempo", at: 16, bpm: 60, then: "hold" } }, { make: { id: "?u", kind: "tempo", at: 32, bpm: 60, then: "line" } }, { make: { id: "?v", kind: "tempo", at: 48, bpm: 120, then: "hold" } }));
+  await jumps(0);
+  await reads("1.1", "0:00", "0 minutes 0 seconds");
+  await jumps(20);
+  await reads("6.1", "0:12", "0 minutes 12 seconds");
+  await jumps(40); // halfway up the glide: 8 s, 16 s, and 60 × ln 1.5 ÷ 3.75 = 6.5 s of it
+  await reads("11.1", "0:30", "0 minutes 30 seconds");
+  await jumps(7428);
+  await reads("1858.1", "1:02:05", "1 hour 2 minutes 5 seconds");
+  // It takes no room of its own: it starts where the bars do, under them, and the bar is no taller or wider.
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await settled(page);
+  const [bars, clock, bar] = await Promise.all([".position", ".clock", ".topbar"].map((s) => page.locator(s).boundingBox()));
+  assert.equal(clock!.x, bars!.x);
+  assert.ok(clock!.y >= bars!.y + bars!.height - 1 && clock!.y + clock!.height <= bar!.y + bar!.height);
+  assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
 });

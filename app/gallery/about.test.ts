@@ -1,4 +1,4 @@
-// The About tab, against a program that stands in for dawai.
+// "About this song…", against a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -7,9 +7,15 @@ import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
-const open = async () => {
-  const shown = await gallery.open("view=Song&pretend");
-  await shown.page.getByRole("tab", { name: "About" }).click();
+/** From the song's own menu. */
+const about = async (page: Page) => {
+  await page.locator(".song-name > .button").click();
+  await page.getByRole("dialog", { name: "Songs" }).getByRole("button", { name: "About this song…" }).click();
+};
+const agents = (page: Page) => page.locator(".sides").getByRole("button", { name: "Agents" });
+const open = async (more = "") => {
+  const shown = await gallery.open(`view=Song&pretend${more}`);
+  await about(shown.page);
   return { ...shown, box: shown.page.getByRole("textbox", { name: "About this song" }) };
 };
 /** What the window has asked for: the text of each edit of it, with its group. */
@@ -35,7 +41,7 @@ test("it saves itself, one visit is one thing to undo, and no key does anything 
 
   // Emptied, the field is taken away. Another visit is another thing to undo.
   await box.fill("  ");
-  await page.getByRole("tab", { name: "Agents" }).click();
+  await agents(page).click();
   await answered(page);
   const last = (await sent(page)).at(-1)!;
   assert.equal(last.text, undefined);
@@ -55,7 +61,7 @@ test("changed by an agent: shown at once, or beside what's typed and not saved, 
   assert.equal(await box.inputValue(), "Mine.");
   assert.deepEqual(await problems(page), []);
   // Nothing is sent until one is chosen, and it isn't lost on another tab.
-  await page.getByRole("tab", { name: "Agents" }).click();
+  await agents(page).click();
   await says(page, "What you typed in About isn’t saved.");
   assert.deepEqual(await sent(page), []);
   await page.getByRole("button", { name: "Show it" }).click();
@@ -126,5 +132,59 @@ test("closing the window saves what was just typed, and asks about what can't be
   await page.getByRole("button", { name: "Copy it" }).waitFor();
   assert.equal(await asks(page), true);
   assert.equal(await leaving(page), false);
+  assert.deepEqual(faults, []);
+});
+
+/** Where the keyboard is: what's written on it. */
+const keyboard = (page: Page, on: string) => page.waitForFunction((on) => document.activeElement!.textContent === on, on);
+
+test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide or Escape puts back what was there", async () => {
+  const { page, faults, box } = await open(), side = page.locator("aside.side"), name = page.locator(".song-name > .button");
+  const was = (await name.textContent())!;
+  await keyboard(page, "Hide");
+  assert.equal(await page.getByRole("tab", { name: "Agents" }).count(), 0, "no tabs over it");
+  assert.equal(await agents(page).getAttribute("aria-pressed"), "false");
+  assert.deepEqual(await problems(page), []);
+  // The panel was shut, so it's shut again.
+  await page.keyboard.press("Enter");
+  await side.waitFor({ state: "detached" });
+  await keyboard(page, was);
+  await agents(page).click();
+  await page.getByRole("tab", { name: "Master" }).click();
+  await about(page);
+  await box.click();
+  await page.keyboard.press("Escape");
+  await keyboard(page, was);
+  assert.equal(await page.getByRole("tab", { name: "Master" }).getAttribute("aria-selected"), "true");
+  // Agents, pressed while it shows, is Agents.
+  await about(page);
+  await agents(page).click();
+  await page.getByRole("tab", { name: "Agents", selected: true }).waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("in a small window it shuts the browser, and Hide brings that back", async () => {
+  const { page, faults } = await gallery.own("view=Song&pretend");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  const browser = page.locator("aside.browser");
+  await page.locator(".sides").getByRole("button", { name: "Browser" }).click();
+  await browser.waitFor();
+  await about(page);
+  await page.locator(".about-head").waitFor();
+  await browser.waitFor({ state: "detached" });
+  assert.deepEqual(await problems(page), []);
+  await page.locator(".about-head button").click();
+  await browser.waitFor();
+  assert.equal(await page.locator("aside.side").count(), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("\"Export…\" in the song's menu shows Export, with the keyboard on it", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await page.locator(".song-name > .button").click();
+  await page.getByRole("dialog", { name: "Songs" }).getByRole("button", { name: "Export…" }).click();
+  await page.getByRole("tab", { name: "Master", selected: true }).waitFor();
+  await keyboard(page, "Export WAV…");
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

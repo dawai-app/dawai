@@ -99,6 +99,33 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   /** That tab of the panel at the right, opening the panel if it's shut. */
   const showPanel = useCallback((tab: Panel) => { setPanel(tab); setSide("agents", true); }, []);
   const onSide = (side: keyof Sides, open: boolean) => (side === "agents" && open ? showPanel("Agents") : setSide(side, open));
+  // About has no tab. It takes the panel, and "Hide" puts back what was there.
+  const before = useRef<{ panel: Panel } & Sides>({ panel: "Agents", agents: false, browser: false });
+  const [sent, send] = useState<{ to: "about" | "export" }>(); // where the keyboard goes once it's drawn
+  const showAbout = () => {
+    if (panel !== "About" || !sides.agents) before.current = { panel: panel === "About" ? "Agents" : panel, ...sides };
+    showPanel("About");
+    send({ to: "about" });
+  };
+  const hideAbout = () => {
+    const name = document.querySelector<HTMLElement>(".topbar .song-name > .button");
+    name?.focus({ focusVisible: true } as FocusOptions);
+    if (!name || document.activeElement !== name) document.querySelector<HTMLElement>('.sides [aria-label="Agents"]')?.focus({ focusVisible: true } as FocusOptions); // the name isn't there in a full bar
+    const back = before.current;
+    setPanel(back.panel);
+    if (back.agents) return;
+    setSide("agents", false);
+    if (back.browser) setSide("browser", true); // a narrow window shut it
+  };
+  const showExport = () => { showPanel("Master"); send({ to: "export" }); };
+  useEffect(() => {
+    if (!sent) return;
+    const to = (css: string) => { const found = document.querySelector<HTMLElement>(css); found?.focus({ focusVisible: true } as FocusOptions); return found; };
+    if (sent.to === "about") return void to(".about-head button");
+    // With nothing to export yet there's no button, and then the tab has the keyboard.
+    if (!to(".side .export :is(.open-export button, .export-form select)")) to('.side [role="tab"][aria-selected="true"]');
+    document.querySelector(".side .export")?.scrollIntoView({ block: "nearest" });
+  }, [sent]);
   const { searched, findSound, back } = useSearch(setSide);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
@@ -165,11 +192,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall }, open, onOpen: (to: boolean) => { if (view !== "Sound") setBelow(view, to); } };
   // What's typed in About is never dropped without a word.
-  const { unsaid, closed } = aboutNotices(about, panel === "About" && sides.agents, () => showPanel("About"), onSaid);
+  const { unsaid, closed } = aboutNotices(about, panel === "About" && sides.agents, showAbout, onSaid);
   return (
     <MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
-      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} pinned={pinned} onPinned={setPinned} />}
+      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={{ ...sides, agents: sides.agents && panel !== "About" }} onSide={onSide} onExport={showExport} onAbout={showAbout} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
@@ -186,8 +213,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       open={!none && sides.agents}
       master={!none && <><Mastering song={song} act={act} measured={measured.latest.song} />{song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}</>}
       measurements={!none && song.measuring && <Measure song={song} act={act} state={measured} set={setMeasured} selected={selected} onShow={showMeasured} />}
-      about={!none && <AboutPanel about={about} />}
+      about={!none && <AboutPanel about={about} onHide={hideAbout} />}
       onPanel={setPanel}
+      onHideAbout={hideAbout}
       clipped={!none && song.master?.clipped}
       onSeen={act.clearClipped}
       off={!!trouble}

@@ -108,15 +108,15 @@ test("the notice that an agent can start the music again is back after a break i
 });
 
 test("play and pause, the place in the bar, and the ruler", async () => {
-  const { page } = await open(), place = page.getByRole("timer");
+  const { page } = await open(), place = page.locator(".position");
   assert.equal(await place.innerText(), "11.1");
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-  await page.waitForFunction(() => document.querySelector("[role=timer]")!.textContent !== "11.1");
+  await page.waitForFunction(() => document.querySelector(".position")!.textContent !== "11.1");
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   await page.locator(".ruler-strip").first().click({ position: { x: 3, y: 30 } });
-  await page.waitForFunction(() => document.querySelector("[role=timer]")!.textContent === "1.1");
+  await page.waitForFunction(() => document.querySelector(".position")!.textContent === "1.1");
   assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "pause", "jump"]);
 });
 
