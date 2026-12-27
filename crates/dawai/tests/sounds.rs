@@ -1345,6 +1345,9 @@ fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
         let hiss = link::add_node(draft, "noise", Where::In(around)).ok();
         let hiss = hiss.expect("it's added");
         draft.step(Step::set(hiss, "set.level", -30.0)).unwrap();
+        // It changes nothing. But with an effect after the box, nobody knows how loud it was heard.
+        let after = link::add_node(draft, "eq", Where::In(bass)).ok();
+        after.expect("it's added");
         hiss
     });
     let hiss = hiss.0;
@@ -1437,4 +1440,230 @@ fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
     assert_eq!(moves(&mut open, around, pads).0, 6.0);
     // The name it had is taken there, and in a window that's no reason to refuse it.
     assert_eq!(name(&open, around), "Notes 2");
+}
+
+/// Its noise is far above where one begins that's added by hand, and a filter after it takes most of that away.
+#[test]
+fn a_clap_moved_between_plain_tracks_is_as_loud_as_it_was() {
+    for (louder, by) in [(0.0, 0.0), (-10.0, 0.0), (4.0, 4.0)] {
+        let mut open = empty();
+        let (claps, _) = gives(&mut open, Of::Sound("clap"), None);
+        let clap = the(&open, claps, "notes");
+        let was = measured(&mut open, claps, 39, Ticks(960)).peak.unwrap();
+        let (pads, saw) = added_by_hand(&mut open, "saw");
+        let level = own(&open, pads, Part::Level);
+        does(&mut open, |draft| {
+            // Silent, so that only the clap is measured.
+            draft.step(Step::set(saw, "set.level", -60.0)).unwrap();
+            draft.step(Step::set(level, "set.level", louder)).unwrap();
+        });
+        let before = open.stage().song().records().clone();
+        let (lower, number) = moves(&mut open, clap, pads);
+        assert_eq!(lower, by, "to a track at {louder} dB");
+        let heard = measured(&mut open, pads, 39, Ticks(960)).peak.unwrap();
+        println!("to a track at {louder} dB: its peak is {heard:.2} dB, and {was:.2} before");
+        // Its hands are off until an envelope lifts them. With less lift a tail goes down by less than the top, and noise can peak a
+        // moment after the top.
+        let wanted = was + louder - by;
+        assert!((heard - wanted).abs() < 0.5, "{heard} dB, not {wanted}");
+        open.undo(number, ask()).unwrap();
+        assert!(*open.stage().song().records() == before);
+    }
+}
+
+fn own(open: &OpenSong, track: Id, part: Part) -> Id {
+    let own = open.stage().song().records().own_node(track, part);
+    own.expect("every track has it")
+}
+
+/// A saw at 0 dB comes in 15 dB lower beside a source, if nobody knows how loud it was. Between two plain tracks it's lower by how
+/// far the highest of the new track's level is above the lowest of the old one's.
+#[test]
+fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
+    let mut open = empty();
+    let (pads, _) = added_by_hand(&mut open, "tone");
+    let (bass, saw) = added_by_hand(&mut open, "saw");
+    let around = the(&open, bass, "notes");
+    does(&mut open, |draft| {
+        draft.step(Step::set(saw, "set.level", 0.0)).unwrap()
+    });
+    let (old, new) = (own(&open, bass, Part::Level), own(&open, pads, Part::Level));
+    let mute = own(&open, bass, Part::Mute);
+    let set = |draft: &mut SongDraft, node, field: &'static str, to: song::Value| {
+        draft.step(Step::set(node, field, to)).unwrap();
+    };
+    let add = |draft: &mut SongDraft, is: &str, to| {
+        link::add_node(draft, is, Where::In(to)).ok().unwrap()
+    };
+    // A control in there, that moves this setting.
+    let moved = |draft: &mut SongDraft, is: &str, to, (node, into): (Id, &str), amount: f64| {
+        let control = AddNode {
+            place: Where::In(to),
+            is: is.into(),
+            name: is.into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        let control = draft.add_node(control).unwrap().node;
+        let cable = draft.new_id(Kind::Cable);
+        let ends = [("from", control.into()), ("to", node.into())];
+        let how = [("into", into.into()), ("amount", amount.into())];
+        let made = Step::make(cable, ends.into_iter().chain(how));
+        draft.step(made).unwrap();
+    };
+    let curve = |draft: &mut SongDraft, node, values: [f64; 2]| {
+        let points = values.iter().zip([0, 960]).map(|(value, at)| song::Timed {
+            at: Ticks(at),
+            value: (*value).into(),
+            line: true,
+        });
+        let of = song::CurveOf {
+            node,
+            setting: "level".into(),
+            clip: None,
+        };
+        let points = points.collect();
+        let put = song::PutPoints {
+            of,
+            points,
+            jump: false,
+        };
+        draft.put_points(put).unwrap().unwrap();
+    };
+    type SetUp<'a> = &'a dyn Fn(&mut SongDraft);
+    let all: [(&str, f64, SetUp); 23] = [
+        ("both at 0 dB", 0.0, &|_| {}),
+        ("the new one is higher", 3.0, &|d| {
+            set(d, new, "set.level", 3.0.into())
+        }),
+        ("the old one is lower", 4.0, &|d| {
+            set(d, old, "set.level", (-4.0).into())
+        }),
+        ("the old one is higher", 0.0, &|d| {
+            set(d, old, "set.level", 6.0.into())
+        }),
+        ("a curve on the new one", 4.0, &|d| {
+            curve(d, new, [-20.0, 4.0])
+        }),
+        ("a curve on the old one", 7.0, &|d| {
+            curve(d, old, [-7.0, 0.0])
+        }),
+        ("a macro lifts the new one", 2.0, &|d| {
+            moved(d, "macro", pads, (new, "level"), 2.0)
+        }),
+        ("a macro lowers the old one", 4.0, &|d| {
+            moved(d, "macro", bass, (old, "level"), -4.0)
+        }),
+        ("an LFO on the old one", 5.0, &|d| {
+            moved(d, "lfo", bass, (old, "level"), 5.0)
+        }),
+        ("an LFO on the new one", 5.0, &|d| {
+            moved(d, "lfo", pads, (new, "level"), -5.0)
+        }),
+        ("a Touch in the box on the old one", 6.0, &|d| {
+            moved(d, "touch", around, (old, "level"), 6.0)
+        }),
+        (
+            "what's past the top of the saw's level goes first",
+            9.0,
+            &|d| {
+                moved(d, "envelope", around, (saw, "level"), 12.0);
+                set(d, new, "set.level", 3.0.into());
+            },
+        ),
+        ("off until something lifts it", 0.0, &|d| {
+            set(d, saw, "set.level", (-60.0).into());
+            moved(d, "envelope", around, (saw, "level"), 60.0);
+        }),
+        (
+            "off until something lifts it, and it has to go down",
+            1.0,
+            &|d| {
+                set(d, saw, "set.level", (-60.0).into());
+                moved(d, "envelope", around, (saw, "level"), 60.0);
+                set(d, new, "set.level", 1.0.into());
+            },
+        ),
+        // It goes into an effect on the new track.
+        ("an effect on the new one", 15.0, &|d| {
+            add(d, "eq", pads);
+        }),
+        ("a send on the new one", 15.0, &|d| {
+            let room = song::AddTrack {
+                name: "Room".into(),
+                ..song::AddTrack::default()
+            };
+            let to = d.add_track(room).unwrap();
+            let send = AddSend {
+                from: pads,
+                to,
+                level: None,
+                tap: None,
+                name: "Send".into(),
+            };
+            d.send(send).unwrap();
+        }),
+        ("another pan", 15.0, &|d| {
+            set(d, old, "set.pan", (-100.0).into())
+        }),
+        ("the old one is muted", 15.0, &|d| {
+            set(d, mute, "set.mute", true.into())
+        }),
+        ("an LFO that stays behind", 15.0, &|d| {
+            moved(d, "lfo", bass, (around, "sustain"), -50.0)
+        }),
+        ("a sound moves the new one", 15.0, &|d| {
+            let other = song::AddTrack {
+                name: "Other".into(),
+                ..song::AddTrack::default()
+            };
+            let from = d.add_track(other).unwrap();
+            let cable = d.new_id(Kind::Cable);
+            let ends = [("from", from.into()), ("to", new.into())];
+            let how = [
+                ("tap", "raw".into()),
+                ("into", "level".into()),
+                ("amount", 1.0.into()),
+            ];
+            let made = Step::make(cable, ends.into_iter().chain(how));
+            d.step(made).unwrap();
+        }),
+        ("a Drive in the box", 0.0, &|d| {
+            add(d, "drive", around);
+        }),
+        ("a Drive in the box, and it has to go down", 15.0, &|d| {
+            add(d, "drive", around);
+            set(d, new, "set.level", 1.0.into());
+        }),
+        ("a Filter in the box, and it has to go down", 1.0, &|d| {
+            add(d, "filter", around);
+            set(d, new, "set.level", 1.0.into());
+        }),
+    ];
+    let before = open.stage().song().records().clone();
+    let mut wrong = vec![];
+    for (what, lower, set_up) in all {
+        let (_, made) = does(&mut open, |draft| set_up(draft));
+        let (by, number) = moves(&mut open, around, pads);
+        let level = setting_of_level(&open, saw);
+        // One that's off stays there.
+        if by != lower || level != -60.0 && level != -lower {
+            wrong.push(format!("{what}: {by} dB lower and at {level}, not {lower}"));
+        }
+        open.undo(number, ask()).unwrap();
+        if made > 0 {
+            open.undo(made, ask()).unwrap();
+        }
+        assert!(*open.stage().song().records() == before, "{what}");
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+
+    // Nobody has heard it at the level that the same edit gave its old track.
+    does(&mut open, |draft| set(draft, new, "set.level", 6.0.into()));
+    let (lower, _) = does(&mut open, |draft| {
+        set(draft, old, "set.level", 6.0.into());
+        let came = stage::move_node(draft, around, Where::In(pads), None);
+        came.expect("it can go there").lower
+    });
+    assert_eq!(lower, 15.0);
 }

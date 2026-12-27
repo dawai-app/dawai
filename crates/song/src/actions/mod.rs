@@ -171,6 +171,14 @@ impl SongDraft<'_> {
         self.song.records()
     }
 
+    /// Reads the song as it was before the first step.
+    pub fn before<T>(&mut self, read: impl FnOnce(&Records) -> T) -> T {
+        self.song.records_mut().put_back(self.facts.clone());
+        let read = read(self.song.records());
+        self.song.records_mut().put_again(&self.facts);
+        read
+    }
+
     /// The steps so far, with those that actions made.
     pub fn steps(&self) -> &[Step] {
         &self.steps

@@ -758,6 +758,11 @@ impl Records {
         }
     }
 
+    /// Does what [`put_back`](Records::put_back) has just undone.
+    pub(crate) fn put_again(&mut self, facts: &[Fact]) {
+        facts.iter().for_each(|fact| self.put(fact));
+    }
+
     /// Puts back the second of these, and then the first, which was done before it. Gives the facts that do both in one go,
     /// with only what's different in the end. What the second is about comes first.
     pub(crate) fn as_one(&mut self, first: Vec<Fact>, second: Vec<Fact>) -> Vec<Fact> {

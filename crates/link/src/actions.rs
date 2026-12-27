@@ -39,6 +39,8 @@ pub struct Doing<'a> {
     pub no_place: Vec<(Id, String)>,
     /// Each node and setting that was recorded, where what was there before came back after it.
     pub came_back: Vec<(Id, String)>,
+    /// Each Notes box that was turned down as it came to another track, and by how many dB.
+    pub turned_down: Vec<(Id, f64)>,
     /// The first change of the group that this edit goes in, if there is one already.
     pub group: Option<u64>,
     /// How many notes the note tools have been given so far.
@@ -648,7 +650,15 @@ fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 fn move_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let node = fields.id("id")?;
     let place = place(fields)?;
-    stage::move_node(&mut doing.draft, node, place, None)?;
+    let lower = stage::move_node(&mut doing.draft, node, place, None)?.lower;
+    if lower > 0.0 {
+        let mut all = doing.turned_down.iter_mut();
+        match all.find(|(id, _)| *id == node) {
+            // It was moved before in this edit. In whole tenths, as each is.
+            Some((_, by)) => *by = ((*by + lower) * 10.0).round() / 10.0,
+            None => doing.turned_down.push((node, lower)),
+        }
+    }
     Ok(Made::Nothing)
 }
 
