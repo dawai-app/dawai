@@ -308,6 +308,27 @@ fn ways_out(flow: &Flow, inside: &Ids) -> Vec<(Id, Id, Id)> {
     all
 }
 
+/// Which of the nodes that sound leaves from it still leaves from elsewhere, where they all go to the same place. One whose sound
+/// also gets to another of them stays only if both went to the same places before. Otherwise it was never heard beside what comes
+/// after it, and would now go straight past that, however far that turns it down.
+fn ends_of(flow: &Flow, inside: &Ids, leaves: Ids) -> Vec<Id> {
+    let goes = |from: Id| -> Ids {
+        let its = flow.next(from).map(|(_, to)| to);
+        its.filter(|to| !inside.contains(to)).collect()
+    };
+    let goes_past = |id: Id| {
+        let after = through(flow, inside, id);
+        let mut others = leaves.iter().filter(|other| **other != id);
+        others.any(|other| {
+            // Of two that go round through a Delay, only one goes.
+            let is_round = through(flow, inside, *other).contains(&id);
+            after.contains(other) && (!is_round || id < *other) && goes(id) != goes(*other)
+        })
+    };
+    let ends = leaves.iter().copied().filter(|id| !goes_past(*id));
+    ends.collect()
+}
+
 /// Where a source goes in a rack: beside those that are there, into the first node that all of them go through. Without any, into
 /// the first effect there. So nothing outside comes between it and the rest.
 fn for_a_source_in(flow: &Flow, rack: Id) -> Id {
@@ -422,15 +443,12 @@ impl Shape {
             let ends = gives.filter(|id| flow.next(**id).all(|(_, to)| to == **id));
             last = ends.copied().collect();
         }
+        let last = ends_of(flow, inside, last);
         let first = match role {
             Role::Effect => Shape::comes_in(flow, rack, inside)?,
             _ => vec![],
         };
-        Ok(Shape {
-            role,
-            first,
-            last: last.into_iter().collect(),
-        })
+        Ok(Shape { role, first, last })
     }
 
     /// Where sound comes in. Refused if that's at several places that aren't fed alike: somewhere else each would get all of the

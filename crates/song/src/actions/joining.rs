@@ -607,6 +607,13 @@ impl SongDraft<'_> {
             let is = record.get("is").and_then(Value::text).unwrap_or_default();
             let info = known(records.nodes(), is, node)?;
             let (Place::In(on) | Place::After(on)) = place;
+            if rules::rack_of(records, node) == Some(on) && role(info) != Role::Control {
+                let gives = |id| lookup::node(records, id).is_some_and(|info| info.gives_sound);
+                let mut others = records.naming_of(on, Kind::Node).filter(|id| *id != node);
+                if !others.any(gives) {
+                    return Ok(()); // it's last there already
+                }
+            }
             let track = records.track_of(node);
             // What isn't there is refused below.
             let leaves = records.get(on).is_some() && track != records.track_of(on);
