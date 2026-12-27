@@ -161,8 +161,8 @@ function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, poin
     return at ? [{ p, x: column ? at.left : at.right + 8, y: column ? at.bottom + 3 : at.top, width: at.width, height: Math.min(at.height, 60) }] : [];
   });
   if (!lines.length) return {};
-  // In a row, how far along counts most, and in a column how far down.
-  const far = (l: (typeof lines)[number]) => (column ? Math.abs(l.y - pointer.y) : Math.hypot(l.x - pointer.x, (l.y + l.height / 2 - pointer.y) / 3));
+  // In a row, how far along counts most, and in a column how far down. A pointer level with a line is no further from it.
+  const far = (l: (typeof lines)[number]) => (column ? Math.abs(l.y - pointer.y) : Math.hypot(l.x - pointer.x, Math.max(0, l.y - pointer.y, pointer.y - l.y - l.height) / 3));
   const nearest = lines.reduce((a, b) => (far(b) < far(a) ? b : a));
   return {
     says: `Stays on ${track.name}`, over: ground, go: () => move(id, nearest.p),

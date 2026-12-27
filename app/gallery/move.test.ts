@@ -61,7 +61,7 @@ test("− leaves each device its name, and + or a pinch brings the knobs back", 
 
 test("a device dragged by its name goes where the line shows, and Option with the arrows takes it a place along", async () => {
   const { page, faults } = await open(), at = await ids(page);
-  await hold(page, name(page, "filter"), name(page, "compressor"), 0.9);
+  await hold(page, name(page, "filter"), page.locator(".patch [data-part] > .node", { hasText: "compressor" }), 0.9);
   await page.locator(".move-line").waitFor();
   assert.match(await ghost(page).innerText(), /Stays on Bass/);
   assert.deepEqual(await asked(page), [], "nothing is sent while it's held");
@@ -141,8 +141,11 @@ test("an LFO is put where it's dragged, and Tidy lines it up again", async () =>
 });
 
 test("a pinned macro that's pointed at marks the knobs it moves here, and the tracks where it moves something", async () => {
-  const { page, faults } = await open();
-  await page.keyboard.press("k");
+  // The whole window, which has Pinned.
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
+  await page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name: "Bass", exact: true }).click();
+  await name(page, "compressor").waitFor();
+  if (!(await page.locator(".pins").count())) await page.keyboard.press("k");
   const macro = page.locator(".pins [data-macro]").first();
   await macro.waitFor();
   await macro.hover();

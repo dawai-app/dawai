@@ -2,6 +2,7 @@
 /* At the right end of the line above the graph. */
 .graph-tools { order: 1; display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .graph-zoom { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-small); }
+.graph-zoom .button { min-width: 28px; }
 .graph-zoom > span:not(:has(button)) { min-width: 40px; text-align: center; font-variant-numeric: tabular-nums; }
 /* At 60 % devices come closer and are only names. Letters are as big as ever. */
 .patch[data-far] .chain { gap: 18px; }
