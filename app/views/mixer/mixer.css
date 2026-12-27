@@ -1,0 +1,15 @@
+/* A track's output and sends. */
+.track-sends { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; }
+.track-sends > .where > .button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Two by two. A place with no knob keeps its room. */
+.send-knobs { display: grid; grid-template-columns: repeat(2, 48px); grid-auto-rows: 26px; gap: 0 2px; align-content: start; }
+.track-sends > .send-knobs { min-height: 52px; }
+.send-knobs.all { grid-template-columns: repeat(3, 48px); margin-block: 4px; }
+.send { display: flex; align-items: center; }
+.send-letter { color: var(--track); font-size: var(--text-small); font-weight: var(--weight-strong); }
+button.send-letter { min-width: 24px; min-height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+b.send-letter { margin-right: 4px; }
+/* One with nothing in it is out of sight until its track is pointed at, chosen or has the keyboard. It's still reached. */
+.track-sends > .send-knobs > .send.empty { opacity: 0; }
+.track-sends:is([data-chosen], [data-pointed], :hover, :focus-within) > .send-knobs > .send.empty { opacity: 1; }
+[data-mixer-view] .track-name[data-brought], [data-mixer-view] .strip[data-brought] { outline: 1.5px solid var(--track); outline-offset: -1px; }

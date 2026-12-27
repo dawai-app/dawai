@@ -485,6 +485,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   clearSolo: () => void;
   clearClipped: () => void; // Master's
   sendLevel: (feed: string, value: number, called: string, exact?: number) => void; // `called`: "Bass to Room"
+  /** How a send that isn't there reads: nothing is sent. */
+  unsent: () => Pick<Setting, "value" | "text"> & { read?: Reads };
+  /** Turns the knob of a send that isn't there, which makes it. All that one hand does, the making too, is one undo. */
+  sendNew: (track: string, to: string, value: number, called: string, exact?: number) => void;
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
   /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,

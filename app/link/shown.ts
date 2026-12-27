@@ -772,7 +772,7 @@ export class Shown {
 
 const readers = new WeakMap<SettingInfo, Reads>();
 /** What typed words stand for on a setting. The same function each time, so a song that's as it was compares as that. */
-function reader(s: SettingInfo) {
+export function reader(s: SettingInfo) {
   let read = readers.get(s);
   if (!read) readers.set(s, (read = (text, stands) => {
     const is = readStanding(s, text, stands);
