@@ -35,14 +35,14 @@ export function GraphView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
     <div className="graph-view">
       {!showsWhole && <Rail {...p} tracks={tracks} chosen={track.id} onChoose={show} />}
       <div className={"graph-main" + (showsWhole ? " graph-whole" : "")}>
-        <Shown key={showsWhole ? "whole" : track.id} {...p} track={track} whole={showsWhole} opened={wanted?.track === track.id ? wanted : undefined}
+        <Shown {...p} track={track} whole={showsWhole} opened={wanted?.track === track.id ? wanted : undefined}
           onShow={(to) => setWhole(to === "Whole song")} />
       </div>
     </div>
   );
 }
 
-/** The line above, and what's chosen there. */
+/** The line above, and what's chosen there. The line stays when something else is chosen, so the keyboard stays on it. */
 function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; track: Channel; whole: boolean; onShow: (to: (typeof SHOWS)[number]) => void }) {
   const { part, keeping, track, whole, onShow } = p, { song, now, act } = part;
   // Where the Sound tab puts "+ Add".
@@ -62,7 +62,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     {whole ? <SoundView {...p} tabs={NOTHING_BELOW} tab="none" onTab={() => onShow("Track")} />
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
-      <EndOfGraph value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
+      <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
         <Guard name="Sound"><soundTab.Show {...tab} /></Guard>
       </EndOfGraph>
     )}
