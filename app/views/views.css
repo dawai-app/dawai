@@ -228,7 +228,7 @@ html { overscroll-behavior: none; }
 /* Marked, the tabs share the width by what's in them, so "Master clipped" isn't cut. */
 .side > .choices:has(.clipped-word) button { padding: 0 2px; }
 .side .clipped-word { padding: 1px 3px; border-radius: var(--size-radius); background: var(--alarm); color: var(--dark); } /* as "Clipped" on its level is: red letters are too faint on the chosen tab */
-.side > .scrolls { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; margin-left: -7px; padding: 2px 14px 20px 9px; } /* room for a row to reach out to the left */
+.side > .scrolls { display: grid; align-content: start; gap: 14px; margin-left: -7px; padding: 2px 14px 20px 9px; } /* room for a row to reach out to the left */
 /* The box fills what's left of the panel. */
 .side > .about-panel { display: flex; flex-direction: column; flex: 1; gap: 8px; }
 .about-panel h2 { font-size: var(--text-body); color: var(--dim); }
@@ -576,6 +576,7 @@ html { overscroll-behavior: none; }
 
 /* Loudness and the limiter, in the Master tab. */
 /* Every heading in the tab has as much above it and under it as those of the Agents tab. */
+.side > .scrolls:has(> .mastering) { grid-template-columns: minmax(0, 1fr); }
 .mastering, .mastering > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .mastering { gap: 14px; }
 .mastering .heading, .export > .heading, .measurements > .heading { margin-bottom: -4px; }
@@ -588,7 +589,7 @@ html { overscroll-behavior: none; }
 .mastering .menu select, .measurements .menu select { width: 100%; min-width: 0; }
 
 /* Export, in the Master tab. */
-.export, .export-form { display: grid; gap: 8px; }
+.export, .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .export .refusal { margin: 0; }
 .export .pair { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
 .export .pair > span:first-child { color: var(--dim); } /* a label, as “File name” is */
