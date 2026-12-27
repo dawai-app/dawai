@@ -79,7 +79,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [selected, select] = useState(first.open ?? first.selected), [below, setBelow] = useBelow(first.open !== undefined), [slot, setSlot] = useOpenSlot(live.song.rows);
   // Whether the panel below has the mixer, in Song and in Sound. `open`: it shows the track's editors.
   const [mixer, setMixer] = useMixer(), low = useLow(), mixed = view !== "Clips" && mixer[view] && (view === "Sound" || below.Song);
-  const open = !mixed && (view === "Sound" || below[view]);
+  const open = view !== "Sound" && !mixed && below[view];
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
@@ -92,9 +92,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const openTab = useCallback<Open>((what) => {
     chose("track", ...(what.tab === "sound" && (what.at as AtBox | undefined)?.box ? ["box" as const] : []));
     select(what.track);
-    setTab(what.tab);
-    if (view !== "Sound") setBelow(view, true);
-    if (view !== "Clips") setMixer(view, false);
+    // In Sound the sound is the graph. What a panel below shows, such as automation, is in Song's.
+    const at = view === "Sound" && what.tab !== "sound" ? "Song" : view;
+    if (at !== view) setView(at);
+    if (at !== "Sound") { setTab(what.tab); setBelow(at, true); }
+    if (at === "Song") setMixer(at, false);
     setOpened({ ...what });
   }, [view]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
@@ -106,7 +108,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const { searched, findSound, back } = useSearch(setSide);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
-    if (tab === "sound" && open && (view !== "Song" || selected === track)) openSound(openTab, track, { box });
+    if (view === "Sound" || (tab === "sound" && open && (view !== "Song" || selected === track))) openSound(openTab, track, { box });
     else keeping.of("sound", track).set("box", { box });
   };
   // Runs once the Agents panel is showing.
@@ -191,7 +193,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     pick(track);
     if (view === "Sound") {
       if (device !== undefined) keeping.of("sound", track).set("box", { box: device });
-      document.querySelector(`.sound-row[data-track="${CSS.escape(track)}"]`)?.scrollIntoView({ block: "nearest" });
     } else if (device !== undefined) openSound(openTab, track, { box: device });
     else {
       if (track === "main") setTab("sound"); // Master has no notes
@@ -234,9 +235,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     >
       {!none && view === "Song" && <SongView {...shared} {...editor} slots={slots} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
-      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} pinned={pinned} />}
+      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame>
-      {listing && <Shortcuts view={view} soundTab={tab === "sound" && open} onClose={() => list(false)} />}
+      {listing && <Shortcuts view={view} soundTab={view === "Sound" || (tab === "sound" && open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
     </Connects></Tools></Selected></MappedNames>
   );

@@ -7,6 +7,7 @@ import { problems } from "../look/check-screen.ts";
 import { answered, pretend, says, type Its } from "./pretending.ts";
 import { sampled } from "../link/songs.ts";
 import type { NotLoaded } from "../link/messages.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery(), s = sampled();
 const tell = (page: Page, all: NotLoaded[]) => page.evaluate((all) => { const p = (window as unknown as Its).pretend; p.notLoaded = all; p.say({ is: "not_loaded", not_loaded: all }); }, all);
@@ -36,6 +37,7 @@ test("missing, loading and back, in every view, and nothing else moves", async (
   assert.deepEqual(await problems(page), []);
 
   await page.keyboard.press("3");
+  await wholeSong(page);
   const red = page.getByRole("button", { name: "Sampler, 1 sample missing. “Hat.wav” is missing", exact: true });
   await red.waitFor();
   assert.match((await box.getAttribute("class"))!, /\bfailed\b/);
@@ -63,6 +65,7 @@ test("missing, loading and back, in every view, and nothing else moves", async (
   await answered(page);
   assert.deepEqual(await where(), before);
   await page.keyboard.press("3");
+  await wholeSong(page);
   await page.getByRole("button", { name: "Sampler", exact: true }).first().waitFor();
   assert.equal(await page.locator(".node.failed").count(), 0);
   assert.deepEqual(faults, []);

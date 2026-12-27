@@ -16,8 +16,8 @@
 .send-letter { color: var(--track); font-size: var(--text-small); font-weight: var(--weight-strong); }
 button.send-letter { min-width: 24px; min-height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
 b.send-letter { flex: none; margin-right: 4px; }
-/* On a block of its track's colour, as a playing track's name in Sound is, the letter is as dark as the name. */
-.sound-row .source .send-letter { color: inherit; }
+/* A card's head in "Whole song" is a block of its track's colour: the letter is in the name's colour there. */
+.song-head .send-letter { color: inherit; }
 /* One with nothing in it is out of sight until its track is pointed at, chosen or has the keyboard. It's still reached. */
 .track-sends > .send-knobs > .send.empty { opacity: 0; }
 .track-sends:is([data-chosen], [data-pointed], :hover, :focus-within) > .send-knobs > .send.empty { opacity: 1; }

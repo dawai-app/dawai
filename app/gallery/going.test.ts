@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const open = (view: string, more = "") => gallery.open(`view=${view}&pretend=going${more}`);
@@ -85,12 +86,14 @@ test("in Clips: Stop asks for the stop, the name's menu has Cancel, and when it 
 });
 
 test("in Sound: its boxes and level can't be pressed, and the panel cancels", async () => {
-  const { page, faults } = await open("Sound"), row = page.locator(".sound-row.leaving");
+  const { page, faults } = await open("Sound"), row = page.locator(".song-card.leaving");
+  await wholeSong(page);
   await row.locator(".goes-words").waitFor();
   assert.deepEqual(await problems(page), []);
-  assert.deepEqual([await row.getByRole("slider").count(), await row.locator(".row-nodes > [data-box]:not([inert])").count()], [0, 0]);
+  assert.deepEqual([await row.getByRole("slider").count(), await row.locator(".song-devices [data-box]:not([inert])").count()], [0, 0]);
   const number = await pretend(page, (p) => p.waiting[0]!.number);
-  await page.locator(".editor").getByRole("button", { name: "Cancel, so it stays" }).click();
+  await row.locator(".goes-words").click();
+  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).or(page.getByRole("button", { name: "Cancel, so it stays" })).first().click();
   await answered(page);
   assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
   await row.waitFor({ state: "detached" });
@@ -137,25 +140,26 @@ test("in Song a clip that goes is on its lane: pointing says why, a double-click
 });
 
 test("a box that goes: it stays dashed in its place in the row and the Sound tab, pressing it asks nothing, and its menu cancels", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=goingbox&tab=sound"), row = page.locator(".sound-row .goes-box .node.going"), tab = page.locator(".editor .chain .node.going");
-  await row.waitFor();
+  const { page, faults } = await gallery.open("view=Sound&pretend=goingbox"), row = page.locator(".song-card .goes-box .node.going"), tab = page.locator(".graph-main .chain .node.going");
   await tab.waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
-  for (const box of [row, tab]) {
+  for (const box of [tab, row]) {
+    if (box === row) await wholeSong(page);
     assert.match(await box.innerText(), /Filter[\s\S]*Goes at bar 20/);
     await box.getByRole("button").first().click();
   }
   await answered(page);
   assert.deepEqual(await asked(page), []);
   const number = await pretend(page, (p) => p.waiting[0]!.number);
+  await page.getByRole("tab", { name: "Track", exact: true }).click();
   await tab.getByRole("button").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Cancel, so it stays" }).click();
   await answered(page);
   assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
   await tab.waitFor({ state: "detached" });
   assert.equal(await page.locator(".going").count(), 0);
-  assert.equal(await page.locator(".editor .chain", { hasText: "Filter" }).count(), 1, "back where it was");
+  assert.equal(await page.locator(".graph-main .chain", { hasText: "Filter" }).count(), 1, "back where it was");
   assert.deepEqual(faults, []);
 });
 

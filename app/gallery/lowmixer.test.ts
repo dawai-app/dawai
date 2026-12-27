@@ -124,31 +124,32 @@ test("under Song a name opens that track and “Mixer” goes back, and a send, 
   assert.deepEqual(faults, []);
 });
 
-test("under Sound the mixer takes the editor's place, and “Mixer”, X or Escape brings the editor back with its tab", async () => {
+test("under Sound the bar has “Mixer” and “Show”, no editor, and a press shows the track's graph while the mixer stays", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=lowmixing");
-  const editor = page.locator(".editor:not(.mx-panel)"), tab = () => editor.getByRole("tab", { selected: true }).innerText();
-  await editor.getByRole("tab", { name: "Sound" }).click();
-  const back = async (how: () => Promise<unknown>) => {
-    await mixerButton(page).click();
-    await mixer(page).waitFor();
-    assert.equal(await mixerButton(page).getAttribute("aria-expanded"), "true");
-    assert.equal(await editor.count(), 0);
-    assert.equal(await button(page, "Hide").count(), 0, "nothing is hidden");
-    await how();
-    await editor.waitFor();
-    assert.equal(await tab(), "Sound");
-  };
-  await back(() => mixerButton(page).click());
-  await back(() => page.keyboard.press("x"));
-  await back(() => page.keyboard.press("Escape"));
-  // A press on a name or a device shows it in the rows above, and the mixer stays.
+  const shut = () => mixer(page).waitFor({ state: "detached" });
+  await mixerButton(page).waitFor();
+  assert.equal(await page.locator(".editor").count(), 0);
+  await clean(page, "shut");
+  await button(page, "Show").click();
+  await mixer(page).waitFor();
+  assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Mixer", "Hide"]);
+  await page.keyboard.press("Escape");
+  await shut();
+  await page.keyboard.press("x");
+  await mixer(page).waitFor();
   await mixerButton(page).click();
+  await shut();
+  assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Mixer");
+
+  await mixerButton(page).click();
+  const shown = (name: string) => page.locator(".graph-bar .track-name", { hasText: name }).waitFor();
   await mixer(page).getByRole("button", { name: "Bass", exact: true }).click();
-  await page.locator(".sound-row.selected", { hasText: "Bass" }).waitFor();
+  await shown("Bass");
   await page.locator(".mx-to", { hasText: "Dub echo" }).click();
-  await page.locator(".sound-row.selected", { hasText: "Dub echo" }).waitFor();
+  await shown("Dub echo");
   await devices(page).getByRole("button", { name: "Limiter" }).click();
-  await page.locator(".sound-row.master.selected [aria-pressed=true]", { hasText: "Limiter" }).waitFor();
+  await shown("Master");
+  await page.locator(".graph-main [aria-pressed=true]", { hasText: "Limiter" }).waitFor();
   assert.equal(await devices(page).getByRole("button", { name: "Limiter" }).getAttribute("aria-pressed"), "true");
   assert.equal(await mixer(page).count(), 1);
   await clean(page);

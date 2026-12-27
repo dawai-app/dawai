@@ -29,7 +29,7 @@ export interface InSong { line: Timeline; asked?: string; addClip: () => void }
 export interface AsPanel { onHide: () => void; onName: () => void; onMixer?: () => void }
 
 /** A press that draws the bar anew: the keyboard goes to what stands there now. */
-const andOn = (change: () => void, to: "name" | "toggle" | "mixer") => {
+export const andOn = (change: () => void, to: "name" | "toggle" | "mixer") => {
   flushSync(change);
   document.querySelector<HTMLElement>(to === "toggle" ? "[data-panel=toggle] button" : `button[data-panel=${to}]`)?.focus();
 };
@@ -124,7 +124,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const mixer = onMixer ? <MixerButton onPress={() => andOn(onMixer, "mixer")} /> : panel?.onMixer && <Button small onPress={panel.onMixer}>Mixer</Button>;
   const letters = lettersOf(song);
   const whose = (t: Channel) => (panel ? <PanelName track={t} letter={letters.get(t.id)} open onPress={panel.onName} />
-    : <b className="track-name">{t.id === "main" ? t.name : <Lettered letter={letters.get(t.id)} colour={(t as Track).colour}>{t.name}</Lettered>}</b>);
+    : <b className="track-name">{t.name}</b>);
   const kind = panel ? "editor panel-open" : "editor";
   if (!track) {
     return (

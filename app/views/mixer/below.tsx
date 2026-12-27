@@ -1,6 +1,6 @@
 // The mixer as the panel below, in Song and in Sound: its bar, and the mixer (panel.tsx). Sound has no track's name in the
-// bar, as the track's graph is above, and no "Hide": the editor comes back, so nothing is hidden.
-import { useEscape, MixerButton, PanelName, Toggle } from "../editor.tsx";
+// bar, as the track's graph is above, and it's all the panel has there.
+import { andOn, useEscape, MixerButton, PanelName, Toggle } from "../editor.tsx";
 import type { Keeping } from "../kept.ts";
 import { drawn, type Track } from "../model.ts";
 import type { Part } from "../slot.ts";
@@ -26,9 +26,18 @@ export function MixerPanel({ part: { song, now, act }, keeping, selected, under,
         {under === "Song" && track && <PanelName track={track} letter={lettersOf(song).get(track.id)} open={false} onPress={() => onPress(track.id)} />}
         <MixerButton open onPress={onHide} />
         <span className="gap" />
-        {under === "Song" && <Toggle open onPress={onHide} />}
+        <Toggle open onPress={onHide} />
       </div>
       <Mixer song={song} now={now} act={act} selected={track?.id} device={box} onPress={onPress} />
     </section>
   );
 }
+
+/** The panel below Sound while it's shut: its bar. */
+export const ShutMixer = ({ onShow }: { onShow: () => void }) => (
+  <section className="panel-shut" aria-label="Panel below">
+    <MixerButton onPress={() => andOn(onShow, "mixer")} />
+    <span className="gap" />
+    <Toggle open={false} onPress={onShow} />
+  </section>
+);

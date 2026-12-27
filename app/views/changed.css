@@ -1,0 +1,4 @@
+/* Who just changed a track, after its name. */
+.head .track-name:has(.just-changed), .clips .names button:has(.just-changed) { display: flex; align-items: center; }
+.cut:has(+ .just-changed) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut + .just-changed { margin-left: 3px; }

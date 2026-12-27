@@ -7,6 +7,7 @@ import { problems } from "../look/check-screen.ts";
 import { sending } from "../link/songs.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, pretend, type Its } from "./pretending.ts";
+import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery(), ids = sending();
 /** What has been asked to change: each step's thing, field and value. */
@@ -45,6 +46,7 @@ test("by keyboard: it opens on the first control, an amount changes its own send
 
 test("Remove takes that one cable, and Undo brings back the same amount", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
+  await graphOf(page, "Perc");
   await button(page, "Output of Perc: Room +1").click();
   const was = await reads(page, "Perc to Echo");
   await button(page, "Remove: stop sending Perc to Echo").click();
@@ -146,7 +148,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
 test("in Sound's rows a plain send has no box, unless it's off or a macro moves it", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
   const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Feed" });
-  await button(page, "Output of Perc: Room +1").waitFor();
+  await wholeSong(page);
   await feeds("Perc").first().waitFor();
   assert.equal(await feeds("Perc").count(), 1, "Energy moves the one to Room");
   assert.equal(await feeds("Bass").count(), 0);
@@ -165,6 +167,7 @@ test("nowhere says so, and thirty tracks fit", async () => {
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);
     await full.page.setViewportSize({ width: 1080, height: 720 });
+    if (view === "Sound") await graphOf(full.page, "Hats");
     await button(full.page, "Output of Hats: Master +2").click();
     await settled(full.page);
     assert.deepEqual(await problems(full.page), []);

@@ -6,6 +6,7 @@ import { problems } from "../look/check-screen.ts";
 import type { Mover } from "../link/messages.ts";
 import { theGallery } from "./open.ts";
 import { frames, type Its } from "./pretending.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 
@@ -59,6 +60,7 @@ test("more knobs than fit take a second row and then the row scrolls, and \"+ Ma
 
 test("a smaller knob that a macro moves names who has it now, in the same room", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes");
+  await wholeSong(page);
   await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
   await page.getByRole("button", { name: "10 more settings of Hats", exact: true }).click();
   const decay = page.locator(".box-panel .knob", { has: page.getByRole("slider", { name: "Decay" }) }), height = async () => (await decay.boundingBox())!.height;
