@@ -3098,6 +3098,10 @@ impl link::Dawai for OpenSong {
         self.stage.moving(&mut self.translator)
     }
 
+    fn waits(&self) -> Vec<stage::Waits> {
+        self.stage.waits()
+    }
+
     fn saving(&self) -> Saving {
         self.saving()
     }

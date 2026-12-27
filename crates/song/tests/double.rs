@@ -254,7 +254,9 @@ fn a_clip_in_the_grid_is_doubled_again_and_again() {
         let (steps, outcome) = draft.done();
         assert_eq!(outcome.past_end, []);
         let deed = outcome.deed.as_ref();
-        let number = desk.song.edit_as(deed, vec![], None, steps, by("anna"));
+        let number = desk
+            .song
+            .edit_as(deed, vec![], &[], None, steps, by("anna"));
         let change = desk.song.change(number.unwrap().unwrap()).unwrap();
         let was = match bars {
             2 => "1 bar".to_string(),

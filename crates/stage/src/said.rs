@@ -294,9 +294,10 @@ pub enum Told {
     /// It landed early, because this change of a person's needed it, or this cue launched a clip that it makes. Both are
     /// told.
     CameForward { because: u64 },
-    /// It's still waiting, but this undo brought back the value it sets. Both are told.
+    /// It's still waiting, but this undo brought back the value it sets, or a person set the same. Both are told.
     HeardEarly { because: u64 },
-    /// It was undone, and this undo brought it back before its moment, so it waits for that again. Whoever asked for it is told.
+    /// It was undone, and this undo brought it back before its moment, so it waits for that again. Or this undid what a person had
+    /// set to the same. Whoever asked for it is told.
     WaitsAgain { because: u64 },
     /// Its moment came, and it has to wait for these changes and recordings.
     Waits {

@@ -1,7 +1,7 @@
-//! What's heard of a knob or a cable's amount while something waits to set it, and which of what waits still has something to do.
+//! What's heard of a knob, a switch, a cable's amount or where a send is taken while something waits to set it, and which of what waits still has something to do.
 //! Both are worked out anew each time, from what has set it in the song and from what has landed. So it makes no difference in which
 //! order things land, and there's nothing to take back after looking ahead.
-use super::{On, gives_a_setting, gives_a_value};
+use super::{On, gives_a_setting, gives_a_value, is_as_a_setting};
 use song::{Fact, Field, Id, Kind, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -31,8 +31,7 @@ fn knob(fact: &Fact) -> Option<Knob> {
     let Fact::Set { id, field, .. } = fact else {
         return None;
     };
-    let is_amount = || id.kind() == Kind::Cable && field.to_string() == "amount";
-    (gives_a_setting(fact) || is_amount()).then_some((*id, *field))
+    (gives_a_setting(fact) || is_as_a_setting(*id, *field)).then_some((*id, *field))
 }
 
 impl Knobs {

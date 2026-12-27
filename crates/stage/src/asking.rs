@@ -6,7 +6,7 @@ use crate::stage::{Cue, Item};
 use crate::taken::{can_ramp, set_by, units};
 use crate::tempo::TEMPOS;
 use crate::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, When};
-use song::{By, Fact, Id, Kind, LONGEST, Records, Step, Who};
+use song::{By, Fact, Field, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
 use time::Ticks;
 
@@ -15,8 +15,9 @@ fn clip_owner(records: &Records, clip: Id) -> Option<Id> {
 }
 
 impl Stage {
-    /// Changes the song, and lands that at its moment. `None` if everything was already as asked. A person's hand that was on what
-    /// it sets is off after this.
+    /// Changes the song, and lands that at its moment. `None` if everything was already as asked. But what a person sets to the value
+    /// that an older change waits to set is a change too: it's heard now, and that one has nothing left to do there. A person's hand
+    /// that was on what it sets is off after this.
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         let moment = self.moment_of_edit(ask.moment())?;
         let set = if ask.person { set_by(&steps) } else { vec![] };
@@ -24,6 +25,11 @@ impl Stage {
         let were = self.settings_were();
         let (deed, group) = (ask.deed.as_ref(), ask.group.as_deref());
         let moved = ask.moved_bars.clone();
+        let same = if ask.person {
+            self.waits_for_the_same(&steps)
+        } else {
+            vec![]
+        };
         let number = match group {
             // The title is about what's different from just before then, and not about the steps.
             Some(group) if ask.again && self.song.group(&ask.by.who, group).is_some() => {
@@ -31,7 +37,7 @@ impl Stage {
             }
             _ => self
                 .song
-                .edit_as(deed, moved, group, steps, ask.by.clone())?,
+                .edit_as(deed, moved, &same, group, steps, ask.by.clone())?,
         };
         for which in &ask.holds {
             if let Some(number) = number {
@@ -49,6 +55,16 @@ impl Stage {
             self.notes(number, None, What::Edit);
         }
         Ok(asked)
+    }
+
+    /// What these steps set that a change still waits to set to what the song has already.
+    fn waits_for_the_same(&self, steps: &[Step]) -> Vec<(Id, Field)> {
+        let set = steps.iter().filter_map(|step| match step {
+            Step::Set { id, field, .. } => Some((*id, &**field)),
+            _ => None,
+        });
+        let set: Vec<(Id, &str)> = set.collect();
+        self.landing.waits_for_the_same(self.song.records(), &set)
     }
 
     /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.

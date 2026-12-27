@@ -959,8 +959,8 @@ impl Windows {
         let before = std::mem::replace(&mut self.sounds, sounds);
         (self.owes, self.owes_at_once) = (false, false);
         // With 200 tracks this takes some 0.4 ms, so it can go along each time.
-        let moving = SettingsNow::new(&dawai.moving(), dawai.people());
-        let has_news = !moving.moving.is_empty() || clipped > 0;
+        let moving = SettingsNow::new(&dawai.moving(), &dawai.waits(), dawai.people());
+        let has_news = !(moving.moving.is_empty() && moving.waits.is_empty()) || clipped > 0;
         let is_new = std::mem::take(&mut self.is_new) && has_news;
         let has_moved = moving != self.moving;
         let is_news = sounds || before || is_new || has_moved || has_clipped || has_new_tempo;

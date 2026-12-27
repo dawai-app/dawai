@@ -199,7 +199,9 @@ impl Work {
                 bars,
             }
         });
-        let done = self.song.edit_as(None, moved.collect(), group, steps, by);
+        let done = self
+            .song
+            .edit_as(None, moved.collect(), &[], group, steps, by);
         done.unwrap()
     }
 

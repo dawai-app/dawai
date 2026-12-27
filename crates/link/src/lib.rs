@@ -43,7 +43,7 @@ use song::saving::Trouble;
 use song::{AddSample, Id, Song, Step, Who};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
-    Stage, StoppedAgents, When,
+    Stage, StoppedAgents, Waits, When,
 };
 use time::Ticks;
 
@@ -228,6 +228,8 @@ pub trait Dawai {
     fn clipped(&self) -> u64;
     /// See [`Stage::moving`].
     fn moving(&mut self) -> Vec<Moving>;
+    /// See [`Stage::waits`].
+    fn waits(&self) -> Vec<Waits>;
     /// Every sample of the song, with all its edits, whose recording can't be heard now, and why. Windows are told when that
     /// changes.
     fn not_loaded(&self) -> Vec<(Id, NotHere)> {

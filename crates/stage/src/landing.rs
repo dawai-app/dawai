@@ -488,7 +488,16 @@ fn gives_a_setting(fact: &Fact) -> bool {
     matches!(fact, Fact::Set { id, field, .. } if id.kind() == Kind::Node && field.to_string().starts_with("set."))
 }
 
-/// A setting of a node, or how much a cable moves one. Not one that names something, such as a recording.
+/// Not a setting, but it's undone as one: how much a cable moves something, where it leaves its track, or whether a node is on.
+fn is_as_a_setting(id: Id, field: Field) -> bool {
+    match id.kind() {
+        Kind::Node => field.to_string() == "on",
+        Kind::Cable => ["amount", "tap"].contains(&field.to_string().as_str()),
+        _ => false,
+    }
+}
+
+/// A setting of a node, or what's undone as one. Not one that names something, such as a recording.
 fn gives_a_value(fact: &Fact) -> bool {
     let Fact::Set {
         id,
@@ -500,8 +509,7 @@ fn gives_a_value(fact: &Fact) -> bool {
         return false;
     };
     let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
-    let is_amount = || id.kind() == Kind::Cable && field.to_string() == "amount";
-    names_none && (gives_a_setting(fact) || is_amount())
+    names_none && (gives_a_setting(fact) || is_as_a_setting(*id, *field))
 }
 
 fn sets_the_same(fact: &Fact, id: Id, field: Field) -> bool {
@@ -921,7 +929,7 @@ impl Landing {
         true
     }
 
-    /// Whether it does nothing but give settings and cables' amounts a value.
+    /// Whether it does nothing but give values.
     pub fn only_gives_values(&self, number: u64) -> bool {
         self.pending[&number].facts.iter().all(gives_a_value)
     }
@@ -1778,6 +1786,60 @@ impl Landing {
             files.insert(*number, own);
         }
         files
+    }
+
+    /// Of these fields, those that a change still waits to set to what the song has. A person who sets them to that has to be
+    /// heard at once.
+    pub fn waits_for_the_same(&self, song: &Records, fields: &[(Id, &str)]) -> Vec<(Id, Field)> {
+        let mut same = vec![];
+        if fields.is_empty() {
+            return same;
+        }
+        for (number, change) in &self.pending {
+            for fact in &change.facts {
+                let Fact::Set { id, field, now, .. } = fact else {
+                    continue;
+                };
+                let name = match fields.iter().any(|(of, _)| of == id) {
+                    true => field.to_string(),
+                    false => continue,
+                };
+                let is_the_songs = || {
+                    song.get(*id)
+                        .is_some_and(|has| has.get(&name) == now.as_ref())
+                };
+                if fields.contains(&(*id, &name))
+                    && gives_a_value(fact)
+                    && is_the_songs()
+                    && !self.is_left_alone(*number, fact)
+                    && !same.contains(&(*id, *field))
+                {
+                    same.push((*id, *field));
+                }
+            }
+        }
+        same
+    }
+
+    /// The changes from before this one that are still to land, and that were made to set one of the same fields to the same.
+    pub fn were_to_set_the_same(&self, facts: &[Fact], before: u64) -> Vec<u64> {
+        let is_same = |fact: &Fact| {
+            facts.iter().any(|one| match (one, fact) {
+                (
+                    Fact::Set { id, field, now, .. },
+                    Fact::Set {
+                        id: its,
+                        field: of,
+                        now: to,
+                        ..
+                    },
+                ) => (id, field, now) == (its, of, to),
+                _ => false,
+            })
+        };
+        let older = self.pending.range(..before);
+        let older = older.filter(|(_, change)| change.facts.iter().any(is_same));
+        older.map(|(number, _)| *number).collect()
     }
 
     /// Changes that are still to land, from before this one, that these facts gave the value they were made for. Or that

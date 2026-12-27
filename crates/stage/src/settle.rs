@@ -206,6 +206,13 @@ impl Stage {
                     early_now.insert(early);
                 }
             }
+            for because in done.numbers().collect::<Vec<_>>() {
+                let same = self.set_to_the_same(because);
+                for early in self.landing.were_to_set_the_same(&same, because) {
+                    self.tell_both(early, because, Told::HeardEarly { because });
+                    early_now.insert(early);
+                }
+            }
         }
         let landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
         self.note_landed(landed.iter().copied());
@@ -287,10 +294,32 @@ impl Stage {
     ) {
         let who = self.change(because).by.who.clone();
         let mut told = self.brought_back_by(because);
+        // What a person set to the same as one that waits is undone, now or once more, so that one has it to do again.
+        let undos = told.iter().map(|(_, number)| *number).chain([because]);
+        let undone = undos.flat_map(|undo| self.change(undo).undoes.clone());
+        for undone in undone.collect::<BTreeSet<u64>>() {
+            if self.song.change(undone).is_none() {
+                continue; // a damaged history can have lost it
+            }
+            let same = self.set_to_the_same(undone);
+            for number in self.landing.were_to_set_the_same(&same, undone) {
+                told.push((self.change(number).by.who.clone(), number));
+            }
+        }
         told.retain(|(theirs, number)| *theirs != who && waits(self, *number));
+        told.sort_unstable();
+        told.dedup();
         for (to, number) in told {
             self.tell(&to, number, Told::WaitsAgain { because });
         }
+    }
+
+    /// What this change set to what the song had already. Undos aren't meant.
+    fn set_to_the_same(&self, number: u64) -> Vec<Fact> {
+        let change = self.change(number);
+        let facts = change.facts.iter().filter(|_| change.undoes.is_empty());
+        let same = facts.filter(|fact| matches!(fact, Fact::Set { was, now, .. } if was == now));
+        same.cloned().collect()
     }
 
     /// If a cue that's due launches a clip that a waiting change still makes, or starts such a player, that change is due too, with

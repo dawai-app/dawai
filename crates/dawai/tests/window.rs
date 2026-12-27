@@ -257,6 +257,73 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
     dawai.stops("TERM");
 }
 
+/// An agent's Mute waits for its bar, and a person presses Mute: the song has that already, and it's heard at once. Until then the
+/// window is told what's heard and what waits, also while the song is paused.
+#[test]
+fn a_person_mutes_what_an_agent_is_to_mute_later() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, whole) = window.greet(&secret, None);
+    let all = whole["song"].as_array().unwrap();
+    let bass = all
+        .iter()
+        .find(|one| one["kind"] == "track" && one["name"] == "Bass");
+    let bass = &bass.expect("it's there")["id"];
+    let mutes = all.iter().filter(|one| one["is"] == "mute");
+    let (its, others): (Vec<_>, Vec<_>) = mutes.partition(|one| one["in"] == *bass);
+    let [mute] = &its[..] else { panic!("{its:?}") };
+    let mute = mute["id"].as_str().unwrap();
+    let press = |window: &mut Window, node: &str| {
+        let steps = json!([{"set": node, "field": "set.mute", "now": true}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let answer = window.until(ask).pop().expect("an answer");
+        answer["change"]["edit"].as_u64().expect("it's a change")
+    };
+    // So that only the bass is heard.
+    for other in others.iter().filter(|one| one["in"] != "main") {
+        press(&mut window, other["id"].as_str().unwrap());
+    }
+    let agent = Agent::joins(&place, &dawai);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let mut goes_on = |samples: u32| {
+        let line = json!({"do": "go on", "samples": samples}).to_string();
+        dawai.does(&line)["loudest"].as_f64().unwrap()
+    };
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    goes_on(4_800);
+    let steps = json!([{"set": {"bass.mute": "on"}}]);
+    let said = agent.does("edit", json!({"steps": steps, "when": "bar 9"}));
+    let waits = agent::number(&said);
+    let ask = window.asks(json!({"is": "pause"}));
+    window.plays(ask);
+    let mut is_told = |waits: Value| {
+        let mut told = (0..200).map(|_| places.hears("place")["waits"][mute].clone());
+        assert!(told.any(|told| told == waits), "{waits}");
+    };
+    let its = json!({"set.mute": {"is": false, "next": {"change": waits, "to": true}}});
+    is_told(its.clone());
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    assert!(goes_on(48_000) > 0.01, "it's heard until bar 9");
+
+    let edit = press(&mut window, mute);
+    goes_on(24_000);
+    assert_eq!(goes_on(48_000), 0.0);
+    is_told(json!(null));
+    let ask = window.asks(json!({"is": "undo", "number": edit}));
+    window.until(ask);
+    assert!(goes_on(48_000) > 0.01, "it's heard again");
+    is_told(its);
+    goes_on(1_000_000);
+    is_told(json!(null));
+    dawai.stops("TERM");
+}
+
 /// A second window still shows a track that's going, so it's told where the first one's hand has its level and pan.
 #[test]
 fn a_window_sees_another_ones_hand_on_a_track_that_goes() {

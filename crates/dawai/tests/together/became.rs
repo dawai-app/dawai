@@ -45,12 +45,12 @@ impl Two {
         self.dawai.does(&line);
     }
 
-    /// The person's window, and the id of the bass's filter.
+    /// The person's window, and the bass's filter.
     fn person(&self) -> (Window, Value) {
         let (window, song) = person(&self.dawai, &self.place);
         let all = song.as_array().expect("records");
         let filter = all.iter().find(|one| one["name"] == "filter");
-        (window, filter.expect("it's there")["id"].clone())
+        (window, filter.expect("it's there").clone())
     }
 }
 
@@ -72,10 +72,16 @@ fn launch(agent: &Agent, name: &str, when: &str) -> String {
     agent.does("cue", json!({"do": [{"launch": name}], "when": when}))
 }
 
-/// The filter goes off at bar 9. A person's undo of that can be heard early, which a knob's value never is.
+/// The filter goes off then, and more. A person who sets some of the same and undoes that can make it heard early, because they
+/// also give the track a name, and an edit is never heard in halves.
 fn off(agent: &Agent, when: &str) -> u64 {
-    let steps = json!([{"set": {"bass/filter.on": "off"}}]);
+    let steps = json!([{"set": {"bass/filter.on": "off", "bass.level": "-9 dB"}}, {"set": {"bass.name": "Low"}}]);
     number(&agent.does("edit", json!({"steps": steps, "when": when})))
+}
+
+/// The filter's on again, and its track has another name.
+fn on(filter: &Value) -> Value {
+    json!([{"set": filter["id"], "field": "on", "now": true}, {"set": filter["in"], "field": "name", "now": "Deep"}])
 }
 
 /// What the person's window asks for is done. Gives the number of the change it made.
@@ -184,8 +190,7 @@ fn an_agent_is_told_that_an_undo_made_its_change_heard() {
     let (mut window, filter) = two.person();
     let mut turned = json!(null);
     for _ in 0..3 {
-        let steps = json!([{"set": filter, "field": "on", "now": true}]);
-        turned = does(&mut window, json!({"is": "edit", "steps": steps}));
+        turned = does(&mut window, json!({"is": "edit", "steps": on(&filter)}));
         does(&mut window, json!({"is": "undo", "number": turned}));
     }
     let line = format!(
@@ -196,6 +201,38 @@ fn an_agent_is_told_that_an_undo_made_its_change_heard() {
     assert!(said.contains(&format!("\n\n{line}\n\n")), "{said}");
     assert!(!look(&two.juniper).contains(&line));
     assert_eq!(look(&two.marlow), before);
+}
+
+/// A person sets the same, and undoes that. Of two that they set, one also does something else.
+#[test]
+fn an_agent_is_told_that_a_person_set_the_same_and_that_its_change_waits_again() {
+    let two = Two::playing();
+    let cutoffs = cutoff(&two.juniper, 900);
+    let (mut window, filter) = two.person();
+    let press = |window: &mut Window, field: &str, now: Value| {
+        let steps = json!([{"set": filter["id"], "field": field, "now": now}]);
+        does(window, json!({"is": "edit", "steps": steps}))
+    };
+    let same = press(&mut window, "set.cutoff", json!(900));
+    is_told_once(
+        &two.juniper,
+        &format!(
+            "#{cutoffs} is heard already, at least in part, because the person set the same in #{same}."
+        ),
+    );
+    does(&mut window, json!({"is": "undo", "number": same}));
+    is_told_once(
+        &two.juniper,
+        &format!("#{cutoffs} waits to land again, because the person undid #{same}."),
+    );
+    let both = off(&two.juniper, "bar 9");
+    let same = press(&mut window, "on", json!(false));
+    is_told_once(
+        &two.juniper,
+        &format!(
+            "#{both} is heard already, at least in part, because the person set the same in #{same}. It still lands as planned."
+        ),
+    );
 }
 
 #[test]
@@ -416,8 +453,7 @@ fn a_change_heard_early_isnt_planned_as_before_once_it_moved_or_ended() {
     let edit = off(&two.juniper, "4 bars");
     let (mut window, filter) = two.person();
     let is_heard_early = |window: &mut Window| {
-        let steps = json!([{"set": filter, "field": "on", "now": true}]);
-        let turned = does(window, json!({"is": "edit", "steps": steps}));
+        let turned = does(window, json!({"is": "edit", "steps": on(&filter)}));
         does(window, json!({"is": "undo", "number": turned}));
     };
     is_heard_early(&mut window);
