@@ -306,9 +306,10 @@ impl Fits<'_> {
         let is_in = |id: Id| self.id(id, "rack") == Some(rack);
         let passes = |id: Id| self.node(id).is_some_and(NodeInfo::takes_sound);
         let own = |id: Id| self.get(id, "own").is_some();
-        let track_of = |id: Id| match id.kind() {
-            Kind::Track => id,
-            _ => *self.above(id).last().unwrap(),
+        // Something in the song itself is on no track, and stands for itself.
+        let track_of = |id: Id| {
+            let mut up = [id].into_iter().chain(self.above(id));
+            up.find(|id| id.kind() == Kind::Track).unwrap_or(id)
         };
         let part = |track: Id, part: Part| {
             let mut nodes = self.all(Kind::Node).into_iter();
@@ -317,6 +318,7 @@ impl Fits<'_> {
                 own(*id) && self.id(*id, "in") == Some(track) && self.nodes.part(is) == Some(part)
             })
         };
+        let mut nothing_sounds = true;
         let mut cables: Vec<(End, End)> = vec![];
         for cable in self.all(Kind::Cable) {
             let trigger = self.get(cable, "into") == Some(&"trigger".into());
@@ -343,8 +345,12 @@ impl Fits<'_> {
             if from == to && !is_here(from) || from == to && !passes(from) {
                 continue;
             }
+            if !is_here(from) && !is_here(to) {
+                continue;
+            }
+            nothing_sounds &= is_here(from) && passes(from);
             let silent = |id: Id| is_in(id) && !passes(id);
-            if silent(from) || silent(to) || !is_here(from) && !is_here(to) {
+            if silent(from) || silent(to) {
                 continue;
             }
             let from = if !is_here(from) && own(from) {
@@ -356,9 +362,13 @@ impl Fits<'_> {
             cables.push(((from, false), (if away { track_of(to) } else { to }, away)));
         }
         let starts = cables.iter().map(|(from, _)| *from);
-        let starts: BTreeSet<End> = starts
+        let mut starts: BTreeSet<End> = starts
             .filter(|(id, _)| !is_here(*id) || !passes(*id))
             .collect();
+        if nothing_sounds {
+            // Then the first sound that comes in from another track has to be fine.
+            starts.extend(part(track, Part::In).map(|id| (id, false)));
+        }
         // How many cables away each thing is, from the nearest start.
         let far = |from: &BTreeSet<End>| {
             let mut far: BTreeMap<End, usize> = from.iter().map(|end| (*end, 0)).collect();
