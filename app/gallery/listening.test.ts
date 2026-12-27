@@ -152,7 +152,7 @@ test("the categories: by keyboard, kept while the browser is shut, and This song
   await page.keyboard.press("/");
   await page.keyboard.press("Tab");
   await key(page, "ArrowRight");
-  await key(page, "Space");
+  await key(page, "Enter"); // Space stays the song's Play
   assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
   assert.equal(await panel(page).locator(".day").count(), 0);
   await page.getByRole("button", { name: "Browser", exact: true }).click();

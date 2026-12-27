@@ -135,7 +135,8 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
   - **It opens at the selected device,** not shrunk to fit. An agent's change never moves your zoom, scroll, selection or devices.
 - **A track with no device that others play through** says so where it would say "No sound yet.", in Song and in its Notes tab: "Drums plays through this track.", "Drums and Hats play through this track.", or "Drums and 3 more play through this track."
 - **A track whose sound reaches nothing** is dim in all three views as a muted one is, and its name stays readable. A launched clip on it says "Not heard".
-- **A sample under "This song"** in the browser has a "⋯" menu (also a right click or Cmd Enter on its row) with "Rename" and "Remove". The name is typed where it stands. Remove acts at once, and a notice has Undo. While something plays it, it stays and its row says what: "“Chop” can’t be removed while Sampler on Bass plays it."
+- **A sample under "This song"** in the browser has "Rename" and "Remove" in its menu: a right click, or Cmd Enter on its row. In the wide browser "⋯" on the row opens it too. The name is typed where it stands. Remove acts at once, and a notice has Undo. While something plays it, it stays and its row says what: "“Chop” can’t be removed while Sampler on Bass plays it."
+- **Listening in the browser:** a press on a row plays it, and "Playing" stands on it for as long as it's heard. A drum plays again at every press.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent, their levels as when muted. The top bar says "Solo: Kick", with "Clear solo", which clears everyone's and can be pressed by anyone, like S.
   - **An agent soloed:** then its shape and name. **You soloed:** no shape and no name. **Two of them soloed different tracks:** only their shapes, and pointing at them says who did what.
