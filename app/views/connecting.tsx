@@ -1,4 +1,4 @@
-// Connecting by hand: "Map to…" in a knob's menu gives it to a macro. Picking what a macro should move, or an LFO or
+// Connecting by hand: "Map to macro…" in a knob's menu gives it to a macro. Picking what a macro should move, or an LFO or
 // envelope that moves nothing: "Connect to…" in its box's menu. And where a box's sound should go: "Send it to…".
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
@@ -238,7 +238,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       pick({ from: box, name: node.name, sound: { was } });
       openSound(open, track.id, { box });
     },
-    menu: (target, fixed, at = () => where.current) => [{ name: "Map to…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...at(), target }) },
+    menu: (target, fixed, at = () => where.current) => [{ name: "Map to macro…", cannot: fixed ? FIXED : undefined, onPress: () => choose({ ...at(), target }) },
       ...(movers(song, target).length ? [{ name: "Mappings", onPress: () => listMovers({ ...at(), target }) }] : []), ...ramps(target), ...shows(target)],
     start: (id) => { stop(); const is = song.macros.find((m) => m.id === id) ?? nodesOf(song).find((n) => n.id === id); if (is) pick({ from: id, name: is.name }); },
   };
@@ -249,7 +249,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   });
   const box = boxAt && nodesOf(song).find((n) => n.id === boxAt.box);
   const menus = !over && (<>
-    {choosing && <ActionsAt at={choosing} label="Map to" onClose={() => choose(undefined)}
+    {choosing && <ActionsAt at={choosing} label="Map to macro" onClose={() => choose(undefined)}
       items={[
         ...song.macros.filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
         { name: "A new macro", onPress: () => moveWith(undefined, choosing.target) },

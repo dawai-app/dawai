@@ -23,7 +23,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Tab", does: "Next group of controls" },
     { keys: "Enter", does: "Press what’s focused" },
     { keys: "?", does: "Show or hide this page" },
-    { keys: "Escape", does: "Leave a menu, a mode or a drag, or close the editor in Song. Otherwise, take away a notice" },
+    { keys: "Escape", does: "Leave a menu, a mode or a drag, or shut the panel below. Otherwise, take away a notice" },
   ],
   "Knobs, levels and amounts": [
     { keys: "Arrows", does: "A small step" },

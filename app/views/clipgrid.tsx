@@ -84,7 +84,7 @@ const toSlot = (at: At) => requestAnimationFrame(() => requestAnimationFrame(() 
 
 interface Drag { id: string; from: string; to?: string; copy: boolean }
 
-export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void }) {
+export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot, onShow }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void; onShow?: () => void }) {
   const rows = gridRows(song), tracks = drawn(song), arrows = useArrows<HTMLDivElement>({ columns: tracks.length });
   const [renaming, setRenaming] = useState<string>(), [drag, setDrag] = useState<Drag>(), [, copied] = useState(0), { ask, menu: asks } = useEndings();
   const latest = useRef({ song, act }), stop = useRef<() => void>(undefined), dragged = useRef(false);
@@ -115,7 +115,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
       {Array.from({ length: rows }, (_, r) => tracks.map((t, i) => {
         // One that's only still heard is looked at, and can be cancelled.
         const goes = t.lingering?.find((l) => l.slot === r), why = whyLeaving(t) ?? (goes && whyLeaving({ name: goes.clip.name, leaving: goes.leaving }));
-        const c = goes?.clip ?? t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); };
+        const c = goes?.clip ?? t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); onShow?.(); };
         const paste = board.copied && (() => void Promise.resolve(act.pasteSlot(board.copied!, t.id, r)).then(() => toSlot([i, r])));
         const copy = () => {
           const taken = id !== undefined && act.takeClips([id]);
@@ -125,7 +125,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
         };
         const remove = (cut?: boolean) => void Promise.resolve(act.removeSlot(id!, cut)).then(() => toSlot([i, r]));
         const menu = goes ? [cancelItem(act, goes.leaving)] : c && !why ? clipMenu({
-          view: "Clips", act, id: c.id, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
+          view: "Clips", act, id: c.id, open: show, launch: () => { onSelect(t.id); onSlot(r); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
           sample: { empty: !c.notes.length, ask: () => ask(document.querySelector(`.clips [data-slot="${at}"]`), (tail) => act.sampleRound(c.id!, c.name, tail)) },
           cut: () => { if (copy()) remove(true); },
           duplicate: () => void Promise.resolve(act.duplicateSlot(id!)).then((made) => made && toSlot([i, made.slot])),

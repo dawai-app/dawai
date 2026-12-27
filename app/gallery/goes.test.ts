@@ -123,7 +123,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const move = async (from: string) => {
     await button(page, "Output of Perc: Room +1").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Map to…" }).click();
+    await page.getByRole("menuitem", { name: "Map to macro…" }).click();
     await page.getByRole("menuitem", { name: from }).click();
   };
   await move("A new macro");

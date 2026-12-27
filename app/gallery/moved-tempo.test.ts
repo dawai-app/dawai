@@ -188,7 +188,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await page.keyboard.press("Escape");
   // The other way round, from the panel.
   await button(page).click();
-  await panel(page).getByRole("button", { name: "Map to…" }).click();
+  await panel(page).getByRole("button", { name: "Map to macro…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await row.waitFor();
   await answered();

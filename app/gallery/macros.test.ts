@@ -110,11 +110,11 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   await bar(page).waitFor({ state: "detached" });
   // A knob's own menu, and a level's.
   await page.locator(".patch .knob .face").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Map to…" }).click();
+  await page.getByRole("menuitem", { name: "Map to macro…" }).click();
   await page.getByRole("menuitem", { name: "A new macro" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".sound-row .level .slot").first().click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Map to…" }).click();
+  await page.getByRole("menuitem", { name: "Map to macro…" }).click();
   await page.getByRole("menuitem", { name: "A new macro" }).click();
   await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
   await answered(page);
