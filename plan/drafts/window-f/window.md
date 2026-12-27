@@ -10,6 +10,7 @@
 - **Reached by keyboard,** and `problems(page)` passes in every state.
 - **Pictures in the pull request:** both sizes, busy and nearly empty.
 - **Yes:** chief-designer-1, on the pictures.
+- **Names** are in plan/look.md, "Words" (until that's merged: branch `aaw/designer-6-f-plan`).
 - **Not drawn and not written here?** Ask chief-designer-1. Don't invent a control.
 - **Mac app:** it's Electron, so only Chrome's engine counts. Safari needn't work.
 
@@ -42,7 +43,7 @@ F1 to F4 change the same files (`frame.tsx`, `window.tsx`, `views.css`), so one 
 - "Stop agents" is dim while agents have nothing waiting or running. `Cmd .` works as before.
 - Volume does all it does now: starts quiet each time, "Muted", "No sound", what's heard behind the handle. "Starts quiet each time" goes in its hint.
 - The signature and key go in the tempo's panel. The bar shows only the tempo.
-- "Loop 17–20", "Back to Song", "Only Bass" with "Clear solo", "Not saved" and "Not heard yet" stand after the tempo when they apply, as today.
+- "Loop 17–20", "Back to Song", "Solo: Bass" with "Clear solo", "Not saved" and "Restart to hear" (today "Not heard yet") stand after the tempo when they apply, as today.
 - The bar never runs over, down to 1080 px, with all of those at once. What gives way, in this order: names (then "2 more"), the words beside icons, the button to the next section, the song's name. Never: Play, the position, "Not saved", "Clear solo", the loop, a moved tempo.
 
 **Replaces:** Volume, "Record moves" and "Turn automation back on" in the left column; the buttons "Stop agents", "Keep what I'm hearing" and "+".
