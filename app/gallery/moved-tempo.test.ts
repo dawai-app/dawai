@@ -138,7 +138,7 @@ test("at no width does the top bar run over, and narrower never gives way less",
       steps.push(step);
     }
     assert.equal(steps[0], 0, `${state}: all of it, with room`);
-    assert.deepEqual(steps, steps.toSorted(), `${state}: narrower never gives way less`);
+    assert.deepEqual(steps, steps.toSorted((a, b) => a - b), `${state}: narrower never gives way less`);
     assert.deepEqual(faults, [], state);
     await page.setViewportSize({ width: 1440, height: 900 });
   }

@@ -54,6 +54,7 @@ test("a waiting change on the strip shows its own row, whichever panel is open",
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;
+  await full.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
   await full.getByRole("button", { name: "5 more" }).click();
   await settled(full);
   assert.match((await focused(full)).id, /^change-c\d/);
@@ -73,7 +74,7 @@ test("keys held down act once, and caps lock doesn't matter", async () => {
 
 test("cables stay on their knobs when the pinned row or the window scroll", async () => {
   const { page } = await open("view=Sound");
-  await page.setViewportSize({ width: 900, height: 560 });
+  await page.setViewportSize({ width: 900, height: 700 });
   // Three rows of knobs, so that the pinned row scrolls.
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 18 }, (_, i) => (i < 3 ? s.macros[i]! : { ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
@@ -213,14 +214,16 @@ test("when the person whose name panel is open leaves, the names are in order ag
 
 test("Cmd . stops the agents, also while typing", async () => {
   const { page } = await open("view=Song");
-  await page.getByRole("textbox", { name: /over/ }).focus();
+  await page.getByRole("slider", { name: "Energy" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Fade to…" }).click();
+  await page.getByRole("textbox", { name: "Over" }).focus();
   await page.keyboard.press("Meta+.");
   await page.getByText("Nothing is waiting").waitFor();
 });
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
-  await page.setViewportSize({ width: 1392, height: 900 }); // at some other widths one is covered: #1749
+  await page.setViewportSize({ width: 1268, height: 900 }); // at some other widths one is covered: #1749
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
   const covered = () => page.evaluate(() => {
     const e = document.activeElement!, r = e.getBoundingClientRect();

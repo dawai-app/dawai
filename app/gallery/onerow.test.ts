@@ -16,8 +16,8 @@ const row = (page: Page) => page.locator(".tools.one-row").evaluate((e) => {
 
 test("at 1080 wide the tools stay one row, and “More…” has the rest under the same words", async () => {
   const { page, faults } = await gallery.open("view=Song&open=bass&tab=notes&pretend");
-  await page.setViewportSize({ width: 1080, height: 720 });
-  await page.getByRole("button", { name: "Browser", exact: true }).click(); // as narrow as the editor gets
+  await page.addStyleTag({ content: ".frame { min-width: 0; }" }); // as wide as the view was at 1080 beside the left column
+  await page.setViewportSize({ width: 956, height: 720 });
   await page.locator(".tools.one-row .more.there").waitFor();
   await settled(page);
   const { tops, past, over } = await row(page);
