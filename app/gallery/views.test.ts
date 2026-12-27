@@ -209,7 +209,7 @@ test("a very full Clips: arrows never land on a clip that's covered", async () =
 
 test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   const { page } = await open("view=Song");
-  const ruler = page.getByRole("slider", { name: "Place in the song" }), at = page.getByRole("timer", { name: "Position" });
+  const ruler = page.getByRole("slider", { name: "Place in the song" }), at = page.locator(".position");
   const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };
   await ruler.focus();
   await reads("ArrowRight", "22.1");
