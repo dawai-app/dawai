@@ -4,6 +4,7 @@ use crate::history::{History, UNDO_CHANGE};
 use crate::records::Draft;
 use crate::sentence::{
     cut, full_name, what_an_undo_changed, what_changed, what_changed_then, what_was_done,
+    what_was_made,
 };
 use crate::value::Field;
 use crate::{
@@ -953,8 +954,8 @@ impl Song {
     }
 
     /// The words for this change and those of its group before it, if they were one move, such as a drag: from where that
-    /// began to where this left it. Nothing once anyone has set the same thing again: the words come from the song as it is
-    /// now, so they'd say that value.
+    /// began to where this left it, or that it was added, if the first of them made it. Nothing once anyone has set the same
+    /// thing again: the words come from the song as it is now, so they'd say that value.
     pub fn group_in_words(&self, change: &Change) -> Option<String> {
         change.group.as_ref()?;
         let Some(Fact::Set { id, field, .. }) = change.facts.last() else {
@@ -969,7 +970,7 @@ impl Song {
     }
 
     /// The same for a list of what was done before: the words there were right after this change, whatever has been done since.
-    /// Names are as they are now. Nothing once the thing itself is gone.
+    /// Names are as they are now. Nothing once the thing itself is gone, unless this group made it: then it's told as it was.
     pub fn group_in_words_then(&self, change: &Change) -> Option<String> {
         change.group.as_ref()?;
         let all = self.history.with_its_group(change.number).iter();
@@ -978,7 +979,11 @@ impl Song {
             *n <= change.number && undo.is_none_or(|undo| undo > change.number)
         };
         let so_far = all.filter(|n| counted(n));
-        let one = self.one_move(&so_far.copied().collect::<Vec<_>>())?;
+        let so_far: Vec<u64> = so_far.copied().collect();
+        if let Some(made) = self.made_and_set(&so_far) {
+            return Some(made);
+        }
+        let one = self.one_move(&so_far)?;
         self.records.get(one.id())?;
         Some(what_changed_then(&self.records, &[one]))
     }
@@ -1012,18 +1017,42 @@ impl Song {
         (is_back, changes)
     }
 
-    /// The words for several changes that were one move, such as a drag: they all set the same field. From how it was before
-    /// the first to how it was after the last, and the song has to be as it was then. Nothing if they weren't, if it ended
-    /// where it began, or if someone gave one a title of their own.
+    /// The words for several changes that were one move, such as a drag. If the first made something and the others only set
+    /// that, it was added. Or they all set the same field: from how it was before the first to how it was after the last,
+    /// and the song has to be as it was then. Nothing if they weren't, if it ended where it began, or if someone gave one a title of their own.
     fn as_one(&self, changes: &[u64]) -> Option<String> {
+        if let Some(made) = self.made_and_set(changes) {
+            return Some(made);
+        }
         let one = self.one_move(changes)?;
         Some(what_changed(&self.records, &[one]).title)
     }
 
+    /// The words for making something and then only setting that, as the first turn of an unused send's knob does. They say what
+    /// the first change would have said if it had made the thing as the last one left it.
+    fn made_and_set(&self, changes: &[u64]) -> Option<String> {
+        let all = self.without_own_titles(changes)?;
+        let (first, later) = all.split_first()?;
+        let mut later = later.iter().flat_map(|change| &change.facts);
+        let id = later.clone().next()?.id();
+        let makes_it = |fact: &Fact| matches!(fact, Fact::Made(made, _) if *made == id);
+        let sets_it = |fact: &Fact| matches!(fact, Fact::Set { id: of, .. } if *of == id);
+        if !first.facts.iter().any(makes_it) || !later.all(sets_it) {
+            return None;
+        }
+        let facts = all.iter().flat_map(|change| &change.facts).cloned();
+        what_was_made(&self.records, &facts.collect::<Vec<_>>(), id)
+    }
+
+    /// Several changes that nobody gave a title of their own.
+    fn without_own_titles(&self, changes: &[u64]) -> Option<Vec<&Change>> {
+        let all: Option<Vec<&Change>> = changes.iter().map(|n| self.change(*n)).collect();
+        all.filter(|all| all.len() > 1 && all.iter().all(|c| c.by.title.is_none()))
+    }
+
     /// What such changes come to. Nothing if they weren't one move.
     fn one_move(&self, changes: &[u64]) -> Option<Fact> {
-        let all: Option<Vec<&Change>> = changes.iter().map(|n| self.change(*n)).collect();
-        let all = all.filter(|all| all.len() > 1 && all.iter().all(|c| c.by.title.is_none()))?;
+        let all = self.without_own_titles(changes)?;
         let mut facts = all.iter().flat_map(|change| &change.facts);
         let Fact::Set {
             id,
