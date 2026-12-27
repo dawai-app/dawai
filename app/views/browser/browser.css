@@ -9,6 +9,8 @@
 .browser .sounds .list > li.line, .browser .sounds .list > li.day { padding-inline: 5px; }
 .sounds .what > .icon { flex: none; align-self: center; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .sounds .what > .icon + * { margin-left: -3px; }
+/* A sample's length is short, and whole: its name gives way. */
+.sounds.auditions .line[id^="sound-"] .what > .dim.long { flex: none; }
 /* A search's row has two lines, and the icon stands beside both. */
 .sounds .found .line.flat .top .what { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; justify-items: start; }
 .sounds .found .what > .icon { grid-row: span 2; }

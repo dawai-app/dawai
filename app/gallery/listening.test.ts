@@ -132,6 +132,7 @@ test("Playing stands for as long as it's heard: a drum plays at every press, and
   assert.deepEqual((await asked(page)).slice(5), ["up", once, "up"]);
   await press(page, "Once");
   await gone();
+  assert.ok(await row(page, "Once").locator(".dim").evaluate((e) => e.scrollWidth <= e.clientWidth), "the length is whole on the chosen row");
   await press(page, "Once"); // and after that it plays it again
   assert.deepEqual((await asked(page)).slice(8), [once, "up", once]);
   assert.deepEqual(await says(page), ["Playing"]);

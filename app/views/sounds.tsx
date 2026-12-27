@@ -133,7 +133,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       : <span className="name" title={i.name}>{i.name}</span>;
     const at = chosen?.id === i.id ? chosen : undefined;
     return (
-      <Row key={i.id} id={`sound-${i.id}`} flat title="" what={<><Icon name={effect ? "effect" : i.group === "This song" ? "sample" : "instrument"} />{name}{at && says ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className="dim" title={about}>{about}</span>}{at && <i data-chosen hidden />}</>}
+      <Row key={i.id} id={`sound-${i.id}`} flat title="" what={<><Icon name={effect ? "effect" : i.group === "This song" ? "sample" : "instrument"} />{name}{at && says ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className={!searching && i.group === "This song" ? "dim long" : "dim"} title={about}>{about}</span>}{at && <i data-chosen hidden />}</>}
         hint={i.name} refusal={refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
         actions={[
           { name: "Add", label: `Add ${i.name}`, cannot: effect && !on ? "Select a track first." : undefined, onPress: () => void add(i.id, i.what, effect) },
