@@ -30,7 +30,7 @@ jobs:
             target
           key: built-${{ runner.arch }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', 'app/package-lock.json') }}
           restore-keys: built-${{ runner.arch }}-
-      - if: matrix.part == 'column'
+      - if: matrix.part != 'master'
         run: npm ci --prefix app --ignore-scripts --no-audit --no-fund --loglevel=error
       - if: matrix.part == 'master'
         run: .aaw/setup.sh
@@ -39,6 +39,12 @@ jobs:
       - if: matrix.part == 'column'
         working-directory: app
         run: SHOTS="$RUNNER_TEMP/shots" node gallery/column.ts
+      - if: startsWith(matrix.part, 'tidy')
+        working-directory: app
+        run: |
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" aaw/chief-designer-tidy
+          mkdir -p /tmp/tidy; git archive FETCH_HEAD plan/drafts/tidy-window 2>/dev/null | tar x -C /tmp/tidy --strip-components 3 || (cd .. && git archive FETCH_HEAD plan/drafts/tidy-window | tar x -C /tmp/tidy --strip-components 3)
+          P='${{ matrix.part }}'; ONLY="${P#tidy-}" SHOTS="$RUNNER_TEMP/shots" node tidy.ts
       - if: matrix.part == 'master'
         run: |
           cargo build -q -p dawai
