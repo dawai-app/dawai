@@ -2,8 +2,14 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-27
+
+- An undo no longer makes an agent's waiting value sound before its bar. ([#1705](https://github.com/dawai-app/dawai/pull/1705))
+
 ## 2026-12-26
 
+- You can type a value on a knob, level or pan: Return, or "Type a value…" in its menu, opens a field with the value that's heard. A bare number is read in the unit the field shows. ([#1702](https://github.com/dawai-app/dawai/pull/1702))
+- "Use" with Snare, Clap or Hats comes in at the level of a track that was turned down, not at full. ([#1700](https://github.com/dawai-app/dawai/pull/1700))
 - A recording made with "Loop, keeping the ring" goes round by itself under a long note, and no longer clicks at the end of each round. ([#1699](https://github.com/dawai-app/dawai/pull/1699))
 - For building dawai: the plan now says which of the Tester's five marks under "Finished means" are met, and what they don't show. Plan only. ([#1697](https://github.com/dawai-app/dawai/pull/1697))
 - A knob or level shows a thin dashed line to the value a waiting change will set, with a tick at its end, so you can see what's coming. ([#1694](https://github.com/dawai-app/dawai/pull/1694))
