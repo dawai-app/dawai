@@ -11,6 +11,7 @@ import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, type A
 import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
+import { Picture, Pictured } from "./picture.tsx";
 import "./patch.css";
 
 /** A cable back has a line of its own above the boxes, this high. */
@@ -36,7 +37,7 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd }: { barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
-  const connects = useConnects(), end = useContext(EndOfGraph);
+  const connects = useConnects(), end = useContext(EndOfGraph), pictured = useContext(Pictured);
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>(), [grounds, setGrounds] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
@@ -159,7 +160,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
     s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
-  const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{here}</PickIn>;
+  const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{here}</PickIn>;
   const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */
   const does = (n: Node, more: { control?: boolean; open?: () => void; connect?: () => void }) => ({

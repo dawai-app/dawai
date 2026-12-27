@@ -11,6 +11,7 @@ import soundTab from "../tabs/sound.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { NoTracks, SoundView, type ViewProps, type WithEditor } from "../views.tsx";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
+import { Pictured } from "./picture.tsx";
 import "./large.css";
 
 const SHOWS = ["Track", "Whole song"] as const;
@@ -63,7 +64,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
-        <Guard name="Sound"><soundTab.Show {...tab} /></Guard>
+        <Pictured value><Guard name="Sound"><soundTab.Show {...tab} /></Guard></Pictured>
       </EndOfGraph>
     )}
   </>);
