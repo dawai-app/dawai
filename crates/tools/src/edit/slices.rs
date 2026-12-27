@@ -504,7 +504,7 @@ impl Cut {
         for (node, field) in &self.emptied {
             if song.get(*node).is_some() && song.value(*node, field).is_none() {
                 let name = reading.names.name(*node);
-                lines.push(format!("{name} has no recording now, so it makes no sound"));
+                lines.push(format!("{name} has no sample now, so it makes no sound"));
             }
         }
         let name = plain(&reading.names.name(self.sample));

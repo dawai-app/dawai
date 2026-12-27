@@ -99,7 +99,7 @@ fn a_keep_is_asked_about_done_changed_and_taken_back() {
     assert_eq!(clips(&desk).len(), before.len() + 1);
     assert_eq!(
         done["change"]["called"],
-        "kept the last 8 bars as bars 33–40"
+        "captured the last 8 bars as bars 33–40"
     );
 
     // The same again, where it is: it says what was done, and Keep then does nothing.
@@ -230,7 +230,7 @@ fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
     );
     assert_eq!(
         done["change"]["called"],
-        "kept the last 8 bars as bars 12–19"
+        "captured the last 8 bars as bars 12–19"
     );
 
     let number = done["change"]["edit"].as_u64().unwrap();
@@ -284,7 +284,7 @@ fn a_change_back_to_where_they_were_heard_says_that_they_are_written_there() {
         let (no, _) = answered(&mut window, ask);
         assert_eq!(
             no["wrong"],
-            "Those bars are already written where you heard them, so nothing would change there. What you kept stays at bars 33–40.",
+            "Those bars are already written where you heard them, so nothing would change there. What you captured stays at bars 33–40.",
             "{no}"
         );
     }

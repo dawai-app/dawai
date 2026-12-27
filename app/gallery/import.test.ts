@@ -1,4 +1,4 @@
-// Sound files dropped on the window, or chosen with "Import a file…", on a program that stands in for dawai.
+// Sound files dropped on the window, or chosen with "Import…", on a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,7 +56,7 @@ test("held over a track it says where the file goes, and it comes in, or says wh
   await clean(page);
   await panel(page).getByRole("alert").getByRole("button", { name: "Close" }).press("Enter");
   await rows(page).waitFor({ state: "detached" });
-  await page.waitForFunction(() => document.activeElement?.textContent === "Import a file…");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Import…");
   assert.deepEqual(faults, []);
 });
 
@@ -75,7 +75,7 @@ test("30 files: the first goes on the empty track, all are one group and one not
   // Before the notice has had its ten seconds.
   await page.locator(".notice").getByRole("button", { name: "Undo" }).click();
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "undo"));
-  await panel(page).getByText("This song").waitFor({ state: "detached" });
+  await panel(page).locator(".day", { hasText: "This song" }).waitFor({ state: "detached" });
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -93,7 +93,7 @@ test("a file that there's no memory for stays out, and its row says what it need
   assert.deepEqual(faults, []);
 });
 
-test("Import a file… brings it into the song from the keyboard, and a folder can't come in", async () => {
+test("Import… brings it into the song from the keyboard, and a folder can't come in", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dawai-import-"));
   try {
     writeFileSync(join(dir, "made up.wav"), "sound");
@@ -101,7 +101,7 @@ test("Import a file… brings it into the song from the keyboard, and a folder c
     const { page, faults } = await gallery.open("view=Song&pretend=");
     await page.getByRole("button", { name: "Browser", exact: true }).click();
     const chooser = page.waitForEvent("filechooser");
-    await panel(page).getByRole("button", { name: "Import a file…" }).press("Enter");
+    await panel(page).getByRole("button", { name: "Import…" }).press("Enter");
     await (await chooser).setFiles(join(dir, "made up.wav"));
     await says(page, "Imported made up.");
     assert.deepEqual((await edits(page)).map((e) => e.steps), [["add_sample"]]);

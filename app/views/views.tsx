@@ -1,12 +1,14 @@
 // Clips and Sound: two more ways to draw the song. None of them keeps anything about it. Song is in song.tsx.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Amount, BackButton, Blank, Button, Cable, Level, Mute, Solo, Stop, trackVars, type Point,
 } from "../look/index.ts";
 import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
 import { useConnects } from "./connecting.tsx";
-import { Editor } from "./editor.tsx";
+import { Editor, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
+import { useLow } from "./layout.ts";
 import { Goes, saidLeaving, useLeavingMenu } from "./leaving.tsx";
 import { channels, drawn, heardAt, lineOf, listeners, notYet, reachesNothing, sounding, typing, wayBack, whyLeaving, type Act, type Channel, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
@@ -18,7 +20,8 @@ import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
 export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keeping; selected?: string; onSelect: (track: string) => void; opened?: Opened }
-export interface WithEditor { tabs: Slots["tabs"]; tab: string; onTab: (tab: string) => void; tall: Tall }
+export interface WithEditor { tabs: Slots["tabs"]; tab: string; onTab: (tab: string) => void; tall: Tall;
+  open: boolean; onOpen: (open: boolean) => void } // the panel below, in Song and Clips
 
 export const NoTracks = ({ act }: { act: Act }) => (
   <Blank title="No tracks yet" action={[{ name: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Search sounds", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
@@ -29,15 +32,41 @@ export const NoTracks = ({ act }: { act: Act }) => (
 /** What the grid needs for one row whole and half of the next: the names, those rows, "Stop all" and the mixer, as
  *  `.clips` in views.css has them, and a little for a scroll bar. */
 const ROW_AND_A_HALF = 34 + 64 + 6 + 32 + 30 + 112 + 10;
+/** In a low window the mixer gives way, and the panel begins low enough for every clip and the row of Stop buttons. */
+const allClips = (rows: number) => 34 + rows * 64 + 32 + 30 + 10;
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
-  const { part: { song, now, act }, selected, onSelect, openSlot } = p;
-  const connects = useConnects();
+  const { part: { song, now, act }, selected, onSelect, openSlot, open, onOpen } = p;
+  const connects = useConnects(), gave = useLow() && open;
   const rows = gridRows(song);
-  const tracks = drawn(song);
+  const tracks = drawn(song), page = useRef<HTMLDivElement>(null);
+  const nameOf = (track: string) => page.current?.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(track)}"]`);
+  const close = () => {
+    flushSync(() => onOpen(false));
+    if (selected) nameOf(selected)?.focus();
+  };
+  useEscape(open && !!tracks.length, close);
+  // What's chosen stays in sight above the panel: its track, and the clip that's open.
+  useEffect(() => {
+    if (!open || !selected) return;
+    const frame = requestAnimationFrame(() => [nameOf(selected), page.current?.querySelector<HTMLElement>(".tile.open")].forEach((e) => e?.scrollIntoView({ block: "nearest", inline: "nearest" })));
+    return () => cancelAnimationFrame(frame);
+  }, [open, selected, openSlot]);
   if (!tracks.length) return <NoTracks act={act} />;
   const track = selected === "main" ? song.master : tracks.find((t) => t.id === selected);
-  const showMaster = () => { onSelect("main"); p.onTab("sound"); };
+  /** A track's name opens the panel with that track, and the same name again shuts it. */
+  const openOn = (id: string) => {
+    onSelect(id); // also when it's the chosen one already: now the person has chosen it
+    onOpen(!(open && selected === id));
+  };
+  const showMaster = () => {
+    flushSync(() => { if (!(open && selected === "main")) p.onTab("sound"); openOn("main"); });
+    // In a low window the mixer has gone, with the name that had the keyboard.
+    if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
+  };
+  /** A clip that's opened: its notes, if the panel was shut. */
+  const openClip = () => { if (!open) p.onTab("notes"); onOpen(true); };
+  const below = track ?? tracks[0]!;
   /** Its sound, with the keyboard on what it listens to. That's there a frame or two later. */
   const showTrigger = (t: Track, box: string) => {
     onSelect(t.id);
@@ -46,29 +75,30 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   };
   return (
     <>
-      <div className="clips scrolls" style={{ "--rows": rows, "--tracks": tracks.length } as Record<string, number>}>
+      <div ref={page} className={"clips scrolls" + (gave ? " gave" : "")} style={{ "--rows": rows, "--tracks": tracks.length } as Record<string, number>}>
         <div className="corner top" />
-        <NamesRow {...{ song, act, selected, onSelect }} />
+        <NamesRow {...{ song, act, selected, open }} onPress={openOn} />
         <RowHeads song={song} act={act} />
-        <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} />
+        <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} onShow={openClip} />
         <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
         <div className="stops">{tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
-        <div className="corner foot">{song.master && <><button type="button" className="master-name" aria-pressed={selected === "main"} aria-label="Master: show its sound" onClick={showMaster}>Master</button><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} coming={song.master.levelComing} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} clipped={song.master.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(song.master.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>
+        <div className="corner foot">{song.master && <><button type="button" className="master-name" data-track-name="main" aria-expanded={open && selected === "main"} aria-pressed={selected === "main"} aria-label="Master: show its sound" onClick={showMaster}>Master</button><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} coming={song.master.levelComing} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} clipped={song.master.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(song.master.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>
         <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} onListens={(box) => showTrigger(t, box)} />)}</div>
       </div>
-      <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={ROW_AND_A_HALF} />
+      {open ? <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={gave ? allClips(rows) : ROW_AND_A_HALF} panel={{ onHide: close, onName: () => onOpen(false), ...(gave && { onMixer: close }) }} />
+        : <ShutPanel track={below} onOpen={() => { onSelect(below.id); onOpen(true); }} />}
     </>
   );
 }
 
-const NamesRow = ({ song, act, selected, onSelect }: Pick<ViewProps, "selected" | "onSelect"> & { song: Song; act: Act }) => (
-  <div className="names">{drawn(song).map((t) => <Name key={t.id} track={t} act={act} selected={selected === t.id} onPress={() => onSelect(t.id)} />)}</div>
+const NamesRow = ({ song, act, selected, open, onPress }: { song: Song; act: Act; selected?: string; open: boolean; onPress: (track: string) => void }) => (
+  <div className="names">{drawn(song).map((t) => <Name key={t.id} track={t} act={act} selected={selected === t.id} open={open && selected === t.id} onPress={() => onPress(t.id)} />)}</div>
 );
 
-function Name({ track: t, act, selected, onPress }: { track: Track; act: Act; selected: boolean; onPress: () => void }) {
+function Name({ track: t, act, selected, open, onPress }: { track: Track; act: Act; selected: boolean; open: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-track-name={t.id} aria-expanded={open} aria-pressed={selected} aria-label={t.leaving ? `${nameAloud(t)}, ${saidLeaving(t.leaving)}` : nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
     {menu}
   </>);
 }
@@ -94,7 +124,7 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
         {/* The fourth line: "Held, go back" has it until it's pressed. */}
         {!why && !t.levelBack && [...heard].map(([name, box]) => <Button key={name} small kind="quiet" label={`Sidechain: ${name}, ${t.name}. Show where`} onPress={() => onListens(box)}>Sidechain: {name}</Button>)}
         {t.levelBack && <BackButton name={`Overridden, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Overridden, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
-        {!why && t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `Moved: ${t.levelBy}`}</span>}
+        {!why && t.levelBy && !heard.size && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `${song.macros.some((m) => m.name === t.levelBy) ? "Mapped" : "Moved"}: ${t.levelBy}`}</span>}
       </div>
     </div>
   );
@@ -102,7 +132,7 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
 
 /* ---- Sound ---- */
 
-export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined }) {
+export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; pinned?: boolean }) {
   const { part: { song, now, act, open }, keeping, selected, onSelect } = p;
   const [view, narrow] = useNarrow();
   const tracks = drawn(song);
@@ -113,7 +143,7 @@ export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
     <>
       <div ref={view} className="sound scrolls">
         <div className={"sound-rows" + (narrow ? " narrow" : "")}>
-          <SoundCables song={tracks === song.tracks ? song : { ...song, tracks }} now={now} selected={selected} macroAt={p.macroAt} />
+          <SoundCables song={tracks === song.tracks ? song : { ...song, tracks }} now={now} selected={selected} macroAt={p.macroAt} pinned={p.pinned} />
           {tracks.map(row)}
           {song.master && row(song.master)}
         </div>
@@ -139,10 +169,11 @@ const NARROW = 680;
 
 interface Way { kind: "control" | "trigger"; from: Point; by: Point[]; to: Point; track?: number; state?: "high" | "silent" | "faded" }
 
-/** Pale cables show what macros move, coloured ones who listens to whom. None goes behind a box: from a knob they go down
- *  a channel beside the macros, along the gap above the track, and into the box. The selected track's are bright. Pointing
+/** Pale cables show what macros move, coloured ones who listens to whom. None goes behind a box: from a knob in the pinned row
+ *  they go down to the row's foot, left and down the channel beside the tracks, along the gap above the track, and into the
+ *  box. While the row is shut there are none from macros. The selected track's are bright. Pointing
  *  at a macro brings out what it moves, also through other macros. */
-function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; selected?: string; macroAt: (id: string) => HTMLElement | null | undefined }) {
+function SoundCables({ song, now, selected, macroAt, pinned }: { song: Song; now: Now; selected?: string; macroAt: (id: string) => HTMLElement | null | undefined; pinned?: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const [cables, set] = useState<Way[]>([]), [pointed, point] = useState<string>();
   const playing = song.tracks.map((t) => (sounding(t, now.beat()) ? 1 : 0)).join(""); // measured again when it changes
@@ -194,10 +225,14 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         return top - 4 - all.indexOf(who) * Math.min(4, 8 / Math.max(1, all.length - 1));
       };
       song.macros.forEach((m, i) => {
-        const knob = macroAt(m.id), k = knob?.querySelector(".face")?.getBoundingClientRect(), column = knob?.parentElement?.getBoundingClientRect();
-        const middle = k ? k.top + k.height / 2 : 0;
-        if (!k || !column || middle < column.top || middle > column.bottom) return;
-        const others = song.macros.length - 1, x = column.right + 2 + (others - i) * Math.min(4, 10 / Math.max(1, others));
+        const knob = macroAt(m.id), k = knob?.querySelector(".face")?.getBoundingClientRect();
+        const row = knob?.parentElement?.getBoundingClientRect(), foot = knob?.closest(".pinned")?.getBoundingClientRect().bottom;
+        if (!k || !row || foot === undefined) return;
+        const middle = k.top + k.height / 2;
+        if (middle < row.top || middle > row.bottom) return; // scrolled away
+        // Each has its own place in the channel left of the tracks, and at the row's foot.
+        const others = song.macros.length - 1, step = Math.min(3, 9 / Math.max(1, others));
+        const x = left - 2 - (others - i) * step, under = foot + 2 + i * Math.min(3, 6 / Math.max(1, others)), out = k.left - 4;
         // One cable to each box, however much it moves in there.
         const ends = new Map(m.moves.flatMap((to) => {
           const t = rowsOf.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1, n = node < 0 ? undefined : boxAt(to.track, node);
@@ -206,8 +241,8 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         for (const to of ends.values()) {
           const n = to.n;
           const y = gap(to.track, m.id), end = n.left + n.width / 2;
-          if (end < left) continue; // it would come down over the macros
-          found.push({ kind: "control", from: { x: k.right + 2, y: middle }, by: [{ x, y: middle }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
+          if (end < left) continue; // it would come down over the browser
+          found.push({ kind: "control", from: { x: k.left - 1, y: middle }, by: [{ x: out, y: middle }, { x: out, y: under }, { x, y: under }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
             state: pointed === undefined ? (to.track === selected ? "high" : undefined) : moving.has(m.id) ? "high" : "faded" });
         }
       });
@@ -230,13 +265,13 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
     watch.observe(rows);
     watch.observe(scrolls);
     rows.addEventListener("fitted", measure);
-    addEventListener("scroll", measure, true); // whichever part scrolls: the tracks, the macros or the window
+    addEventListener("scroll", measure, true); // whichever part scrolls: the tracks, the pinned row or the window
     void document.fonts.ready.then(measure);
     return () => {
       watch.disconnect();
       rows.removeEventListener("fitted", measure);
       removeEventListener("scroll", measure, true);
     };
-  }, [song.macros, song.tracks, song.master, selected, macroAt, now, playing, pointed]);
+  }, [song.macros, song.tracks, song.master, selected, macroAt, now, playing, pointed, pinned]);
   return <svg ref={svg} className="cables" aria-hidden>{cables.map((c, i) => <Cable key={i} {...c} />)}</svg>;
 }

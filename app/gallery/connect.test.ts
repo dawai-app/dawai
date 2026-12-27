@@ -115,14 +115,12 @@ test("a screen reader presses the button without a key or a pointer: it opens an
 
 test("an agent comes while the steps are open: they stay, and all the rest is as for another one", async () => {
   const { page } = await open();
-  assert.equal(await button(page).innerText(), "Connect an agent");
   await button(page).click();
   await steps(page).getByText(DOTS, { exact: true }).waitFor();
   await comes(page);
   await page.locator(".notice", { hasText: "Moss is here." }).waitFor();
   await steps(page, true).getByText(DOTS, { exact: true }).waitFor();
   assert.equal(await steps(page, true).getByRole("heading").innerText(), "Connect another agent");
-  assert.equal(await button(page).innerText(), "+");
   assert.equal(await page.locator(".side").getByText("No agent has used dawai").count() + await page.locator(".side").getByRole("button", { name: "Connect an agent" }).count(), 0);
   await page.keyboard.press("Escape");
   await page.locator(".people").getByRole("button", { name: "Moss" }).click();
@@ -132,7 +130,7 @@ test("an agent comes while the steps are open: they stay, and all the rest is as
 
 test("names fill while an agent works and stay in their places. With five, one that works gets a place", async () => {
   const { page } = await open("&agents=5"), names = page.locator(".people > .name:not(.no-room)");
-  await page.setViewportSize({ width: 1560, height: 900 }); // room for four names
+  await page.setViewportSize({ width: 1700, height: 900 }); // room for four names
   const now = () => names.evaluateAll((all) => all.map((e) => [e.querySelector("b")!.textContent, e.querySelector(".mark")!.classList[1]].join(" ")));
   const says = (is: Record<string, "working" | "quiet">) => page.evaluate((is) => { const p = (window as unknown as { pretend: Pretend }).pretend; p.people = p.people.map((one) => (one.person ? one : { ...one, is: is[one.name] ?? "here" })); p.say({ is: "people", people: p.people }); }, is);
   const until = async (...wanted: string[]) => { for (let i = 0; i < 100 && String(await now()) !== String(wanted); i++) await page.waitForTimeout(50); assert.deepEqual(await now(), wanted); };
@@ -155,7 +153,7 @@ test("an agent from an earlier time isn't shown as here until it calls", async (
   assert.equal(await page.locator(".people").getByRole("button", { name: "Juno" }).count() + await page.locator(".notice", { hasText: "Juno is here." }).count(), 0);
   await pretend(page, (p) => { p.people = p.people.map((one) => ({ ...one, is: undefined })); p.say({ is: "people", people: p.people }); });
   await page.locator(".side").getByText("No agent has used dawai lately.").waitFor();
-  assert.equal(await button(page).innerText(), "Connect an agent");
+  assert.equal(await button(page).getAttribute("title"), "Connect an agent");
   await pretend(page, (p) => { p.people = p.people.map((one) => (one.id === "a9" ? { ...one, is: "here" as const } : one)); p.say({ is: "people", people: p.people }); });
   await page.locator(".notice", { hasText: "Juno is here." }).waitFor();
   await page.locator(".people").getByRole("button", { name: "Juno" }).waitFor();
@@ -346,7 +344,7 @@ test("agents can't connect at all: dawai's own words, and no steps", async () =>
   assert.equal(await steps(page).getByText("isn’t answering").count(), 0);
 });
 
-test("a low window: the steps scroll in their panel. A narrow one: only the sign, and nothing runs over", async () => {
+test("a low window: the steps scroll in their panel. A narrow one: the names give way to the icon, and nothing runs over", async () => {
   const { page } = await open();
   await page.setViewportSize({ width: 1080, height: 330 });
   await button(page).click();
@@ -357,16 +355,14 @@ test("a low window: the steps scroll in their panel. A narrow one: only the sign
   // As little room as there can be: what else can be in the top bar takes it.
   await page.setViewportSize({ width: 1080, height: 900 });
   const wide = (px: number) => page.locator(".topbar").evaluate((e, px) => { e.querySelector(".test-room")?.remove(); e.querySelector(".people")!.insertAdjacentHTML("beforebegin", `<i class="test-room" style="flex:none;width:${px}px"></i>`); }, px);
-  const room = await page.locator(".people").evaluate((e) => e.clientWidth), seen: string[] = [];
+  const room = await page.locator(".people").evaluate((e) => e.clientWidth);
   for (const left of [200, 90, 60, 90, 200]) {
     await wide(room - left);
     await settled(page);
-    seen.push(await button(page).innerText());
+    assert.equal(await button(page).isVisible(), true);
     const over = await page.locator(".topbar").evaluate((bar) => { const at = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()); return at.some((r, i) => i > 0 && r.left < at[i - 1]!.right - 0.5); });
     assert.equal(over, false, `${left} pixels for the names`);
   }
-  assert.deepEqual([seen[0], seen[2], seen[4]], ["Connect an agent", "+", "Connect an agent"]);
-  assert.equal(seen[1], seen[3], "the same, whichever way it got there");
 });
 
 test("dawai that can't say its address yet: nothing about connecting", async () => {

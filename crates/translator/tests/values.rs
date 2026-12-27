@@ -352,6 +352,30 @@ fn the_song_is_told_about_every_node() {
     assert_eq!(about(get("mute"), "mute").amount, None);
 }
 
+#[test]
+fn no_two_settings_of_a_node_are_shown_with_the_same_name() {
+    let nodes = translator::nodes();
+    let mut renamed = 0;
+    for node in nodes.all() {
+        let lists = node.lists.iter().map(|list| &list.values);
+        for settings in lists.chain([&node.settings]) {
+            let mut names: Vec<_> = settings
+                .iter()
+                .map(|one| song::name_of_setting(one).to_lowercase())
+                .collect();
+            names.sort();
+            let all = names.len();
+            names.dedup();
+            assert_eq!(names.len(), all, "{}: {names:?}", node.id);
+            renamed += settings.iter().filter(|one| one.shown.is_some()).count();
+        }
+    }
+    assert!(renamed > 0);
+    let shown = |node, id| song::name_of_setting(about(nodes.get(node).unwrap(), id));
+    assert_eq!(shown("room", "wait"), "Pre-delay");
+    assert_eq!(shown("compressor", "threshold"), "Threshold");
+}
+
 /// Every setting and every value in a list, of every node in the program.
 fn all_settings() -> Vec<(&'static str, Setting)> {
     let nodes = translator::nodes();

@@ -14,15 +14,16 @@ import type { Asks, Ref, Refused, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
-import { byOrder, nameOf } from "./shown.ts";
+import { byOrder, nameOf, reader } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
 import { drumActs } from "./drums.ts";
 import { recordingActs } from "./recordings.ts";
 import { macroActs } from "./macros.ts";
 import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
+import { listening, quiet } from "./listen.ts";
 import { trackActs } from "./tracks.ts";
-import { atPlace, signs, asValue } from "./units.ts";
+import { atPlace, signs, asValue, written } from "./units.ts";
 import { rampActs } from "./ramps.ts";
 import { recordActs } from "./record.ts";
 import { sampleActs } from "./samples.ts";
@@ -138,6 +139,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   /** What a box is called on screen. */
   const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
+  /** A send being made, or the one last made by a hand. `level`: where that hand has its knob now. */
+  let sent: { from: string; to: string; group: string; level: number; busy: boolean } | undefined;
+  const sendScale = () => dawai.known().nodes.find((n) => n.id === "feed")?.settings.find((s) => s.id === "level");
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string, exact?: number): Promise<Outcome> | undefined => {
     const node = nodeOf(id), isGone = !!node && !song.is(node.id, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
@@ -258,14 +262,14 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const nothing = () => {};
   const whose = (id: string) => { const { people, you } = dawai.known(); return id === you ? "Your" : `${people.find((p) => p.id === id)?.name ?? "Someone"}’s`; };
   const holds = (id: string) => dawai.known().people.find((p) => p.id === id)?.name ?? "Someone";
-  /** "Turn automation back on". What it ended is in the line dawai keeps of it, which comes before the answer. */
+  /** "Re-enable automation". What it ended is in the line dawai keeps of it, which comes before the answer. */
   const allOn = () => {
     const newest = dawai.known().turnedOn[0]?.id ?? 0;
     void ask("give_back", { all: true }).then((o) => {
       const { turnedOn, you } = dawai.known(), line = o.is === "done" ? turnedOn.find((t) => t.id > newest && t.who === you) : undefined;
       const text = line && backOnNotice(line.ended.map((e) => ({ ...e, whose: whose(e.by) })), line.left.map((l) => ({ ...l, who: holds(l.by) })), line.more);
       if (text) say({ id: "back on", text });
-      else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
+      else tell(o, { name: "Automation", done: "re-enabled", doing: "re-enabling" });
     });
   };
   /** "Turn back on" or "Back to 35 %", for one setting. What it ends is read from what dawai has said just before the press:
@@ -278,7 +282,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       // dawai refuses a setting that somebody else has hold of, and then who that is, is what there is to say.
       const text = o.is === "done" ? backOnNotice(ended) : o.is === "refused" && left.length ? backOnNotice([], left) : undefined;
       if (text) say({ id: "back on", text });
-      else tell(o, t?.back === "song" ? { name, done: "put back", doing: "putting back" } : { name: "Automation", done: "turned back on", doing: "turning back on" });
+      else tell(o, t?.back === "song" ? { name, done: "put back", doing: "putting back" } : { name: "Automation", done: "re-enabled", doing: "re-enabling" });
     });
   };
   /** When it works, the answer is the other song: what was asked in this one is gone with it. */
@@ -295,6 +299,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...ramps,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
+    ...(takes.has("try_sound") && { audition: listening(dawai, ask) }),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
@@ -321,6 +326,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       unsay?.("not silenced");
       const mine = { heard: false }; // a Play pressed after this is a Play, also before this is answered
       lastPlay.set(dawai, mine);
+      quiet(dawai);
       void dawai.ask("silence", {}).then((o) => {
         if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai);
         if (dawai.known().state === "stopped") return; // it was quit, so nothing plays any more
@@ -348,7 +354,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
     },
     backToSong: (track) => {
-      if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" }));
+      if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to Song", done: "done", doing: "doing" }));
       // One that's only still heard can be given back too.
       const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? dawai.known().going.find((g) => g.track.id === track)?.track;
       if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
@@ -360,7 +366,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const WHAT = { name: "Hear it", done: "done", doing: "doing" };
       if (dawai.known().plays.length) {
         const o = await ask("back", { all: true });
-        if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to the song" });
+        if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to Song" });
       }
       const o = await ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) });
       if (o.is !== "done") return void tell(o, WHAT);
@@ -536,6 +542,27 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       });
     },
     sendLevel: (feed, value, called, exact) => void turn(feed, "level", value, called, exact),
+    unsent: () => { const s = sendScale(); return s ? { value: 0, text: written(s, -Infinity), read: reader(s) } : { value: 0, text: "off" }; },
+    // The send is made once. A hand that moves on meanwhile only says where, and that's set when it's there: all one group, so
+    // one undo. Making it anew at each move would cut its sound each time.
+    sendNew: (track, to, at, called, exact) => {
+      const s = sendScale();
+      if (!s) return;
+      const level = exact ?? atPlace(s, at) as number, group = `send ${gesture()} ${track} ${to}`, what = changed(called);
+      const feed = () => sounds().find((t) => t.id === track)?.goes?.find((g) => g.to === to && g.send)?.send?.node as Ref | undefined;
+      if (sent?.busy && sent.from === track && sent.to === to) return void (sent.level = level);
+      const set = (is: Ref, now: number, group: string) => void change([{ set: is, field: "set.level", now }], group, letGo()).then((o) => tell(o, what));
+      const made = sent?.group === group ? feed() : undefined;
+      if (made) return set(made, level, group);
+      const mine = { from: track, to, group, level, busy: true as boolean };
+      sent = mine;
+      void change([{ do: "send", from: track as Ref, to: to as Ref, level }], group, letGo()).then((o) => {
+        mine.busy = false;
+        tell(o, what);
+        const is = o.is === "done" ? feed() : undefined;
+        if (is && mine.level !== level) set(is, mine.level, group);
+      });
+    },
     sendTap: (cables, tap, called) => void edit(changed(called), cables.map((id): Step => ({ set: id as Ref, field: "tap", now: tap }))),
     // A `feed` with no cable left goes with its last one, and its curves too. So one undo brings back all of it.
     stopSending: (cable, called) => void edit({ name: called, done: "removed", doing: "removing" }, [{ remove: cable as Ref }]),

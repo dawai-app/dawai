@@ -4,11 +4,14 @@
 //! - [`Windows`] is what's known of each window. It lives on the thread that has the song. Every request goes there, and
 //!   after everything that's done there it looks at what's new and puts that in each window's [`Line`].
 //! - `files` takes in a sound file, on a connection of its own.
+//! - `browse` is about the folders of sounds a person picked, on a connection of its own too.
+//! - `picks` takes a folder that a person picked, from the Mac app alone.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
 
 mod actions;
+mod browse;
 mod chosen;
 mod door;
 mod edits;
@@ -19,13 +22,18 @@ mod line;
 mod measuring;
 mod messages;
 mod performs;
+mod picks;
 mod songs;
 mod sounds;
 mod steps;
 mod windows;
 
+pub use browse::{
+    Browses, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed, ListedFolder, ROWS,
+    WantsSounds,
+};
 pub use chosen::Chosen;
-pub use door::{Door, Heard, open};
+pub use door::{Beside, Door, Heard, open, open_with};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;
@@ -33,6 +41,7 @@ pub use measuring::{
     Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
 };
 pub use messages::{Fault, Is, Opened, Someone, node_list};
+pub use picks::{App, CantPick, PickFor};
 pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,

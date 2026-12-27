@@ -1,8 +1,8 @@
 import "./gallery.css";
 import { useCallback, useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
-  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
+  Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, NoKnob, Notice,
+  PastLine, PickBar, Popover, Progress, Reading, Rename, RoundKnob, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, still, you } from "./song.ts";
@@ -75,6 +75,16 @@ function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text"
   return <Knob start={first} {...p} coming={value === first ? p.coming : undefined} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
 }
 
+/** The sends of a track: one in use, one with nothing in it, and one that can't be. */
+function Rounds() {
+  const [value, set] = useState(0.6);
+  return <div style={{ display: "flex", gap: 16 }}>
+    <RoundKnob colour={3} name="Bass to Room" value={value} text={(value * 66 - 60).toFixed(1) + " dB"} onTurn={set} />
+    <RoundKnob colour={6} unused name="Bass to Echo" value={0} text="off" onTurn={nothing} />
+    <NoKnob name="Room to Bass" why="Would make a feedback loop: Bass already goes to Room." />
+  </div>;
+}
+
 function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; movedBy?: string; coming?: KnobProps["coming"]; muted?: boolean; clip?: boolean; loud?: () => number }) {
   const [value, set] = useState(first), [seen, setSeen] = useState(false);
   return <Level {...p} coming={value === first ? p.coming : undefined} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={loud && (() => loud() * value)} onTurn={set}
@@ -96,7 +106,7 @@ function OnOff({ kind }: { kind: "mute" | "solo" | "record" }) {
   const p = { on, onPress: () => set(!on) };
   if (kind === "mute") return <Mute track="Bass" {...p} />;
   if (kind === "solo") return <Solo track="Bass" {...p} />;
-  return <Button kind="alarm" {...p}>{on ? "Recording moves" : "Record moves"}</Button>;
+  return <Button kind="alarm" {...p}>{on ? "Recording" : "Record automation"}</Button>;
 }
 
 function Name() {
@@ -109,7 +119,7 @@ function Name() {
 
 function Macro() {
   const [name, set] = useState("Energy"), [renaming, rename] = useState(false);
-  return <Dial name={name} size="large" first={0.35} menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(true) }, { name: "Ramp…", onPress: nothing }]} onRename={renaming ? (n) => { if (n) set(n); rename(false); } : undefined} />;
+  return <Dial name={name} size="large" first={0.35} menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(true) }, { name: "Fade to…", onPress: nothing }]} onRename={renaming ? (n) => { if (n) set(n); rename(false); } : undefined} />;
 }
 
 const hit = (every: number, tail: number) => () => Math.max(0, 1 - ((beat() % every) / every) * tail);
@@ -274,13 +284,13 @@ export function Controls() {
 
     <Section name="Buttons, choices and fields">
       <Item says="One bright button in each area"><Button kind="main" keys="Space">Play</Button></Item>
-      <Item says="Ordinary"><Button>Back to the song</Button></Item>
+      <Item says="Ordinary"><Button>Back to Song</Button></Item>
       <Item says="Quiet, in lists"><Button kind="quiet" small>Undo</Button></Item>
       <Item says="Can’t be used now"><Button disabled>Export WAV</Button></Item>
       <Item says="dawai can’t do it yet. Pointing at it says so, and VoiceOver when the keyboard reaches it"><Button cannot="dawai can’t do this yet.">Bounce</Button><Button kind="quiet" cannot="dawai can’t do this yet.">Freeze</Button></Item>
       <Item says="On and off: try them"><span className="buttons"><OnOff kind="mute" /><OnOff kind="solo" /></span></Item>
       <Item says="Muted, and soloed"><span className="buttons"><Mute track="Kick" on onPress={nothing} /><Solo track="Kick" on onPress={nothing} /></span></Item>
-      <Item says="Recording is red, with a word"><span className="buttons"><OnOff kind="record" /><Button kind="alarm" on>Recording moves</Button></span></Item>
+      <Item says="Recording is red, with a word"><span className="buttons"><OnOff kind="record" /><Button kind="alarm" on>Recording</Button></span></Item>
       <Item says="Only an icon: shut, and open with a number"><span className="buttons"><IconButton icon="browser" label="Browser" hint="Browser: sounds, effects and samples" pressed={false} onPress={nothing} /><IconButton icon="agents" label="Agents" hint="Agents: upcoming changes, players and history" count={2} counted="2 upcoming changes" pressed onPress={nothing} /><IconButton icon="stop" label="Stop agents" hint="Stop agents (⌘.)" onPress={nothing} /></span></Item>
       <Item says="Tabs"><Pick label="View" options={["Song", "Clips", "Sound"]} tabs keys={["1", "2", "3"]} /></Item>
       <Item says="A choice of a few"><Pick label="Filter kind" options={["Low", "Band", "High"]} /></Item>
@@ -290,7 +300,7 @@ export function Controls() {
       <Item says="A name that’s taken"><Field label="Name" value="Pico" problem="Pico is taken. Pick another name." onChange={nothing} /></Item>
       <Item says="Several lines, which keep every key to themselves"><TextBox label="About this song" value={"A slow build for late at night.\nTried a swing on the hats, dropped it."} note="200 characters left" onChange={nothing} /></Item>
       <Item says="Double-click, Enter or its right-click menu renames it"><Name /></Item>
-      <Item says="A panel from a button"><Popover button="Keep what I’m hearing" label="Keep what I’m hearing"><Heading>Keep the last</Heading><span className="buttons"><Button>4 bars</Button><Button>8 bars</Button><Button>16 bars</Button></span></Popover></Item>
+      <Item says="A panel from a button"><Popover button="Capture" label="Capture"><Heading>Capture</Heading><span className="buttons"><Button>4 bars</Button><Button>8 bars</Button><Button>16 bars</Button></span></Popover></Item>
       <Item says="Things to do, with their keys"><Actions button="Answer" label="Clip Answer" items={[
         { name: "Rename", keys: "⌘R", onPress: nothing }, { name: "Duplicate", keys: "⌘D", onPress: nothing }, { name: "Split", keys: "⌘E", disabled: true, onPress: nothing },
         { heading: "While it plays", name: "Loop", ticked: true, onPress: nothing }, { name: "Follow the song", ticked: false, onPress: nothing }]} /></Item>
@@ -308,6 +318,7 @@ export function Controls() {
       <Item says="Can’t be used"><Dial name="Width" first={0.5} disabled /></Item>
       <Item says="Holds a recording: nothing to turn"><Holds name="Sample" text="Break 1" /></Item>
       <Item says="On a node"><Dial name="Reso" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
+      <Item says="Sends: round, in the colour of the track they go to"><Rounds /></Item>
     </Section>
 
     <Section name="Automation off"><Off /></Section>

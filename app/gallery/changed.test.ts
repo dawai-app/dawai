@@ -78,7 +78,7 @@ test("an agent's change to a filter shows on that knob alone, in place of its \"
 });
 
 test("an agent's change to a macro shows on the macro", async () => {
-  const { page } = await gallery.open("view=Song&pretend"), macro = page.locator(".macros .knob");
+  const { page } = await gallery.open("view=Song&pretend"), macro = page.locator(".pinned .knob");
   await page.getByRole("slider", { name: "Energy" }).waitFor();
   await pretend(page, (p) => {
     const box = [...p.song.values()].find((t) => t.kind === "node" && t.is === "macro")!;

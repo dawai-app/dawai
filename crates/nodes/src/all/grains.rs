@@ -7,8 +7,8 @@ node! {
     gives: Sound,
     settings: {
         sample:  Sample = (), "The sample.";
-        place:   Percent(0.0..100.0) = 20.0, "Where in the sample the pieces come from.";
-        scatter: Percent(0.0..100.0) = 10.0, "How far from there they may be, to either side.";
+        place as "Position": Percent(0.0..100.0) = 20.0, "Where in the sample the pieces come from.";
+        scatter as "Spray": Percent(0.0..100.0) = 10.0, "How far from there they may be, to either side.";
         size:    Ms(5.0..500.0) = 80.0, "How long each piece is.";
         level:   Level(-60.0..6.0) = -6.0, "How loud it is.";
         density: Count(2.0..8.0) = 2.0, "How many pieces sound at once. More is thicker.";

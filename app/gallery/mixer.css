@@ -1,0 +1,8 @@
+/* The strips are taller here than the window's, as they'll be with the sends in. */
+.clips.mixer-page { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px 196px; }
+.clips.mixer-page .stops { bottom: 196px; }
+.clips.mixer-page .strip { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; }
+.clips.mixer-page .strip .rest { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; }
+.clips.mixer-page .strip .rest > div:last-child { display: grid; align-content: start; justify-items: stretch; }
+.clips.mixer-page .strip .rest .level .slot { height: 100px; }
+.clips.mixer-page .corner.foot { gap: 14px; }

@@ -1,4 +1,4 @@
-// "Record moves": the button, its line and the notice.
+// "Record automation": the button, its line and the notice.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { settled, theGallery } from "./open.ts";
@@ -7,7 +7,7 @@ import { answered, knob, pretend, says, type Its } from "./pretending.ts";
 const gallery = theGallery();
 
 test("record on, turn a knob while it plays, off: the button follows dawai, and the notice takes it back", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend"), record = page.getByRole("button", { name: "Record moves" }), recording = page.getByRole("button", { name: "Recording" }), paused = page.getByText("Press Play to record.");
+  const { page, faults } = await gallery.open("view=Song&pretend"), record = page.getByRole("button", { name: "Record automation" }), recording = page.getByRole("button", { name: "Recording" }), paused = page.getByText("Press Play to record.");
   await record.click();
   await recording.waitFor();
   assert.equal(await recording.getAttribute("aria-pressed"), "true");

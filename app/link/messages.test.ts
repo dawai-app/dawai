@@ -9,7 +9,7 @@ import { test } from "node:test";
 const here = fileURLToPath(new URL(".", import.meta.url)), folder = join(here, "../../crates/link/messages");
 const files = readdirSync(folder).filter((f) => !f.startsWith(".")), read = (f: string) => readFileSync(join(folder, f), "utf8");
 /** Which type a file has to be, by its name. */
-const OTHERS: Record<string, string> = { "window-hello-place.json": "HelloAgain", "dawai-place.json": "Droppable", "window-hello-file.json": "HelloFile", "dawai-no-file.json": "NoFile", "dawai-ready.json": "Ready", "dawai-took.json": "Took", "dawai-read.json": "Read", "dawai-read-same.json": "Read" };
+const OTHERS: Record<string, string> = { "window-hello-place.json": "HelloAgain", "dawai-place.json": "Droppable", "window-hello-file.json": "HelloFile", "dawai-no-file.json": "NoFile", "dawai-ready.json": "Ready", "dawai-took.json": "Took", "dawai-read.json": "Read", "dawai-read-same.json": "Read", "window-hello-app.json": "HelloApp", "dawai-picked.json": "Picked", "dawai-no-folder.json": "NotPicked", "window-hello-folders.json": "HelloFolders", "window-open_folder.json": "AskOfFolders", "window-look_again.json": "AskOfFolders", "window-remove_folder.json": "AskOfFolders", "window-sounds.json": "AskOfFolders", "window-sounds-search.json": "AskOfFolders", "window-on_screen.json": "OnScreen", "dawai-folders.json": "OfFolders", "dawai-folders-wrong.json": "OfFolders", "dawai-sounds.json": "OfFolders", "dawai-lengths.json": "OfFolders" };
 const typeOf = (f: string) => OTHERS[f] ?? (f.startsWith("window-") ? "FromWindow" : "FromDawai");
 
 /** What the compiler has to say about some values, each with the type it should be. */
@@ -44,8 +44,9 @@ test("each example is as the types say", () => {
 test("there's an example of every message", () => {
   const source = readFileSync(join(here, "messages.ts"), "utf8"), all = [...source.matchAll(/\bis: "(\w+)"/g)].map((m) => m[1]!);
   const asks = source.slice(source.indexOf("interface Asks"), source.indexOf("export type AskName")).matchAll(/^ {2}(\w+):/gm);
+  const ofFolders = source.slice(source.indexOf("interface AsksOfFolders"), source.indexOf("export type AskOfFolders")).matchAll(/^ {2}(\w+):/gm);
   const seen = new Set(files.map((f) => (JSON.parse(read(f)) as { is: string }).is));
-  assert.deepEqual([...all, ...[...asks].map((m) => m[1]!)].filter((is) => !seen.has(is)), []);
+  assert.deepEqual([...all, ...[...asks, ...ofFolders].map((m) => m[1]!)].filter((is) => !seen.has(is)), []);
 });
 
 test("the check itself notices a field that's wrong, missing or unknown", () => {

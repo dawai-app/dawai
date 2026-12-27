@@ -108,6 +108,9 @@ impl Part {
 #[derive(Clone, Debug)]
 pub struct Setting {
     pub id: &'static str,
+    /// What a person sees, only where that isn't the id in words. Ask [`name_of_setting`](crate::name_of_setting) for the
+    /// name.
+    pub shown: Option<&'static str>,
     /// Any [`Hold`] that doesn't depend on another field.
     pub holds: Hold,
     /// How a line in a curve goes from one value to the next.
