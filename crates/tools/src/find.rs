@@ -1104,6 +1104,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
             (&["detune", "cents"], &["saw", "tone", "sampler"]),
             (&["volume", "stereo"], &["level"]),
             (&["granular"], &["grains"]),
+            (&["recording"], &["sampler", "grains"]),
         ] {
             for word in words {
                 let text = said(&[word]);

@@ -137,7 +137,9 @@ pub fn read<'a>(
             let given = name(row);
             let number = given
                 .strip_prefix("Scene ")
-                .or_else(|| given.strip_prefix("Row "));
+                .or_else(|| given.strip_prefix("Row "))
+                // A scene called "Scene change" has a name of its own.
+                .filter(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()));
             let title = match number {
                 Some(number) => format!("Launch scene {number}"),
                 None => format!("Launch scene “{given}”"),

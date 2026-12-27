@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "grains", name: "Grains",
-    about: "Plays tiny overlapping pieces of a sample, around one place in it. That's granular synthesis.",
+    about: "Plays tiny overlapping pieces of a sample, a recording, around one place in it. That's granular synthesis.",
     takes: [notes],
     gives: Sound,
     settings: {

@@ -54,7 +54,7 @@
     {
       "id": "sampler",
       "name": "Sampler",
-      "about": "Plays samples, whole or chopped into slices, at the pitch of the note.",
+      "about": "Plays samples: recordings, whole or chopped into slices, at the pitch of the note.",
       "add": "Plays a sample",
       "inputs": [],
       "notes": true,

@@ -579,7 +579,7 @@ fn place(fields: &mut Fields) -> Result<Place, Wrong> {
         }
         (None, Some(after)) => Ok(Place::After(after)),
         _ => Err(wrong_field(
-            "it takes `in`, a track or a device, or `after`, a node",
+            "it takes `in`, a track or a Notes box, or `after`, a device",
         )),
     }
 }

@@ -4,7 +4,7 @@ choices!(Looping: AsRecorded = "As recorded", Off, On);
 
 node! {
     id: "sampler", name: "Sampler",
-    about: "Plays samples, whole or chopped into slices, at the pitch of the note.",
+    about: "Plays samples: recordings, whole or chopped into slices, at the pitch of the note.",
     takes: [notes],
     gives: Sound,
     settings: {
