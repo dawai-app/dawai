@@ -1,5 +1,6 @@
 import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type Ref, type KeyboardEvent, type MouseEvent } from "react";
-import { backLine, isOff, offWords, type Back } from "../dial.ts";
+import { backLine, isOff, mutingLine, offWords, type Back, type Setting } from "../dial.ts";
+import { useComing } from "./dials.tsx";
 import { useArrows } from "./arrows.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
@@ -36,11 +37,13 @@ export function Button({ kind = "plain", small, on, hollow, waiting, keys, disab
   );
 }
 
-/** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
-export function Mute({ track, on, back, cannot, onPress }: { track: string; on: boolean; back?: Back; cannot?: string; onPress: () => void }) {
-  const said = `Mute ${track}` + (isOff({ back }) ? `, ${offWords(back!)}` : "");
+/** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. Both say what's heard, and while a
+ *  change waits to press Mute or let it go, its edge is dashed. */
+export function Mute({ track, on, back, coming, cannot, onPress }: { track: string; on: boolean; back?: Back; coming?: Setting["coming"]; cannot?: string; onPress: () => void }) {
+  const next = useComing({ coming }), later = next && mutingLine(next);
+  const said = `Mute ${track}` + (isOff({ back }) ? `, ${offWords(back!)}` : "") + (later ? `. ${later}.` : "");
   const { props, menu } = useBackMenu(`Mute ${track}`, undefined, back);
-  return <><button type="button" className="button small mute hollow" aria-pressed={on} aria-label={said} title={isOff({ back }) ? said : undefined} {...cannotYet(cannot, onPress)} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
+  return <><button type="button" className={"button small mute hollow" + (later ? " waiting" : "")} aria-pressed={on} aria-label={said} title={later ?? (isOff({ back }) ? said : undefined)} {...cannotYet(cannot, onPress)} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
 }
 export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
   return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;
