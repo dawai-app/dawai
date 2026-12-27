@@ -1,8 +1,8 @@
 # Folders of your own in the browser
 
-**DRAFT, and nothing gets built from it until the owner has heard about it** (the last part). 27 December 2026, for [#1803](https://github.com/dawai-app/dawai/issues/1803), from main at 6b754254. Nothing was run, and no folder on the owner's Mac was opened.
+**DRAFT.** The owner answered its two questions on 27 December 2026: agents may look through these folders too, "as a second step", and nothing is tried on the owner's Mac: "No, find out from the first copy". Written that day for [#1803](https://github.com/dawai-app/dawai/issues/1803), from main at 6b754254. Nothing was run, and no folder on the owner's Mac was opened.
 
-After each answer about macOS: **[Apple]** its documentation says so, **[others]** people report it, **[guess]** nobody I found says it. The last two are for the Tester. Apple's forum wouldn't open for me, so what its engineers say there I only know from search excerpts, and it counts as [others].
+After each answer about macOS: **[Apple]** its documentation says so, **[others]** people report it, **[guess]** nobody I found says it. What the last two come to shows in the first copy (part 8). Apple's forum wouldn't open for me, so what its engineers say there I only know from search excerpts, and it counts as [others].
 
 **In short:** you pick a folder in the Mac's own dialog. dawai reads it when you open it in the browser, never by itself. The Mac may ask you once for each kind of place, and most likely again after each new copy of dawai.
 
@@ -40,7 +40,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 
 ## 4. Choosing a folder
 
-- **The Mac app opens the dialog,** on its window, with Electron's `showOpenDialog`. It opens in Music the first time, then where the last pick was. A window that isn't in the Mac app has no "Add folder…" button.
+- **The Mac app opens the dialog,** on its window, with Electron's `showOpenDialog`. It opens in Music the first time, then where the last pick was. A window that isn't in the Mac app has no "+ Folder…" button.
 - **The way of the path:** the page asks the app with `POST /pick`, as it does `/start`, and says only what for: `browse` or `exports`. The app gives the path to dawai itself, over the port it already uses. dawai answers with a number, and only that goes to the page.
 - **A secret of its own:** the page knows `window_secret`, so with that alone a page could send any path. `running.json` gets a second one, `app_secret`, that `/where` never gives out. Only it may bring a path. A connection with it can bring a picked folder and do nothing else that a window or an agent can.
 - **#186 uses the same,** with `exports`. That folder may be written to, one for `browse` never.
@@ -51,7 +51,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 - **`folders.json` beside `person.json`,** readable only by this user: each folder's number, name and path. Never in a song. What's in a folder isn't saved: it's read again.
 - **The window gets** the first 200 rows and how many there are, and more as you scroll. So 50,000 names never go over the connection. For each file: a number, its name, which folder it's in (also a number), whether it's only online, and a length once known. Numbers of files last until dawai quits, and are never used twice.
 - **Length:** only for rows on the screen, and only WAV, AIFF and FLAC, which say it at their start. Some MP3s must be read through, so they have none until they're played.
-- **Agents aren't in the first step.** Whether they may look through these folders is a question for the owner (part 9). Nothing here stands in the way of a yes: `find` could ask the same search as the window.
+- **Agents aren't in the first step.** They come second (#1813), after #1810: the owner said "Yes, as a second step". They see only folders you've added, by name and never by path, and only read. They can't add a folder, or have one read that isn't read yet. `find` asks the same search as the window.
 
 ## 6. Looking through them
 
@@ -66,7 +66,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 - **A disk that hangs:** nobody waits for the reading thread, not the song, the window, saving or quitting. After 10 seconds without a sign the row says "This disk isn't answering", and another thread takes the other folders. The stuck one isn't tried again until it comes back, and there are four at most.
 - **Unplugged or gone:** "This folder isn't there now." It stays in the list, and works again once it's back.
 - **New files, the choice:** looking again when it's opened (pick), or having macOS tell us (FSEvents). Apple calls that list [advisory](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html), so we'd need to look again anyway. The pick costs this: a file added while the folder is open shows only after "Look again".
-- **While music plays:** the thread gives way, by `mac::gives_way`, and does nothing on the song's or the sound's thread but hand over finished pieces. I expect no dropouts. The Tester measures it.
+- **While music plays:** the thread gives way, by `mac::gives_way`, and does nothing on the song's or the sound's thread but hand over finished pieces. I expect no dropouts. It's measured on GitHub's Mac, as far as that goes without a sound device.
 
 ## 7. Hearing and using a file (C-B2, C-B3)
 
@@ -78,34 +78,33 @@ Both begin with a number. The module of part 3 gives an open file, or says why n
 
 Each needs the chief architect's yes. The last needs a designer's too.
 
-| | What | Files | The Tester |
-|---|---|---|---|
-| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs. Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` | iCloud: nothing is fetched |
-| **C-B1b** | Picking: the dialog, `/pick`, `app_secret`. A reason for iCloud's question, which `build.ts` lacks (`NSFileProviderDomainUsageDescription`). Opus | `app/shell/main.ts`, `program.ts`, `build.ts`, `crates/dawai/src/main.rs`, `crates/link/src/windows.rs` | All of the list below |
-| **C-B1c** | The list, the search and their messages: `folders.json`, numbers, lengths. Opus | `crates/dawai/src/library.rs`, `crates/link/src/`, `app/link/messages.ts` | 20,000 files while a song plays |
-| **B4** | The rows and the search in the browser, with every sentence above. Sonnet | `app/views/sounds.tsx` | One look |
+| | What | Files |
+|---|---|---|
+| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs. Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` |
+| **C-B1b** | Picking: the dialog, `/pick`, `app_secret`. A reason for iCloud's question, which `build.ts` lacks (`NSFileProviderDomainUsageDescription`). Opus | `app/shell/main.ts`, `program.ts`, `build.ts`, `crates/dawai/src/main.rs`, `crates/link/src/windows.rs` |
+| **C-B1c** | The list, the search and their messages: `folders.json`, numbers, lengths. Opus | `crates/dawai/src/library.rs`, `crates/link/src/`, `app/link/messages.ts` |
+| **B4** | The rows and the search in the browser, with every sentence above. Sonnet | `app/views/sounds.tsx` |
 
 C-B1a and C-B1b can go side by side, then C-B1c, then B4. C-B2 and C-B3 come after C-B1c.
 
-**For the Tester,** with a try's app (it has an id of its own), made-up files and folders made for it:
-1. Pick a folder in Documents. Does macOS ask, and in whose name? And for the folders inside it?
-2. The same after quitting dawai, after restarting the Mac, and with a newly built copy.
-3. Say no. Is it `EPERM`, and does "Look again" work after allowing it in Settings? Also with a new copy, where Settings may still show the old answer.
-4. While the question is open: does the music go on, and does dawai quit?
-5. End the window's process by force and open the app again, so that `dawai-program` played on. Can it still read?
-6. Files and a folder that are only online: listed, and still only online afterwards.
-7. A folder outside the places in part 1, an external disk, and a network disk that's cut off while it's read.
+**What the first copy will show.** Nothing is tried on the owner's Mac before it, and no copy's round asks for a permission or picks a folder. So these stay open until the owner uses it:
+1. Does macOS ask for a folder in Documents that was picked in the dialog, and in whose name? And for the folders inside it?
+2. Does it ask again after quitting dawai, after restarting the Mac, and with a new copy?
+3. After "Don't Allow", does "Look again" work once it's allowed in Settings? Also with a new copy, where Settings may still show the old answer.
+4. After the window crashed and `dawai-program` played on, can it still read?
+5. Do files and folders that are only online stay only online?
 
-1 to 3 matter most, and a small throwaway app can answer them before C-B1b is built.
+**Tried instead, before that**
+- **On Linux:** the reading, the limits, links and the search on made-up folders. A pretend disk that hangs, is unplugged or says no, and a pretend question that nobody answers: the song plays on, and dawai saves and quits.
+- **On GitHub's Mac:** that macOS takes both settings of part 3, that a tree of files is the same afterwards, and how long 20,000 files take.
+- **Neither can show** macOS's own question, or a file that's really only in iCloud.
 
-## 9. What to tell the owner first
+## 9. For the notes of the first copy with folders
 
-> You'll be able to add folders of your own to dawai's browser. You pick each one in the Mac's usual dialog, and dawai lists the sounds in it.
+> **New: your own folders in the browser.** In the browser, choose Folders, then "+ Folder…", and pick a folder. dawai lists the sounds in it. It only reads there: it never changes, moves or adds a file, and never downloads anything from iCloud.
 >
-> dawai only reads there. It never changes, moves or adds a file, and never downloads anything from iCloud: what's only online is shown as that.
+> **The Mac may ask you something.** When you open a folder in Documents, Desktop, Downloads, iCloud Drive or on another disk, the Mac may ask whether dawai may read there. Press "Allow" if you picked that folder. It may ask once for each of these places, and probably again after each new copy of dawai. That's harmless.
 >
-> For Documents, Desktop, Downloads, iCloud Drive and other disks, the Mac may ask whether dawai may read there. It's the Mac asking, and "Allow" is right if you picked that folder. If you say no, the folders you picked in that place stay empty, and you can change it in System Settings.
+> **If you pressed "Don't Allow":** the folder stays in the list and says that it can't be read. Nothing else in dawai changes. To allow it after all, open System Settings, then Privacy & Security, then Files & Folders, and switch on that place under dawai. Then press "Look again" in the browser. If it still says no, quit dawai and open it again.
 >
-> It will probably ask again after each new copy of dawai, because our copies aren't registered with Apple. That's harmless. If it gets annoying, there are ways to stop it, and one of them costs money, so you'd decide that.
->
-> One question for you: should agents be able to look through these folders too? They could then find sounds there for you, and they'd see the names of the files in them. Today they can already add a sound file if they're told where it is.
+> **This is the first time it runs on a real Mac.** If the Mac asks more often than this, or a folder stays empty although you allowed it, tell us which place it was in.
