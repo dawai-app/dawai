@@ -325,10 +325,14 @@ By keyboard: the arrows only move from row to row, Enter plays and stops, and â†
 
 ## B6. The preview at the browser's foot
 
+**On GitHub: #1893, and the core's part #1892. Those hold, not this draft.**
+
 **Comes after** B1, and a small one in the core for the shape of dawai's own sounds. A sample's shape is there already.
 **Done when** the foot shows what was last listened to: play or stop, its name and its waveform, with a line that moves while it plays, as drawn. Before that it says "Click to preview. Drag to a track." (the second half once B2 is in), with "Importâ€¦" beside it. It keeps one height, so the list above never jumps.
 
 ## B2. Dragging out of the browser
+
+**On GitHub: #1890 and #1891. Those hold, not this draft.**
 
 **Done when** a sound, an effect or a recording is dragged onto a track (in Song, Clips, Sound and the mixer), between two devices, onto Master, to an empty slot, or to "+ Track". The place lights up, and beside the pointer it says what will happen: "Bass: between Filter and Drive". Where it can't go, it says why. The notice has Undo.
 - **On Master an effect goes exactly where it's let go,** also after the limiter: "Master: after Limiter". Dropped on Master itself, it goes where "+ Add" puts it with nothing chosen.
