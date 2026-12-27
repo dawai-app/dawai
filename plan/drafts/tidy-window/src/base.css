@@ -348,10 +348,11 @@ input { user-select: text; -webkit-user-select: text; }
 .gn > header { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 8px; } .gn > header .sp { flex: 1; } .gn > header .dim { font-size: 12px; margin-left: 4px; }
 .gn .grip { flex: 0 1 auto; min-width: 0; min-height: 26px; padding: 0; font-weight: 620; font-size: 13px; text-align: left; overflow: hidden; text-overflow: ellipsis; cursor: grab; display: inline-flex; align-items: center; gap: 5px; }
 .dv > header .grip { flex: 1; } .gn .icon { width: 15px; height: 15px; }
-.sw { flex: none; min-width: 24px; min-height: 24px; padding: 0 4px; font-size: 12px; color: var(--dim); } .sw:hover { color: var(--ink); }
+.sw { flex: none; min-width: 24px; min-height: 24px; padding: 0 4px; font-size: 12px; color: var(--dim); } .sw:hover { color: var(--ink); } .gn .sw { background: none; } .gn .sw[aria-pressed="false"] { background: var(--ink); color: var(--dark); }
+.dev .grip { display: inline-flex; align-items: center; gap: 5px; } .dev .grip .icon { width: 15px; height: 15px; }
 .ib.tiny { min-width: 24px; height: 24px; padding: 0 3px; background: none; }
 .pic { display: block; width: calc(100% - 12px); height: 36px; margin: 0 6px 4px; background: var(--well); border-radius: 3px; } .pic path { fill: none; stroke: var(--c); stroke-width: 1.6; vector-effect: non-scaling-stroke; } .mod .pic path { stroke: var(--ink); } .dead .pic path { stroke: var(--dim); }
-.kns.g { display: grid; padding: 2px 6px; justify-items: center; row-gap: 0; } .gk { position: relative; height: 72px; } .gk .kn { width: 56px; } .gk .fc { width: 38px; height: 38px; }
+.kns.g { display: grid; padding: 2px 6px; justify-items: center; row-gap: 0; } .gk { position: relative; height: 72px; } .gk .kn { width: 62px; } .gk .fc { width: 38px; height: 38px; }
 .dead.gn { opacity: 1; } .dead.gn > .kns, .dead.gn > .pic { opacity: .4; }
 .wavem { position: absolute; right: -10px; top: -3px; color: var(--ink); } .wavem .icon { width: 13px; height: 13px; }
 .gn.pick { box-shadow: 0 0 0 2px var(--ink); } .gn.moved { box-shadow: 0 0 0 2px var(--ink); }
@@ -360,7 +361,7 @@ input { user-select: text; -webkit-user-select: text; }
 .inrk { height: 22px; padding: 0 8px; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gn.rk { box-shadow: 0 0 0 1.5px var(--edge); } .gn.rk.pick { box-shadow: 0 0 0 2px var(--ink); }
 .gn.rkf { background: color-mix(in srgb, var(--raised) 45%, var(--well)); box-shadow: 0 0 0 1.5px var(--edge); } .gn.rkf.pick { box-shadow: 0 0 0 2px var(--ink); }
-.rkf > header { height: 28px; } .rkk { display: flex; align-items: center; gap: 2px; padding: 2px 10px 0 14px; } .rkk .gk { flex: 0 0 58px; } .rkk > .b { margin-left: 8px; background: var(--lifted); }
+.rkf > header { height: 28px; } .rkk { display: flex; align-items: center; gap: 2px; padding: 2px 10px 0 10px; } .rkk .gk { flex: 0 0 63px; } .rkk > .b { margin-left: 8px; background: var(--lifted); }
 .fr1 { position: absolute; border: 1.5px solid var(--line); border-radius: 6px; } .fr1 b { position: absolute; left: 12px; top: 4px; font-size: 12px; color: var(--dim); pointer-events: none; }
 .cab { position: absolute; inset: 0; fill: none; pointer-events: none; overflow: visible; } .cab > path { stroke: var(--c); stroke-width: 5; stroke-linecap: round; } .cab > path.in { stroke-width: 5; }
 .cab .thin { stroke: var(--dim); stroke-width: 1.5; } .cab circle { fill: var(--dim); } .cab .near { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; } .cab .near:hover { stroke: #f3eede30; } .cab .sc1 { stroke-width: 1.75; fill: none; }

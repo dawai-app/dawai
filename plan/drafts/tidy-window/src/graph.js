@@ -1,7 +1,7 @@
 // The Sound view: a track's sound as a graph, and the whole song's. A rack is a group of devices with a name and knobs of
 // its own: it can stand anywhere, folds up to those knobs, and holds devices as a track does.
 S.z = 1; S.pos = {}; S.pick = []; S.map = null;
-const GAP = 28, HEAD = 28, PIC = 42, ROW = 72, COL = 58;
+const GAP = 22, HEAD = 28, PIC = 42, ROW = 72, COL = 63;
 
 // ——— the small picture on each device, drawn from its knobs ———
 const PW = 100, PH = 36;
@@ -22,7 +22,7 @@ const picture = (b) => `<svg class="pic" viewBox="0 0 ${PW} ${PH}" preserveAspec
 
 // ——— where everything stands ———
 const colsOf = (b) => Math.min(2, Math.max(1, b.knobs.length));
-const sizeOf = (b) => { if (S.z < 1) return { w: 118, h: 68 }; const c = colsOf(b), rows = Math.ceil(b.knobs.length / c); return { w: b.rack ? 176 : Math.max(128, c * COL + 12), h: HEAD + (b.rack ? 22 : PIC) + rows * ROW + 8 }; };
+const sizeOf = (b) => { if (S.z < 1) return { w: 118, h: 68 }; const c = colsOf(b), rows = Math.ceil(b.knobs.length / c); return { w: b.rack ? 176 : Math.max(134, c * COL + 12), h: HEAD + (b.rack ? 22 : PIC) + rows * ROW + 8 }; };
 /** Lays out a row of devices with what moves them below. Gives back the things to draw and how much room they take. */
 function lay(holder, x, y, out, mods = holder.mods ?? []) {
   let right = x, bottom = y; const ends = [];
@@ -30,23 +30,24 @@ function lay(holder, x, y, out, mods = holder.mods ?? []) {
     const p = S.pos[b.id] ?? [0, 0], X = bx + p[0], Y = by + p[1];
     if (b.rack && b.open) {
       const kn = S.z < 1 ? 0 : ROW + 8, at = { x: X, y: Y, frame: true, b, kn }; out.frames.push(at);
-      const inner = lay(b, X + 14, Y + HEAD + kn + 24, out); at.w = Math.max(inner.right - X + 14, S.z < 1 ? 150 : b.knobs.length * COL + 96); at.h = inner.bottom - Y + 14;
-      if (inner.first) out.cables.push({ from: [X, Y + 14], to: [inner.first.x, inner.first.y + 14], inside: true }, { from: [inner.last.x + inner.last.w, inner.last.y + 14], to: [X + at.w, Y + 14], inside: true });
+      const inner = lay(b, X + 10, Y + HEAD + kn + (b.note ? 50 : 22), out); at.w = Math.max(inner.right - X + 10, S.z < 1 ? 150 : b.knobs.length * COL + 96); at.h = inner.bottom - Y + 14;
+      if (inner.first && !b.note) out.cables.push({ from: [X, Y + 14], to: [inner.first.x, inner.first.y + 14], inside: true }); if (inner.first) out.cables.push( { from: [inner.last.x + inner.last.w, inner.last.y + 14], to: [X + at.w, Y + 14], inside: true });
       return at;
     }
     const at = { ...sizeOf(b), x: X, y: Y, b }; out.nodes.push(at); return at;
   };
   const row = [], n = holder.note ?? 0;
   if (n) { // what runs once for each note stands in a frame of its own
-    const l = lay({ boxes: holder.boxes.slice(0, n), mods }, x + 14, y + 34, out), at = { x, y, w: l.right - x + 14, h: l.bottom - y + 14 }; mods = [];
-    out.notes.push(at); row.push({ ...at, y: y + 20 }); if (l.first) out.cables.push({ from: [x, y + 34], to: [l.first.x, l.first.y + 14], inside: true }, { from: [l.last.x + l.last.w, l.last.y + 14], to: [x + at.w, y + 34], inside: true }); right = x + at.w + GAP; bottom = l.bottom + 14;
+    const l = lay({ boxes: holder.boxes.slice(0, n), mods }, x + 10, y, out), at = { x, y: y - 30, w: l.right - x + 10, h: l.bottom - y + 42 }; mods = [];
+    out.notes.push(at); row.push({ ...at, y }); if (l.last) out.cables.push({ from: [l.last.x + l.last.w, l.last.y + 14], to: [x + at.w, y + 14], inside: true }); right = x + at.w + GAP; bottom = l.bottom + 12;
   }
   for (const b of holder.boxes.slice(n)) { const at = one(b, right, y); row.push(at); right = Math.max(right, at.x - (S.pos[b.id]?.[0] ?? 0) + at.w) + GAP; bottom = Math.max(bottom, at.y + at.h); }
   row.forEach((a, i) => { if (i) out.cables.push({ from: [row[i - 1].x + row[i - 1].w, row[i - 1].y + 14], to: [a.x, a.y + 14] }); });
+  const under = new Map(), all1 = mods.map((m) => [m, row.find((a) => m.to.some(([id]) => id === a.b?.id)) ?? row[0]]); all1.forEach(([m, t]) => under.set(t, (under.get(t) ?? -12) + sizeOf(m).w + 12));
   for (const m of mods) {
     const t = row.find((a) => m.to.some(([id]) => id === a.b?.id)) ?? row[0]; if (!t) continue;
-    const taken = out.nodes.filter((n) => n.mod && n.under === t).reduce((w, n) => w + n.w + 14, 0), p = S.pos[m.id] ?? [0, 0];
-    if (!t.b) continue; const at = { ...sizeOf(m), x: t.x + taken + p[0], y: t.y + t.h + 30 + p[1], b: m, mod: true, under: t }; out.nodes.push(at); bottom = Math.max(bottom, at.y + at.h); right = Math.max(right, at.x + at.w + GAP);
+    const taken = out.nodes.filter((n) => n.mod && n.under === t).reduce((w, n) => w + n.w + 12, 0), left = Math.max(x, Math.min(t.x, right - GAP - under.get(t))), p = S.pos[m.id] ?? [0, 0];
+    if (!t.b) continue; const at = { ...sizeOf(m), x: left + taken + p[0], y: t.y + t.h + 30 + p[1], b: m, mod: true, under: t }; out.nodes.push(at); bottom = Math.max(bottom, at.y + at.h); right = Math.max(right, at.x + at.w + GAP);
   }
   return { right: right - GAP, bottom, first: row[0], last: row.at(-1), row };
 }
@@ -57,16 +58,16 @@ const drop = ([a, b], [c, d]) => { const m = Math.max(12, Math.abs(d - b) / 2) *
 
 function graph(t) {
   const out = { frames: [], nodes: [], cables: [], notes: [] }, thin = [];
-  let x = 16; const y = 18, from = sendersTo(t.id), inputs = from.length && (!t.clips.length);
+  let x = 14; const y = t.note ? 48 : 18, from = sendersTo(t.id), inputs = from.length && (!t.clips.length);
   let ins = "";
   if (inputs) { const h = Math.min(8, from.length) * 26 + 40; ins = `<section class="gn inp" style="left:${x}px;top:${y}px;width:196px;height:${h}px"><header><b>Inputs ${from.length}</b></header><ul data-scroll="inp">${from.map((f) => `<li style="${tint(f)}"><button type="button" class="tn" data-do="sel:${f.id}" data-f="in:${f.id}"><span>${esc(f.name)}</span></button>${t.letter ? sendKnob(f, t.id).replace('data-f="', 'data-f="gin:') : ""}</li>`).join("")}</ul></section>`; x += 196 + GAP; }
   let last = inputs ? [x - GAP, y + 14] : null; const l = lay(t, x, y, out); if (l.first && last) out.cables.push({ from: last, to: [l.first.x, l.first.y + 14] }); if (l.last) { last = [l.last.x + l.last.w, l.last.y + 14]; x = l.right + GAP; }
   const frame = out.notes.map((f) => `<div class="fr1" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px"><b>Notes</b></div>`).join("");
-  const end = { x, y, w: 166, h: S.z < 1 ? 68 : t.id === "main" ? 96 : song.sends.length ? 196 : 146 }; if (last) out.cables.push({ from: last, to: [x, y + 14] });
+  const end = { x, y, w: 160, h: S.z < 1 ? 68 : t.id === "main" ? 96 : song.sends.length ? 196 : 146 }; if (last) out.cables.push({ from: last, to: [x, y + 14] });
   // Thin cables: from an LFO, an envelope or a rack's knob to each knob it moves.
   const where = (id) => out.nodes.find((a) => a.b.id === id) ?? out.frames.find((a) => a.b.id === id);
   for (const m of out.nodes.filter((a) => a.mod)) m.b.to.forEach(([id, k], i) => { const a = where(id); if (a) thin.push([drop([m.x + m.w / 2, m.y], spot(a, k)), `cut:${m.b.id}:${i}`, spot(a, k)]); });
-  for (const f of out.frames) f.b.knobs.forEach((k, j) => (k.to ?? []).forEach(([id, n], i) => { const a = where(id); if (a && S.z >= 1) { const s = [f.x + 14 + (j + 0.5) * COL, f.y + HEAD + ROW + 8]; thin.push([drop(s, spot(a, n, true)), `cutk:${f.b.id}:${j}:${i}`, spot(a, n, true)]); } }));
+  for (const f of out.frames) f.b.knobs.forEach((k, j) => (k.to ?? []).forEach(([id, n], i) => { const a = where(id); if (a && S.z >= 1) { const s = [f.x + 10 + (j + 0.5) * COL, f.y + HEAD + ROW + 8]; thin.push([drop(s, spot(a, n, true)), `cutk:${f.b.id}:${j}:${i}`, spot(a, n, true)]); } }));
   let side = ""; for (const a of out.nodes) if (a.b.side) { const s = track(a.b.side), Y = a.y + a.h + 30; side += `<button type="button" class="gn sidec" style="left:${a.x}px;top:${Y}px;${tint(s)}" data-do="pop:side-${a.b.id}" data-f="pop:side-${a.b.id}" data-tip="Sidechain: ${esc(s.name)}|This device follows ${esc(s.name)}.">Sidechain: <b>${esc(s.name)}</b></button>`; a.sidey = Y; }
   const W = end.x + end.w + 24, H = Math.max(...out.nodes.map((a) => a.y + a.h), ...out.nodes.map((a) => (a.sidey ?? 0) + 28), ...out.frames.map((a) => a.y + a.h), ...out.notes.map((a) => a.y + a.h), end.y + end.h, 200) + 24, live = t.playing >= 0 && !t.mute;
   return `<div class="graph${S.z < 1 ? " far" : ""}${live ? " live" : ""}" style="${tint(t)};width:${W}px;height:${H}px" data-graph="${t.id}">${out.frames.map(rackFrame).join("")}${frame}
@@ -76,15 +77,15 @@ function graph(t) {
 const kn3 = (b) => `<div class="kns g" style="grid-template-columns:repeat(${colsOf(b)},1fr)">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}</div>`;
 const gknob = (b, k, i) => `<span class="gk${k.moved ? " mv" : ""}"${k.moved ? ` data-mod="${k.moved}"` : ""}>${knob(`knob:${b.id}:${i}`, k.n, k.v, k.t, "", k.off ? OFFMARK : k.moved ? `<i class="wavem">${icon("wavy")}</i>` : "")}${b.rack ? `<button type="button" class="port dn" data-port="rk:${b.id}:${i}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</span>`;
 const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : picture(b)}${S.z < 1 ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
-const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="dim">Rack</span><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|Then click what it should move.")}</div>`}</section>`; };
+const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|Then click what it should move.")}</div>`}</section>`; };
 
 // ——— the whole song: every track, where it goes, and what feeds what ———
 const canvasW = () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - (S.agents2 ? 236 : 0) - 14;
 function songGraph() {
-  const own = song.tracks.filter((t) => t.clips.length), hubs = song.tracks.filter((t) => !t.clips.length), R = 33, H = Math.max(own.length * R, 300) + 20, x1 = 24, W = Math.max(canvasW(), 860), hx = W - 324, mx = W - 122, rowW = hx - 100 - x1;
-  const ay = (i) => 12 + i * R, hy = (i) => 24 + i * ((H - 60) / Math.max(1, hubs.length)), my = 60; let p = "";
-  const hub = (id) => hubs.findIndex((h) => h.id === id), end = x1 + rowW;
-  own.forEach((t, i) => { const y = ay(i) + 13, h = hub(t.out), to = h >= 0 ? [hx, hy(h) + 13] : [mx, my + 13]; p += `<path class="out${t.playing < 0 ? " idle" : ""}" data-a="${t.id}" style="stroke:${t.colour}" d="M${x1 + 20} ${y}H${end}C${end + 50} ${y} ${to[0] - (h >= 0 ? 50 : 90)} ${to[1]} ${to[0]} ${to[1]}"/>`; for (const [id] of song.sends) if (t.sends[id] > 0) { const q = hy(hub(id)) + 20; p += `<path class="send" data-a="${t.id}" data-b="${id}" style="stroke:${t.colour}" d="M${end} ${y}C${end + 55} ${y} ${hx - 55} ${q} ${hx} ${q}"/>`; } });
+  const hub = (id) => hubs.findIndex((h) => h.id === id), own = song.tracks.filter((t) => t.clips.length), hubs = song.tracks.filter((t) => !t.clips.length), R = 33, H = Math.max(own.length * R + 20, 760), x1 = 24, W = Math.max(canvasW(), 860), hx = W - 324, mx = W - 122, rowW = hx - 100 - x1;
+  const ay = (i) => 12 + i * R, tall = hubs.map((h) => 44 + h.boxes.length * 27), hy = (i) => 12 + tall.slice(0, i).reduce((a, b) => a + b, 0), my = hubs.length ? hy(hubs.length) + 14 : 12, straight = own.filter((t) => hub(t.out) < 0); let p = "";
+  const end = x1 + rowW;
+  own.forEach((t, i) => { const y = ay(i) + 13, h = hub(t.out), to = [hx, hy(h < 0 ? 0 : h) + 13], q0 = hubs.length ? my + 13 + (straight.indexOf(t) - straight.length / 2) * 4 : y; p += h < 0 ? `<path class="out${t.playing < 0 ? " idle" : ""}" data-a="${t.id}" style="stroke:${t.colour}" d="M${x1 + 20} ${y}H${end}C${end + 60} ${y} ${hx - 70} ${q0} ${hx - 10} ${q0}H${mx - 60}C${mx - 25} ${q0} ${mx - 25} ${my + 13} ${mx} ${my + 13}"/>` : `<path class="out${t.playing < 0 ? " idle" : ""}" data-a="${t.id}" style="stroke:${t.colour}" d="M${x1 + 20} ${y}H${end}C${end + 50} ${y} ${to[0] - 50} ${to[1]} ${to[0]} ${to[1]}"/>`; for (const [id] of song.sends) if (t.sends[id] > 0) { const q = hy(hub(id)) + 20; p += `<path class="send" data-a="${t.id}" data-b="${id}" style="stroke:${t.colour}" d="M${end} ${y}C${end + 55} ${y} ${hx - 55} ${q} ${hx} ${q}"/>`; } });
   hubs.forEach((h, i) => { p += `<path class="out" data-a="${h.id}" style="stroke:${h.colour}" d="${bend([hx + 160, hy(i) + 13], [mx, my + 13])}"/>`; });
   return `<div class="graph whole" style="width:${W}px;height:${H}px"><svg class="cab" width="${W}" height="${H}" aria-hidden="true">${p}<g id="sides"></g></svg>${own.map((t, i) => `<div class="tr1" data-track="${t.id}" data-over="${t.id}" style="top:${ay(i)}px;left:${x1}px;width:${rowW}px;${tint(t)}">${nameOf(t, t.playing >= 0 ? "lit" : "tile").replace('data-do="sel:', 'data-do="into:')}${chips(t, "x", "whole")}</div>`).join("")}${hubs.map((h, i) => `<section class="gn hub" data-track="${h.id}" data-over="${h.id}" style="left:${hx}px;top:${hy(i)}px;width:160px;${tint(h)}">${nameOf(h, "lit").replace('data-do="sel:', 'data-do="into:')}${chips(h, "y", "hub")}</section>`).join("")}<section class="gn hub" data-track="main" style="left:${mx}px;top:${my}px;width:112px;${tint(song.master)}">${nameOf(song.master, "tile").replace('data-do="sel:', 'data-do="into:')}${chips(song.master, "y", "hub")}</section></div>`;
 }
