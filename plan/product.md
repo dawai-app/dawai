@@ -26,7 +26,7 @@ A fairly standard DAW that agents can play as well as a person can.
 - **Racks:** devices next to each other on a track or on Master, grouped under one name with a few knobs of their own. A rack folds up to those knobs. It can hold an instrument, effects or both; on Master, effects only. A rack can't hold another rack yet. Grouping devices, and ungrouping them, changes nothing you hear. The whole rack can be switched off.
 - A sampler, granular sounds and sample import. Any part can be rendered to a new sample.
 - Stutter, drawn on a timeline.
-- A mixer where any track can feed any other. Master is a track like the others, and its limiter is an effect like any other.
+- A mixer where any track can feed any other. Master is a track like the others, and its limiter is an effect like any other: effects there go in any order, also after the limiter, or without one. A new song starts with a limiter last. The owner, on 27 December 2026: "Someone making music can add whatever they want to the master in any order, some might not want a limiter."
 - Sidechain. This is only a compressor whose trigger comes from another track, not a special feature. Other effects can have a trigger too.
 - One system for automation, LFOs, envelopes and macros.
 - **Macros:** one knob that moves several settings. A rack has its own, for what's inside it. The song can have some too, which can move anything: any track, the tempo, and other macros. You can pin a rack's knobs, so they stand in one row with the song's. You show or hide that row from the top bar, in every view. Agents can make and turn macros too.
