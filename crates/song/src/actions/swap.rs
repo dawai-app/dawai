@@ -240,7 +240,7 @@ impl SongDraft<'_> {
             );
             return is_no(
                 wrong,
-                "Add the new one to the final mix, then remove this one",
+                "Add the new one to the final mix instead: it goes before this one",
             );
         }
         if in_a_box && new.runs_once {

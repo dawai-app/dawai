@@ -1599,8 +1599,8 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "main/limiter", "is": "drive"}),
-            "only a limiter can take the place of what comes after the final mix's level. Add the new one to the final mix, then remove \
-             this one",
+            "only a limiter can take the place of what comes after the final mix's level. Add the new one to the final mix \
+             instead: it goes before this one",
         ),
     ] {
         let no = desk.refuses(json!([step]));

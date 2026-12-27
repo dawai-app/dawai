@@ -390,12 +390,14 @@ fn only_a_limiter_takes_a_place_after_the_final_mixs_level() {
         assert_eq!((no.why, no.id), (Why::NotAllowed, Some(node)), "{no}");
         let wrong = "only a squash can take the place of what comes after the final mix's level";
         assert_eq!(no.wrong, wrong);
-        let fix = "Add the new one to the final mix, then remove this one";
+        let fix = "Add the new one to the final mix instead: it goes before this one";
         assert_eq!(no.fix, fix);
     };
     is_refused(&mut desk, limiter);
-    // What it says to do leaves the new one before the level.
+    // What it says to do puts the new one before the level, and the limiter stays last.
     desk.adds(Place::In(Id::MAIN), "wobbler", "Tone");
+    let ways = ["In > Tone > Mute > Level > Squash > Out"];
+    assert_eq!(desk.ways(arrives), ways);
     desk.does(|draft| draft.take_out(limiter));
     assert_eq!(desk.ways(arrives), ["In > Tone > Mute > Level > Out"]);
     // Also with something between them, and where the sound goes two ways.
