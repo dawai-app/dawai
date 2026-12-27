@@ -3160,6 +3160,14 @@ mod tests {
             assert_eq!(written[field], example[field], "{field}");
         }
 
+        // And of a sound in a folder.
+        let gone = NotHeard {
+            wrong: "That sound isn't there now".into(),
+            fix: Some("Press \"Look again\""),
+        };
+        let written = Answer::not_heard(36, &gone).by_itself;
+        assert_eq!(written, self::example("dawai-refused-in-folder"));
+
         // And of an undo, with the change that the next one tries.
         let longer = |quarters| Step::set(clips, "for", Ticks::from_quarters(quarters));
         let mut edit = |step| stage.edit(vec![step], Ask::person(by())).unwrap().unwrap();

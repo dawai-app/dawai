@@ -14,19 +14,23 @@ use link::{NotHeard, Of, SOUNDS, Silent, Sort, TriedInFolder, TryInFolder, TrySo
 use song::{
     AddSample, By, Id, Kind, Record, Recording, Records, Refusal, Song, SongDraft, Step, Value, Who,
 };
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use translator::{Guest, Recordings, is_guests};
 
 /// So many seconds after the last key is up it goes with the next plan.
 const STAYS: i64 = 30;
 /// And one from a folder, which has megabytes of its own. Only a hit rings on for long, and that's a short file.
 const STAYS_READ: i64 = 10;
+/// So many seconds after it went from the plans, no plan plays the end of it any more.
+const RINGS_OUT: i64 = 1;
 /// What plays a sound that has no named row.
 const MIDDLE_C: u8 = 60;
 
 #[derive(Default)]
 pub(super) struct Guests {
     now: Option<Now>,
+    /// Sounds from a folder that went, and how many samples the player had been asked for when that was seen.
+    gone: Vec<(Weak<[[f32; 2]]>, Option<i64>)>,
     /// How many there have been.
     count: u32,
     /// A key is being pressed for it, so another player gets it too.
@@ -97,13 +101,37 @@ impl Guests {
             true => self.now.iter_mut().for_each(|now| {
                 (now.is_in, now.down_at) = (false, 0);
             }),
-            false => self.now = None,
+            false => {
+                self.goes();
+            }
         }
+        // It counts from its own beginning.
+        self.gone.iter_mut().for_each(|(_, since)| *since = None);
     }
 
     /// Says whether there was one.
     pub(super) fn goes(&mut self) -> bool {
-        self.now.take().is_some()
+        let Some(now) = self.now.take() else {
+            return false;
+        };
+        if let TriedSound::InFolder(read) = &now.of {
+            self.gone.push((Arc::downgrade(&read.sound.sound()), None));
+        }
+        true
+    }
+
+    /// Whether one that went is still in a plan, long after its end was heard. `rate`: of the player.
+    fn is_one_still_kept(&mut self, given: i64, rate: u32) -> bool {
+        self.gone.retain(|(sound, _)| sound.strong_count() > 0);
+        let mut is_kept = false;
+        for (_, since) in &mut self.gone {
+            let from = *since.get_or_insert(given);
+            if given - from >= RINGS_OUT * i64::from(rate) {
+                // The next plan has a while too.
+                (*since, is_kept) = (Some(given), true);
+            }
+        }
+        is_kept
     }
 
     /// What was read of this sound in a folder, if it's the one that's there.
@@ -316,6 +344,7 @@ impl OpenSong {
         };
         let is = Guest::new(small.records(), track, recordings, self.guests.count)
             .map_err(|_| "that sound can't be played by itself")?;
+        self.guests.goes();
         self.guests.now = Some(Now {
             key: its_key(small.records()).unwrap_or(MIDDLE_C),
             is,
@@ -404,27 +433,31 @@ impl OpenSong {
     }
 
     /// What was read of a sound in a folder takes memory only for as long as it's heard. So once it's over, the player gets a plan
-    /// without it. Not with a device that's closed: it would take none.
+    /// without it. That one still has its end, as for any sampler that goes, so there's another plan a second later. Not with a
+    /// device that's closed: it would take none.
     pub(crate) fn lets_go_of_what_was_read(&mut self) {
         let now = self.guests.now.as_ref();
-        let Some(now) = now.filter(|now| matches!(now.of, TriedSound::InFolder(_))) else {
-            return;
-        };
-        let is_in = now.is_in;
-        if !self.guest_is_over() {
-            return;
-        }
-        if !is_in || self.heard.is_none() {
+        let read = now.filter(|now| matches!(now.of, TriedSound::InFolder(_)));
+        let is_in = read.is_some_and(|now| now.is_in);
+        let is_over = read.is_some() && self.guest_is_over();
+        if is_over && (!is_in || self.heard.is_none()) {
             self.guests.goes();
             self.held.lets_go_of_guests();
-        } else if self.follows_at_once() {
-            self.guest_is_different();
-            if self.stage.is_playing() {
-                self.hand_over();
-            } else {
-                // If it can't, the player stays as it is, and it's tried again.
-                let _ = self.catches_up();
-            }
+        }
+        let follows = self.follows_at_once();
+        let Some(heard) = self.heard.as_ref().filter(|_| follows) else {
+            return;
+        };
+        let is_kept = self.guests.is_one_still_kept(heard.given(), heard.rate);
+        if !(is_over && is_in || is_kept) {
+            return;
+        }
+        self.guest_is_different();
+        if self.stage.is_playing() {
+            self.hand_over();
+        } else {
+            // If it can't, the player stays as it is, and it's tried again.
+            let _ = self.catches_up();
         }
     }
 }

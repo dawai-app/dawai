@@ -9,7 +9,6 @@ use crate::picked::Picked;
 use link::Dawai;
 use sound_files::float_wav;
 use stage::{Ask, When};
-use std::sync::Weak;
 use std::time::Duration;
 
 const RATE: u32 = 8_000;
@@ -172,7 +171,8 @@ fn its_memory_goes_by_itself() {
         Dawai::let_go_note(&mut open, (1, 1));
         goes_on(&mut open, 9);
         assert!(one.strong_count() > 0, "it could still ring");
-        goes_on(&mut open, 3);
+        // It's in the first plan without it for its end, and in the second it's gone.
+        goes_on(&mut open, 6);
         until("it's freed", || one.strong_count() == 0);
         assert!(open.guests.now.is_none());
 
@@ -183,7 +183,7 @@ fn its_memory_goes_by_itself() {
         goes_on(&mut open, 1);
         press(&mut open, 3, numbers[1]);
         assert_eq!(answer(&mut open).1, Ok(None));
-        goes_on(&mut open, 1);
+        goes_on(&mut open, 4);
         until("the first is freed", || one.strong_count() == 0);
     }
 }
