@@ -49,7 +49,8 @@ test("\"?\" opens it and shuts it again, so do Escape and Close, and only Space 
 
 test("it reads well, not while typing, and the Mac's menu opens it, with patches first in the Sound tab", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend&tab=sound"), sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
-  await page.getByRole("tab", { name: "About", exact: true }).click();
+  await page.locator(".song-name > .button").click();
+  await page.getByRole("button", { name: "About this song…" }).click();
   await page.locator(".about-panel textarea").click();
   await page.keyboard.press("?");
   await settled(page);
