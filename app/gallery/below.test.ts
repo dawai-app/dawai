@@ -51,6 +51,7 @@ test("at first it's open in Clips and shut in Song, and each view keeps what was
   assert.equal(await isOpen(page), true, "Song kept its own");
   await page.reload();
   await page.locator("main").waitFor();
+  await view(page, "Song");
   assert.equal(await isOpen(page), true, "after a reload");
   await view(page, "Clips");
   assert.equal(await isOpen(page), false);
@@ -106,7 +107,7 @@ test("a track's name opens it with that track, and the same name, Hide or Escape
 test("“+ Add” stands after the tabs of the panel", async () => {
   const { page } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
   await bar(page).getByRole("button", { name: "+ Add" }).waitFor();
-  const words = await bar(page).locator("button:visible").allInnerTexts();
+  const words = (await bar(page).locator("button:visible").allInnerTexts()).map((w) => w.split("\n")[0]!.trim());
   assert.deepEqual(words.slice(1, words.indexOf("+ Add") + 1), ["Notes", "Sound", "Automation", "Stutter", "+ Add"]);
   assert.equal(words.at(-1), "Hide");
 });

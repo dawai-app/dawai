@@ -462,7 +462,7 @@ html { overscroll-behavior: none; }
 .clips.gave .strips, .clips.gave .corner.foot { display: none; }
 .clips.gave .stops, .clips.gave .corner.stop { bottom: 0; }
 /* And the next 8 bars aren't shown: Upcoming changes has them. */
-@media (height < 720px) {
+@media (height < 660px) {
   .frame:has(> .view > .editor.panel-open) { grid-template-rows: 54px auto 0 minmax(0, 1fr) auto; }
   .frame:has(> .view > .editor.panel-open) > .road.next { display: none; }
 }

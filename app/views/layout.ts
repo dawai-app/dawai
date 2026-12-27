@@ -29,7 +29,7 @@ export function usePinned(): [boolean, (open: boolean) => void] {
 export interface Sides { browser: boolean; agents: boolean }
 
 /** Under this height the mixer and the panel below don't both fit under Clips. `views.css` says the same. */
-const LOW = "(height < 720px)";
+const LOW = "(height < 660px)";
 
 const media = (says: string) => {
   const now = () => matchMedia(says).matches;

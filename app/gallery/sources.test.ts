@@ -19,6 +19,8 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   const { page, faults } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
   const lfo = page.locator(`[data-box-id="${boxed().lfo}"] [aria-pressed]`), panel = page.locator(".box-panel"), rows = panel.locator(".move .what");
   const threshold = page.locator(`[data-box-id="${boxed().duck}"]`).getByRole("slider", { name: "Threshold" });
+  // The screen check presses Escape to take a notice away, and Escape shuts the panel first.
+  const reopen = async () => { const show = page.locator("[data-panel=toggle] button", { hasText: "Show" }); if (await show.count()) await show.click(); };
   await lfo.focus();
   await page.keyboard.press("Enter");
   await panel.getByRole("slider", { name: "How far LFO moves Filter cutoff" }).waitFor();
@@ -38,8 +40,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await panel.getByText("up to −6 dB").waitFor();
   await answered(page);
   await clean(page);
-  // It pressed Escape to take the notice away, and Escape shuts the panel first.
-  await page.locator("[data-panel=toggle] button", { hasText: "Show" }).click();
+  await reopen();
   await panel.getByRole("button", { name: "Remove: LFO moves Filter cutoff" }).focus();
   await page.keyboard.press("Enter");
   await answered(page);
@@ -49,6 +50,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await answered(page);
   assert.deepEqual(await rows.allInnerTexts(), ["Filter cutoff", "Compressor threshold"]);
   await clean(page);
+  await reopen();
 
   // Back in the patch, it still has "Connect…", and a cable to each of the two.
   await panel.locator(".back button").click();

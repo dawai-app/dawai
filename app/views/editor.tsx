@@ -39,7 +39,8 @@ function PanelName({ track, open, onPress }: { track: Channel; open: boolean; on
 }
 
 const Toggle = ({ open, onPress }: { open: boolean; onPress: () => void }) => (
-  <span data-panel="toggle"><Button small onPress={() => andOn(onPress, "toggle")}>{open ? "Hide" : "Show"}</Button></span>
+  // "Hide" leaves the keyboard to what shuts the panel: it goes back to the track's name in the view.
+  <span data-panel="toggle"><Button small onPress={() => (open ? onPress() : andOn(onPress, "toggle"))}>{open ? "Hide" : "Show"}</Button></span>
 );
 
 /** The panel while it's shut: a bar with the chosen track's name. */
