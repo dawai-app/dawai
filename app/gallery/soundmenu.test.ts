@@ -22,10 +22,10 @@ test("a recording can be renamed and removed, and one that's played says why it 
   await pretend(page, (p) => p.by("a2", ...["Rain on a tin roof, recorded from the kitchen window", "Chop", "Clang"].map((name, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   await panel(page).getByText("This song").waitFor();
-  await onto(page, "Clang");
-  await panel(page).getByRole("button", { name: "Clang menu" }).scrollIntoViewIfNeeded();
+  await panel(page).locator(".what .name", { hasText: "Clang" }).scrollIntoViewIfNeeded();
 
-  // Its own button, and the name is typed where it stood. Enter adds nothing.
+  // Its own button, which only a wide window has, and the name is typed where it stood. Enter adds nothing.
+  await page.setViewportSize({ width: 1440, height: 700 });
   await onto(page, "Chop");
   await panel(page).getByRole("button", { name: "Chop menu" }).click();
   await page.getByRole("menuitem", { name: "Rename" }).click();
@@ -36,6 +36,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
   assert.deepEqual((await names(page)).slice(-3), [long, "Break", "Clang"]);
   assert.equal(await focused(page), "Break", "the keyboard is back on the row");
   assert.deepEqual((await sent(page)).map((s) => "field" in s && [s.field, s.now]), [["name", "Break"]]);
+  await page.setViewportSize({ width: 1080, height: 700 });
 
   // Cmd Enter opens the menu of the row that has the keyboard, and Escape in the field leaves the name.
   await page.keyboard.press("Meta+Enter");
@@ -47,8 +48,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
 
   // What dawai refuses stands at the row and in sight, also under the last one, and the recording stays.
   await pretend(page, (p) => { p.refusal = { wrong: "\"Break\" can't be removed while Sampler on Bass plays it", fix: "Remove or change those too", why: "in_use" }; });
-  await onto(page, "Break");
-  await panel(page).getByRole("button", { name: "Break menu" }).click();
+  await panel(page).locator(".what .name", { hasText: "Break" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await answered(page);
   assert.equal((await panel(page).getByRole("alert").innerText()).split("\n")[0], "“Break” can’t be removed while Sampler on Bass plays it.");
