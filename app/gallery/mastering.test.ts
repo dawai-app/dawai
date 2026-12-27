@@ -15,7 +15,7 @@ const open = async (scene: string, view = "Song") => {
   await shown.page.getByRole("heading", { name: "Loudness" }).waitFor();
   return shown;
 };
-const heard = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [JSON.stringify(m.steps)] : m.is === "turn" || m.is === "let_go" ? [`${m.set} ${m.field}`] : [])));
+const heard = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [JSON.stringify(m.steps)] : m.is === "turn" || m.is === "let_go" ? m.all.map((s) => `${s.set} ${s.field}`) : [])));
 /** dawai measures the whole song, and it's this loud. */
 const measured = async (page: Page, loudness: number) => {
   await page.getByRole("button", { name: "Measure", exact: true }).click();

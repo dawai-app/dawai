@@ -15,6 +15,8 @@ mod agent;
 mod became;
 #[path = "together/chosen.rs"]
 mod chosen;
+#[path = "together/drags.rs"]
+mod drags;
 #[path = "together/exports.rs"]
 mod exports;
 #[path = "together/files.rs"]

@@ -11,7 +11,7 @@ import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery(), ids = sending();
 /** What has been asked to change: each step's thing, field and value. */
-const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("now" in m ? [[m.set, m.field, m.now]] : []) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
+const changed = (page: Page) => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? ("back" in m ? [] : m.all.map((s) => [s.set, s.field, s.now])) : "steps" in m ? m.steps.map((s) => ("remove" in s ? [s.remove, "removed"] : "set" in s ? [s.set, s.field, s.now] : [])) : []))) as Promise<unknown[][]>;
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const panel = (page: Page, track: string) => page.getByRole("dialog", { name: `Output of ${track}` });
 const slider = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });

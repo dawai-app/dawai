@@ -592,8 +592,8 @@ fn turns_the_level(open: &mut OpenSong, to: f64) {
     let level = records.own_node(Id::MAIN, Part::Level).unwrap();
     let step = Step::set(level, "set.level", to);
     let drag = || Ask::person(by()).in_group("drag");
-    Dawai::turns(open, step.clone(), drag()).unwrap();
-    Dawai::lets_go(open, step, drag()).unwrap();
+    Dawai::turns(open, vec![step.clone()], drag()).unwrap();
+    Dawai::lets_go(open, vec![step], drag()).unwrap();
 }
 
 #[test]
