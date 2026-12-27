@@ -1043,7 +1043,7 @@ function marks() {
   for (const t of all()) for (const h of t.boxes) if (h.rack) for (const k of h.knobs) if (k.to) k.to = k.to.filter(([id]) => h.boxes.some((b) => b.id === id));
   for (const t of all()) { const every = flat(t); every.forEach((b) => b.knobs.forEach((k) => delete k.moved)); for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { const say = (to, name) => to.forEach(([id, i]) => { const k = every.find((b) => b.id === id)?.knobs[i]; if (k) k.moved = k.moved ? `${k.moved}, ${name}` : name; }); for (const m of h.mods ?? []) say(m.to, m.name); if (h.rack) for (const q of h.knobs) say(q.to ?? [], q.n); } }
   song.macros = song.macros.filter((m) => !m.pin || boxOf(m.pin.split(":")[0])); for (const m of song.macros) if (m.pin) { const [id, i] = m.pin.split(":"), k = boxOf(id).b.knobs[i]; m.n = k.n; m.v = k.v; m.t = k.t; }
-  S.pick = S.pick.filter((id) => boxOf(id)); if (S.map && !(S.map[0] === "out" || S.map[0] === "send" ? boxOf(S.map[1]) : S.map[0] === "mod" ? modOf(S.map[1]) : boxOf(S.map[1])?.b.knobs[S.map[2]])) S.map = null;
+  S.pick = S.pick.filter((id) => boxOf(id)); if (S.map && !(["out", "send", "side"].includes(S.map[0]) ? boxOf(S.map[1]) : S.map[0] === "mod" ? modOf(S.map[1]) : boxOf(S.map[1])?.b.knobs[S.map[2]])) S.map = null;
 }
 Object.assign(DO, {
   into(id, b) { S.whole = false; S.sel = id; S.pick = b ? [b] : []; S.map = null; LAYOUT.onInto?.(id); }, show(v) { S.whole = v !== "Track"; S.map = null; S.pick = []; }, tidy() { S.pos = {}; },
