@@ -284,7 +284,7 @@ A rack: neighbours on one track, with a name and knobs of its own that move only
 
 ## K5. Pinning
 
-**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. A pin is saved with the song, can be undone, and agents see it. A copied track or rack has none of its knobs pinned. "Show its rack" goes there.
+**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. A pin is saved with the song, can be undone, and agents see it. A copied track or rack has none of its knobs pinned. A rack moved to another track keeps its pins, and they take the new track's colour. "Show its rack" goes there.
 
 ## K6. The whole rack off and on
 
