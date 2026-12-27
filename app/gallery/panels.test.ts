@@ -10,7 +10,8 @@ import { answered, type Its } from "./pretending.ts";
 const gallery = theGallery();
 const LARGE = { width: 1440, height: 900 }, SMALL = { width: 1080, height: 600 };
 const button = (page: Page, name: "Browser" | "Agents") => page.getByRole("button", { name, exact: true });
-const panel = (page: Page, name: "Browser" | "Agents") => page.getByRole("complementary", { name, exact: true });
+// The one at the right is named by its tab.
+const panel = (page: Page, name: "Browser" | "Agents") => page.locator(name === "Browser" ? "aside.browser" : "aside.side");
 /** Which of the two are open, with each button pressed exactly when its panel is there. */
 async function open(page: Page) {
   await settled(page);
@@ -121,6 +122,28 @@ test("Agents says how many changes are upcoming, and Clipped beside it opens the
   assert.deepEqual(faults, []);
 });
 
+test("in the smallest window the bar doesn't run over, also with all that can stand in it", async () => {
+  const { page, faults } = await gallery.own("view=Song&pretend", (page) => page.setViewportSize(SMALL));
+  await page.locator(".song-name").waitFor();
+  await answered(page);
+  await page.getByRole("button", { name: "Solo Bass" }).click();
+  await answered(page);
+  await page.evaluate(() => {
+    const p = (window as unknown as Its).pretend;
+    p.looping({ now: { from: 8, to: 16, on: true, by: "a2" } });
+    p.saving = { saving: "failing", why: "The disk is full." };
+    p.say({ is: "saving", saving: p.saving });
+    p.clipped = 1;
+    p.place(0, 0, undefined, { main: [1.2, 1.2] });
+  });
+  await page.getByRole("button", { name: "Clipped on Master. Show it" }).waitFor();
+  await settled(page);
+  const bar = await page.locator(".topbar").evaluate((e) => ({ over: Math.max(...[...e.children].filter((c) => !c.matches("[popover], .unseen")).map((c) => c.getBoundingClientRect().right)) - (e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight)), step: e.dataset.step }));
+  assert.ok(bar.over <= 0.5, JSON.stringify(bar));
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
 test("with Agents shut a notice floats above the editor's panel, and with it open stands at its foot", async () => {
   const { page, faults } = await first("&open=bass");
   await page.getByRole("button", { name: "Mute Bass" }).first().waitFor();
@@ -135,11 +158,13 @@ test("with Agents shut a notice floats above the editor's panel, and with it ope
     await settled(page);
     const said = await box(notice), editor = await box(page.locator(".editor"));
     assert.ok(said.y + said.height <= editor.y && said.x + said.width <= size.width && said.x > size.width / 2, JSON.stringify({ said, editor }));
-    await clean(page);
     await button(page, "Agents").click();
+    await page.keyboard.press("Control+s");
+    await notice.waitFor();
     await settled(page);
     const at = await box(notice), agents = await box(panel(page, "Agents"));
     assert.ok(at.x >= agents.x && at.y >= agents.y + agents.height - 1, JSON.stringify({ at, agents }));
+    await clean(page); // after the measuring: it presses Escape, which takes a notice away
   }
   assert.deepEqual(faults, []);
 });

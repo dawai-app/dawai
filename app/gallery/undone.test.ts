@@ -1,4 +1,4 @@
-// A change that's undone but still waits stays in About to land, dim, and nothing marks where it or its undo would land.
+// A change that's undone but still waits stays in Upcoming changes, dim, and nothing marks where it or its undo would land.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { settled, theGallery } from "./open.ts";

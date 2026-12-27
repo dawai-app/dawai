@@ -13,7 +13,7 @@ const keys = (r: Recording) => {
 /** The song's recordings for a menu. It goes by name, so two with the same one are told apart. */
 const menuOf = (all: NonNullable<Song["recordings"]>) => all.map((r, i) => { const before = all.slice(0, i).filter((x) => x.name === r.name).length; return { id: r.id, name: before ? `${r.name} (${before + 1})` : r.name }; });
 
-const NoRecordings = ({ act }: { act: Act }) => <p className="dim">There are no recordings in this song yet. <Button small onPress={act.findSound}>Find a sound</Button></p>;
+const NoRecordings = ({ act }: { act: Act }) => <p className="dim">There are no recordings in this song yet. <Button small onPress={act.findSound}>Search sounds</Button></p>;
 
 const CHOOSE = "Choose a recording";
 

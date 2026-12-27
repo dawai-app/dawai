@@ -75,7 +75,7 @@ test("a row says why it stopped or isn't heard, and one that's stopped can be re
   assert.deepEqual(said.map((s) => s.text), ["Removed “Hat variations”."]);
 });
 
-test("a row says what it isn't heard on and isn't moving, and Start again gives the settings back", async () => {
+test("a row says what it isn't heard on and isn't moving, and Restart gives the settings back", async () => {
   const { pretend, act, lines, filter, hats } = await start();
   const set = filter as Id, field = "set.cutoff";
   pretend.say({ is: "players", players: [
@@ -110,21 +110,21 @@ test("Add player adds it with Undo, starts it, and says why if it didn't", async
   assert.equal(said.at(-1)!.text, "“Vary the notes” is on “Offbeat”, but it didn’t start: it ran out of memory.");
 });
 
-test("a row on its way out has no Start again, since it couldn't be started", async () => {
+test("a row on its way out has no Restart, since it couldn't be started", async () => {
   const { pretend, lines, filter } = await start();
   pretend.say({ is: "players", players: [{ player: "y9" as Id, state: "running", by: "a2", name: "Fills", track: "Hats", not_moving: [{ set: filter as Id, field: "set.cutoff", by: "p1" }] }] });
   await settled();
   assert.deepEqual(lines(), [[undefined, undefined, "Not moving Hats: Cutoff. You took it back.", undefined]]);
 });
 
-test("Keep as notes is only for one that runs on a clip, and says what it did, with Undo", async () => {
+test("Convert to notes is only for one that runs on a clip, and says what it did, with Undo", async () => {
   const { pretend, act, said, dawai } = await start();
   const on = songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).players.map((p) => p.onClip);
   assert.deepEqual(on, [true, undefined, undefined, undefined]);
   act.keepNotes("y1");
   await settled();
   assert.deepEqual(pretend.heard.flatMap((m) => (m.is === "keep_notes" ? [m.player] : [])), ["y1"]);
-  assert.equal(said.at(-1)!.text, "Kept as notes in “Offbeat”. Hat variations has stopped.");
+  assert.equal(said.at(-1)!.text, "Converted to notes in “Offbeat”. Hat variations has stopped.");
   pretend.refusal = { wrong: "It hasn’t finished a loop yet." };
   act.keepNotes("y1");
   await settled();

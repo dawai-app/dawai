@@ -557,7 +557,7 @@ test("a ramp is asked for in the setting's own unit, and what can't be one says 
   assert.deepEqual(await act.ramp!(cutoff.id, "3 kHz", "1"), { field: "to", refused: "Moss has hold of Bass cutoff. Try again when they let go." });
 });
 
-test("a ramp under way is in About to land with the bars left, and Stop ends that one", async () => {
+test("a ramp under way is in Upcoming changes with the bars left, and Stop ends that one", async () => {
   const { act, asked, ids, dawai } = await start(), who = peopleOf(dawai.known(), new Shapes()), music = dawai.known().music!;
   const taken = [{ set: ids.macro, field: "set.value", by: "a2", back: "song" as const, does: "ramp" as const, ends: 16 }, { set: ids.filter, field: "set.cutoff", by: "a2", back: "song" as const, does: "ramp" as const, ends: 0 }];
   const rows = rampsOf(dawai, { taken, tempoTaken: { by: "a2", does: "ramp", to: 96, ends: 8 } }, who, music, 0, 0, []);

@@ -68,10 +68,10 @@ test("many recordings with long names come after dawai's own, in the order they 
   assert.deepEqual(faults, []);
 });
 
-test("with no tracks, Find a sound opens the list, and it can all be done and undone from the keyboard", async () => {
+test("with no tracks, Search sounds opens the list, and it can all be done and undone from the keyboard", async () => {
   const { page, faults } = await open();
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.id !== "main" ? [{ remove: t.id }] : []))));
-  const find = page.getByRole("button", { name: "Find a sound" });
+  const find = page.getByRole("button", { name: "Search sounds" });
   await find.focus();
   await page.keyboard.press("Enter");
   const focused = () => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, " "));
@@ -81,7 +81,7 @@ test("with no tracks, Find a sound opens the list, and it can all be done and un
   assert.equal(await goes(page), "Adds a new track");
   await clean(page);
   await page.keyboard.press("Escape");
-  assert.match(await focused(), /Find a sound/, "back where it was");
+  assert.match(await focused(), /Search sounds/, "back where it was");
   await page.keyboard.press("/");
   await inTheField(page);
   await page.keyboard.press("ArrowDown");
@@ -122,12 +122,12 @@ test("an effect goes last on the chosen track, its box is chosen, and with no tr
   assert.deepEqual(faults, []);
 });
 
-test("a track with no sound has a Find a sound button in its Sound tab", async () => {
+test("a track with no sound has a Search sounds button in its Sound tab", async () => {
   const { page, faults } = await open("Clips");
   await empty(page);
   await page.getByText("Sound", { exact: true }).last().click(); // the editor's tab, below the view of that name
   await clean(page);
-  await page.locator(".no-sound").getByRole("button", { name: "Find a sound" }).click();
+  await page.locator(".no-sound").getByRole("button", { name: "Search sounds" }).click();
   await inTheField(page);
   assert.equal(await goes(page), "Adds to Track 3");
   assert.deepEqual(faults, []);

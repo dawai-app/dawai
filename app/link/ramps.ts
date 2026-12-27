@@ -65,7 +65,7 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
   };
 }
 
-/** The ramps under way, as About to land has them: with the bars left and Stop. One that has arrived isn't there. */
+/** The ramps under way, as Upcoming changes has them: with the bars left and Stop. One that has arrived isn't there. */
 export function rampsOf(dawai: Dawai, { taken, tempoTaken }: Pick<Known, "taken" | "tempoTaken">, who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[]): Change[] {
   // `about` names its track. Not `track`, which would mark that lane where the ramp lands.
   const row = (id: string, by: string, ends: number, text: string, track?: string): Change => ({ id, who: who.get(by) ?? { name: "Someone", shape: 1 }, text, bar: 0, long: Math.max(1, countTo(ends, music, beat, running, bars)), ...(track && { about: [track] }) });

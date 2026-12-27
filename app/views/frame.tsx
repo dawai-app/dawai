@@ -52,7 +52,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       <SoloNote soloed={solo} off={off} onClear={act.clearSolo} />
       {unheard && <span className="not-heard" {...switchedOff(off)}><NotHeard playing={now.playing} /></span>}
       <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} add={act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
-      <span className="stop-agents" {...switchedOff(off)}><Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button></span>
+      <span className="stop-agents" {...switchedOff(off)}><IconButton icon="stop" label="Stop agents" hint="Stop agents (⌘.)" cannot={notYet(act, "stopAgents")} onPress={act.stopAgents} /></span>
       <span ref={keepAt} className="keeps" {...switchedOff(off)}><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>
       {!none && <span className="sides">
         {clipped && <button type="button" className="button master-clipped" aria-label="Clipped on Master. Show it" title="Master has been over 0 dB. Press to see what to do." onClick={onClipped}>Clipped</button>}

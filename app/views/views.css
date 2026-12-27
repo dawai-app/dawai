@@ -10,6 +10,8 @@ html { overscroll-behavior: none; }
 @media (width < 1200px) { .frame.has-browser { --browser-wide: 206px; } }
 .browser { grid-area: browser; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); }
 .browser > .scrolls { flex: 1; padding: 6px 10px 20px; }
+/* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
+@media (width < 1200px) { .browser .finds { flex-wrap: wrap; } .browser .finds .field { flex-basis: 100%; } }
 .topbar .sides { display: flex; gap: 4px; margin-left: auto; }
 .button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
@@ -527,7 +529,7 @@ html { overscroll-behavior: none; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }
 
-/* The Sounds tab. Where a sound will go stays at the top while the list scrolls under it. */
+/* The browser. Where a sound will go stays at the top while the list scrolls under it. */
 .sounds { min-width: 0; }
 /* The headings of these two lists are those of the other tabs, and what one belongs to stands dim beside it. */
 :is(.sounds, .modules) .day { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: var(--text-body); font-weight: var(--weight-strong); }
@@ -555,7 +557,7 @@ html { overscroll-behavior: none; }
 .sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
 .sounds .found .what > * { max-width: 100%; }
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
-/* "+ Add": rows as in Sounds, with what a node does under its name, so why it can't go there is all there. */
+/* "+ Add": rows as in the browser, with what a node does under its name, so why it can't go there is all there. */
 /* As tall as there's room for, at most 420px, and above the button when there's more room there. */
 .popover:has(> .modules) { position-try-order: most-height; width: 320px; max-width: none; max-height: min(420px, calc(100% - 12px)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popover > p[tabindex="-1"]:focus { outline: none; } /* words that only have the keyboard so that they’re read out */

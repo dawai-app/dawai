@@ -188,7 +188,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd
   }, [track, song.tracks, goesBack]);
   // "+ Add" and what it made. That's chosen once it's here, the keyboard goes to it, and for a control, picking starts.
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<{ id: string; control: boolean }>(), plus = useRef<HTMLSpanElement>(null);
-  // Not on Master: its effects are added from the Sounds tab.
+  // Not on Master: its effects are added from the browser.
   const adds = track.id !== "main" && !!act.addNode && !!song.modules?.length, add = () => setAdding(plus.current!.querySelector("button")!);
   useEffect(() => {
     const made = added && [...track.nodes, ...track.controls].find((n) => n.id === added.id);
@@ -258,7 +258,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd
   });
   return (
     <div className={"lane patch" + (connects.sending ? " sending" : "")} onKeyDown={plusKey}>
-      {track.free ? <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Find a sound</Button> {plusButton}</p> : plusButton && barEnd && createPortal(plusButton, barEnd)}
+      {track.free ? <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Search sounds</Button> {plusButton}</p> : plusButton && barEnd && createPortal(plusButton, barEnd)}
       {swaps.panel}
       {taking.menu}
       {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}

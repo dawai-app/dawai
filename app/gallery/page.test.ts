@@ -63,6 +63,7 @@ test("on every view, with each tab open", async () => {
     const { page, faults } = await gallery.open(ask);
     for (const size of SIZES) {
       await page.setViewportSize(size);
+      await settled(page); // a narrow window shuts one of the two
       const panel = (name: string) => page.getByRole("button", { name, exact: true });
       for (const tab of TABS) {
         if ((await panel("Agents").getAttribute("aria-pressed")) !== "true") await panel("Agents").click();

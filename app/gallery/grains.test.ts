@@ -24,7 +24,7 @@ test("Grains is added, and its recording chosen from the keyboard", async () => 
   await add(page, "Grains");
   await panel(page).getByText("There are no recordings in this song yet.").waitFor();
   await panel(page).getByText("No recording", { exact: true }).waitFor();
-  await page.waitForFunction(() => document.activeElement?.textContent === "Find a sound");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Search sounds");
 
   const long = "A very long recording of rain on a tin roof, the second take, with the window left open";
   await bring(page, [long, ...Array.from({ length: 50 }, (_, i) => `Take ${i + 1}`)]);

@@ -495,11 +495,11 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     keepNotes: (id) => {
       const player = song.is(id as Ref, "player"), clip = player && song.is(player.on as Ref, "clip");
       if (!player || !clip) return;
-      const { name } = player, text = `Kept as notes in “${clip.name}”. ${name} has stopped.`;
+      const { name } = player, text = `Converted to notes in “${clip.name}”. ${name} has stopped.`;
       void ask("keep_notes", { player: id as Id }).then((o) => {
         if (o.is === "refused") return say({ id: "kept notes", text: reason(o.why) });
-        tell(o, { name, done: "kept as notes", doing: "keeping as notes" });
-        if (o.is === "done") notice("kept notes", text, o.number, { name: "Keep as notes" });
+        tell(o, { name, done: "converted to notes", doing: "converting to notes" });
+        if (o.is === "done") notice("kept notes", text, o.number, { name: "Convert to notes" });
       });
     },
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
