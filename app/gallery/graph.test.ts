@@ -85,28 +85,30 @@ test("a device's panel opens in the graph's place, and sound can be sent to the 
   assert.deepEqual(faults, []);
 });
 
-test("Whole song has the rows and their cables, and from there a device or a name goes into its track", async () => {
+test("Whole song has a card for each track, and from there a device or a name goes into its track", async () => {
   const { page, faults } = await open();
   await box(page, "Filter").waitFor();
   // By keyboard, and the keyboard stays on the tabs.
   await page.getByRole("tab", { name: "Track", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
-  await page.locator(".sound-row").nth(3).waitFor();
+  await page.locator(".song-card").nth(3).waitFor();
   await focused(page, "Whole song");
-  assert.equal(await page.locator(".sound-row").count(), 4);
-  await page.locator(".sound-row .wire").first().waitFor();
+  assert.equal(await page.locator(".song-card").count(), 4);
+  await page.locator(".song-cables path.out").nth(2).waitFor({ state: "attached" });
   assert.equal(await rail(page).count(), 0);
-  assert.equal(await page.locator(".editor").isVisible(), false);
+  assert.equal(await page.locator(".editor").count(), 0);
   await clean(page, "the whole song");
 
-  await page.locator('.sound-row .node > [data-item]', { hasText: "Filter" }).click();
+  await page.locator(".song-card .node > [data-item]", { hasText: "Filter" }).click();
   await box(page, "Filter").and(page.locator('[aria-pressed="true"]')).waitFor();
   assert.equal(await tile(page, "Bass").getAttribute("aria-pressed"), "true");
 
   await show(page, "Whole song");
-  await page.locator(".sound-row .source").nth(2).click();
+  // By keyboard, a name goes to its graph and the keyboard goes along.
+  await page.locator('.song-card[aria-label="Chords"] .song-head > .track-name').press("Enter");
   await box(page, "Pad").waitFor();
+  await focused(page, "Chords");
   assert.deepEqual(faults, []);
 });
 

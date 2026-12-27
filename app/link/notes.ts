@@ -33,11 +33,13 @@ const UNHEARD: Readonly<Record<Silent, (track: string) => string>> = {
 };
 
 let panels = 0, tried = 0; // `tried`: the last number a tried note got
+/** A tried note or sound needs a number of the window's own. */
+export const nextNote = () => ++tried;
 
 export function noteActs({ dawai, ask, change, tell, say, unsay, notice }: With): NoteActs {
   const { song } = dawai;
   const tryNote: NoteActs["tryNote"] = (track, pitch, velocity) => {
-    const note = ++tried;
+    const note = nextNote();
     void ask("try_note", { track: track as Id, pitch, velocity, note }).then((o) => {
       if (o.is === "refused") say({ id: "tried", text: `You didn’t hear it. ${reason(o.why)}` });
       else if (o.is === "done" && o.silent) say({ id: "tried", text: UNHEARD[o.silent](song.is(track as Ref, "track")?.name ?? "Track") });
@@ -46,7 +48,7 @@ export function noteActs({ dawai, ask, change, tell, say, unsay, notice }: With)
     return () => void ask("let_go_note", { note });
   };
   const trySlice: NonNullable<NoteActs["trySlice"]> = (slice) => {
-    const note = ++tried;
+    const note = nextNote();
     void ask("try_sound", { sample: slice as Id, velocity: 100, note }).then((o) => {
       if (o.is === "refused") say({ id: "tried", text: `You didn’t hear it. ${reason(o.why)}` });
       else if (o.is === "done" && o.silent) say({ id: "tried", text: o.silent === "not loaded" ? "The sample is still loading, so you don’t hear it yet." : UNHEARD[o.silent]("Master") });
