@@ -12,6 +12,7 @@ import { Plays, Recordings } from "../recordings.tsx";
 import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 import { Patch } from "../graph/patch.tsx";
+import type { Placed } from "../graph/move.tsx";
 import { LowGraph } from "../graph/low.tsx";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. `link`: in the
@@ -21,6 +22,7 @@ export const openSound = (open: Open, track: string, at: AtBox = {}) => open({ t
 /** The box that's chosen on a track, if any, and whether its panel shows. */
 export const useBox = (kept: Kept) => useKept<AtBox>(kept, "box", NONE);
 const NONE: AtBox = {};
+const NOWHERE: Placed = {};
 
 // In the panel below it's the low graph, which is this with the track's level at its end.
 export default tab({ order: 20, name: () => "Sound", Show: (p) => <LowGraph {...p} /> });
@@ -29,6 +31,7 @@ export function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
   const chooses = useRef(false); // the panel was opened by Add, to choose its recording
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
+  const [placed, setPlaced] = useKept<Placed>(p.kept, "placed", NOWHERE);
   const asked = useRef<{ link: string; n: number }>(undefined);
   useOpened<AtBox>(p, ({ keys, link, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; asked.current = link === undefined ? undefined : { link, n: shows.current }; choose(at); });
   const node = panel ? (track.nodes.find((n) => n.id === box) ?? track.controls.find((n) => n.id === box)) : undefined;
@@ -48,7 +51,7 @@ export function Sound(p: TabPart) {
     if (document.activeElement === document.body) shown.current?.querySelector<HTMLElement>("[data-item]")?.focus();
   });
   if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} chooses={chooses.current} first={asked.current} onClose={() => { moves.current = true; asked.current = undefined; choose({ box }); }} />;
-  return <div ref={shown} style={{ display: "contents" }}><Patch barEnd={p.barEnd} kept={p.kept} song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel, choosing) => { chooses.current = !!choosing; moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
+  return <div ref={shown} style={{ display: "contents" }}><Patch barEnd={p.barEnd} kept={p.kept} placed={placed} onPlaced={setPlaced} onMoved={(to, box) => openSound(p.open, to, { box, keys: true })} song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel, choosing) => { chooses.current = !!choosing; moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */

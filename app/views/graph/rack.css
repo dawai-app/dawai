@@ -29,3 +29,6 @@
 .rack.open > header, .rack.open > .knobs { margin-inline: 14px; background: var(--well); }
 .rack.open > header { margin-top: 2px; padding-right: 0; }
 .rack.open .rack-name { padding-inline: 2px; }
+.patch[data-far] .rack.folded { min-width: 88px; }
+/* In the whole song a rack can't be dragged: a press on it goes to its track. */
+.song-devices [data-rack] .node > [data-item] { cursor: pointer; touch-action: auto; }

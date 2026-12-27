@@ -48,8 +48,9 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
 
 export interface Waits { id: string; name: string; who: Waiting }
 
-export function RackFrame({ rack, open, onFold, selected, state, bad, coming, waits, names, menu: items, onPress, renaming, onRename, track, knobs, children }: {
-  rack: Rack; open: boolean; onFold: (open: boolean) => void; selected: boolean; state?: string; bad?: boolean; coming?: boolean;
+/** `far`: from 60 %, where devices are only names. */
+export function RackFrame({ far, rack, open, onFold, selected, state, bad, coming, waits, names, menu: items, onPress, renaming, onRename, track, knobs, children }: {
+  far?: boolean; rack: Rack; open: boolean; onFold: (open: boolean) => void; selected: boolean; state?: string; bad?: boolean; coming?: boolean;
   waits: readonly Waits[]; names: readonly string[]; menu: MenuItem[]; onPress: () => void; renaming: boolean; onRename: (name: string | undefined) => void | Promise<string | void> | string; track?: number; knobs: ReactNode; children?: ReactNode;
 }) {
   const { props, menu } = useMenu(rack.name, items);
@@ -67,8 +68,8 @@ export function RackFrame({ rack, open, onFold, selected, state, bad, coming, wa
         {state && <span className="state">{state}</span>}
         <button type="button" className="rack-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Open"} ${rack.name}`} title={open ? "Fold" : "Open"} onClick={() => onFold(!open)}><Icon name={open ? "down" : "right"} /></button>
       </header>
-      {rack.knobs.length > 0 && <div className="knobs">{knobs}</div>}
-      {!open && <p className="rack-inside">{inside}</p>}
+      {!far && rack.knobs.length > 0 && <div className="knobs">{knobs}</div>}
+      {!far && !open && <p className="rack-inside">{inside}</p>}
       {waits.map((w) => <p key={w.id} className="rack-waits"><Mark who={w.who.who} />{`${w.name}: ${w.who.text}`}</p>)}
       {open && <div className="rack-row">{children}</div>}
     </section>
