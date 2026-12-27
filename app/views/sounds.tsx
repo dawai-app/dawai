@@ -212,6 +212,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   // "This song" with nothing in it says so, and how to bring something in. A search says what it found elsewhere first.
   const bare = only === "This song" && !recordings.length && !arriving.length && !(searching && all.length);
   const where = end ? `At ${end}` : "Select a track first.";
+  // Only where there's something to listen to: an effect can't be played.
+  const previews = act.audition && !bare && (searching ? found : items.filter(shows)).some((i) => i.group !== "Effects");
   return (
     <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} ref={here} onClick={items.length ? (e) => {
       // On the row itself: not on a button, the name's field or what's said under it.
@@ -228,7 +230,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in answer ? answer.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
         <Choices label="Show" options={CATEGORIES} value={only} onChoose={show} />
-        <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? <><span className="wide">Use puts it on {has.name}. Add makes a new track.</span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>
+        {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has ? <><span className="wide">Use puts it on {has.name}. Add makes a new track.</span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {bare ? <Blank title="No samples in this song yet." action={choose && { name: "Import…", onPress: choose }} />
@@ -250,8 +252,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       )}
       {!among && arriving.length > 0 && <List label="Coming into this song"><Day>This song</Day>{arriving.map(coming)}</List>}
       {act.audition && <span className="aloud" role="status">{aloud && `${items.find((i) => i.id === chosen!.id)?.name}: ${aloud}`}</span>}
-      {(act.audition || choose) && <div className="sounds-foot">
-        {act.audition && <p className="dim">Click to preview.</p>}
+      {(previews || choose) && <div className="sounds-foot">
+        {previews && <p className="dim">Click to preview.</p>}
         {choose && <>
           <Button small title="Import a file. Or drop one from Finder." onPress={choose}>Import…</Button>
           <input ref={chooser} type="file" multiple hidden onChange={(e) => {

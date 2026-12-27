@@ -156,11 +156,18 @@ test("the categories: by keyboard, kept while the browser is shut, and This song
   await key(page, "Enter"); // Space stays the song's Play
   assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
   assert.equal(await panel(page).locator(".day").count(), 0);
+  const foot = () => panel(page).locator(".sounds-foot").innerText();
+  assert.match(await foot(), /Click to preview\./);
+  await radio("Effects").click();
+  assert.equal(await panel(page).locator(".goes").count(), 0, "an effect makes no new track");
+  assert.equal(await foot(), "Import…", "and can't be played");
+  await radio("Instruments").click();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
   await radio("This song").click();
   await panel(page).getByText("No samples in this song yet.").waitFor();
+  assert.equal(await foot(), "Import…", "nothing to listen to");
   const chooser = page.waitForEvent("filechooser");
   await panel(page).locator(".blank").getByRole("button", { name: "Import…" }).click();
   await chooser;
