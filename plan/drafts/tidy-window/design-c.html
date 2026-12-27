@@ -320,6 +320,7 @@ input { user-select: text; -webkit-user-select: text; }
 .srow.sub .slane { height: 56px; overflow: hidden; }
 .srow.sub .slane > .roll { position: absolute; inset: 0; }
 .b.out { display: block; text-overflow: ellipsis; overflow: hidden; text-align: left; line-height: 24px; }
+.cable { overflow: auto hidden; scrollbar-width: none; }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mid { flex: 1; min-height: 0; display: flex; } main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 0; }
@@ -332,6 +333,11 @@ input { user-select: text; -webkit-user-select: text; }
 .mast { flex: 0 0 156px; border-left: 1px solid var(--edge); padding: 8px 10px; } .mast.sel { flex-basis: 262px; } .mast > .tn { font-size: 14px; } .lvb { flex: none; display: flex; gap: 8px; } .lvb .fd.v { height: 180px; } .small .lvb .fd.v { height: 110px; } .side { display: grid; gap: 4px; align-content: start; } .side .rd { font-size: 12px; }
 .opened { display: flex; gap: 14px; margin: 2px 8px 8px 18px; padding: 8px; background: var(--well); border-radius: 4px; height: 160px; } .opened .devs { overflow: auto; } .srow.devr .slane { height: 140px; } .srow.devr .devs { height: 136px; } .srow.tallr .slane { height: 104px; }
 #pop:has(.agentsp) { padding: 4px 0; max-height: 80%; width: 290px; } #pop .agentsp { max-height: 440px; width: 100%; } #pop .agentsp .b.q { background: none; }
+.ft { grid-template-columns: minmax(0, 1fr); }
+.ft .bts { min-width: 0; }
+.small .urow > .tn { flex-basis: 112px; }
+.small .uhead > .dim:first-child { flex-basis: 112px; }
+.small .ends { flex-basis: 176px; }
 </style>
 <div id="strip"><b>Drawing C: tracks open where they are</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>

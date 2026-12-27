@@ -10,3 +10,8 @@
 .mast { flex: 0 0 156px; border-left: 1px solid var(--edge); padding: 8px 10px; } .mast.sel { flex-basis: 262px; } .mast > .tn { font-size: 14px; } .lvb { flex: none; display: flex; gap: 8px; } .lvb .fd.v { height: 180px; } .small .lvb .fd.v { height: 110px; } .side { display: grid; gap: 4px; align-content: start; } .side .rd { font-size: 12px; }
 .opened { display: flex; gap: 14px; margin: 2px 8px 8px 18px; padding: 8px; background: var(--well); border-radius: 4px; height: 160px; } .opened .devs { overflow: auto; } .srow.devr .slane { height: 140px; } .srow.devr .devs { height: 136px; } .srow.tallr .slane { height: 104px; }
 #pop:has(.agentsp) { padding: 4px 0; max-height: 80%; width: 290px; } #pop .agentsp { max-height: 440px; width: 100%; } #pop .agentsp .b.q { background: none; }
+.ft { grid-template-columns: minmax(0, 1fr); }
+.ft .bts { min-width: 0; }
+.small .urow > .tn { flex-basis: 112px; }
+.small .uhead > .dim:first-child { flex-basis: 112px; }
+.small .ends { flex-basis: 176px; }
