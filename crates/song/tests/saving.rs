@@ -790,6 +790,40 @@ fn a_song_without_its_first_limiter_opens_without_it() {
     is_same(&song, &opened);
 }
 
+/// None can be put there any more, but no song is refused for it.
+#[test]
+fn a_song_with_a_source_on_its_final_mix_opens_and_lets_it_go() {
+    let mut song = Song::new(nodes_with_a_final_mix());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let (tape, cable) = (song.new_id(Kind::Node), song.new_id(Kind::Cable));
+    let mute = song.records().own_node(Id::MAIN, Part::Mute).unwrap();
+    let old = vec![
+        make(tape, "in=main is=tape name=Tape on=yes"),
+        make(cable, &format!("from={tape} to={mute} into=sound")),
+    ];
+    song.edit(old, by("person")).unwrap();
+    steps.add(&song).unwrap();
+    let disk = steps.close(&song).unwrap();
+    let (mut opened, _, notes) = Steps::open(disk, nodes_with_a_final_mix()).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &opened);
+    // It can still be turned and renamed.
+    let turned = vec![
+        Step::set(tape, "set.level", -6.0),
+        Step::set(tape, "name", "Old"),
+    ];
+    opened.edit(turned, by("person")).unwrap();
+    let before = opened.records().clone();
+    let mut draft = opened.draft();
+    draft.take_out(tape).unwrap();
+    let out = draft.done().0;
+    let out = opened.edit(out, by("person")).unwrap().unwrap();
+    assert!(opened.records().get(tape).is_none());
+    // Nor is an undo refused that brings it back.
+    opened.undo(out, by("person")).unwrap();
+    assert!(before == *opened.records());
+}
+
 /// The lines of a file, each with its end.
 fn lines(disk: &mut Pretend, name: &str) -> Vec<Vec<u8>> {
     let all = disk.file(name).split_inclusive(|byte| *byte == b'\n');

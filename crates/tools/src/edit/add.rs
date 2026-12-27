@@ -389,6 +389,13 @@ pub(super) fn place(
                 format!("{kind} follows the notes of a Notes box, so it goes in one"),
                 format!("Use \"to\": \"{}\"", plain(&names.name(*first))),
             ),
+            None if track == Id::MAIN => Refusal::new(
+                format!(
+                    "{kind} follows the notes of a Notes box, and {} can't have one",
+                    names.name(track)
+                ),
+                "Add it to a Notes box on another track",
+            ),
             None => Refusal::new(
                 format!(
                     "{kind} follows the notes of a Notes box, and {} has none yet",
