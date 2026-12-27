@@ -97,7 +97,6 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   await page.getByRole("alert").getByText("That goes round in a circle.").waitFor();
   await wholeSong(page);
   await row.getByRole("button", { name: /^Compressor/ }).press("Enter");
-  await editor.getByRole("button", { name: /^Compressor/ }).press("Enter");
   await page.getByRole("group", { name: "Compressor" }).waitFor();
   assert.equal(await page.getByText("That goes round in a circle.").count(), 0);
   assert.deepEqual(faults, []);

@@ -628,7 +628,7 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
     const boxes = [...document.querySelectorAll<HTMLElement>('.patch [data-part="chain"]')].map((e) => [e.querySelector("b")!.textContent!, e.getBoundingClientRect()] as const);
     return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
   });
-  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Mixer"]);
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Level"]);
   assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("title"), "Its sound doesn’t reach the mixer.");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
@@ -658,7 +658,7 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
   await page.mouse.move(x, y - 70, { steps: 3 });
   await settled(page);
   assert.equal(await knob.getAttribute("aria-valuetext"), last, "and let go when the hand lets go");
-  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Mixer"]);
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Level"]);
   // With nothing going to its level, no cable runs into it, and its card has nothing on the way.
   const cables = await patch.locator(".cable.sound").count();
   await page.evaluate(() => {

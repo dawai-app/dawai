@@ -76,7 +76,7 @@ test("Start it again, from the notice and the box's menu", async () => {
   await fails(page, filter);
   await says(page, FILTER);
   const box = (await graphOf(page, "Bass")).locator(".node", { hasText: "Filter" });
-  await box.click({ button: "right" });
+  await box.locator("> [data-item]").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Restart" }).click();
   await answered(page);
   await notice(page).waitFor({ state: "detached" });

@@ -460,7 +460,7 @@ test("in a narrow window, no cable of the graph shows over the panel beside it",
 
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
-  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator("[data-part] .node > button b").allInnerTexts();
+  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator("[data-part=chain] .node > button b").allInnerTexts();
   const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
   await box("Filter").click();
   assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");

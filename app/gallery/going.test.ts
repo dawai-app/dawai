@@ -5,7 +5,7 @@ import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
-import { graphOf, wholeSong } from "./wholesong.ts";
+import { wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const open = (view: string, more = "") => gallery.open(`view=${view}&pretend=going${more}`);
@@ -141,7 +141,6 @@ test("in Song a clip that goes is on its lane: pointing says why, a double-click
 
 test("a box that goes: it stays dashed in its place in the row and the Sound tab, pressing it asks nothing, and its menu cancels", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=goingbox"), row = page.locator(".song-card .goes-box .node.going"), tab = page.locator(".graph-main .chain .node.going");
-  await graphOf(page, "Bass");
   await tab.waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
@@ -153,7 +152,7 @@ test("a box that goes: it stays dashed in its place in the row and the Sound tab
   await answered(page);
   assert.deepEqual(await asked(page), []);
   const number = await pretend(page, (p) => p.waiting[0]!.number);
-  await graphOf(page, "Bass");
+  await page.getByRole("tab", { name: "Track", exact: true }).click();
   await tab.getByRole("button").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Cancel, so it stays" }).click();
   await answered(page);

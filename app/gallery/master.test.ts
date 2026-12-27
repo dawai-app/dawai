@@ -142,7 +142,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   await page.getByRole("menuitem", { name: "Map to macro…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await answered(page);
-  await page.waitForFunction(() => document.querySelector("[role=slider][aria-label=Push]")?.getAttribute("aria-valuetext")?.includes("Energy"));
+  assert.match((await changes(page)).at(-1)!, /"cable"/);
   await settled(page);
   assert.deepEqual(await problems(page), []);
 

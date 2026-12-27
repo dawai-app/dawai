@@ -6,7 +6,7 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { frames, pretend, type Its } from "./pretending.ts";
 import type { Id } from "../link/records.ts";
-import { graphOf, wholeSong } from "./wholesong.ts";
+import { graphOf } from "./wholesong.ts";
 
 const gallery = theGallery();
 
@@ -440,8 +440,7 @@ test("a knob’s menu in Sound, and a macro’s before anything’s selected, sh
 
 test("a setting no line can move hasn't got it, and a send's amount has", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=filled&tab=sound");
-  await wholeSong(page);
-  await page.locator(".song-card [data-box] button", { hasText: "Stutter" }).first().click();
+  await (await graphOf(page, "Bass")).locator("[data-item][aria-label^=Stutter]").first().click();
   await page.getByRole("slider", { name: "Slice", exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Map to macro…" }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: "Automation…" }).count(), 0);
