@@ -43,6 +43,24 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     const cables = song.naming(node as Ref, "cable").filter((w) => w.to === node && (w.into ?? "sound") === "sound");
     return cables.length > 0 && cables.every((w) => w.from === box || (!seen.has(w.from) && !!song.is(w.from as Ref, "node") && onlyFrom(w.from, box, seen.add(w.from))));
   };
+  /** What to say of each cable of these, if it's gone after a move. What's gone can't be looked at afterwards. */
+  const waysOf = (ids: readonly Ref[]) => {
+    const { nodes } = dawai.known(), type = (id: string) => nodes.find((x) => x.id === song.is(id as Ref, "node")?.is);
+    return new Map(ids.flatMap((id) => song.naming(id, "cable")).map((w) => {
+      const setting = type(w.to)?.settings.find((s) => s.id === w.into)?.name;
+      return [w.id as string, lostWay(named(w.from) ?? "", named(w.to) ?? "", w.into ?? "sound", setting)];
+    }));
+  };
+  const lostOf = (ways: ReadonlyMap<string, string>, cleared: readonly { id: string }[] = []) => [...new Set(cleared.flatMap((c) => ways.get(c.id) ?? []))];
+  /** A move in a track's sound. It's said only when something didn't come along, such as a rack's knob. */
+  const moved = async (id: Id, name: string, steps: Step[]) => {
+    const ways = waysOf([id]), o = await change(steps);
+    tell(o, { name, done: "moved", doing: "moving" });
+    if (o.is !== "done") return false;
+    const lost = lostOf(ways, o.outcome?.cleared);
+    if (lost.length) notice("moved box", curly([`Moved ${name}.`, ...lost].join(" ")), o.number, { name });
+    return true;
+  };
   /** Into the Notes box `into`, or without one out of the box it's in. */
   const across = async (n: Of<"node">, name: string, into: string | undefined, at?: Step[]) => {
     const { nodes } = dawai.known(), type = (id: string) => nodes.find((x) => x.id === song.is(id as Ref, "node")?.is);
@@ -53,19 +71,13 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       : here?.gives === "control" ? { do: "move_node", id: n.id as Id, in: track.id as Id }
       : { do: "move_node", id: n.id as Id, after: n.in as Id };
     const box = named(into ?? n.in);
-    // What's gone can't be looked at afterwards.
-    const cables = new Map(song.naming(n.id, "cable").map((w) => {
-      const out = w.from === n.id, there = out ? w.to : w.from;
-      const setting = type(w.to)?.settings.find((s) => s.id === w.into)?.name;
-      const [who, what] = out ? [name, named(there) ?? ""] : [named(there) ?? "", name];
-      return [w.id as string, lostWay(who, what, w.into ?? "sound", setting)];
-    }));
+    const ways = waysOf([n.id]);
     const effect = !!here && here.gives === "sound" && here.inputs.includes("sound");
     const others = song.naming(track.id as Ref, "node").some((x) => x.in === track.id && x.id !== into && !x.own && (type(x.id)?.holds || (type(x.id)?.gives === "sound" && !type(x.id)?.inputs.includes("sound"))));
     const fewer = into !== undefined && effect && others && !onlyFrom(n.id, into);
     const o = await change(at ?? [step]);
     if (o.is !== "done") return void tell(o, { name, done: "moved", doing: "moving" });
-    const lost = (o.outcome?.cleared ?? []).flatMap((c) => cables.get(c.id) ?? []);
+    const lost = lostOf(ways, o.outcome?.cleared);
     // A source that plays no notes, such as Noise, is only held back by its box.
     const always = into === undefined && here?.gives === "sound" && !here.inputs.includes("sound");
     const says = [`Moved ${name} ${into !== undefined ? "into" : "out of"} ${box}.`, ...(fewer ? [`Only ${box} goes through it now.`] : []), ...(always ? ["It sounds all the time now, not only with notes."] : []), ...lost];
@@ -98,20 +110,15 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
   };
   /** To the end of another track's sound, and what's said of it: only what couldn't have been expected. */
   const toTrack = async (n: Of<"node">, name: string, track: string) => {
-    const { nodes } = dawai.known(), all = [n];
+    const all = [n];
     for (const x of all) all.push(...song.naming(x.id, "node").filter((y) => y.in === x.id));
-    const type = (id: string) => nodes.find((x) => x.id === song.is(id as Ref, "node")?.is);
-    // What's gone can't be looked at afterwards.
-    const cables = new Map(all.flatMap((x) => song.naming(x.id, "cable")).map((w) => {
-      const setting = type(w.to)?.settings.find((s) => s.id === w.into)?.name;
-      return [w.id as string, lostWay(named(w.from) ?? "", named(w.to) ?? "", w.into ?? "sound", setting)];
-    }));
+    const ways = waysOf(all.map((x) => x.id));
     const clips = new Map(all.flatMap((x) => song.naming(x.id, "curve")).flatMap((c) => (c.in ? [[c.id as string, c.in as string] as const] : [])));
     const o = await change([{ do: "move_node", id: n.id as Id, in: track as Id }]);
     if (o.is !== "done") return tell(o, { name, done: "moved", doing: "moving" }), false;
     const by = o.outcome?.turned_down?.find((x) => x.id === n.id)?.by ?? 0, quieter = by >= 1 ? Math.round(by) : 0;
     const now = named(n.id) ?? name, cleared = o.outcome?.cleared ?? [];
-    const lost = [...new Set(cleared.flatMap((c) => cables.get(c.id) ?? []))];
+    const lost = lostOf(ways, cleared);
     const gone = new Set(cleared.flatMap((c) => clips.get(c.id) ?? [])).size;
     if (gone) lost.push(`Its automation in ${gone} ${gone === 1 ? "clip" : "clips"} was removed.`);
     if (now !== name || quieter || lost.length) {
@@ -194,9 +201,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       const steps = stepsTo(n, track.id, to), from = song.is(n.in as Ref, "node")?.id;
       // Into a Notes box or out of one, it says what the menu's move says.
       if (to.on !== (from ?? track.id)) return (await across(n, name, to.on === track.id ? undefined : to.on, steps)) === true;
-      const o = await change(steps);
-      tell(o, { name, done: "moved", doing: "moving" });
-      return o.is === "done";
+      return moved(n.id as Id, name, steps);
     },
     box: async (track, box, does) => {
       if (does === "restart") {
@@ -233,7 +238,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         if (!other) return;
         // Either way the two change places. Past Master's level it's the box itself that moves.
         const step: Step = past ? { do: "move_node", id, after: past } : does === "later" ? { do: "move_node", id, after: other } : { do: "move_node", id: other, after: id };
-        tell(await change([step]), { name, done: "moved", doing: "moving" });
+        await moved(id, name, [step]);
       }
     },
   };
