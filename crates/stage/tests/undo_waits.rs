@@ -288,6 +288,37 @@ fn an_undo_at_a_bar_brings_no_other_edit_forward_in_halves() {
     }
 }
 
+/// A person's undo waits for bar 4. Before that an agent's newer edit lands and is undone, and it set the same two things as an older one
+/// that still waits. Once the first undo lands nothing is left to come, so what's heard is what the song says (#1715).
+#[test]
+fn an_undo_that_lands_after_a_newer_one_leaves_what_the_song_says() {
+    for (is, says) in [(0.0, -12.0), (-40.0, -12.0), (-12.0, 0.0)] {
+        let mut t = tried();
+        let note = t.note();
+        t.turn(-20.0, person());
+        t.turn(is, person());
+        let both = |t: &mut Tried, db: f64, pitch: i64, bar| {
+            let steps = vec![
+                Step::set(t.level, "set.level", db),
+                Step::set(note, "pitch", pitch),
+            ];
+            let asked = t.stage.edit(steps, agent(When::AtBar(bar)));
+            asked.unwrap().unwrap().number
+        };
+        both(&mut t, says, 70, 7);
+        let turned = t.turn(-13.0, person());
+        t.undo(turned, person().at(When::AtBar(4)));
+        let newer = both(&mut t, -28.0, 71, 3);
+        assert_eq!((t.in_bar(2), t.in_bar(3)), (-13.0, -28.0));
+        t.undo(newer, person());
+        assert_eq!(t.level(), -13.0);
+        for bar in 4..=8 {
+            assert_eq!(t.in_bar(bar), says, "{is} dB before, in bar {bar}");
+        }
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
 /// The bar of a waiting value passes while a person's is heard, over an older one that still waits. Both are undone, one after the other.
 #[test]
 fn two_undos_in_a_row_bring_no_third_one_forward() {
