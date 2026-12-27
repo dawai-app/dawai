@@ -59,7 +59,7 @@ export function Drums({ song, track, node, act }: { song: Song; track: Track; no
           </li>
         ))}
       </ul></div>}
-      {rows.length > 0 && <p className="dim">Drums in the same group stop each other, like a closed hat stops an open one.</p>}
+      {rows.length > 0 && <p className="dim">Drums in the same choke group cut each other off.</p>}
       <Button small cannot={note === undefined ? "This device’s Lowest–Highest has no free note." : undefined} onPress={() => void add()}>+ Add drum</Button>
     </section>
   );

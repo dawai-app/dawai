@@ -36,7 +36,7 @@ const measure = async (page: Page, end: (now: Measuring) => object) => {
 
 test("the numbers, then with “was” beside them, and Show goes to the clash", async () => {
   const { page, faults } = await open(), all = await tracks(page), part = page.locator(".measurements");
-  await page.getByText("Loudness, balance and clashes, in numbers. Agents get the same ones.").waitFor();
+  await button(page, "Measure").waitFor();
   assert.deepEqual(await problems(page), []);
   await measure(page, () => ({ how: "done", found: found(-12.1, all) }));
   await part.getByText("−12.1 LUFS").waitFor();

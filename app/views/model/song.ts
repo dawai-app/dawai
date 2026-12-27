@@ -162,7 +162,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
-  hearIt?: (beat: number) => Promise<true | void>; // "Hear it": back to the song, to that beat, and play. True if all of it was taken
+  hearIt?: (beat: number) => Promise<true | void>; // "Play" on a notice: back to the song, to that beat, and play. True if all of it was taken
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
   removeLoop: () => void;

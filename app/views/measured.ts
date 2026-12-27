@@ -7,7 +7,7 @@ type What = Measuring["what"];
 type ByWhat = Partial<Record<What, Done>>;
 
 /** `what`: chosen in the menu. `latest`: the newest of each that has ended well, `before`: the one before that, and
- *  `pinned`: the one kept with "Compare with this from now on". `last`: the newest of either. All of one song, `of`. */
+ *  `pinned`: the one kept with "Compare with this". `last`: the newest of either. All of one song, `of`. */
 export interface MeasureState { what: What; of?: string; last?: Done; latest: ByWhat; before: ByWhat; pinned: ByWhat; closed?: number }
 export const NOTHING_MEASURED: MeasureState = { what: "song", latest: {}, before: {}, pinned: {} };
 

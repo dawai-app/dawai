@@ -98,7 +98,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
       {none}
       <div className="ways">
         <p>Agents you connected before can’t use dawai until their app has the new address. An app may only say “Failed to connect”.</p>
-        <p>In each app, do this, then start the app again:</p>
+        <p>In each app, do this, then restart the app:</p>
         <Ways at={at} other="replace dawai’s old address with this" onCopied={onCopied} />
         <p>Tell each agent its old name, such as “you’re Moss in dawai”.</p>
       </div>
@@ -106,7 +106,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
     const again = replaced(at);
     return (<>
       {none}
-      {at.isNew && <p>The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.</p>}
+      {at.isNew && <p>The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then restart that app.</p>}
       {at.made !== undefined && <p>You made a new key {onDay(at.made)}. An app you connected before that needs step 1 again.</p>}
       <ol>
         <li>
@@ -122,7 +122,7 @@ function Steps({ act, agents, trouble, nobody, onCopied, onNewKey, onClose }: { 
         </li>}
         <li>
           <p>Ask the agent for something, such as “make the bass line in dawai busier”.</p>
-          <p>It shows up here the first time it uses dawai. If its app was already open, start it again.</p>
+          <p>It shows up here the first time it uses dawai. If its app was already open, restart it.</p>
         </li>
       </ol>
       <p>Agents see what you’ve selected.</p>
