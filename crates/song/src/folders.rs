@@ -60,6 +60,24 @@ pub fn open_named(asked: &str, home: Option<&Path>) -> Result<File, NotOpened> {
     open_unless(is_only_online, asked, home)
 }
 
+/// Opens a file that dawai found itself in a folder the person picked, and only to read from it. `real` is where it really is: if
+/// there's a link anywhere in it by now, it's not the one that was found, and it isn't opened.
+pub fn open_found(real: &Path) -> Result<File, NotOpened> {
+    match really(real).map_err(failed)? == real {
+        true => open_real(is_only_online, real),
+        false => Err(NotOpened::NotThere),
+    }
+}
+
+fn failed(e: io::Error) -> NotOpened {
+    match e.kind() {
+        ErrorKind::NotFound | ErrorKind::NotADirectory => NotOpened::NotThere,
+        // What a thread gets that never fetches: see `mac::only_reads`.
+        ErrorKind::Deadlock => NotOpened::OnlyOnline,
+        _ => NotOpened::Failed(e),
+    }
+}
+
 fn open_unless(
     is_only_online: impl Fn(&Metadata) -> bool,
     asked: &str,
@@ -72,11 +90,11 @@ fn open_unless(
     if !path.is_absolute() {
         return Err(NotOpened::NotWhole);
     }
-    let failed = |e: io::Error| match e.kind() {
-        ErrorKind::NotFound | ErrorKind::NotADirectory => NotOpened::NotThere,
-        _ => NotOpened::Failed(e),
-    };
-    let real = really(&path).map_err(failed)?;
+    open_real(is_only_online, &really(&path).map_err(failed)?)
+}
+
+/// `real` has no links in it.
+fn open_real(is_only_online: impl Fn(&Metadata) -> bool, real: &Path) -> Result<File, NotOpened> {
     let look = |path: &Path| {
         let there = fs::symlink_metadata(path).map_err(failed)?;
         if !there.is_file() {
@@ -88,29 +106,29 @@ fn open_unless(
         Ok((there.dev(), there.ino()))
     };
     // Opening a pipe would wait for ever, so it's looked at first.
-    let seen = look(&real)?;
-    let file = File::open(&real).map_err(failed)?;
+    let seen = look(real)?;
+    let file = File::open(real).map_err(failed)?;
     let open = file.metadata().map_err(failed)?;
     // Something else can have been put there in between, also a link in place of a folder.
     let is_the_same = open.is_file()
         && (open.dev(), open.ino()) == seen
-        && really(&real).is_ok_and(|now| now == real)
-        && look(&real).is_ok_and(|now| now == seen);
+        && really(real).is_ok_and(|now| now == real)
+        && look(real).is_ok_and(|now| now == seen);
     match is_the_same {
         true => Ok(file),
         false => Err(NotOpened::NotThere),
     }
 }
 
-/// The mark macOS puts on such a file. Looking for it fetches nothing.
+/// The mark macOS puts on such a file, or folder. Looking for it fetches nothing.
 #[cfg(target_os = "macos")]
-fn is_only_online(file: &Metadata) -> bool {
+pub fn is_only_online(file: &Metadata) -> bool {
     const DATALESS: u32 = 0x4000_0000;
     std::os::macos::fs::MetadataExt::st_flags(file) & DATALESS != 0
 }
 
 #[cfg(not(target_os = "macos"))]
-fn is_only_online(_: &Metadata) -> bool {
+pub fn is_only_online(_: &Metadata) -> bool {
     false
 }
 
@@ -155,7 +173,7 @@ pub fn take(file: &Path) -> Result<File, NotTaken> {
 
 /// Where a path really leads, with every link and `..` worked out the way the system does. What isn't there yet may be
 /// in it, also at the end of a link, which is why this isn't `canonicalize`.
-fn really(path: &Path) -> io::Result<PathBuf> {
+pub fn really(path: &Path) -> io::Result<PathBuf> {
     let mut to_go: Vec<OsString> = vec![];
     let add = |to_go: &mut Vec<OsString>, path: &Path| {
         to_go.extend(path.components().rev().map(|c| c.as_os_str().to_owned()));
@@ -311,6 +329,21 @@ mod tests {
         assert!(matches!(no, NotOpened::OnlyOnline), "{no:?}");
         let no = open("~/Sounds/snare.wav").unwrap_err();
         assert!(matches!(no, NotOpened::NotThere), "{no:?}");
+    }
+
+    #[test]
+    fn what_was_found_isnt_opened_through_a_link() {
+        let home = Home::new();
+        let kick = home.0.join("Sounds/kit/kick.wav");
+        let file = open_found(&kick).unwrap();
+        assert_eq!(io::read_to_string(file).unwrap(), "kick");
+        // The same folder, moved away with a link in its place.
+        fs::rename(home.0.join("Sounds/kit"), home.0.join("kit")).unwrap();
+        symlink("../kit", home.0.join("Sounds/kit")).unwrap();
+        assert!(matches!(open_found(&kick), Err(NotOpened::NotThere)));
+        symlink("kick.wav", home.0.join("kit/same.wav")).unwrap();
+        let same = open_found(&home.0.join("kit/same.wav"));
+        assert!(matches!(same, Err(NotOpened::NotThere)));
     }
 
     #[test]

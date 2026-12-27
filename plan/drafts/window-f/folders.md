@@ -33,7 +33,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 
 ## 3. dawai only reads there
 
-- **One small module touches these folders.** It can list a folder, look at a file and open one to read, and has nothing that writes. It never gives a path to other code, only an open file. A folder picked for exports is another type, so the two can't be mixed up.
+- **One small module touches these folders.** It can list a folder, look at a file and open one to read, and has nothing that writes. It never gives a path to other code, only an open file, and that only on the thread that's set to never fetch: another thread reading it would change when it was last read. A folder picked for exports is another type, so the two can't be mixed up.
 - **iCloud:** the reading thread first tells macOS never to fetch, with `setiopolicy_np` [Apple: [TN3150](https://developer.apple.com/documentation/technotes/tn3150-getting-ready-for-data-less-files)]. Looking at the mark for "only online", as `open_named` does, isn't enough: listing a folder that's only online fetches it too [Apple, same page]. If macOS refuses the setting, nothing is read. Such files are listed as "Only online". A folder that's only online says so too, and can't be opened.
 - **What macOS does itself:** it can put a hidden mark of its own on what you pick (`com.apple.macl`) [others]. dawai can't prevent that, so the owner is told "dawai changes nothing", not "nothing changes". The time a file was last read stays as it was: a second setting of the same kind [Apple: [its manual page](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man3/getiopolicy_np.3)].
 - **Tests:** one that the module can't write: all it offers is to list, to look and to open for reading, and what it opens refuses a write. And a tree of files is the same before and after, by name, contents and times.
@@ -60,10 +60,10 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 - **Searching:** dawai does it, on the reading side, never on the song's thread or in the window. The window sends some text, and a folder if it's only about that one, and gets rows and a count as in part 5.
 - **The search covers the folders read since dawai started.** For the others it says "2 folders aren't read yet", with a button, "Read them". So the Mac's question still only follows a press of yours.
 - **Later, if wanted:** keeping the names between starts, so that the search is whole at once. It costs a file with the names of all your sounds in dawai's own folder, a few MB, and names that may be out of date until a folder is read again. It's an addition and changes nothing here.
-- **Left out:** hidden files, and folders the Mac shows as one thing, such as apps, photo libraries and `.dawai` songs.
+- **Left out:** hidden files, and folders the Mac shows as one thing, such as apps, photo libraries and `.dawai` songs. Those go by the ending of their name, from a list in `library.rs`.
 - **Links aren't followed,** so nothing goes round and nothing leads out of the folder you picked. It costs those who sort with links. The folder says how many were left out.
 - **Limits:** 50,000 sounds and 20 folders deep for each folder you add. Past that it says "Only the first 50,000 are listed." My estimate is under 10 MB for that many.
-- **A disk that hangs:** nobody waits for the reading thread, not the song, the window, saving or quitting. After 10 seconds without a sign the row says "This disk isn't answering", and another thread takes the other folders. The stuck one isn't tried again until it comes back, and there are four at most.
+- **A disk that hangs:** nobody waits for the reading thread, not the song, the window, saving or quitting. After 10 seconds without a sign the row says "This disk isn't answering", and another thread takes the other folders. The stuck one isn't tried again until it comes back, and there are four at most. While all four are stuck, other folders wait too, and say so.
 - **Unplugged or gone:** "This folder isn't there now." It stays in the list, and works again once it's back.
 - **New files, the choice:** looking again when it's opened (pick), or having macOS tell us (FSEvents). Apple calls that list [advisory](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html), so we'd need to look again anyway. The pick costs this: a file added while the folder is open shows only after "Look again".
 - **While music plays:** the thread gives way, by `mac::gives_way`, and does nothing on the song's or the sound's thread but hand over finished pieces. I expect no dropouts. It's measured on GitHub's Mac, as far as that goes without a sound device.
@@ -80,7 +80,7 @@ Each needs the chief architect's yes. The last needs a designer's too.
 
 | | What | Files |
 |---|---|---|
-| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs. Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` |
+| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs (#1807). Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` |
 | **C-B1b** | Picking: the dialog, `/pick`, `app_secret`. A reason for iCloud's question, which `build.ts` lacks (`NSFileProviderDomainUsageDescription`). Opus | `app/shell/main.ts`, `program.ts`, `build.ts`, `crates/dawai/src/main.rs`, `crates/link/src/windows.rs` |
 | **C-B1c** | The list, the search and their messages: `folders.json`, numbers, lengths. Opus | `crates/dawai/src/library.rs`, `crates/link/src/`, `app/link/messages.ts` |
 | **B4** | The rows and the search in the browser, with every sentence above. Sonnet | `app/views/sounds.tsx` |
