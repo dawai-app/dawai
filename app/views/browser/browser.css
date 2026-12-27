@@ -7,7 +7,7 @@
 
 /* A few pixels between a row's edge and what's on it, and the headings start where the rows do. */
 .browser .sounds .list > li.line, .browser .sounds .list > li.day { padding-inline: 5px; }
-.sounds .what > .icon { flex: none; align-self: center; color: var(--dim); }
+.sounds .what > .icon { flex: none; align-self: center; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .sounds .what > .icon + * { margin-left: -3px; }
 /* A search's row has two lines, and the icon stands beside both. */
 .sounds .found .line.flat .top .what { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; justify-items: start; }
