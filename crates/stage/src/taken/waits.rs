@@ -1,6 +1,6 @@
 //! What's heard of a switch, a choice, a box that's on or off, or where a send is taken, while an edit waits to set it. A number has
 //! [`Stage::moving`].
-use super::{Next, has_curve, setting};
+use super::{has_curve, setting};
 use crate::Stage;
 use song::{Fact, Hold, Id, Kind, Records, Value};
 use std::cmp::Reverse;

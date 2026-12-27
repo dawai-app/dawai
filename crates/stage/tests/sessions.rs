@@ -1920,7 +1920,10 @@ impl Session {
                         |fact: &Fact| matches!(fact, Fact::Set { was, now, .. } if was == now);
                     if self.change(same).facts.iter().all(is_same) {
                         *counts.entry("a person set the same".into()).or_default() += 1;
-                        assert_eq!(self.stage.sound().value(id, field), Some(to));
+                        // It can still need another, such as the one that makes the node.
+                        if !self.stage.waiting().iter().any(|w| w.number == same) {
+                            assert_eq!(self.stage.sound().value(id, field), Some(to));
+                        }
                     }
                     let when = dice.pick([When::Now, When::Now, When::Bar]).unwrap();
                     if !dice.one_in(3) {

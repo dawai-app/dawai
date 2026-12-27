@@ -636,9 +636,10 @@ fn it_goes_for_everything_with_a_value_and_brings_nothing_else() {
     let note = t.note();
     let is_track = |id: &Id| *id != Id::MAIN && *id != Id::SONG;
     let records = t.stage.song().records();
-    let mut tracks = records.of(Kind::Track).map(|(id, _)| id).filter(is_track);
-    let track = tracks.next().unwrap();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let track = tracks.find(is_track).unwrap();
     let mute = records.own_node(track, Part::Mute).unwrap();
+    drop(tracks);
     let (nodes, steps) = t.stage.make_steps(|song| {
         let ids = [Kind::Node, Kind::Node, Kind::Cable, Kind::Cable].map(|kind| song.new_id(kind));
         let [sway, hand, moves, hears] = ids;
