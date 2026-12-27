@@ -680,8 +680,11 @@ fn a_cable_can_always_be_taken_away_beside_a_rack_that_is_off() {
     desk.does(|draft| draft.step(Step::Remove(last)));
     // Nor is anything else refused from then on. But once it's on, it can't go off.
     desk.does(|draft| draft.add_node(common::desk::node(Place::In(track), "wobbler", "Three")));
-    desk.does(|draft| draft.switch_rack(rack, true));
+    let on = vec![Step::clear(rack, "on")];
+    let on = desk.song.edit(on, by("anna")).unwrap().unwrap();
     let steps = vec![Step::set(rack, "on", false)];
     let no = desk.song.edit(steps, by("anna")).unwrap_err();
+    assert!(no.wrong.contains("twice"), "{no}");
+    let no = desk.song.undo(on, by("anna")).unwrap_err();
     assert!(no.wrong.contains("twice"), "{no}");
 }

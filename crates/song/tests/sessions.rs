@@ -602,10 +602,20 @@ impl Session {
         assert_eq!(self.song.since(self.newest()).count(), 0);
     }
 
-    /// Undoing what was just done gives exactly what was there. Undoing that brings it back.
+    /// Undoing what was just done gives exactly what was there. Undoing that brings it back. It's only refused if a rack would be
+    /// off again where sound comes out twice, after what was taken away before.
     fn back_and_forth(&mut self, number: u64) {
         let by = By::new(&self.people[0], 0, 0);
-        let undo = self.song.cancel(number, by.clone()).unwrap();
+        let undo = match self.song.cancel(number, by.clone()) {
+            Ok(undo) => undo,
+            Err(refusal) => {
+                let (now, before) = (self.song.records(), &self.states[number as usize - 1]);
+                let twice = lets_sound_out_twice(&plain(now), &plain(before), now.nodes());
+                assert!(twice, "{refusal}");
+                self.nothing_changed();
+                return;
+            }
+        };
         self.note_state();
         assert!(self.states[undo as usize] == self.states[number as usize - 1]);
         let facts = [number, undo].map(|n| self.song.change(n).unwrap().facts.clone());
