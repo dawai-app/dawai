@@ -7,7 +7,7 @@ node! {
     gives: Sound,
     settings: {
         centre:   Hz(50.0..10000.0) fast   = 800.0, "The middle of the dips. Connect an LFO here to sweep them.";
-        dips:     Count(1.0..6.0)          = 2.0,   "How many pitches it takes away.";
+        dips as "Stages": Count(1.0..6.0) = 2.0, "How many pitches it takes away.";
         feedback: Percent(-90.0..90.0)     = 0.0,   "How much goes round again. Above 0 % it rings between the dips, and below 0 % the dips get narrow.";
         mix:      Percent(0.0..100.0)      = 100.0, "How much of it is heard, against the sound as it came.";
     }

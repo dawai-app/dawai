@@ -24,6 +24,7 @@ fn setting(id: &'static str, holds: Hold, start: Value, unit: &'static str) -> S
     };
     Setting {
         id,
+        shown: None,
         holds,
         scale,
         start: Some(start),

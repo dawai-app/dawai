@@ -38,6 +38,7 @@ impl Setting {
         };
         song::Setting {
             id: self.id,
+            shown: Some(self.name),
             holds: self.holds,
             scale: song::Scale::default(), // nothing glides between two values of a tool
             start: Some(self.start.clone()),

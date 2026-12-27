@@ -28,7 +28,7 @@ node! {
     list rows: "Names for its notes, such as the drums of a kit." {
         name:  Text              = "",   "What it's called.";
         note:  Pitch(0.0..127.0) = 36.0, "The note that plays it.";
-        choke: Count(0.0..16.0)  = 0.0,  "A new note ends the others with the same number here, in every Notes box on the track. 0 means no group.";
+        choke as "Choke group": Count(0.0..16.0) = 0.0, "A new note ends the others with the same number here, in every Notes box on the track. 0 means no group.";
     }
 }
 

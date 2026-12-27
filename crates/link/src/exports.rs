@@ -1,6 +1,7 @@
 //! The files that are being made of songs, as windows are told of them.
+use crate::performs::setting_called;
 use serde_json::{Value as Json, json};
-use song::{Id, Kind, Records, Who, name_of_setting};
+use song::{Id, Kind, Records, Who};
 use stage::{InAFile, LeftOut, SettingTaken};
 
 /// One that's asked for, by anyone.
@@ -69,7 +70,7 @@ fn called(song: &Records, one: &SettingTaken) -> String {
             |to| format!("{track} {to} send"),
         );
     }
-    format!("{track} {}", name_of_setting(&one.setting).to_lowercase())
+    format!("{track} {}", setting_called(song, one.node, &one.setting))
 }
 
 #[derive(Clone, Debug, PartialEq)]
