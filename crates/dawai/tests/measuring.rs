@@ -414,6 +414,19 @@ fn a_push_is_not_set_once_it_is_cancelled_or_the_song_or_the_knob_has_moved() {
     edits(&mut open, vec![off]);
     let no = open.measure(ToMeasure::Push).unwrap_err();
     assert_eq!(no, "The limiter is off. Turn it on first");
+
+    // The same for a rack that it's in.
+    let id = limiter(&open);
+    let steps = open.make_steps(|song| {
+        let mut draft = song.draft();
+        draft.step(Step::set(id, "on", true)).unwrap();
+        let rack = draft.group(&[id], "Loud").unwrap();
+        draft.switch_rack(rack, false).unwrap();
+        draft.done().0
+    });
+    edits(&mut open, steps);
+    let no = open.measure(ToMeasure::Push).unwrap_err();
+    assert_eq!(no, "The limiter's rack “Loud” is off. Turn it on first");
 }
 
 /// A node that goes wrong as soon as it plays.

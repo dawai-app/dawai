@@ -73,6 +73,10 @@ impl OpenSong {
         let song = self.stage.song().records();
         let (node, setting) = tools::can_find_push(song).map_err(|no| match no {
             NoPush::NoLimiter => "There's no limiter on Master".to_string(),
+            NoPush::Off(id) if id.kind() == Kind::Rack => {
+                let name = song.name(id).unwrap_or("Untitled");
+                format!("The limiter's rack “{name}” is off. Turn it on first")
+            }
             NoPush::Off(_) => "The limiter is off. Turn it on first".into(),
             NoPush::MovedBy(from) => {
                 let name = song.name(from).unwrap_or("Something");

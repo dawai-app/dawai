@@ -7,7 +7,7 @@ use crate::{Id, Kind, Record, Records, Refusal, Song, SongDraft, Step};
 /// with [`proposed`](super::proposed). Nothing if what was drawn can't be done here.
 pub fn racks(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> {
     let mut draft = song.draft();
-    let what = dice.whole(1, 14);
+    let what = dice.whole(1, 20);
     let records = draft.records();
     let rack = dice.pick(records.of(Kind::Rack)).map(|(id, _)| id);
     let track = dice.pick(records.of(Kind::Track))?.0;
@@ -54,6 +54,30 @@ pub fn racks(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step
             let knob = dice.pick(inside.into_iter().filter(|id| is_macro(records, *id)))?;
             let cable = connected(&mut draft, knob, None, dice)?;
             ("connect a rack's macro", draft.step(cable))
+        }
+        (15..=17, Some(rack)) => {
+            let is_off = records.value(rack, "on").is_some();
+            ("switch a rack", draft.switch_rack(rack, is_off))
+        }
+        // Mostly past something on its track, which is wrong if it's off.
+        (18..=20, Some(rack)) => {
+            let on = records.get(rack).and_then(Record::owner)?;
+            let passes = |id: &Id| node(records, *id).is_some_and(|info| info.takes_sound());
+            let sounds = |id: &Id| node(records, *id).is_some_and(|info| info.gives_sound);
+            let on_it = || records.naming_of(on, Kind::Node);
+            let from = dice.pick(on_it().filter(sounds))?;
+            let to = dice.pick(on_it().filter(passes).filter(|id| *id != from))?;
+            let into = *node(records, to)?.inputs.first()?;
+            let cable = draft.new_id(Kind::Cable);
+            let ends = [
+                ("from", from.into()),
+                ("to", to.into()),
+                ("into", into.into()),
+            ];
+            (
+                "connect sound beside a rack",
+                draft.step(Step::make(cable, ends)),
+            )
         }
         _ => return None,
     };

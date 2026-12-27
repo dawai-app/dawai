@@ -193,7 +193,7 @@ impl<D: Disk> Writer<D> {
         for change in changes.iter().filter(|c| c.number > self.now.last) {
             if change.number > self.done {
                 // Doing it here first is a last check that it can be done again when the song is opened.
-                let did = self.now.records.apply(change.facts.clone());
+                let did = self.now.records.apply_again(change.facts.clone());
                 did.map_err(|refusal| {
                     let number = change.number;
                     io::Error::other(format!(
