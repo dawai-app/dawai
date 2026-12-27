@@ -45,7 +45,7 @@ test("Master over 0 dB says Clipped until it's pressed, and a track over 0 dB on
 
 test("in Song and Sound the Master tab says it has clipped, and Clear there or Clipped in Clips takes both marks away", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=");
-  await page.setViewportSize({ width: 1080, height: 700 });
+  await page.setViewportSize({ width: 1080, height: 600 });
   const marked = page.getByRole("tab", { name: "Master clipped" }), plain = page.getByRole("tab", { name: "Master", exact: true }), clear = page.getByRole("button", { name: "Clear", exact: true });
   const clips = (count: number) => page.evaluate((count) => { const p = (window as unknown as Its).pretend; p.clipped = count; p.place(0, 0, undefined, { main: [1.2, 1.2] }); }, count);
   await plain.waitFor();
@@ -72,6 +72,8 @@ test("in Song and Sound the Master tab says it has clipped, and Clear there or C
   await clear.waitFor();
   await marked.waitFor();
   await page.getByRole("tab", { name: "Clips" }).click();
+  await page.locator(".clips.gave").waitFor();
+  await page.keyboard.press("x"); // the mixer has given way to the panel: X brings it back
   await page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }).click();
   await plain.waitFor();
   assert.equal(await clear.count(), 0);

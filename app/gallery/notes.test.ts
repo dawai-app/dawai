@@ -40,9 +40,9 @@ test("in Song the panel's notes go up and down through the pitches, each clip ke
   assert.deepEqual(faults, []);
 });
 
-test("below Clips and Sound, a scroll that turns round at the last pitch moves the notes at once", async () => {
-  for (const view of ["Clips", "Sound"]) {
-    const { page, faults } = await gallery.open(`view=${view}&selected=bass&tab=notes`), rows = page.locator(".notes .rows");
+test("below Clips and Song, a scroll that turns round at the last pitch moves the notes at once", async () => {
+  for (const view of ["view=Clips", "view=Song&open=bass"]) {
+    const { page, faults } = await gallery.open(`${view}&selected=bass&tab=notes`), rows = page.locator(".notes .rows");
     const box = (await rows.boundingBox())!;
     const end = await rows.evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; });
     await settled(page);
@@ -78,7 +78,7 @@ test("what it says: rows by name, no notes to play, no clip", async () => {
   const { page, faults } = await gallery.open("view=Clips&state=notes&selected=perc&tab=notes");
   assert.match(await page.locator(".notes .strip-rows").innerText(), /Clap\s+Tom\s+Shaker\s+Other\s+notes/);
   await page.keyboard.press("1");
-  const says = async (track: string, words: string) => { await page.getByRole("button", { name: track, exact: true }).click(); await page.locator(".editor").getByText(words, { exact: true }).waitFor(); };
+  const says = async (track: string, words: string) => { await page.getByRole("button", { name: new RegExp(`^([A-D], )?${track}$`) }).click(); await page.locator(".editor").getByText(words, { exact: true }).waitFor(); };
   await says("Voice", "This track has nothing that plays notes.");
   await says("Lead", "No clip yet");
   await page.keyboard.press("2");
@@ -238,8 +238,8 @@ test("Automation and Fills don't zoom, and a pinch there does nothing to the pag
   assert.equal(await all(page).count(), 0);
 });
 
-test("in Sound another clip never comes during a drag or a pinch. It waits until that's over, with its own zoom", async () => {
-  const { page } = await gallery.open("view=Sound&selected=bass&tab=notes"), shows = (name: string) => page.locator(".editor").getByRole("group", { name: `${name}, notes` });
+test("below Song another clip never comes during a drag or a pinch. It waits until that's over, with its own zoom", async () => {
+  const { page } = await gallery.open("view=Song&open=bass&tab=notes"), shows = (name: string) => page.locator(".editor").getByRole("group", { name: `${name}, notes` });
   const plays = (slot: number) => change(page, "bass", { launched: slot });
   await plays(0);
   await shows("Answer").waitFor();

@@ -2062,7 +2062,7 @@ fn every_window_hears_where_a_hand_has_a_knob_and_then_of_one_edit() {
     let [mut one, mut two] = [desk.window(), desk.window()];
     one.greet(SECRET, None);
     two.greet(SECRET, None);
-    let hand = |is: &str, now: i64| json!({"is": is, "set": node.to_string(), "field": "set.speed", "group": "turn 1", "now": now});
+    let hand = |is: &str, now: i64| json!({"is": is, "group": "turn 1", "all": [{"set": node.to_string(), "field": "set.speed", "now": now}]});
     for now in [900, 950] {
         let ask = one.asks(hand("turn", now));
         assert_eq!(are(&one.until(ask)), ["moved", "answer"]);
@@ -2079,15 +2079,23 @@ fn every_window_hears_where_a_hand_has_a_knob_and_then_of_one_edit() {
     let ask = one.asks(hand("turn", 50));
     one.until(ask);
     let mut back = hand("let_go", 0);
-    back.as_object_mut().unwrap().remove("now");
+    back["all"][0].as_object_mut().unwrap().remove("now");
     back["back"] = true.into();
     let ask = one.asks(back);
     assert_eq!(are(&one.until(ask)), ["moved", "answer"]);
     // A hand moves nothing but numbers.
     let mut wrong = hand("turn", 0);
-    wrong["now"] = "fast".into();
-    let ask = one.asks(wrong);
-    assert_eq!(are(&one.until(ask)), ["refused"]);
+    wrong["all"][0]["now"] = "fast".into();
+    // Nor nothing, one twice, or more than 64.
+    let with = |all: Vec<Value>| json!({"is": "turn", "group": "turn 1", "all": all});
+    let speed = json!({"set": node.to_string(), "field": "set.speed", "now": 70});
+    let many =
+        (0..65).map(|i| json!({"set": format!("n{}", 900 + i), "field": "set.speed", "now": 1}));
+    let twice = with(vec![speed.clone(), speed.clone()]);
+    for wrong in [wrong, with(vec![]), twice, with(many.collect())] {
+        let ask = one.asks(wrong);
+        assert_eq!(are(&one.until(ask)), ["refused"]);
+    }
 }
 
 #[test]
@@ -2098,7 +2106,7 @@ fn a_window_that_goes_with_a_hand_on_a_knob_leaves_one_edit() {
     let (_, whole) = two.greet(SECRET, None);
     let mut last = 0;
     for now in [900, 950] {
-        last = one.asks(json!({"is": "turn", "set": node.to_string(), "field": "set.speed", "group": "turn 1", "now": now}));
+        last = one.asks(json!({"is": "turn", "group": "turn 1", "all": [{"set": node.to_string(), "field": "set.speed", "now": now}]}));
     }
     one.until(last);
     drop(one);

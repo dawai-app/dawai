@@ -55,7 +55,8 @@ impl Turned {
 
     fn hand(&mut self, is: &str, now: f64) -> Vec<Value> {
         let field = "set.cutoff";
-        self.asks(json!({"is": is, "set": self.node, "field": field, "group": "one", "now": now}))
+        let all = json!([{"set": self.node, "field": field, "now": now}]);
+        self.asks(json!({"is": is, "group": "one", "all": all}))
     }
 }
 
@@ -238,7 +239,7 @@ fn closing_writes_what_a_hand_did() {
     open.play().unwrap();
     open.go_on(BEAT, |_| {}).unwrap();
     let to = Step::set(node, "set.cutoff", 3_000.0);
-    link::Dawai::turns(&mut open, to, person()).unwrap();
+    link::Dawai::turns(&mut open, vec![to], person()).unwrap();
     open.go_on(BEAT, |_| {}).unwrap();
     open.close().unwrap();
     assert_eq!(open.stage().recording(), None);

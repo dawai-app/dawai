@@ -82,8 +82,8 @@ test("cuts: added, moved and removed by keyboard and by mouse, and the keyboard 
   assert.deepEqual(faults, []);
 });
 
-test("the editor's top edge: by keyboard, by mouse, back to usual, and the same in Clips and Sound", async () => {
-  const { page } = await gallery.open("view=Sound&tab=Sound&pinned=0"), edge = page.getByRole("slider", { name: "Height of the editor" }), high = async () => (await page.locator(".editor").boundingBox())!.height;
+test("the editor's top edge: by keyboard, by mouse, back to usual, and the same in Song and Clips", async () => {
+  const { page } = await gallery.open("view=Song&open=bass&tab=Sound&pinned=0"), edge = page.getByRole("slider", { name: "Height of the editor" }), high = async () => (await page.locator(".editor").boundingBox())!.height;
   assert.equal(await high(), 344);
   await edge.press("Home");
   assert.equal(await high(), 180);
@@ -134,7 +134,7 @@ test("someone else changes the cuts: the keyboard stays among them, and never le
 });
 
 test("the editor back to its usual height in a small window: it's usual again when the window grows", async () => {
-  const { page } = await gallery.open("view=Sound&tab=Sound"), edge = page.getByRole("slider", { name: "Height of the editor" });
+  const { page } = await gallery.open("view=Song&open=bass&tab=Sound"), edge = page.getByRole("slider", { name: "Height of the editor" });
   await edge.press("Home");
   await page.setViewportSize({ width: 1080, height: 600 });
   await settled(page);

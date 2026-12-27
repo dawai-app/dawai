@@ -11,7 +11,7 @@ import { answered, says, type Its } from "./pretending.ts";
 const gallery = theGallery(), ids = racked();
 const rack = (page: Page, id: string) => page.locator(`section[data-rack][data-box-id="${id}"]`);
 const device = (page: Page, id: string) => page.locator(`[data-part="chain"][data-box-id="${id}"]`);
-const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : m.is === "turn" ? [m] : [])));
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : m.is === "turn" ? m.all : [])));
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.closest("[data-box-id]")?.getAttribute("data-box-id"));
 /** A menu's key on the rack's name. */
 const key = async (page: Page, id: string, press: string) => {

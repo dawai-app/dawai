@@ -204,7 +204,7 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     hears(&mut places, 800.0 * 16_f64.powf(91.0 / 60.0 / 8.0));
     // A hand has it now, so `moved` says where it is.
     let ask = window.asks(
-        json!({"is": "turn", "set": node, "field": "set.cutoff", "now": 500, "group": "drag 1"}),
+        json!({"is": "turn", "group": "drag 1", "all": [{"set": node, "field": "set.cutoff", "now": 500}]}),
     );
     window.until(ask);
     let mut told = (0..100).map(|_| places.hears("place"));
@@ -365,13 +365,13 @@ fn a_window_sees_another_ones_hand_on_a_track_that_goes() {
     };
     for (field, now) in [("set.level", -20), ("set.pan", 50)] {
         let group = format!("drag {field}");
-        let turn = json!({"is": "turn", "set": node, "field": field, "now": now, "group": group});
+        let all = json!([{"set": node, "field": field, "now": now}]);
+        let turn = json!({"is": "turn", "all": all, "group": group});
         let ask = first.asks(turn);
         first.until(ask);
         let hand = told(&mut second, field, true);
         assert_eq!(hand["now"].as_f64(), Some(now.into()), "{hand}");
-        let let_go =
-            json!({"is": "let_go", "set": node, "field": field, "now": now, "group": group});
+        let let_go = json!({"is": "let_go", "all": all, "group": group});
         let ask = first.asks(let_go);
         first.until(ask);
         let hand = told(&mut second, field, false);

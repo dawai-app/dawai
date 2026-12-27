@@ -401,10 +401,10 @@ fn a_push_is_not_set_once_it_is_cancelled_or_the_song_or_the_knob_has_moved() {
     let (number, _) = finds_push(&mut open);
     let drag = Ask::person(By::new(&Who::new("p1"), 0, 1)).in_group("drag");
     let to = Step::set(limiter(&open), "set.push", was + 1.0);
-    open.turns(to, drag.clone()).unwrap();
+    open.turns(vec![to], drag.clone()).unwrap();
     refused(&mut open, number, "has it right now");
     assert!(open.measure(ToMeasure::Push).is_err());
-    open.gives_up(limiter(&open), "set.push", drag);
+    open.gives_up(vec![(limiter(&open), "set.push".into())], drag);
 
     // Another has taken its place.
     let (number, _) = finds_push(&mut open);
