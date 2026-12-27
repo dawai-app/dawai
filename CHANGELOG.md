@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- A track's name opens its panel, a bar below Song and Clips, and the same name, Hide or Escape shuts it. Each view remembers whether it's open. ([#1830](https://github.com/dawai-app/dawai/pull/1830))
 - The browser has categories (All, Instruments, Effects, This song) and an icon on each row. A sound shows "Playing" while it's heard. ([#1829](https://github.com/dawai-app/dawai/pull/1829))
 - The left column is gone. Macros stand in a Pinned row that you open from the top bar, or with K. ([#1825](https://github.com/dawai-app/dawai/pull/1825))
 - Effects on Master can be put in any order by hand, also after the limiter. Master no longer says it has no limiter. ([#1828](https://github.com/dawai-app/dawai/pull/1828))
