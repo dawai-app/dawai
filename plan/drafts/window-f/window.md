@@ -176,7 +176,8 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 **Done when**
 - Master has the last place at the right and never scrolls away: its name, a tall level, and its devices as a list with "+ Add". Pressing the name or a device opens Master in the panel below. An effect can be dropped on it (with the browser's B2).
 - The tracks scroll beside it. Names of scenes stay at the left.
-- With too many devices for the height: "+3 more", which scrolls the list.
+- With too many devices for the height: "+3 more", which scrolls the list, in red if one of those isn't working.
+- It's the same column as in the mixer (M5), not a second one.
 
 **Replaces:** Master at the left foot of Clips.
 
@@ -203,7 +204,7 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 
 **Done when**
 - A button with the loudness stands with Master in all its places: "−9.4 LUFS": the last 3 seconds, moving while the song plays (#1385), and "– LUFS" while paused, in the first 3 seconds and in silence. It comes as `loud` in `place`.
-- It opens a panel: the whole song's loudness, with when and for which bars it was measured, and "Measure again" once the song has changed since; the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today.
+- It opens a panel: the whole song's loudness, with when and for which bars it was measured, and "Measure again" once the song has changed since; the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today. Without a limiter on Master "Match −14 LUFS" isn't there and nothing is said about it.
 - "Clipped" stands on Master's level until it's pressed. In Sound, where only Master's name shows, the name says "Master clipped". This panel says what it means and has "Clear", which takes both away. The red "Clipped" in the top bar (F1) goes, once Master is in sight in all three views.
 - The tab "Master" is gone, and the panel at the right is only Agents (and About while it's open).
 
@@ -282,7 +283,7 @@ From #1634. **Done when**
 
 ## G6. Cables by hand
 
-From #1634. **Done when** a cable can be pulled from an LFO, an envelope or a sound to a knob or a device, and cut, as plan/look.md has "Connecting by mouse". Pulled to a knob it already moves, it says "Already connected". By keyboard: "Map to…" and "Disconnect" in the menus. The last cable into the end of Master can't be cut: it would silence everything.
+From #1634. **Done when** a cable can be pulled from an LFO, an envelope or a sound to a knob or a device, and cut, as plan/look.md has "Connecting by mouse". Pulled to a knob it already moves, it says "Already connected". By keyboard: "Map to…" for what an LFO or envelope moves, "Map to macro…" on a knob, and "Disconnect" in the menus. The last cable into the end of Master can't be cut: it would silence everything.
 
 # Part 4: racks and macros
 
@@ -296,7 +297,7 @@ A rack: neighbours on one track, with a name and knobs of its own that move only
 
 ## K2. The window shows racks
 
-**Done when** a rack is a frame in the graph with its name, its knobs and its devices, and folded it's one device with its knobs and the names of what's inside. The cable goes through it. A rack an agent made looks the same (agents get racks with #1765, once this is in). Whether it's folded isn't in the song: each window keeps it for itself, as it does with open panels, and folding is no undo step. Rename, Duplicate and Remove work.
+**Done when** a rack is a frame in the graph with its name, its knobs and its devices, and folded it's one device with its knobs and the names of what's inside. The cable goes through it. A rack an agent made looks the same (agents get racks with #1765, once this is in). Whether it's folded isn't in the song: each window keeps it for itself, as it does with open panels, and folding is no undo step. Rename, Duplicate and Remove work. On Master a rack can stand on either side of its level.
 
 ## K3. Making one and taking it apart
 
