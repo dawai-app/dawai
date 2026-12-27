@@ -19,7 +19,7 @@ impl Sways {
     /// None for a node that sounds the same anywhere. In a Notes box each goes by its note's own time.
     pub fn of(song: &Records, node: Id) -> Option<Sways> {
         let record = song.get(node)?;
-        if !translator::is_on(song, node) || record.owner()?.kind() == Kind::Node {
+        if !song::is_on(song, node) || record.owner()?.kind() == Kind::Node {
             return None;
         }
         let info = song.nodes().get(record.get("is")?.text()?)?;

@@ -400,7 +400,7 @@ fn highest_level(records: &Records, node: Id, is: &str) -> Option<f64> {
     let cables = cables_to_level(records, node).into_iter();
     let lifts = cables.filter_map(|(cable, amount)| {
         // A control that's switched off moves nothing.
-        let on = translator::is_on(records, records.get(cable)?.get("from")?.id()?);
+        let on = song::is_on(records, records.get(cable)?.get("from")?.id()?);
         on.then_some(amount.max(0.0))
     });
     let level = (highest + lifts.sum::<f64>()).min(high);

@@ -156,7 +156,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Whatever didn't fit is told,** each thing.
 - **Only like for like:** a source for a source, an effect for an effect, a control for a control. A box can't take the place of what isn't one, or the other way round. A track's own nodes and a `feed` can't be swapped. In a Notes box, only one that may be in a box can come.
 - A source that plays notes, put where there's no Notes box, gets one round it. What it was connected to is then connected to the box.
-- **A source's level is set too,** by hand and by an agent that gives none, and its curves move by as much, so that it's no louder than the old one was and never above its own level. The curves move also when the agent gives a level. By hand, a name that dawai gave becomes the new one's.
+- **A source's level is set too,** by hand and by an agent that gives none, and its curves move by as much, so that it's no louder than the old one was and never above its own level. When a track's whole instrument is replaced, what's in a rack that's off doesn't count as heard. Only if all of it was in that rack does it count, because the new one goes in there too and is heard once the rack is on. The curves move also when the agent gives a level. By hand, a name that dawai gave becomes the new one's.
 
 **Swapping a track's instrument** takes away every source on the track, with what's in it, and puts a new sound there: one source, or whatever else the one who asks adds, such as a sound with a file. It goes into whatever got sound from the old ones, so the track's effects stay, and a sound that went two ways still does.
 
