@@ -21,9 +21,10 @@
 //! `--test-song <number>`. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
-//! secret, `window_secret`. If it can't start, the reason is the last line on the error stream, in words for a person. What
-//! only helps whoever has to repair a song is on the line before. It ends with [`REFUSED`], or with [`LAST_SONG`] if only
-//! the song that was open last is the trouble. Then it can be started with `--first-song`.
+//! secret, `window_secret`, and the Mac app's, `app_secret`. If it can't start, the reason is the last line on the error
+//! stream, in words for a person. What only helps whoever has to repair a song is on the line before. It ends with
+//! [`REFUSED`], or with [`LAST_SONG`] if only the song that was open last is the trouble. Then it can be started with
+//! `--first-song`.
 //!
 //! When it's asked to stop, it saves the song first. If that fails, it says so and ends with [`NOT_SAVED`].
 //!
@@ -36,13 +37,14 @@ use std::process::ExitCode;
 
 use dawai::launch::Opens;
 use dawai::memory::Memory;
+use dawai::picked::Picked;
 use dawai::recordings::{Find, Reader, find_in};
 use dawai::songs::{self, Couldnt, Found, Why};
 use dawai::{
     FIRST, Moves, OpenSong, Owner, Shelf, You, agents, first_song, folder, launch, outside, ports,
     test_song,
 };
-use link::Door;
+use link::{App, Door};
 use mac::Out;
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
@@ -251,11 +253,18 @@ fn run() -> Result<(), Ended> {
     };
     let mut in_folder = ready.clone();
     in_folder["window_secret"] = door.secret.as_str().into();
+    // Another one, because a page knows the window's, and a page must never say where a folder is.
+    let picked = Picked::new(std::env::home_dir());
+    let app = App {
+        secret: new_secret(32)?,
+        takes: Box::new(move |what, folder| picked.takes(what, folder)),
+    };
+    in_folder["app_secret"] = app.secret.as_str().into();
     let windows = owner.clone();
-    link::open(window, door, move |heard| windows.window(heard))
+    link::open_with_app(window, door, app, move |heard| windows.window(heard))
         .map_err(|e| format!("it couldn't let windows in: {e}"))?;
-    // In the folder first, so it's there for whoever has read the line. Only there is the window's secret, because what's
-    // printed can end up in a log.
+    // In the folder first, so it's there for whoever has read the line. Only there are the two secrets, because
+    // what's printed can end up in a log.
     folder.says(&in_folder.to_string())?;
     say(std::io::stdout(), &ready.to_string());
     if asked.stepped || asked.muted {

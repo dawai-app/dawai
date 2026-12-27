@@ -99,12 +99,11 @@ test("an Envelope is added and given the filter's cutoff, from the keyboard alon
   assert.deepEqual(faults, []);
 });
 
-test("+ Add on Master offers no source or Notes box, and never puts another effect after the limiter", async () => {
+test("+ Add on Master offers no source or Notes box, and puts an effect after the chosen limiter", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=master"), { limiter } = mastered();
   await page.getByRole("button", { name: "Master: show its sound" }).click();
-  await page.locator(".editor .patch").getByRole("button", { name: "Limiter", exact: true }).click();
-  await page.locator(".editor .patch").getByRole("button", { name: "Limiter", exact: true }).focus();
-  await page.keyboard.press("a");
+  // With nothing chosen it goes at the end, before Master's level.
+  await plus(page).click();
   await panel(page).getByRole("searchbox").waitFor();
   assert.deepEqual(await panel(page).locator(".where").allTextContents(), ["At the end of Master, before the limiter"]);
   const groups = await panel(page).locator(".day").allTextContents();
@@ -114,13 +113,27 @@ test("+ Add on Master offers no source or Notes box, and never puts another effe
   assert.equal(await panel(page).locator(".goes-in").count(), 0);
   await clean(page);
   const last = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).at(-1));
-  // The limiter is chosen, and the filter still goes before it.
   await panel(page).getByRole("button", { name: "Add Filter", exact: true }).click();
   await panel(page).waitFor({ state: "detached" });
   await answered(page);
   assert.deepEqual(await last(), { do: "add_node", as: "?node", is: "filter", in: "main" });
-  // A limiter gives no place after the chosen box either: dawai puts it last.
-  await page.locator(`.editor .patch [data-box-id="${limiter}"] b`).first().click();
+  // With the limiter chosen it goes after it, and one undo takes it out again.
+  const box = (name: string) => page.locator(".editor .patch").getByRole("button", { name, exact: true });
+  await box("Limiter").click();
+  await box("Limiter").focus();
+  await page.keyboard.press("a");
+  await panel(page).getByText("After Limiter", { exact: true }).waitFor();
+  const boxes = () => page.locator(".editor .patch [data-box-id]").count(), before = await boxes();
+  await panel(page).getByRole("button", { name: "Add Filter", exact: true }).click();
+  await panel(page).waitFor({ state: "detached" });
+  await answered(page);
+  assert.deepEqual(await last(), { do: "add_node", as: "?node", is: "filter", after: limiter });
+  assert.equal(await boxes(), before + 1);
+  await page.keyboard.press("Meta+z");
+  await page.waitForFunction((n) => document.querySelectorAll(".editor .patch [data-box-id]").length === n, before);
+  await answered(page);
+  // A limiter gives no place after the chosen box: dawai puts it last.
+  await box("Limiter").click();
   await plus(page).click();
   await panel(page).getByRole("button", { name: "Add Limiter", exact: true }).click();
   await panel(page).waitFor({ state: "detached" });

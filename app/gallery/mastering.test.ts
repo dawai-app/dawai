@@ -6,8 +6,6 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
 import type { FindingPush, FoundPush, Measuring } from "../link/messages.ts";
-import { small } from "../link/songs.ts";
-import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
 /** `view`: Master’s sound is reached from Clips and Sound, not from Song. */
@@ -158,22 +156,13 @@ test("Push isn't set once it's cancelled, or if the song has changed meanwhile",
   assert.deepEqual(faults, []);
 });
 
-test("with no limiter it says so, and Add a limiter puts one after Master's level", async () => {
-  const { page, faults } = await open(""), part = page.locator(".mastering"), song = small().song;
-  const level = song.find((t) => t.kind === "node" && t.in === "main" && t.is === "level")!.id as Id;
-  await part.getByText("No limiter on Master, so loud moments can clip.").waitFor();
-  assert.deepEqual(await problems(page), []);
-  await part.getByRole("button", { name: "Add a limiter" }).click();
+test("with no limiter nothing is said of one, and there's no Match, also with a target set", async () => {
+  const { page, faults } = await open(""), part = page.locator(".mastering");
+  await part.getByRole("combobox", { name: "Target" }).selectOption("−14 LUFS, streaming");
   await answered(page);
-  assert.equal((await heard(page)).at(-1), JSON.stringify([{ do: "add_node", as: "?node", is: "limiter", after: level }]));
-  // dawai then says which box that is.
-  await page.evaluate(() => {
-    const { pretend } = window as unknown as Its;
-    const made = [...pretend.song.values()].find((t) => t.kind === "node" && t.in === "main" && t.is === "limiter")!;
-    pretend.louderIs({ set: made.id as never, field: "set.push" });
-  });
-  await part.getByText("No limiter on Master, so loud moments can clip.").waitFor({ state: "detached" });
-  assert.equal(await part.getByRole("button", { name: "Add a limiter" }).count(), 0);
+  await part.getByText("Not measured yet").waitFor();
+  assert.equal(await part.getByText(/limiter/i).count(), 0);
+  assert.equal(await part.getByRole("button", { name: /limiter|Match/i }).count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);

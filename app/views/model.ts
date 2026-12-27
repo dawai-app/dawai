@@ -58,7 +58,9 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { /** Its type, such as "filter". */ is?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+export interface Node { /** Its type, such as "filter". */ is?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order }
+/** The boxes it can change places with. `past`: on Master, for a step past the level, what it goes after. */
+export interface Order { earlier?: string | null; later?: string | null; past?: { earlier?: string; later?: string } }
 /** One row of a Notes box. `choke`: its group, 0 for none. */
 export interface Drum { id: string; name: string; note: number; choke: number }
 
@@ -134,9 +136,9 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
-/** `limited`: a limiter comes after the place where an effect is added. `end`: the box whose sound goes out, where a last one can
- *  be added. `clipped`: it has been over 0 dB, and stays said until it's cleared. */
-export type Master = Channel & { clipped?: boolean; limited?: boolean; end?: string };
+/** `limited`: a limiter comes after the place where an effect is added. `clipped`: it
+ *  has been over 0 dB, and stays said until it's cleared. */
+export type Master = Channel & { clipped?: boolean; limited?: boolean };
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
