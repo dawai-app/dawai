@@ -11,7 +11,6 @@ import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Channel, t
 import { Guard, LaneRow } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
 import { PAUSE, useScrolling, zoomKey } from "./scroll.ts";
-import { nameAloud, TrackName } from "./trackname.tsx";
 import { forTrack, type Opened, type Part, type Slots, type TabPart } from "./slot.ts";
 import { CopyToClips } from "./tabs/notes.tsx";
 import { useSeen, useWide, type Timeline } from "./timeline.ts";
@@ -35,8 +34,8 @@ const andOn = (change: () => void, to: "name" | "toggle") => {
 
 /** The chosen track's name in the bar, in its colour. It opens and shuts the panel. */
 function PanelName({ track, open, onPress }: { track: Channel; open: boolean; onPress: () => void }) {
-  const t = track as Track; // Master has no colour
-  return <button type="button" className="track-name" data-panel="name" aria-expanded={open} aria-label={`${nameAloud(t)}: panel`} style={track.id === "main" ? undefined : trackVars(t.colour)} onClick={() => andOn(onPress, "name")}><TrackName track={t} /></button>;
+  const colour = track.id === "main" ? undefined : trackVars((track as Track).colour); // Master has none
+  return <button type="button" className="track-name" data-panel="name" aria-expanded={open} aria-label={`${track.name}: panel`} style={colour} onClick={() => andOn(onPress, "name")}>{track.name}</button>;
 }
 
 const Toggle = ({ open, onPress }: { open: boolean; onPress: () => void }) => (

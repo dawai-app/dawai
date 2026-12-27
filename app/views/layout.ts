@@ -47,9 +47,10 @@ export const useLow = low.use;
 export type Below = "Song" | "Clips";
 
 /** Whether the panel below is open, in each view by itself. Until the person says, it's open in Clips and shut in Song, and
- *  in a narrow window shut in both. `shown`: it starts open, and that isn't remembered. */
+ *  in a window that's narrow when it opens shut in both. Making it narrower later shuts nothing under a person's hand.
+ *  `shown`: it starts open, and that isn't remembered. */
 export function useBelow(shown?: boolean): [Record<Below, boolean>, (view: Below, open: boolean) => void] {
-  const small = narrow.use();
+  const [small] = useState(narrow.now);
   const [pressed, change] = useState<Partial<Record<Below, boolean>>>(() => {
     const kept = remembered().below as Partial<Record<Below, boolean>> | undefined;
     return shown ? { Song: true, Clips: true } : { Song: kept?.Song, Clips: kept?.Clips };

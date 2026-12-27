@@ -38,6 +38,8 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await panel.getByText("up to −6 dB").waitFor();
   await answered(page);
   await clean(page);
+  // It pressed Escape to take the notice away, and Escape shuts the panel first.
+  await page.locator("[data-panel=toggle] button", { hasText: "Show" }).click();
   await panel.getByRole("button", { name: "Remove: LFO moves Filter cutoff" }).focus();
   await page.keyboard.press("Enter");
   await answered(page);

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
+import { boxed } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 
@@ -38,7 +39,7 @@ test("at first it's open in Clips and shut in Song, and each view keeps what was
   assert.equal(await isOpen(page), true);
   await view(page, "Song");
   assert.equal(await isOpen(page), false);
-  assert.equal(await name(page).textContent(), "Kick", "before anyone chose, the first track's");
+  assert.equal(await name(page).textContent(), "Bass", "the chosen track's");
   await clean(page);
   await bar(page).getByRole("button", { name: "Show" }).click();
   assert.equal(await isOpen(page), true);
@@ -74,11 +75,11 @@ test("a track's name opens it with that track, and the same name, Hide or Escape
     assert.equal(await isOpen(page), true, at);
     assert.equal(await name(page).textContent(), "Bass", at);
     assert.equal(await track("bass").getAttribute("aria-expanded"), "true", at);
-    await track("drums").press("Enter");
-    assert.equal(await name(page).textContent(), "Drums", "another name shows that track");
-    await track("drums").press("Enter");
+    await track("kick").press("Enter");
+    assert.equal(await name(page).textContent(), "Kick", "another name shows that track");
+    await track("kick").press("Enter");
     assert.equal(await isOpen(page), false, "the same name again");
-    assert.equal(await keyboard(page), "view: Drums", at);
+    assert.equal(await keyboard(page), "view: Kick", at);
 
     await track("bass").press("Enter");
     await bar(page).getByRole("tab", { name: "Sound" }).focus();
@@ -103,7 +104,8 @@ test("a track's name opens it with that track, and the same name, Hide or Escape
 });
 
 test("“+ Add” stands after the tabs of the panel", async () => {
-  const { page } = await gallery.open("view=Clips&open=bass&tab=sound");
+  const { page } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
+  await bar(page).getByRole("button", { name: "+ Add" }).waitFor();
   const words = await bar(page).locator("button:visible").allInnerTexts();
   assert.deepEqual(words.slice(1, words.indexOf("+ Add") + 1), ["Notes", "Sound", "Automation", "Stutter", "+ Add"]);
   assert.equal(words.at(-1), "Hide");

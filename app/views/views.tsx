@@ -56,14 +56,13 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   const track = selected === "main" ? song.master : tracks.find((t) => t.id === selected);
   /** A track's name opens the panel with that track, and the same name again shuts it. */
   const openOn = (id: string) => {
-    if (open && selected === id) return onOpen(false);
-    onSelect(id);
-    onOpen(true);
+    onSelect(id); // also when it's the chosen one already: now the person has chosen it
+    onOpen(!(open && selected === id));
   };
   const showMaster = () => {
     flushSync(() => { if (!(open && selected === "main")) p.onTab("sound"); openOn("main"); });
     // In a low window the mixer has gone, with the name that had the keyboard.
-    if (document.activeElement === document.body) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
+    if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
   };
   /** A clip that's opened: its notes, if the panel was shut. */
   const openClip = () => { if (!open) p.onTab("notes"); onOpen(true); };
