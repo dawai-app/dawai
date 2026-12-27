@@ -30,7 +30,7 @@ Only racks do. All of it is an addition: a song without a rack is saved as today
 ## Now, beside the frame
 
 ### C-M1. Master in the core: no instruments, and a limiter goes last
-From #1436, #1707 and #1546. **Opus. Yes: chief architect.** Small: it's written, on `aaw/builder-280-3234` (6240062c), and joins cleanly with main.
+On GitHub: #1733. From #1436, #1707 and #1546. **Opus. Yes: chief architect.** Small: it's written, on `aaw/builder-280-3234` (6240062c), and joins cleanly with main.
 
 **Take from that branch** only `crates/`, plan/tools.md and the tests. Leave out everything in `app/` and the line in plan/core.md on "Match −9 LUFS": those belong to the window's part 2.
 
@@ -44,7 +44,7 @@ From #1436, #1707 and #1546. **Opus. Yes: chief architect.** Small: it's written
 **#1546** needs nothing here: the window offers no cut on the last way into Master's end. An agent still can, and Undo brings it back.
 
 ### C-M2. How loud the mix is right now (#1385, its first pull request)
-**Opus. Yes: chief architect,** and the Tester measures it once on the Mac. Medium. As the ticket has it, and:
+On GitHub: #1385, my comment of 27 December. **Opus. Yes: chief architect,** and the Tester measures it once on the Mac. Medium. As the ticket has it, and:
 - **Taken** from the mix after everything on Master and before Volume and the slow rise on a new device. So it's the song's own number, also with the sound off.
 - **On the sound's own thread** only a copy into a queue of fixed size: no lock, no memory asked for, no waiting. If there's no room the piece is dropped, and there's no number until 3 whole seconds have come again.
 - **In `place`,** beside `levels`: `"loud": -9.4`, a few times a second. Without 3 whole seconds of playing it isn't there. An empty bar gives none, not a very low one.
