@@ -83,7 +83,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },
 };
 
-export function Pretending() {
+export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {}) {
   const [dawai] = useState(() => {
     const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
@@ -100,5 +100,5 @@ export function Pretending() {
   });
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
   const view = (ask.get("view") as View) ?? "Song";
-  return <Live dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Live as={as} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
 }
