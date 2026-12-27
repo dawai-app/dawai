@@ -3283,8 +3283,25 @@ impl Session {
                 for back in &back {
                     let mut newer = now.range(back..);
                     let moved = newer.any(|(n, at)| moments_were.get(n) != Some(at));
-                    assert!(moved, "{back} came back by {landed:?}");
-                    let what = "hidden, and back after a moment moved";
+                    // Or it was left out because a newer one that lands before it sets the same, and only until then it's listed.
+                    let sets = |n: u64| {
+                        let facts = self.change(n).facts.iter();
+                        facts.map(|fact| (fact.id(), field_of(fact)))
+                    };
+                    let its = now[back].unwrap_or(Ticks(i64::MAX));
+                    let covers = |(n, at): (&u64, &Option<Ticks>)| {
+                        let is_edit = self.stage.song().change(*n).is_some();
+                        let is_first = n > back && at.is_some_and(|at| at <= its);
+                        is_edit
+                            && is_first
+                            && sets(*n).any(|spot| sets(*back).any(|own| own == spot))
+                    };
+                    let is_covered = now.iter().any(covers);
+                    assert!(moved || is_covered, "{back} came back by {landed:?}");
+                    let what = match moved {
+                        true => "hidden, and back after a moment moved",
+                        false => "hidden, and back until a newer one lands",
+                    };
                     *counts.entry(what.into()).or_default() += 1;
                 }
                 hidden.retain(|n| !back.contains(n));
