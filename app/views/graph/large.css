@@ -18,7 +18,8 @@
 .graph-whole > .editor { display: none; }
 .graph-whole > .sound { padding: 10px 14px 0; }
 
-.graph-end { width: 176px; display: grid; gap: 8px; padding: 0 8px 8px; background: var(--raised); border-radius: 4px; box-shadow: 0 0 0 1px var(--line); justify-items: stretch; }
+/* Over the cables, as the patch's own boxes are. */
+.graph-end { position: relative; z-index: 1; width: 176px; display: grid; gap: 8px; padding: 0 8px 8px; background: var(--raised); border-radius: 4px; box-shadow: 0 0 0 1px var(--line); justify-items: stretch; }
 .graph-end > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; margin: 0 -8px; padding: 0 8px; font-size: 13px; }
 .graph-end > header button { min-height: 24px; padding: 0 4px; background: none; font-weight: var(--weight-strong); }
 .graph-end > header[data-pick="can"] { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 4px; }

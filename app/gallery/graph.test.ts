@@ -63,9 +63,9 @@ test("by keyboard: arrows go down the list, + Track adds one and shows it, and A
   await box(page, "Pad").waitFor();
   await page.keyboard.press("ArrowDown");
   await focused(page, "+ Track");
+  await pretend(page, (p) => { p.acts = { did: [{ made: { id: "t900" as never, kind: "track", name: "Track 4", colour: 7, order: 20 } }], ids: { "?track": "t900" as never } }; });
   await page.keyboard.press("Enter");
-  const added = rail(page).locator('[aria-pressed="true"]', { hasNotText: "Chords" });
-  await added.waitFor();
+  await tile(page, "Track 4").and(page.locator('[aria-pressed="true"]')).waitFor();
   await page.getByText("This track has no sound yet.").waitFor();
   await clean(page, "a track with no sound");
   await tile(page, "Bass").click();
@@ -90,7 +90,7 @@ test("Whole song has the rows and their cables, and from there a device or a nam
   await show(page, "Whole song");
   await page.locator(".sound-row").nth(3).waitFor();
   assert.equal(await page.locator(".sound-row").count(), 4);
-  await page.locator(".sound .cables path").first().waitFor();
+  await page.locator(".sound-row .wire").first().waitFor();
   assert.equal(await rail(page).count(), 0);
   assert.equal(await page.locator(".editor").isVisible(), false);
   await clean(page, "the whole song");
