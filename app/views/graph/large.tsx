@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Blank, Choices, trackVars, useArrows } from "../../look/index.ts";
 import { useKept } from "../kept.ts";
-import { cancelItem, useLeavingMenu } from "../leaving.tsx";
+import { cancelItem, saidLeaving, useLeavingMenu } from "../leaving.tsx";
 import { drawn, notYet, whyLeaving, type Channel, type Track } from "../model.ts";
 import { Guard } from "../row.tsx";
 import type { Opened, TabPart } from "../slot.ts";
@@ -93,7 +93,7 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
 function RailTrack({ act, track: t, chosen, onPress }: { act: ViewProps["part"]["act"]; track: Track; chosen: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={nameAloud(t)} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={nameAloud(t) + (t.leaving ? `, ${saidLeaving(t.leaving)}` : "")} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</button>
     {menu}
   </>);
 }

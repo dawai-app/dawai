@@ -51,8 +51,7 @@ export function useBoxActs(act: Act, track: string, within: RefObject<HTMLElemen
     for (const id of want.ids) {
       const box = e.querySelector<HTMLElement>(`[data-box-id="${id}"]`);
       if (!box) continue;
-      // One that has no room is in “3 more”.
-      (box.inert ? e.querySelector<HTMLElement>(":scope > [data-nodes] button") : box.querySelector<HTMLElement>("[data-item]"))?.focus();
+      box.querySelector<HTMLElement>("[data-item]")?.focus();
       return;
     }
   }, [want]);
