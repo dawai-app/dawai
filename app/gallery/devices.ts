@@ -6,7 +6,7 @@ import { NODES, Writing } from "../link/songs.ts";
 
 type Knob = [id: string, unit: SettingInfo["unit"], low: number, high: number, start: number] | [id: string, unit: "choice", choices: string[], start: string];
 const setting = (k: Knob): SettingInfo => {
-  const id = k[0], name = id[0]!.toUpperCase() + id.slice(1).replace("_", " "), base = { id, name, help: "", fast: false, automates: true };
+  const id = k[0], name = id[0]!.toUpperCase() + id.slice(1).replaceAll("_", " "), base = { id, name, help: "", fast: false, automates: true };
   if (k.length === 4) return { ...base, unit: "choice", moves: "never", choices: k[2], start: k[3] };
   const [, unit, low, high, start] = k, moves = unit === "hz" ? "semitones" : unit === "ms" || unit === "beats" || unit === "ratio" ? "times" : "evenly";
   const most = moves === "times" ? high / low : Number((moves === "semitones" ? 12 * Math.log2(high / low) : high - low).toPrecision(6));
