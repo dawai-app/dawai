@@ -84,7 +84,7 @@ const toSlot = (at: At) => requestAnimationFrame(() => requestAnimationFrame(() 
 
 interface Drag { id: string; from: string; to?: string; copy: boolean }
 
-export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot, onShow }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void; onShow: () => void }) {
+export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot, onShow }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void; onShow?: () => void }) {
   const rows = gridRows(song), tracks = drawn(song), arrows = useArrows<HTMLDivElement>({ columns: tracks.length });
   const [renaming, setRenaming] = useState<string>(), [drag, setDrag] = useState<Drag>(), [, copied] = useState(0), { ask, menu: asks } = useEndings();
   const latest = useRef({ song, act }), stop = useRef<() => void>(undefined), dragged = useRef(false);
@@ -115,7 +115,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot,
       {Array.from({ length: rows }, (_, r) => tracks.map((t, i) => {
         // One that's only still heard is looked at, and can be cancelled.
         const goes = t.lingering?.find((l) => l.slot === r), why = whyLeaving(t) ?? (goes && whyLeaving({ name: goes.clip.name, leaving: goes.leaving }));
-        const c = goes?.clip ?? t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); onShow(); };
+        const c = goes?.clip ?? t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); onShow?.(); };
         const paste = board.copied && (() => void Promise.resolve(act.pasteSlot(board.copied!, t.id, r)).then(() => toSlot([i, r])));
         const copy = () => {
           const taken = id !== undefined && act.takeClips([id]);
