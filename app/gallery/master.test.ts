@@ -66,12 +66,86 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   await answered(page);
   assert.deepEqual(await changes(page), before);
 
-  // Its other tabs, below Clips, say what it hasn't got.
-  await page.keyboard.press("2");
-  for (const [tab, says] of [["Notes", "Master has no notes."], ["Automation", "Master’s automation is in Song, under “Shared by the whole song”."], ["Stutter", "Master has no stutters."]] as const) {
-    await page.locator(".editor").getByRole("tab", { name: tab }).click();
-    await page.getByText(says).waitFor();
-  }
+  assert.deepEqual(faults, []);
+});
+
+const tabs = (page: Page) => page.locator(".editor").getByRole("tab").allTextContents();
+const chosenTab = (page: Page) => page.locator(".editor").getByRole("tab", { selected: true }).textContent();
+const items = (page: Page) => page.locator("[role=menu]:popover-open [role^=menuitem]").allTextContents();
+
+test("Master has Sound and Automation and no others, and a track's Notes is there again on going back", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: show its sound" });
+  const bass = page.locator(".names [data-track-name]").first();
+  await bass.click();
+  await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
+  await settled(page);
+  assert.deepEqual(await tabs(page), ["Notes", "Sound", "Automation", "Stutter"]);
+  await name.click();
+  await page.locator(".editor .patch").waitFor();
+  assert.deepEqual([await tabs(page), await chosenTab(page)], [["Sound", "Automation"], "Sound"]);
+  await bass.click();
+  await page.locator(".editor").getByRole("tab", { name: "Notes", selected: true }).waitFor();
+
+  await name.click();
+  await page.locator(".editor").getByRole("tab", { name: "Automation" }).click();
+  await page.getByText("Nothing is automated yet. Add a lane to draw how a knob moves.").waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await page.locator(".editor").getByRole("button", { name: "Add a lane" }).press("Enter");
+  await page.locator("[role=menu]:popover-open").waitFor();
+  const groups = await page.locator("[role=menu]:popover-open [role=group]").evaluateAll((all) => all.map((g) => g.getAttribute("aria-label")));
+  assert.deepEqual(groups, ["Master", "EQ", "Limiter", "Macros"]);
+  const all = await items(page);
+  assert.deepEqual(all.slice(0, 3), ["Level", "Pan", "Mute"]);
+  assert.ok(all.includes("Energy") && all.some((i) => i.startsWith("Limiter: ")) && !all.some((i) => i.startsWith("Master")), all.join(", "));
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await page.getByRole("menuitem", { name: "Level", exact: true }).or(page.getByRole("menuitemcheckbox", { name: "Level", exact: true })).click();
+  const lane = page.locator(".editor [data-lane]");
+  await lane.waitFor();
+  await settled(page);
+  assert.equal(await page.locator(".editor").getByRole("radiogroup", { name: /line to show/ }).count(), 0, "it has no clips");
+
+  // A point put there goes to Master's own level, in the song's line.
+  const box = (await lane.boundingBox())!, level = own("level");
+  await page.mouse.dblclick(box.x + box.width / 3, box.y + box.height / 2);
+  await answered(page);
+  const sent = (await changes(page)).at(-1)!;
+  assert.ok(sent.includes(level) && sent.includes('"level"') && !sent.includes('"in"'), sent);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("a send without a clip of its own has Sound and Automation only", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends"), name = (track: string) => page.locator(".names").getByRole("button", { name: new RegExp(`${track}: show|^([A-Z], )?${track}`) });
+  await name("Bass").click();
+  await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
+  await settled(page);
+  await name("Room").click();
+  await page.locator(".editor").getByRole("tab", { name: "Sound", selected: true }).waitFor();
+  assert.deepEqual(await tabs(page), ["Sound", "Automation"]);
+  await name("Hats").click(); // nothing is sent to it: it's a track like any other
+  await page.locator(".editor").getByRole("tab", { name: "Notes", selected: true }).waitFor();
+  assert.deepEqual(await tabs(page), ["Notes", "Sound", "Automation", "Stutter"]);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("Automation… on Master's level in Clips opens Master's own lane, and in Song it runs along the timeline", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=master");
+  await page.getByRole("slider", { name: "Master level", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Automation…" }).click();
+  const editor = page.getByRole("region", { name: "Master editor" }), lane = editor.getByRole("application", { name: "Level line" });
+  await lane.waitFor();
+  await settled(page);
+  assert.equal(await chosenTab(page), "Automation");
+  await page.keyboard.press("1");
+  await page.getByRole("button", { name: "Master: show its sound" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Mixer", exact: true }).waitFor();
+  await editor.locator(".along-song [data-lane]").waitFor();
+  await editor.getByRole("button", { name: "Hide Level" }).waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);

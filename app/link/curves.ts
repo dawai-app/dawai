@@ -1,6 +1,6 @@
 // Every setting a line can move, with its lines: `Track.automation` and `Song.shared`. A list, a setting and a line are the
 // very same objects as before while nothing in them changed.
-import { SHARED, type Automates, type Fill, type Node, type Point, type Track } from "../views/model.ts";
+import { MACROS, type Automates, type Fill, type Node, type Point, type Track } from "../views/model.ts";
 import type { Held, Of } from "./held.ts";
 import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import { fillsOf, type At } from "./fills.ts";
@@ -67,7 +67,7 @@ export class Curves {
     return { id, value: place(at.setting, x), text: written(at.setting, x, this.#names) };
   }
 
-  /** Those of one track: its own, then each box's in the order Sound has them, then its sends. */
+  /** Those of one track, or of Master: its own, then each box's in the order Sound has them, then its sends. */
   track(t: Of<"track">, shown: { nodes: Node[]; controls: Track["controls"] }, was?: readonly Automates[]) {
     const held = this.#held, all: Of<"node">[] = [];
     const add = (inside: Ref) => {
@@ -86,7 +86,7 @@ export class Curves {
     const sends = boxes.filter((n) => n.is === "feed"), rest = boxes.filter((n) => !n.own && n.is !== "feed" && n.is !== "macro");
     const name = apart(), out: Automates[] = [];
     this.#stutters.delete(t.id);
-    for (const n of own) out.push(...this.#of(n, "Track", (s) => name(s)));
+    for (const n of own) out.push(...this.#of(n, t.id === "main" ? "Master" : "Track", (s) => name(s)));
     for (const n of rest) {
       const box = name(called.get(n.id) ?? this.#nameOf(n));
       out.push(...this.#of(n, box, (s) => name(settingName(false, box, s))));
@@ -116,24 +116,12 @@ export class Curves {
     return now;
   }
 
-  /** The macros, then Master. */
+  /** The macros. */
   shared(was?: readonly Automates[]) {
-    const held = this.#held, name = apart(), out: Automates[] = [];
+    const name = apart(), out: Automates[] = [];
     for (const taken of ["Level", "Pan", "Mute"]) name(taken); // a track's own are called so
-    const macros = held.all("node").filter((n) => n.is === "macro").sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
-    for (const n of macros) out.push(...this.#of(n, SHARED, () => name(n.name)));
-    // Master's own first, as a track has them.
-    const rank = (n: Of<"node">) => (!n.own ? 2 : n.is === "level" ? 0 : 1);
-    const add = (inside: Ref) => {
-      for (const n of held.naming(inside, "node").filter((x) => x.in === inside).sort((a, b) => rank(a) - rank(b) || a.id.length - b.id.length || (a.id < b.id ? -1 : 1))) {
-        if (n.is !== "macro") {
-          const box = n.own ? "Master" : name(this.#nameOf(n));
-          out.push(...this.#of(n, SHARED, (s) => name(settingName(false, box, s))));
-        }
-        add(n.id);
-      }
-    };
-    add("main");
+    const macros = this.#held.all("node").filter((n) => n.is === "macro").sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || a.id.length - b.id.length || (a.id < b.id ? -1 : 1));
+    for (const n of macros) out.push(...this.#of(n, MACROS, () => name(n.name)));
     return this.#kept(was, out);
   }
 

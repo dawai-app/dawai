@@ -312,8 +312,7 @@ export class Shown {
     const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
     const muteComing = mute && (() => { const next = this.#next?.(mute.id, "mute"); return next && { change: next.change, to: Number(next.to), text: "" }; });
     const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), lack = this.#lack(nodes);
-    // Master's are among what every track can show.
-    const main = t.id === "main", automation = main ? undefined : this.#curves.track(t, sound, was?.automation);
+    const main = t.id === "main", automation = this.#curves.track(t, sound, was?.automation);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
@@ -321,7 +320,7 @@ export class Shown {
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
-      mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, ...(automation && { automation }), fills: main ? [] : this.#curves.fills(t.id),
+      mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: main ? [] : this.#curves.fills(t.id),
     };
   }
 

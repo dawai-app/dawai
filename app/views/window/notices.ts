@@ -1,7 +1,7 @@
 // The buttons of the notices at the bottom: what each can show, play or change, while that's still there.
 import { goingTo } from "../agents.tsx";
 import type { KeepAsked } from "../keep.tsx";
-import type { Act, Said, Song, Trouble, View } from "../model.ts";
+import { channels, type Act, type Said, type Song, type Trouble, type View } from "../model.ts";
 import type { Put } from "../picked.ts";
 import { openSound } from "../tabs/sound.tsx";
 import { openAutomation } from "../tabs/automation.tsx";
@@ -18,9 +18,9 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
     return [{ name: "Show it", onPress: () => { onSaid(m.id); setView("Clips"); select(track.id); setSlot(track.clips.findIndex((c) => c?.id === m.clip)); toTile(); } }];
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
-  // "Show it" on the notice after recording. A macro and Master are on no track, and every track shows their lanes.
+  // "Show it" on the notice after recording. A macro is on no track, and every one shows its lane, as Master does.
   const inLane = (m: Said) => (trouble || !m.lane ? [] : [{ name: "Show it", onPress: () => {
-    const { id, track } = m.lane!, on = song.tracks.find((t) => t.id === track) ?? song.tracks.find((t) => t.id === selected) ?? song.tracks[0];
+    const { id, track } = m.lane!, all = channels(song), on = all.find((t) => t.id === track) ?? all.find((t) => t.id === selected) ?? song.tracks[0];
     onSaid(m.id);
     if (on) openAutomation(openTab, on.id, id);
   } }]);

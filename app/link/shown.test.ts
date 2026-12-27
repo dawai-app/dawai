@@ -295,8 +295,8 @@ test("every setting a line can move: a box, a send, a macro and Master, with the
     ["Sampler: Tune", "Sampler"], ["Filter: Kind", "Filter"], ["Filter: Cutoff", "Filter"], ["Filter 2: Kind", "Filter 2"], ["Filter 2: Cutoff", "Filter 2"],
     ["Reverb: Level", "Sends"], ["Reverb: Pan", "Sends"],
   ]);
-  assert.deepEqual(now().shared!.map((a) => a.name), ["Energy", "Master: Level", "Master: Pan", "Master: Mute", "Master limiter: Push"]);
-  assert.ok(now().shared!.every((a) => a.group === "Shared by the whole song"));
+  assert.deepEqual(now().shared!.map((a) => [a.name, a.group]), [["Energy", "Macros"]]);
+  assert.deepEqual(now().master!.automation!.map((a) => [a.name, a.group]), [["Level", "Master"], ["Pan", "Master"], ["Mute", "Master"], ["Master limiter: Push", "Master limiter"]]);
   assert.equal(now().shared![0]!.id, `${energy} value`);
   const cutoff = of()[5]!;
   assert.deepEqual([cutoff.id, cutoff.steps, of()[2]!.steps], [`${filter} cutoff`, undefined, true]);
@@ -344,7 +344,8 @@ test("Master has its boxes as a track does, what's after its level comes after t
   assert.deepEqual([master().id, master().name, master().nodes.map((n) => n.id), master().mixes, master().late], ["main", "Master", [eq, limiter], 0, 1]);
   assert.deepEqual(master().nodes.map((n) => [n.apart, n.loose]), [[undefined, undefined], [undefined, undefined]]);
   assert.deepEqual(master().nodes[1]!.settings.map((s) => [s.name, s.text]), [["Push", "0 dB"], ["Ceiling", "−1 dB"]]);
-  assert.deepEqual(["colour", "free", "noNotes", "goes", "unreached", "automation"].filter((k) => k in master()), []);
+  assert.deepEqual(["colour", "free", "noNotes", "goes", "unreached"].filter((k) => k in master()), []);
+  assert.ok(master().automation!.length, "it has lanes of its own");
   const bass = now().tracks[1];
   did({ set: limiter, field: "set.push", now: 6 });
   assert.equal(master().nodes[1]!.settings[0]!.text, "6 dB");

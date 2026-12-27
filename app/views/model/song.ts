@@ -63,7 +63,7 @@ export interface Song {
   master?: Master;
   macros: Macro[];
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
-  shared?: readonly Automates[]; // what every track can show: macros, then Master
+  shared?: readonly Automates[]; // what every track and Master can show: the macros
   loop?: Looping;
   leftOut?: readonly LeftOut[]; // the players that a file leaves out
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now

@@ -83,7 +83,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
     onOpen(!(open && selected === id));
   };
   const showMaster = () => {
-    flushSync(() => { if (!(open && selected === "main")) p.onTab("sound"); openOn("main"); });
+    flushSync(() => { if (!(open && selected === "main") && p.tab === "automation") p.onTab("sound"); openOn("main"); });
     // In a low window the mixer has gone, with the name that had the keyboard.
     if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
   };
