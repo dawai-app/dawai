@@ -35,7 +35,7 @@ export function Mixer({ song, now, act, trouble, said = [], onSaid = () => {} }:
             <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={0} onSelect={choose} onSlot={() => {}} />
             <div className="corner stop" />
             <div className="stops">{tracks.map((t) => <Stop key={t.id} track={t.name} onPress={() => act.launch(t.id, "stop")} />)}</div>
-            <div className="corner foot"><span className="dim">Output</span><span className="dim">Sends</span></div>
+            <div className="corner foot"><span className="dim">Output</span>{letters.size > 0 && <span className="dim">Sends</span>}</div>
             <div className="strips">{tracks.map((t) => (
               <div key={t.id} className="strip" data-drop-track={t.id} style={trackVars(t.colour)}>
                 <Sends song={song} act={act} track={t} chosen={selected === t.id} onOpen={choose} />
