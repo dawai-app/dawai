@@ -10,7 +10,7 @@ node! {
         size:  Percent(0.0..100.0) = 50.0,   "How big the room is. Small is tight, large is a hall.";
         decay: Ms(100.0..20000.0)  = 1800.0, "How long it takes to fade by 60 dB.";
         tone:  Hz(500.0..20000.0)  = 6000.0, "Sounds above this fade sooner, so it gets duller as it goes.";
-        wait:  Ms(0.1..500.0)      = 10.0,   "How long the sound waits before it goes into the room. The first echo comes a little later: 12 ms in a small room, 61 in a large one.";
+        wait as "Pre-delay": Ms(0.1..500.0) = 10.0, "How long the sound waits before it goes into the room. The first echo comes a little later: 12 ms in a small room, 61 in a large one.";
         mix:   Percent(0.0..100.0) = 30.0,   "How much of the room is heard, against the sound as it came.";
     }
 }

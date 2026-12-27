@@ -16,6 +16,7 @@ pub fn setting(
 ) -> Setting {
     Setting {
         id,
+        shown: None,
         scale: match holds {
             Hold::Number { .. } | Hold::Whole { .. } => Scale::Evenly,
             _ => Scale::Never,
@@ -43,6 +44,7 @@ pub fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Se
 fn recording(id: &'static str) -> Setting {
     Setting {
         id,
+        shown: None,
         holds: Hold::Recording,
         scale: Scale::Never,
         start: None,

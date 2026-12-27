@@ -12,6 +12,7 @@ const LONG: i64 = 16 * TICKS_PER_QUARTER;
 fn main() {
     let cutoff = Setting {
         id: "cutoff",
+        shown: None,
         holds: Hold::Number {
             low: 20.0,
             high: 20_000.0,
