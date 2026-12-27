@@ -98,6 +98,7 @@ test("a drag of 12 px moves it a tenth of the way, however short the level is dr
     await slider(page).focus();
     await page.keyboard.press("Delete");
     await until(page, "−24 dB");
+    await settled(page); // the bar may still move along in the top bar, and the pointer has to land on it
     const box = (await slider(page).boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
