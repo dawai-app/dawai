@@ -40,6 +40,7 @@
 .song-cables path.out.idle { opacity: 0.35; }
 .song-cables path.send { stroke-width: 1.25; opacity: 0.22; }
 .song-cables path.send.near { stroke-width: 2; opacity: 1; }
+.song-cables path.send.near.idle { opacity: 0.35; } /* a silent track’s send stays as dim as its output */
 .song-cables path.side { stroke-width: 1.75; }
 .song-cables path.side.idle { opacity: 0.35; }
 .song-cables path.waits { stroke-dasharray: 5 5; }

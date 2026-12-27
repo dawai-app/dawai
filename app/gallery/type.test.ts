@@ -118,8 +118,8 @@ test("the field on a level and a pan of the last track is whole, at 1080 px", as
 
 test("a number in Hz is kept as it was typed, and a bare one is in kHz where that stands", async () => {
   const { page, faults } = await open("Sound&tab=sound");
-  const cutoff = page.locator(".editor").getByRole("slider", { name: "Cutoff" }).first(), hz = () => page.locator(".editor").getByRole("textbox", { name: "Cutoff, type a value" });
-  const around = () => page.locator(".editor .knob .face").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+  const cutoff = page.locator(".graph-view").getByRole("slider", { name: "Cutoff" }).first(), hz = () => page.locator(".graph-view").getByRole("textbox", { name: "Cutoff, type a value" });
+  const around = () => page.locator(".graph-view .knob .face").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
   for (const words of ["1234 Hz", "8"]) {
     await cutoff.focus();
     await settled(page);
