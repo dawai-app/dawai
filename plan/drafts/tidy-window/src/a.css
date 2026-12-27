@@ -1,0 +1,17 @@
+#body { display: flex; flex-direction: column; }
+.pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
+.mrowtop { display: flex; align-items: center; height: 54px; padding: 0 12px; gap: 2px; border-bottom: 1px solid var(--line); overflow: hidden; flex: none; }
+.mrowtop .kn { grid-template-columns: 34px 1fr; justify-items: start; align-items: center; width: 100px; text-align: left; gap: 7px; } .mrowtop .kn .fc { width: 32px; height: 32px; } .mrowtop .kn .wd { width: 100%; }
+.mrowtop { flex-wrap: wrap; align-content: flex-start; position: relative; padding-right: 150px; } .mrowtop .mk { height: 54px; display: flex; align-items: center; } .mrowtop > .dim { line-height: 54px; }
+.mend { position: absolute; right: 12px; top: 15px; display: flex; gap: 6px; }
+.mid { flex: 1; min-height: 0; display: flex; } .browser { flex: 0 0 256px; border-right: 1px solid var(--line); } .small .browser { flex-basis: 206px; }
+main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre { flex: 1; min-height: 0; display: flex; } .work { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; gap: 6px; } .agentsp { flex: 0 0 236px; border-left: 1px solid var(--line); }
+.panel { flex: none; border-top: 1px solid var(--edge); padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px; height: 206px; } .A:not(.hasd) .panel { height: 42px; } .ph2 { display: flex; align-items: center; gap: 12px; min-height: 28px; min-width: 0; } .ph2 .sp { flex: 1; } .inhead { overflow: hidden; }
+.mix { flex: 1; min-height: 0; display: flex; gap: 8px; } .cols { flex: 1; min-width: 0; display: flex; gap: 4px; overflow: auto; }
+.col { position: relative; flex: 0 0 106px; display: flex; flex-direction: column; min-height: 0; height: 100%; } .col.sel > .ct > .tn { box-shadow: inset 0 -2px var(--ink); } .ct { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; } .ct > .tn { min-height: 26px; flex: none; }
+.cb { flex: none; display: grid; gap: 4px; padding: 4px 0 8px; background: var(--ground); } .cb .b.s { width: 100%; } .cb .out { background: none; justify-content: flex-start; padding: 0 2px; overflow: hidden; } .stopb { min-height: 24px; } .cb .sds { height: 40px; justify-content: space-between; }
+.lvb { display: flex; gap: 6px; } .lvb .side { flex: 1; min-width: 0; display: grid; gap: 3px; align-content: start; } .side .rd { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.rowsc { flex-basis: 62px; position: sticky; left: 0; z-index: 2; background: var(--ground); } .row { background: var(--raised); padding: 0 5px; } .lab { min-height: 24px; font-size: 12px; align-self: center; } .rowsc .cb { align-content: start; } .rowsc .cb { flex: none; height: 214px; } .rowsc .cb:not(:has(.sl)) { height: 170px; }
+.rx { display: grid; gap: 4px; align-content: start; overflow: auto; font-size: 12px; } .ret .ct { background: linear-gradient(var(--well), var(--well)) no-repeat 0 28px / 100% 100%; } .ret .rx { padding: 4px; }
+.mix > .col { flex-basis: 128px; border-left: 1px solid var(--edge); padding-left: 8px; } .mix > .col .tn { font-size: 14px; } .mread { min-height: 40px; display: flex; align-items: center; gap: 4px; } .mread b { font-size: 15px; } .cb:not(:has(.sds)) .mread { min-height: 24px; }
+.addc { justify-content: flex-start; gap: 6px; padding: 0 6px; font-size: 12px; } 
