@@ -8,7 +8,7 @@ A fairly standard DAW that agents can play as well as a person can.
 - Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
 - A person's own knob moves and jumps are heard at once. Clips they launch wait for the next bar.
 - An agent can stop the music and start it again, and you hear it, once you've pressed Play or "Hear it" and until you pause. The first sound after dawai opens, and the first after your pause, is always yours. The owner, on 24 December 2026: "Yes, once I've pressed Play". And the same day, asked whether agents may also start music with sound after "Hear it", as after your own Play: "yes to your one question no rush above."
-- Clip launching, and ramps over a number of bars.
+- Clip launching, and fades: a setting that moves over a number of bars.
 - **Players:** small generators that keep the music changing while agents think.
 - Capture: the last bars, as performed, become part of the song.
 - One button that stops everything agents have running.
@@ -77,6 +77,6 @@ Beside them: the browser at the left, and agents, their upcoming changes and the
 - A clip on the timeline is its own copy. Changing it doesn't change the one in the grid.
 - Clips can be copied either way between Song and Clips.
 - A launched clip takes over its track until someone presses "Back to Song".
-- Once a hand, a ramp or a player has moved a setting, its automation is off and the setting stays where it is. There's a way to turn automation back on, for people and for agents. Launching a clip also turns on the automation that clip has.
+- Once a hand, a fade or a player has moved a setting, its automation is off and the setting stays where it is. There's a way to turn automation back on, for people and for agents. Launching a clip also turns on the automation that clip has.
 
 **What the design settles.** [The clickable design](design/index.html) settles the layout and where each feature lives. It doesn't settle colours, lettering or spacing: the chief designer does that. It uses a made-up song and makes no sound.
