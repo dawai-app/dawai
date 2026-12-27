@@ -82,7 +82,7 @@ test("dawai starts again somewhere else, with another secret: the window finds i
   const asked = here.asked;
   here.port = 5002;
   pretend.restart(small().song);
-  await page.locator(".notice", { hasText: "dawai stopped and started again." }).waitFor();
+  await page.locator(".notice", { hasText: "dawai restarted." }).waitFor();
   assert.ok(here.asked > asked);
   assert.equal(await page.getByText("Reconnecting to the sound…").count(), 0);
 });

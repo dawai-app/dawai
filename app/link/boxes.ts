@@ -153,7 +153,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         if (!broke) return;
         // When it works, the notice goes and the box looks as ever. If it fails again, both say so.
         const o = await ask("restart", { node: broke.id });
-        return o.is === "done" ? void (!playing && say(withPlay(broke.name))) : tell(o, { name: broke.name, done: "started again", doing: "starting" });
+        return o.is === "done" ? void (!playing && say(withPlay(broke.name))) : tell(o, { name: broke.name, done: "restarted", doing: "restarting" });
       }
       const n = song.is(box as Ref, "node"), name = named(box);
       if (!n || name === undefined) return;

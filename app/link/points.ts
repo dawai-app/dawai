@@ -22,7 +22,7 @@ export function pointActs({ dawai, change, tell, notice }: With): PointActs {
     const [made] = automated ?? [], [gone] = unautomated ?? [];
     if (made) {
       const curve = song.is(made.curve as Ref, "curve"), clip = curve?.in;
-      if (!clip) return `${name} now follows a line for the whole song.`;
+      if (!clip) return `${name} is now automated.`;
       return `In “${clipName(clip)}”, ${name} now follows the clip’s line${made.covers ? ", not the song’s" : ""}.`;
     }
     if (!gone) return undefined;

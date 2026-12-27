@@ -17,7 +17,7 @@ export function browserActs({ dawai, ask, change, tell, notice, rename }: With):
     ...(takes.has("try_sound") && { audition: listening(dawai, ask) }),
     renameSample: rename,
     removeSample: async (id) => {
-      const name = song.is(id as Ref, "sample")?.name ?? "Recording", o = await change([{ remove: id as Ref }]);
+      const name = song.is(id as Ref, "sample")?.name ?? "Sample", o = await change([{ remove: id as Ref }]);
       if (o.is === "refused") return { wrong: o.why.why === "in_use" ? sentence(o.why.wrong.replace(/"([^"]*)"/g, "“$1”")).trim() : reason(sayable(o.why)) };
       tell(o, { name, done: "removed", doing: "removing" });
       if (o.is !== "done") return undefined;

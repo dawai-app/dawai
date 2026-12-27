@@ -39,7 +39,7 @@ async function measure(page: Page) {
       clashes: [0, 1, 2].map((i) => ({ tracks: [all[0]!, all[1]!], hz: { from: 45 + i, to: 90 }, at: [{ from: 4, to: 4.5 }] })) };
     pretend.measuring({ ...now, how: "done", found });
   });
-  await page.locator(".measurements").getByText("Agents also get").waitFor();
+  await page.locator(".measurements").getByRole("button", { name: "Compare with this" }).waitFor();
   await answered(page);
 }
 
@@ -50,9 +50,9 @@ test("with everything measured, going to the last of it moves the panel and not 
     await page.getByRole("tab", { name: "Master" }).click();
     await measure(page);
     await still(page, `measured, ${size.height} high`);
-    await page.locator(".measurements p.dim").last().scrollIntoViewIfNeeded();
+    await page.locator(".measurements").getByRole("button", { name: "Compare with this" }).scrollIntoViewIfNeeded();
     await still(page, `at the end of the measurements, ${size.height} high`);
-    await page.getByRole("button", { name: "Compare with this from now on" }).focus();
+    await page.getByRole("button", { name: "Compare with this" }).focus();
     await still(page, `keyboard at the end, ${size.height} high`);
   }
   assert.deepEqual(faults, []);
