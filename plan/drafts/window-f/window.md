@@ -185,8 +185,8 @@ Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`
 ## M6. Loudness, export and measuring open from the LUFS reading
 
 **Done when**
-- A button with the loudness stands with Master in all its places: "−9.4 LUFS", live while it plays (#1385). Before the song has been heard: "Loudness".
-- It opens a panel: the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today.
+- A button with the loudness stands with Master in all its places: "−9.4 LUFS": the last 3 seconds, moving while the song plays (#1385), and "– LUFS" while paused.
+- It opens a panel: the whole song's loudness, with when and for which bars it was measured, and "Measure again" once the song has changed since; the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today.
 - "Clipped" stands on Master's level, and in the top bar until it's pressed. Pressing the one in the top bar opens this panel, which says what it means and has "Clear".
 - The tab "Master" is gone, and the panel at the right is only Agents (and About while it's open).
 
@@ -203,7 +203,7 @@ Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`
 
 **Done when**
 - At the left a list of all tracks, Master at its foot, "+ Track" before it. Choosing one shows its graph in all the room beside it. Today's Sound tab is that graph, only larger.
-- "Track" and "Whole song" above it. "Whole song" shows **today's rows with their cables**, unchanged, until G4 redraws them. So nothing is lost meanwhile.
+- "Track" and "Whole song" above it. (Song's button that zooms out is now "Show all", so "Whole song" means one thing.) "Whole song" shows **today's rows with their cables**, unchanged, until G4 redraws them. So nothing is lost meanwhile.
 - The Level at the graph's end has the track's level, pan, Mute, Solo, sends and output.
 - The notes of a track are reached in Song and Clips. The editor below Sound goes once M5 is in.
 
@@ -239,7 +239,7 @@ From #1634. **Done when**
 
 ## G6. Cables by hand
 
-From #1634. **Done when** a cable can be pulled from an LFO, an envelope or a sound to a knob or a device, and cut, as plan/look.md has "Connecting by mouse". Pulled to a knob it already moves, it says "Already connected". By keyboard: "Map to…" and "Disconnect" in the menus.
+From #1634. **Done when** a cable can be pulled from an LFO, an envelope or a sound to a knob or a device, and cut, as plan/look.md has "Connecting by mouse". Pulled to a knob it already moves, it says "Already connected". By keyboard: "Map to…" and "Disconnect" in the menus. The last cable into the end of Master can't be cut: it would silence everything.
 
 # Part 4: racks and macros
 
@@ -247,7 +247,7 @@ K1 is chief-architect-1's to shape. Nothing about racks shows in the window befo
 
 ## K1. Racks in the core
 
-A rack: neighbours on one track, with a name, whether it's folded, and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside; on Master, effects only; no rack in a rack. Agents make, open and turn them too.
+A rack: neighbours on one track, with a name, whether it's folded, and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside, but not a part of one; on Master, effects only; no rack in a rack. Agents make, open and turn them too.
 
 ## K2. The window shows racks
 
@@ -255,7 +255,7 @@ A rack: neighbours on one track, with a name, whether it's folded, and knobs of 
 
 ## K3. Making one and taking it apart
 
-**Done when** `Shift`-click picks devices next to each other, and "Group into rack" or `Cmd G` makes a rack of them. "Ungroup" puts them back as they were. A device dropped between two in a rack joins it, and one dragged out leaves it, with a word about knobs that lose it. Everything is one undo.
+**Done when** `Shift`-click picks devices next to each other, and "Group into rack" or `Cmd G` makes a rack of them. "Ungroup" takes the frame away and nothing you hear changes: a knob that moves something stays on the track as a small device, drawn like an LFO, and one that moves nothing goes. A device dropped between two in a rack joins it, and one dragged out leaves it, with a word about knobs that lose it. Everything is one undo.
 
 ## K4. A rack's knobs
 
@@ -267,14 +267,14 @@ A rack: neighbours on one track, with a name, whether it's folded, and knobs of 
 
 ## K6. The whole rack off and on
 
-New work in the core, last. **Done when** a rack has one switch, and what's inside keeps its own. Until then the window shows no switch on a rack.
+New work in the core, last, and only for a rack that the sound goes straight through. **Done when** a rack has one switch, and what's inside keeps its own. Until then the window shows no switch on a rack.
 
 # Part 5: the browser, in steps
 
 ## B1. Listening before using
 
 **Done when** pressing a sound or a recording in the browser plays it, at a safe loudness, without putting it in the song. Pressing again, or another, stops it. It isn't in History. "Add" stands on the chosen row.
-**Core first:** whether dawai can play something that isn't in the song.
+Nothing new in the core: `try_sound` plays dawai's own sounds and the song's samples. An effect can't be listened to, so pressing one only chooses it.
 
 ## B2. Dragging out of the browser
 
