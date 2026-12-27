@@ -23,5 +23,9 @@
 /* A rack with what moves it from outside, or listens for it, under it. */
 .rack-stack { display: grid; gap: 30px; justify-items: start; }
 .rack .icon { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-/* An open one isn't a ground of its own, so what it says is lifted over the cables, which are drawn there. */
 .rack > header, .rack > .knobs, .rack > p { position: relative; z-index: 1; }
+/* An open one isn't a ground of its own, so its name and knobs have one, over the cables. It stops short of the edges,
+ * where the cable runs in and out. */
+.rack.open > header, .rack.open > .knobs { margin-inline: 14px; background: var(--well); }
+.rack.open > header { margin-top: 2px; padding-right: 0; }
+.rack.open .rack-name { padding-inline: 2px; }
