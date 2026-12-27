@@ -1,6 +1,6 @@
 //! Who's let in, coming back after a break, and how a connection ends.
 use common::{Desk, FAULT, PAGE, SECRET, Window, example};
-use link::{App, Beside, Browses, CantPick, Door, Heard, PickFor};
+use link::{App, Beside, BringsSound, Browses, CantPick, Door, Heard, PickFor};
 use link::{FoundSounds, Listed, WantsSounds};
 use serde_json::{Value, json};
 use std::io::Write;
@@ -294,6 +294,9 @@ impl Browses for Nobodys {
         seen
     }
     fn leaves(&self, _: u64) {}
+    fn sound(&self, _: u64) -> Option<Box<dyn BringsSound>> {
+        None
+    }
 }
 
 /// Only the door, with an app and nobody's folders: which port it's on, the folders that were brought, and what the song's thread would hear.
@@ -431,9 +434,26 @@ fn a_windows_connection_for_folders_is_only_about_folders() {
     assert_eq!(window.hear(), None);
     assert!(told.try_recv().is_err(), "the song hears of it");
 
-    // Whoever has no folders lets nobody in for them.
-    let desk = Desk::new();
-    let mut window = desk.window();
+    // A sound that isn't listed comes no further, and one that isn't a number is nothing a window says.
+    let mut hello = example("window-hello-sound");
+    hello["secret"] = SECRET.into();
+    let mut window = Window::at(port, Some(PAGE)).unwrap();
+    window.say(&hello);
+    assert_eq!(window.hears("no")["why"], "gone");
+    assert_eq!(window.hear(), None);
+    hello["sound"] = "/x/kick.wav".into();
+    let mut window = Window::at(port, Some(PAGE)).unwrap();
     window.say(&hello);
     assert_eq!(window.hear(), None);
+    assert!(told.try_recv().is_err(), "the song hears of it");
+
+    // Whoever has no folders lets nobody in for them.
+    let desk = Desk::new();
+    for hello in ["window-hello-folders", "window-hello-sound"] {
+        let mut hello = example(hello);
+        hello["secret"] = SECRET.into();
+        let mut window = desk.window();
+        window.say(&hello);
+        assert_eq!(window.hear(), None);
+    }
 }

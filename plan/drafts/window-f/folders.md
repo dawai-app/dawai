@@ -72,7 +72,9 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 
 Both begin with a number. The module of part 3 gives an open file, or says why not: gone, only online, not allowed.
 - **Hearing** reads it piece by piece, on a thread that may hang.
-- **Using** hands it to `bring_in`, as a dropped file: copied into the song, then one ordinary edit. So a song never needs the folder again.
+- **Using** is as with a dropped file: copied into the song, then one ordinary edit. So a song never needs the folder again. The window says only the sound's number, on a connection like the one for a dropped file.
+  - **The reading thread only hands over pieces,** to that connection's thread, which writes them where a dropped file's pieces wait and then calls `bring_in`. Not `bring_in` on the original itself: it holds the song's recordings while it copies, so a disk that hangs there would hold up every other one and leave half a file in the song's folder. It costs writing the file twice.
+  - **Taking the folder out of the list** stops one that's on its way. A file that changes while it's read is refused.
 
 ## 8. The tickets
 

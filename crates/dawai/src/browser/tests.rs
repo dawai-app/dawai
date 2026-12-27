@@ -1,8 +1,16 @@
 //! Real files in a made-up folder, and the library's pretend disk for what a real one doesn't do when it's asked.
 use super::*;
 use crate::library::tests::{Place, Try, tree, until};
+use crate::memory::Memory;
+use crate::owner::window::Window;
+use crate::recordings::{Reader, find_in};
+use crate::{Moves, OpenSong, Owner, You};
+use link::{App, Beside, Cant, Coming, Door, NotTaken};
+use serde_json::{Value, json};
+use song::saving;
 use sound_files::float_wav;
 use std::fs;
+use std::net::{Ipv4Addr, TcpListener};
 
 fn on(folders: &[&str]) -> (Arc<Browser>, Try) {
     let mut tries = Try::new();
@@ -185,4 +193,170 @@ fn a_folder_says_how_it_goes() {
     until("it's back", || tries.disk.stuck() == 0);
     assert_eq!(finds(&browser, "").all, 1);
     assert!(!tries.log().contains('/'), "{}", tries.log());
+}
+
+/// All of a sound, or why not.
+fn brings(sound: &mut dyn BringsSound) -> Result<Vec<u8>, NotTaken> {
+    let (mut bytes, mut all) = (None, vec![]);
+    loop {
+        match sound.next(LOOKS)? {
+            Coming::Waits => {}
+            Coming::Begins(long) => assert_eq!(bytes.replace(long), None),
+            Coming::Piece(piece) => all.extend(piece),
+            Coming::End => {
+                assert_eq!(bytes, Some(all.len() as u64));
+                return Ok(all);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_sound_is_read_for_as_long_as_its_folder_is_listed() {
+    let place = Place::new();
+    let long = float_wav(&[[0.5; 2]; 100_000], 48_000).unwrap();
+    fs::write(place.sounds().join("long.wav"), &long).unwrap();
+    place.puts("gone.wav");
+    let sounds = place.sounds();
+    let browser = Browser::new(Picked::holds(&[&sounds]), Library::start().unwrap());
+    assert_eq!(reads(&browser, 1), FolderIs::Read);
+    let number = |name: &str| finds(&browser, name).sounds[0].number;
+    let (long_one, gone) = (number("long"), number("gone"));
+    assert!(browser.sound(999).is_none());
+
+    fs::remove_file(place.sounds().join("gone.wav")).unwrap();
+    let no = brings(&mut *browser.sound(gone).unwrap()).unwrap_err();
+    assert_eq!(
+        (no.why, &*no.wrong),
+        (Cant::Gone, "gone.wav: It isn't there now")
+    );
+
+    let before = tree(&place.sounds()).0;
+    let mut one = browser.sound(long_one).unwrap();
+    assert_eq!(one.name(), "long.wav");
+    assert!(brings(&mut *one).unwrap() == long);
+
+    let mut one = browser.sound(long_one).unwrap();
+    until("it's open", || one.next(LOOKS) != Ok(Coming::Waits));
+    assert!(browser.takes_out(1));
+    assert_eq!(one.next(LOOKS).unwrap_err().why, Cant::Gone);
+    assert!(browser.sound(long_one).is_none());
+    assert_eq!(tree(&place.sounds()).0, before);
+}
+
+#[test]
+fn a_disk_that_hangs_halfway_leaves_nothing_in_the_song_and_holds_up_nothing_else() {
+    const SECRET: &str = "a secret";
+    let place = Place::new();
+    let long = float_wav(&[[0.5; 2]; 100_000], 48_000).unwrap();
+    let original = place.sounds().join("long.wav");
+    fs::write(&original, &long).unwrap();
+    let before = tree(&place.sounds()).0;
+    let (browser, tries) = on(&["/halfway", "/good"]);
+    tries.disk.has_halfway(&original);
+    assert_eq!(reads(&browser, 1), FolderIs::Read);
+    assert_eq!(reads(&browser, 2), FolderIs::Read);
+    let numbers: Vec<u64> = { finds(&browser, "").sounds.iter() }
+        .map(|one| one.number)
+        .collect();
+
+    let folder = place.sounds().parent().unwrap().join("Song");
+    let opened = saving::make(&folder, translator::nodes()).unwrap();
+    let reader = Reader::start(Memory::new(1 << 30), find_in(opened.samples.clone())).unwrap();
+    let make = move || OpenSong::opened(opened, Moves::Steps, You::nobody()).read_by(reader);
+    let owner = Owner::start(crate::windows("run".into(), &You::nobody()), make).unwrap();
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (door, app) = (
+        Door {
+            secret: SECRET.into(),
+            pages: vec![],
+        },
+        App {
+            secret: "another".into(),
+            takes: Box::new(|_, _| Err(CantPick::NotThere)),
+        },
+    );
+    let browses = browser.clone();
+    let hears = owner.clone();
+    link::open_with(listener, door, Beside { app, browses }, move |heard| {
+        hears.window(heard)
+    })
+    .unwrap();
+    let greeted = || {
+        let mut window = Window::at(port, None).unwrap();
+        let name = window.greet(SECRET, None).0["window"].take();
+        (window, name)
+    };
+    let kept = || {
+        let all = fs::read_dir(folder.join("samples")).into_iter().flatten();
+        let all = all.map(|one| one.unwrap().file_name().into_string().unwrap());
+        all.collect::<Vec<_>>()
+    };
+    // While the window's last one is still going, it's asked again.
+    let says = |name: &Value, what: Value| loop {
+        let mut hello = json!({"is": "hello", "version": 1, "secret": SECRET, "window": name});
+        for (key, value) in what.as_object().unwrap() {
+            hello[key] = value.clone();
+        }
+        let mut file = Window::at(port, None).unwrap();
+        file.say(&hello);
+        let answer = file.hear().expect("it's answered");
+        if answer["why"] != "busy" {
+            return (file, answer);
+        }
+    };
+    let ((mut window, name), (_other, others)) = (greeted(), greeted());
+
+    let sound = json!({"sound": numbers[0]});
+    let (mut stuck, ready) = says(&name, sound.clone());
+    assert_eq!(ready, json!({"is": "ready", "bytes": long.len()}));
+    until("it hangs", || tries.disk.stuck() == 1);
+    assert_eq!(kept(), Vec::<String>::new());
+    // Another window drops a file meanwhile, and the song goes on.
+    let short = float_wav(&[[0.25; 2]; 1_000], 48_000).unwrap();
+    let file = json!({"file": {"name": "short.wav", "bytes": short.len()}});
+    let (mut dropped, ready) = says(&others, file);
+    assert_eq!(ready, json!({"is": "ready"}));
+    dropped.say_bytes(&short);
+    dropped.hears("took");
+    dropped.hears("read");
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    assert_eq!((kept().len(), tries.disk.stuck()), (1, 1));
+
+    // After ten seconds it says so, and so does the next one at once.
+    tries.passes(11);
+    let after_took = |file: &mut Window| loop {
+        let next = file.hear().expect("what came of it");
+        if next["is"] != "took" {
+            return next;
+        }
+    };
+    let no = after_took(&mut stuck);
+    let (_, again) = says(&name, sound.clone());
+    for no in [no, again] {
+        assert_eq!(no["why"], "not_answering", "{no}");
+        let wrong = "secret 1.wav: Its disk isn't answering";
+        assert_eq!(no["wrong"], wrong);
+    }
+    let (_, no) = says(&name, json!({"sound": numbers[1]}));
+    assert_eq!(no["why"], "only_online", "{no}");
+    assert_eq!((kept().len(), tries.disk.stuck()), (1, 1));
+
+    // The disk is back, and now it can be used.
+    tries.disk.lets_go();
+    until("it's back", || tries.disk.stuck() == 0);
+    let (_file, last) = loop {
+        let (mut file, answer) = says(&name, sound.clone());
+        // Its thread ends a moment later.
+        if answer["is"] == "ready" {
+            let last = after_took(&mut file);
+            break (file, last);
+        }
+    };
+    assert_eq!((&last["is"], kept().len()), (&json!("read"), 2), "{last}");
+    assert_eq!(tree(&place.sounds()).0, before);
+    assert!(!tries.log().contains('/'), "{}", tries.log());
+    owner.stop().unwrap();
 }

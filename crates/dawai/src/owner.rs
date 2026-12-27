@@ -373,7 +373,7 @@ fn after_a_fault(
 
 #[cfg(test)]
 #[path = "../../link/tests/common/window.rs"]
-mod window;
+pub(crate) mod window;
 
 #[cfg(test)]
 mod tests {
