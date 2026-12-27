@@ -3,6 +3,7 @@ import type { GraphActs, TrackActs, channels } from "../views/model.ts";
 import { curly, reason, type Notice, type telling } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import type { Id } from "./records.ts";
 
 interface With {
   dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice;

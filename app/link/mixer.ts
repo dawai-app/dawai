@@ -3,6 +3,7 @@ import type { MixerActs, SentOn, channels } from "../views/model.ts";
 import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Ref, Refused, Step } from "./messages.ts";
+import type { Of } from "./held.ts";
 import type { Id } from "./records.ts";
 import { reader } from "./shown.ts";
 import { atPlace, written } from "./units.ts";
@@ -13,7 +14,7 @@ interface With {
   window: Pick<Window, "gesture" | "letGo">;
   edit: (what: { name: string; done: string; doing: string }, steps: Step[]) => Promise<Outcome>;
   turn: (id: string, which: string, at: number, called?: string, exact?: number) => Promise<Outcome> | undefined;
-  own: (track: string, is: string) => ReturnType<Dawai["song"]["naming"]>[number] | undefined;
+  own: (track: string, is: string) => Of<"node"> | undefined;
   sounds: () => ReturnType<typeof channels>;
   left: (track: string, o: Outcome) => boolean;
   cannot: ReadonlySet<string>;
