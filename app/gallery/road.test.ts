@@ -8,7 +8,7 @@ import { pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 
-const strip = (page: Page) => page.getByRole("group", { name: "The next 8 bars" });
+const strip = (page: Page) => page.locator(".road.next"); // its group of labels has no size of its own
 const comes = (page: Page) => strip(page).waitFor();
 const goes = (page: Page) => strip(page).waitFor({ state: "detached" });
 /** A change that waits for bar 15, or nothing that waits. */
