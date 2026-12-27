@@ -209,6 +209,38 @@ fn muted_stays_silent_whatever_it_says() {
     assert!(sound.would_be > Some(sound.song.unwrap() - 12.0));
 }
 
+/// The loudness of the last 3 seconds is the song's own, also while Volume is off, and nothing if any of it is missing.
+#[test]
+fn how_loud_it_has_been_is_the_song_itself_and_never_a_guess() {
+    let song = rendered();
+    let it = started(usual());
+    let (mut window, _) = it.window();
+    turns(&mut window, json!("off"));
+    it.ask(4_800);
+    asks(&mut window, json!({"is": "play"}));
+    let loud = |samples| {
+        it.ask(samples);
+        it.owner.ask(|song| link::Dawai::loud(song)).unwrap()
+    };
+    // More than there's room for while nobody takes any.
+    assert_eq!(loud(80_000), None);
+    for _ in 0..29 {
+        assert_eq!(loud(4_800), None, "less than 3 whole seconds since");
+    }
+    let mut meter = measure::LatelyMeter::new(RATE).unwrap();
+    meter.add(&song[80_000..][..144_000]);
+    let (is, wanted) = (loud(4_800).unwrap(), meter.loudness().unwrap());
+    assert!((is - wanted).abs() < 0.01, "{is}, not {wanted}");
+    asks(&mut window, json!({"is": "pause"}));
+    assert_eq!(loud(4_800), None);
+    asks(&mut window, json!({"is": "play"}));
+    for _ in 0..29 {
+        assert_eq!(loud(4_800), None, "less than 3 whole seconds of playing");
+    }
+    // It begins again a moment after Play.
+    assert!(loud(9_600).is_some());
+}
+
 /// An agent reads what the person has it at, and `look` has it in a line of its own.
 #[test]
 fn an_agent_is_told_what_it_is_at() {

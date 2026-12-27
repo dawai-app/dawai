@@ -1083,10 +1083,11 @@ pub fn place_now(
     now: &Playback,
     levels: &Map<String, Json>,
     clipped: u64,
+    loud: Option<f64>,
     settings: &SettingsNow,
 ) -> Vec<u8> {
     let place = where_it_is(now);
-    text(&json!({
+    let mut said = json!({
         "is": "place",
         "turn": now.turn,
         "place": place,
@@ -1095,7 +1096,11 @@ pub fn place_now(
         "moving": settings.moving,
         "movers": settings.movers,
         "waits": settings.waits,
-    }))
+    });
+    if let Some(loud) = loud {
+        said["loud"] = ((loud * 10.0).round() / 10.0).into();
+    }
+    text(&said)
 }
 
 /// The settings that sound at another value than the song's, but for those a hand has, and what waits to be set.
@@ -2263,6 +2268,7 @@ mod tests {
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
                 2,
+                Some(-9.4),
                 &settings
             ))),
             shape(&example("dawai-place"))

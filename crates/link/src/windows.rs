@@ -935,6 +935,8 @@ impl Windows {
         // After the levels, which count it. What nobody listened to counts too.
         let clipped = dawai.clipped();
         let has_clipped = clipped != self.clipped;
+        // Asked each time, also if nothing is told below, or dawai misses some of the sound.
+        let loud = dawai.loud();
         let sounds = !levels.is_empty();
         let now = dawai.playback();
         // While the song stands still only a moved tempo changes there, and nothing else says so.
@@ -967,7 +969,7 @@ impl Windows {
         if !(now.is_playing || is_news) {
             return;
         }
-        let text = Text::new(messages::place_now(&now, &levels, clipped, &moving).into());
+        let text = Text::new(messages::place_now(&now, &levels, clipped, loud, &moving).into());
         (self.moving, self.clipped) = (moving, clipped);
         for (_, to) in &self.places {
             to.newest(text.clone());
