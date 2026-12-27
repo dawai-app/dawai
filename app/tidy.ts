@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import { mkdirSync, existsSync, readdirSync, readFileSync } from "node:fs";
 const out = process.env.SHOTS!; mkdirSync(out, { recursive: true });
-const only = (process.env.ONLY ?? "a,b,c,d,e").split(",");
+const only = (process.env.ONLY ?? "a,b,c,d,e,f").split(",");
 const browser = await chromium.launch();
 const jobs = only.filter((d) => existsSync(`/tmp/tidy/design-${d}.html`)).flatMap((d) => ["large", "small"].flatMap((size) => [0, 1, 2, 3].map((part) => [d, size, part] as const)));
 await Promise.all(jobs.map(async ([d, size, part]) => {
@@ -56,7 +56,17 @@ await Promise.all(jobs.map(async ([d, size, part]) => {
   await go("view=sound&z=1"); await step("box-moves", async () => { const h = (await page.locator('.graph [aria-label="Compressor"] header').first().boundingBox())!, b = (await page.locator('.graph [aria-label="Drive"]').first().boundingBox())!; await page.mouse.move(h.x + 20, h.y + 8); await page.mouse.down(); await page.mouse.move(b.x + b.width + 8, b.y + 30, { steps: 8 }); }); await step("box-moved", () => page.mouse.up());
   }
   if (part === 3) {
-  await go("view=sound"); await step("macro-lines", async () => { if (!(await page.locator('[data-macro="1"]').count())) await page.locator('[data-f="pop:pins"]').click(); await page.locator('[data-macro="1"]').first().hover(); await page.waitForTimeout(450); });
+  if (d === "f") {
+    for (const v of ["song", "sound"]) { await go(`view=${v}`); await step("mixer-in-" + v, () => page.locator('[data-f="fopen:mixer"]').first().click()); await check("mixer in " + v); }
+    await step("mixer-other-track", () => page.locator('.mcols [data-do="sel:dub"]').click());
+    await go("view=song"); await step("pins", () => page.locator('[data-f="pins"]').click()); await check("pins");
+    await go("view=clips"); await step("clips-point", () => page.locator('.cols .col[data-track]').nth(3).hover());
+    await go("view=clips"); const was = await page.locator(".low.shut").count(); await step("clips-flip", () => page.locator('[data-f="fopen:track"]').first().click()); await check("clips flipped"); console.log(d, size, "panel shut before and after", was, await page.locator(".low.shut").count());
+    for (const tab of ["Notes", "Automation", "Stutter"]) { await go("view=song"); await step("tab-" + tab, async () => { await page.locator('[data-f="fopen:track"]').first().click(); await page.locator(`[data-f="tab:${tab}"]`).click(); }); await check("tab " + tab); }
+    await go("view=song"); await step("keys", async () => { await page.locator('.song .tn').nth(4).focus(); await page.keyboard.press("Enter"); const a = await page.locator(".low:not(.shut)").count(); await page.keyboard.press("Escape"); console.log(d, size, "opened by keys", a, "shut by Escape", await page.locator(".low.shut").count(), "focus", await page.evaluate(() => (document.activeElement as HTMLElement)?.dataset.f)); });
+    await go("view=clips"); await step("both-panels", async () => { if (!(await page.locator(".find").count())) await page.locator('[data-do="browser"]').click(); await page.locator('[data-do="agents"]').click(); }); await check("both panels");
+  }
+  await go("view=sound"); await step("macro-lines", async () => { if (!(await page.locator('[data-macro="1"]').count())) await page.locator('[data-f="pop:pins"], [data-f="pins"]').first().click(); await page.locator('[data-macro="1"]').first().hover(); await page.waitForTimeout(450); });
   await go("view=clips"); await step("listening", async () => { await finder(); await page.locator(".find").fill("fe"); await page.locator('.it[data-drag^="sample"]').first().click(); await page.waitForTimeout(900); });
   await drag("Echo", () => mid('[data-chain="main"] [data-box]:nth-child(3)', 0.9, 0.9), "drag-master", "clips");
   await drag("Reverb", () => mid('.clip[data-slot]', 0.5, 0.5), "drag-track", "clips");
