@@ -269,6 +269,15 @@ export function racked() {
   return { song: w.song, bass: bass.track, drums: drums.track, saw, filter, eq, echo, duck, box, press, dirt, space, growl, glue };
 }
 
+/** A nearly empty song with one rack. */
+export function oneRack() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const kick = w.track("Kick", 1), saw = w.node(kick.track, "sampler", { name: "Saw" }), rack = w.add("rack", "k", { in: kick.track, name: "Rack" }), eq = w.node(kick.track, "eq", { name: "EQ", rack });
+  w.cable(saw, eq); w.cable(eq, kick.mute); main(kick.track);
+  return { song: w.song, kick: kick.track };
+}
+
 /** The small song, with an EQ on Master and the limiter a new song has after its level. */
 export function mastered<S extends { song: Thing[] } = ReturnType<typeof small>>(s = small() as unknown as S) {
   const own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;
