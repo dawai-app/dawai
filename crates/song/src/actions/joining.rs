@@ -609,8 +609,10 @@ impl SongDraft<'_> {
             let (Place::In(on) | Place::After(on)) = place;
             if rules::rack_of(records, node) == Some(on) && role(info) != Role::Control {
                 let gives = |id| lookup::node(records, id).is_some_and(|info| info.gives_sound);
-                let mut others = records.naming_of(on, Kind::Node).filter(|id| *id != node);
-                if !others.any(gives) {
+                let mut all = records.naming_of(on, Kind::Node);
+                let is_alone = !all.any(|id| id != node && gives(id));
+                drop(all);
+                if is_alone {
                     // It's all the sound of the rack, so in the sound it's there already.
                     return match place {
                         Place::In(_) => Ok(()),
