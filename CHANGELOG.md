@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- For building dawai: the plan's drawing gets a bar at the bottom, for what's pointed at, connecting and selecting several; nothing is built yet. Plan only. ([#1874](https://github.com/dawai-app/dawai/pull/1874))
+- For building dawai: app/AGENTS.md has the short rule for words on a screen and where the list of names is. ([#1865](https://github.com/dawai-app/dawai/pull/1865))
+- Sound shows the new graph: the list of tracks, one track's devices or the whole song, with the level at the end of each track. The old rows and cables are gone. ([#1859](https://github.com/dawai-app/dawai/pull/1859))
+- For building dawai: the window's actions for racks are in place; there is no button for them yet. ([#1795](https://github.com/dawai-app/dawai/pull/1795))
 - Search finds a word from its first one or two letters, "No sound" stays inside its box, and a notice's buttons wrap instead of sticking out. ([#1857](https://github.com/dawai-app/dawai/pull/1857))
 - For building dawai: a sound from a folder can be heard before it's in the song, through try_sound; nothing shows in the window yet. ([#1856](https://github.com/dawai-app/dawai/pull/1856))
 - For building dawai: an instrument in a rack that's off doesn't count as heard in the core. Songs without racks are as before. ([#1792](https://github.com/dawai-app/dawai/pull/1792))
