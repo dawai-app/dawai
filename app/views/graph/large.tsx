@@ -63,7 +63,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
       <span className="gap" />
       <span className="bar-end" ref={setBarEnd} />
     </div>
-    {whole ? <WholeSong {...p} />
+    {whole ? <WholeSong {...p} selected={track.id} />
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>

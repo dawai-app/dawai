@@ -6,12 +6,14 @@ import { heardAt, lineOf, listeners, type Channel, type Song } from "../model.ts
 
 interface Way { kind: "out" | "send" | "side"; from: string; to: string; d: string; colour?: number; idle?: boolean; waits?: boolean; end?: [number, number] }
 
-/** `channels`: the cards, Master last. `heard`: the tracks that sound goes through now. */
-export function Cables({ song, content, channels, heard }: { song: Song; content: RefObject<HTMLDivElement | null>; channels: readonly Channel[]; heard: ReadonlyMap<string, string> }) {
+/** It goes in the cards' parent. `channels`: the cards, Master last. `heard`: the tracks that sound goes through now. */
+export function Cables({ song, channels, heard }: { song: Song; channels: readonly Channel[]; heard: ReadonlyMap<string, string> }) {
   const [ways, set] = useState<Way[]>([]), playing = [...heard.keys()].join();
   const svg = useRef<SVGSVGElement>(null);
+  // The parent, as its ref isn't set yet when this first runs.
+  const parent = () => svg.current!.parentElement!;
   useLayoutEffect(() => {
-    const all = content.current!;
+    const all = parent();
     const measure = () => set(find(all, song, channels, heard));
     measure();
     const watch = new ResizeObserver(measure);
@@ -19,7 +21,7 @@ export function Cables({ song, content, channels, heard }: { song: Song; content
     void document.fonts.ready.then(() => all.isConnected && measure());
     return () => watch.disconnect();
   }, [song.tracks, song.master, song.going, playing]);
-  useLayoutEffect(() => light(content.current!), [ways]);
+  useLayoutEffect(() => light(parent()), [ways]);
   return (
     <svg ref={svg} className="song-cables" aria-hidden>
       {ways.map((w, i) => (
@@ -49,7 +51,7 @@ function find(all: HTMLElement, song: Song, channels: readonly Channel[], heard:
   let straight = 0;
   for (const t of channels) {
     const from = cards.get(t.id);
-    if (!from || t.unreached) continue;
+    if (!from) continue;
     for (const g of t.goes ?? []) {
       const to = cards.get(g.to);
       if (!to) continue;

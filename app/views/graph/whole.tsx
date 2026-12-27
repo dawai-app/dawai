@@ -29,7 +29,7 @@ export function WholeSong({ part: { song, now, act, open }, keeping, tracks, sel
   return (
     <div className="song-graph scrolls">
       <div ref={content} className="song-cards" {...point}>
-        <Cables {...{ song, content }} channels={all} heard={heard} />
+        <Cables song={song} channels={all} heard={heard} />
         <div className="song-rows">{rows.map((t) => card(t, false))}</div>
         {hubs.map((column, i) => <div key={i} className="song-hubs">{column.map((t) => card(t, true))}</div>)}
         {song.master && <div className="song-master">{card(song.master, true)}</div>}
