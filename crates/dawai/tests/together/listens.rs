@@ -4,7 +4,7 @@ use super::common::{Dawai, Place};
 use super::window::Window;
 use serde_json::{Value, json};
 
-/// At 120 beats a minute.
+/// At 120 beats a minute and 48,000 samples a second.
 const BAR: u32 = 96_000;
 
 /// A track with one long note, its sound at `level`.
@@ -22,7 +22,8 @@ fn held(name: &str, level: &str) -> [Value; 3] {
 /// `Loud` and `Faint` can't be heard, but the compressor on the pad hears them before their tracks' level. With `Loud` it
 /// turns the pad far down.
 fn song(agent: &Agent) {
-    let mut steps = vec![json!({"remove": "bass"}), json!({"remove": "tune"})];
+    let tempo = json!({"set": {"song.tempo": 120}});
+    let mut steps = vec![tempo, json!({"remove": "bass"}), json!({"remove": "tune"})];
     for (name, level) in [("Pad", "-6 dB"), ("Loud", "-6 dB"), ("Faint", "-60 dB")] {
         steps.extend(held(name, level));
     }
