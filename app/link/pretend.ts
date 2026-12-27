@@ -6,6 +6,12 @@ import type {
   Recording,
   Trouble,
   AboutFile,
+  AskOfFolders,
+  HelloFolders,
+  OfFolders,
+  OnScreen,
+  PickedFolder,
+  SoundInFolder,
   Ask,
   Busy,
   Chose,
@@ -100,6 +106,7 @@ const TAKES = [
   "keep",
   "keep_notes",
   "file",
+  "folders",
   "chosen",
   "here",
 ];
@@ -223,6 +230,33 @@ export class Pretend {
       } };
     },
   };
+  /** The folders that were picked, with what's in each: an example of its messages, and no disk. Opening one reads it at once. */
+  picked: PickedFolder[] = [];
+  /** What's in them, in the order it's shown. */
+  inFolders: SoundInFolder[] = [];
+  readonly heardOfFolders: (HelloFolders | AskOfFolders | OnScreen)[] = [];
+  #ofFolders: Hears | undefined;
+  /** The connection for folders. */
+  folders(to: Hears): Line { return this.#line(to, (m) => this.#hearOfFolders(m as HelloFolders | AskOfFolders | OnScreen), (now) => { this.#ofFolders = now; }); }
+  sayOfFolders(...all: OfFolders[]) { for (const m of all) this.#ofFolders?.heard(JSON.stringify(m)); }
+  /** How the folders are now. */
+  picks(picked: PickedFolder[]) { this.sayOfFolders({ is: "folders", folders: (this.picked = picked) }); }
+  #hearOfFolders(m: HelloFolders | AskOfFolders | OnScreen) {
+    this.heardOfFolders.push(m);
+    if (m.is === "hello") return this.picks(this.picked);
+    if (m.is === "on_screen") return;
+    const at = m.folder === undefined ? undefined : this.picked.find((f) => f.folder === m.folder);
+    if (m.folder !== undefined && !at) return this.sayOfFolders({ is: "refused", ask: m.ask, wrong: "That folder isn't in the list any more", fix: "Add it again", why: "not_there" });
+    if (m.is === "sounds") {
+      const words = (m.for ?? "").toLowerCase().split(/\s+/), asked = at ? [at] : this.picked, read = asked.filter((f) => f.sounds !== undefined).map((f) => f.folder);
+      const all = this.inFolders.filter((s) => read.includes(s.folder) && words.every((w) => `${s.name} ${s.in?.name ?? ""}`.toLowerCase().includes(w)));
+      const from = m.from ?? 0;
+      return this.sayOfFolders({ is: "sounds", ask: m.ask, sounds: all.slice(from, from + 200), all: all.length, not_read: asked.filter((f) => f.how === "not_read").length });
+    }
+    this.sayOfFolders({ is: "answer", ask: m.ask });
+    if (m.is === "remove_folder") return this.picks(this.picked.filter((f) => f !== at));
+    this.picks(this.picked.map((f) => (f === at ? { folder: f.folder, name: f.name, how: "read", sounds: this.inFolders.filter((s) => s.folder === f.folder).length } : f)));
+  }
   /** The files that windows brought, and those that still come. */
   readonly files: { hello?: HelloFile; open: boolean; pieces: ArrayBuffer[] }[] = [];
   /** What it says once it has a file, if that isn't that it can be used. */

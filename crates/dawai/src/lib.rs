@@ -9,6 +9,7 @@
 //! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`Shelf`] is for opening another one while it runs.
 //! - [`picked`] is the folders that a person picked in the Mac's own dialog.
+//! - [`browser`] is what's in those that are to be looked through, for a window to show and search.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -17,6 +18,7 @@ use nodes as _;
 
 pub mod agents;
 mod bring_in;
+pub mod browser;
 mod exports;
 mod first_song;
 pub mod folder;

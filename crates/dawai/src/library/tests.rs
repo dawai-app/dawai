@@ -10,10 +10,10 @@ use std::time::SystemTime;
 const LONG: Duration = Duration::from_secs(30);
 
 /// A folder of the test's own, gone again after it.
-struct Place(PathBuf);
+pub struct Place(PathBuf);
 
 impl Place {
-    fn new() -> Place {
+    pub fn new() -> Place {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let next = NEXT.fetch_add(1, Relaxed);
         let name = format!("library-{}-{next}", std::process::id());
@@ -23,11 +23,11 @@ impl Place {
         Place(at)
     }
 
-    fn sounds(&self) -> PathBuf {
+    pub fn sounds(&self) -> PathBuf {
         self.0.join("Sounds")
     }
 
-    fn puts(&self, name: &str) {
+    pub fn puts(&self, name: &str) {
         let at = self.sounds().join(name);
         fs::create_dir_all(at.parent().unwrap()).unwrap();
         fs::write(&at, format!("this is {name}")).unwrap();
@@ -86,6 +86,11 @@ fn all_of(news: &Receiver<News>) -> Came {
     }
 }
 
+/// One that was picked, with nobody's home near it.
+fn picked(path: &Path) -> Folder {
+    Folder::of(&Arc::new(ToBrowse::of(path, Path::new("/usr"))))
+}
+
 fn read(library: &Library, folder: &Folder) -> (Asked, Receiver<News>) {
     let (tells, news) = channel();
     let asked = library.read(folder, move |one| drop(tells.send(one)));
@@ -93,7 +98,7 @@ fn read(library: &Library, folder: &Folder) -> (Asked, Receiver<News>) {
 }
 
 fn reads(library: &Library, folder: &Path) -> Came {
-    let (_asked, news) = read(library, &Folder::picked(folder.into()));
+    let (_asked, news) = read(library, &picked(folder));
     all_of(&news)
 }
 
@@ -113,10 +118,10 @@ fn content(library: &Library, sound: &Sound) -> Result<String, Why> {
 }
 
 /// Everything in a folder, by its path: what's in it, its rights and when it was changed. Beside that, when it was last read.
-type Tree = (Vec<(PathBuf, Vec<u8>, u32, SystemTime)>, Vec<SystemTime>);
+pub type Tree = (Vec<(PathBuf, Vec<u8>, u32, SystemTime)>, Vec<SystemTime>);
 
 /// Looking changes when something was last read, so that's put back here.
-fn tree(at: &Path) -> Tree {
+pub fn tree(at: &Path) -> Tree {
     let mut to_go = vec![at.to_path_buf()];
     let (mut all, mut read) = (vec![], vec![]);
     while let Some(at) = to_go.pop() {
@@ -217,6 +222,26 @@ fn it_finds_the_sounds_and_changes_nothing() {
 }
 
 #[test]
+fn they_come_in_the_order_they_are_shown() {
+    let place = Place::new();
+    let right = [
+        "Kick 2.wav",
+        "kick 10.wav",
+        "Voice.wav",
+        "Drums 2/b.wav",
+        "Drums 2/Old/a.wav",
+        "Drums 10/a.wav",
+        "voices/1.wav",
+    ];
+    for name in right.iter().rev() {
+        place.puts(name);
+    }
+    let came = reads(&Library::start().unwrap(), &place.sounds());
+    let names: Vec<String> = came.sounds.iter().map(called).collect();
+    assert_eq!(names, right);
+}
+
+#[test]
 fn what_has_become_a_link_leads_nowhere() {
     let place = Place::new();
     place.puts("Kit/kick.wav");
@@ -225,14 +250,21 @@ fn what_has_become_a_link_leads_nowhere() {
     fs::rename(place.sounds().join("Kit"), place.0.join("Kit")).unwrap();
     symlink("../Kit", place.sounds().join("Kit")).unwrap();
     assert_eq!(content(&library, &came.sounds[0]), Err(Why::Gone));
+    // The picked one too: nobody picked what it leads to now.
+    fs::rename(place.sounds(), place.0.join("Moved")).unwrap();
+    symlink("Moved", place.sounds()).unwrap();
+    assert_eq!(reads(&library, &place.sounds()).end, Some(Err(Why::Gone)));
+    fs::remove_file(place.sounds()).unwrap();
+    fs::rename(place.0.join("Moved"), place.sounds()).unwrap();
     fs::remove_dir_all(place.sounds()).unwrap();
     assert_eq!(reads(&library, &place.sounds()).end, Some(Err(Why::Gone)));
 }
 
 /// A disk where everything can happen. What's where goes by the name: `/many` has 60,000 sounds, `/deep` a folder in a folder
-/// and so on, `/no` isn't allowed, and `/stuck…` doesn't answer until it's let go. Anything else has one sound.
+/// and so on, `/top` has a sound and a folder that's stuck, `/no` isn't allowed, and `/stuck…` doesn't answer until it's let go.
+/// The files of `/half` don't either, and `/fault` ends whoever lists it. Anything else has one sound.
 #[derive(Clone, Default)]
-struct Pretend(Arc<Pretends>);
+pub struct Pretend(Arc<Pretends>);
 
 #[derive(Default)]
 struct Pretends {
@@ -244,19 +276,31 @@ struct Pretends {
 }
 
 impl Pretend {
+    pub fn asked(&self) -> usize {
+        self.0.asked.load(Relaxed)
+    }
+
+    pub fn stuck(&self) -> usize {
+        self.0.stuck.load(Relaxed)
+    }
+
+    fn hangs(&self) {
+        self.0.stuck.fetch_add(1, Relaxed);
+        let lets_go = self.0.lets_go.lock().unwrap();
+        drop(
+            self.0
+                .bell
+                .wait_while(lets_go, |lets_go| !*lets_go)
+                .unwrap(),
+        );
+        self.0.stuck.fetch_sub(1, Relaxed);
+    }
+
     fn touched(&self, at: &Path) -> io::Result<()> {
         self.0.asked.fetch_add(1, Relaxed);
         let name = at.to_str().unwrap();
-        if name.starts_with("/stuck") {
-            self.0.stuck.fetch_add(1, Relaxed);
-            let lets_go = self.0.lets_go.lock().unwrap();
-            drop(
-                self.0
-                    .bell
-                    .wait_while(lets_go, |lets_go| !*lets_go)
-                    .unwrap(),
-            );
-            self.0.stuck.fetch_sub(1, Relaxed);
+        if name.contains("/stuck") {
+            self.hangs();
         }
         match name.contains("/no") {
             true => Err(io::Error::from_raw_os_error(1)),
@@ -264,13 +308,18 @@ impl Pretend {
         }
     }
 
-    fn lets_go(&self) {
+    pub fn lets_go(&self) {
         *self.0.lets_go.lock().unwrap() = true;
         self.0.bell.notify_all();
     }
 }
 
 impl Disk for Pretend {
+    fn may_be_read(&self, picked: &ToBrowse) -> Result<PathBuf, Cant> {
+        self.touched(picked.path())?;
+        Ok(picked.path().into())
+    }
+
     fn real(&self, path: &Path) -> io::Result<PathBuf> {
         self.touched(path)?;
         Ok(path.into())
@@ -292,6 +341,8 @@ impl Disk for Pretend {
         let file = |n: usize| Ok((format!("secret {n}.wav").into(), What::File));
         let folder = |name: &str| Ok((name.into(), What::Folder));
         Ok(match at.to_str().unwrap() {
+            "/fault" => panic!("only a test"),
+            "/top" => Box::new([folder("stuck"), file(1)].into_iter()),
             "/many" => Box::new((0..60_000).map(file)),
             "/mixed" => {
                 Box::new([folder("no 1"), folder("no 2"), folder("online"), file(1)].into_iter())
@@ -303,20 +354,23 @@ impl Disk for Pretend {
 
     fn open(&self, at: &Path) -> Result<File, NotOpened> {
         self.touched(at).map_err(NotOpened::Failed)?;
+        if at.starts_with("/half") {
+            self.hangs();
+        }
         Err(NotOpened::OnlyOnline)
     }
 }
 
 /// A library on a pretend disk, with a clock of its own, and what it wrote in the log.
-struct Try {
-    library: Library,
-    disk: Pretend,
+pub struct Try {
+    pub library: Library,
+    pub disk: Pretend,
     later: Arc<Mutex<Duration>>,
     log: Arc<Mutex<Vec<String>>>,
 }
 
 impl Try {
-    fn new() -> Try {
+    pub fn new() -> Try {
         Try::with(mac::only_reads)
     }
 
@@ -344,18 +398,18 @@ impl Try {
         }
     }
 
-    fn passes(&self, seconds: u64) {
+    pub fn passes(&self, seconds: u64) {
         *self.later.lock().unwrap() += Duration::from_secs(seconds);
         self.library.0.bell.notify_all();
     }
 
-    fn log(&self) -> String {
+    pub fn log(&self) -> String {
         self.log.lock().unwrap().join("\n")
     }
 }
 
 /// For what another thread is about to do.
-fn until(what: &str, is_so: impl Fn() -> bool) {
+pub fn until(what: &str, is_so: impl Fn() -> bool) {
     let began = Instant::now();
     while !is_so() {
         assert!(began.elapsed() < LONG, "never: {what}");
@@ -435,10 +489,10 @@ fn if_macos_refuses_nothing_is_read() {
 #[test]
 fn a_disk_that_hangs_holds_up_nobody() {
     let tries = Try::new();
-    let stuck = Folder::picked("/stuck 0".into());
+    let stuck = picked(Path::new("/stuck 0"));
     let (asked, news) = read(&tries.library, &stuck);
     until("it's stuck", || tries.disk.0.stuck.load(Relaxed) == 1);
-    let (next, next_news) = read(&tries.library, &Folder::picked("/good".into()));
+    let (next, next_news) = read(&tries.library, &picked(Path::new("/good")));
     assert_eq!((asked.state(), next.state()), (State::Reads, State::Waits));
     tries.passes(3);
     assert_eq!((asked.state(), next.state()), (State::Quiet, State::Waits));
@@ -459,17 +513,14 @@ fn a_disk_that_hangs_holds_up_nobody() {
 
     // Four at most.
     let more = [1, 2, 3].map(|n| {
-        let more = read(
-            &tries.library,
-            &Folder::picked(format!("/stuck {n}").into()),
-        );
+        let more = read(&tries.library, &picked(Path::new(&format!("/stuck {n}"))));
         until("it's stuck too", || {
             tries.disk.0.stuck.load(Relaxed) == n + 1
         });
         tries.passes(11);
         more
     });
-    let (last, last_news) = read(&tries.library, &Folder::picked("/good".into()));
+    let (last, last_news) = read(&tries.library, &picked(Path::new("/good")));
     assert_eq!(last.state(), State::OthersHang);
     assert_eq!(tries.library.0.all().running.len(), THREADS);
 
@@ -485,9 +536,50 @@ fn a_disk_that_hangs_holds_up_nobody() {
 }
 
 #[test]
+fn what_was_found_shows_while_the_next_folder_hangs() {
+    let tries = Try::new();
+    let (_asked, news) = read(&tries.library, &picked(Path::new("/top")));
+    let first = news.recv_timeout(LONG);
+    assert!(matches!(first, Ok(News::Sounds(sounds)) if sounds.len() == 1));
+    tries.disk.lets_go();
+}
+
+#[test]
+fn files_in_a_stuck_folder_take_one_thread_and_no_more() {
+    let tries = Try::new();
+    let one = |folder: &str| reads(&tries.library, Path::new(folder)).sounds.remove(0);
+    let (half, good) = (one("/half"), one("/good"));
+    let opens = |sound: &Sound| {
+        let (tells, told) = channel();
+        let says = move |open: Result<Open, Why>| drop(tells.send(open.err()));
+        (tries.library.open(sound, says), told)
+    };
+    let (_first, first) = opens(&half);
+    until("it's stuck", || tries.disk.stuck() == 1);
+    let ((_a, second), (_b, other)) = (opens(&half), opens(&good));
+    // Someone wants to know how long that one is, which doesn't wait for a sound that's opened.
+    let (tells, looked) = channel();
+    let looks = move |open: Result<Open, Why>| drop(tells.send(open.err()));
+    let _looks = tries.library.look_in(&good, looks);
+    assert_eq!(looked.recv_timeout(LONG), Ok(Some(Why::OnlyOnline)));
+    tries.passes(11);
+    assert_eq!(second.recv_timeout(LONG), Ok(Some(Why::NotAnswering)));
+    assert_eq!(other.recv_timeout(LONG), Ok(Some(Why::OnlyOnline)));
+    let (_third, third) = opens(&half);
+    assert_eq!(third.recv_timeout(LONG), Ok(Some(Why::NotAnswering)));
+    assert_eq!(tries.disk.stuck(), 1);
+    // To read the folder itself waits, and goes on once the disk is back.
+    let (again, news) = read(&tries.library, half.folder().picked());
+    assert_eq!(again.state(), State::NotAnswering);
+    tries.disk.lets_go();
+    assert_eq!(first.recv_timeout(LONG), Ok(Some(Why::OnlyOnline)));
+    assert!(all_of(&news).end.unwrap().is_ok());
+}
+
+#[test]
 fn letting_go_of_it_all_waits_for_no_disk() {
     let tries = Try::new();
-    let (asked, news) = read(&tries.library, &Folder::picked("/stuck".into()));
+    let (asked, news) = read(&tries.library, &picked(Path::new("/stuck")));
     until("it's stuck", || tries.disk.0.stuck.load(Relaxed) == 1);
     let disk = tries.disk.clone();
     drop(asked);
