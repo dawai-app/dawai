@@ -13,4 +13,13 @@
 .sounds.auditions .line[id^="sound-"] .what > .renaming { flex: 1; }
 /* A search's row has what it is under the name, so it's cut there too. */
 .sounds.auditions .found .line[id^="sound-"] .what > * { flex: none; max-width: 100%; }
+/* A narrow browser has room for Add and no more: the rest is in the row's menu, and the line under the search says so. */
+.sounds .goes .narrow { display: none; }
+@media (width < 1200px) {
+  .sounds .goes .narrow { display: inline; }
+  .sounds .goes .wide { display: none; }
+  .sounds .line[id^="sound-"] > .top > .button ~ .button { display: none; }
+}
+/* The search stays at the very top, with nothing of the list showing above it. */
+.browser .sounds .sounds-top { top: -6px; }
 .sounds .aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

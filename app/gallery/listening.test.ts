@@ -109,3 +109,31 @@ test("it says why it isn't heard, and shutting the browser stops it", async () =
   await clean(page);
   assert.deepEqual(faults, []);
 });
+
+test("a narrow browser's row has Add alone, and every row's menu has all that can be done to it", async () => {
+  const { page, faults } = await gallery.own("view=Song&pretend=");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  const menu = () => page.getByRole("menu").getByRole("menuitem").allInnerTexts();
+  assert.equal(await panel(page).locator(".goes").innerText(), "Add makes a new track. Right-click to use it on Bass.");
+  await press(page, "Saw");
+  assert.deepEqual(await buttons(page), ["Add"]);
+  assert.deepEqual(await says(page), ["Playing"]);
+  assert.ok(await row(page, "Saw").locator(".says").evaluate((e) => e.getBoundingClientRect().right <= e.parentElement!.getBoundingClientRect().right), "it's whole");
+  await clean(page);
+  await row(page, "Tone").locator(".name").click({ button: "right" });
+  assert.deepEqual(await menu(), ["Add", "Use on Bass"]);
+  assert.deepEqual(await asked(page), ["saw"], "a right click doesn't listen");
+  await page.getByRole("menuitem", { name: "Use on Bass" }).click();
+  await answered(page);
+  assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).some((s) => "instead" in s && s.instead === true)), true);
+  assert.equal((await asked(page)).at(-1), "up");
+  await row(page, "Echo").focus();
+  await key(page, "Meta+Enter");
+  assert.deepEqual(await menu(), ["Add"]);
+  await key(page, "Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await settled(page);
+  assert.equal(await panel(page).locator(".goes").innerText(), "Use puts it on Bass. Add makes a new track.");
+  assert.deepEqual(faults, []);
+});
