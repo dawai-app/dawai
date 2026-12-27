@@ -130,7 +130,7 @@ test("at no width does the top bar run over, and narrower never gives way less",
   for (const state of ["tempo-changes&soloed=bass&unsaved", "tempo-ramp&soloed=bass&unsaved=failing", "solo-two", "full"]) {
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on`), steps: number[] = [];
     // Either side of the two widths that always take a step, and the widths the longer words didn't fit at.
-    for (const width of [1850, 1700, 1600, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
+    for (const width of [2000, 1850, 1700, 1600, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
       await page.setViewportSize({ width, height: 700 });
       await settled(page);
       const { over, step } = await page.locator(".topbar").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, step: Number(e.dataset.step?.split(" ").at(-1) ?? 0) }));
