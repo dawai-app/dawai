@@ -40,7 +40,21 @@ pub(crate) fn what_changed_then(records: &Records, facts: &[Fact]) -> String {
     cut(&items.title_of_all())
 }
 
-/// The same for an edit that was one larger action, if it's known which.
+/// The title for facts that made this one thing and then only set it, whether or not it's still there. Nothing if they made or
+/// changed anything else that's told, or if what it was on is gone.
+pub(crate) fn what_was_made(records: &Records, facts: &[Fact], id: Id) -> Option<String> {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    let is_it = match items.all[..] {
+        [Item::Made(made)] => made == id,
+        [Item::Small(small)] => (small.added, small.changed, small.deleted) == (1, 0, 0),
+        _ => false,
+    };
+    let owner = items.sides.owner(After, id);
+    let is_on_something = owner.is_none_or(|owner| records.get(owner).is_some());
+    (is_it && is_on_something).then(|| cut(&items.title_of_all()))
+}
+
+/// As [`what_changed`], for an edit that was one larger action, if it's known which.
 pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
     let title = deed.and_then(|deed| items.title_of_deed(deed));
@@ -101,7 +115,7 @@ pub fn from_to_lines(now: &Records, change: &Change) -> Vec<FromTo> {
 /// song are too long.
 fn says_from_to(id: Id, field: Field) -> bool {
     let glides = id.kind() == Kind::Tempo && field.is("then");
-    let is_a_macros = id.kind() == Kind::Node && field.is("tempo");
+    let is_a_macros = id.kind() == Kind::Node && ["tempo", "rack", "pinned"].contains(&field.name);
     !glides
         && !is_a_macros
         && (field.setting || !["name", "order", "code", "about"].contains(&field.name))
@@ -225,6 +239,13 @@ impl Items<'_> {
                 format!("{did} {what} at {}", self.own(side, id, "at"))
             }
             Kind::Track => format!("{did} the track {}", name()),
+            Kind::Rack => match (side, self.only_the_rack(side, id)) {
+                (After, Some(devices)) => {
+                    format!("grouped {} into {}", counted(devices, "device"), name())
+                }
+                (Before, Some(_)) => format!("ungrouped {}", name()),
+                _ => on_track(sides.subject(side, id)),
+            },
             _ => format!("{did} {}", sides.subject(side, id)),
         }
     }
@@ -274,6 +295,21 @@ impl Items<'_> {
                     (_, Some(_)) => format!("connected {who} to the tempo"),
                     (_, None) => format!("disconnected {who} from the tempo"),
                 };
+            }
+            (Kind::Node, "rack") => {
+                let rack = |side| {
+                    let rack = sides.named(side, id, "rack");
+                    let there = rack.filter(|rack| sides.get(side, *rack).is_some());
+                    there.map_or("a rack".into(), |rack| sides.subject(side, rack))
+                };
+                return match is {
+                    Some(_) => format!("put {} in {}", subject(), rack(After)),
+                    None => format!("took {} out of {}", subject(), rack(Before)),
+                };
+            }
+            (Kind::Node, "pinned") => {
+                let did = if is.is_some() { "pinned" } else { "unpinned" };
+                return format!("{did} {}", subject());
             }
             (_, "code") => return format!("changed the code of {}", subject()),
             (Kind::Song, "about") => {
@@ -683,6 +719,9 @@ impl Items<'_> {
         match item {
             Item::Made(_) => (Did::Added, noun),
             Item::Gone(_) => (Did::Deleted, noun),
+            Item::Field(id, field) if id.kind() == Kind::Node && field.is("rack") => {
+                (Did::Moved, noun)
+            }
             Item::Field(..) => (Did::Changed, "setting"),
             Item::Moved(_) => (Did::Moved, noun),
             Item::Rewired(_) | Item::Swapped(_) => (Did::Changed, noun),

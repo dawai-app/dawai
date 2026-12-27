@@ -774,3 +774,85 @@ fn a_picked_folder_comes_with_the_apps_secret_and_never_with_the_windows() {
     let said = dawai.said.clone() + &dawai.rest();
     assert!(!said.contains(&app) && !said.contains("Drums"), "{said}");
 }
+
+/// A window's connection for folders, and what the list is at first.
+fn of_folders(dawai: &Dawai, place: &Place) -> (Window, Value) {
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let secret = secret(place);
+    window.say(&json!({"is": "hello", "version": 1, "secret": secret, "folders": true}));
+    let folders = window.hears("folders");
+    (window, folders)
+}
+
+#[test]
+fn a_window_sees_and_searches_the_folders_a_person_picked_and_nobody_says_where_they_are() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let file = place.at("Loops/Kicks/kick.wav");
+    std::fs::create_dir_all(file.parent().unwrap()).expect("a folder");
+    let sound = sound_files::float_wav(&[[0.0; 2]; 24_000], 48_000).unwrap();
+    std::fs::write(&file, &sound).unwrap();
+    let (mut window, none) = of_folders(&dawai, &place);
+    assert_eq!(none, json!({"is": "folders", "folders": []}));
+    let app = common::app_secret(&place.at("data"));
+    let mut brings = Window::at(dawai.window, None).expect("it's let in");
+    let picked = json!({"for": "browse", "path": place.at("Loops")});
+    brings.say(&json!({"is": "hello", "version": 1, "secret": app, "picked": picked}));
+    brings.hears("picked");
+    let new = json!({"folder": 1, "name": "Loops", "how": "not_read"});
+    assert_eq!(window.hears("folders")["folders"], json!([new]));
+
+    let mut said = vec![];
+    let ask = window.asks(json!({"is": "open_folder", "folder": 1}));
+    said.extend(window.until(ask));
+    let is_read = |one: &Value| one["folders"][0]["how"] == "read";
+    while !said.iter().any(is_read) {
+        said.push(window.hear().expect("it's read"));
+    }
+    let ask = window.asks(json!({"is": "sounds", "for": "kick"}));
+    let found = window.until(ask).pop().unwrap();
+    assert_eq!((&found["all"], &found["not_read"]), (&json!(1), &json!(0)));
+    let one = &found["sounds"][0];
+    assert_eq!(
+        (&one["name"], &one["in"]["name"]),
+        (&json!("kick.wav"), &json!("Kicks"))
+    );
+    window.say(&json!({"is": "on_screen", "sounds": [one["sound"]]}));
+    let lengths = window.hears("lengths");
+    assert_eq!(
+        lengths["lengths"],
+        json!([{"sound": one["sound"], "length": 0.5}])
+    );
+    said.extend([found, lengths]);
+
+    // Agents see none of it.
+    let moss = Agent::joins(&place, &dawai);
+    let looked = moss.told("look", json!({}));
+    let found = moss.told("find", json!({"for": ["kick.wav", "Loops"]}));
+    assert!(!looked.contains("Loops"), "{looked}");
+    assert!(
+        !found.contains("Kicks") && !found.contains("0.5"),
+        "{found}"
+    );
+
+    // After it has started again the folder is there, and nothing in it is read.
+    dawai.stops("TERM");
+    let mut out = dawai.said.clone() + &dawai.rest();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let (mut window, there) = of_folders(&dawai, &place);
+    assert_eq!(there["folders"], json!([new]));
+    let ask = window.asks(json!({"is": "remove_folder", "folder": 1}));
+    said.extend(window.until(ask));
+    assert_eq!(std::fs::read(&file).unwrap(), sound);
+    out += &dawai.said;
+    said.push(there);
+
+    let place = place.at("");
+    for text in said.iter().map(Value::to_string).chain([out]) {
+        assert!(!text.contains(place.to_str().unwrap()), "{text}");
+        assert!(
+            !text.contains("Loops/") && !text.contains("Kicks/"),
+            "{text}"
+        );
+    }
+}

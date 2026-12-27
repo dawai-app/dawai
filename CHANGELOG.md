@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- For building dawai: dawai keeps the list of folders a person picked and can search them; nothing shows in the window yet. ([#1843](https://github.com/dawai-app/dawai/pull/1843))
+- Turning an unused send's knob now reads in History as adding the send, such as "added Wet to Dry", not as a change to it. ([#1846](https://github.com/dawai-app/dawai/pull/1846))
+- For building dawai: racks in the song can be recorded, ruled, grouped and ungrouped in the core; nothing in the window or for agents uses them yet. ([#1770](https://github.com/dawai-app/dawai/pull/1770))
+- A track's name opens its panel, a bar below Song and Clips, and the same name, Hide or Escape shuts it. Each view remembers whether it's open. ([#1830](https://github.com/dawai-app/dawai/pull/1830))
 - The browser has categories (All, Instruments, Effects, This song) and an icon on each row. A sound shows "Playing" while it's heard. ([#1829](https://github.com/dawai-app/dawai/pull/1829))
 - The left column is gone. Macros stand in a Pinned row that you open from the top bar, or with K. ([#1825](https://github.com/dawai-app/dawai/pull/1825))
 - Effects on Master can be put in any order by hand, also after the limiter. Master no longer says it has no limiter. ([#1828](https://github.com/dawai-app/dawai/pull/1828))

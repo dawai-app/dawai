@@ -108,9 +108,9 @@ impl<'a> About<'a> {
             _ => false,
         };
         match id.kind() {
-            Kind::Song | Kind::Row | Kind::Section => false,
+            Kind::Song | Kind::Row | Kind::Section | Kind::Rack => false,
             Kind::Track => !sets(&["name", "colour", "order"]),
-            Kind::Node => !sets(&["name", "x", "y"]),
+            Kind::Node => !sets(&["name", "x", "y", "rack", "pinned"]),
             // By itself, one that has just come is only there to be used.
             Kind::Sample => !sets(&["name"]) && !matches!(fact, Fact::Made(..)),
             Kind::Clip if sets(&["name"]) => false,

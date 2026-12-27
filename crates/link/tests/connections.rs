@@ -1,10 +1,12 @@
 //! Who's let in, coming back after a break, and how a connection ends.
 use common::{Desk, FAULT, PAGE, SECRET, Window, example};
-use link::{App, CantPick, Door, Heard, PickFor};
+use link::{App, Beside, Browses, CantPick, Door, Heard, PickFor};
+use link::{FoundSounds, Listed, WantsSounds};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -267,7 +269,34 @@ const APP: &str = "made-new-at-each-start";
 /// Only a fault takes this long.
 const LONG: Duration = Duration::from_secs(20);
 
-/// Only the door, with an app: which port it's on, the folders that were brought, and what the song's thread would hear.
+/// There are no folders, and nobody is told of any.
+struct Nobodys;
+
+impl Browses for Nobodys {
+    fn folders(&self) -> Listed {
+        Listed::default()
+    }
+    fn reads(&self, _: u64, _: bool) -> bool {
+        false
+    }
+    fn takes_out(&self, _: u64) -> bool {
+        false
+    }
+    fn finds(&self, _: &WantsSounds) -> Option<FoundSounds> {
+        None
+    }
+    fn shows(&self, _: u64, _: Vec<u64>) {}
+    fn lengths(&self, _: u64) -> Vec<(u64, f64)> {
+        vec![]
+    }
+    fn waits(&self, seen: u64) -> u64 {
+        std::thread::sleep(Duration::from_millis(10));
+        seen
+    }
+    fn leaves(&self, _: u64) {}
+}
+
+/// Only the door, with an app and nobody's folders: which port it's on, the folders that were brought, and what the song's thread would hear.
 /// One whose name is "theirs" is refused.
 fn with_app() -> (u16, Receiver<(PickFor, PathBuf)>, Receiver<Heard>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -288,7 +317,9 @@ fn with_app() -> (u16, Receiver<(PickFor, PathBuf)>, Receiver<Heard>) {
         }),
     };
     let hears = move |heard| drop(tell.send(heard));
-    link::open_with_app(listener, door, app, hears).unwrap();
+    let browses = Arc::new(Nobodys);
+    let beside = Beside { app, browses };
+    link::open_with(listener, door, beside, hears).unwrap();
     (port, brought, told)
 }
 
@@ -367,4 +398,42 @@ fn neither_a_window_nor_a_page_can_bring_a_folder() {
     let mut window = desk.window();
     window.say(&example("window-hello-app"));
     assert_eq!(window.hears("no").get("why"), None);
+}
+
+/// The one for folders is let in as any window's is, and the thread with the song hears nothing of it.
+#[test]
+fn a_windows_connection_for_folders_is_only_about_folders() {
+    let (port, _brought, told) = with_app();
+    let mut hello = example("window-hello-folders");
+    for secret in [APP, "wrong"] {
+        hello["secret"] = secret.into();
+        let mut window = Window::at(port, Some(PAGE)).unwrap();
+        window.say(&hello);
+        window.hears("no");
+        assert_eq!(window.hear(), None);
+    }
+    hello["secret"] = SECRET.into();
+    let mut window = Window::at(port, Some(PAGE)).unwrap();
+    window.say(&hello);
+    let none = json!({"is": "folders", "folders": []});
+    assert_eq!(window.hears("folders"), none);
+    for asks in ["open_folder", "look_again", "remove_folder"] {
+        let ask = window.asks(json!({"is": asks, "folder": 1}));
+        let refused = window.hears("refused");
+        assert_eq!(
+            (&refused["ask"], &refused["why"]),
+            (&json!(ask), &json!("not_there"))
+        );
+    }
+    let ask = window.asks(json!({"is": "play"}));
+    assert_eq!(window.hears("refused")["ask"], ask);
+    window.say_text("this ends it");
+    assert_eq!(window.hear(), None);
+    assert!(told.try_recv().is_err(), "the song hears of it");
+
+    // Whoever has no folders lets nobody in for them.
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.say(&hello);
+    assert_eq!(window.hear(), None);
 }
