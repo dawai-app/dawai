@@ -6,6 +6,7 @@ use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
 mod common;
 
@@ -263,6 +264,8 @@ fn that_a_person_is_here_reaches_dawai_and_gets_no_answer_also_after_a_fault() {
 }
 
 const APP: &str = "made-new-at-each-start";
+/// Only a fault takes this long.
+const LONG: Duration = Duration::from_secs(20);
 
 /// Only the door, with an app: which port it's on, the folders that were brought, and what the song's thread would hear.
 /// One whose name is "theirs" is refused.
@@ -353,9 +356,9 @@ fn neither_a_window_nor_a_page_can_bring_a_folder() {
     let mut windows = [None, Some(PAGE)].map(|page| Window::at(port, page).unwrap());
     for window in &mut windows {
         window.say(&hello);
-        assert!(matches!(told.recv(), Ok(Heard::Came { .. })));
+        assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Came { .. })));
         window.say(&hello);
-        assert!(matches!(told.recv(), Ok(Heard::Asked { .. })));
+        assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Asked { .. })));
     }
     assert!(brought.try_recv().is_err());
 
