@@ -84,9 +84,9 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
   }, [!!finding]);
   return (
     <div ref={place} className="limiter-find">
-      {node && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
-        : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button title="Turns Push on the Limiter." aria-description="Turns Push on the Limiter." cannot={node.off ? "The Limiter is off." : undefined} disabled={measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
-      {!node && <>
+      {master.limiter && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
+        : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button title="Turns Push on the Limiter." aria-description="Turns Push on the Limiter." cannot={!node ? "This needs a limiter after Master’s level, with all of the sound going through it." : node.off ? "The Limiter is off." : undefined} disabled={measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
+      {!master.limiter && <>
         <p>No limiter on Master, so loud moments can clip.</p>
         {act.addNode && master.end && <span><Button disabled={adding} onPress={() => void add()}>Add a limiter</Button></span>}
       </>}

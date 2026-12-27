@@ -31,9 +31,7 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const names = boxes.map((n, i) => { const before = boxes.slice(0, i).filter((o) => o.name === n.name).length; return before ? `${n.name} (${before + 1})` : n.name; });
   const at = into ? names[boxes.findIndex((n) => n.id === into.id)]! : WHOLE;
   // An effect goes after the chosen node, if that's in the place that's chosen and sound goes through it.
-  // On Master it never goes after the limiter by itself, or it could be louder than the limiter lets through.
-  const late = master && was.node && track.late !== undefined && track.nodes.findIndex((n) => n.id === was.node!.id) >= track.late;
-  const after = was.node && !late && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
+  const after = was.node && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
   const end = `At the end of ${into?.name ?? track.name}${master && (track as Master).limited ? ", before the limiter" : ""}`;
   const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes box", effect: after ? `After ${after.name}` : end, control: undefined };
 
