@@ -854,7 +854,7 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 function start() {
-  LAYOUT.first?.(); const q = new URLSearchParams(location.hash.slice(1)); for (const [k, v] of q) S[k] = v === "0" ? false : v === "1" ? true : v;
+  const q = new URLSearchParams(location.hash.slice(1)); S.size = q.get("size") ?? "large"; LAYOUT.first?.(); for (const [k, v] of q) S[k] = v === "0" ? false : v === "1" ? true : v;
   if (S.kind !== "busy") song = nearlyEmpty();
   ghost = $("#ghost");
   if (S.size === "small") { S.agents = q.get("agents") === "1"; LAYOUT.onSize?.(); }
