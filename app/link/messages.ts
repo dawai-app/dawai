@@ -760,6 +760,16 @@ export interface Answer {
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
  *  the recordings it plays is there yet, or it wasn't read from its folder in time. */
 export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";
+/** The shape of a sound that this window tried with `try_sound`. `note` is that press's own number, `seconds` how much of the sound it
+ *  covers, from its beginning, and `parts` 120 numbers from 0 to 1, left to right, for how loud each part is. The loudest is always 1,
+ *  however quiet the sound. A recording is shown as it plays once, 30 seconds of it at most, and one of dawai's own for the first
+ *  4 seconds with its key held, or for as long as it's heard if that's less.
+ *
+ *  It's no answer. It comes by itself after the answer to that press, usually well within a second, and also if the key is up by then. Once
+ *  another key is pressed for a sound, the one before isn't told any more. One that was on its way can still come: its `note` says so.
+ *  There's none for a press with a `pitch`, one that was refused or is "not loaded", or a sound that's silent, and one that's lost with
+ *  its connection or by a pause doesn't come again before the next press. */
+export interface WaveformNow { is: "waveform"; note: number; seconds: number; parts: number[] }
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
  *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
 export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }
@@ -798,6 +808,7 @@ export type FromDawai =
   | SavingNow
   | TroublesNow
   | VolumeNow
+  | WaveformNow
   | NextNow
   | MovedNow
   | TakenNow

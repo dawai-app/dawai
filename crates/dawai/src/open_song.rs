@@ -2158,6 +2158,11 @@ impl OpenSong {
         matches!(self.moves, Moves::Speakers(_)) && self.stage.is_playing()
     }
 
+    /// Whether a waveform is on its way, for a window to be told of.
+    pub(crate) fn is_drawing(&self) -> bool {
+        self.guests.is_drawing()
+    }
+
     /// Whether the clock only moves when it's asked to.
     pub(crate) fn moves_by_hand(&self) -> bool {
         !matches!(self.moves, Moves::Speakers(_))
@@ -2980,6 +2985,10 @@ impl link::Dawai for OpenSong {
 
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
         self.what_came_from_folders()
+    }
+
+    fn waveforms(&mut self) -> Vec<((u64, u64), link::Waveform)> {
+        self.guests.waveforms()
     }
 
     fn let_go_note(&mut self, by: (u64, u64)) {
