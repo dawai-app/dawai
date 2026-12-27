@@ -16,6 +16,7 @@
     "past_end": [{"id": "c31", "notes": 3, "points": 1}],
     "no_place": [{"node": "n21", "setting": "cutoff"}],
     "came_back": [{"node": "n20", "setting": "level"}],
+    "turned_down": [{"id": "n19", "by": 6.5}],
     "automated": [{"curve": "v75"}, {"curve": "v76", "covers": "v75"}],
     "unautomated": [{"node": "n21", "setting": "cutoff", "in": "c31", "follows": "v24"}, {"node": "n20", "setting": "level"}]
   }
