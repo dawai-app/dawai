@@ -11,6 +11,8 @@ use song::{Id, Kind, Part as TrackPart, Record, Records, Song};
 use stage::{About, AboutSetting, AboutTool, Added, Found, Is, Item, Sort, Things};
 use std::fmt::Write;
 
+pub(crate) mod folders;
+
 /// The longest name that's repeated back, and how many of them.
 const NAME: usize = 40;
 const NAMES: usize = 10;
@@ -67,12 +69,8 @@ struct Part {
     short: String,
 }
 
-/// `ready` are the sounds that come with dawai.
-pub fn find(
-    song: &Records,
-    ready: &[Sound],
-    fields: &Map<String, Value>,
-) -> Result<String, Refusal> {
+/// What's asked for, each without the space around it.
+fn searches(fields: &Map<String, Value>) -> Result<Vec<&str>, Refusal> {
     let searches = fields.get("for").and_then(Value::as_array);
     let searches = searches.into_iter().flatten().filter_map(Value::as_str);
     let searches: Vec<&str> = searches.map(str::trim).collect();
@@ -84,11 +82,38 @@ pub fn find(
         let wrong = format!("A search can't be longer than {LONGEST} characters");
         return Err(Refusal::new(wrong, "Use a few words"));
     }
+    Ok(searches)
+}
+
+/// `ready` are the sounds that come with dawai.
+pub fn find(
+    song: &Records,
+    ready: &[Sound],
+    fields: &Map<String, Value>,
+) -> Result<String, Refusal> {
+    find_beside(song, ready, 0, fields)
+}
+
+/// The same, where the person has added so many folders of their own. What's in those is in [`folders`].
+pub(crate) fn find_beside(
+    song: &Records,
+    ready: &[Sound],
+    added: usize,
+    fields: &Map<String, Value>,
+) -> Result<String, Refusal> {
+    if folders::are_asked_for(fields) {
+        return folders::find(None, fields);
+    }
+    let searches = searches(fields)?;
     let mut things = Things::of(song);
     let help = pages().map(|page| Item::help(&page.name, page.about, page.also));
     things.all.extend(ready.iter().map(Item::sound));
     things.all.extend(help);
     let kind = fields.get("kind").and_then(Value::as_str);
+    let theirs = match kind {
+        None => folders::are_there(added),
+        Some(_) => String::new(),
+    };
     if let Some(kind) = kind {
         things.all.retain(|item| item.is.kind() == kind);
         if things.all.is_empty() {
@@ -148,7 +173,7 @@ pub fn find(
         // Only their names, unless they're what was asked for.
         let pages_in_lines = kind == Some("help");
         let first = format!("{GIVE_A_NAME}\n");
-        let text = list(song, ready, &things, first, ROOM - 100, pages_in_lines);
+        let text = list(song, ready, &things, first, ROOM - 100, pages_in_lines) + &theirs;
         return Ok(text.trim_end().into());
     }
     let all_too = searches.contains(&"");
@@ -156,7 +181,7 @@ pub fn find(
     if parts.is_empty() && !not_found.is_empty() && !all_too {
         let first = nothing_found(&not_found, "the list below");
         let first = format!("{first} {GIVE_A_NAME}\n");
-        let text = list(song, ready, &things, first, ROOM - 100, false);
+        let text = list(song, ready, &things, first, ROOM - 100, false) + &theirs;
         return Ok(text.trim_end().into());
     }
     // First, so that it's never cut away.
@@ -165,11 +190,12 @@ pub fn find(
         false => nothing_found(&not_found, "the names at the end"),
     };
     let last = match all_too || !not_found.is_empty() {
-        true => names_of_all(song, &things),
+        true => format!("{theirs}{}", names_of_all(song, &things)),
         false => {
             if let Some(last) = last_by_words {
                 parts[last].text += GIVE_A_NAME;
                 parts[last].text.push('\n');
+                parts[last].text += &theirs;
             }
             String::new()
         }

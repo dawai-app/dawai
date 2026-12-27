@@ -411,3 +411,63 @@ fn whatever_doesnt_come_in_leaves_nothing() {
     desk.dawai.stops("TERM");
     assert_eq!(desk.kept(), Vec::<String>::new());
 }
+
+/// As an agent does it that was only asked for a kick from the person's folders.
+#[test]
+fn an_agent_finds_a_sound_in_a_persons_folder_and_uses_it_by_its_number() {
+    let desk = Desk::new();
+    let folder = desk.place.at("Loops");
+    fs::create_dir_all(folder.join("808")).unwrap();
+    fs::write(folder.join("808/kick.wav"), beats(1)).unwrap();
+    let was = || {
+        let looked = fs::metadata(folder.join("808/kick.wav")).unwrap();
+        (
+            looked.modified().unwrap(),
+            looked.len(),
+            names(folder.join("808")),
+        )
+    };
+    let before = was();
+    let agent = Agent::joins(&desk.place, &desk.dawai);
+    let asks = || agent.does("find", json!({"for": ["kick"], "kind": "folder"}));
+    assert!(asks().starts_with("The person hasn't added a folder"));
+    let number = desk.finds_in("Loops", "kick");
+    let found = asks();
+    let line = format!("  {number}: \"kick.wav\", in \"808\", in \"Loops\"\n");
+    assert!(found.contains(&line), "{found}");
+    // Nowhere where it is.
+    let home = desk.place.at("");
+    let home = home.to_str().unwrap().trim_end_matches('/');
+    let steps = json!({"steps": [
+        {"add": "sample", "name": "Low", "file": number},
+        {"add": "track", "name": "Kicks"},
+        {"add": "node", "is": "notes", "name": "Kit", "to": "kicks", "inside": [
+            {"is": "sampler", "set": {"samples": [{"sample": "low"}]}}
+        ]},
+        {"add": "clip", "to": "kicks", "name": "Four", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1"}
+    ]});
+    let said = agent.does("edit", steps);
+    assert!(said.contains("Added Low ("), "{said}");
+    assert_eq!(desk.kept().len(), 1);
+    let heard = agent.does("hear", json!({"what": ["kicks"], "bars": "1"}));
+    assert!(heard.contains("LUFS"), "{heard}");
+    let all = agent.does("find", json!({"kind": "folder"}));
+    assert!(all.contains("  \"Loops\": 1 sound\n"), "{all}");
+    assert_eq!(was(), before);
+    fs::remove_file(folder.join("808/kick.wav")).unwrap();
+    let gone = agent.refused(
+        "edit",
+        json!({"steps": [{"add": "sample", "file": number}]}),
+    );
+    assert!(
+        gone.starts_with("\"kick.wav\": It isn't there now. "),
+        "{gone}"
+    );
+    for said in [&found, &said, &all, &gone] {
+        assert!(!said.contains(home), "{said}");
+    }
+
+    // It was one edit, so one undo takes all of it away.
+    agent.does("undo", json!({}));
+    assert_eq!(desk.whole(), desk.song);
+}
