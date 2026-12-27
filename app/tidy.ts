@@ -22,6 +22,10 @@ await Promise.all(jobs.map(async ([d, size]) => {
   for (const v of ["clips", "song", "sound"]) { await go(`view=${v}&kind=empty`); await shot(`empty-${v}`); await check("empty " + v); }
   await go("view=clips&agents=1"); await check("agents"); await shot("clips-agents");
   for (const v of ["song", "clips", "sound"]) { await go(`view=${v}`); await step("master-from-" + v, async () => { await page.locator('[data-do="sel:main"]').first().click(); await page.waitForTimeout(100); const n = await page.locator('.devs[data-chain="main"] .dev:visible').count(); console.log(d, size, "Master pressed in", v, "-> boxes with knobs:", n); }); }
+  for (const st of ["live", "unsaved", "stopped"]) { await go(`view=song&state=${st}`); await shot("state-" + st); await check("state " + st); }
+  await go("view=clips"); await step("menu-clip", () => page.locator(".clip.on").first().click({ button: "right" }));
+  await go("view=sound"); await step("menu-device", () => page.locator(".sound [data-box]").nth(1).click({ button: "right" }));
+  await go("view=song"); await step("menu-track-keys", async () => { await page.locator('.song .tn').nth(1).focus(); await page.keyboard.press("Meta+Enter"); });
   await go("view=clips"); await step("recording", () => page.locator('[data-do="rec"]').click());
   await go("view=song"); await step("track-from-song", () => page.locator('[data-do^="sel:"]').nth(3).click());
   await go("view=clips&sel=dub"); await shot("clips-echo-chosen");
