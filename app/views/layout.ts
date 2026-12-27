@@ -28,9 +28,6 @@ export function usePinned(): [boolean, (open: boolean) => void] {
 
 export interface Sides { browser: boolean; agents: boolean }
 
-/** Under this height the mixer and the panel below don't both fit under Clips. `clips.css` says the same. */
-const LOW = "(height < 660px)";
-
 const media = (says: string) => {
   const now = () => matchMedia(says).matches;
   const watch = (changed: () => void) => {
@@ -40,8 +37,7 @@ const media = (says: string) => {
   };
   return { now, use: () => useSyncExternalStore(watch, now) };
 };
-const narrow = media(NARROW), low = media(LOW);
-export const useLow = low.use;
+const narrow = media(NARROW);
 
 /** The views that have the panel below to open and shut. */
 export type Below = "Song" | "Clips";
@@ -60,6 +56,20 @@ export function useBelow(shown?: boolean): [Record<Below, boolean>, (view: Below
     change((was) => ({ ...was, [view]: open }));
   }, []);
   return [{ Song: pressed.Song ?? false, Clips: pressed.Clips ?? !small }, set];
+}
+
+/** The views whose panel below can show the mixer. */
+export type Mixed = "Song" | "Sound";
+
+/** Whether the panel below shows the mixer, in each view by itself. In Song it may be shut and still show the mixer the next
+ *  time, so `useBelow` says whether it's open there. In Sound the mixer stands where the editor does. */
+export function useMixer(): [Record<Mixed, boolean>, (view: Mixed, on: boolean) => void] {
+  const [is, change] = useState<Record<Mixed, boolean>>(() => ({ Song: false, Sound: false, ...(remembered().mixer as Partial<Record<Mixed, boolean>> | undefined) }));
+  const set = useCallback((view: Mixed, on: boolean) => {
+    remember({ mixer: { ...(remembered().mixer as object), [view]: on } });
+    change((was) => (was[view] === on ? was : { ...was, [view]: on }));
+  }, []);
+  return [is, set];
 }
 
 const PANELS = ["browser", "agents"] as const;

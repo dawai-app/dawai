@@ -80,11 +80,11 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   // It stays through a change of track, and the knobs there are outlined.
   await page.locator(".graph-rail .track-name").nth(1).click();
   // A field still takes Backspace.
-  const loop = page.getByRole("textbox", { name: "Loop" });
-  await loop.focus();
-  await page.keyboard.press("End");
+  await page.keyboard.press("/");
+  const search = page.getByLabel("Search sounds", { exact: true });
+  await search.fill("a");
   await page.keyboard.press("Backspace");
-  assert.equal(await loop.inputValue(), "");
+  assert.equal(await search.inputValue(), "");
   await page.keyboard.press("4");
   await page.locator(".patch .knob[data-pick=can]").first().waitFor();
   assert.deepEqual(await problems(page), []);

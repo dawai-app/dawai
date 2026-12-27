@@ -1,4 +1,4 @@
-// A track's output and sends in the mixer, on the window's own parts and a program that stands in for dawai.
+// A track's output and sends under its clips, in the window on a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -8,7 +8,7 @@ import { settled, theGallery } from "./open.ts";
 import { answered, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = mixing();
-const open = (more = "mixing") => gallery.open(`mixer&pretend=${more}`);
+const open = (more = "mixing") => gallery.open(`view=Clips&pretend=${more}`);
 const clean = async (page: Page, where?: string) => { await settled(page); assert.deepEqual(await problems(page), [], where); };
 const strip = (page: Page, track: string) => page.locator(`.strip[data-drop-track="${track}"]`);
 const knob = (page: Page, name: string) => page.getByRole("slider", { name, exact: true });
@@ -18,6 +18,40 @@ const seen = (page: Page, track: string, to: string) => strip(page, track).locat
 const at = (page: Page, track: string, to: string) => strip(page, track).locator(`.track-sends > .send-knobs > [data-to="${to}"]`).evaluate((e) => { const a = e.getBoundingClientRect(), b = e.closest(".strip")!.getBoundingClientRect(); return [Math.round(a.x - b.x), Math.round(a.y - b.y)]; });
 /** What has been asked to change, with the group each was in. */
 const asked = (page: Page) => pretend(page, (p) => p.changes.map((m) => (m.is === "edit" ? { steps: m.steps, group: m.group } : m.is === "let_go" && !("back" in m) ? { steps: m.all, group: m.group } : undefined))) as Promise<{ steps: Record<string, unknown>[]; group?: string }[]>;
+
+test("where the open panel and a row and a half of clips don't both fit, the mixer gives way to it", async () => {
+  const { page, faults } = await open();
+  const gave = page.locator(".clips.gave"), editor = page.locator(".editor"), bar = editor.getByRole("button", { name: "Mixer", exact: true });
+  await page.setViewportSize({ width: 1440, height: 1200 });
+  await page.locator(".names").getByRole("button", { name: "Kick", exact: true }).click();
+  await editor.waitFor();
+  await settled(page);
+  assert.equal(await gave.count(), 0);
+  await page.keyboard.press("x"); // nothing: the mixer is in sight
+  await settled(page);
+  assert.equal(await editor.count(), 1);
+
+  // Dragged as high as it goes, the panel takes the room. A value that's turned changes nothing.
+  await pretend(page, (p) => { p.acts = { did: [] }; });
+  await page.getByRole("slider", { name: "Height of the editor" }).press("End");
+  await gave.waitFor();
+  await page.getByRole("slider", { name: "Height of the editor" }).press("Home");
+  await gave.waitFor({ state: "detached" });
+  await knob(page, "Closed hats to Crushed").press("End");
+  await settled(page);
+  assert.equal(await gave.count(), 0);
+
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await gave.waitFor();
+  await bar.waitFor();
+  await clean(page, "given way");
+  await page.keyboard.press("x");
+  await editor.waitFor({ state: "detached" });
+  await page.locator(".clips .strip").first().waitFor();
+  assert.equal(await gave.count(), 0);
+  await clean(page, "the mixer back");
+  assert.deepEqual(faults, []);
+});
 
 test("letters in the order of the tracks, where an output goes, and each send at the same place on every track", async () => {
   const { page, faults } = await open();
@@ -35,6 +69,10 @@ test("letters in the order of the tracks, where an output goes, and each send at
   await page.mouse.move(-1, -1);
   assert.equal(await seen(page, ids.snare, ids.hall), "1", "one in use");
   assert.equal(await seen(page, ids.snare, ids.crush), "0");
+  const kick = page.locator(".names").getByRole("button", { name: "Kick", exact: true });
+  await kick.click(); // chosen, and with the panel shut again
+  await kick.click();
+  await page.mouse.move(-1, -1);
   assert.equal(await seen(page, ids.kick, ids.crush), "1", "the chosen track");
   await page.locator(`.cell[data-drop-track="${ids.snare}"]`).first().hover();
   assert.equal(await seen(page, ids.snare, ids.crush), "1", "its column is pointed at");
@@ -52,6 +90,8 @@ test("letters in the order of the tracks, where an output goes, and each send at
 
   await button(page, "Output of Bass: Master").click();
   await page.getByRole("dialog", { name: "Output of Bass" }).getByText("Sidechain: Kick").waitFor();
+  // With all four under the track, the panel has no knobs of them.
+  assert.equal(await page.getByRole("group", { name: "Sends of Bass" }).count(), 1);
   await clean(page, "the output panel");
   assert.deepEqual(faults, []);
 });
@@ -108,11 +148,17 @@ test("a send in use turns its own amount, and a fifth track sent to makes three 
   const more = button(page, "+2 more sends of Snare");
   await more.waitFor();
   assert.equal(await strip(page, ids.snare).locator(".track-sends > .send-knobs > .send").count(), 3);
+  // Neither of the two that have no place is used: it's dim, and names them.
+  assert.equal(await more.getAttribute("title"), "D Crushed, E Tape");
+  assert.equal(await strip(page, ids.snare).locator(".send-more.idle").count(), 1);
+  assert.equal(await strip(page, ids.kick).locator(".send-more.idle").count(), 0, "Kick's Tape is in use");
+  assert.equal(await strip(page, ids.kick).getByRole("button", { name: "+2 more sends of Kick" }).getAttribute("title"), "D Crushed, E Tape −12 dB");
   await clean(page, "five");
   await more.press("Enter");
   const all = page.getByRole("dialog", { name: "Output of Snare" }).getByRole("group", { name: "Sends of Snare" });
   await all.waitFor();
   assert.equal(await all.locator(".send").count(), 5);
+  assert.deepEqual(await all.locator("button.send-letter").allInnerTexts().then((t) => t.map((x) => x.replace(/\s+/g, ""))), ["ABighall", "BDubecho", "CSmallroom", "DCrushed", "ETape"]);
   await clean(page, "all five in the panel");
   assert.deepEqual(faults, []);
 });

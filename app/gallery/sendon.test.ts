@@ -36,7 +36,7 @@ const quicker = async (page: Page, why: object) => {
 
 test("on top of another way out a send starts at −12 dB, and the keyboard is on its amount", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await open(page, "Output of Bass: Master +1", "Bass");
+  await open(page, "Output of Bass: Master", "Bass");
   assert.equal(await item(page, "Master").count(), 0, "where it goes already isn't listed");
   assert.equal(await item(page, "Room").count(), 0);
   assert.deepEqual(await problems(page), []);
@@ -109,7 +109,7 @@ test("a way round that someone else has just made is refused with it", async () 
 
 test("a new track with Room takes one click, and the keyboard is on its amount", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await open(page, "Output of Bass: Master +1", "Bass");
+  await open(page, "Output of Bass: Master", "Bass");
   for (const name of ["New track", "New track with Room", "New track with Echo"]) assert.equal(await item(page, name).count(), 1, name);
   assert.deepEqual(await problems(page), []);
   await page.evaluate((bass) => {
@@ -125,7 +125,7 @@ test("a new track with Room takes one click, and the keyboard is on its amount",
 
 test("Move it to… takes the track off Master in one step, says so, and the keyboard is on Remove", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Bass: Master +1").click();
+  await button(page, "Output of Bass: Master").click();
   const panel = page.getByRole("dialog", { name: "Output of Bass" });
   await panel.getByRole("button", { name: "Change output from Master to another track: Bass", exact: true }).click();
   await page.getByRole("menu", { name: "Move Bass to" }).waitFor();

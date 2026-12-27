@@ -100,7 +100,9 @@ test("a pan takes its own words, and a bare number stays on its side", async () 
 
 test("the field on a level and a pan of the last track is whole, at 1080 px", async () => {
   const { page, faults } = await open("Clips");
-  await page.setViewportSize({ width: 1080, height: 700 });
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await page.locator(".clips.gave").waitFor();
+  await page.keyboard.press("x"); // the mixer has given way to the panel: X brings it back
   await settled(page);
   for (const what of ["level", "pan"]) {
     const last = page.getByRole("slider", { name: new RegExp(` ${what}$`) }).filter({ hasNot: page.locator("[aria-label^=Master]") }).last();
@@ -108,7 +110,7 @@ test("the field on a level and a pan of the last track is whole, at 1080 px", as
     await last.focus();
     await page.keyboard.press("Enter");
     const box = (await field(page, name).boundingBox())!;
-    assert.ok(box.height >= 24 && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1080 && box.y + box.height <= 700, `${name}: ${JSON.stringify(box)}`);
+    assert.ok(box.height >= 24 && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1080 && box.y + box.height <= 600, `${name}: ${JSON.stringify(box)}`);
     assert.equal(await field(page, name).evaluate((e) => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === e; }), true, `${name} is on top`);
     await page.keyboard.press("Escape");
   }

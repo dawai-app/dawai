@@ -423,12 +423,13 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(faults, []);
 });
 
-test("a knob’s menu in Sound, and a macro’s before anything’s selected, show the lane below", async () => {
+test("a knob’s menu in Sound, and a macro’s before anything’s selected, show the lane below Song", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=drawn&selected=");
-  await page.getByRole("region", { name: "Drums editor" }).waitFor(); // the first track, unasked
+  await page.locator(".graph-view").waitFor();
   await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
   await page.getByRole("region", { name: "Drums editor" }).waitFor();
+  await page.keyboard.press("3");
   await (await graphOf(page, "Bass")).locator("[data-item][aria-label^=Filter]").click();
   await settled(page);
   await show(page, page.getByRole("slider", { name: "Cutoff", exact: true }));
@@ -447,10 +448,11 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
 
   const song = await gallery.open("view=Clips&pretend=sends");
   await song.page.getByRole("button", { name: /^Output of Perc: / }).click();
-  await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
+  await song.page.getByRole("dialog").getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
   assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Map to macro…", "Fade to…", "Automation…"]);
   await choose(song.page, "Automation…");
   await song.page.getByRole("application", { name: "Echo: Level line", exact: true }).waitFor();
+  await song.page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Echo: Level line");
   assert.ok(await inSight(song.page, "Echo: Level"));
   assert.equal(await song.page.locator(".goes").isVisible(), false, "the list it was in is out of the way");
   assert.equal(await pretend(song.page, (p) => p.changes.length), 0);

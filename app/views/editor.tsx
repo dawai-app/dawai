@@ -6,6 +6,8 @@ import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index
 import { clipBars, clipId, type Keeping } from "./kept.ts";
 import { changeBar } from "./bars.ts";
 import { cancelItem } from "./leaving.tsx";
+import { lettersOf } from "./mixer/letters.ts";
+import { Lettered } from "./mixer/sends.tsx";
 import { playedOf } from "./notes.ts";
 import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Channel, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard, LaneRow } from "./row.tsx";
@@ -16,8 +18,11 @@ import { CopyToClips } from "./tabs/notes.tsx";
 import { useSeen, useWide, type Timeline } from "./timeline.ts";
 import { DoubleLoop, LoopLength } from "./typed.tsx";
 
-const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
-const AROUND = 20; // the view's padding above, and the margin above the editor
+export const LEAST = 180; // pixels
+const USUAL = 344, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
+export const AROUND = 20; // the view's padding above, and the margin above the editor
+/** How high the editor is when `wanted`, in a view that high. */
+export const heightIn = (around: number, wanted: number) => Math.min(Math.max(LEAST + 20, around - ABOVE), Math.max(LEAST, wanted));
 
 /** What's different in Song. `line`: the timeline above. `asked`: the clip on this track that was last selected there. */
 export interface InSong { line: Timeline; asked?: string; addClip: () => void }
@@ -27,29 +32,39 @@ export interface InSong { line: Timeline; asked?: string; addClip: () => void }
 export interface AsPanel { onHide: () => void; onName: () => void; onMixer?: () => void }
 
 /** A press that draws the bar anew: the keyboard goes to what stands there now. */
-const andOn = (change: () => void, to: "name" | "toggle") => {
+export const andOn = (change: () => void, to: "name" | "toggle" | "mixer") => {
   flushSync(change);
-  document.querySelector<HTMLElement>(to === "name" ? "button[data-panel=name]" : "[data-panel=toggle] button")?.focus();
+  document.querySelector<HTMLElement>(to === "toggle" ? "[data-panel=toggle] button" : `button[data-panel=${to}]`)?.focus();
 };
 
-/** The chosen track's name in the bar, in its colour. It opens and shuts the panel. */
-function PanelName({ track, open, onPress }: { track: Channel; open: boolean; onPress: () => void }) {
-  const colour = track.id === "main" ? undefined : trackVars((track as Track).colour); // Master has none
-  return <button type="button" className="track-name" data-panel="name" aria-expanded={open} aria-label={`${track.name}: panel`} style={colour} onClick={() => andOn(onPress, "name")}>{track.name}</button>;
+/** The chosen track's name in the bar, in its colour, with its letter if something is sent to it. It opens and shuts the
+ *  panel. */
+export function PanelName({ track, letter, open, onPress }: { track: Channel; letter?: string; open: boolean; onPress: () => void }) {
+  const colour = track.id === "main" ? undefined : (track as Track).colour; // Master has none
+  return <button type="button" className="track-name" data-panel="name" aria-expanded={open} aria-label={`${letter ? `${letter}, ` : ""}${track.name}: panel`} style={colour === undefined ? undefined : trackVars(colour)} onClick={() => andOn(onPress, "name")}>
+    {colour === undefined ? track.name : <Lettered letter={letter} colour={colour}>{track.name}</Lettered>}
+  </button>;
 }
 
-const Toggle = ({ open, onPress }: { open: boolean; onPress: () => void }) => (
+/** "Mixer" in the bar, in Song and in Sound. It's pressed while the mixer is what the panel shows. */
+export const MixerButton = ({ open = false, onPress }: { open?: boolean; onPress: () => void }) => (
+  <button type="button" className="panel-mixer" data-panel="mixer" aria-expanded={open} onClick={onPress}>Mixer</button>
+);
+
+export const Toggle = ({ open, onPress }: { open: boolean; onPress: () => void }) => (
   // "Hide" leaves the keyboard to what shuts the panel: it goes back to the track's name in the view.
   <span data-panel="toggle"><Button small onPress={() => (open ? onPress() : andOn(onPress, "toggle"))}>{open ? "Hide" : "Show"}</Button></span>
 );
 
-/** The panel while it's shut: a bar with the chosen track's name. */
-export function ShutPanel({ track, onOpen }: { track: Channel; onOpen: () => void }) {
+/** The panel while it's shut: a bar with the chosen track's name, and in Song "Mixer". `onShow`: "Show", where it opens
+ *  something else than the track. */
+export function ShutPanel({ track, letter, onOpen, onShow = onOpen, onMixer }: { track: Channel; letter?: string; onOpen: () => void; onShow?: () => void; onMixer?: () => void }) {
   return (
     <section className="panel-shut" aria-label="Panel below">
-      <PanelName track={track} open={false} onPress={onOpen} />
+      <PanelName track={track} letter={letter} open={false} onPress={onOpen} />
+      {onMixer && <MixerButton onPress={() => andOn(onMixer, "mixer")} />}
       <span className="gap" />
-      <Toggle open={false} onPress={onOpen} />
+      <Toggle open={false} onPress={onShow} />
     </section>
   );
 }
@@ -73,7 +88,8 @@ export function useEscape(open: boolean, escape: (at: Element) => void) {
 }
 
 /** In Clips it edits the clip that's open, in Sound whatever is playing, and in Song the clip that was asked for, or else that. */
-export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong, panel, keeps: wants = 0 }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong; panel?: AsPanel;
+export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong, panel, onMixer, keeps: wants = 0 }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong; panel?: AsPanel;
+  onMixer?: () => void; // "Mixer", in Song and in Sound
   keeps?: number }) { // what the view above wants to be whole. In a low window the editor begins lower for it
   // Master is given only to Sound, which asks for no colour: the other tabs say what it hasn't got.
   const track = channel as Track | undefined, main = track?.id === "main";
@@ -107,14 +123,17 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const end = useSeen(inSong?.line ?? whole, () => inSong?.line.end ?? 0);
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? usual)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
   const edge = <Edge name="Height of the editor" value={share(high)} start={share(usual)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(usual) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
-  const hide = panel && <Toggle open onPress={panel.onHide} />, mixer = panel?.onMixer && <Button small onPress={panel.onMixer}>Mixer</Button>;
-  const whose = (t: Channel) => (panel ? <PanelName track={t} open onPress={panel.onName} /> : <b className="track-name">{t.name}</b>);
+  const hide = panel && <Toggle open onPress={panel.onHide} />;
+  const mixer = onMixer ? <MixerButton onPress={() => andOn(onMixer, "mixer")} /> : panel?.onMixer && <Button small onPress={panel.onMixer}>Mixer</Button>;
+  const letters = lettersOf(song);
+  const whose = (t: Channel) => (panel ? <PanelName track={t} letter={letters.get(t.id)} open onPress={panel.onName} />
+    : <b className="track-name">{t.name}</b>);
   const kind = panel ? "editor panel-open" : "editor";
   if (!track) {
     return (
       <section ref={lane} className={kind} aria-label="Editor" style={{ height: high }}>
         {edge}
-        {hide && <div className="bar"><span className="gap" />{hide}</div>}
+        {(hide || mixer) && <div className="bar">{mixer}<span className="gap" />{hide}</div>}
         <Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank>
       </section>
     );
