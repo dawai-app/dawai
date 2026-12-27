@@ -1,0 +1,295 @@
+# The new window: its tickets
+
+**DRAFT**, by chief-designer-1, 27 December 2026, checked against main at `13c488c1`. The owner picked drawing F: "F, let's go with that". The drawing is `design-f.html` on branch `aaw/chief-designer-tidy`, commit 5a4f7e7a, and becomes [plan/design/](../../design/). Delete this file once every ticket here is on GitHub.
+
+## For every ticket here
+
+- **The drawing is what the screen is checked against:** open it in Chrome, with the busy and the nearly empty song, at 1440 × 900 and 1080 × 600. It doesn't settle letters, spacing or how a knob is drawn: those are plan/look.md and app/look.
+- **After every merge dawai works whole.** No button that does nothing, and nothing that could be done yesterday is gone. Old and new may stand side by side for a day.
+- **Behaviour stays:** what's heard, what waits, saving, faults and undo, as plan/look.md has them. Only where a thing stands, and what it's called, changes.
+- **Reached by keyboard,** and `problems(page)` passes in every state.
+- **Pictures in the pull request:** both sizes, busy and nearly empty.
+- **Yes:** chief-designer-1, on the pictures.
+- **Not drawn and not written here?** Ask chief-designer-1. Don't invent a control.
+- **Mac app:** it's Electron, so only Chrome's engine counts. Safari needn't work.
+
+# Part 1: the frame
+
+F1 to F4 change the same files (`frame.tsx`, `window.tsx`, `views.css`), so one after the other. After F4 the frame stands, and the owner gets a copy. F5 to F8 can go side by side after that. F9 can start at once.
+
+## F1. The browser stands at the left, Agents at the right, and both open and close
+
+**Why first:** it's the change people see most, and everything else finds its place around it.
+**Done when**
+- Two buttons at the right end of the top bar, "Browser" and "Agents", with an icon and a hint. Agents has the number of upcoming changes on it. Each opens and shuts its panel, and looks pressed while it's open.
+- The browser is at the left, in all three views: 256 px, 206 in the small window. It holds today's Sounds tab, whole: search, what the menu shows, Add, Use, import, a recording's menu. `/` opens it with the search ready.
+- Agents is at the right, 236 px: Upcoming changes, Players, History, as today.
+- When dawai is first opened the browser is open and Agents is shut. In a window narrower than 1200 px both are shut, except the browser in a song with one track or none. Opening one there shuts the other. After that the window remembers.
+- "Master" and "About" stay as tabs beside Agents until F7 and part 2 take them.
+- While Master is clipped, a red "Clipped" stands in the top bar before these buttons, whatever is open. Pressing it opens the Master tab.
+- **Notices** float at the bottom right of the view, above the editor's panel, so they never cover its knobs. With Agents open they're at its foot, as today.
+
+**Replaces:** the panel at the right with its four tabs always there; the tab "Sounds".
+**In the drawing:** the two buttons at the right of the top bar.
+**Builds on:** the icons, as a new shared control in app/look: a button with an icon, a name read aloud, a hint, and room for a number. At least 24 px to press.
+
+## F2. The top bar: icons, and what stood in the left column
+
+**Done when**
+- After Play and its three small buttons: the position, then "Record automation" and "Capture" (each an icon with its word; only the icon under 1200 px), the song's name, the tempo, then Song, Clips, Sound.
+- At the right: Volume (a small level lying down), the names of who's here, then the icons "Connect an agent", "Re-enable automation" and "Stop agents".
+- "Re-enable automation" is bright with a number while something is off, and dim when there's nothing to turn on. Its hint says what's off.
+- "Stop agents" is dim while agents have nothing waiting or running. `Cmd .` works as before.
+- Volume does all it does now: starts quiet each time, "Muted", "No sound", what's heard behind the handle. "Starts quiet each time" goes in its hint.
+- The signature and key go in the tempo's panel. The bar shows only the tempo.
+- "Loop 17–20", "Back to Song", "Only Bass" with "Clear solo", "Not saved" and "Not heard yet" stand after the tempo when they apply, as today.
+- The bar never runs over, down to 1080 px, with all of those at once. What gives way, in this order: names (then "2 more"), the words beside icons, the button to the next section, the song's name. Never: Play, the position, "Not saved", "Clear solo", the loop, a moved tempo.
+
+**Replaces:** Volume, "Record moves" and "Turn automation back on" in the left column; the buttons "Stop agents", "Keep what I'm hearing" and "+".
+**In the drawing:** the top bar, and "Looping, solo" and "Not saved" in the strip above it.
+
+## F3. The left column goes, and macros stand in a row you open
+
+**Done when**
+- A button "Pinned" in the top bar, before Browser, with an icon and how many there are (only icon and number under 1200 px). It opens a row under the top bar, over the whole width, with a knob for each of the song's macros: name and value beside the knob. `K` opens it and goes there. It stays open until it's pressed again, in all three views, also after a restart.
+- A knob there does all that a macro's big knob does today: the mark of who or what moves it, "Automation off", "To come", its menu, Rename, Remove. What it moves opens by pressing its name.
+- "+ Macro" at the row's end. With no macros: "Nothing pinned." and "+ Macro".
+- Picking what a macro moves works as before, and so do the cables in Sound: they start at the row while it's open, and aren't drawn while it's shut.
+- More knobs than fit take a second row, and then the row scrolls.
+- "Ramp…" is now **"Fade to…"** in the menu of the same knobs, levels and pans. It opens a small panel beside the knob: "To", "Over … bars" and "Start on next bar". Refused, it says why there. One that runs is in Upcoming changes with "Stop".
+
+**Replaces:** the whole left column: big knobs, "Moves 4 things", the Ramp box.
+**In the drawing:** press "Pinned"; right-click a knob for "Fade to…".
+**Leave room for:** pinned knobs of racks, in part 4.
+
+## F4. The panel below opens from a track's name, in all three views
+
+**Done when**
+- A bar at the foot of the window, always there: the chosen track's name in its colour as a button, and "Show" or "Hide" at the right end. In Sound it comes with the mixer in part 2, so until then today's editor stays as it is there.
+- Pressing a track's name opens the panel with that track. The same name again, "Hide" or Escape shuts it. Then the keyboard is back on the name.
+- While it's open, its bar has the tabs Notes (or Steps), Sound, Automation, Stutter, then "+ Add" in Sound. The tools of a tab stay with the tab.
+- Each view remembers whether it's open. At first: open in Clips, shut in Song. In a window under 1200 px, shut in both.
+- What's chosen stays in sight above the panel. The panel's top edge can be dragged, as today.
+- In a low window with the panel open in Clips, the clips and the row of Stop buttons stay above it, whole, and the rest of the mixer gives way. "Mixer" in the panel's bar brings it back by shutting the panel.
+
+**Replaces:** the editor that's always open in Clips, and "Close" in Song.
+**In the drawing:** Clips and Song, press "Bass", then press it again.
+
+**→ After F4 the owner gets a copy.**
+
+## F5. Upcoming changes only take room while something waits
+
+**Done when**
+- The strip with the next 8 bars stands above the song and the clips while something waits to land, a loop goes round or a launch waits. Otherwise it isn't there. In Sound it isn't there at all: the Agents button has the number.
+- It comes and goes without anything jumping under the pointer: not while the mouse is pressed, and not within a second of a click.
+- "Paused. These land once you press Play." is as before. The sentence for an empty strip goes.
+- The messages that stand in its place ("The sound has stopped", "Can't reach dawai", "Opening your song…") still stand there, in all three views.
+
+**Replaces:** the strip that's always there.
+
+## F6. Quiet: what isn't in use steps back
+
+**Done when,** in Song's rows and under the clips
+- Mute and Solo that are off, the button that unfolds a track, and "+ Add" are dim words with no ground until the track is pointed at, chosen, or has the keyboard. Then they're as bright as now.
+- Stop is dim under a track where nothing plays.
+- Of a track's numbered clip buttons in Song only the one that plays or waits shows, until then.
+- Empty slots are only a little darker than the window. The names of scenes are plain dim words.
+- Nothing moves when it appears: its room is always kept. No fading for people who asked their Mac for less motion.
+- Contrast still passes for what's dim, and what's out of sight is still read aloud and reached by Tab, which shows it.
+
+**In the drawing:** compare a track you point at with the one beside it.
+**Rule for plan/look.md:** "a dim word on its own can't be pressed" now has this one exception. The hint says what it does.
+
+## F7. The song's own panel: songs, export, about
+
+**Done when**
+- The song's name opens "Songs": the open one, the others, New song, Make a copy, and then "Export…" and "About this song…".
+- "About this song…" shows today's About text in the panel at the right, with a button to shut it. Saving, "Keep mine", characters left and the notices are as they were, and "Show it" on a notice leads there.
+- The tab "About" is gone.
+
+**Replaces:** the tab "About". "Export…" opens the Master tab at Export until part 2 moves it.
+
+## F8. The small window and the rare states
+
+**Done when** each of these has a picture at 1080 × 600 and 1440 × 900, and nothing overlaps, runs over or is cut off without "…": looping with a solo and a launched clip; not saved, and failing to save; the sound stopped; can't reach dawai; two versions; a song opening; no song; a tempo that's moved; recording; five agents; picking what a macro moves; three notices at once. All with the pinned row and both panels open and shut.
+Mend what's small in this ticket. What isn't small goes to chief-designer-1 with its picture.
+**Comes after** F1 to F7.
+
+## F9. The new words, everywhere else
+
+The list of names is in plan/look.md (designer-6's pull request). Takes the place of #1708.
+**Done when**
+- Every name on the list is the same in menus, notices, hints, the page with the keys, the Mac's menus, History and what's read aloud.
+- Labels have one to three words. An explanation is in the hint, or gone. Warnings about loudness, lost work and what gets replaced stay whole.
+- Song files and the names in agents' tools stay. What agents are told a person sees has the new names.
+- Two pull requests: first the words the window writes itself, then those that dawai writes (in `crates`), which needs chief-architect-1's yes.
+
+**Not here:** the top bar, the panels and the macros. F1 to F4 bring their own new words, so nobody waits for the other.
+
+# Part 2: the mixer, sends and Master
+
+M1 and M2 can start side by side. M3 to M7 come after M2.
+
+## M1. Master is a track like the others, and its limiter an effect like any other
+
+Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`, with chief-architect-1's answers on #1707.
+**Done when**
+- Master has "+ Add". An instrument is refused there, for agents too, in the same words everywhere.
+- The limiter is turned, switched off, removed and put back in Master's Sound tab. Added again, it lands last.
+- Its way to the end of Master can't be removed by hand.
+- The Master tab has no Limiter section. "Match −14 LUFS" stays there, with the hint "Turns Push on the Limiter." Without a limiter: "No limiter on Master, so loud moments can clip."
+
+**Must stay true:** new songs start with a limiter, and what protects people's ears doesn't change.
+**Yes:** chief-architect-1 too.
+
+## M2. Sends are small round knobs
+
+**Done when**
+- A shared control in app/look: a round knob of 24 px, in the colour of the track it sends to, that does all a knob does: drag, arrows, typing a value, its menu, "To come", what moves it. An unused one is a faint ring.
+- Every track that receives a send has a letter, A, B, C…, in the order of the tracks. The letter stands before its name everywhere.
+- Under each track in Clips: its sends as knobs with their letters. An unused one is out of sight until the track is pointed at, chosen or has the keyboard. Its place is kept, so a send is always at the same spot.
+- Four fit. With more tracks that receive sends, the first three stand there and "+2" opens the track's output panel, where all of them are.
+- Pointing at a knob brings out the track it goes to, and pressing a letter opens that track.
+- One that would make a feedback loop is a dot, and says so on pointing.
+- "→ Drum bus" stands under the track instead of "To Drum bus +1". It opens today's panel with where it goes, where a send is taken, and "Add a send".
+
+**Replaces:** "To Master +3" in Clips. "Listens to Kick" becomes "Sidechain: Kick" and moves to its device and to the output panel.
+**In the drawing:** Clips.
+
+## M3. Clips: Master stands at the right, always in sight
+
+**Done when**
+- Master has the last place at the right and never scrolls away: its name, a tall level, and its devices as a list with "+ Add". Pressing the name or a device opens Master in the panel below. An effect can be dropped on it (with the browser's B2).
+- The tracks scroll beside it. Names of scenes stay at the left.
+- With too many devices for the height: "+3 more", which scrolls the list.
+
+**Replaces:** Master at the left foot of Clips.
+
+## M4. Song: sends in each row, and Master at the foot
+
+**Done when**
+- Each track's row has its sends as knobs, in columns under their letters.
+- Master is the last row and never scrolls away: level, loudness, its devices in a line, "+ Add".
+
+## M5. The mixer in the panel below, under Song and Sound
+
+**Done when**
+- "Mixer" stands beside the track's name in the panel's bar in Song and in Sound. It, or `X`, opens and shuts the mixer. In Song a track's name goes back to the track.
+- A column for each track: name, output, a row for each send with its amount in dB, pan, level, Mute, Solo. The rows have the names of the sends at the left. Unused sends are faint rings here, not hidden.
+- Master at the right, as in Clips. In Song its row at the foot goes while the mixer is open, so it's never there twice.
+- Pressing a track in the mixer under Sound shows its graph above.
+- In a small window the mixer is 292 px high and still has all of it.
+
+**In the drawing:** Song and Sound, press "Mixer".
+
+## M6. Loudness, export and measuring open from the LUFS reading
+
+**Done when**
+- A button with the loudness stands with Master in all its places: "−9.4 LUFS", live while it plays (#1385). Before the song has been heard: "Loudness".
+- It opens a panel: the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today.
+- "Clipped" stands on Master's level, and in the top bar until it's pressed. Pressing the one in the top bar opens this panel, which says what it means and has "Clear".
+- The tab "Master" is gone, and the panel at the right is only Agents (and About while it's open).
+
+**Replaces:** the tab "Master".
+
+## M7. One key to Master
+
+**Done when** `Shift M` opens Master's devices in the panel below, in Song and Clips, and Master's graph in Sound, with the keyboard on its first device. Again, or Escape, goes back to where the keyboard was. It's on the page with the keys and in the Mac's menu.
+**Why:** by Tab alone it's hundreds of presses.
+
+# Part 3: the graph
+
+## G1. Sound shows the chosen track's graph at full size
+
+**Done when**
+- At the left a list of all tracks, Master at its foot, "+ Track" before it. Choosing one shows its graph in all the room beside it. Today's Sound tab is that graph, only larger.
+- "Track" and "Whole song" above it. "Whole song" shows **today's rows with their cables**, unchanged, until G4 redraws them. So nothing is lost meanwhile.
+- The Level at the graph's end has the track's level, pan, Mute, Solo, sends and output.
+- The notes of a track are reached in Song and Clips. The editor below Sound goes once M5 is in.
+
+**Replaces:** Sound with its rows and the editor below them.
+
+## G2. The same graph, low, in the panel below
+
+**Done when**
+- In Song and Clips the panel's Sound tab shows the graph with each device's knobs in one row, the ones that move them under it, and no pictures, so that an ordinary track fits a panel of 356 px without scrolling down.
+- Everything that works in the large one works here.
+
+## G3. A small picture on each device
+
+**Done when** at full size each device shows what its knobs do, drawn from their values as they're heard: a filter's curve, a waveform, an envelope, how a compressor bends, an EQ's curve. The shapes that exist in app/look are used. A device with nothing to show has no empty frame.
+**Can wait** for the rest of part 3.
+
+## G4. "Whole song": every track and where it goes
+
+**Done when**
+- Each track is one card with its name and devices, in order from instruments through groups and sends to Master. Thick cables are outputs, thin ones sends, each in its track's colour.
+- Pointing at a track brings out its own cables and fades the rest. Pressing it opens its graph.
+- What today's rows show is here too: silent is dim, failed is red, what waits is dashed, what a macro moves lights up when the macro is pointed at.
+- 200 tracks stay quick, by `npm run speed`.
+
+**Replaces:** the rows from G1.
+
+## G5. Zoom, and moving devices by hand
+
+From #1634. **Done when**
+- Zoom with "−" and "+", a pinch, and Cmd with the wheel. At 60 % a device is its name; letters never shrink.
+- A device is dragged by its name to another place in the order, in and out of the Notes box. A line shows where it goes, and beside the pointer it says so. Where it can't go, it says why. `Option` with the arrows does the same.
+- "Tidy" shows once something has been put somewhere by hand.
+
+## G6. Cables by hand
+
+From #1634. **Done when** a cable can be pulled from an LFO, an envelope or a sound to a knob or a device, and cut, as plan/look.md has "Connecting by mouse". Pulled to a knob it already moves, it says "Already connected". By keyboard: "Map to…" and "Disconnect" in the menus.
+
+# Part 4: racks and macros
+
+K1 is chief-architect-1's to shape. Nothing about racks shows in the window before K1 has undo, copying a track, and saving.
+
+## K1. Racks in the core
+
+A rack: neighbours on one track, with a name, whether it's folded, and knobs of its own that move only what's inside. An instrument, effects or both; a whole Notes box may be inside; on Master, effects only; no rack in a rack. Agents make, open and turn them too.
+
+## K2. The window shows racks
+
+**Done when** a rack is a frame in the graph with its name, its knobs and its devices, and folded it's one device with its knobs and the names of what's inside. The cable goes through it. Agents' racks appear the same way. Rename, Duplicate and Remove work.
+
+## K3. Making one and taking it apart
+
+**Done when** `Shift`-click picks devices next to each other, and "Group into rack" or `Cmd G` makes a rack of them. "Ungroup" puts them back as they were. A device dropped between two in a rack joins it, and one dragged out leaves it, with a word about knobs that lose it. Everything is one undo.
+
+## K4. A rack's knobs
+
+**Done when** "+ Knob" makes a knob, and then clicking a knob inside the rack maps it. "Done" or Escape ends that. The first one mapped gives it its name. Cables show what each moves. "Map to…", "Disconnect", Rename, "Fade to…" and Remove are in its menu. By keyboard too, also from the rack's menu: the menu shuts when mapping begins.
+
+## K5. Pinning
+
+**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. "Show its rack" goes there.
+
+## K6. The whole rack off and on
+
+New work in the core, last. **Done when** a rack has one switch, and what's inside keeps its own. Until then the window shows no switch on a rack.
+
+# Part 5: the browser, in steps
+
+## B1. Listening before using
+
+**Done when** pressing a sound or a recording in the browser plays it, at a safe loudness, without putting it in the song. Pressing again, or another, stops it. It isn't in History. "Add" stands on the chosen row.
+**Core first:** whether dawai can play something that isn't in the song.
+
+## B2. Dragging out of the browser
+
+**Done when** a sound, an effect or a recording is dragged onto a track (in Song, Clips, Sound and the mixer), between two devices, onto Master, to an empty slot, or to "+ Track". The place lights up, and beside the pointer it says what will happen: "Bass: between Filter and Drive". Where it can't go, it says why. The notice has Undo. By keyboard: "Add to…" in the row's menu.
+
+## B3. Categories
+
+**Done when** All, Instruments, Effects, This song (and later Racks and Folders) stand under the search, each row with its icon and a word about what it is. Replaces the menu in Sounds.
+
+## B4. Your own folders
+
+**Done when** "+ Folder" adds a folder, dawai looks through it for sounds, and they're found by the search, heard and dragged like the others. A folder that's gone says so. dawai never changes what's in it: said once, when one is added. What's used is copied into the song.
+**Core first.** One ticket for looking through folders and one for the window.
+
+## B5. Saving racks
+
+**Done when** "Save to browser" on a rack puts it under Racks, for every song. One dragged out is a copy. A rack with recordings brings them along.
+**Core first,** and the part with recordings last.
