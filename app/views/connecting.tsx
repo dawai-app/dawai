@@ -57,7 +57,7 @@ const FIXED = "This can be set, but not moved.";
 const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .source, .box-panel .back, [data-nodes]";
 const nodesOf = (song: Song) => channels(song).flatMap((t) => [...t.nodes, ...t.controls]);
 
-/** The track a setting is on. A big knob and Master are on none, and every track shows their lanes: the selected one, or the first. */
+/** The track a setting is on. A macro and Master are on none, and every track shows their lanes: the selected one, or the first. */
 function trackFor(song: Song, to: MoveTarget, selected?: string) {
   if ("tempo" in to) return undefined;
   const on = "box" in to

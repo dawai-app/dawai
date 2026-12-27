@@ -204,7 +204,7 @@ export function Knob(given: KnobProps) {
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : p.naming ? <div className="name">{p.naming}</div> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
-      {/* "moved by" has room for who has it, so nothing below shifts. Under a big knob the macro keeps the room. */}
+      {/* "moved by" has room for who has it, so nothing below shifts. Under a large knob the macro keeps the room. */}
       {(note || row) && <span className={p.movedBy ? "note moved" : "note"} title={full}>{note}</span>}
       {p.back && !small && !row && <Way setting={p} back={p.back} home=".knob" />}
       {p.changed && <span id={said} hidden>{`${p.name}, just changed by ${p.changed.by.name}`}</span>}

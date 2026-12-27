@@ -109,7 +109,7 @@ function Name() {
 
 function Macro() {
   const [name, set] = useState("Energy"), [renaming, rename] = useState(false);
-  return <Dial name={name} size="large" first={0.35} menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(true) }, { name: "Ramp…", onPress: nothing }]} onRename={renaming ? (n) => { if (n) set(n); rename(false); } : undefined} />;
+  return <Dial name={name} size="large" first={0.35} menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(true) }, { name: "Fade to…", onPress: nothing }]} onRename={renaming ? (n) => { if (n) set(n); rename(false); } : undefined} />;
 }
 
 const hit = (every: number, tail: number) => () => Math.max(0, 1 - ((beat() % every) / every) * tail);

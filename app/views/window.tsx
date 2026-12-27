@@ -444,7 +444,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     return done;
   };
   const inSong = (m: Said) => (trouble || m.show === undefined ? [] : [{ name: "Show it", onPress: () => { onSaid(m.id); toClip(m.show!); } }]);
-  // "Show it" on the notice after recording. A big knob and Master are on no track, and every track shows their lanes.
+  // "Show it" on the notice after recording. A macro and Master are on no track, and every track shows their lanes.
   const inLane = (m: Said) => (trouble || !m.lane ? [] : [{ name: "Show it", onPress: () => {
     const { id, track } = m.lane!, on = song.tracks.find((t) => t.id === track) ?? song.tracks.find((t) => t.id === selected) ?? song.tracks[0];
     onSaid(m.id);
