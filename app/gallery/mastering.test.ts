@@ -70,6 +70,23 @@ test("the aim is the song's, the whole song is told against it, and the limiter 
   assert.deepEqual(faults, []);
 });
 
+test("nothing in the Master tab is wider than the panel, with a target set", async () => {
+  const { page, faults } = await open("=master"), part = page.locator(".mastering");
+  await part.getByRole("combobox", { name: "Target" }).selectOption("−14 LUFS, streaming");
+  await answered(page);
+  for (const [width, height] of [[1440, 900], [1080, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: "Export stems…" }).waitFor();
+    await settled(page);
+    const past = await page.locator(".side > .scrolls").evaluate((panel) => {
+      const end = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
+      return [...panel.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > end + 0.5).map((e) => `${e.tagName} ${e.getAttribute("class") ?? ""} ${e.textContent}`);
+    });
+    assert.deepEqual(past, [], `${width} wide`);
+  }
+  assert.deepEqual(faults, []);
+});
+
 const START = "Match −9 LUFS", FINDING = "Finding Push for −9";
 const sets = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "set_push").length);
 /** Asks for −9 and presses the button. dawai is then at the second try. */
