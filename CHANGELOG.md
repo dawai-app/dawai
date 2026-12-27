@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- A knob you've turned yourself no longer says "just changed by" an agent; the mark comes back if you undo your turn in time. ([#1709](https://github.com/dawai-app/dawai/pull/1709))
 - An undo no longer makes an agent's waiting value sound before its bar. ([#1705](https://github.com/dawai-app/dawai/pull/1705))
 
 ## 2026-12-26
