@@ -55,7 +55,7 @@ test("a waiting change on the strip shows its own row, whichever panel is open",
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;
   await full.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
-  await full.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: "5 more" }).click(); // the names have a “5 more” too
+  await full.locator("button.waiting-label", { hasText: "5 more" }).click(); // the names have a “5 more” too
   await settled(full);
   assert.match((await focused(full)).id, /^change-c\d/);
   assert.ok(!(await full.getByRole("group", { name: "The next 8 bars" }).textContent())!.includes((await full.locator(":focus .what").textContent())!), "one that isn't on the strip");

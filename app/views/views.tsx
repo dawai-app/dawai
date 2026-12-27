@@ -102,7 +102,7 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
 
 /* ---- Sound ---- */
 
-export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; pinned: boolean }) {
+export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined; pinned?: boolean }) {
   const { part: { song, now, act, open }, keeping, selected, onSelect } = p;
   const [view, narrow] = useNarrow();
   const tracks = drawn(song);
@@ -143,7 +143,7 @@ interface Way { kind: "control" | "trigger"; from: Point; by: Point[]; to: Point
  *  they go down to the row's foot, left and down the channel beside the tracks, along the gap above the track, and into the
  *  box. While the row is shut there are none from macros. The selected track's are bright. Pointing
  *  at a macro brings out what it moves, also through other macros. */
-function SoundCables({ song, now, selected, macroAt, pinned }: { song: Song; now: Now; selected?: string; macroAt: (id: string) => HTMLElement | null | undefined; pinned: boolean }) {
+function SoundCables({ song, now, selected, macroAt, pinned }: { song: Song; now: Now; selected?: string; macroAt: (id: string) => HTMLElement | null | undefined; pinned?: boolean }) {
   const svg = useRef<SVGSVGElement>(null);
   const [cables, set] = useState<Way[]>([]), [pointed, point] = useState<string>();
   const playing = song.tracks.map((t) => (sounding(t, now.beat()) ? 1 : 0)).join(""); // measured again when it changes
