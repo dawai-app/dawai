@@ -24,9 +24,11 @@ fn does(window: &mut Window, what: Value) -> Value {
     window.until(ask).pop().expect("an answer")
 }
 
-/// The next change this window hears of.
-fn change(window: &mut Window) -> Value {
-    window.hears("change")["change"].clone()
+/// The next message of this sort. Other news can come before it.
+fn next(window: &mut Window, is: &str) -> Value {
+    let all = std::iter::from_fn(|| window.hear());
+    let mut all = all.map(|mut one| (one["is"] == is).then(|| one[is].take()));
+    all.find_map(|one| one).expect("it's told")
 }
 
 /// What a change set, as a node, a field and a number.
@@ -102,7 +104,7 @@ impl Try {
 
     /// Where the hands have what's held, as the second window is told.
     fn held(&mut self) -> Vec<(Value, f64)> {
-        let moved = self.two.hears("moved")["moved"].clone();
+        let moved = next(&mut self.two, "moved");
         let all = moved.as_array().expect("a list").iter();
         let all = all.map(|one| (one["set"].clone(), one["now"].as_f64().expect("a number")));
         all.collect()
@@ -243,7 +245,7 @@ fn a_window_that_goes_in_the_middle_leaves_all_of_it_in_one_change() {
     let to = t.to(-20.0, -10.0, 700.0);
     t.drag("turn", &to);
     t.one.close();
-    let made = change(&mut t.two);
+    let made = next(&mut t.two, "change");
     assert_eq!(set_by(&made).len(), 3, "{made}");
     does(&mut t.two, json!({"is": "undo", "number": made["edit"]}));
     assert_eq!(t.song(), new, "there was no other");
