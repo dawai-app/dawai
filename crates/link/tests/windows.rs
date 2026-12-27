@@ -2342,7 +2342,7 @@ fn a_track_that_is_to_be_removed_can_still_be_stopped_and_soloed() {
 fn a_launch_that_cant_be_read_says_why() {
     let (desk, mut window, [track, clip, _]) = with_a_clip_in_the_grid();
     for (ask, why) in [
-        (json!({"is": "launch"}), "That row isn't in the song"),
+        (json!({"is": "launch"}), "That scene isn't in the song"),
         (
             json!({"is": "launch", "clip": track}),
             "That clip isn't in the song",
