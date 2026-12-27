@@ -57,6 +57,7 @@ test("with no macros it says so, and has \"+ Macro\"", async () => {
   const row = page.getByRole("region", { name: "Pinned" });
   await row.getByText("Nothing pinned.").waitFor();
   assert.equal(await row.getByRole("button", { name: "Add a macro" }).count(), 1);
+  assert.equal((await row.boundingBox())!.height, 55, "as high as with a knob in it: 54 and the line under it");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
   await gallery.done(page);
