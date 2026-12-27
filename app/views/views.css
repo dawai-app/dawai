@@ -99,8 +99,8 @@ html { overscroll-behavior: none; }
 .solo-note .button { flex: none; }
 /* With no room, the top bar gives way a step at a time: `useSteps` in frame.tsx sets data-step. The smallest window is 1080. */
 /* What gives way while the bar is too wide, a step at a time: see `useSteps`. */
-@media (max-width: 1199px) { .topbar :is(.record:not(.on), .keeps) .word { display: none; } }
-.topbar[data-step~="1"] :is(.record:not(.on), .keeps, .sides) .word { display: none; }
+@media (max-width: 1199px) { .topbar :is(span.record:not(.on), .keeps) .word { display: none; } }
+.topbar[data-step~="1"] :is(span.record:not(.on), .keeps, .sides) .word { display: none; }
 .topbar[data-step~="2"] :is(.loops .which, .solo-note .who b, .solo-note .who .dim) { display: none; }
 .topbar[data-step~="2"] .song-name > .button { max-width: 110px; }
 .topbar[data-step~="3"] { gap: 4px; padding: 0 6px; }

@@ -20,6 +20,10 @@ test("from Play to the panels, in order, with the words beside icons only in a w
   await settled(page);
   assert.deepEqual(await words(), [false, false]);
   assert.equal(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
+  await bar.locator(".record button").press("Enter");
+  await bar.getByRole("button", { name: "Recording" }).waitFor();
+  await settled(page);
+  assert.deepEqual(await words(), [true, false], "red means recording, so the word stays beside the dot");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
