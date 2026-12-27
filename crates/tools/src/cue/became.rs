@@ -149,6 +149,18 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
                 true => format!(" as #{because}"),
                 false => String::new(),
             };
+            let song = call.dawai.stage().song();
+            let undone = undone_in(song, *because);
+            let is_undo = |number: &u64| song.change(*number).is_some_and(|c| !c.undoes.is_empty());
+            if !undone.is_empty() && !undone.iter().any(is_undo) {
+                // That had set the same.
+                let undone: Vec<String> =
+                    undone.iter().map(|number| format!("#{number}")).collect();
+                return format!(
+                    "{all} {waits} to land again, because {who} undid {}.",
+                    together(&undone)
+                );
+            }
             format!("{all} {waits} to land again{listed}, because {who} brought {them} back.")
         },
         |all| {
@@ -161,13 +173,13 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     said.extend(early.say(
         |because, all| {
             let who = by(call, *because).map_or("someone".into(), |by| called(call, &by));
-            let change = call.dawai.stage().song().change(*because);
-            let undone = change.into_iter().flat_map(|change| &change.undoes);
-            let undone: Vec<String> = undone.map(|number| format!("#{number}")).collect();
+            let undone = undone_in(call.dawai.stage().song(), *because);
+            let undone: Vec<String> = undone.iter().map(|number| format!("#{number}")).collect();
             // Or the agent may do it again. By now it can have landed.
             let waits = |one: &String| {
                 waiting
                     .iter()
+                    .filter(|waits| !call.dawai.stage().is_settled(waits.number))
                     .any(|waits| one.ends_with(&format!("#{}", waits.number)))
             };
             let still = match all.iter().all(waits) {
@@ -175,16 +187,19 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
                 true => " They still land as planned.",
                 false => "",
             };
+            let did = match undone.is_empty() {
+                true => format!("set the same in #{because}"),
+                false => format!("undid {}", together(&undone)),
+            };
             format!(
-                "{} {} heard already, at least in part, because {who} undid {}.{still}",
+                "{} {} heard already, at least in part, because {who} {did}.{still}",
                 together(all),
-                is(all),
-                together(&undone)
+                is(all)
             )
         },
         |all| {
             format!(
-                "{} {} heard already too, at least in part, because of other undos.",
+                "{} {} heard already too, at least in part, because of other changes.",
                 together(all),
                 is(all)
             )
@@ -292,6 +307,12 @@ fn undone_by(call: &Call, number: u64, because: u64) -> Option<Who> {
     let change = call.dawai.stage().song().change(because)?;
     let undoes = change.undoes.contains(&number);
     undoes.then(|| change.by.who.clone())
+}
+
+/// What it undid, if it's an undo.
+fn undone_in(song: &Song, number: u64) -> Vec<u64> {
+    song.change(number)
+        .map_or(vec![], |change| change.undoes.clone())
 }
 
 /// `#210`, or `Marlow's #210` if it's someone else's: whoever brought it forward is told too.

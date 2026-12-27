@@ -562,3 +562,198 @@ fn it_comes_at_the_later_of_the_two_moments() {
         assert_eq!(t.in_bar(lands), -3.0, "{when}");
     }
 }
+
+/// The song has the agent's value already, and what waits is all that's between that and what's heard (#1693).
+#[test]
+fn a_person_who_sets_what_waits_hears_it_at_once() {
+    let mut t = tried();
+    t.turn(-30.0, person());
+    let waits = t.turn(0.0, agent(When::AtBar(5)));
+    t.stage.take_news();
+    let same = t.turn(0.0, person());
+    assert_eq!((t.level(), t.waiting()), (0.0, vec![]));
+    let told = |t: &mut Tried| {
+        let news = t.stage.take_news().into_iter();
+        let its = news.filter(|news| news.to == by("agent").who);
+        let its = its.map(|news| (news.number, news.what));
+        its.collect::<Vec<_>>()
+    };
+    let early = |because| [(waits, Told::HeardEarly { because })];
+    let again = |because| [(waits, Told::WaitsAgain { because })];
+    assert_eq!(told(&mut t), early(same));
+    // Once more is nothing: nobody waits to set it now.
+    let steps = vec![Step::set(t.level, "set.level", 0.0)];
+    assert_eq!(t.stage.edit(steps, person()).unwrap(), None);
+    let undo = t.undo(same, person()).number;
+    assert_eq!((t.level(), t.waiting()), (-30.0, vec![waits]));
+    assert_eq!(told(&mut t), again(undo));
+    let redo = t.undo(undo, person()).number;
+    assert_eq!((t.level(), t.waiting()), (0.0, vec![]));
+    assert_eq!(told(&mut t), early(redo));
+    let undo = t.undo(redo, person()).number;
+    assert_eq!(told(&mut t), again(undo));
+    assert_eq!(t.in_bar(4), -30.0);
+    assert_eq!(t.in_bar(5), 0.0);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+#[test]
+fn with_nothing_waiting_or_for_an_agent_the_same_value_is_no_change() {
+    let mut t = tried();
+    let same = vec![Step::set(t.level, "set.level", -30.0)];
+    t.turn(-30.0, person());
+    assert_eq!(t.stage.edit(same.clone(), person()).unwrap(), None);
+    t.turn(-20.0, agent(When::AtBar(3)));
+    t.turn(-30.0, agent(When::AtBar(5)));
+    let count = t.stage.song().since(0).count();
+    assert_eq!(t.stage.edit(same, agent(When::Now)).unwrap(), None);
+    assert_eq!(t.stage.song().since(0).count(), count);
+}
+
+/// The person set it too, so it's theirs now, and the agent can't take that back.
+#[test]
+fn what_a_person_set_stays_when_the_agent_takes_its_own_back() {
+    for cancels in [false, true] {
+        let mut t = tried();
+        t.turn(-30.0, person());
+        let waits = t.turn(-3.0, agent(When::AtBar(5)));
+        t.turn(-3.0, person());
+        let is_back = match cancels {
+            true => t.stage.cancel(waits, by("agent")).is_ok(),
+            false => t.stage.undo(waits, agent(When::Now)).is_ok(),
+        };
+        assert!(!is_back, "a person has set the same since");
+        assert_eq!((t.level(), t.in_bar(6)), (-3.0, -3.0));
+        assert!(t.stage.sound() == t.stage.song().records());
+    }
+}
+
+/// A switch, a box that's on or off, where a send is taken and how far something moves, all in one edit with a note. A person sets them
+/// one by one: only that comes early, and an undo gives back only that.
+#[test]
+fn it_goes_for_everything_with_a_value_and_brings_nothing_else() {
+    let mut t = tried();
+    let note = t.note();
+    let is_track = |id: &Id| *id != Id::MAIN && *id != Id::SONG;
+    let records = t.stage.song().records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let track = tracks.find(is_track).unwrap();
+    let mute = records.own_node(track, Part::Mute).unwrap();
+    drop(tracks);
+    let (nodes, steps) = t.stage.make_steps(|song| {
+        let ids = [Kind::Node, Kind::Node, Kind::Cable, Kind::Cable].map(|kind| song.new_id(kind));
+        let [sway, hand, moves, hears] = ids;
+        let node = |id, is: &str| {
+            let fields = [("in", Id::MAIN.into()), ("is", is.into())];
+            let more = [("name", "Made".into()), ("on", true.into())];
+            Step::make(id, fields.into_iter().chain(more))
+        };
+        let depth = [
+            ("from", hand.into()),
+            ("to", sway.into()),
+            ("into", "depth".into()),
+            ("amount", 10.0.into()),
+        ];
+        let heard = [
+            ("from", track.into()),
+            ("tap", "raw".into()),
+            ("to", sway.into()),
+            ("into", "trigger".into()),
+        ];
+        let cables = [Step::make(moves, depth), Step::make(hears, heard)];
+        let nodes = [node(sway, "wobbler"), node(hand, "hand")];
+        (ids, nodes.into_iter().chain(cables).collect::<Vec<_>>())
+    });
+    let [sway, _, moves, hears] = nodes;
+    t.stage.edit(steps, person()).unwrap();
+    let all: [(Id, &'static str, Value, Value); 4] = [
+        (mute, "set.mute", false.into(), true.into()),
+        (sway, "on", true.into(), false.into()),
+        (hears, "tap", "raw".into(), "after".into()),
+        (moves, "amount", 10.0.into(), 40.0.into()),
+    ];
+    let set =
+        |(id, field, _, to): &(Id, &'static str, Value, Value)| Step::set(*id, *field, to.clone());
+    let mut steps: Vec<Step> = all.iter().map(set).collect();
+    steps.push(Step::set(note, "pitch", 72i64));
+    let asked = t.stage.edit(steps, agent(When::AtBar(5))).unwrap();
+    let waits = asked.unwrap().number;
+    let heard = |t: &Tried, (id, field, ..): &(Id, &'static str, Value, Value)| {
+        t.stage.sound().value(*id, field).unwrap()
+    };
+    for one in &all {
+        let (id, field, was, to) = one;
+        let what_waits = |t: &Tried| {
+            let mut all = t.stage.waits().into_iter();
+            all.find(|waits| (waits.id, &*waits.field) == (*id, *field))
+        };
+        let is_told = |t: &Tried| {
+            let its = what_waits(t).expect("it's told");
+            assert_eq!((&its.is, its.edit, &its.to), (was, waits, to));
+        };
+        let is_a_number = *field == "amount";
+        assert_eq!(heard(&t, one), *was);
+        if !is_a_number {
+            is_told(&t);
+        }
+        let same = t.stage.edit(vec![set(one)], person()).unwrap();
+        let same = same.expect("it's a change").number;
+        assert_eq!(heard(&t, one), *to, "{field}");
+        assert_eq!(what_waits(&t), None);
+        let others = all.iter().filter(|other| other.1 != *field);
+        others.for_each(|other| assert_eq!(heard(&t, other), other.2, "{field}"));
+        let pitch = |t: &Tried| t.stage.sound().value(note, "pitch").unwrap();
+        assert_eq!(pitch(&t), 60i64.into());
+        assert_eq!(t.waiting(), [waits]);
+        t.undo(same, person());
+        assert_eq!(heard(&t, one), *was, "{field}");
+        if !is_a_number {
+            is_told(&t);
+        }
+    }
+    t.stage.play_to(4 * SAMPLES + SAMPLES / 2);
+    all.iter().for_each(|one| assert_eq!(heard(&t, one), one.3));
+    assert_eq!(t.stage.waits(), []);
+    assert!(t.stage.sound() == t.stage.song().records());
+    // And unmuted the same way.
+    let off = || vec![Step::set(mute, "set.mute", false)];
+    t.stage.edit(off(), agent(When::AtBar(9))).unwrap();
+    let is_muted = |t: &Tried| t.stage.sound().value(mute, "set.mute") == Some(true.into());
+    assert!(is_muted(&t));
+    let same = t.stage.edit(off(), person()).unwrap().unwrap().number;
+    assert!(!is_muted(&t));
+    t.undo(same, person());
+    assert!(is_muted(&t));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert!(!is_muted(&t));
+}
+
+/// A swap made since is nothing to whether a node is on: it's as off after the undo as it was before the person's press.
+#[test]
+fn a_node_goes_off_again_with_an_undo_while_a_swap_of_it_waits() {
+    let mut t = tried();
+    let (node, steps) = t.stage.make_steps(|song| {
+        let id = song.new_id(Kind::Node);
+        let fields = [("in", Id::MAIN.into()), ("is", "sway".into())];
+        let more = [("name", "Made".into()), ("on", false.into())];
+        (id, vec![Step::make(id, fields.into_iter().chain(more))])
+    });
+    t.stage.edit(steps, person()).unwrap();
+    let on = || vec![Step::set(node, "on", true)];
+    let is_on = |t: &Tried| t.stage.sound().value(node, "on") == Some(true.into());
+    let waits = t.stage.edit(on(), agent(When::AtBar(5))).unwrap();
+    let same = t.stage.edit(on(), person()).unwrap().unwrap().number;
+    assert!(is_on(&t));
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    let swap = t.stage.edit(swap, agent(When::AtBar(9))).unwrap();
+    t.undo(same, person());
+    assert!(!is_on(&t));
+    assert_eq!(
+        t.waiting(),
+        [waits, swap].map(|asked| asked.unwrap().number)
+    );
+    t.stage.play_to(4 * SAMPLES + 100);
+    assert!(is_on(&t));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert!(t.stage.sound() == t.stage.song().records());
+}

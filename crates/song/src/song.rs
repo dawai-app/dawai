@@ -380,15 +380,52 @@ impl Song {
     /// title is made with that. Its words are kept, and the action isn't.
     ///
     /// `moved_bars` is [`Outcome::moved_bars`](crate::Outcome::moved_bars), and is kept with the change.
+    ///
+    /// What the steps set to what it was already isn't kept, as in every edit, but for the fields in `also_the_same`. Only the
+    /// stage knows those: an older change still waits to set them, and this one has to be heard before it.
     pub fn edit_as(
         &mut self,
         deed: Option<&Deed>,
         moved_bars: Vec<MovedBars>,
+        also_the_same: &[(Id, Field)],
         group: Option<&str>,
         steps: Vec<Step>,
         by: By,
     ) -> Result<Option<u64>, Refusal> {
-        self.edit_in(group.map(Arc::from), steps, by, deed, moved_bars)
+        self.check_by(&by)?;
+        let mut facts = self.done(steps)?;
+        for (id, field) in also_the_same {
+            self.keep_the_same(&mut facts, *id, *field);
+        }
+        Ok(self.log_edit(group.map(Arc::from), facts, by, deed, moved_bars))
+    }
+
+    /// If all of these facts leave this field as it was before them, they say so from here on, with one that sets it to that.
+    fn keep_the_same(&self, facts: &mut Vec<Fact>, of: Id, its: Field) {
+        let Some(record) = self.records.get(of) else {
+            return;
+        };
+        let is_it =
+            |fact: &Fact| matches!(fact, Fact::Set { id, field, .. } if (*id, *field) == (of, its));
+        // One that was made or removed just now has nothing from before.
+        if facts
+            .iter()
+            .any(|fact| fact.id() == of && !matches!(fact, Fact::Set { .. }))
+        {
+            return;
+        }
+        let now = record.at(its).cloned();
+        let first = facts.iter().find(|fact| is_it(fact));
+        if matches!(first, Some(Fact::Set { was, .. }) if *was != now) {
+            return;
+        }
+        facts.retain(|fact| !is_it(fact));
+        facts.push(Fact::Set {
+            id: of,
+            field: its,
+            was: now.clone(),
+            now,
+        });
     }
 
     /// The next number from the one count that changes, cues and landings share. Never given out

@@ -116,6 +116,23 @@ impl Fader {
         records.value(self.level, "set.level")
     }
 
+    /// The newest change is undone, over an agent's that waits for this bar to make it quiet.
+    #[track_caller]
+    fn undone_its_loud_until(&mut self, bar: i64) {
+        let mut all = self.open.stage().song().since(0);
+        let newest = all.next_back().unwrap().number;
+        drop(all);
+        self.open.undo(newest, person()).unwrap();
+        self.plays(BAR / 8);
+        assert!(self.plays(2 * BAR) > 0.9 * self.full);
+        assert!(!self.is_held());
+        for _ in 0..bar {
+            self.plays(BAR);
+        }
+        self.is_quiet();
+        assert!(self.open.stage().sound() == self.open.stage().song().records());
+    }
+
     /// The one way back up.
     fn is_loud_once_given_back(&mut self) {
         let (node, setting) = (self.level, "level".to_string());
@@ -694,10 +711,11 @@ fn an_edit_thats_refused_leaves_it_where_the_hand_was() {
     fader.is_loud_once_given_back();
 }
 
-/// An agent's edit to the same number waits, so letting go there changes nothing in the song. What sounds still has the old one.
+/// An agent's edit to the same number waits, so the song has it already. Letting go there is a change all the same, and it's the
+/// person's: undone, what was heard before is back, and the agent's waits again.
 #[test]
 fn letting_go_right_where_a_waiting_edit_goes_stays_there() {
-    for is_cancelled in [true, false] {
+    for is_undone in [true, false] {
         let mut fader = fader(|_| ());
         let to = fader.to(-40.0);
         let ask = agent(When::AtBar(20));
@@ -705,18 +723,15 @@ fn letting_go_right_where_a_waiting_edit_goes_stays_there() {
         assert!(waits.waiting.is_some());
         fader.turns(-40.0);
         fader.is_quiet();
-        assert!(!fader.lets_go(-40.0));
+        assert!(fader.lets_go(-40.0));
         fader.is_quiet();
-        // The same hand comes once more.
+        // The same hand comes once more. Nothing waits to set it now.
         fader.turns(-45.0);
         fader.turns(-40.0);
         assert!(!fader.lets_go(-40.0));
         fader.is_quiet();
-        if is_cancelled {
-            fader.open.cancel(waits.number, by("a1")).unwrap();
-            fader.is_quiet();
-            assert!(fader.is_held());
-            fader.is_loud_once_given_back();
+        if is_undone {
+            fader.undone_its_loud_until(20);
             continue;
         }
         // It lands, and the hold is over for good: what an agent sets next is heard.
@@ -733,21 +748,19 @@ fn letting_go_right_where_a_waiting_edit_goes_stays_there() {
 /// The same with a number that's typed, and no hand on the fader: a person's change doesn't wait for an agent's.
 #[test]
 fn typing_the_number_of_a_waiting_edit_is_heard_at_once() {
-    for is_cancelled in [true, false] {
+    for is_undone in [true, false] {
         let mut fader = fader(|_| ());
         let to = fader.to(-40.0);
         let ask = agent(When::AtBar(12));
-        let waits = fader.open.edit(vec![to.clone()], ask).unwrap().unwrap();
+        fader.open.edit(vec![to.clone()], ask).unwrap().unwrap();
         assert!(fader.plays(BAR) > 0.5 * fader.full);
-        assert_eq!(fader.open.edit(vec![to], person()), Ok(None));
+        let typed = fader.open.edit(vec![to], person()).unwrap();
+        assert!(typed.expect("it's a change").landed.is_some());
         fader.plays(BAR / 8);
         fader.is_quiet();
-        assert!(fader.is_held());
-        if is_cancelled {
-            fader.open.cancel(waits.number, by("a1")).unwrap();
-            fader.is_quiet();
-            assert!(fader.is_held());
-            fader.is_loud_once_given_back();
+        assert!(!fader.is_held());
+        if is_undone {
+            fader.undone_its_loud_until(12);
         } else {
             fader.plays(12 * BAR);
             assert_eq!(fader.open.stage().settings(), []);

@@ -249,6 +249,9 @@ impl Dawai for Program {
     fn moving(&mut self) -> Vec<stage::Moving> {
         self.moving.clone() // crates/dawai tries that, with nodes that sound
     }
+    fn waits(&self) -> Vec<stage::Waits> {
+        self.stage.waits()
+    }
     fn a_person_is_here(&mut self) {
         self.here += 1;
     }

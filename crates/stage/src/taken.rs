@@ -14,8 +14,10 @@ use translator::{IsSet, Translator};
 
 mod hand;
 mod ramp;
+mod waits;
 pub(crate) use hand::set_by;
 pub(crate) use ramp::{Ramps, can_ramp, units};
+pub use waits::Waits;
 
 /// What a setting is, as far as a value for it goes. Another node can take this one's place, and 90 % never becomes 90 dB.
 #[derive(Clone, Copy, Debug, PartialEq)]

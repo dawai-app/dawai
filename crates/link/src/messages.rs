@@ -17,7 +17,7 @@ use stage::{
     Act, ComesBack, Ended, Found, InAFile, IsSet, Item, Keep, LeftOut, LoopPlays, Looping, Loops,
     Mover, Moving, NextBar, NoteTool, OnTrack, PlayerIs, PlayersSetting, Recording, RecordingOver,
     Refused, SettingTaken, StoppedAgents, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven,
-    TrackPlays, TurnedOn, Waiting, note_tools,
+    TrackPlays, TurnedOn, Waiting, Waits, note_tools,
 };
 use std::collections::{HashMap, HashSet};
 use time::Ticks;
@@ -1094,22 +1094,33 @@ pub fn place_now(
         "clipped": clipped,
         "moving": settings.moving,
         "movers": settings.movers,
+        "waits": settings.waits,
     }))
 }
 
-/// The settings that sound at another value than the song's, but for those a hand has.
+/// The settings that sound at another value than the song's, but for those a hand has, and what waits to be set.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SettingsNow {
     /// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
     pub moving: Map<String, Json>,
     /// What has each of those: `{"n5": {"cutoff": {"does": "curve"}}}`. One that isn't here isn't known.
     pub movers: Map<String, Json>,
+    /// What isn't a number, with what's heard and the next edit that sets it to something else:
+    /// `{"n7": {"set.mute": {"is": false, "next": {"change": 412, "to": true}}}}`.
+    pub waits: Map<String, Json>,
 }
 
 impl SettingsNow {
     /// Whoever isn't one of the `people` isn't named: a window couldn't say who that is.
-    pub fn new(all: &[Moving], people: &[Someone]) -> SettingsNow {
+    pub fn new(all: &[Moving], waits: &[Waits], people: &[Someone]) -> SettingsNow {
         let mut now = SettingsNow::default();
+        for one in waits {
+            let of = now.waits.entry(one.id.to_string());
+            of.or_insert_with(|| json!({}))[&one.field] = json!({
+                "is": switch_or_choice(&one.is),
+                "next": {"change": one.edit, "to": switch_or_choice(&one.to)},
+            });
+        }
         for one in all {
             let node = one.node.to_string();
             // As short as it's written, and not with the digits it gets by being made longer.
@@ -1129,6 +1140,13 @@ impl SettingsNow {
             of[&one.setting] = is.into();
         }
         now
+    }
+}
+
+fn switch_or_choice(value: &Value) -> Json {
+    match value {
+        Value::Switch(on) => json!(on),
+        other => json!(other.text()),
     }
 }
 
@@ -2222,7 +2240,19 @@ mod tests {
             }
             .map(|(edit, to)| stage::Next { edit, to }),
         });
-        let settings = SettingsNow::new(&settings, &someone);
+        let waits = [
+            (Kind::Node, 9, "set.mute", false.into(), 412, true.into()),
+            (Kind::Node, 10, "on", true.into(), 413, false.into()),
+            (Kind::Cable, 5, "tap", "raw".into(), 414, "after".into()),
+        ];
+        let waits = waits.map(|(kind, id, field, is, edit, to)| stage::Waits {
+            id: Id::new(kind, id),
+            field: field.into(),
+            is,
+            edit,
+            to,
+        });
+        let settings = SettingsNow::new(&settings, &waits, &someone);
         // The example's places aren't on a whole tick.
         assert_eq!(
             shape(&json(place_now(
@@ -2811,7 +2841,7 @@ mod tests {
             who: Who::new("a9"),
             on_its_way: None,
         };
-        let now = SettingsNow::new(&[at(5, None), at(6, Some(gone))], &[]);
+        let now = SettingsNow::new(&[at(5, None), at(6, Some(gone))], &[], &[]);
         let is = json!({"n5": {"cutoff": 0.1}, "n6": {"cutoff": 0.1}});
         assert_eq!(json!(now.moving), is);
         // Nobody knows who a9 is.

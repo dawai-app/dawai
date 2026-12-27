@@ -166,8 +166,8 @@ fn gives_a_value(fact: &Fact) -> bool {
     let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
     names_none
         && match id.kind() {
-            Kind::Node => field.starts_with("set."),
-            Kind::Cable => field == "amount",
+            Kind::Node => field.starts_with("set.") || field == "on",
+            Kind::Cable => field == "amount" || field == "tap",
             _ => false,
         }
 }

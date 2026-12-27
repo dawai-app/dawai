@@ -102,6 +102,19 @@ impl<'a> Items<'a> {
             items.along.retain(|id| Some(*id) != first);
             items.all.extend(first.map(|id| items.whole(id)));
         }
+        if items.all.is_empty() && !is_undo {
+            // Someone set it to what it was already, over a change that still waits: that's all there is to tell.
+            let same = facts.iter().filter_map(|fact| match fact {
+                Fact::Set {
+                    id,
+                    field,
+                    was,
+                    now,
+                } if was == now => Some(Item::Field(*id, *field)),
+                _ => None,
+            });
+            items.all.extend(same);
+        }
         items
     }
 

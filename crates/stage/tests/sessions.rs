@@ -101,6 +101,7 @@ fn many_sessions_go_right_and_try_everything() {
         "cancelled, and both landed",
         "cancelling refused",
         "heard early",
+        "a person set the same",
         "landed at once: nobody can hear it",
         "nowhere while going round",
         "moved",
@@ -523,6 +524,8 @@ struct Session {
     bars: Option<Dice>,
     /// And for nodes that are swapped, and what's then made for them before that lands.
     swaps: Option<Dice>,
+    /// The same for a person who sets what an agent's edit is still to set.
+    presses: Option<Dice>,
     /// Some have, so the loop can be another than the one that was chosen.
     bars_moved: bool,
     /// The loops that players were asked for and that haven't come.
@@ -729,6 +732,7 @@ impl Session {
             players: (seed % 5 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 2)),
             bars: (seed % 5 == 3 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 3)),
             swaps: (seed % 5 == 4 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 4)),
+            presses: (seed % 3 == 1 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 5)),
             bars_moved: false,
             to_come: vec![],
             gave: BTreeSet::new(),
@@ -798,6 +802,7 @@ impl Session {
             self.has_players(counts);
             self.moves_bars(counts);
             self.swaps_nodes(counts);
+            self.sets_the_same(counts);
             self.looks_on(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
@@ -1507,8 +1512,38 @@ impl Session {
         }
     }
 
-    /// If an undo brought back what something waiting sets, makes or removes, both are told.
+    /// If an undo brought back what something waiting sets, makes or removes, both are told. So they are if somebody set the same.
     fn told_what_was_heard_early(&self, now: &Landed, news: &[News], counts: &mut Counts) {
+        for number in &now.edits {
+            let change = self.change(*number);
+            let facts = change.facts.iter().filter(|_| change.undoes.is_empty());
+            for fact in facts {
+                let Fact::Set {
+                    id,
+                    field,
+                    was,
+                    now: to,
+                } = fact
+                else {
+                    continue;
+                };
+                if was != to {
+                    continue;
+                }
+                let sets_it = |other: &Fact| matches!(other, Fact::Set { id: of, field: its, now, .. } if (of, its, now) == (id, field, to));
+                for waiting in self.stage.waiting().iter().filter(|w| !w.is_cue) {
+                    let is_older = waiting.number < *number;
+                    if is_older && self.change(waiting.number).facts.iter().any(sets_it) {
+                        let told = News {
+                            to: waiting.who.clone(),
+                            number: waiting.number,
+                            what: Told::HeardEarly { because: *number },
+                        };
+                        assert!(news.contains(&told), "{told:?}");
+                    }
+                }
+            }
+        }
         let undoes = |n: &&u64| !self.change(**n).undoes.is_empty();
         for undo in now.edits.iter().filter(undoes) {
             for fact in &self.change(*undo).facts {
@@ -1837,6 +1872,67 @@ impl Session {
             self.asks(steps, ask, counts);
         }
         self.swaps = Some(dice);
+    }
+
+    /// An agent sets a value for later, sometimes with something else, and a person sets the same. That's heard at once, and mostly undone
+    /// again, some of it later.
+    fn sets_the_same(&mut self, counts: &mut Counts) {
+        let Some(mut dice) = self.presses.take() else {
+            return;
+        };
+        if dice.one_in(4) {
+            let song = self.stage.song().records();
+            let nodes = song.of(Kind::Node).filter_map(|(id, node)| {
+                let is = node.get("is")?.text()?;
+                let muted = song.value(id, "set.mute");
+                Some(match (is, muted) {
+                    ("loud", _) => (id, "set.level", Value::Number(dice.whole(-50, -1) as f64)),
+                    (_, Some(muted)) => (id, "set.mute", (muted != true.into()).into()),
+                    ("sway" | "wobbler", _) => {
+                        (id, "on", (node.get("on") == Some(&false.into())).into())
+                    }
+                    _ => return None,
+                })
+            });
+            let mut all: Vec<(Id, &str, Value)> = nodes.collect();
+            all.extend(song.of(Kind::Cable).filter_map(|(id, cable)| {
+                let to = if cable.get("tap")?.text()? == "raw" {
+                    "before"
+                } else {
+                    "raw"
+                };
+                Some((id, "tap", to.into()))
+            }));
+            if let Some((id, field, to)) = dice.pick(all) {
+                let [person, agent] = [0, 1].map(|n| By::new(&self.people[n], 0, 1));
+                let set = || Step::set(id, field, to.clone());
+                let mut steps = vec![set()];
+                let notes = self.stage.song().records().of(Kind::Note);
+                let notes: Vec<Id> = notes.map(|(id, _)| id).collect();
+                if let Some(note) = dice.pick(notes).filter(|_| dice.one_in(3)) {
+                    steps.push(Step::set(note, "pitch", dice.whole(40, 80)));
+                }
+                let later = dice.pick([When::Bar, When::FourBars]).unwrap();
+                self.asks(steps, Ask::agent(agent).at(later), counts);
+                let person = || Ask::person(person.clone());
+                if let Some(same) = self.asks(vec![set()], person(), counts) {
+                    let is_same =
+                        |fact: &Fact| matches!(fact, Fact::Set { was, now, .. } if was == now);
+                    if self.change(same).facts.iter().all(is_same) {
+                        *counts.entry("a person set the same".into()).or_default() += 1;
+                        // It can still need another, such as the one that makes the node.
+                        if !self.stage.waiting().iter().any(|w| w.number == same) {
+                            assert_eq!(self.stage.sound().value(id, field), Some(to));
+                        }
+                    }
+                    let when = dice.pick([When::Now, When::Now, When::Bar]).unwrap();
+                    if !dice.one_in(3) {
+                        self.undoes(same, person().at(when), counts);
+                    }
+                }
+            }
+        }
+        self.presses = Some(dice);
     }
 
     /// Puts bars into the whole song or takes some out, sometimes.
@@ -3187,8 +3283,25 @@ impl Session {
                 for back in &back {
                     let mut newer = now.range(back..);
                     let moved = newer.any(|(n, at)| moments_were.get(n) != Some(at));
-                    assert!(moved, "{back} came back by {landed:?}");
-                    let what = "hidden, and back after a moment moved";
+                    // Or it was left out because a newer one that lands before it sets the same, and only until then it's listed.
+                    let sets = |n: u64| {
+                        let facts = self.change(n).facts.iter();
+                        facts.map(|fact| (fact.id(), field_of(fact)))
+                    };
+                    let its = now[back].unwrap_or(Ticks(i64::MAX));
+                    let covers = |(n, at): (&u64, &Option<Ticks>)| {
+                        let is_edit = self.stage.song().change(*n).is_some();
+                        let is_first = n > back && at.is_some_and(|at| at <= its);
+                        is_edit
+                            && is_first
+                            && sets(*n).any(|spot| sets(*back).any(|own| own == spot))
+                    };
+                    let is_covered = now.iter().any(covers);
+                    assert!(moved || is_covered, "{back} came back by {landed:?}");
+                    let what = match moved {
+                        true => "hidden, and back after a moment moved",
+                        false => "hidden, and back until a newer one lands",
+                    };
                     *counts.entry(what.into()).or_default() += 1;
                 }
                 hidden.retain(|n| !back.contains(n));

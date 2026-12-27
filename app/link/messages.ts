@@ -816,8 +816,14 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  curve has it there, or the edit that sets it still waits. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
  *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
  *  then nothing may say what moves it. After a pause it only comes while something is heard, once each time that falls
- *  silent, when something in `moving` or `movers` is different from what the window knows, and when `clipped` is. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
+ *  silent, when something in `moving`, `movers` or `waits` is different from what the window knows, and when `clipped` is.
+ *  `waits`: what isn't a number and a change still waits to set, by the field's own name in the song: `set.mute` and any other
+ *  switch or choice of a node, `on` for whether it's on, and a cable's `tap`. The song has the new value already. One that a hand, a
+ *  ramp or a player has, or that has a curve anywhere, isn't there. Whoever sets it to the value the song has already makes a change
+ *  all the same: that's heard at once, and undoing it lets the other one wait again. */
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
+/** `is`: what's heard. `next`: the first change that sets it to something else, by its number in `waiting`, and to what. */
+export interface WaitsFor { is: boolean | string; next: { change: number; to: boolean | string } }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two.
