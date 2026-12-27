@@ -16,7 +16,7 @@ use crate::players::clip_of;
 use crate::slow::{self, Waits};
 use crate::{BroughtIn, Call, Recorder, Recording, Refusal, Sound, Tail, ToHear};
 use serde_json::Value as Json;
-use song::{AddSample, Id, Kind, Records, Value};
+use song::{AddSample, Id, Kind, Records};
 use stage::Ask;
 use std::time::Instant;
 use time::{TICKS_PER_QUARTER, Ticks};
