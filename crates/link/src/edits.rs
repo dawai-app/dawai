@@ -26,7 +26,7 @@ pub struct Told {
     pub no_place: Vec<(Id, String)>,
     /// Each node and setting that was recorded, where what was there before came back after it.
     pub came_back: Vec<(Id, String)>,
-    /// Each Notes box that was turned down as it came to another track, and by how many dB.
+    /// Each Notes box or rack that was turned down as it came to another track, and by how many dB.
     pub turned_down: Vec<(Id, f64)>,
 }
 
