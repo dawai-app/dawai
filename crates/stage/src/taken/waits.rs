@@ -1,5 +1,5 @@
-//! What's heard of a switch, a choice, a box that's on or off, or where a send is taken, while an edit waits to set it. A number has
-//! [`Stage::moving`].
+//! What's heard of a switch, a choice, a box that's on or off, where a send is taken, a tempo, or how far a macro moves the tempo,
+//! while an edit waits to set it. A setting that's a number, and a cable's amount, have [`Stage::moving`].
 use super::{has_curve, setting};
 use crate::Stage;
 use song::{Fact, Hold, Id, Kind, Records, Value};
@@ -10,9 +10,9 @@ use time::Ticks;
 /// One field that an edit still waits to set to something else than what's heard.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Waits {
-    /// A node or a cable.
+    /// A node, a cable or a tempo.
     pub id: Id,
-    /// As the song calls it: `set.mute`, `on` or `tap`.
+    /// As the song calls it: `set.mute`, `on`, `tempo`, `tap` or `bpm`.
     pub field: String,
     /// What's heard. It's the starting value if nobody has set it.
     pub is: Value,
@@ -28,7 +28,8 @@ fn holds(records: &Records, id: Id, field: &str) -> Option<Value> {
             let setting = setting(records, id, name)?;
             matches!(setting.holds, Hold::Switch | Hold::Choice(_))
         }
-        (Kind::Node, None) => field == "on",
+        (Kind::Node, None) => ["on", "tempo"].contains(&field),
+        (Kind::Tempo, None) => field == "bpm",
         (Kind::Cable, None) => field == "tap",
         _ => false,
     };
@@ -53,7 +54,7 @@ impl Stage {
             let mut own = BTreeMap::new();
             for fact in self
                 .landing
-                .still_to_do_to(&[Kind::Node, Kind::Cable], edit)
+                .still_to_do_to(&[Kind::Node, Kind::Cable, Kind::Tempo], edit)
             {
                 if let Fact::Set { id, field, now, .. } = fact {
                     own.insert((*id, field.to_string()), now);
@@ -75,7 +76,7 @@ impl Stage {
                 }
                 let start = || setting(sound, id, name?)?.start.clone();
                 let Some(to) = now.clone().or_else(start) else {
-                    continue; // a send that will come from a node, which has no such places
+                    continue; // a send that will come from a node, which has no such places, or a macro that won't move the tempo any more
                 };
                 let (last, found) = all.entry((id, field.clone())).or_insert((None, None));
                 if found.is_some() || (last.is_some() && *last == moment) {

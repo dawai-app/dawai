@@ -1,8 +1,8 @@
-//! What's heard of a knob, a switch, a cable's amount or where a send is taken while something waits to set it, and which of what
-//! waits still has something to do.
+//! What's heard of a knob, a switch, a cable's amount, a tempo or where a send is taken while something waits to set it, and which
+//! of what waits still has something to do.
 //! Both are worked out anew each time, from what has set it in the song and from what has landed. So it makes no difference in which
 //! order things land, and there's nothing to take back after looking ahead.
-use super::{On, gives_a_setting, gives_a_value, is_as_a_setting};
+use super::{On, gives_a_setting, gives_a_value, is_as_a_setting, is_for_any_type};
 use song::{Fact, Field, Id, Kind, Value};
 use std::collections::{HashMap, HashSet};
 
@@ -93,10 +93,10 @@ impl Knobs {
                 if !waits(back) {
                     continue;
                 }
-                // A node of any type is on or off, so a swap made since is nothing to that. Its settings are for one type.
-                let is_switch = knob.0.kind() == Kind::Node && knob.1.to_string() == "on";
+                // A swap made since is nothing to that. A node's settings are for one type.
+                let is_for_any = is_for_any_type(knob.0, knob.1);
                 let is_for_the_same =
-                    |on: On| on == undo.on || is_switch && on.copy == undo.on.copy;
+                    |on: On| on == undo.on || is_for_any && on.copy == undo.on.copy;
                 let is_same = before.iter().any(|one| {
                     let is_it = one.number == back && one.is_value;
                     is_it && is_for_the_same(one.on) && one.now == undo.now
@@ -118,7 +118,7 @@ impl Knobs {
 
     fn of(&self, (id, field): Knob) -> Option<&[Setter]> {
         // That's asked first, because an edit can have thousands of others.
-        if !matches!(id.kind(), Kind::Node | Kind::Cable) {
+        if !matches!(id.kind(), Kind::Node | Kind::Cable | Kind::Tempo) {
             return None;
         }
         self.0.get(&(id, field)).map(Vec::as_slice)

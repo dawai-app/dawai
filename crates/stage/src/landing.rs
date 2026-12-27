@@ -488,13 +488,20 @@ fn gives_a_setting(fact: &Fact) -> bool {
     matches!(fact, Fact::Set { id, field, .. } if id.kind() == Kind::Node && field.to_string().starts_with("set."))
 }
 
-/// Not a setting, but it's undone as one: how much a cable moves something, where it leaves its track, or whether a node is on.
+/// Not a setting, but it's undone as one: how much a cable moves something, where it leaves its track, whether a node is on, how far
+/// a macro moves the tempo, or a tempo of the song.
 fn is_as_a_setting(id: Id, field: Field) -> bool {
     match id.kind() {
-        Kind::Node => field.to_string() == "on",
+        Kind::Node => is_for_any_type(id, field),
+        Kind::Tempo => field.to_string() == "bpm",
         Kind::Cable => ["amount", "tap"].contains(&field.to_string().as_str()),
         _ => false,
     }
+}
+
+/// What means the same for a node of any type: whether it's on, and how far it moves the tempo.
+fn is_for_any_type(id: Id, field: Field) -> bool {
+    id.kind() == Kind::Node && ["on", "tempo"].contains(&field.to_string().as_str())
 }
 
 /// A setting of a node, or what's undone as one. Not one that names something, such as a recording.
