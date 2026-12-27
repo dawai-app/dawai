@@ -2,7 +2,7 @@
 /* F stands on A's sheet, which is put in before this one. */
 .F .top { border: 0; } .F .ib:not(.lit):not([aria-pressed="true"]) { background: none; } .F .views kbd { display: none; } .pw { font-size: 12px; } .small .pw, .st-live .pw, .st-unsaved .pw { display: none; } .st-live .wo, .st-unsaved .wo { display: none; }
 .F .browser { background: #182b27; border: 0; } .F .agentsp { background: #182b27; border: 0; } .F .mrowtop { border: 0; }
-.F .clip.empty { background: #11201d; } .F .row { background: none; color: var(--dim); } .F .mct { max-height: none; gap: 4px; padding-bottom: 8px; } .F .cb .out { color: var(--dim); } .F .rowsc .cb { height: 204px; } .F .rowsc .cb:not(:has(.sl)) { height: 150px; } .cols .lvb .fd.v, .cols .lvb .lv { height: 84px; } .F .mix > .col { border-color: var(--line); } .F .cols > .col { scroll-margin-left: 70px; } .F .cb { padding-bottom: 6px; }
+.F .clip.empty { background: #11201d; } .F .row { background: none; color: var(--dim); } .F .mct { max-height: none; gap: 4px; padding-bottom: 8px; } .F .cb .out { color: var(--dim); } .F .rowsc .cb { height: 204px; } .F .rowsc .cb:not(:has(.sl)) { height: 150px; } .cols .lvb .fd.v, .cols .lvb .lv { height: 84px; } .F .mix > .col { border-color: var(--line); } .cols { scroll-padding-left: 70px; } .F .cb { padding-bottom: 6px; }
 .F :is(.mbody, .ret) .chip { background: none; padding: 0 4px; } .F :is(.mbody, .ret) .chip:hover { background: var(--raised); }
 /* Out of sight or dim until its track is pointed at, chosen, or reached with the keyboard. */
 .F :is(.kn.mini.zero, .kn.mini.no, .nu:not(.on), .sd > .lt) { opacity: 0; transition: opacity .1s; } .F :is(.calm, .ms[aria-pressed="false"], .fold) { opacity: .6; } .F :is(.col, .srow, .st) .ms[aria-pressed="false"] { background: none; }
@@ -12,10 +12,13 @@
 .low .gtools { min-height: 42px; } .low.shut .gtools, .low.is-mixer .gtools { border: 0; } .low .edit { flex: 1; min-height: 0; padding: 10px; } .ftog button { color: var(--c, inherit); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .small .gtools kbd, .small .low .gtools .b.rest { display: none; } .small .gtools { gap: 6px; padding: 0 8px; }
 /* At the small size the clips and an open panel share the window: the mixer half of the strips gives way. */
-.small.v-clips.hasd .cols .cb { display: none; } .small.v-clips.hasd .key { display: none; }
+.small.v-clips.hasd .cols .cb { height: auto !important; padding: 2px 0 6px; } .small.v-clips.hasd .cols .cb > :not(.stopb) { display: none; } .small.v-clips.hasd .rowsc .ct > .b { display: none; } .small.v-clips.hasd .key { display: none; }
 .bm { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 0 12px 8px; } .mcols { flex: 1; min-width: 0; display: flex; gap: 4px; overflow: auto hidden; }
 .bm .names { flex: 0 0 100px; display: flex; flex-direction: column; font-size: 12px; } .bm .names > * { min-height: 26px; display: flex; align-items: center; font-size: 12px; } .st { flex: 0 0 72px; min-width: 0; display: flex; flex-direction: column; } .st > .tn { min-height: 26px; font-size: 12px; font-stretch: 88%; flex: none; } .st.sel > .tn { box-shadow: inset 0 -2px var(--ink); }
 .st .out { background: none; justify-content: flex-start; padding: 0; overflow: hidden; min-height: 26px; color: var(--dim); } .snd { display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: 12px; font-variant-numeric: tabular-nums; } .st .pan { height: 26px; flex: none; }
 .st .lvb { gap: 4px; flex: 1; min-height: 0; } .st .lvb .lv, .st .lvb .fd.v { height: 100%; } .st .ms { padding: 0 3px; } .st.master { flex-basis: 170px; border-left: 1px solid var(--line); padding-left: 10px; gap: 4px; } .st.master > .tn { font-size: 14px; font-stretch: 100%; }
 .F .calm .addto { margin-left: 0; } .F .lvb .lv { position: relative; } .F .lvb .lv.v .offmark { position: absolute; left: 3px; bottom: 3px; right: auto; }
 .F .tempo .sk { display: none; } .F.small .top { gap: 2px; } .F.small .pan2 { margin-left: 2px; padding-left: 6px; } .F.small .ics { gap: 2px; }
+/* In the mixer panel an unused send is a faint ring: here is where you come to turn one up. */
+.F .bm :is(.kn.mini.zero, .kn.mini.no) { opacity: .4; } .F .bm .st:is(:hover, :focus-within, .sel) .kn.mini { opacity: 1; }
+.bw { display: none; font-size: 12px; } .small .bw { display: inline; } .st-live .bw, .st-unsaved .bw { display: none; }

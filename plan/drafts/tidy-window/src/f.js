@@ -16,7 +16,7 @@ const isLow = () => !!S.lo[S.view], what = () => S.view === "sound" ? "mixer" : 
 /** The panel below: the chosen track, or the mixer. Pressing the one that's open shuts it. */
 const below = (t) => {
   const open = isLow(), w = what(), tog = (k, n, st = "") => `<button type="button" data-do="fopen:${k}" data-f="fopen:${k}" style="${st}" aria-pressed="${open && w === k}" aria-label="${esc(n)}, ${open && w === k ? "hide" : "show"}">${esc(n)}</button>`;
-  const togs = `<span class="ch ftog" role="group" aria-label="Below">${S.view === "sound" ? "" : tog("track", t.name, tint(t))}${S.view === "clips" ? "" : tog("mixer", "Mixer")}</span>`, end = btn(open ? "Hide" : "Show", "fopen:" + w, "s q");
+  const togs = `<span class="ch ftog" role="group" aria-label="Below">${S.view === "sound" ? "" : tog("track", t.name, tint(t))}${S.view !== "clips" ? tog("mixer", "Mixer") : small() ? `<button type="button" data-do="fclips" data-f="fclips" aria-pressed="${!open}">Mixer</button>` : ""}</span>`, end = btn(open ? "Hide" : "Show", "fopen:" + w, "s q");
   const tabs = open && w === "track" ? editorHead(t).replace(/^<span class="who-is".*?<\/span>/, "") : "", bar = `<div class="gtools">${togs}${tabs}<span class="sp"></span>${end}</div>`;
   const graphed = S.tab === "Sound" || (!t.clips.length && S.tab !== "Automation");
   return `<section class="low${open ? "" : " shut"} is-${w}" aria-label="${w === "mixer" ? "Mixer" : esc(t.name)}">${!open ? bar : w === "mixer" ? bar + mixer() : graphed ? gmain({ t, both: false, extra: "" }).replace(/<b class="who-is".*?<\/b>/, () => togs + tabs).replace(/<\/div><div class="canvas"/, () => `${end}</div><div class="canvas"`) : bar + editor(t)}</section>`;
@@ -32,14 +32,16 @@ const LAYOUT = {
   esc() { const key = S.view === "sound" ? "agents2" : "agents"; if (S[key]) { S[key] = false; return true; } if (isLow()) { S.lo[S.view] = false; S.focus = what() === "track" ? "sel:" + S.sel : "fopen:mixer"; return true; } if (S.pins) { S.pins = false; return true; } },
   room: () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - ((S.view === "sound" ? S.agents2 : S.agents) ? 236 : 0) - 14,
   /** What's chosen stays in sight, in the song, the clips and the mixer. */
-  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); for (const [q, step] of [[".cols", 86], [".mcols", 76]]) { const l = $(q); if (l) l.scrollLeft = Math.ceil(l.scrollLeft / step) * step; } const l = $(".song"); if (l) l.scrollTop = Math.ceil(l.scrollTop / 49) * 49; },
+  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; if (!isLow()) return; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); for (const [q, step] of [[".cols", 86], [".mcols", 76]]) { const l = $(q); if (l) l.scrollLeft = Math.ceil(l.scrollLeft / step) * step; } const l = $(".song"); if (l) l.scrollTop = Math.ceil(l.scrollTop / 49) * 49; },
   window() {
-    const t = selected(), snd = S.view === "sound", ag = snd ? S.agents2 : S.agents, off = song.macros.filter((m) => m.off).length; if (S.was === undefined) S.was = S.sel;
+    const t = selected(), snd = S.view === "sound", ag = snd ? S.agents2 : S.agents, off = song.macros.filter((m) => m.off).length; if (S.kindWas !== S.kind + S.size) { S.kindWas = S.kind + S.size; if (small()) S.browser = S.kind === "empty"; } if (S.was === undefined) S.was = S.sel;
     const press = (h, on) => h.replace("<button", `<button aria-pressed="${!!on}"`);
-    return topbar({ end: `<span class="ics pan2">${press(ibtn("macros", "Pinned knobs", "pins", off ? `Automation off: ${off}` : "", "", song.macros.length || ""), S.pins).replace("</button>", `<span class="pw">Pinned</span></button>`)}${press(ibtn("browser", "Browser", "browser", "Sounds, effects and folders"), S.browser)}${press(ibtn("agents", "Agents", "agents", "Upcoming changes and history", "", song.waiting.length || ""), ag)}</span>` }) + `
+    return topbar({ end: `<span class="ics pan2">${press(ibtn("macros", "Pinned knobs", "pins", off ? `Automation off: ${off}` : "", "", song.macros.length || ""), S.pins).replace("</button>", `<span class="pw">Pinned</span></button>`)}${press(ibtn("browser", "Browser", "browser", "Sounds, effects and folders"), S.browser).replace("</button>", `<span class="bw">Browser</span></button>`)}${press(ibtn("agents", "Agents", "agents", "Upcoming changes and history", "", song.waiting.length || ""), ag)}</span>` }) + `
 ${S.pins ? pinned("mrowtop") || `<div class="mrowtop"><span class="dim">Nothing pinned. Right-click a rack’s knob to pin it.</span><span class="mend">${btn("+ Macro", "none", "s")}</span></div>` : ""}
 <div class="mid">${S.browser ? browser() : ""}<main><div class="centre"><div class="work">${snd || !song.waiting.length || (small() && isLow()) ? "" : next8()}${S.view === "song" ? songView({ master: !(isLow() && what() === "mixer") }) : snd ? graphView() : clipsView()}</div>${ag ? agentsPanel() : ""}</div>${below(t)}</main></div>`;
   },
 };
+/** In Clips at the small size the mixer half of the strips and the panel share one place. */
+DO.fclips = () => (S.lo.clips = false);
 DO.pins = () => (S.pins = !S.pins);
 DO.fopen = (k) => { const on = isLow() && what() === k; if (S.view === "song") S.what = k; S.lo[S.view] = !on; if (k === "track") S.was = S.sel; };

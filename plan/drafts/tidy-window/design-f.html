@@ -419,7 +419,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre {
 /* F stands on A's sheet, which is put in before this one. */
 .F .top { border: 0; } .F .ib:not(.lit):not([aria-pressed="true"]) { background: none; } .F .views kbd { display: none; } .pw { font-size: 12px; } .small .pw, .st-live .pw, .st-unsaved .pw { display: none; } .st-live .wo, .st-unsaved .wo { display: none; }
 .F .browser { background: #182b27; border: 0; } .F .agentsp { background: #182b27; border: 0; } .F .mrowtop { border: 0; }
-.F .clip.empty { background: #11201d; } .F .row { background: none; color: var(--dim); } .F .mct { max-height: none; gap: 4px; padding-bottom: 8px; } .F .cb .out { color: var(--dim); } .F .rowsc .cb { height: 204px; } .F .rowsc .cb:not(:has(.sl)) { height: 150px; } .cols .lvb .fd.v, .cols .lvb .lv { height: 84px; } .F .mix > .col { border-color: var(--line); } .F .cols > .col { scroll-margin-left: 70px; } .F .cb { padding-bottom: 6px; }
+.F .clip.empty { background: #11201d; } .F .row { background: none; color: var(--dim); } .F .mct { max-height: none; gap: 4px; padding-bottom: 8px; } .F .cb .out { color: var(--dim); } .F .rowsc .cb { height: 204px; } .F .rowsc .cb:not(:has(.sl)) { height: 150px; } .cols .lvb .fd.v, .cols .lvb .lv { height: 84px; } .F .mix > .col { border-color: var(--line); } .cols { scroll-padding-left: 70px; } .F .cb { padding-bottom: 6px; }
 .F :is(.mbody, .ret) .chip { background: none; padding: 0 4px; } .F :is(.mbody, .ret) .chip:hover { background: var(--raised); }
 /* Out of sight or dim until its track is pointed at, chosen, or reached with the keyboard. */
 .F :is(.kn.mini.zero, .kn.mini.no, .nu:not(.on), .sd > .lt) { opacity: 0; transition: opacity .1s; } .F :is(.calm, .ms[aria-pressed="false"], .fold) { opacity: .6; } .F :is(.col, .srow, .st) .ms[aria-pressed="false"] { background: none; }
@@ -429,13 +429,16 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre {
 .low .gtools { min-height: 42px; } .low.shut .gtools, .low.is-mixer .gtools { border: 0; } .low .edit { flex: 1; min-height: 0; padding: 10px; } .ftog button { color: var(--c, inherit); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .small .gtools kbd, .small .low .gtools .b.rest { display: none; } .small .gtools { gap: 6px; padding: 0 8px; }
 /* At the small size the clips and an open panel share the window: the mixer half of the strips gives way. */
-.small.v-clips.hasd .cols .cb { display: none; } .small.v-clips.hasd .key { display: none; }
+.small.v-clips.hasd .cols .cb { height: auto !important; padding: 2px 0 6px; } .small.v-clips.hasd .cols .cb > :not(.stopb) { display: none; } .small.v-clips.hasd .rowsc .ct > .b { display: none; } .small.v-clips.hasd .key { display: none; }
 .bm { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 0 12px 8px; } .mcols { flex: 1; min-width: 0; display: flex; gap: 4px; overflow: auto hidden; }
 .bm .names { flex: 0 0 100px; display: flex; flex-direction: column; font-size: 12px; } .bm .names > * { min-height: 26px; display: flex; align-items: center; font-size: 12px; } .st { flex: 0 0 72px; min-width: 0; display: flex; flex-direction: column; } .st > .tn { min-height: 26px; font-size: 12px; font-stretch: 88%; flex: none; } .st.sel > .tn { box-shadow: inset 0 -2px var(--ink); }
 .st .out { background: none; justify-content: flex-start; padding: 0; overflow: hidden; min-height: 26px; color: var(--dim); } .snd { display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: 12px; font-variant-numeric: tabular-nums; } .st .pan { height: 26px; flex: none; }
 .st .lvb { gap: 4px; flex: 1; min-height: 0; } .st .lvb .lv, .st .lvb .fd.v { height: 100%; } .st .ms { padding: 0 3px; } .st.master { flex-basis: 170px; border-left: 1px solid var(--line); padding-left: 10px; gap: 4px; } .st.master > .tn { font-size: 14px; font-stretch: 100%; }
 .F .calm .addto { margin-left: 0; } .F .lvb .lv { position: relative; } .F .lvb .lv.v .offmark { position: absolute; left: 3px; bottom: 3px; right: auto; }
 .F .tempo .sk { display: none; } .F.small .top { gap: 2px; } .F.small .pan2 { margin-left: 2px; padding-left: 6px; } .F.small .ics { gap: 2px; }
+/* In the mixer panel an unused send is a faint ring: here is where you come to turn one up. */
+.F .bm :is(.kn.mini.zero, .kn.mini.no) { opacity: .4; } .F .bm .st:is(:hover, :focus-within, .sel) .kn.mini { opacity: 1; }
+.bw { display: none; font-size: 12px; } .small .bw { display: inline; } .st-live .bw, .st-unsaved .bw { display: none; }
 </style>
 <div id="strip"><b>Drawing F: the one we recommend, the best of A, B, D and E</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>Also <button data-state="">Ordinary</button><button data-state="live">Looping, solo</button><button data-state="unsaved">Not saved</button><button data-state="stopped">dawai stopped</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master. Right-click anything.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>
@@ -1032,12 +1035,12 @@ Object.assign(DO, {
     h.boxes.splice(at[0], 0, r); S.pick = [r.id]; S.sel = h.id; notice(`${mine.length} ${mine.length > 1 ? "devices" : "device"} grouped into a rack`);
   },
   ungroup(id) { const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1, ...b.boxes); if (b.note) t.note = b.note; if (b.mods) t.mods = [...(t.mods ?? []), ...b.mods]; S.open = null; S.pick = []; notice(`${b.name} ungrouped`); },
-  rackknob(id) { const { b } = boxOf(id); keepPast(); b.knobs.push({ n: `Knob ${b.knobs.length + 1}`, v: 0.5, t: "50 %", to: [] }); b.open = true; S.whole = false; S.z = 1; S.map = ["rk", id, b.knobs.length - 1]; },
+  rackknob(id) { const { b } = boxOf(id); keepPast(); b.knobs.push({ n: `Knob ${b.knobs.length + 1}`, v: 0.5, t: "50 %", to: [] }); b.open = true; S.whole = false; S.z = 1; S.open = null; S.map = ["rk", id, b.knobs.length - 1]; },
   mapfrom(k, id, i) { if (k === "rk") boxOf(id).b.open = true; S.sel = rootOf(id)?.id ?? S.sel; S.view = "sound"; S.whole = false; S.z = 1; S.open = null; S.map = [k, id, i]; }, mapdone() { S.map = null; },
-  mapto(at) {
+  mapto(at, pulled) {
     const [, id, i] = at.split(":"), [k, from, n] = S.map, q = k === "mod" ? modOf(from) : boxOf(from).b.knobs[n], to = q.to ??= [];
     if (id === from || (k === "rk" && !boxOf(from).b.boxes.some((x) => x.id === id))) return notice("Choose a knob inside this rack", false);
-    keepPast(); const old = to.findIndex(([x, y]) => x === id && y === +i); if (old >= 0) to.splice(old, 1); else { to.push([id, +i]); if (/^Knob \d+$/.test(q.n ?? "")) q.n = boxOf(id).b.knobs[i].n; }
+    const old = to.findIndex(([x, y]) => x === id && y === +i); if (old >= 0 && pulled) return notice("Already connected", false); keepPast(); if (old >= 0) { to.splice(old, 1); notice("Disconnected"); } else { to.push([id, +i]); if (/^Knob \d+$/.test(q.n ?? "")) q.n = boxOf(id).b.knobs[i].n; }
   },
   cut(what, id, a, b) { keepPast(); if (what === "cut") modOf(id).to.splice(+a, 1); else boxOf(id).b.knobs[a].to.splice(+b, 1); S.open = null; notice("Disconnected"); },
   uncable(id, i) { keepPast(); const drop1 = (l) => { const j = l.findIndex(([a, b]) => a === id && b === +i); if (j >= 0) l.splice(j, 1); }; for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { (h.mods ?? []).forEach((m) => drop1(m.to)); if (h.rack) h.knobs.forEach((k) => k.to && drop1(k.to)); } S.open = null; notice("Disconnected"); },
@@ -1060,7 +1063,7 @@ const cutPop = (a) => { const [what, id, x, y] = a.split("~"), src = what === "c
 let pull;
 addEventListener("pointerdown", (e) => { S.shift = e.shiftKey; if (S.map && !e.button) { const k = e.target.closest?.('.graph .dv [data-set^="knob:"]'); if (k) { e.preventDefault(); e.stopImmediatePropagation(); DO.mapto(k.dataset.set); render(); } return; } const p = e.target.closest?.("[data-port]"); if (!p) return; e.preventDefault(); e.stopImmediatePropagation(); const r = p.getBoundingClientRect(), w = $("#win").getBoundingClientRect(); pull = { p: p.dataset.port, a: [r.left + r.width / 2 - w.left, r.top + r.height / 2 - w.top] }; }, true);
 addEventListener("pointermove", (e) => { const o = e.target.closest?.("[data-over]")?.dataset.over; if (S.whole && !press && o !== S.over) { S.over = o; lightSends(); } if (!pull) return; const w = $("#win").getBoundingClientRect(), k = document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('.graph [data-set^="knob:"]')).find(Boolean); $$(".hitk").forEach((x) => x.classList.remove("hitk")); k?.classList.add("hitk"); pull.k = k?.dataset.set; $("#wires").innerHTML = `<path d="${drop(pull.a, [e.clientX - w.left, e.clientY - w.top])}" stroke-dasharray="4 4"/>`; });
-addEventListener("pointerup", () => { if (!pull) return; const { p, k } = pull; pull = null; $("#wires").innerHTML = ""; if (k) { S.map = p.split(":"); DO.mapto(k); S.map = null; } render(); });
+addEventListener("pointerup", () => { if (!pull) return; const { p, k } = pull; pull = null; $("#wires").innerHTML = ""; if (k) { S.map = p.split(":"); DO.mapto(k, true); S.map = null; } render(); });
 addEventListener("keydown", (e) => { const k = document.activeElement?.closest?.('.graph .dv [data-set^="knob:"]'); S.shift = e.shiftKey; if (S.map && k && e.key === "Enter" && !e.metaKey) { e.preventDefault(); DO.mapto(k.dataset.set); render(); } if ((e.metaKey || e.ctrlKey) && e.key === "g") { e.preventDefault(); DO.group(); render(); } if (e.key === "Escape" && S.map) { S.map = null; render(); } });
 
 /** A shade at an edge of the graph with more behind it. */
@@ -1089,7 +1092,7 @@ const isLow = () => !!S.lo[S.view], what = () => S.view === "sound" ? "mixer" : 
 /** The panel below: the chosen track, or the mixer. Pressing the one that's open shuts it. */
 const below = (t) => {
   const open = isLow(), w = what(), tog = (k, n, st = "") => `<button type="button" data-do="fopen:${k}" data-f="fopen:${k}" style="${st}" aria-pressed="${open && w === k}" aria-label="${esc(n)}, ${open && w === k ? "hide" : "show"}">${esc(n)}</button>`;
-  const togs = `<span class="ch ftog" role="group" aria-label="Below">${S.view === "sound" ? "" : tog("track", t.name, tint(t))}${S.view === "clips" ? "" : tog("mixer", "Mixer")}</span>`, end = btn(open ? "Hide" : "Show", "fopen:" + w, "s q");
+  const togs = `<span class="ch ftog" role="group" aria-label="Below">${S.view === "sound" ? "" : tog("track", t.name, tint(t))}${S.view !== "clips" ? tog("mixer", "Mixer") : small() ? `<button type="button" data-do="fclips" data-f="fclips" aria-pressed="${!open}">Mixer</button>` : ""}</span>`, end = btn(open ? "Hide" : "Show", "fopen:" + w, "s q");
   const tabs = open && w === "track" ? editorHead(t).replace(/^<span class="who-is".*?<\/span>/, "") : "", bar = `<div class="gtools">${togs}${tabs}<span class="sp"></span>${end}</div>`;
   const graphed = S.tab === "Sound" || (!t.clips.length && S.tab !== "Automation");
   return `<section class="low${open ? "" : " shut"} is-${w}" aria-label="${w === "mixer" ? "Mixer" : esc(t.name)}">${!open ? bar : w === "mixer" ? bar + mixer() : graphed ? gmain({ t, both: false, extra: "" }).replace(/<b class="who-is".*?<\/b>/, () => togs + tabs).replace(/<\/div><div class="canvas"/, () => `${end}</div><div class="canvas"`) : bar + editor(t)}</section>`;
@@ -1105,15 +1108,17 @@ const LAYOUT = {
   esc() { const key = S.view === "sound" ? "agents2" : "agents"; if (S[key]) { S[key] = false; return true; } if (isLow()) { S.lo[S.view] = false; S.focus = what() === "track" ? "sel:" + S.sel : "fopen:mixer"; return true; } if (S.pins) { S.pins = false; return true; } },
   room: () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - ((S.view === "sound" ? S.agents2 : S.agents) ? 236 : 0) - 14,
   /** What's chosen stays in sight, in the song, the clips and the mixer. */
-  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); for (const [q, step] of [[".cols", 86], [".mcols", 76]]) { const l = $(q); if (l) l.scrollLeft = Math.ceil(l.scrollLeft / step) * step; } const l = $(".song"); if (l) l.scrollTop = Math.ceil(l.scrollTop / 49) * 49; },
+  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; if (!isLow()) return; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); for (const [q, step] of [[".cols", 86], [".mcols", 76]]) { const l = $(q); if (l) l.scrollLeft = Math.ceil(l.scrollLeft / step) * step; } const l = $(".song"); if (l) l.scrollTop = Math.ceil(l.scrollTop / 49) * 49; },
   window() {
-    const t = selected(), snd = S.view === "sound", ag = snd ? S.agents2 : S.agents, off = song.macros.filter((m) => m.off).length; if (S.was === undefined) S.was = S.sel;
+    const t = selected(), snd = S.view === "sound", ag = snd ? S.agents2 : S.agents, off = song.macros.filter((m) => m.off).length; if (S.kindWas !== S.kind + S.size) { S.kindWas = S.kind + S.size; if (small()) S.browser = S.kind === "empty"; } if (S.was === undefined) S.was = S.sel;
     const press = (h, on) => h.replace("<button", `<button aria-pressed="${!!on}"`);
-    return topbar({ end: `<span class="ics pan2">${press(ibtn("macros", "Pinned knobs", "pins", off ? `Automation off: ${off}` : "", "", song.macros.length || ""), S.pins).replace("</button>", `<span class="pw">Pinned</span></button>`)}${press(ibtn("browser", "Browser", "browser", "Sounds, effects and folders"), S.browser)}${press(ibtn("agents", "Agents", "agents", "Upcoming changes and history", "", song.waiting.length || ""), ag)}</span>` }) + `
+    return topbar({ end: `<span class="ics pan2">${press(ibtn("macros", "Pinned knobs", "pins", off ? `Automation off: ${off}` : "", "", song.macros.length || ""), S.pins).replace("</button>", `<span class="pw">Pinned</span></button>`)}${press(ibtn("browser", "Browser", "browser", "Sounds, effects and folders"), S.browser).replace("</button>", `<span class="bw">Browser</span></button>`)}${press(ibtn("agents", "Agents", "agents", "Upcoming changes and history", "", song.waiting.length || ""), ag)}</span>` }) + `
 ${S.pins ? pinned("mrowtop") || `<div class="mrowtop"><span class="dim">Nothing pinned. Right-click a rack’s knob to pin it.</span><span class="mend">${btn("+ Macro", "none", "s")}</span></div>` : ""}
 <div class="mid">${S.browser ? browser() : ""}<main><div class="centre"><div class="work">${snd || !song.waiting.length || (small() && isLow()) ? "" : next8()}${S.view === "song" ? songView({ master: !(isLow() && what() === "mixer") }) : snd ? graphView() : clipsView()}</div>${ag ? agentsPanel() : ""}</div>${below(t)}</main></div>`;
   },
 };
+/** In Clips at the small size the mixer half of the strips and the panel share one place. */
+DO.fclips = () => (S.lo.clips = false);
 DO.pins = () => (S.pins = !S.pins);
 DO.fopen = (k) => { const on = isLow() && what() === k; if (S.view === "song") S.what = k; S.lo[S.view] = !on; if (k === "track") S.was = S.sel; };
 start();</script></html>

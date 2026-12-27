@@ -1013,12 +1013,12 @@ Object.assign(DO, {
     h.boxes.splice(at[0], 0, r); S.pick = [r.id]; S.sel = h.id; notice(`${mine.length} ${mine.length > 1 ? "devices" : "device"} grouped into a rack`);
   },
   ungroup(id) { const { t, i, b } = boxOf(id); keepPast(); t.boxes.splice(i, 1, ...b.boxes); if (b.note) t.note = b.note; if (b.mods) t.mods = [...(t.mods ?? []), ...b.mods]; S.open = null; S.pick = []; notice(`${b.name} ungrouped`); },
-  rackknob(id) { const { b } = boxOf(id); keepPast(); b.knobs.push({ n: `Knob ${b.knobs.length + 1}`, v: 0.5, t: "50 %", to: [] }); b.open = true; S.whole = false; S.z = 1; S.map = ["rk", id, b.knobs.length - 1]; },
+  rackknob(id) { const { b } = boxOf(id); keepPast(); b.knobs.push({ n: `Knob ${b.knobs.length + 1}`, v: 0.5, t: "50 %", to: [] }); b.open = true; S.whole = false; S.z = 1; S.open = null; S.map = ["rk", id, b.knobs.length - 1]; },
   mapfrom(k, id, i) { if (k === "rk") boxOf(id).b.open = true; S.sel = rootOf(id)?.id ?? S.sel; S.view = "sound"; S.whole = false; S.z = 1; S.open = null; S.map = [k, id, i]; }, mapdone() { S.map = null; },
-  mapto(at) {
+  mapto(at, pulled) {
     const [, id, i] = at.split(":"), [k, from, n] = S.map, q = k === "mod" ? modOf(from) : boxOf(from).b.knobs[n], to = q.to ??= [];
     if (id === from || (k === "rk" && !boxOf(from).b.boxes.some((x) => x.id === id))) return notice("Choose a knob inside this rack", false);
-    keepPast(); const old = to.findIndex(([x, y]) => x === id && y === +i); if (old >= 0) to.splice(old, 1); else { to.push([id, +i]); if (/^Knob \d+$/.test(q.n ?? "")) q.n = boxOf(id).b.knobs[i].n; }
+    const old = to.findIndex(([x, y]) => x === id && y === +i); if (old >= 0 && pulled) return notice("Already connected", false); keepPast(); if (old >= 0) { to.splice(old, 1); notice("Disconnected"); } else { to.push([id, +i]); if (/^Knob \d+$/.test(q.n ?? "")) q.n = boxOf(id).b.knobs[i].n; }
   },
   cut(what, id, a, b) { keepPast(); if (what === "cut") modOf(id).to.splice(+a, 1); else boxOf(id).b.knobs[a].to.splice(+b, 1); S.open = null; notice("Disconnected"); },
   uncable(id, i) { keepPast(); const drop1 = (l) => { const j = l.findIndex(([a, b]) => a === id && b === +i); if (j >= 0) l.splice(j, 1); }; for (const t of all()) for (const h of [t, ...t.boxes.filter((b) => b.rack)]) { (h.mods ?? []).forEach((m) => drop1(m.to)); if (h.rack) h.knobs.forEach((k) => k.to && drop1(k.to)); } S.open = null; notice("Disconnected"); },
@@ -1041,7 +1041,7 @@ const cutPop = (a) => { const [what, id, x, y] = a.split("~"), src = what === "c
 let pull;
 addEventListener("pointerdown", (e) => { S.shift = e.shiftKey; if (S.map && !e.button) { const k = e.target.closest?.('.graph .dv [data-set^="knob:"]'); if (k) { e.preventDefault(); e.stopImmediatePropagation(); DO.mapto(k.dataset.set); render(); } return; } const p = e.target.closest?.("[data-port]"); if (!p) return; e.preventDefault(); e.stopImmediatePropagation(); const r = p.getBoundingClientRect(), w = $("#win").getBoundingClientRect(); pull = { p: p.dataset.port, a: [r.left + r.width / 2 - w.left, r.top + r.height / 2 - w.top] }; }, true);
 addEventListener("pointermove", (e) => { const o = e.target.closest?.("[data-over]")?.dataset.over; if (S.whole && !press && o !== S.over) { S.over = o; lightSends(); } if (!pull) return; const w = $("#win").getBoundingClientRect(), k = document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('.graph [data-set^="knob:"]')).find(Boolean); $$(".hitk").forEach((x) => x.classList.remove("hitk")); k?.classList.add("hitk"); pull.k = k?.dataset.set; $("#wires").innerHTML = `<path d="${drop(pull.a, [e.clientX - w.left, e.clientY - w.top])}" stroke-dasharray="4 4"/>`; });
-addEventListener("pointerup", () => { if (!pull) return; const { p, k } = pull; pull = null; $("#wires").innerHTML = ""; if (k) { S.map = p.split(":"); DO.mapto(k); S.map = null; } render(); });
+addEventListener("pointerup", () => { if (!pull) return; const { p, k } = pull; pull = null; $("#wires").innerHTML = ""; if (k) { S.map = p.split(":"); DO.mapto(k, true); S.map = null; } render(); });
 addEventListener("keydown", (e) => { const k = document.activeElement?.closest?.('.graph .dv [data-set^="knob:"]'); S.shift = e.shiftKey; if (S.map && k && e.key === "Enter" && !e.metaKey) { e.preventDefault(); DO.mapto(k.dataset.set); render(); } if ((e.metaKey || e.ctrlKey) && e.key === "g") { e.preventDefault(); DO.group(); render(); } if (e.key === "Escape" && S.map) { S.map = null; render(); } });
 
 /** A shade at an edge of the graph with more behind it. */
