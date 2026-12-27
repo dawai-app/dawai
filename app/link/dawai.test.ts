@@ -869,6 +869,21 @@ test("how far a cable moves a setting shows what's heard too, until an edit land
   assert.equal(text(), later, "it has landed");
 });
 
+test("a tempo, and how far a macro moves it, show what's heard too, until an edit lands", async () => {
+  const macro = "n900" as Id;
+  const { pretend, dawai } = await start({}, [...SONG, { id: macro, kind: "node", in: "song", is: "macro", name: "Energy", on: true, tempo: 10 }] as Whole["song"]);
+  const music = () => dawai.known().music!, bpm = () => music().tempos[0]!.bpm, link = () => music().macros.find((m) => m.id === macro)!.links[0]!.text, seconds = () => music().time.seconds(960 * 4);
+  const [was, moves, long] = [bpm(), link(), seconds()];
+  pretend.by("a2", { set: "b1", field: "bpm", now: was * 2 }, { set: macro, field: "tempo", now: 40 });
+  assert.deepEqual([bpm(), seconds()], [was * 2, long / 2]);
+  const later = link();
+  assert.notEqual(later, moves);
+  pretend.place(9, 9, undefined, {}, {}, {}, { b1: { bpm: { is: was, next: { change: 415, to: was * 2 } } }, [macro]: { tempo: { is: 10, next: { change: 415, to: 40 } } } });
+  assert.deepEqual([bpm(), link(), seconds()], [was, moves, long], "where the song is goes by it too");
+  pretend.place(9);
+  assert.deepEqual([bpm(), link(), seconds()], [was * 2, later, long / 2], "it has landed");
+});
+
 test("where a ramp or a curve has a setting: a hand's value counts before it, and nothing old after a break", async () => {
   const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, at = () => dawai.moving(n, "cutoff"), ramp = { does: "ramp", by: "a2", on: false } as const, says = () => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } }, { [n]: { cutoff: ramp } }), who = () => dawai.mover(n, "cutoff");
   assert.equal(at(), undefined);

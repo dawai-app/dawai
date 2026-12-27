@@ -1974,6 +1974,8 @@ impl Session {
             }
         }
         self.tempos = Some(dice);
+        // A person's can bring forward an edit that moves bars.
+        self.follows_the_bars(counts);
     }
 
     /// Puts bars into the whole song or takes some out, sometimes.

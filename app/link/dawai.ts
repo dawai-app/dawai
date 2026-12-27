@@ -902,14 +902,14 @@ export class Dawai {
   }
 }
 
-/** The settings, and how far cables move one, that are as they were until an edit lands. Of what isn't a number, only a box's
- *  switches and choices, Mute among them: whether it's on, and where a send is taken, show what the song has. */
+/** The settings, how far cables move one, the song's tempos, and how far a macro moves the tempo, that are as they were until an edit
+ *  lands. A box's switches and choices too, Mute among them. Whether a box is on, and where a send is taken, show what the song has. */
 const stillHeard = ({ moving, movers, waits = {} }: PlaceNow, isCable: (id: Id) => boolean): Heard[] => [
   ...Object.entries(movers).flatMap(([node, all]) => Object.entries(all).flatMap(([setting, by]) => {
     const now = moving[node]?.[setting];
     return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: isCable(node as Id) ? setting : `set.${setting}`, now }] : [];
   })),
-  ...Object.entries(waits).flatMap(([node, all]) => Object.entries(all).flatMap(([field, { is }]) => (field.startsWith("set.") ? [{ set: node as Id, field, now: is }] : []))),
+  ...Object.entries(waits).flatMap(([node, all]) => Object.entries(all).flatMap(([field, { is }]) => (field.startsWith("set.") || field === "bpm" || field === "tempo" ? [{ set: node as Id, field, now: is }] : []))),
 ];
 
 /** The request for these steps. */
