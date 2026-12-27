@@ -23,7 +23,7 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from About to lan
   await to.press("Enter");
   await answered();
   const coming = page.getByRole("list", { name: "About to land" });
-  await coming.getByRole("button", { name: /^Cancel: Ramp/ }).waitFor();
+  await coming.getByRole("button", { name: /^Cancel: Fade/ }).waitFor();
   // It begins, and is under way for four bars.
   await pretend(page, (p) => p.land());
   const stop = coming.getByRole("button", { name: "Stop: Fade on Energy" });
