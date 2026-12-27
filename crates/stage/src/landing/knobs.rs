@@ -1,5 +1,5 @@
-//! What's heard of a knob, a switch, a cable's amount, a tempo or where a send is taken while something waits to set it, and which
-//! of what waits still has something to do.
+//! What's heard of a knob, a switch, a cable's amount, a tempo, where a send is taken or what a trigger listens to while something
+//! waits to set it, and which of what waits still has something to do.
 //! Both are worked out anew each time, from what has set it in the song and from what has landed. So it makes no difference in which
 //! order things land, and there's nothing to take back after looking ahead.
 use super::{On, gives_a_setting, gives_a_value, is_as_a_setting, is_for_any_type};
@@ -28,11 +28,12 @@ struct Setter {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Knobs(HashMap<Knob, Vec<Setter>>);
 
-fn knob(fact: &Fact) -> Option<Knob> {
+fn knob(fact: &Fact, on: &On) -> Option<Knob> {
     let Fact::Set { id, field, .. } = fact else {
         return None;
     };
-    (gives_a_setting(fact) || is_as_a_setting(*id, *field)).then_some((*id, *field))
+    let is_one = on.is_source || gives_a_setting(fact) || is_as_a_setting(*id, *field);
+    is_one.then_some((*id, *field))
 }
 
 impl Knobs {
@@ -55,13 +56,13 @@ impl Knobs {
     ) {
         let mut own = vec![];
         for (fact, on) in facts.iter().zip(on) {
-            let (Some(knob), Fact::Set { was, now, .. }) = (knob(fact), fact) else {
+            let (Some(knob), Fact::Set { was, now, .. }) = (knob(fact, on), fact) else {
                 continue;
             };
             let all = self.0.entry(knob).or_default();
             if let Some(last) = all.last_mut().filter(|last| last.number == number) {
                 (last.now, last.on) = (now.clone(), *on);
-                last.is_value &= gives_a_value(fact);
+                last.is_value &= gives_a_value(fact, on);
                 continue;
             }
             own.push(knob);
@@ -70,7 +71,7 @@ impl Knobs {
                 was: was.clone(),
                 now: now.clone(),
                 on: *on,
-                is_value: gives_a_value(fact),
+                is_value: gives_a_value(fact, on),
                 gives_back: vec![],
             });
         }

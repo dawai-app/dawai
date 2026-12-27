@@ -152,7 +152,7 @@ pub struct Gives {
     pub by: u64,
 }
 
-fn gives_a_value(fact: &Fact) -> bool {
+fn gives_a_value(fact: &Fact, on: &On) -> bool {
     let Fact::Set {
         id,
         field,
@@ -164,23 +164,25 @@ fn gives_a_value(fact: &Fact) -> bool {
     };
     let field = field.to_string();
     let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
-    names_none
-        && match id.kind() {
-            Kind::Node => field.starts_with("set.") || field == "on" || field == "tempo",
-            Kind::Cable => field == "amount" || field == "tap",
-            Kind::Tempo => field == "bpm",
-            _ => false,
-        }
+    on.is_source
+        || names_none
+            && match id.kind() {
+                Kind::Node => field.starts_with("set.") || field == "on" || field == "tempo",
+                Kind::Cable => field == "amount" || field == "tap",
+                Kind::Tempo => field == "bpm",
+                _ => false,
+            }
 }
 
 /// Whether they do something to the same thing that isn't a value.
-fn both_do_more(undo: &Change, other: &Change) -> bool {
+fn both_do_more(undo: &Change, on: &[On], other: &Change) -> bool {
     let spot = |fact: &Fact| match fact {
         Fact::Set { id, field, .. } => (*id, Some(*field)),
         fact => (fact.id(), None),
     };
-    let mut more = undo.facts.iter().filter(|fact| !gives_a_value(fact));
-    more.any(|fact| other.facts.iter().any(|its| spot(its) == spot(fact)))
+    let more = undo.facts.iter().zip(on);
+    let mut more = more.filter(|(fact, on)| !gives_a_value(fact, on));
+    more.any(|(fact, _)| other.facts.iter().any(|its| spot(its) == spot(fact)))
 }
 
 /// Which undos do that, once exactly these have landed. `all` is the song's changes but for those that left the queue unheard.
@@ -206,7 +208,7 @@ pub fn gives_back(
             let Fact::Set { id, field, .. } = fact else {
                 continue;
             };
-            if !gives_a_value(fact) {
+            if !gives_a_value(fact, on) {
                 continue;
             }
             let spot = (*id, field.to_string());
@@ -234,7 +236,7 @@ pub fn gives_back(
                 // An edit is never heard in halves.
                 let waits = older
                     .filter(is_same)
-                    .filter(|n| !both_do_more(change, by_number[n]));
+                    .filter(|n| !both_do_more(change, &made_on[&change.number], by_number[n]));
                 if let Some(waits) = waits.filter(|_| landed.contains(&change.number)) {
                     let mut heard = before.iter().rev();
                     let heard = heard.find(|(n, made_on)| {
@@ -324,6 +326,8 @@ pub struct On {
     /// For a cable with an amount, a curve, its points, a player or another swap: the node that it's for, and the last change
     /// before it to make that another type.
     pub node: Option<(Id, u64)>,
+    /// It sets what a trigger's cable comes from, and doesn't make it a trigger's.
+    pub is_source: bool,
 }
 
 /// The node that a cable with an amount, a curve, a point or a player is for.
@@ -390,6 +394,16 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
                 said.insert(fact.id(), change.number);
             }
         }
+        let sets = |fact: &Fact, id: Id, name: &str| {
+            matches!(fact, Fact::Set { id: its, field, .. } if *its == id && field.to_string() == name)
+        };
+        let is_source = |fact: &Fact| {
+            let id = fact.id();
+            let into = whole.get(&id).and_then(|record| record.get("into"));
+            sets(fact, id, "from")
+                && into == Some(&"trigger".into())
+                && !change.facts.iter().any(|fact| sets(fact, id, "into"))
+        };
         let on = change.facts.iter().zip(nodes).map(|(fact, node)| {
             let last = |of: &BTreeMap<Id, u64>| of.get(&fact.id()).copied().unwrap_or(0);
             let copy = last(&copies);
@@ -412,6 +426,7 @@ pub fn made_on(start: &Records, song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u
                 copy,
                 of_type,
                 node,
+                is_source: is_source(fact),
             }
         });
         Some((change.number, on.collect()))

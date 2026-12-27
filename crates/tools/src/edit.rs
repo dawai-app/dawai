@@ -527,7 +527,8 @@ fn put_together(
     moves.retain(|one| !changes.contains(one));
     let cut = making.cut;
     let reads = making.reads;
-    let (steps, outcome) = making.draft.done();
+    let (mut steps, mut outcome) = making.draft.done();
+    connect::keep_a_triggers_cable(song.records(), &mut steps, &mut of, &mut outcome);
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
     let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
     if let Some((_, name, n)) = silent.next() {

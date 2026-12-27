@@ -45,6 +45,9 @@ struct On {
     needs: Option<(Id, Field, u64)>,
     /// What there was in [`Landing::is`] for this record.
     is: Option<(Field, u64)>,
+    /// It sets where a trigger's cable comes from. That's undone as a setting is. Where a sound cable comes from isn't: that's set
+    /// when a box is put in between others, with cables that belong together.
+    is_source: bool,
 }
 
 /// The second part of a clip that was cut in two.
@@ -504,8 +507,9 @@ fn is_for_any_type(id: Id, field: Field) -> bool {
     id.kind() == Kind::Node && ["on", "tempo"].contains(&field.to_string().as_str())
 }
 
-/// A setting of a node, or what's undone as one. Not one that names something, such as a recording.
-fn gives_a_value(fact: &Fact) -> bool {
+/// A setting of a node, or what's undone as one. Not one that names something, such as a recording, but for what a trigger's cable
+/// comes from.
+fn gives_a_value(fact: &Fact, on: &On) -> bool {
     let Fact::Set {
         id,
         field,
@@ -516,7 +520,25 @@ fn gives_a_value(fact: &Fact) -> bool {
         return false;
     };
     let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
-    names_none && (gives_a_setting(fact) || is_as_a_setting(*id, *field))
+    on.is_source || names_none && (gives_a_setting(fact) || is_as_a_setting(*id, *field))
+}
+
+/// Whether this is a cable into a trigger.
+fn is_a_triggers(records: &Records, id: Id) -> bool {
+    let into = || records.get(id)?.get("into")?.text();
+    id.kind() == Kind::Cable && into() == Some("trigger")
+}
+
+/// As in [`On::is_source`], and not if the same change makes it a trigger's. `song` is with the whole change.
+fn sets_a_source(song: &Records, change: &Change, fact: &Fact) -> bool {
+    let id = fact.id();
+    is_a_triggers(song, id)
+        && sets_own(fact, id, "from")
+        && !change.facts.iter().any(|fact| sets_own(fact, id, "into"))
+}
+
+fn sets_own(fact: &Fact, id: Id, name: &str) -> bool {
+    matches!(fact, Fact::Set { id: its, field, .. } if *its == id && field.to_string() == name)
 }
 
 fn sets_the_same(fact: &Fact, id: Id, field: Field) -> bool {
@@ -648,6 +670,7 @@ impl Landing {
                 copy: self.there.get(&id).copied().unwrap_or(0),
                 needs,
                 is: self.is.get(&id).copied(),
+                is_source: sets_a_source(song, change, fact),
             };
             let sets = matches!(fact, Fact::Set { .. });
             if !sets {
@@ -683,10 +706,11 @@ impl Landing {
         let pending = &self.pending;
         let waits = |number| pending.contains_key(&number);
         self.knobs.keep_what_waits(waits);
-        let more = change.facts.iter().filter(|fact| !gives_a_value(fact));
+        let more = change.facts.iter().zip(&change.on);
+        let more = more.filter(|(fact, on)| !gives_a_value(fact, on));
         let more: HashSet<Spot> = match change.undoes.is_empty() {
             true => HashSet::new(),
-            false => more.map(spot).collect(),
+            false => more.map(|(fact, _)| spot(fact)).collect(),
         };
         // It's asked for each knob, and that can be the same one a thousand times.
         let mut known = HashMap::new();
@@ -938,14 +962,17 @@ impl Landing {
 
     /// Whether it does nothing but give values.
     pub fn only_gives_values(&self, number: u64) -> bool {
-        self.pending[&number].facts.iter().all(gives_a_value)
+        let change = &self.pending[&number];
+        let mut facts = change.facts.iter().zip(&change.on);
+        facts.all(|(fact, on)| gives_a_value(fact, on))
     }
 
     /// Whether it still has to set what an older change waits to set too. Undone before either is heard, the song has the older one's
     /// value again, and that isn't to be heard yet.
     pub fn is_over_another(&self, number: u64) -> bool {
-        let mut values = self.still_to_do(number).filter(|fact| gives_a_value(fact));
-        values.any(|fact| {
+        let values = self.still_to_do_on(number);
+        let mut values = values.filter(|(fact, on)| gives_a_value(fact, on));
+        values.any(|(fact, _)| {
             let Fact::Set { id, field, .. } = fact else {
                 return false;
             };
@@ -1798,14 +1825,14 @@ impl Landing {
 
     /// Of these fields, those that a change still waits to set to what the song has. A person who sets them to that has to be
     /// heard at once. Not those of something that isn't there yet, or that a swap which waits makes another type: what's heard is
-    /// another thing then, and setting it would bring all of that forward.
+    /// another thing then, and setting it would bring all of that forward. The same goes for a trigger whose new source isn't there yet.
     pub fn waits_for_the_same(&self, song: &Records, fields: &[(Id, &str)]) -> Vec<(Id, Field)> {
         let mut same = vec![];
         if fields.is_empty() {
             return same;
         }
         for (number, change) in &self.pending {
-            for fact in &change.facts {
+            for (fact, on) in change.facts.iter().zip(&change.on) {
                 let Fact::Set { id, field, now, .. } = fact else {
                     continue;
                 };
@@ -1821,10 +1848,15 @@ impl Landing {
                     |number: Option<u64>| number.is_some_and(|n| self.pending.contains_key(&n));
                 let is_it_that_sounds = || {
                     let node = is_for(song, fact).and_then(|node| self.is.get(&node));
-                    !waits(self.there.get(id).copied()) && !waits(node.map(|(_, by)| *by))
+                    // For where it's taken too: the two go together.
+                    let source = song.value(*id, "from").and_then(|from| from.id());
+                    let source = source.filter(|_| is_a_triggers(song, *id));
+                    !waits(self.there.get(id).copied())
+                        && !waits(node.map(|(_, by)| *by))
+                        && !waits(source.and_then(|source| self.there.get(&source).copied()))
                 };
                 if fields.contains(&(*id, &name))
-                    && gives_a_value(fact)
+                    && gives_a_value(fact, on)
                     && is_the_songs()
                     && is_it_that_sounds()
                     && !self.is_left_alone(*number, fact)
