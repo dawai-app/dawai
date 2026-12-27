@@ -30,6 +30,7 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button.hollow[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .button.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .button.waiting:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.button.mute.waiting[aria-pressed="true"] { box-shadow: none; } /* or its ring would fill the gaps */
 .button.stop.stopped { background: none; color: var(--dim); cursor: default; }
 .button .dot { width: 9px; height: 9px; border-radius: 9px; margin-right: 7px; background: var(--alarm); }
 .button.alarm[aria-pressed="true"] { background: var(--alarm); }

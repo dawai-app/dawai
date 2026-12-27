@@ -202,6 +202,7 @@ export interface Track {
   levelBack?: WayBack;
   panBack?: WayBack;
   muteBack?: WayBack;
+  muteComing?: Setting["coming"]; // a change that waits will mute or unmute it: `to` is 1 or 0
   goes?: Goes[]; // where its sound goes. Without it nobody has said, so there's no button for it
   delays?: true; // it has a Delay, so a way round through it may be allowed
   pan?: number; // 0 is all the way left. Without it, in the centre

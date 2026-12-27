@@ -6,11 +6,11 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField, type Heard } from "./held.ts";
-import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type WillBe, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay, withMade } from "./going.ts";
-import { byOrder, Shown, type Music } from "./shown.ts";
+import { byOrder, Shown, type Music, type WillSet } from "./shown.ts";
 
 /** One of the connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
  *  looked up for each try. */
@@ -137,6 +137,7 @@ export class Dawai {
   #levels: PlaceNow["levels"] = {};
   #moving: PlaceNow["moving"] = {};
   #movers: PlaceNow["movers"] = {};
+  #waits: NonNullable<PlaceNow["waits"]> = {};
   #gone: Gone[] = []; // the tracks that are kept, see going.ts
   #clipsGone: GoneClip[] = [];
   #boxesGone: GoneBox[] = [];
@@ -406,10 +407,12 @@ export class Dawai {
   /** What has it there. Nothing while `moving` gives nothing, or when dawai doesn't know: then nobody may guess. */
   mover = (node: Ref, setting: string): Mover | undefined => (this.moving(node, setting) === undefined ? undefined : this.#movers[node]?.[setting]);
 
-  /** What a change that still waits will set it to. Nothing once a hand or a request of this window has set it: that comes after. */
-  next = (node: Ref, setting: string): WillBe | undefined => {
-    const next = this.#movers[node]?.[setting]?.next;
-    return next && !this.#held.isTaken(node, this.#held.is(node, "cable") ? setting : `set.${setting}`) ? next : undefined;
+  /** What a change that still waits will set it to, a switch or a choice too. Nothing once a hand or a request of this window has
+   *  set it: that comes after. */
+  next = (node: Ref, setting: string): WillSet | undefined => {
+    const field = this.#held.is(node, "cable") ? setting : `set.${setting}`;
+    const next = this.#movers[node]?.[setting]?.next ?? this.#waits[node]?.[field]?.next;
+    return next && !this.#held.isTaken(node, field) ? next : undefined;
   };
 
   /** The tempo that's heard, in quarter notes a minute, while it's moved away from the song's own. Asked on every frame. */
@@ -745,7 +748,7 @@ export class Dawai {
 
   /** Nobody says any more where it is and what's heard. */
   #noPlace() {
-    this.#levels = this.#moving = this.#movers = {};
+    this.#levels = this.#moving = this.#movers = this.#waits = {};
     if (this.#held.waits([])) this.#tell({});
   }
   #watchPlace() {
@@ -757,6 +760,7 @@ export class Dawai {
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
         this.#moving = m.moving;
         this.#movers = m.movers;
+        this.#waits = m.waits ?? {};
         if (this.#held.waits(stillHeard(m, (id) => !!this.#held.is(id, "cable")))) this.#tell({});
         if (m.turn === turn) {
           if (playing) this.#at(m.place, true);
@@ -898,11 +902,15 @@ export class Dawai {
   }
 }
 
-/** The settings, and how far cables move one, that are as they were until an edit lands. */
-const stillHeard = ({ moving, movers }: PlaceNow, isCable: (id: Id) => boolean): Heard[] => Object.entries(movers).flatMap(([node, all]) => Object.entries(all).flatMap(([setting, by]) => {
-  const now = moving[node]?.[setting];
-  return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: isCable(node as Id) ? setting : `set.${setting}`, now }] : [];
-}));
+/** The settings, and how far cables move one, that are as they were until an edit lands. Of what isn't a number, only a box's
+ *  switches and choices, Mute among them: whether it's on, and where a send is taken, show what the song has. */
+const stillHeard = ({ moving, movers, waits = {} }: PlaceNow, isCable: (id: Id) => boolean): Heard[] => [
+  ...Object.entries(movers).flatMap(([node, all]) => Object.entries(all).flatMap(([setting, by]) => {
+    const now = moving[node]?.[setting];
+    return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: isCable(node as Id) ? setting : `set.${setting}`, now }] : [];
+  })),
+  ...Object.entries(waits).flatMap(([node, all]) => Object.entries(all).flatMap(([field, { is }]) => (field.startsWith("set.") ? [{ set: node as Id, field, now: is }] : []))),
+];
 
 /** The request for these steps. */
 function asked({ steps, group, again, turn }: Pending, ask: number): Ask {

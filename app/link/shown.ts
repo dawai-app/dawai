@@ -5,10 +5,12 @@ import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroL
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken, WillBe } from "./messages.ts";
+import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, panWords, place, readStanding, written } from "./units.ts";
 
+/** What a change that waits will set: a number, or a switch's or a choice's own value. */
+export interface WillSet { change: number; to?: number | boolean | string }
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
 /** A macro's link to the tempo has this and the macro's id for its own: it's no cable, but `tempo` on the macro. */
 export const ON_TEMPO = "tempo ";
@@ -50,7 +52,7 @@ export class Shown {
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
   readonly #moving?: (node: Ref, setting: string) => number | undefined;
   readonly #mover?: (node: Ref, setting: string) => Mover | undefined;
-  readonly #next?: (node: Ref, setting: string) => WillBe | undefined;
+  readonly #next?: (node: Ref, setting: string) => WillSet | undefined;
   readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
@@ -72,7 +74,7 @@ export class Shown {
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known.
    *  `next`: what a change that waits will set it to. */
-  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillBe | undefined) {
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined) {
     this.#held = held;
     this.#next = next;
     this.#mover = mover;
@@ -308,6 +310,7 @@ export class Shown {
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
     const levelBy = this.#movers(strip, "level", level), panBy = this.#movers(strip, "pan", pan);
     const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
+    const muteComing = mute && (() => { const next = this.#next?.(mute.id, "mute"); return next && { change: next.change, to: Number(next.to), text: "" }; });
     const goes = this.#goes(t, nodes), sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), lack = this.#lack(nodes);
     // Master's are among what every track can show.
     const main = t.id === "main", automation = main ? undefined : this.#curves.track(t, sound, was?.automation);
@@ -316,7 +319,7 @@ export class Shown {
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
       mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, ...(automation && { automation }), fills: main ? [] : this.#curves.fills(t.id),
     };
@@ -689,7 +692,7 @@ export class Shown {
     const moving = this.#moving;
     return moving && {
       at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); },
-      coming: () => { const next = this.#next?.(node, s.id); return next?.to === undefined ? undefined : { change: next.change, to: place(s, next.to), text: written(s, next.to, this.#names) }; },
+      coming: () => { const next = this.#next?.(node, s.id), to = asNumber(s, next?.to); return !next || to === undefined ? undefined : { change: next.change, to: place(s, to), text: written(s, to, this.#names) }; },
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
       mover: () => {
         const m = this.#mover?.(node, s.id);
@@ -724,7 +727,7 @@ export class Shown {
     const n = this.#held.is(w.to, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === w.into);
     if (!n || !s) return undefined;
     const scale = s.amount && { unit: s.unit, moves: s.moves, ...s.amount }, x = w.amount ?? (s.moves === "times" ? 1 : 0);
-    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, coming: () => { const next = this.#next?.(w.id, "amount"); return next?.to === undefined ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
+    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, coming: () => { const next = this.#next?.(w.id, "amount"); return typeof next?.to !== "number" ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
     if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     const on = at === own ? "" : `${track}: `;
