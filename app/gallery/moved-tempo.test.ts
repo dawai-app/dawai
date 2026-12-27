@@ -84,7 +84,7 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
   for (const [state, hint, way] of [
     ["tempo-you", "96 bpm, moved by you", "Back to 122"],
     ["tempo-agent", "96 bpm, moved by Moss", "Back to 122"],
-    ["tempo-macro", "96 bpm, moved by Energy", "Back to 122"],
+    ["tempo-macro", "96 bpm, mapped: Energy", "Back to 122"],
     ["tempo-ramp", "104 bpm, to 96, moved by Moss", "Back to 122"],
     ["tempo-changes", "96 bpm, moved by Moss", "Song’s tempo"],
   ] as const) {
@@ -107,7 +107,7 @@ test("with “Not saved”, a loop and a solo too, the words beside icons go, an
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
     const word = page.locator(".topbar .keeps .word"), clear = page.getByRole("button", { name: "Clear solo" });
     const fits = async () => assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
-    await page.setViewportSize({ width: 1700, height: 900 }); // room for the words
+    await page.setViewportSize({ width: 1850, height: 900 }); // room for the words
     await settled(page);
     assert.equal(await word.isVisible(), true, state);
     await page.setViewportSize({ width: 1080, height: 700 });
@@ -130,7 +130,7 @@ test("at no width does the top bar run over, and narrower never gives way less",
   for (const state of ["tempo-changes&soloed=bass&unsaved", "tempo-ramp&soloed=bass&unsaved=failing", "solo-two", "full"]) {
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on`), steps: number[] = [];
     // Either side of the two widths that always take a step, and the widths the longer words didn't fit at.
-    for (const width of [1700, 1600, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
+    for (const width of [2000, 1850, 1700, 1600, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
       await page.setViewportSize({ width, height: 700 });
       await settled(page);
       const { over, step } = await page.locator(".topbar").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, step: Number(e.dataset.step?.split(" ").at(-1) ?? 0) }));
@@ -138,7 +138,7 @@ test("at no width does the top bar run over, and narrower never gives way less",
       steps.push(step);
     }
     assert.equal(steps[0], 0, `${state}: all of it, with room`);
-    assert.deepEqual(steps, steps.toSorted(), `${state}: narrower never gives way less`);
+    assert.deepEqual(steps, steps.toSorted((a, b) => a - b), `${state}: narrower never gives way less`);
     assert.deepEqual(faults, [], state);
     await page.setViewportSize({ width: 1440, height: 900 });
   }
@@ -148,10 +148,10 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   const { page, faults } = await open();
   const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
   const edits = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => ("field" in s ? [s.field, "now" in s ? s.now : null] : [])));
-  const list = page.getByRole("dialog", { name: "What Energy moves" }), row = list.getByRole("slider", { name: "How far Energy moves the tempo" });
+  const list = page.getByRole("dialog", { name: "Mappings of Energy" }), row = list.getByRole("slider", { name: "How far Energy moves the tempo" });
   const pick = async () => {
-    await page.getByRole("button", { name: /^Moves .*: Energy$/ }).click();
-    await list.getByRole("button", { name: "+ Move something else…" }).click();
+    await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).click();
+    await list.getByRole("button", { name: "+ Map to…" }).click();
     await page.locator(".tempo [data-pick=can]").waitFor();
   };
   // Escape leaves it, and then the button is what it was.
@@ -173,7 +173,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await list.getByText("up to +10 bpm").waitFor();
   assert.deepEqual(await problems(page), []);
   // The check of the screen puts the notice away with Escape, and that closes the list first.
-  await page.getByRole("button", { name: "Moves 2 things: Energy" }).click();
+  await page.getByRole("button", { name: "2 mappings: Energy" }).click();
   // Typed, it goes further than the slider.
   await row.focus();
   await page.keyboard.press("Enter");
@@ -188,14 +188,14 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await page.keyboard.press("Escape");
   // The other way round, from the panel.
   await button(page).click();
-  await panel(page).getByRole("button", { name: "Move this with…" }).click();
+  await panel(page).getByRole("button", { name: "Map to macro…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await row.waitFor();
   await answered();
   assert.deepEqual((await edits()).at(-1), ["tempo", 10]);
   await page.keyboard.press("Escape");
   await button(page).click();
-  await panel(page).getByRole("button", { name: "What moves this" }).waitFor();
+  await panel(page).getByRole("button", { name: "Mappings" }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

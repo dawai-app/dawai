@@ -30,14 +30,14 @@ test("by keyboard: a name opens the panel, a clip that's selected shows in Notes
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "detached" });
   assert.equal(await focused(page), "Bass");
-  // Another name shows that track, the same one again closes it, and so does Close.
+  // Another name shows that track, the same one again closes it, and so does Hide.
   await name(page, "Bass").click();
   await name(page, "Drums").click();
   await page.getByRole("region", { name: "Drums editor" }).waitFor();
   await name(page, "Drums").click();
   await panel.waitFor({ state: "detached" });
   await name(page, "Drums").click();
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await panel.getByRole("button", { name: "Hide", exact: true }).click();
   await panel.waitFor({ state: "detached" });
   assert.equal(await focused(page), "Drums");
   assert.deepEqual(faults, []);

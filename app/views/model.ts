@@ -34,7 +34,8 @@ export interface WayBack { id: string; held?: string; since?: string; again?: st
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
-export interface Sample { id: string; name: string; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+/** `seconds`: how long it is, however its cuts are written. `loops`: it goes round while its note is held. */
+export interface Sample { id: string; name: string; seconds?: number; loops?: true; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
 /** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
 export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
@@ -58,7 +59,9 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { /** Its type, such as "filter". */ is?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: { earlier?: string | null; later?: string | null } }
+export interface Node { /** Its type, such as "filter". */ is?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order }
+/** The boxes it can change places with. `past`: on Master, for a step past the level, what it goes after. */
+export interface Order { earlier?: string | null; later?: string | null; past?: { earlier?: string; later?: string } }
 /** One row of a Notes box. `choke`: its group, 0 for none. */
 export interface Drum { id: string; name: string; note: number; choke: number }
 
@@ -134,9 +137,9 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
-/** `limited`: a limiter comes after the place where an effect is added. `end`: the box whose sound goes out, where a last one can
- *  be added. `clipped`: it has been over 0 dB, and stays said until it's cleared. */
-export type Master = Channel & { clipped?: boolean; limited?: boolean; end?: string };
+/** `limited`: a limiter comes after the place where an effect is added. `clipped`: it
+ *  has been over 0 dB, and stays said until it's cleared. */
+export type Master = Channel & { clipped?: boolean; limited?: boolean };
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
@@ -467,7 +470,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   cannot?: ReadonlySet<string>;
   /** Plays a sound or a recording without putting it in the song, and gives back what stops it. `over` is called if it ends
    *  otherwise, with why nothing is heard, or why dawai wouldn't. */
-  audition?: (what: Given, over: (said?: string, wrong?: string) => void) => (() => void) | void;
+  audition?: (what: Given, over: (said?: string, wrong?: string) => void, heard?: number) => (() => void) | void;
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;

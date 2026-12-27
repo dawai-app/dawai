@@ -1,9 +1,9 @@
-// What stays in place while the views change: the top bar, the macros, the next 8 bars, the browser at the left and the
+// What stays in place while the views change: the top bar, the next 8 bars, the browser at the left and the
 // panel on the right.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   ActionsAt,
-  Blank, Button, Choices, Day, Drawing, Field, Heading, IconButton, Knob, LiveList, Mark, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Day, Drawing, IconButton, LiveList, Mark, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
@@ -13,9 +13,7 @@ import type { Sides } from "./layout.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { playerMenu } from "./clipmenu.ts";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { useConnects, type ShowLink } from "./connecting.tsx";
-import { Moves } from "./moves.tsx";
-import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typing, wayBack, channels, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
+import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, drawn, kept, landsAt, notYet, type Act, type Change, type Fault, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
 import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";
@@ -29,7 +27,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, volume, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; volume?: VolumeNow; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void }) {
+export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, volume, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped, pinned, onPinned }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; volume?: VolumeNow; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void; pinned: boolean; onPinned: (open: boolean) => void }) {
   const tracks = drawn(song), solo = tracks.filter((t) => t.soloed);
   // While dawai can't be reached nothing is drawn as launched. `last`, the song as it was, keeps the button in its place.
   const away = (last ? drawn(last) : tracks).filter((t) => t.launched !== undefined).map((t) => t.name);
@@ -61,6 +59,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       </span>
       {!none && <span className="sides">
         {clipped && <button type="button" className="button master-clipped" aria-label="Clipped on Master. Show it" title="Master has been over 0 dB. Press to see what to do." onClick={onClipped}>Clipped</button>}
+        <span className="pins-button"><IconButton icon="macros" label="Pinned" word="Pinned" hint="Pinned: the macros (K)" count={song.macros.length} counted={song.macros.length ? `${song.macros.length} pinned` : undefined} pressed={pinned} onPress={() => onPinned(!pinned)} /></span>
         <IconButton icon="browser" label="Browser" word="Browser" hint="Browser: sounds, effects and samples" pressed={sides.browser} onPress={() => onSide("browser", !sides.browser)} />
         <IconButton icon="agents" label="Agents" hint="Agents: upcoming changes, players and history" count={upcoming} counted={upcoming ? `${upcoming} upcoming ${upcoming > 1 ? "changes" : "change"}` : undefined} pressed={sides.agents} onPress={() => onSide("agents", !sides.agents)} />
       </span>}
@@ -72,24 +71,26 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
 }
 
 /** While the bar is too wide, and only then, it gives way a step at a time, each only if the ones before weren’t enough.
- *  Names give way by themselves, before any step. `views.css` says what goes at each: 1 the words beside icons, 2 the loop's
- *  bars, an agent's name beside a solo and some of the song's name; 3 things move closer, 4 the button to the next section,
- *  5 the song's name, 6 the button to the start (their keys still work), 7 the tempo, unless it's moved. Then, when all sorts
- *  of things stand there at once: 8 the solo's words ("Clear solo" stays), 9 "bpm", 10 "Restart", 11 "To Song" and
- *  "To 122", 12 the volume's level, which the speaker then opens, 13 closer still. */
+ *  Names give way by themselves. `views.css` says what goes at each: 1 the word "Browser", 2 the word "Pinned", 3 who's here
+ *  may be fewer, 4 the other words beside icons, 5 the loop's bars, an agent's name beside a solo and some of the song's name;
+ *  6 things move closer, 7 the button to the next section, 8 the song's name, 9 the button to the start (their keys still
+ *  work), 10 the tempo, unless it's moved. Then, when all sorts of things stand there at once: 11 the solo's words ("Clear
+ *  solo" stays), 12 "bpm", 13 "Restart", 14 "To Song" and "To 122", 15 the volume's level, which the speaker then opens,
+ *  16 closer still, and the number on Pinned, 17 "3 here" for all the names, 18 less room for a moved tempo, 19 "3". */
+const STEPS = 19;
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
     if (!top) return;
     let step = 0;
-    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].slice(0, ++step).join(" "); };
+    const next = () => { top.dataset.step = Array.from({ length: STEPS }, (_, i) => i + 1).slice(0, ++step).join(" "); };
     delete top.dataset.step;
     // `scrollWidth` doesn't see what only runs into the padding at the right.
     const over = () => {
       const room = top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
       return top.scrollWidth > top.clientWidth || [...top.children].some((e) => !e.matches("[popover]") && e.getBoundingClientRect().right > room + 0.5);
     };
-    while (step < 13 && over()) next();
+    while (step < STEPS && over()) next();
     // A button that gave way with the keyboard on it gives that to Back, which always stays.
     const at = document.activeElement;
     if (at?.closest(".topbar .goto") && !(at as HTMLElement).offsetWidth) top.querySelector<HTMLElement>(".goto-back button")!.focus();
@@ -228,159 +229,6 @@ function About({ who, onConnect }: { who: Person; onConnect?: () => void }) {
   return <><Who who={who} /><span>{now}</span></>;
 }
 
-/** `added`: a macro was just made elsewhere, so its name is ready to type. `shows`: the list to open. */
-/** A setting that "Ramp…" was chosen for. `n`: each time counts. */
-export interface AskRamp { target: MoveTarget; n: number }
-
-export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
-  const [ramp, set] = useState<{ target?: MoveTarget; to: string; over: string }>({ to: "90", over: "4" }), [renaming, rename] = useState<{ id: string; group?: string }>();
-  const connects = useConnects();
-  useEffect(() => { if (added) rename(added); }, [added]);
-  const box = useRef<HTMLDivElement>(null), off = notYet(act, "ramp");
-  // A refusal stays until something is typed or another setting is chosen. The first macro is there until one is.
-  const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0);
-  const macro = (id: string): MoveTarget => ({ box: id, setting: "value" });
-  const chosen = (ramp.target && act.rampOf?.(ramp.target)) || (song.macros[0] && act.rampOf?.(macro(song.macros[0].id)));
-  // The picked one stays listed after the macros, also while a macro is chosen.
-  const [picked, pick] = useState<MoveTarget>(), other = picked && act.rampOf?.(picked);
-  const options = [...song.macros.map((m) => ({ name: m.name, target: macro(m.id) })), ...(other && !("box" in picked! && song.macros.some((m) => m.id === picked!.box)) ? [{ name: other.name, target: picked! }] : [])];
-  // A macro is offered 90 %. Anything else is where it is now: going on to 90 % could be far louder than meant.
-  const isMacro = (at: MoveTarget) => "box" in at && at.setting === "value" && song.macros.some((m) => m.id === at.box);
-  const choose = (target: MoveTarget) => { const is = act.rampOf?.(target); if (is) change({ target, to: isMacro(target) ? "90" : is.percent ? is.text.replace(/\s*%$/, "") : is.text }); };
-  // "to" is selected in an effect of its own: by then the box shows what was asked for.
-  const heard = useRef(0), [asked, ask] = useState(0);
-  // In a window too short for all the big knobs and the box, the box is folded to a button until it's asked for.
-  const [short, setShort] = useState(false), [boxOpen, open] = useState(false), wasShort = useRef(false), folded = short && !boxOpen;
-  const unfold = () => { open(true); ask((n) => n + 1); };
-  useEffect(() => {
-    if (!ramping || heard.current === ramping.n) return;
-    heard.current = ramping.n;
-    pick(ramping.target);
-    choose(ramping.target);
-    unfold();
-  }, [ramping]);
-  const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
-  // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
-  const opened = useRef<{ id: string; name: string }>(undefined), next = useRef<{ gone: string; to?: string }>(undefined);
-  useLayoutEffect(() => {
-    const open = opened.current, there = open && song.macros.find((m) => m.id === open.id);
-    if (there) open.name = there.name;
-    else if (open) { opened.current = undefined; act.lostMacro(open.id, open.name); }
-    const was = next.current;
-    if (!was || song.macros.some((m) => m.id === was.gone)) return;
-    next.current = undefined;
-    if (was.to) column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(was.to)}"] [role=slider]`)?.focus();
-  }, [song.macros]);
-  const remove = (id: string) => {
-    const at = song.macros.findIndex((m) => m.id === id), m = song.macros[at]!;
-    next.current = { gone: id, to: (song.macros[at + 1] ?? song.macros[at - 1])?.id };
-    void act.removeMacro(id, m.name, m.links.length);
-  };
-  // The list opens once the new row is in the song.
-  const shown = useRef(0);
-  useEffect(() => {
-    if (!shows || shown.current === shows.n || !song.macros.find((m) => m.id === shows.macro)?.links.some((l) => l.id === shows.link)) return;
-    shown.current = shows.n;
-    const button = column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(shows.macro)}"] [popovertarget]`);
-    if (button && !document.getElementById(button.getAttribute("popovertarget")!)?.matches(":popover-open")) button.click();
-  }, [shows, song.macros]);
-  // In a low window the column scrolls, so it's brought into sight whole.
-  useEffect(() => { if (no) { open(true); box.current!.scrollIntoView({ block: "nearest" }); } }, [no]);
-  const start = () => {
-    const at = edits.current;
-    void Promise.resolve(act.ramp?.(chosen!.id, ramp.to, ramp.over)).then((no) => { if (at === edits.current) refuse(no || undefined); });
-  };
-  // Only the big knobs scroll. But where not even one of them would fit, the ramp scrolls with them.
-  const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
-  // What moves is made anew, so the keyboard is put back where it was in it.
-  const was = useRef(false), held = useRef(-1);
-  const moving = () => [...column.current!.parentElement!.querySelectorAll<HTMLElement>(".ramp-box :is(select, input, button), .ramp-fold button, .record button")];
-  const measure = () => {
-    const bigs = column.current!, all = bigs.parentElement!, style = getComputedStyle(all), gap = parseFloat(style.rowGap); // closer in a low window
-    const high = (e: Element | null) => (e ? e.getBoundingClientRect().height + gap : 0);
-    const knobs = bigs.querySelectorAll("[data-macro]"), knob = knobs[0]?.getBoundingClientRect().height ?? 0;
-    // What all the knobs take: down to the last one's button, not the room it keeps empty below. Its line, if it has one now,
-    // isn't counted, so that the box doesn't come and go with what moves a knob.
-    const last = knobs[knobs.length - 1], end = last?.querySelector(":scope > button")?.getBoundingClientRect().bottom;
-    const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
-    // "+ Macro" stands closer than the rest, so it takes less.
-    const add = all.querySelector(".add-macro")!, close = getComputedStyle(add);
-    const room = all.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom);
-    // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
-    const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
-    if (isShort !== wasShort.current) {
-      wasShort.current = isShort;
-      setShort(isShort);
-      if (isShort) open(!!full!.contains(document.activeElement));
-    }
-    const fold = all.querySelector(".ramp-fold");
-    const next = room - high(fold ?? full) < knob;
-    if (next === was.current) return;
-    was.current = next;
-    held.current = moving().indexOf(document.activeElement as HTMLElement);
-    setTight(next);
-  };
-  // Where words are cut off at an end of the knobs, they fade out there. Room kept for a line that isn't there is nothing cut off.
-  const edges = () => {
-    const bigs = column.current!, box = bigs.getBoundingClientRect(), last = bigs.lastElementChild;
-    const parts = last?.matches(".macro") ? [...last.querySelectorAll(":scope > :not([popover])")] : last ? [last] : [];
-    bigs.toggleAttribute("data-above", !!bigs.firstElementChild && bigs.firstElementChild.getBoundingClientRect().top < box.top - 0.5);
-    bigs.toggleAttribute("data-below", parts.some((e) => e.getBoundingClientRect().bottom > box.bottom + 0.5));
-  };
-  useLayoutEffect(measure);
-  useLayoutEffect(edges);
-  // A knob's line comes and goes without this being drawn again.
-  useLayoutEffect(() => {
-    const size = new ResizeObserver(edges), lines = new MutationObserver(edges);
-    size.observe(column.current!);
-    lines.observe(column.current!, { childList: true, characterData: true, subtree: true });
-    return () => { size.disconnect(); lines.disconnect(); };
-  }, []);
-  useEffect(() => { if (asked) box.current?.querySelector<HTMLInputElement>("input")?.select(); }, [asked]); // "to"
-  useLayoutEffect(() => moving()[held.current]?.focus(), [tight]);
-  useLayoutEffect(() => {
-    const watch = new ResizeObserver(measure);
-    watch.observe(column.current!.parentElement!);
-    return () => watch.disconnect();
-  }, []);
-  // Neither is there until it works: most of what's in the box would look as if it did.
-  const rest = (<>
-    {!off && chosen && folded && <div className="ramp-fold"><Button kind="quiet" onPress={unfold}>Fade to…</Button></div>}
-    {!off && chosen && <div className={folded ? "ramp-box folded" : "ramp-box"} ref={box}>
-      <Heading>Fade</Heading>
-      <Menu label="What to fade" options={options.map((o) => o.name)} value={chosen.name} onChoose={(name) => choose(options.find((o) => o.name === name)!.target)} />
-      <div aria-live="polite"><Field label="to" unit={chosen.percent ? "%" : undefined} value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
-      <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
-      <Button onPress={start}>Start</Button>
-    </div>}
-  </>);
-  return (
-    <>
-      <div className="bigs" ref={column} onScroll={edges}>
-      {song.macros.map((m) => {
-        const things = m.links.length, moves = things ? `Moves ${things === 1 ? "1 thing" : `${things} things`}` : "Moves nothing yet";
-        return (
-        <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
-          <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
-            back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (connects.takes(m.id) ? "can" : "cannot") : undefined}
-            onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }),
-              { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Remove", onPress: () => remove(m.id) }]} />
-          <Popover kind="quiet" small button={moves} hint={`${moves}: ${m.name}`} label={`What ${m.name} moves`}>
-            <Moves source={m} movers={[...song.macros, ...channels(song).flatMap((t) => t.controls)]} act={act} first={shows?.macro === m.id ? shows : undefined} onPick={() => connects.start(m.id)} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
-          </Popover>
-        </div>
-        );
-      })}
-      {!song.macros.length && <p className="none">No macros yet.</p>}
-      {tight && rest}
-      </div>
-      <span className="add-macro"><Button small onPress={() => void Promise.resolve(act.addMacro()).then((made) => { if (made) rename(made); })}>+ Macro</Button></span>
-      {!tight && rest}
-    </>
-  );
-}
-
 const AHEAD = 8; // bars
 /** A ramp that's under way. It can only be stopped where it is. */
 const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
@@ -438,7 +286,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     if (style && style.getPropertyValue("--into") !== text) style.setProperty("--into", text);
   });
   return (
-    <div className="road" ref={strip}>
+    <div className="road next" ref={strip}>
       <Drawing moves={() => [now.beat(), nextBars(song, now, AHEAD).into]} draw={(c, w, h) => {
         const { into, bars } = nextBars(song, now, AHEAD), wide = w / AHEAD;
         let before = barAt(song, now.beat());
@@ -621,12 +469,12 @@ function SidePanel({ side, name, children }: { side: "browser" | "side"; name: s
 }
 
 /** Puts the parts in their places. */
-export function Frame({ top, browser, macros, road, side, open, master, measurements, about, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; browser?: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; open: boolean; master?: ReactNode; measurements?: ReactNode; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, browser, pinned, road, side, open, master, measurements, about, notices, bar, panel, onPanel, clipped, onSeen, off, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; master?: ReactNode; measurements?: ReactNode; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; clipped?: boolean; onSeen?: () => void; off?: boolean; children: ReactNode }) {
   return (
     <div className={"frame" + (bar ? " picking" : "") + (browser ? " has-browser" : "") + (open ? " has-side" : "")}>
       {top}
+      {pinned}
       {browser && <SidePanel side="browser" name="Browser"><div className="scrolls" {...switchedOff(off)}>{browser}</div></SidePanel>}
-      <aside className="macros" aria-label="Macros" {...switchedOff(off)}>{macros}</aside>
       {road}
       <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       {open && <SidePanel side="side" name={panel}>

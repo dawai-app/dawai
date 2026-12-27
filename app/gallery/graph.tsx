@@ -23,7 +23,7 @@ export function Graph({ song: sent, now, act, trouble, said = [], onSaid = () =>
   });
   const open = useCallback<Open>((what) => { select(what.track); setOpened({ ...what }); }, []);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]);
-  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onRamp() {} });
+  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
   return (
     <Connects value={connecting}>
@@ -32,7 +32,7 @@ export function Graph({ song: sent, now, act, trouble, said = [], onSaid = () =>
           {bar}
           {ask.has("macros") && <div style={{ flex: "none" }}>{song.macros.map((m) => <button key={m.id} type="button" style={{ minHeight: 28 }} ref={(e) => { if (e) macros.current.set(m.id, e); }}>{m.name}</button>)}</div>}
           <GraphView part={{ song, now, act, open, grid: { by: "zoom", triplets: false }, onGrid() {} }} keeping={keeping} selected={selected} onSelect={select} opened={opened}
-            tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} macroAt={macroAt} />
+            tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} open onOpen={() => {}} macroAt={macroAt} />
         </main>
       </div>
       <Notices messages={said} onGone={onSaid} />

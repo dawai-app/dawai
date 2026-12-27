@@ -1,0 +1,26 @@
+/* The browser's categories under the search, its rows with an icon each, and what stands at its foot. */
+
+/* Each on a ground of its own, and in the narrow browser on two lines. */
+.sounds .choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 0 6px; background: none; }
+.sounds .choices button { flex: none; min-height: 24px; padding: 0 7px; background: var(--well); font-size: var(--text-small); }
+.sounds .choices button[data-chosen="true"] { background: var(--lifted); }
+
+/* A few pixels between a row's edge and what's on it, and the headings start where the rows do. */
+.browser .sounds .list > li.line, .browser .sounds .list > li.day { padding-inline: 5px; }
+.sounds .what > .icon { flex: none; align-self: center; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sounds .what > .icon + * { margin-left: -3px; }
+/* A sample's length is short, and whole: its name gives way. */
+.sounds.auditions .line[id^="sound-"] .what > .dim.long { flex: none; }
+/* A search's row has two lines, and the icon stands beside both. */
+.sounds .found .line.flat .top .what { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; justify-items: start; }
+.sounds .found .what > .icon { grid-row: span 2; }
+.sounds .found .what > :not(.icon) { grid-column: 2; }
+.sounds .found .what > .icon + * { margin-left: 0; }
+.browser .sounds .line .top .button { margin-right: 0; }
+
+/* The foot is always in sight, also under a short list, and nothing is scrolled to behind it. */
+.browser > .scrolls:has(> .sounds) { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: 48px; }
+.browser > .scrolls > .sounds { flex: 1 0 auto; display: flex; flex-direction: column; }
+.sounds-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: auto -10px 0; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--ground); }
+.sounds-foot p { margin: 0; font-size: var(--text-small); }
+.sounds-foot button { margin-left: auto; }

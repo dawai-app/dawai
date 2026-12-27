@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- The browser has categories (All, Instruments, Effects, This song) and an icon on each row. A sound shows "Playing" while it's heard. ([#1829](https://github.com/dawai-app/dawai/pull/1829))
+- The left column is gone. Macros stand in a Pinned row that you open from the top bar, or with K. ([#1825](https://github.com/dawai-app/dawai/pull/1825))
+- Effects on Master can be put in any order by hand, also after the limiter. Master no longer says it has no limiter. ([#1828](https://github.com/dawai-app/dawai/pull/1828))
+- For building dawai: the Mac app can ask for a folder with the Mac's own dialog and pass it on to dawai; nothing in the window uses it yet. ([#1826](https://github.com/dawai-app/dawai/pull/1826))
+- For building dawai: dawai can read a folder of sounds that a person picked, and only reads it; nothing shows it yet. ([#1821](https://github.com/dawai-app/dawai/pull/1821))
+- For building dawai: sends are small round knobs in the gallery only; the window is unchanged. ([#1823](https://github.com/dawai-app/dawai/pull/1823))
 - For building dawai: the large track graph shows a line above each device's knobs, in the gallery only; the window is unchanged. ([#1815](https://github.com/dawai-app/dawai/pull/1815))
 - Some settings show plain names in the window, such as Pre-delay and Voices, in History and fades too. Songs keep their settings' ids. ([#1819](https://github.com/dawai-app/dawai/pull/1819))
 - For building dawai: the plan and drawing drop the sentence about Master having no limiter; the window changes later. Words only. ([#1820](https://github.com/dawai-app/dawai/pull/1820))

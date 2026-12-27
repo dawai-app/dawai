@@ -56,7 +56,7 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
         <span className={"more-names" + (hidden ? "" : " no-room")}>
           <Popover item={hidden > 0} kind="quiet" label="Also here" button={
             // As wide whatever it says, or what fits would depend on what it says, and that on what fits.
-            <span className="widest"><span>{fit ? `${hidden} more` : `${all.length} here`}</span><i aria-hidden>{all.length} more</i><i aria-hidden>{all.length} here</i></span>}>
+            <span className="widest"><span>{fit ? `${hidden} more` : <>{all.length}<b className="here"> here</b></>}</span><i aria-hidden>{all.length} more</i><i aria-hidden>{all.length} here</i></span>}>
             <div className="name-list" {...inMore}>{rest.map((p) => <span key={p.name}>{panel(p, true)}</span>)}</div>
           </Popover>
         </span>

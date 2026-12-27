@@ -61,7 +61,7 @@ test("what's inside a Notes box comes after it, in the order the sound goes, and
   w.cable(lfo, drive, "threshold"); w.cable(lfo, filter, "cutoff", { amount: 7 }); w.cable(energy, filter, "cutoff", { amount: 24 }); w.cable(kick.track, drive, "trigger", { tap: "raw" });
   const { now, did } = shown(w.song), track = () => now().tracks[1]!;
   assert.deepEqual(track().nodes.map((n) => [n.name, n.id, n.holds, n.inside]), [["Notes box", notes, true, undefined], ["Sampler", saw, undefined, notes], ["Filter", filter, undefined, notes], ["Compressor", drive, undefined, undefined]]);
-  assert.deepEqual(track().controls.map((k) => [k.name, k.id, k.moves, k.state, k.inside]), [["LFO", idle, undefined, "Moves nothing yet", notes], ["LFO", driver, undefined, "Moves Notes box, LFO depth", notes], ["LFO", lfo, { node: 2, setting: 1 }, undefined, undefined]], "once, under the first thing it moves. One that only moves another says so");
+  assert.deepEqual(track().controls.map((k) => [k.name, k.id, k.moves, k.state, k.inside]), [["LFO", idle, undefined, "Not mapped", notes], ["LFO", driver, undefined, "Moves Notes box, LFO depth", notes], ["LFO", lfo, { node: 2, setting: 1 }, undefined, undefined]], "once, under the first thing it moves. One that only moves another says so");
   assert.deepEqual(track().nodes.map((n) => n.hears?.from), [undefined, undefined, undefined, [kick.track]]);
   assert.deepEqual([now().macros[0]!.moves, track().nodes[2]!.settings[1]!.movedBy], [[{ track: bass.track, node: 2 }], "Energy"]);
   assert.deepEqual(onLine(track()).map((x) => x.at), [0, 1, 2, 3], "with one Notes box, Sound shows it all");
@@ -378,7 +378,7 @@ test("a control that moves much is there once, under the first box, and lists al
   assert.deepEqual(controls().map((k) => k.id).sort(), [lfo, wobble, fade].sort());
   assert.deepEqual([of(lfo).moves, of(lfo).also], [{ node: 0, setting: 1 }, [1]]);
   assert.deepEqual(of(lfo).links!.map((l) => [l.says, l.text, l.to]), [["Compressor threshold", "up to +6 dB", comp], ["Filter cutoff", "up to +24 semitones", filter], ["Wobble depth", "up to +20 %", wobble], ["Level", "up to −3 dB", bass.track]]);
-  assert.deepEqual([of(wobble).state, of(fade).state, of(fade).links!.map((l) => l.says)], ["Moves nothing yet", "Off, moves the pan", ["Pan"]]);
+  assert.deepEqual([of(wobble).state, of(fade).state, of(fade).links!.map((l) => l.says)], ["Not mapped", "Off, moves the pan", ["Pan"]]);
   did({ set: filter, field: "name", was: "filter", now: "Growl" });
   assert.equal(of(lfo).links![1]!.says, "Growl cutoff");
 });
@@ -428,4 +428,18 @@ test("samples that can't be heard are said on their track and on the box that pl
   views.lacks([]);
   assert.deepEqual([of(), views.music().loading], [[[undefined, undefined, undefined], [undefined, undefined, undefined]], undefined]);
   assert.deepEqual(views.music().tracks.map((t) => t.nodes), whole.tracks.map((t) => t.nodes), "and then it's as it was");
+});
+
+test("on Master an effect steps past the level, and not where two sounds join before it", () => {
+  const { eq, limiter, song } = mastered(), { now, did } = shown(song), order = (id: string) => now().master!.nodes.find((n) => n.id === id)!.order!;
+  const own = (is: string) => song.find((t) => t.kind === "node" && t.in === "main" && t.is === is)!.id as Id, [inside, level] = [own("in"), own("level")];
+  assert.deepEqual([order(eq).later, order(eq).past], [level, { later: level }]);
+  assert.deepEqual([order(limiter).earlier, order(limiter).past], [level, { earlier: eq }]);
+  assert.deepEqual([order(eq).earlier, order(limiter).later], [undefined, undefined]);
+  // With nothing else before the level, an effect steps back to right after `in`.
+  did({ set: "w900" as Id, field: "to", now: own("mute") }, { gone: { id: "w901" as Id, kind: "cable", from: eq as Id, to: own("mute"), into: "sound" } as Thing }, { gone: { id: eq as Id, kind: "node", in: "main", is: "eq" } as Thing });
+  assert.deepEqual(order(limiter).past, { earlier: inside });
+  did({ made: { id: "n950" as Id, kind: "node", in: "main", is: "filter", name: "Filter", on: true, x: 0, y: 0 } as Thing }, { made: { id: "w950" as Id, kind: "cable", from: "n950" as Id, to: own("mute"), into: "sound" } as Thing });
+  did({ made: { id: "w951" as Id, kind: "cable", from: inside as Id, to: "n950" as Id, into: "sound" } as Thing });
+  assert.deepEqual([order("n950").later, order(limiter).earlier], [null, null]);
 });

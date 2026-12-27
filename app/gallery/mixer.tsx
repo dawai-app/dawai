@@ -17,7 +17,7 @@ export function Mixer({ song, now, act, trouble, said = [], onSaid = () => {} }:
   const tracks = drawn(song), [chosen, choose] = useState<string>();
   const selected = chosen ?? tracks[0]?.id;
   const open = useCallback<Open>((what) => choose(what.track), []);
-  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onRamp() {} });
+  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
   const letters = lettersOf(song), rows = gridRows(song);
   return (
     <Connects value={connecting}>

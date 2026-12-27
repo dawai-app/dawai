@@ -1,4 +1,4 @@
-// What a macro or a control moves, and what moves it: the list that opens from the button under a macro's knob, and stands
+// What a macro or a control moves, and what moves it: the list that opens from a macro's name, and stands
 // in an LFO's or envelope's panel.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Amount, Button, Heading } from "../look/index.ts";
@@ -98,7 +98,7 @@ export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: 
         <h3>Moves</h3>
         {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.to === "song" ? "the tempo" : l.says}`} act={act} onRemove={() => remove(l.id)} />)}
         {!moves.length && <p className="dim">Nothing</p>}
-        <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")?.hidePopover(); onPick(); }}>+ Move something else…</Button>
+        <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")?.hidePopover(); onPick(); }}>+ Map to…</Button>
         <h3>Moved by</h3>
         {movedBy.map(({ link, other }) => <Line key={link.id} link={link} says={other.name} how={`${other.name} moves ${source.name}`} act={act} onRemove={() => remove(link.id)} />)}
         {!movedBy.length && <p className="dim">Nothing</p>}

@@ -184,11 +184,17 @@ test("it says why nobody hears a note, and stops saying it once one is heard", a
   await says(page, "Another track is soloed, so you don’t hear “Bass”.");
   assert.equal(await notices(page).count(), 1);
   assert.deepEqual(await problems(page), []);
-  await pretend(page, (p) => { p.unheard = undefined; });
+  // That pressed Escape for the notice, and Escape shuts the panel first. With it back, the notice is said again.
+  await page.locator("[data-panel=toggle] button", { hasText: "Show" }).click();
+  await page.locator(".editor .notes .area canvas").first().waitFor();
+  await settled(page);
   await press(3);
+  await says(page, "Another track is soloed, so you don’t hear “Bass”.");
+  await pretend(page, (p) => { p.unheard = undefined; });
+  await press(4);
   await notices(page).waitFor({ state: "detached" });
   await pretend(page, (p) => { p.refusal = { wrong: "The song plays with its sound off", fix: "Press “Unmute” first" }; });
-  await press(4);
+  await press(5);
   await says(page, "You didn’t hear it. The song plays with its sound off. Press “Unmute” first.");
   assert.deepEqual(faults, []);
 });

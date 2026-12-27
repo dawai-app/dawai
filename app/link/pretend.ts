@@ -683,8 +683,8 @@ export class Pretend {
     make(node, is, holder, name);
     if (info.gives === "sound") {
       if (source || info.holds) wire(node, end(holder));
-      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", now: node }); wire(after, node); }
-      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", now: node }); wire(node, end(holder)); }
+      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", was: after, now: node }); wire(after, node); }
+      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", was: c.to, now: node }); wire(node, end(holder)); }
     }
     this.acts = { did: made, ids: { "?node": node } };
   }

@@ -1,0 +1,94 @@
+//! A folder that a person picked in the Mac's own dialog. Only the Mac app brings one, on a connection of its own: its first
+//! message has the app's secret and the folder, dawai answers with a number, and then it's closed. So that secret opens
+//! nothing else, and neither a window's nor an agent's brings a folder.
+//!
+//! None of it goes to the thread with the song: looking at a folder can take as long as its disk does.
+use crate::messages;
+use serde_json::{Map, Value};
+use std::path::Path;
+
+/// What a folder was picked for. It stays that: one to look through is never written to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickFor {
+    Browse,
+    Exports,
+}
+
+/// Why a picked folder isn't taken. There's no room in it for the folder's path, so none gets into what's said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CantPick {
+    /// It's gone, it isn't a folder, or it can't be looked at.
+    NotThere,
+    WholeDisk,
+    /// The home folder, or one that has it in it.
+    Home,
+    Library,
+    /// It's the other app's, and nothing of ours may be written there.
+    AnotherApp,
+}
+
+impl CantPick {
+    /// As messages.ts has them.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            CantPick::NotThere => "not_there",
+            CantPick::WholeDisk => "whole_disk",
+            CantPick::Home => "home",
+            CantPick::Library => "library",
+            CantPick::AnotherApp => "another_app",
+        }
+    }
+
+    /// What's wrong and what to do, for a person.
+    pub(crate) fn says(self) -> (&'static str, &'static str) {
+        match self {
+            CantPick::NotThere => (
+                "dawai can't find that folder",
+                "See whether it's still there, and choose it again",
+            ),
+            CantPick::WholeDisk => (
+                "That's the Mac's whole disk, and the Mac would ask you about one place after another",
+                "Choose a folder on it",
+            ),
+            CantPick::Home => (
+                "That has your whole home folder in it, and the Mac would ask you about one place after another",
+                "Choose a folder in it",
+            ),
+            CantPick::Library => (
+                "That's in the Library folder, where the Mac and its apps keep their own files",
+                "Choose another folder. iCloud Drive is fine",
+            ),
+            CantPick::AnotherApp => (
+                "That folder belongs to another app on this Mac",
+                "Choose another folder",
+            ),
+        }
+    }
+}
+
+type Takes = dyn Fn(PickFor, &Path) -> Result<u64, CantPick> + Send + Sync;
+
+/// The Mac app that dawai is in.
+pub struct App {
+    /// New each time dawai starts. It's only in the folder's `running.json`, and never given to a page.
+    pub secret: String,
+    /// Takes a folder, and gives it a number. It's called on the connection's own thread.
+    pub takes: Box<Takes>,
+}
+
+impl App {
+    /// The answer to the app's one message. Nothing if it isn't about a folder.
+    pub(crate) fn answers(&self, hello: &Map<String, Value>) -> Option<Vec<u8>> {
+        let picked = hello.get("picked")?;
+        let what = match picked.get("for")?.as_str()? {
+            "browse" => PickFor::Browse,
+            "exports" => PickFor::Exports,
+            _ => return None,
+        };
+        let path = Path::new(picked.get("path")?.as_str()?);
+        Some(match (self.takes)(what, path) {
+            Ok(folder) => messages::picked(folder),
+            Err(why) => messages::not_picked(why),
+        })
+    }
+}

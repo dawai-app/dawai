@@ -21,7 +21,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
   await page.setViewportSize({ width: 1080, height: 700 });
   await pretend(page, (p) => p.by("a2", ...["Rain on a tin roof, recorded from the kitchen window", "Chop", "Clang"].map((name, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  await panel(page).getByText("This song").waitFor();
+  await panel(page).locator(".day", { hasText: "This song" }).waitFor();
   await panel(page).locator(".what .name", { hasText: "Clang" }).scrollIntoViewIfNeeded();
 
   // Its own button, which only a wide window has, and the name is typed where it stood. Enter adds nothing.
@@ -55,7 +55,7 @@ test("a recording can be renamed and removed, and one that's played says why it 
   const said = (await panel(page).getByRole("alert").boundingBox())!;
   assert.ok(said.y + said.height <= 700, `it ends at ${said.y + said.height}`);
   // Only the recordings from here, so that nothing lies under the panel's top while it's looked over.
-  await panel(page).getByRole("combobox", { name: "Show" }).selectOption("Samples");
+  await panel(page).getByRole("radio", { name: "This song" }).click();
   assert.deepEqual(await names(page), [long, "Break", "Clang"]);
   await clean(page);
 
