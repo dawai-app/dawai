@@ -611,7 +611,11 @@ impl SongDraft<'_> {
                 let gives = |id| lookup::node(records, id).is_some_and(|info| info.gives_sound);
                 let mut others = records.naming_of(on, Kind::Node).filter(|id| *id != node);
                 if !others.any(gives) {
-                    return Ok(()); // it's last there already
+                    // It's all the sound of the rack, so in the sound it's there already.
+                    return match place {
+                        Place::In(_) => Ok(()),
+                        Place::After(_) => draft.goes_out_in_place(node),
+                    };
                 }
             }
             let track = records.track_of(node);

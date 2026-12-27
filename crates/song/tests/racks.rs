@@ -1220,14 +1220,24 @@ fn only_the_end_of_a_rack_goes_on_from_its_new_place() {
 }
 
 #[test]
-fn the_only_device_of_a_rack_stays_where_it_is_when_it_is_put_in_there() {
+fn the_only_device_of_a_rack_stays_where_it_is_in_there_and_after_it() {
     let mut line = line();
     let two = line.two;
     let rack = line.group(&[two]);
-    line.knob(rack, "Dirt", &[two]);
+    let knob = line.knob(rack, "Dirt", &[two]);
     let mut draft = line.desk.song.draft();
     draft.move_node(two, Place::In(rack)).unwrap();
     assert_eq!(draft.done().0, []);
+
+    let its = line.cables(knob, two);
+    line.switch(rack, false);
+    let (_, outcome) = line
+        .desk
+        .does(|draft| draft.move_node(two, Place::After(rack)));
+    assert_eq!(outcome.cleared, gone(&its));
+    assert_eq!(line.inside(rack), [knob]);
+    assert_eq!(line.sound(line.tape), ["Tape One Two Three"]);
+    assert_eq!(line.value(two, "on"), Some(false.into()));
 }
 
 /// Only an edit is asked where a rack's macro goes. Two changes can each be right and give this together, and a file with it opens.

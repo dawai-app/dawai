@@ -255,6 +255,16 @@ impl SongDraft<'_> {
         }
     }
 
+    /// Out of its rack, and where it is in the sound.
+    pub(super) fn goes_out_in_place(&mut self, node: Id) -> Result<(), Refusal> {
+        let was_off = self.is_off_with_its_rack(node);
+        self.leave_the_rack(node)?;
+        if was_off {
+            self.stays_off(node)?;
+        }
+        self.leave_the_macros(node)
+    }
+
     /// Once nothing is in this rack any more, it goes too.
     pub(super) fn goes_if_empty(&mut self, rack: Id) -> Result<(), Refusal> {
         let records = self.records();
