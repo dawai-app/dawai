@@ -87,12 +87,12 @@ pub fn automation_on(name: &str, records: &Records, names: &Names) -> Result<Act
             ));
         }
         let (node, setting) = which;
-        let title = format!("turn the automation of {name} back on");
+        let title = format!("re-enable the automation of {name}");
         return Ok(does(Act::GiveBack { node, setting }, title));
     }
     let thing = names.find_one_of(name, &[Kind::Track])?;
     if thing.id.kind() == Kind::Track && thing.part.is_none() {
-        let title = format!("turn the automation on {} back on", names.name(thing.id));
+        let title = format!("re-enable the automation on {}", names.name(thing.id));
         let track = Some(thing.id);
         return Ok(does(Act::AutomationOn { track }, title));
     }
@@ -238,7 +238,7 @@ pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
 }
 
 pub fn all_automation_on() -> Action {
-    let title = "turn all automation back on".into();
+    let title = "re-enable all automation".into();
     does(Act::AutomationOn { track: None }, title)
 }
 
@@ -488,7 +488,7 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
                     )
                 }
                 Act::Silence { .. } => "stopped that track".to_string(),
-                _ => "gave that track back to the song".to_string(),
+                _ => "gave that track back to Song".to_string(),
             };
             let rest = match rest {
                 true => format!(" The rest of #{number} happened."),

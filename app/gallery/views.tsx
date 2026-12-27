@@ -167,7 +167,7 @@ const LIVE: Record<string, () => Partial<Song>> = {
       later("w3", you, "Jump to Drop 2", 1),
       later("w4", you, "Stop Lead", 1, { track: "lead" }),
       later("w5", you, "Energy to 90 %, over 4 bars", 1, { long: 4 }),
-      later("w6", you, "Back to the song", 1),
+      later("w6", you, "Back to Song", 1),
       later("w7", pico, "Start Hat variations on Hats", 4, { track: "hats" }),
       later("w8", moss, "Drive: listen to Echo", 2, { track: "bass", waits: "“Remove the echo”, by Pico" }),
       later("w9", pico, "Remove the echo", 2, { track: "bass" }),

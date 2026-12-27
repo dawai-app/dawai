@@ -163,12 +163,12 @@ pub fn read<'a>(
             (format!("Stop {name}"), vec![Act::Silence { track }])
         }
         "back" if all => {
-            let title = "Back to the song".into();
+            let title = "Back to Song".into();
             (title, vec![Act::Back { track: None }])
         }
         "back" => {
             let (track, name) = a_track()?;
-            let title = format!("{name} back to the song");
+            let title = format!("{name} back to Song");
             (title, vec![Act::Back { track: Some(track) }])
         }
         "solo" => {
@@ -184,9 +184,9 @@ pub fn read<'a>(
             let title = format!("Unsolo {name}");
             (title, vec![Act::Unsolo { track: Some(track) }])
         }
-        // "Turn automation back on", for everything: what agents have as `automation_on: true`.
+        // "Re-enable automation", for everything: what agents have as `automation_on: true`.
         "give_back" if all => {
-            let title = "Turn automation back on".into();
+            let title = "Re-enable automation".into();
             (title, vec![Act::AutomationOn { track: None }])
         }
         // Whether it can go there is the stage's to say, as for an agent's.

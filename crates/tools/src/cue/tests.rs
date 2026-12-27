@@ -481,7 +481,7 @@ fn a_clip_and_a_row_are_launched_and_tracks_stopped_and_given_back() {
     let again = song.cues(json!({"do": [{"stop": "bass"}]}));
     assert_eq!(again, "Bass is stopped already, so nothing was done.");
     let said = song.cues(json!({"do": [{"back": true}], "when": "now"}));
-    let says = "is done: give every track back to the song.";
+    let says = "is done: give every track back to Song.";
     assert_eq!(after_number(&said), says);
     assert_eq!(plays(&song), OnTrack::Timeline);
     let again = song.cues(json!({"do": [{"back": true}]}));
@@ -681,7 +681,7 @@ fn a_moved_setting_is_given_back_by_what_it_goes_back_to() {
     );
     assert_eq!(song.stage().settings().len(), 1);
     let said = song.cues(on());
-    let says = "is done: turn the automation of Bass/Filter.cutoff back on.";
+    let says = "is done: re-enable the automation of Bass/Filter.cutoff.";
     assert_eq!(after_number(&said), says);
     let all = song.cues(now(json!({"automation_on": true})));
     assert_eq!(all, "All automation is on already, so nothing was done.");
@@ -725,7 +725,7 @@ fn an_agent_is_told_that_a_person_went_first_on_a_track() {
         (Act::Silence { track: Id::MAIN }, "stopped that track"),
         (
             Act::Back { track: None },
-            "gave that track back to the song",
+            "gave that track back to Song",
         ),
         (Act::Launch { clip: Id::MAIN }, "launched Bass/Idea"),
     ] {
@@ -842,7 +842,7 @@ fn a_section_named_like_a_track_leaves_the_tracks_cues_clear() {
     let bass = song.song.bass;
     for (word, says) in [
         ("stop", format!(": stop {bass}.")),
-        ("back", format!(": give {bass} back to the song.")),
+        ("back", format!(": give {bass} back to Song.")),
         ("automation_on", format!("on {bass} back on")),
         ("restart", format!("Nothing on {bass} has failed")),
     ] {

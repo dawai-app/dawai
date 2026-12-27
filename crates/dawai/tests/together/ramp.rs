@@ -135,7 +135,7 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
         says(&why, r#"Turn it back on with {"automation_on": "air"}"#);
         says(
             &goes(&mut dawai, &right),
-            "turn the automation of Air back on",
+            "re-enable the automation of Air",
         );
         says(&at(&juniper, "air.value"), "these points are heard instead");
     } else {

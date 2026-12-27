@@ -422,7 +422,7 @@ fn read(
         ("unsolo", Value::Bool(true)) => solo::unsolo_all(),
         ("solo" | "unsolo", _) => Err(solo::takes(name)),
         ("back", Value::Bool(true)) => {
-            let title = "give every track back to the song".into();
+            let title = "give every track back to Song".into();
             does(vec![Act::Back { track: None }], title)
         }
         ("automation_on", Value::Bool(true)) => Ok(settings::all_automation_on()),
@@ -435,7 +435,7 @@ fn read(
                 return settings::back(which, records, names);
             }
             let track = launching::track_for("back", name, records, names)?;
-            let title = format!("give {} back to the song", names.name(track));
+            let title = format!("give {} back to Song", names.name(track));
             does(vec![Act::Back { track: Some(track) }], title)
         }
         ("start", Value::String(name)) => players::start(name, records, names),
