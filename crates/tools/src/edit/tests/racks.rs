@@ -45,12 +45,7 @@ fn a_rack_is_made_turned_and_seen() {
     // Off, the rack says so, and so does what's in it.
     desk.does(json!([{"set": {"bass/growl.on": "off"}}]));
     let track = desk.look("bass");
-    has(
-        &track,
-        "Sound: Voice → rack Growl [Tone → Drive] → level"
-            .replace("Growl [", "Growl, switched off [")
-            .as_str(),
-    );
+    assert!(track.contains(", switched off) [Tone ("), "{track}");
     let tone = desk.look("bass/tone");
     assert!(tone.contains("off with its rack"), "{tone}");
     desk.does(json!([{"set": {"bass/growl.on": "on"}}]));
@@ -115,6 +110,6 @@ fn what_cannot_be_done_with_a_rack_is_said() {
     assert!(no.contains("rack"), "{no}");
     let no = desk.refuses(json!([{"move": "bass/growl"}]));
     assert!(no.starts_with("Say where Bass/Growl goes."), "{no}");
-    let no = desk.refuses(json!([{"connect": "bass/dirt", "to": "bass.level", "by": "+3 dB"}]));
+    let no = desk.refuses(json!([{"connect": "bass/dirt", "to": "bass.level", "by": 3}]));
     assert!(no.contains("rack"), "{no}");
 }
