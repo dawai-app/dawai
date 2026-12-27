@@ -1,6 +1,7 @@
 //! Undo of a knob while an older change still waits to set it. It gives back what was heard, and what waits goes on waiting (#1653).
 //! At 120 beats a minute in 4/4 a bar is 96,000 samples.
 use common::{all_nodes, by};
+use nodes as _; // a macro is a real node
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Act, Ask, Asked, Loops, News, Stage, Told, When};
 use time::Ticks;

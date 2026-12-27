@@ -1948,7 +1948,8 @@ impl Session {
         };
         if dice.one_in(4) {
             let tempos = self.stage.song().records().of(Kind::Tempo);
-            let id = dice.pick(tempos.map(|(id, _)| id).collect()).unwrap();
+            let tempos: Vec<Id> = tempos.map(|(id, _)| id).collect();
+            let id = dice.pick(tempos).unwrap();
             let [person, agent] = [0, 1].map(|n| By::new(&self.people[n], 0, 1));
             let bpm = dice.whole(40, 300) as f64;
             let later = dice.pick([When::Bar, When::FourBars]).unwrap();
