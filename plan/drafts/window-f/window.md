@@ -199,7 +199,7 @@ The window's half. The core's half is #1733 and goes first. The window's half of
 **Done when**
 - A button with the loudness stands with Master in all its places: "−9.4 LUFS": the last 3 seconds, moving while the song plays (#1385), and "– LUFS" while paused, in the first 3 seconds and in silence. It comes as `loud` in `place`.
 - It opens a panel: the whole song's loudness, with when and for which bars it was measured, and "Measure again" once the song has changed since; the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today.
-- "Clipped" stands on Master's level, and in the top bar until it's pressed. Pressing the one in the top bar opens this panel, which says what it means and has "Clear".
+- "Clipped" stands on Master's level until it's pressed. In Sound, where only Master's name shows, the name says "Master clipped". This panel says what it means and has "Clear", which takes both away. The red "Clipped" in the top bar (F1) goes, once Master is in sight in all three views.
 - The tab "Master" is gone, and the panel at the right is only Agents (and About while it's open).
 
 **Replaces:** the tab "Master".
