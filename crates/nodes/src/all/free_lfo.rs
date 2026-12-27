@@ -9,7 +9,7 @@ node! {
     gives: Control,
     settings: {
         shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
-        speed: Hz(0.01..50.0) = 5.0, "How many cycles a second, whatever the song's tempo.";
+        speed as "Rate": Hz(0.01..50.0) = 5.0, "How many cycles a second, whatever the song's tempo.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }

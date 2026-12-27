@@ -80,16 +80,16 @@ for (const [view, what] of [["Song", "lying down"], ["Clips", "upright"]] as con
   assert.deepEqual(faults, []);
 });
 
-test("a big knob has it as its line and a small one says it on pointing, and nothing below moves", async () => {
+test("a pinned knob has it as its line and a small one says it on pointing, and nothing below moves", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=boxes");
   await page.setViewportSize({ width: 1080, height: 720 });
-  const energy = page.getByRole("slider", { name: "Energy" }), note = page.locator(".knob.large .note").first(), below = page.getByRole("button", { name: "+ Macro" });
+  const energy = page.getByRole("slider", { name: "Energy" }), note = page.locator(".knob.row .note").first(), below = page.getByRole("button", { name: "Add a macro" });
   await energy.waitFor();
   await plays(page);
   const was = await below.boundingBox();
   for (const [to, heard, name] of [[60, 20, "louder"], [15, 70, "quieter"]] as const) {
     await waits(page, [{ name: "Energy", setting: "value", heard, to }]);
-    await page.waitForFunction((words) => document.querySelector(".knob.large .note")?.textContent === words, `Moss: ${to}\u00a0% at bar 20`);
+    await page.waitForFunction((words) => document.querySelector(".knob.row .note")?.textContent === words, `${to}\u00a0% at bar 20`); // who is in the hint
     assert.equal(await energy.getAttribute("aria-valuetext"), `${heard} %. Moss changes it to ${to} % at bar 20.`);
     assert.equal(await energy.getAttribute("title"), `${heard} %, Moss: ${to}\u00a0% at bar 20`);
     assert.deepEqual(await below.boundingBox(), was);

@@ -11,9 +11,18 @@ use std::time::{Duration, Instant};
 
 /// What a window looks up before it connects, in the folder dawai keeps its own things in.
 pub fn window_secret(data: &Path) -> String {
+    secret(data, "window_secret")
+}
+
+/// What only the Mac app looks up there.
+pub fn app_secret(data: &Path) -> String {
+    secret(data, "app_secret")
+}
+
+fn secret(data: &Path, whose: &str) -> String {
     let said = fs::read_to_string(data.join("running.json")).expect("it's there");
     let said: serde_json::Value = serde_json::from_str(&said).expect("one line");
-    said["window_secret"].as_str().expect("a secret").into()
+    said[whose].as_str().expect("a secret").into()
 }
 
 pub const DAWAI: &str = env!("CARGO_BIN_EXE_dawai");
@@ -243,13 +252,20 @@ impl Dawai {
         line["ready"] == true
     }
 
-    /// Whether the line in the folder is what it said, with the window's secret as well.
+    /// Whether the line in the folder is what it said, with the two secrets as well, which aren't the same.
     pub fn said_in(&self, line: &str) -> bool {
-        let start = self.said.trim_end().trim_end_matches('}');
-        let rest = line.strip_prefix(start);
-        rest.is_some_and(|rest| {
-            rest.starts_with(",\"window_secret\":\"") && rest.ends_with("\"}\n")
-        })
+        let read = |line: &str| serde_json::from_str::<serde_json::Value>(line).ok();
+        let (Some(said), Some(mut in_folder)) = (read(&self.said), read(line)) else {
+            return false;
+        };
+        let secrets = ["app_secret", "window_secret"].map(|whose| {
+            let secret = in_folder.as_object_mut()?.remove(whose)?;
+            Some(secret.as_str()?.to_string()).filter(|secret| !secret.is_empty())
+        });
+        let [Some(app), Some(window)] = secrets else {
+            return false;
+        };
+        line.ends_with('\n') && app != window && in_folder == said
     }
 
     pub fn is_running(&mut self) -> bool {

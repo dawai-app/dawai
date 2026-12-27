@@ -1,4 +1,4 @@
-// "Record moves": turning it on and off, and the designer's words for what was recorded.
+// "Record automation": turning it on and off, and the designer's words for what was recorded.
 import { barAt } from "../views/bars.ts";
 import type { Act, Said } from "../views/model.ts";
 import type { telling } from "./act.ts";

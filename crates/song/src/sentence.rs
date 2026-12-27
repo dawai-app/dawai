@@ -3,7 +3,7 @@
 //! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
 //! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
 use crate::value::Field;
-use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records};
+use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records, Setting};
 use std::collections::HashSet;
 
 mod deeds;
@@ -40,7 +40,21 @@ pub(crate) fn what_changed_then(records: &Records, facts: &[Fact]) -> String {
     cut(&items.title_of_all())
 }
 
-/// The same for an edit that was one larger action, if it's known which.
+/// The title for facts that made this one thing and then only set it, whether or not it's still there. Nothing if they made or
+/// changed anything else that's told, or if what it was on is gone.
+pub(crate) fn what_was_made(records: &Records, facts: &[Fact], id: Id) -> Option<String> {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    let is_it = match items.all[..] {
+        [Item::Made(made)] => made == id,
+        [Item::Small(small)] => (small.added, small.changed, small.deleted) == (1, 0, 0),
+        _ => false,
+    };
+    let owner = items.sides.owner(After, id);
+    let is_on_something = owner.is_none_or(|owner| records.get(owner).is_some());
+    (is_it && is_on_something).then(|| cut(&items.title_of_all()))
+}
+
+/// As [`what_changed`], for an edit that was one larger action, if it's known which.
 pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
     let title = deed.and_then(|deed| items.title_of_deed(deed));
@@ -130,9 +144,26 @@ pub(crate) fn full_name(
     }
 }
 
-/// What a person calls a setting: `turned_down` as `Turned down`.
-pub fn name_of_setting(id: &str) -> String {
-    capital(&in_words(id))
+/// What a person calls a setting: the name its node gives it, or else its id in words, `turned_down` as `Turned down`.
+/// Everything that shows a setting asks this, so a window and History can't differ.
+pub fn name_of_setting(setting: &Setting) -> String {
+    match setting.shown {
+        Some(shown) => shown.into(),
+        None => capital(&in_words(setting.id)),
+    }
+}
+
+/// The same inside a sentence: `pre-delay`, but `FM amount`.
+pub fn setting_in_a_sentence(setting: &Setting) -> String {
+    let name = name_of_setting(setting);
+    let mut rest = name.chars();
+    let first = rest.next();
+    match first {
+        Some(first) if !rest.clone().next().is_some_and(char::is_uppercase) => {
+            first.to_lowercase().chain(rest).collect()
+        }
+        _ => name,
+    }
 }
 
 pub(crate) fn cut(text: &str) -> String {
@@ -576,7 +607,10 @@ impl Items<'_> {
         let changes = self.changed_fields(id).into_iter().map(|field| {
             let [was, is] = [Before, After].map(|side| self.value(side, id, field));
             let name = match (field.setting, field.name) {
-                (true, name) => in_words(name),
+                (true, name) => match self.sides.setting(After, id, name) {
+                    Some(setting) => setting_in_a_sentence(setting),
+                    None => in_words(name),
+                },
                 (false, "at") => "start".into(),
                 (false, name) => field_words(name).into(),
             };

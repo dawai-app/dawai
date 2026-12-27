@@ -121,7 +121,7 @@ impl Moves {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wanted {
     No,
-    /// They pressed Play, or "Hear it" for what an agent had started. An agent can stop the song and start it again, and it's
+    /// They pressed Play, or "Unmute" for what an agent had started. An agent can stop the song and start it again, and it's
     /// heard.
     UntilTheyPause,
 }
@@ -912,7 +912,7 @@ impl OpenSong {
     /// A person launches clips, stops tracks or gives them back to the song, in the window. This is the one way in for that.
     ///
     /// While the song plays it's on the next bar line, unless they say another moment. If it plays with the sound off, a launch
-    /// turns the sound on at once and is their press of Play, as "Hear it" is, and the clip still waits for its moment.
+    /// turns the sound on at once and is their press of Play, as "Unmute" is, and the clip still waits for its moment.
     ///
     /// While nothing plays, a stop or a way back happens at once, and a ramp waits for Play and its moment, unless that's `now`.
     /// A launch starts the music from the start of the bar the song stands in, or of the bars that go round if that's later.
@@ -932,7 +932,7 @@ impl OpenSong {
         let launches = acts.iter().any(|act| matches!(act, Act::Launch { .. }));
         let ask = Ask::person(by.clone());
         if self.stage.is_playing() {
-            // The sound first, so that nothing waits if it can't come on. It's their Play, as "Hear it" is.
+            // The sound first, so that nothing waits if it can't come on. It's their Play, as "Unmute" is.
             if launches && !self.is_wanted() {
                 let heard = self.pressed(by.clone(), Press::Play, Self::play_aloud);
                 heard.map_err(cant)?;
@@ -1868,7 +1868,7 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If it plays silently
+    /// The same, and it's heard. Only for a person who pressed Play or "Unmute" in the window. If it plays silently
     /// already, its sound comes on. Either way, what an agent starts later is heard too, until the person pauses.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)

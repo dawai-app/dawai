@@ -98,7 +98,7 @@ fn it_says_what_came_in() {
     assert_eq!(
         desk.does(json!([add("long-2.wav"), {"set": {"long-2.beats": 7}}, add("short.wav")])),
         format!(
-            "Added long-2 (a64), a sample: 4 s, 7 beats long\nIt's the same recording as Pad (a63)\n{}\n\
+            "Added long-2 (a64), a sample: 4 s, 7 beats long\nIt's the same sample as Pad (a63)\n{}\n\
              long-2.beats is 7. It was none\nAdded short (a65), a sample: 0.25 s\n{}",
             plays("long-2", "C4"),
             plays("short", "C4")

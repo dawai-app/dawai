@@ -209,7 +209,7 @@ fn worth_knowing(
         if let Some(setting) = no_recording(reading, *id, info) {
             let name = names.name(*id);
             lines.push(format!(
-                "{name} has no recording yet, so it makes no sound. Set its {setting}"
+                "{name} has no sample yet, so it makes no sound. Set its {setting}"
             ));
         }
     }

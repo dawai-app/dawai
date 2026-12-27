@@ -1,4 +1,4 @@
-// "Keep what I'm hearing": asks dawai what a Keep would do, or to do it, and puts its answer in the designer's words.
+// "Capture": asks dawai what it would do, or to do it, and puts its answer in the designer's words.
 import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Keep, Newest, Said, WouldKeep } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
@@ -47,7 +47,7 @@ function then(kept: Kept, names: Names, done: boolean): string[] {
   }
   const still = each(kept.still ?? [], names);
   if (still.length) said.push(still.length === 1 ? `${still[0]} stays where it is, with its new automation off.` : `${still.length} settings stay where they are, with their new automation off: ${list(still)}.`);
-  const lost = each(kept.left_out ?? [], names), not = done ? "wasn’t kept" : "isn’t kept";
+  const lost = each(kept.left_out ?? [], names), not = done ? "wasn’t captured" : "isn’t captured";
   if (lost.length) said.push(lost.length === 1 ? `The automation of ${lost[0]} ${not}.` : `The automation of ${lost.length} settings ${not}: ${list(lost)}.`);
   if (kept.stays) {
     const who = kept.stays.who === undefined ? "someone" : names.who(kept.stays.who), at = bars(kept, names, kept.stays.from, kept.stays.to);
@@ -97,9 +97,9 @@ export const noLongerClips = (said: string) => (said.endsWith(STILL) ? said.slic
 /** The notice once it's done. `playing`: a track still plays a clip from the grid. */
 export function didSay(kept: Kept, asked: number, names: Names, playing: boolean): string {
   const at = bars(kept, names), why = top(kept, names), one = kept.bars === 1;
-  const first = why ? `Kept ${count(kept.bars, "bar")} as ${at}. ${one ? "It starts" : "They start"} ${why.where}, ${why.out}`
-    : kept.bars < asked ? `Kept the ${one ? "bar" : `${kept.bars} bars`} played so far, as ${at}.`
-    : `Kept the last ${one ? "bar" : `${kept.bars} bars`} as ${at}.`;
+  const first = why ? `Captured ${count(kept.bars, "bar")} as ${at}. ${one ? "It starts" : "They start"} ${why.where}, ${why.out}`
+    : kept.bars < asked ? `Captured the ${one ? "bar" : `${kept.bars} bars`} played so far, as ${at}.`
+    : `Captured the last ${one ? "bar" : `${kept.bars} bars`} as ${at}.`;
   return [first, ...then(kept, names, true)].join(" ") + (playing ? STILL : "");
 }
 
@@ -113,7 +113,7 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
   dawai: Dawai; ask: Dawai["ask"]; tell: (o: Outcome, what: { name: string; done: string; doing: string }) => void;
   say: (m: Said) => void; unsay?: (id: string) => void;
 }): Pick<Act, "keep" | "wouldKeep"> {
-  const WHAT = { name: "Keep", done: "done", doing: "doing" };
+  const WHAT = { name: "Capture", done: "done", doing: "doing" };
   const namesNow = (): Names => {
     const { song } = dawai, players = new Map<string, string>();
     for (const t of dawai.known().music?.tracks ?? []) for (const { clip } of t.placed) if (clip.id !== undefined) for (const p of song.naming(clip.id as Ref, "player")) players.set(p.id, p.name);
@@ -143,7 +143,7 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
     const undo = () => {
       unsay?.("kept");
       void ask("undo", { number }).then((u) => {
-        tell(u, { name: "Keep", done: "undone", doing: "undoing" });
+        tell(u, { name: "Capture", done: "undone", doing: "undoing" });
         const back = u.is === "done" && backSay(kept, names);
         if (back) say({ id: "kept", text: back, actions: [start(kept, names)] });
       });

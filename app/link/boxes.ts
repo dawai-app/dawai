@@ -165,10 +165,11 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         notice("duplicated box", curly(effect ? `Duplicated ${name} as ${(copy && named(copy)) ?? ""}.` : `Copied ${name}. Both play, so it’s louder.`), o.number, { name });
         return copy;
       } else if (does === "earlier" || does === "later") {
-        const { music } = dawai.known(), other = (music && channels(music))?.find((t) => t.id === track)?.nodes.find((x) => x.id === box)?.order?.[does] as Id | undefined;
+        const { music } = dawai.known(), order = (music && channels(music))?.find((t) => t.id === track)?.nodes.find((x) => x.id === box)?.order;
+        const other = order?.[does] as Id | undefined, past = order?.past?.[does] as Id | undefined;
         if (!other) return;
-        // Either way the two change places.
-        const step: Step = does === "later" ? { do: "move_node", id, after: other } : { do: "move_node", id: other, after: id };
+        // Either way the two change places. Past Master's level it's the box itself that moves.
+        const step: Step = past ? { do: "move_node", id, after: past } : does === "later" ? { do: "move_node", id, after: other } : { do: "move_node", id: other, after: id };
         tell(await change([step]), { name, done: "moved", doing: "moving" });
       }
     },

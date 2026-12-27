@@ -2,7 +2,7 @@
 //! song, solo them, ramp settings, stop a ramp, start again what failed, and give back settings that were taken from the song. It becomes the same acts as
 //! an agent's cue.
 use serde_json::Value as Json;
-use song::{Id, Kind, LONGEST, NoteNames, Records};
+use song::{Id, Kind, LONGEST, NoteNames, Records, setting_in_a_sentence};
 use stage::{Act, Long, When};
 
 /// What a request asks for. `when`: only if it says a moment itself, or is a solo, stops a ramp, gives a setting back or starts something again, which lands now unless it says another.
@@ -18,7 +18,12 @@ fn one(named: Option<&Json>, kind: Kind, records: &Records) -> Result<Id, String
     let id = named.and_then(Json::as_str);
     let id = id.and_then(|id| id.parse::<Id>().ok());
     let is_there = |id: &Id| id.kind() == kind && records.get(*id).is_some();
-    let name = kind.info().name;
+    // The song's file calls a scene a row, and people don't.
+    let name = if kind == Kind::Row {
+        "scene"
+    } else {
+        kind.info().name
+    };
     id.filter(is_there)
         .ok_or_else(|| format!("that {name} isn't in the song"))
 }
@@ -73,11 +78,20 @@ fn called(records: &Records, node: Id, setting: &str) -> String {
     if is.as_ref().and_then(|is| is.text()) == Some("macro") {
         return name(node);
     }
+    let setting = setting_called(records, node, setting);
     match records.track_of(node) {
-        Some(Id::MAIN) => format!("Master {}", setting.replace('_', " ")),
-        Some(track) => format!("{} {}", name(track), setting.replace('_', " ")),
-        None => setting.replace('_', " "),
+        Some(Id::MAIN) => format!("Master {setting}"),
+        Some(track) => format!("{} {setting}", name(track)),
+        None => setting,
     }
+}
+
+/// A node's setting inside a sentence: `cutoff`, `pre-delay`. By its id if the node is gone.
+pub(crate) fn setting_called(records: &Records, node: Id, setting: &str) -> String {
+    let is = records.value(node, "is");
+    let info = is.and_then(|is| records.nodes().get(is.text()?));
+    let of = info.and_then(|info| info.setting(setting));
+    of.map_or_else(|| setting.replace('_', " "), setting_in_a_sentence)
 }
 
 /// A ramp's title, with where it goes written as its knob writes it.
@@ -169,12 +183,12 @@ pub fn read<'a>(
             (format!("Stop {name}"), vec![Act::Silence { track }])
         }
         "back" if all => {
-            let title = "Back to the song".into();
+            let title = "Back to Song".into();
             (title, vec![Act::Back { track: None }])
         }
         "back" => {
             let (track, name) = a_track()?;
-            let title = format!("{name} back to the song");
+            let title = format!("{name} back to Song");
             (title, vec![Act::Back { track: Some(track) }])
         }
         "solo" => {
@@ -190,9 +204,9 @@ pub fn read<'a>(
             let title = format!("Unsolo {name}");
             (title, vec![Act::Unsolo { track: Some(track) }])
         }
-        // "Turn automation back on", for everything: what agents have as `automation_on: true`.
+        // "Re-enable automation", for everything: what agents have as `automation_on: true`.
         "give_back" if all => {
-            let title = "Turn automation back on".into();
+            let title = "Re-enable automation".into();
             (title, vec![Act::AutomationOn { track: None }])
         }
         // Whether it can go there is the stage's to say, as for an agent's.

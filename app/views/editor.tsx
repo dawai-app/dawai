@@ -1,5 +1,7 @@
-// The editor below Clips and Sound, and in Song while it's open: one tab at a time.
+// The editor: one tab at a time. In Song and Clips it's the panel below, which opens and shuts, and there's a bar at the foot
+// of the window also while it's shut. In Sound it's always there.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipBars, clipId, type Keeping } from "./kept.ts";
 import { changeBar } from "./bars.ts";
@@ -18,10 +20,60 @@ const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view abo
 const AROUND = 20; // the view's padding above, and the margin above the editor
 
 /** What's different in Song. `line`: the timeline above. `asked`: the clip on this track that was last selected there. */
-export interface InSong { line: Timeline; asked?: string; onClose: () => void; addClip: () => void }
+export interface InSong { line: Timeline; asked?: string; addClip: () => void }
+
+/** What it has as the panel below. `onHide`: "Hide". `onName`: the track's name in its bar. `onMixer`: the button that
+ *  brings back the mixer, where the panel has taken its room. */
+export interface AsPanel { onHide: () => void; onName: () => void; onMixer?: () => void }
+
+/** A press that draws the bar anew: the keyboard goes to what stands there now. */
+const andOn = (change: () => void, to: "name" | "toggle") => {
+  flushSync(change);
+  document.querySelector<HTMLElement>(to === "name" ? "button[data-panel=name]" : "[data-panel=toggle] button")?.focus();
+};
+
+/** The chosen track's name in the bar, in its colour. It opens and shuts the panel. */
+function PanelName({ track, open, onPress }: { track: Channel; open: boolean; onPress: () => void }) {
+  const colour = track.id === "main" ? undefined : trackVars((track as Track).colour); // Master has none
+  return <button type="button" className="track-name" data-panel="name" aria-expanded={open} aria-label={`${track.name}: panel`} style={colour} onClick={() => andOn(onPress, "name")}>{track.name}</button>;
+}
+
+const Toggle = ({ open, onPress }: { open: boolean; onPress: () => void }) => (
+  // "Hide" leaves the keyboard to what shuts the panel: it goes back to the track's name in the view.
+  <span data-panel="toggle"><Button small onPress={() => (open ? onPress() : andOn(onPress, "toggle"))}>{open ? "Hide" : "Show"}</Button></span>
+);
+
+/** The panel while it's shut: a bar with the chosen track's name. */
+export function ShutPanel({ track, onOpen }: { track: Channel; onOpen: () => void }) {
+  return (
+    <section className="panel-shut" aria-label="Panel below">
+      <PanelName track={track} open={false} onPress={onOpen} />
+      <span className="gap" />
+      <Toggle open={false} onPress={onOpen} />
+    </section>
+  );
+}
+
+/** Escape shuts the panel from anywhere in the view, also from outside it. It's listened for on the document: after whatever
+ *  has the keyboard, and before the window, where a notice listens. */
+export function useEscape(open: boolean, escape: (at: Element) => void) {
+  const latest = useRef(escape);
+  latest.current = escape;
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: KeyboardEvent) => {
+      // A menu that's open takes it, also in the moment before the keyboard has gone into it, and so does picking.
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
+      e.preventDefault();
+      latest.current(e.target as Element);
+    };
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  }, [open]);
+}
 
 /** In Clips it edits the clip that's open, in Sound whatever is playing, and in Song the clip that was asked for, or else that. */
-export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong, keeps: wants = 0 }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong;
+export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong, panel, keeps: wants = 0 }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong; panel?: AsPanel;
   keeps?: number }) { // what the view above wants to be whole. In a low window the editor begins lower for it
   // Master is given only to Sound, which asks for no colour: the other tabs say what it hasn't got.
   const track = channel as Track | undefined, main = track?.id === "main";
@@ -36,7 +88,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
     const watch = new ResizeObserver(measure);
     watch.observe(around);
     return () => watch.disconnect();
-  }, []);
+  }, [wants]);
   // What's playing can change by itself, but not under a hand.
   const busy = useBusy(lane), last = useRef<{ track: string; id: string }>(undefined), was = track && busy() && last.current?.track === track.id ? last.current.id : undefined;
   const held = track && was !== undefined ? allOf(track).find((c) => clipId(track, c) === was) : undefined;
@@ -55,21 +107,23 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   const end = useSeen(inSong?.line ?? whole, () => inSong?.line.end ?? 0);
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? usual)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
   const edge = <Edge name="Height of the editor" value={share(high)} start={share(usual)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(usual) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
-  const close = inSong && <Button small onPress={inSong.onClose}>Close</Button>;
+  const hide = panel && <Toggle open onPress={panel.onHide} />, mixer = panel?.onMixer && <Button small onPress={panel.onMixer}>Mixer</Button>;
+  const whose = (t: Channel) => (panel ? <PanelName track={t} open onPress={panel.onName} /> : <b className="track-name">{t.name}</b>);
+  const kind = panel ? "editor panel-open" : "editor";
   if (!track) {
     return (
-      <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }}>
+      <section ref={lane} className={kind} aria-label="Editor" style={{ height: high }}>
         {edge}
-        {close && <div className="bar"><span className="gap" />{close}</div>}
+        {hide && <div className="bar"><span className="gap" />{hide}</div>}
         <Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank>
       </section>
     );
   }
   if (track.leaving) {
     return (
-      <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}>
+      <section ref={lane} className={kind} aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}>
         {edge}
-        <div className="bar"><b className="track-name">{track.name}</b><span className="gap" />{close}</div>
+        <div className="bar">{whose(track)}{mixer}<span className="gap" />{hide}</div>
         <Blank title={`${whyLeaving(track)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(part.act, track.leaving)} />
       </section>
     );
@@ -90,15 +144,17 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
   };
   const name = on.name(track);
   return (
-    <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...(!main && trackVars(track.colour)), height: high }}
+    <section ref={lane} className={kind} aria-label={`${track.name} editor`} style={{ ...(!main && trackVars(track.colour)), height: high }}
       onKeyDown={(e) => {
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !on.ofClip || !shown || (e.target as HTMLElement).matches("input, textarea, select")) return;
         if (zoomKey(e.key, whole)) e.preventDefault();
       }}>
       {edge}
       <div className="bar" {...stays}>
-        <b className="track-name">{track.name}</b>
+        {whose(track)}{mixer}
         <Choices tabs label="What to edit" options={names} value={name} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
+        {/* In the panel "+ Add" stands after the tabs, and in Sound at the end. */}
+        {panel && <span className="bar-end" ref={setBarEnd} />}
         {on.ofClip && shown && <ClipName name={shown.name} />}
         {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} at={placed?.from} act={p.act} />}
         {on.ofClip && shown && <DoubleLoop song={song} clip={shown} at={placed?.from} act={p.act} />}
@@ -106,8 +162,8 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Show all</Button>}
         {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Add to Song</Button>}
         {inSong && on.ofClip && shown && <CopyToClips {...p} />}
-        <span className="bar-end" ref={setBarEnd} />
-        {close}
+        {!panel && <span className="bar-end" ref={setBarEnd} />}
+        {hide}
       </div>
       {main && on.id !== "sound" ? <Blank title={WITHOUT[on.id] ?? "Master has none of these."} />
       : along ? (

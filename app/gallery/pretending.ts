@@ -21,3 +21,9 @@ export async function turn(page: Page, up: number) {
   await page.mouse.down();
   await page.mouse.move(x, y - up, { steps: 5 });
 }
+
+/** Capture is two presses: the top bar's button, which asks how many bars, and the panel's own. */
+export async function capture(page: Page) {
+  await page.locator(".topbar .keeps button").press("Enter");
+  await page.getByRole("dialog", { name: "Capture" }).getByRole("button", { name: "Capture" }).press("Enter");
+}
