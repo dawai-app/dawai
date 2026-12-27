@@ -11,7 +11,7 @@ use mac::State;
 use song::{Id, Kind, Part, Record, Records, Value};
 use stage::Landed;
 use std::time::Instant;
-use translator::{is_on, node_id};
+use translator::node_id;
 
 /// Which note: the number of the window's connection, and the window's own number for it.
 type By = (u64, u64);
@@ -351,7 +351,7 @@ fn boxes(sound: &Records, track: Id) -> impl Iterator<Item = Id> {
         };
         let is = node.get("is").and_then(Value::text);
         let holds = is.and_then(|is| Some(sound.nodes().get(is)?.holds_nodes));
-        holds == Some(true) && is_on(sound, *id)
+        holds == Some(true) && song::is_on(sound, *id)
     })
 }
 

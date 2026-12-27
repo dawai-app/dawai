@@ -775,6 +775,27 @@ fn a_new_instrument_is_in_the_rack_the_old_one_was_in() {
 }
 
 #[test]
+fn an_instrument_in_a_rack_that_is_off_is_not_heard_beside_another() {
+    let mut line = line();
+    let (track, tape) = (line.track, line.tape);
+    let heard = |line: &Line| heard_sources(line.desk.song.records(), track);
+    let beside = line.desk.adds(Place::In(track), "tape", "Beside");
+    assert_eq!(heard(&line), [tape, beside]);
+    let rack = line.group(&[tape]);
+    line.switch(rack, false);
+    assert_eq!(heard(&line), [beside]);
+    line.switch(rack, true);
+    assert_eq!(heard(&line), [tape, beside]);
+    // Once it's all there is, what comes in its place is in that rack too, so it counts as if the rack were on.
+    line.switch(rack, false);
+    line.desk.does(|draft| draft.take_out(beside));
+    assert_eq!(heard(&line), [tape]);
+    line.desk
+        .does(|draft| draft.step(Step::set(tape, "on", false)));
+    assert_eq!(heard(&line), []);
+}
+
+#[test]
 fn a_rack_goes_with_the_last_that_is_removed() {
     let mut line = line();
     let (one, two) = (line.one, line.two);
