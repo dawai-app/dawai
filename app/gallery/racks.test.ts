@@ -145,3 +145,70 @@ test("in the low graph the rack's switch says why dawai refuses", async () => {
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+/** Takes hold of a device by its name and holds it over a spot, `side` of the way along another thing. */
+const hold = async (page: Page, what: ReturnType<typeof device>, over: ReturnType<typeof device>, side: number) => {
+  const from = (await what.locator(".node > [data-item]").boundingBox())!, to = (await over.boundingBox())!;
+  await page.mouse.move(from.x + 12, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width * side, to.y + 14, { steps: 4 });
+  await page.locator(".move-line").waitFor();
+};
+const lineAt = async (page: Page) => (await page.locator(".move-line").boundingBox())!.x;
+/** Lets go, and gives the last step asked for. The pretend song stays as it was. */
+const drop = async (page: Page) => {
+  await page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [], ids: {} }; });
+  await page.mouse.up();
+  await page.waitForFunction(() => !(window as unknown as Its).pretend.acts);
+  return (await asked(page)).at(-1);
+};
+
+test("a device moves past a folded rack and within an open one, by mouse and keyboard", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  const growl = rack(page, ids.growl);
+  await growl.waitFor();
+  const frame = async () => (await growl.boundingBox())!;
+  // Dropped just before a folded rack, the line stands left of it, and just after, the device is out of it.
+  await hold(page, device(page, ids.duck), growl, 0.1);
+  assert.ok((await lineAt(page)) < (await frame()).x);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(await drop(page), { do: "move_node", id: ids.duck, after: ids.filter });
+  await hold(page, device(page, ids.filter), device(page, ids.duck), 0.05);
+  assert.deepEqual(await drop(page), { do: "move_node", id: ids.filter, after: ids.echo });
+  // Option with an arrow steps over the whole rack.
+  await page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [], ids: {} }; });
+  await device(page, ids.duck).locator(".node > [data-item]").focus();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await page.waitForFunction(() => !(window as unknown as Its).pretend.acts);
+  assert.deepEqual((await asked(page)).at(-1), { do: "move_node", id: ids.duck, after: ids.filter });
+  // Open: a device can be put between two of its own.
+  await growl.getByRole("button", { name: "Open Growl" }).click();
+  await settled(page);
+  await hold(page, device(page, ids.duck), device(page, ids.echo), 0.1);
+  assert.ok((await lineAt(page)) > (await frame()).x);
+  assert.deepEqual(await drop(page), { do: "move_node", id: ids.duck, after: ids.eq });
+  // Before the first of them is before the frame.
+  await hold(page, device(page, ids.duck), device(page, ids.eq), 0.1);
+  assert.ok((await lineAt(page)) < (await frame()).x);
+  assert.deepEqual(await drop(page), { do: "move_node", id: ids.duck, after: ids.filter });
+  assert.deepEqual(faults, []);
+});
+
+test("at 60 % a folded rack is only its name, and an open one's devices are", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  const growl = rack(page, ids.growl);
+  await growl.waitFor();
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.locator(".patch[data-far]").waitFor();
+  await settled(page);
+  assert.equal(await growl.locator(".knob, .rack-inside, .rack-switch").count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await growl.getByRole("button", { name: "Open Growl" }).click();
+  await settled(page);
+  assert.equal(await growl.locator(".knob").count(), 0);
+  assert.equal(await growl.locator('[data-part="chain"]').count(), 2);
+  assert.deepEqual(await problems(page), []);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await growl.getByRole("slider", { name: "Dirt" }).waitFor();
+  assert.deepEqual(faults, []);
+});

@@ -1,0 +1,4 @@
+/* What a macro in Pinned moves in the track that's shown: see pointed.ts. */
+.patch[data-pointed] :is([data-part]:not([data-moved-here]), .cables, .notes-ground) { opacity: 0.4; }
+.patch .knob[data-moved-here], .patch .graph-end .level[data-moved-here], .patch .graph-end .amount[data-moved-here] { outline: 2px solid var(--ink); border-radius: 4px; }
+.graph-rail .track-name[data-unmoved] { opacity: 0.4; }
