@@ -14,6 +14,7 @@ const SETTINGS: [&str; 12] = [
 fn nodes() -> Arc<Nodes> {
     let settings = SETTINGS.map(|id| Setting {
         id,
+        shown: None,
         holds: Hold::Number {
             low: 0.0,
             high: 20_000.0,

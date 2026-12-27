@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- For building dawai: the large track graph shows a line above each device's knobs, in the gallery only; the window is unchanged. ([#1815](https://github.com/dawai-app/dawai/pull/1815))
+- Some settings show plain names in the window, such as Pre-delay and Voices, in History and fades too. Songs keep their settings' ids. ([#1819](https://github.com/dawai-app/dawai/pull/1819))
+- For building dawai: the plan and drawing drop the sentence about Master having no limiter; the window changes later. Words only. ([#1820](https://github.com/dawai-app/dawai/pull/1820))
+- For building dawai: the plan says effects on Master can go in any order. Plan only. ([#1817](https://github.com/dawai-app/dawai/pull/1817))
+- For building dawai: "Whole song" in the large graph draws a card for each track, in the gallery only; the window is unchanged. ([#1812](https://github.com/dawai-app/dawai/pull/1812))
+- For building dawai: a plan page describes how folders of your own will reach the browser. No code. ([#1806](https://github.com/dawai-app/dawai/pull/1806))
+- Pressing a sound or sample in the browser plays it before you add it to the song. ([#1805](https://github.com/dawai-app/dawai/pull/1805))
 - For building dawai: a low track graph is added to the gallery only; the window is unchanged. ([#1801](https://github.com/dawai-app/dawai/pull/1801))
 - Master has a "+ Add" button, and its limiter is turned in the Sound tab. ([#1798](https://github.com/dawai-app/dawai/pull/1798))
 - For building dawai: a larger track graph is added to the gallery only; the window is unchanged. ([#1797](https://github.com/dawai-app/dawai/pull/1797))

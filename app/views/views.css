@@ -155,10 +155,11 @@ html { overscroll-behavior: none; }
 .macro .knob.row > * { grid-column: 2; min-width: 0; max-width: 100%; line-height: 15px; }
 .macro .knob.row > .face { grid-column: 1; grid-row: 1 / 4; align-self: center; margin: 0; --d: 32px; }
 .macro .knob.row > .name, .macro .knob.row > .rename { grid-row: 1; align-self: center; line-height: 24px; }
-.macro .knob.row .name .button { display: block; min-width: 24px; max-width: 100%; min-height: 24px; height: 24px; padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.macro .knob.row .name > .button { display: block; min-width: 24px; max-width: 100%; min-height: 24px; height: 24px; padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
 .macro .knob.row > .reads, .macro .knob.row > .typing { grid-row: 2; white-space: nowrap; }
 .macro .knob.row > .note { grid-row: 3; display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
-/* What a macro moves opens under its name. */
+/* What a macro moves opens under its name. It sits inside the knob's name, so it takes none of that name's letters. */
+.macro .popover:has(> .moves) { font-size: var(--text-body); font-weight: var(--weight-normal); line-height: 1.4; text-align: left; }
 .popover:has(> .moves) { position-area: block-end span-inline-end; position-try-order: most-height; position-try-fallbacks: flip-inline; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .moves { display: grid; gap: 8px; }
 .moves h3 { margin: 4px 0 0; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--dim); }

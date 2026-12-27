@@ -256,7 +256,7 @@ impl Done {
         }
         if let Some(same) = self.same.filter(|same| reading.song.get(*same).is_some()) {
             let same = names.with_id(same);
-            lines.push(format!("It's the same recording as {same}"));
+            lines.push(format!("It's the same sample as {same}"));
         }
         lines.extend(nothing_plays(reading, self.sample));
         lines

@@ -12,8 +12,8 @@ node! {
         time:     Beats(0.03125..4.0) fast = 0.75,   "How long after the sound each repeat comes.";
         feedback: Percent(0.0..120.0)      = 50.0,   "How much of each repeat comes back in the next. At 100 % they go on and on, and over 100 % they grow until it howls.";
         tone:     Hz(200.0..20000.0)       = 5000.0, "Takes the highs off, so each repeat is duller than the last. At the top it does nothing.";
-        sides:    Percent(0.0..100.0)      = 0.0,    "How far repeats go to the side: the first to the left, the next to the right, and so on.";
-        motion:   Choice(Motion) = Motion::Slide,    "What happens when the time is turned. Slide bends the pitch, as tape does. Fade keeps it. When the tempo moves, both bend a little, to stay on the beat.";
+        sides as "Ping-pong": Percent(0.0..100.0) = 0.0, "How far repeats go to the side: the first to the left, the next to the right, and so on.";
+        motion as "Time change": Choice(Motion) = Motion::Slide, "What happens when the time is turned. Slide bends the pitch, as tape does. Fade keeps it. When the tempo moves, both bend a little, to stay on the beat.";
         mix:      Percent(0.0..100.0)      = 30.0,   "How much of the echo is heard, against the sound as it came.";
     }
     // With a short time the first echo is there while the shared tests are still moving `sides`.

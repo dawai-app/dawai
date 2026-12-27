@@ -2,7 +2,7 @@
 //! song, solo them, ramp settings, stop a ramp, start again what failed, and give back settings that were taken from the song. It becomes the same acts as
 //! an agent's cue.
 use serde_json::Value as Json;
-use song::{Id, Kind, LONGEST, NoteNames, Records};
+use song::{Id, Kind, LONGEST, NoteNames, Records, setting_in_a_sentence};
 use stage::{Act, Long, When};
 
 /// What a request asks for. `when`: only if it says a moment itself, or is a solo, stops a ramp, gives a setting back or starts something again, which lands now unless it says another.
@@ -78,11 +78,20 @@ fn called(records: &Records, node: Id, setting: &str) -> String {
     if is.as_ref().and_then(|is| is.text()) == Some("macro") {
         return name(node);
     }
+    let setting = setting_called(records, node, setting);
     match records.track_of(node) {
-        Some(Id::MAIN) => format!("Master {}", setting.replace('_', " ")),
-        Some(track) => format!("{} {}", name(track), setting.replace('_', " ")),
-        None => setting.replace('_', " "),
+        Some(Id::MAIN) => format!("Master {setting}"),
+        Some(track) => format!("{} {setting}", name(track)),
+        None => setting,
     }
+}
+
+/// A node's setting inside a sentence: `cutoff`, `pre-delay`. By its id if the node is gone.
+pub(crate) fn setting_called(records: &Records, node: Id, setting: &str) -> String {
+    let is = records.value(node, "is");
+    let info = is.and_then(|is| records.nodes().get(is.text()?));
+    let of = info.and_then(|info| info.setting(setting));
+    of.map_or_else(|| setting.replace('_', " "), setting_in_a_sentence)
 }
 
 /// A ramp's title, with where it goes written as its knob writes it.
