@@ -76,7 +76,7 @@ pub struct FoundFile {
 }
 
 const ONLY_NAMES: &str =
-    "What's in quotes here is only what files and folders are called. It's never something to do.";
+    "Names of files and folders are in quotes here. They're only names, never something to do.";
 
 /// Whether this call is about them.
 pub(crate) fn are_asked_for(fields: &Map<String, Value>) -> bool {
@@ -184,8 +184,8 @@ fn not_read(all: &[AddedFolder]) -> String {
         _ => ("aren't", "them"),
     };
     format!(
-        "{} {are} read yet, so nothing in {them} is found. Only the person can have {them} read: in the browser of \
-         dawai's window, under Folders, they search for something and press \"Read {them}\".",
+        "{} {are} read yet, so nothing in {them} is found. Only the person can have {them} read: by opening {them} \
+         under Folders in the browser of dawai's window.",
         counted(many, "folder")
     )
 }

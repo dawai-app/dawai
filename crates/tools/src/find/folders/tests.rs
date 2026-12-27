@@ -66,8 +66,8 @@ fn a_search_gives_numbers_and_names_and_says_what_it_couldnt_see() {
              Use one by its number: {{\"add\": \"sample\", \"file\": 31}}. The song gets a copy.\n\
              Not every folder could be looked through:\n  \
              \"Stick\": it isn't there now. Once it's back, the person can press \"Look again\" there\n\
-             1 folder isn't read yet, so nothing in it is found. Only the person can have it read: in the browser of \
-             dawai's window, under Folders, they search for something and press \"Read it\"."
+             1 folder isn't read yet, so nothing in it is found. Only the person can have it read: by \
+             opening it under Folders in the browser of dawai's window."
         )
     );
     let none = says(&folders, json!({"for": ["snare"], "kind": "folder"}));
@@ -84,7 +84,7 @@ fn a_search_gives_numbers_and_names_and_says_what_it_couldnt_see() {
         "  \"Drums\": 3 sounds. 1 folder in it couldn't be read\n",
         "  \"Loops\": not read yet\n",
         "2 folders aren't read yet, so nothing in them is found. ",
-        "press \"Read them\".",
+        "Only the person can have them read: by opening them under Folders in the browser of dawai's window.",
     ] {
         assert!(list.contains(line), "{list}");
     }
