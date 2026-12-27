@@ -14,6 +14,9 @@ const ICONS = {
   instrument: <path d="M2.5 3h11v10h-11zM6.2 3v6M9.8 3v6" />,
   effect: <path d="M2.5 5h11v6h-11z" />,
   sample: <path d="M2 8h1.5M5 5v6M7.5 3v10M10 6v4M12.5 7v2" />,
+  rack: <><path d="M2.5 3h11v10h-11zM2.5 6.5h11" /><path d="M5 9.8h1M7.5 9.8h1M10 9.8h1" /></>,
+  down: <path d="M4 6l4 4 4-4" />,
+  right: <path d="M6 4l4 4-4 4" />,
   volume: <path d="M2.5 6.2v3.6H5L8.5 13V3L5 6.2zM11 5.8c1.3 1.3 1.3 3.1 0 4.4" />,
 };
 export type IconName = keyof typeof ICONS;
