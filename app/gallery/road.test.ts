@@ -15,7 +15,7 @@ const goes = (page: Page) => strip(page).waitFor({ state: "detached" });
 const waits = (page: Page, yes = true) => page.evaluate((yes) => { const { pretend: p } = window as unknown as Its; p.say({ is: "waiting", waiting: yes ? [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", lands: { at: 56, running: 56 }, held: false, needs: [], loading: [] }] : [] }); }, yes);
 const view = (page: Page, name: string) => page.locator(".topbar").getByRole("tab", { name, exact: true }).press("Enter"); // the panel below has a "Sound" too
 
-test("it's there while a change waits, a loop goes round or a launch waits, and in Sound it isn't", async () => {
+test("it's there while a change to the song waits, a fade runs or a loop goes round, and in Sound it isn't", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   const height = () => page.locator("main").evaluate((e) => e.getBoundingClientRect().height);
   await settled(page);
@@ -44,11 +44,8 @@ test("it's there while a change waits, a loop goes round or a launch waits, and 
   await pretend(page, (p) => p.looping({ now: { from: 40, to: 56, on: false, by: "p1", switched_by: "p1" } }));
   await goes(page);
 
-  // A launch that waits for Play has no bar, so only its track says that it waits.
-  await pretend(page, (p) => {
-    const clip = [...p.song.values()].find((x) => x.kind === "clip" && x.row !== undefined)!;
-    p.say({ is: "waiting", waiting: [{ number: 451, who: "a2", title: "launch", tracks: [(clip as { in: string }).in], cue: true, asked: "bar", held: true, needs: [], loading: [], does: [{ launch: clip.id }] }] } as never);
-  });
+  // A fade is asked for as a launch is, and isn't a change to the song, but it brings the strip.
+  await pretend(page, (p) => p.say({ is: "waiting", waiting: [{ number: 451, who: "a2", title: "Fade over 4 bars", tracks: [], cue: true, asked: "bar", lands: { at: 56, running: 56 }, ramp_ends: 72, held: false, needs: [], loading: [] }] }));
   await comes(page);
   await waits(page, false);
   await goes(page);
@@ -82,6 +79,8 @@ test("it doesn't come or go while the mouse is down, nor within a second of a cl
     return () => page.waitForFunction((from) => performance.now() > from + 1500, from);
   };
 
+  // A button has the keyboard, as after any click, and loses it at the next press. That isn't letting go.
+  await page.locator(".topbar").getByRole("tab", { name: "Song", exact: true }).click();
   let longer = await held();
   await waits(page);
   await longer();
@@ -97,5 +96,30 @@ test("it doesn't come or go while the mouse is down, nor within a second of a cl
   await page.mouse.up();
   await goes(page);
   assert.ok(await after("went") >= 990, `went ${await after("went")} ms after the click`);
+  assert.deepEqual(faults, []);
+});
+
+test("launches alone don't bring it, so the grid stays where it is for the next click", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  await page.evaluate(() => addEventListener("pointerup", () => { (window as unknown as { let: number }).let = performance.now(); }, true));
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  const tiles = page.locator(".tile"), place = async () => (await tiles.first().boundingBox())!.y, was = await place();
+  const asked = () => page.evaluate(() => (window as unknown as Its).pretend.waiting.length);
+  for (const [i, tile] of [tiles.nth(0), tiles.nth(1)].entries()) {
+    await tile.click();
+    await page.waitForFunction((n) => (window as unknown as Its).pretend.waiting.length === n, i + 1);
+    // For longer than a click would hold the strip back.
+    await page.waitForFunction(() => performance.now() > (window as unknown as { let: number }).let + 1500);
+    await settled(page);
+    assert.equal(await strip(page).count(), 0);
+    assert.equal(await place(), was);
+  }
+  assert.equal(await asked(), 2);
+
+  // Once it's there for a change, they're on it too.
+  await pretend(page, (p) => p.say({ is: "waiting", waiting: [...p.waiting, { number: 452, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", lands: { at: 56, running: 56 }, held: false, needs: [], loading: [] }] }));
+  await comes(page);
+  await page.waitForFunction(() => document.querySelectorAll(".road .waiting-label").length === 3);
   assert.deepEqual(faults, []);
 });

@@ -9,9 +9,9 @@ const AHEAD = 8; // bars
 /** A ramp that's under way. It can only be stopped where it is. */
 export const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 
-/** Whether there's a reason for the strip: a change with a place on it, a loop that goes round or is about to, or a launch or
- *  a stop that waits. */
-export const hasRoad = (song: Song) => song.coming.some((c) => marked(c) && !c.when) || !!song.loop?.now?.on || !!song.loop?.waiting || song.tracks.some((t) => !!t.waiting);
+/** Whether there's a reason for the strip: a change to the song or a fade with a place on it, or a loop that goes round or is
+ *  about to. A launch, a stop or a jump alone isn't one: in Clips the grid would move away under the next click. */
+export const hasRoad = (song: Song) => song.coming.some((c) => marked(c) && !c.when && (!c.cue || !!c.long)) || !!song.loop?.now?.on || !!song.loop?.waiting;
 
 const HOLD = 1000; // ms after a click
 /** `wanted`, but it only changes while nothing is being clicked, so nothing jumps under the pointer: not while the mouse is
@@ -23,7 +23,8 @@ export function useSteady(wanted: boolean) {
     const press = () => { mouse.current = { down: true, at: performance.now() }; };
     const release = () => { if (mouse.current.down) mouse.current = { down: false, at: performance.now() }; };
     on("pointerdown", press);
-    for (const type of ["pointerup", "pointercancel", "contextmenu", "blur"]) on(type, release);
+    for (const type of ["pointerup", "pointercancel", "contextmenu"]) on(type, release);
+    on("blur", (e) => { if ((e.target as unknown) === window) release(); }); // the window's own: each button says it too
     on("pointermove", (e) => { if (!e.buttons) release(); }); // let go where the window didn't hear it
     // A drag of a file or a sound takes the pointer's events away, and says where it is all the time instead.
     for (const type of ["dragover", "drop", "dragend"]) on(type, () => { mouse.current = { down: false, at: performance.now() }; });
