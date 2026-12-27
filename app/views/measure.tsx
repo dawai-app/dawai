@@ -79,9 +79,8 @@ function Numbers({ song, done, state, selected, onShow, set }: { song: Song; don
         })}
       </List>
     </div>}
-    <span><Button disabled={pinned} onPress={() => set((s) => ({ ...s, pinned: { ...s.pinned, [done.what]: done } }))}>Compare with this from now on</Button></span>
-    {pinned && <p className="dim" role="status">The next ones are compared with this.</p>}
-    <p className="dim">Agents also get each track’s brightness, width and timing.</p>
+    <span><Button disabled={pinned} onPress={() => set((s) => ({ ...s, pinned: { ...s.pinned, [done.what]: done } }))}>Compare with this</Button></span>
+    {pinned && <p className="dim" role="status">Comparing with this</p>}
   </>;
 }
 
@@ -108,14 +107,13 @@ export function Measure({ song, act, state, set, selected, onShow }: { song: Son
         <Menu label="What to measure" options={WHATS} value={WHAT[state.what]} onChoose={(v) => set((s) => ({ ...s, what: v === WHAT.song ? "song" : "4 bars" }))} />
         <Button disabled={sending || !!going || finding} onPress={() => void measure()}>Measure</Button>
       </div>
-      {state.what === "4 bars" && song.tracks.some((t) => t.launched !== undefined) && <p className="dim">It measures the timeline, not the launched clips.</p>}
+      {state.what === "4 bars" && song.tracks.some((t) => t.launched !== undefined) && <p className="dim">Measures Song, not launched clips.</p>}
       {going && <Progress name="Measuring" done={going.how === "going" ? going.done : 0} onCancel={() => act.cancelMeasure?.(going.measuring)}
         text={going.how === "waiting" ? "Waiting" : `bar ${Math.min(count, Math.floor(going.done * count) + 1)} of ${count}`} />}
       {refused && <Refusal text={`Couldn’t measure. ${refused}`} onClose={() => setRefused(undefined)} />}
       {failed && <Refusal text={broke ? `Couldn’t measure. ${broke.name}${track ? `, on ${track.name},` : ""} has failed. Restart it, then measure.` : `Couldn’t measure. ${first(failed.why)}.`}
         actions={track ? [{ name: `Show ${track.name}`, onPress: () => onShow(track.id) }] : []} onClose={() => set((s) => ({ ...s, closed: failed.measuring }))} />}
-      {done ? <Numbers song={song} done={done} state={state} selected={selected} onShow={onShow} set={set} />
-        : !going && now?.how !== "failed" && <p className="none">Loudness, balance and clashes, in numbers. Agents get the same ones.</p>}
+      {done && <Numbers song={song} done={done} state={state} selected={selected} onShow={onShow} set={set} />}
       <p className="unseen" role="status">{now?.how === "done" ? "Measured." : ""}</p>
     </section>
   );

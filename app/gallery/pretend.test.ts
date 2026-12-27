@@ -791,7 +791,7 @@ test("turning automation back on: the notice counts what ended, and its line in 
   assert.deepEqual(faults, []);
 });
 
-test("Keep, then Hear it: Song shows, every track is back on the song, and it plays from the first kept bar", async () => {
+test("Keep, then Play: Song shows, every track is back on the song, and it plays from the first kept bar", async () => {
   const { page, faults } = await open();
   // A turn stands in for what a Keep writes, so there's a line for it, under this number.
   await turn(page, 20);
@@ -812,7 +812,7 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await capture(page);
   await says(page, "Captured the last 8 bars as bars 15–22. You’re still hearing Clips.");
   await asked(page);
-  await page.getByRole("button", { name: "Hear it: what was captured" }).click();
+  await page.getByRole("button", { name: "Play what was captured" }).click();
   await page.locator(".song").waitFor();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await answered(page);

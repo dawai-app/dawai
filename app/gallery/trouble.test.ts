@@ -95,7 +95,7 @@ test("dawai stopped: it says what's gone, and only once", async () => {
   assert.equal(await page.locator(".notice").count(), 0);
   // Too quick to have been seen: then it's said afterwards.
   await pretend(page, (p) => p.restart([...p.song.values()]));
-  await says(page, "dawai stopped and started again. Everything you and agents did before that wasn’t saved, and is gone.");
+  await says(page, "dawai restarted. Everything you and agents did before that wasn’t saved, and is gone.");
 });
 
 test("an agent opens another song: the window begins afresh, and nothing of the last one is left", async () => {
