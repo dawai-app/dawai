@@ -1028,6 +1028,42 @@ fn no_undo_brings_an_older_level_that_waits_forward() {
     }
 }
 
+/// A person's undo waits for bar 16. Before that an agent's newer edit lands and is undone, and it set the same two things as an older
+/// one that waits for bar 24. When the first undo lands, the level is what the song says, and stays there (#1715).
+#[test]
+fn an_undo_for_a_later_bar_never_leaves_an_old_level() {
+    for (is, says) in [(0.0, -12.0), (-30.0, -12.0)] {
+        let mut fader = fader(|_| ());
+        let does = |fader: &mut Fader, db: f64, name: Option<&str>, ask: Ask| {
+            let mut steps = vec![fader.to(db)];
+            steps.extend(name.map(|name| Step::set(fader.track, "name", name)));
+            fader.open.edit(steps, ask).unwrap().unwrap().number
+        };
+        let is_at = |fader: &mut Fader, db: f64, when: &str| {
+            let heard = f64::from(heard(fader));
+            let about = format!("{is} dB before, {when}");
+            assert!((heard - db).abs() < 0.1, "{about}: {heard}, not {db}");
+        };
+        does(&mut fader, -20.0, None, person());
+        does(&mut fader, is, None, person());
+        does(&mut fader, says, Some("One"), agent(When::AtBar(24)));
+        let turned = does(&mut fader, -13.0, None, person());
+        let ask = person().at(When::AtBar(16));
+        fader.open.undo(turned, ask).unwrap();
+        let newer = does(&mut fader, -28.0, Some("Two"), agent(When::AtBar(8)));
+        is_at(&mut fader, -13.0, "the person's turn");
+        fader.plays(5 * BAR);
+        is_at(&mut fader, -28.0, "the agent's newer one");
+        fader.open.undo(newer, person()).unwrap();
+        is_at(&mut fader, -13.0, "that is undone");
+        fader.plays(6 * BAR);
+        assert_eq!(fader.stored(), Some(says.into()));
+        is_at(&mut fader, says, "the person's undo has landed");
+        fader.plays(8 * BAR);
+        is_at(&mut fader, says, "after all bars");
+    }
+}
+
 /// An agent's level waits for bar 20 and is cancelled. Undo brings it back, and it's heard at bar 20 and not before.
 #[test]
 fn a_level_that_is_cancelled_and_brought_back_is_heard_at_its_bar() {

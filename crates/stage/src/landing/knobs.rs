@@ -124,16 +124,17 @@ impl Knobs {
         self.0.get(&(id, field)).map(Vec::as_slice)
     }
 
-    /// What's heard once these have landed, by all that set it up to this one. `None` if it isn't in here.
+    /// What's heard once these have landed, in the copy of the record that this one was made for. A newer one that landed before it
+    /// counts too: `has_something_to_do` goes by the same. `None` if it isn't in here.
     pub fn heard(
         &self,
         knob: Knob,
-        up_to: u64,
+        number: u64,
         has_landed: impl Fn(u64) -> bool,
     ) -> Option<Option<Value>> {
         let all = self.of(knob)?;
-        let copy = place_of(all, up_to)?.on.copy;
-        let mut before = up_to + 1;
+        let copy = place_of(all, number)?.on.copy;
+        let mut before = u64::MAX;
         loop {
             let Some(newest) = newest(all, copy, before, &has_landed) else {
                 let first = all.iter().find(|one| one.on.copy == copy)?;
