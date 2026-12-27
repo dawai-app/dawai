@@ -27,7 +27,7 @@ export function LowMixer({ song, now, act, trouble, said = [], onSaid = () => {}
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]);
   const onShow = (shown: Shows, on: boolean) => setPanel({ shown, open: on });
   usePanelKeys({ ...panel, onShow });
-  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onRamp() {} });
+  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
   const tracks = drawn(song);
   const track = ((selected === "main" ? song.master : tracks.find((t) => t.id === selected)) ?? tracks[0]) as Track | undefined;
   const press = (to: string, box?: string) => {
@@ -47,7 +47,7 @@ export function LowMixer({ song, now, act, trouble, said = [], onSaid = () => {}
           {bar}
           {under === "Sound"
             ? <GraphView part={{ song, now, act, open, grid: { by: "zoom", triplets: false }, onGrid() {} }} keeping={keeping} selected={track?.id} onSelect={(id) => { select(id); setDevice(undefined); }} opened={opened}
-                tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} macroAt={() => undefined} />
+                tabs={slots.tabs} tab="sound" onTab={() => {}} tall={{ tall: undefined, onTall() {} }} open onOpen={() => {}} macroAt={() => undefined} />
             : <p className="dim low-song">Song</p>}
         </main>
         <section className={"low-panel mixer-panel" + (panel.open ? "" : " shut")} aria-label={panel.shown === "mixer" ? "Mixer" : track?.name ?? "Track"}>
