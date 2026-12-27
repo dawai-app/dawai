@@ -1085,10 +1085,12 @@ fn says_a_large_drag(what: &str, song: &Song) -> Result<(), String> {
     };
     let drag = || Ask::person(by()).in_group("drag");
     let no = |no: Refused| no.to_string();
-    for (while_edits, how) in [(false, "nothing else"), (true, "an edit before each")] {
+    for how in ["nothing else", "an edit before each", "recorded"] {
+        let while_edits = how == "an edit before each";
         let (mut turns, mut lets_go, mut others) = (vec![], vec![], vec![]);
         for _ in 0..5 {
             let mut open = OpenSong::new(song.clone(), Moves::Steps);
+            link::Dawai::records(&mut open, how == "recorded", by()).map_err(no)?;
             open.play()?;
             open.go_on(4_800, |_| {})?;
             for n in 0..60 {

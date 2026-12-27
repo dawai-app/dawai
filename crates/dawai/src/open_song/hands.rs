@@ -348,17 +348,9 @@ impl OpenSong {
 
     /// Every hand lets go where it is, for when the song is about to close. Each drag is one edit. One that's still down begins again.
     pub(crate) fn all_let_go(&mut self) {
-        let mut drags: Vec<(Ask, Vec<Step>)> = vec![];
-        for Hand { to, ask, .. } in self.hands.on.values().cloned() {
-            let same = |(of, _): &(Ask, _)| ask.group.is_some() && of.group == ask.group;
-            match drags.iter().position(same) {
-                Some(at) => drags[at].1.push(to),
-                None => drags.push((ask, vec![to])),
-            }
-        }
-        for (ask, all) in drags {
-            // If it's refused there's nothing to keep.
-            let _ = self.hand_lets_go(all, ask);
+        while let Some(Hand { to, ask, .. }) = self.hands.on.values().next().cloned() {
+            // The rest of its drag goes with it. If it's refused there's nothing to keep.
+            let _ = self.hand_lets_go(vec![to], ask);
         }
         self.records_no_more();
     }
