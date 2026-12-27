@@ -423,12 +423,13 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(faults, []);
 });
 
-test("a knob’s menu in Sound, and a macro’s before anything’s selected, show the lane below", async () => {
+test("a knob’s menu in Sound, and a macro’s before anything’s selected, show the lane below Song", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=drawn&selected=");
-  await page.getByRole("region", { name: "Drums editor" }).waitFor(); // the first track, unasked
+  await page.locator(".graph-view").waitFor();
   await show(page, page.getByRole("slider", { name: "Energy", exact: true })); // on no track: the first one shows it
   assert.deepEqual(await lanes(page), ["Energy"]);
   await page.getByRole("region", { name: "Drums editor" }).waitFor();
+  await page.keyboard.press("3");
   await (await graphOf(page, "Bass")).locator("[data-item][aria-label^=Filter]").click();
   await settled(page);
   await show(page, page.getByRole("slider", { name: "Cutoff", exact: true }));

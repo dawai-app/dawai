@@ -66,7 +66,8 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   await answered(page);
   assert.deepEqual(await changes(page), before);
 
-  // Its other tabs say what it hasn't got.
+  // Its other tabs, below Clips, say what it hasn't got.
+  await page.keyboard.press("2");
   for (const [tab, says] of [["Notes", "Master has no notes."], ["Automation", "Master’s automation is in Song, under “Shared by the whole song”."], ["Stutter", "Master has no stutters."]] as const) {
     await page.locator(".editor").getByRole("tab", { name: tab }).click();
     await page.getByText(says).waitFor();
