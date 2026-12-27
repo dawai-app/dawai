@@ -259,6 +259,7 @@ impl Callback {
             let heard = &mut self.heard[..sound.len()];
             let (begun, since_play) = (voice.begun(), voice.since_play());
             voice.fill(self.rate, sound, heard, &mut self.spare[..]);
+            voice.copy(begun, sound);
             song = loudest(sound.as_flattened(), song);
             for (n, sides) in heard.iter_mut().enumerate() {
                 self.level = match hush {

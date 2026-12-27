@@ -8,6 +8,7 @@ engine = { path = "../engine" }
 kit = { path = "../kit" }
 link = { path = "../link" }
 mac = { path = "../mac" }
+measure = { path = "../measure" }
 nodes = { path = "../nodes" }
 players = { path = "../players" }
 serde_json = "1"
@@ -22,4 +23,3 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 
 [dev-dependencies]
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
-measure = { path = "../measure" }

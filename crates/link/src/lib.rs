@@ -226,6 +226,11 @@ pub trait Dawai {
     /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
     /// hears any later number knows of every clip before it.
     fn clipped(&self) -> u64;
+    /// How loud the mix has been over the last 3 seconds, in LUFS, after everything on Master and whatever Volume is at. Nothing
+    /// when that isn't known, so while the song stands still too. It has to be asked as often as places are told.
+    fn loud(&mut self) -> Option<f64> {
+        None
+    }
     /// See [`Stage::moving`].
     fn moving(&mut self) -> Vec<Moving>;
     /// See [`Stage::waits`].

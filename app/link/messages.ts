@@ -811,7 +811,10 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
- *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`. `moving`:
+ *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`.
+ *  `loud`: how loud the mix has been over the last 3 seconds, in LUFS, after everything on Master and whatever Volume is at.
+ *  Without it that isn't known, so show "–": the song stands still, hasn't played for 3 seconds yet or was silent for that long,
+ *  dawai has missed some of the sound, or there's no sound device. `moving`:
  *  each number that sounds at another value than the song has stored, and where it is, in its own unit: a ramp, a player or a
  *  curve has it there, or the edit that sets it still waits. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
  *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
@@ -822,7 +825,7 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  also while something else has the tempo, and a node's `tempo`, for how far a macro moves it. The song has the new value already. A setting that a hand, a
  *  ramp or a player has, or that has a curve anywhere, isn't there. Whoever sets it to the value the song has already makes a change
  *  all the same: that's heard at once, and undoing it lets the other one wait again. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; loud?: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
 /** `is`: what's heard. `next`: the first change that sets it to something else, by its number in `waiting`, and to what. */
 export interface WaitsFor { is: boolean | string | number; next: { change: number; to: boolean | string | number } }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that

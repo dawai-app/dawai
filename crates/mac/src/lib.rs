@@ -14,6 +14,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod callback;
+mod copied;
 #[cfg(target_os = "macos")]
 mod core_audio;
 mod counts;

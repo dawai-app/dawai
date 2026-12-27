@@ -171,6 +171,11 @@ impl Speakers {
         self.hands.keep(seconds, rate, plays)
     }
 
+    /// See [`Hands::copied`].
+    pub fn copied(&mut self, of: Option<&Heard>, to: impl FnMut(Option<&[[f32; 2]]>)) {
+        self.hands.copied(of, to);
+    }
+
     /// Frees the players that are done with. Call it now and then.
     pub fn tidy(&mut self) {
         self.hands.tidy();
