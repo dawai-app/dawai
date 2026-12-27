@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 const out = process.env.SHOTS!; mkdirSync(out, { recursive: true });
 const b = await chromium.launch(), said: string[] = [], file = "file://" + join(import.meta.dirname, "bar.html");
-const right = async (p: Page, sel: string, item: string) => { if (sel === drive) await p.locator('.rail2 .tn:has-text("Voice")').click(); await p.locator(sel).first().click({ button: "right" }); await p.locator("#pop").getByRole("button", { name: item, exact: true }).click(); };
-const lfo = '[data-modbox] header .grip:text-is("LFO")', drive = '.graph [data-box] header .grip:text-is("EQ")', kn = (d: string, n: string) => `.graph .dv:has(.grip:text-is("${d}")) .kn[aria-label^="${n}"]`;
+const right = async (p: Page, sel: string, item: string) => { if (sel === drive) await p.locator('.rail2 .tn:has-text("Dub echo")').click(); await p.locator(sel).first().click({ button: "right" }); await p.locator("#pop").getByRole("button", { name: item, exact: true }).click(); };
+const lfo = '[data-modbox] header .grip:text-is("LFO")', drive = '.graph [data-box] header .grip:text-is("Echo")', kn = (d: string, n: string) => `.graph .dv:has(.grip:text-is("${d}")) .kn[aria-label^="${n}"]`;
 const k5 = (p: Page, i: number) => p.locator(`.mrowtop .kn[data-set="macro:${i}"]`);
 const all = (p: Page) => p.evaluate(() => (0, eval)("JSON.stringify(song.macros.map((m)=>+m.v.toFixed(2)))"));
 const do3 = async (p: Page) => { for (const i of [1, 2, 3]) await k5(p, i).click({ modifiers: ["Shift"] }); };
@@ -18,8 +18,8 @@ const shots: [string, string, (p: Page) => Promise<unknown>][] = [
   ["3b-lfo-done", "view=sound", async (p) => { await right(p, lfo, "Map to…"); await p.locator(kn("Drive", "Tone")).click(); }],
   ["3c-lfo-shift", "view=sound", async (p) => { await right(p, lfo, "Map to…"); await p.locator(kn("Drive", "Tone")).click({ modifiers: ["Shift"] }); await p.locator(kn("Filter", "Drive")).hover(); }],
   ["4-out", "view=sound", (p) => right(p, drive, "Change output…")],
-  ["5-out-over", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.locator('.graph .dv:has(.grip:text-is("Echo"))').hover(); }],
-  ["6-out-done", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.locator('.graph .dv:has(.grip:text-is("Echo"))').click(); }],
+  ["5-out-over", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.locator('.graph .dv:has(.grip:text-is("Tape"))').hover(); }],
+  ["6-out-done", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.locator('.graph .dv:has(.grip:text-is("Tape"))').click(); }],
   ["6b-send-done", "view=sound", async (p) => { await right(p, drive, "Add send…"); await p.locator(".graph .gn.end").click(); }],
   ["6c-out-keys", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.keyboard.press("Tab"); await p.keyboard.press("Tab"); }],
   ["6d-out-escape", "view=sound", async (p) => { await right(p, drive, "Change output…"); await p.keyboard.press("Escape"); }],
