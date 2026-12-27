@@ -172,7 +172,7 @@ pub fn after_undoing(reading: &Reading, facts: &[Fact]) -> Option<Vec<String>> {
     }
     let mut old = reading.song.clone();
     let back = facts.iter().rev().cloned().map(Fact::reversed);
-    old.apply(back.collect()).ok()?;
+    old.apply_again(back.collect()).ok()?;
     let steps = facts.iter().map(|fact| match fact.clone() {
         Fact::Made(id, record) => {
             let fields = record.fields();

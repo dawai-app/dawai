@@ -31,7 +31,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | **signature** | g | at, top, bottom. It always starts a new bar, so the bar before may be short |
 | **section** | s | at, name. It lasts until the next |
 | **track** | t | name, colour, order. The final mix is a track with the id `main` |
-| **rack** | k | in (track, the final mix too), name. A name round some of the track's nodes: [racks](#racks) |
+| **rack** | k | in (track, the final mix too), name, on (only there while the whole rack is off, and then it's `false`). A name round some of the track's nodes: [racks](#racks) |
 | **row** | r | name, order. A row of the Clips grid |
 | **clip** | c | in (track), name, loop (how long before it repeats), from (how far into the loop it starts), and one place: **row**, or **at** and **for** on the timeline. A grid clip can also have top and bottom, a signature for display only |
 | **note** | x | in (clip), at, pitch (0–127), len, vel (1–127) |
@@ -59,17 +59,25 @@ A rack is a name round nodes that are next to each other on one track. It's only
 - **A node in a rack is directly on the rack's own track.** Never one of the track's own four, a `feed`, or something inside a Notes box: the whole box is in the rack. No rack is in a rack.
 - **`pinned`** is only on a macro in a rack. Whether a rack is folded isn't in the song.
 - **An edit connects a rack's macro only to what's in the same rack,** a box there with all it holds. That's asked once, at the end of the edit, whichever end of the cable the edit changed. Undo, opened files and the copy that's sounding aren't asked. Another control in a rack, such as an LFO, may move what's outside.
+- **A rack that's off** has `on: false`. One that's on doesn't say so. It then sounds as if each node in it were off: an instrument is silent, and an effect lets the sound through. Each node's own `on` stays as it is, and counts again once the rack is on.
+- **A rack can't be off where the sound that comes into it would come out twice,** because it would be too loud: where it splits and joins again, or where there's a way past a node of the rack. The refusal says from where, through what and by which other way. A cable that would make such a way is refused while the rack is off. Taking something away never is. Sound that goes round through a Delay is no such way: on a circle, a cable that goes back to what the sound gets to earlier doesn't count.
+  - Only the rack's own track counts. So a rack can be off on a track that others send to, although they're also heard without it. That's as with a single device there.
+  - Sound that goes round through a Delay isn't such a way. A loop may get as loud as it likes.
+  - It's asked of edits, undo and what lands. An opened file isn't asked, nor is anything else that was done before, so a song always opens. If a rack is off like that already, other edits go on as usual.
 - **An older copy of dawai refuses a song that has a rack,** as it does one with [a text about it](#the-text-about-the-song). Once every rack is gone and the song is saved, it opens there again, without the history from before that. A song without a rack is saved byte for byte as it was before there were any.
 
 **What `song` does with them,** each one change and one undo. So far nothing but tests calls these:
 
 - **Group** makes a rack of some nodes, and takes only neighbours: if sound goes out of them and comes back through another node, it's refused and says which. Controls on the track that move something, and only what's in the rack, come along by themselves. A control that's named goes in and keeps its cables, but a macro that also moves something outside is refused.
-- **Ungroup** takes only the rack away. A macro of it that moves something stays, as a macro on the track. One that moves nothing goes, and that's the only time ungrouping asks the engine for a new plan. The sound is the same then too.
+- **Ungroup** takes only the rack away. A macro of it that moves something stays, as a macro on the track. One that moves nothing goes, and that's the only time ungrouping asks the engine for a new plan, unless the rack is off. The sound is the same then too. **If the rack is off, each node in it is switched off by itself,** so it stays as it was heard. Undo gives back each node's own switch.
+- **Switch** turns the whole rack off, or on again.
 - **Take a rack out** takes out all that's in it, each as one node by itself, so the sound on either side is joined up. Just removing the rack's record would take its nodes along and join nothing.
 - **Undoing a group never takes away what someone has put in since:** it's refused, and says who did.
 - **A node put right between two of a rack's own joins it,** new, copied or moved: what it comes after is in the rack, and so is something its sound goes into. After the last one it's outside. That's also how the last one is moved out in place.
 - **`in` a rack is last of what's there.** An effect takes all sound that leaves the rack. If that goes to different places from several nodes, it's after the last of them only, because all of it together would be louder. A source goes into the first node that all sources of the rack go through, or without any into its first effect. A control can go in and out too. In a rack that no sound leaves, such as an empty one, a node goes last on the track.
 - **A node that's moved anywhere else leaves its rack,** and the cables that the rack's macros have into it, or into what it holds, are taken away and told. A Notes box in the same rack isn't anywhere else.
+- **What leaves a rack that's off stays silent:** the node is switched off by itself in the same change, and so is a copy of one that lands outside. An effect goes on letting the sound through. If it goes to another rack that's off, its own switch stays as it is, as for anything that's put into one.
+- **A copy of a rack that's off is off too,** also when its track is copied. A moved one stays off.
 - **Copying a rack** copies its nodes with what they hold, and the cables between them. All else stays with the first, as when one node is copied. It goes on a track, after a node, or after a rack: right after the first one is after that rack.
 - **No copy is pinned,** of a rack, a track or one macro: two of the same knobs in a row help nobody. A rack that's moved keeps its pins. A copied track has copies of its racks.
 - **Moving a rack** takes all of it to such a place, and joins the ends where it was. To another track, what can't come is what couldn't with one node.
@@ -118,7 +126,7 @@ The same rules check edits, undo, opened files and the copy that's sounding:
 - A sample's loop ends after it starts, and by the end of the sample.
 - A cable from inside a Notes box can move something outside: it follows the newest note. Sound leaves only through the box. Nodes marked "once" can't go inside.
 - A sample can't be removed while something uses it. The message says what.
-- What may be in a rack, and what may be pinned: [racks](#racks).
+- What may be in a rack, what may be pinned, and when a rack can be off: [racks](#racks). That last one isn't asked of opened files.
 
 Some things are allowed but reported: notes beyond the end of a clip's loop, points beyond it on a clip's curve, and a track that goes nowhere. A line towards a point beyond the loop's end goes on towards it, and is cut off where the loop ends.
 

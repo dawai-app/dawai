@@ -49,7 +49,7 @@ fn pieces(stage: &Stage, moment: Ticks, reach: i64) -> Vec<Piece> {
         };
         let facts: Vec<Fact> = facts.into_iter().rev().map(Fact::reversed).collect();
         if !facts.is_empty() {
-            if sound.apply(facts).is_err() {
+            if sound.apply_again(facts).is_err() {
                 return false;
             }
             map = Arc::new(time_map(&sound));

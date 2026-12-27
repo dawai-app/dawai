@@ -102,8 +102,10 @@ pub fn from_to_lines(now: &Records, change: &Change) -> Vec<FromTo> {
 fn says_from_to(id: Id, field: Field) -> bool {
     let glides = id.kind() == Kind::Tempo && field.is("then");
     let is_a_macros = id.kind() == Kind::Node && ["tempo", "rack", "pinned"].contains(&field.name);
+    let is_a_racks = id.kind() == Kind::Rack && field.is("on");
     !glides
         && !is_a_macros
+        && !is_a_racks
         && (field.setting || !["name", "order", "code", "about"].contains(&field.name))
 }
 
@@ -240,6 +242,14 @@ impl Items<'_> {
         let what = match (id.kind(), field.name) {
             _ if field.setting => sides.setting_name(After, id, field.name),
             (Kind::Node, "on") => subject(),
+            (Kind::Rack, "on") => {
+                let did = if is.is_some() { "off" } else { "on" };
+                let on = sides.track(After, id);
+                let on = on.map_or(String::new(), |track| {
+                    format!(" on {}", sides.name(After, track))
+                });
+                return format!("switched {did} {}{on}", subject());
+            }
             (kind, "name") => {
                 let old = match kind {
                     Kind::Song | Kind::Track | Kind::Clip | Kind::Node => sides.subject(Before, id),

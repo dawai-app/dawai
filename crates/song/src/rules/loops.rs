@@ -300,6 +300,12 @@ pub(crate) fn goes_round_an_edge(records: &Records, cable: Id) -> bool {
     })
 }
 
+/// What a cable takes sound from and to, as in [`joins`]. Nothing if it only triggers or moves something.
+pub(super) fn joins_sound(records: &Records, cable: Id) -> Option<(Id, Id)> {
+    let joins = joins(records, cable).filter(|joins| Follow::Sound.follows(records, joins))?;
+    Some((joins.from, joins.to))
+}
+
 /// The shortest way round for sound with this cable in it, from a Delay on it.
 pub(crate) fn feeds_back(records: &Records, cable: Id) -> Option<FeedsBack> {
     let closed = joins(records, cable).filter(|joins| Follow::Sound.follows(records, joins))?;

@@ -28,6 +28,7 @@ pub(crate) fn may_be(hold: Hold) -> String {
             MODES.join(", ")
         ),
         Hold::Own => "It can only be on, or left out".into(),
+        Hold::Off => "It can only be off, or left out".into(),
         Hold::Names(kinds) | Hold::NamesHolder(kinds) => {
             let kinds: Vec<_> = kinds.iter().map(|k| k.with_article()).collect();
             format!("It can be {}", kinds.join(" or "))

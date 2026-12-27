@@ -584,7 +584,7 @@ impl SongDraft<'_> {
     /// box, on another track. The ends are joined where it was. Its settings, its curves and its players stay, and so does what
     /// triggers and moves it. When it goes into a box or out of one, a cable that isn't allowed any more is taken away, and is in
     /// [`crate::Outcome::cleared`]. So is what can't come to another track: see `leave_what_stays_behind`. And so are the cables
-    /// from the macros of a rack that it isn't in any more: [`Place`] says when it is.
+    /// from the macros of a rack that it isn't in any more: [`Place`] says when it is. If that rack is off, it's switched off itself.
     ///
     /// It keeps its name and its levels. `move_node` in `stage` also looks after those, so windows and agents go through that.
     pub fn move_node(&mut self, node: Id, place: Place) -> Result<(), Refusal> {
@@ -651,6 +651,7 @@ impl SongDraft<'_> {
                 let wrong = "it gives no sound, so it has no place in the order of the sound";
                 return is_no(wrong, "Connect it to what it should move");
             }
+            let was_off = draft.is_off_with_its_rack(node);
             draft.join_the_ends(node)?;
             let flow = Flow::new(draft.records(), from);
             // What a Delay gives back to itself goes along with it.
@@ -671,6 +672,9 @@ impl SongDraft<'_> {
             draft.join_at(node, spot)?;
             if crosses {
                 draft.leave_what_cannot_cross(node)?;
+            }
+            if was_off {
+                draft.stays_off(node)?;
             }
             draft.leave_the_macros(node)
         })

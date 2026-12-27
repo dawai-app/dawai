@@ -660,7 +660,7 @@ impl<'a> Walk<'a> {
                 nodes = self.nodes_of(&facts);
             }
             let before = Nodes::before(&self.then.sound, &facts);
-            self.then.sound.apply(facts.clone()).ok()?;
+            self.then.sound.apply_again(facts.clone()).ok()?;
             self.nodes.become_others(at, before, &self.then.sound);
             if !self.settings.is_empty() {
                 nodes.extend(self.nodes_of(&facts));

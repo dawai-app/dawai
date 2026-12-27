@@ -174,7 +174,7 @@ impl SongDraft<'_> {
     }
 
     /// Copies a node to a place where a new one could go, also in a rack. What it was connected to outside, its curves and its players stay with the
-    /// first.
+    /// first. A copy of one in a rack that's off is off too.
     pub fn copy_node(&mut self, copy: CopyNode) -> Result<Added, Refusal> {
         self.whole(|draft| {
             let node = copy.node;
@@ -220,6 +220,9 @@ impl SongDraft<'_> {
                 ];
                 Ok(draft.copies(&all, &instead)?[&node])
             })?;
+            if draft.is_off_with_its_rack(node) {
+                draft.stays_off(added.node)?;
+            }
             draft.copied.push((node, added.node));
             Ok(added)
         })

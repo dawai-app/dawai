@@ -328,7 +328,11 @@ impl<'a> Items<'a> {
             // It leaves its rack when it goes elsewhere, and is pinned nowhere then.
             let moves = fields.iter().any(|field| field.is("in"));
             let hidden = moves || self.told_with_its_rack(id);
-            fields.retain(|field| !(field.is("pinned") || hidden && field.is("rack")));
+            let switched = self.told_with_a_rack_that_is_off(id);
+            fields.retain(|field| {
+                let is_told = hidden && field.is("rack") || switched && field.is("on");
+                !(field.is("pinned") || is_told)
+            });
         }
         let mut told_by = |item: Item, by: &[&str], also: &[&str]| {
             let is = |field: &Field, names: &[&str]| names.iter().any(|name| field.is(name));
@@ -427,6 +431,20 @@ impl<'a> Items<'a> {
             let [old, new] = [Before, After].map(|side| self.sides.owner(side, rack));
             was == is && self.sides.touches(rack) && old != new
         })
+    }
+
+    /// The same for a rack that's off: what was in it is switched off by itself when it's ungrouped.
+    fn told_with_a_rack_that_is_off(&self, node: Id) -> bool {
+        [(Before, After), (After, Before)]
+            .into_iter()
+            .any(|(side, other)| {
+                let rack = self.sides.named(side, node, "rack");
+                rack.is_some_and(|rack| {
+                    let was = self.sides.get(side, rack);
+                    let is_off = was.is_some_and(|rack| rack.get("on").is_some());
+                    is_off && self.sides.get(other, rack).is_none()
+                })
+            })
     }
 
     /// How many there are now.

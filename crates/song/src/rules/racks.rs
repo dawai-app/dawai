@@ -9,7 +9,7 @@ pub(crate) fn rack_of(records: &Records, id: Id) -> Option<Id> {
 }
 
 /// The rack that this is in, or the box it's in.
-fn rack_round(records: &Records, id: Id) -> Option<Id> {
+pub(crate) fn rack_round(records: &Records, id: Id) -> Option<Id> {
     let up = std::iter::successors(Some(id), |id| records.get(*id)?.owner());
     let mut up = up.take(records.len() + 1);
     up.find_map(|id| rack_of(records, id))
