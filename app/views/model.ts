@@ -34,7 +34,8 @@ export interface WayBack { id: string; held?: string; since?: string; again?: st
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
  *  `loops`: its Loop is On, so "Loop from" counts. */
 /** A recording of the song. `cuts`: where its slices start, in order. `users`: the modules that play it or a slice of it. */
-export interface Sample { id: string; name: string; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
+/** `seconds`: how long it is, however its cuts are written. `loops`: it goes round while its note is held. */
+export interface Sample { id: string; name: string; seconds?: number; loops?: true; frames?: number; long?: number; unit?: "beat" | "second"; /* how long it is, in what its cuts are written in */ cuts?: readonly Cut[]; users?: readonly { id: string; name: string }[] }
 /** `at` is in frames, and `text` says it in beats, if the recording has a length in beats, or else in seconds. */
 export interface Cut { id: string; at: number; text: string }
 export interface Recording { id: string; sample?: string; plays: string; low: number; high: number; loops: boolean; settings: Setting[] }
@@ -467,7 +468,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   cannot?: ReadonlySet<string>;
   /** Plays a sound or a recording without putting it in the song, and gives back what stops it. `over` is called if it ends
    *  otherwise, with why nothing is heard, or why dawai wouldn't. */
-  audition?: (what: Given, over: (said?: string, wrong?: string) => void) => (() => void) | void;
+  audition?: (what: Given, over: (said?: string, wrong?: string) => void, heard?: number) => (() => void) | void;
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;

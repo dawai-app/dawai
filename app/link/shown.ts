@@ -281,7 +281,7 @@ export class Shown {
       const cuts = this.#held.naming(s.id, "entry").filter((e) => e.list === "slices").map((e) => ({ id: e.id as string, at: Number(e.set?.at ?? 0) })).sort((a, b) => a.at - b.at)
         .map(({ id, at }) => { const x = Math.round((at * long / s.frames) * 1000) / 1000; return { id, at, text: `${x} ${unit}${x === 1 ? "" : "s"}` }; });
       const by = [...(users.get(s.id) ?? [])].flatMap((id) => { const n = this.#held.is(id, "node"); return n ? [{ id: id as string, name: nameOf(n, this.#nodes.get(n.is)) }] : []; });
-      return { id: s.id as string, name: s.name, frames: s.frames, long, unit, cuts, users: by };
+      return { id: s.id as string, name: s.name, seconds: s.frames / s.rate, ...(s.loop_to !== undefined && s.loop_to < s.frames && { loops: true as const }), frames: s.frames, long, unit, cuts, users: by };
     }).sort((a, b) => number(a.id) - number(b.id));
   }
 

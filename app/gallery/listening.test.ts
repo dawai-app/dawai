@@ -110,6 +110,63 @@ test("it says why it isn't heard, and shutting the browser stops it", async () =
   assert.deepEqual(faults, []);
 });
 
+test("Playing stands for as long as it's heard: a drum plays at every press, and a sample that doesn't loop says so for its length", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => p.by("a2", ...[["Once", 2], ["Round", 1]].map(([name, seconds]) => ({ make: { id: `?${name}` as const, kind: "sample" as const, name: name as string, file: `${name}.wav`, rate: 48000, frames: 48000 * (seconds as number), channels: 2, ...(name === "Round" && { loop_from: 0, loop_to: 24000 }) } }))));
+  const gone = () => panel(page).locator(".says").waitFor({ state: "detached" });
+  const aloud = () => panel(page).locator(".aloud").innerText();
+  await press(page, "Kick");
+  await press(page, "Kick");
+  assert.deepEqual(await asked(page), ["kick", "up", "kick"], "from the start again");
+  assert.deepEqual(await says(page), ["Playing"]);
+  await gone();
+  assert.deepEqual(await asked(page), ["kick", "up", "kick"], "the word going doesn't stop it");
+  assert.equal(await aloud(), "Kick: Playing", "and nothing new is said of it");
+  await press(page, "Kick");
+  assert.deepEqual(await asked(page), ["kick", "up", "kick", "up", "kick"]);
+  const id = (name: string) => row(page, name).evaluate((e) => e.id.slice("sound-".length));
+  const once = await id("Once"), round = await id("Round");
+  assert.match(await row(page, "Once").innerText(), /0:02/);
+  await press(page, "Once");
+  await press(page, "Once"); // while it says so, a press stops it
+  assert.deepEqual((await asked(page)).slice(5), ["up", once, "up"]);
+  await press(page, "Once");
+  await gone();
+  await press(page, "Once"); // and after that it plays it again
+  assert.deepEqual((await asked(page)).slice(8), [once, "up", once]);
+  assert.deepEqual(await says(page), ["Playing"]);
+  // One that loops is held, as an instrument is.
+  await press(page, "Round");
+  await press(page, "Saw");
+  await press(page, "Round");
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await says(page), ["Playing"]);
+  assert.equal((await asked(page)).at(-1), round);
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
+test("the categories: by keyboard, kept while the browser is shut, and This song with nothing in it", async () => {
+  const { page, faults } = await open();
+  const radio = (name: string) => panel(page).getByRole("radio", { name, exact: true });
+  await page.keyboard.press("/");
+  await page.keyboard.press("Tab");
+  await key(page, "ArrowRight");
+  await key(page, "Space");
+  assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
+  assert.equal(await panel(page).locator(".day").count(), 0);
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  assert.equal(await radio("Instruments").getAttribute("aria-checked"), "true");
+  await radio("This song").click();
+  await panel(page).getByText("No samples in this song yet.").waitFor();
+  const chooser = page.waitForEvent("filechooser");
+  await panel(page).locator(".blank").getByRole("button", { name: "Import…" }).click();
+  await chooser;
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
+
 test("a narrow browser's row has Add alone, and every row's menu has all that can be done to it", async () => {
   const { page, faults } = await gallery.own("view=Song&pretend=");
   await page.setViewportSize({ width: 1080, height: 600 });
