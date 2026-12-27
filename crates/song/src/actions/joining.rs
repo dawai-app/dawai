@@ -72,7 +72,7 @@ pub(super) fn known<'a>(nodes: &'a Nodes, is: &str, on: Id) -> Result<&'a NodeIn
         None => {
             let names: Vec<_> = nodes.all().iter().map(|node| node.id).collect();
             let fix = format!("It can be one of: {}", names.join(", "));
-            let wrong = format!("there's no node called \"{is}\"");
+            let wrong = format!("there's no device called \"{is}\"");
             refuse(wrong, fix, Why::NotAllowed, on)
         }
     }
@@ -322,8 +322,8 @@ impl SongDraft<'_> {
                     Some(owner) => (owner, Some(node)),
                     None => {
                         return refuse(
-                            format!("{node} isn't a node"),
-                            "Name a node",
+                            format!("{node} isn't a device"),
+                            "Name a device",
                             Why::NotAllowed,
                             node,
                         );
@@ -334,9 +334,9 @@ impl SongDraft<'_> {
         let is_box = lookup::node(records, holder).is_some_and(|node| node.holds_nodes);
         if !(is_box || holder.kind() == Kind::Track || role == Role::Control && holder == Id::SONG)
         {
-            let fix = "Put it on a track, or in a box that holds nodes";
+            let fix = "Put it on a track, or in a Notes box";
             return refuse(
-                format!("no node can be in {holder}"),
+                format!("no device can be in {holder}"),
                 fix,
                 Why::NotAllowed,
                 holder,
@@ -356,7 +356,7 @@ impl SongDraft<'_> {
                 let wrong = "that gives no sound, so nothing can come after it";
                 return refuse(
                     wrong,
-                    "Name a node that sound goes through",
+                    "Name a device that sound goes through",
                     Why::NotAllowed,
                     after,
                 );
@@ -377,7 +377,7 @@ impl SongDraft<'_> {
             }
         }
         if sends {
-            let wrong = "a node that sends sound on is silent until it goes to another track";
+            let wrong = "a device that sends sound on is silent until it goes to another track";
             return refuse(
                 wrong,
                 "Send the track to another track instead",
@@ -446,8 +446,8 @@ impl SongDraft<'_> {
         let mut boxes = self.records().nodes().all().iter();
         let Some(is) = boxes.find(|node| node.holds_nodes).map(|node| node.id) else {
             return refuse(
-                "there's no box for it to be in",
-                "Choose another node",
+                "there's no Notes box for it to be in",
+                "Choose another device",
                 Why::NotThere,
                 holder,
             );
@@ -561,12 +561,13 @@ impl SongDraft<'_> {
             let records = draft.records();
             let record = records.get(node).filter(|_| node.kind() == Kind::Node);
             let Some(record) = record else {
-                let wrong = format!("there's no node {node}");
-                return refuse(wrong, "Name a node that's there", Why::NotThere, node);
+                let wrong = format!("there's no device {node}");
+                return refuse(wrong, "Name a device that's there", Why::NotThere, node);
             };
             let is_no = |wrong: &str, fix: &str| refuse(wrong, fix, Why::NotAllowed, node);
             if record.get("own").is_some() {
-                let wrong = "it's one of the nodes every track has, and those stay where they are";
+                let wrong =
+                    "it's one of the devices every track has, and those stay where they are";
                 return is_no(wrong, "Move the others round it");
             }
             if place == Place::After(node) {
@@ -602,7 +603,7 @@ impl SongDraft<'_> {
             if crosses {
                 let into_a_box = spot.holder.kind() == Kind::Node;
                 if into_a_box && info.holds_nodes {
-                    let wrong = "it holds other nodes, so it can't go in a Notes box";
+                    let wrong = "it holds other devices, so it can't go in a Notes box";
                     return is_no(wrong, "Move what's in it instead");
                 }
                 if into_a_box && info.runs_once {

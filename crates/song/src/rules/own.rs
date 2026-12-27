@@ -12,7 +12,7 @@ pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(
     if record.get("own").is_none() {
         if part.is_some_and(|part| part.only_a_tracks_own()) {
             let wrong = format!(
-                "{} is only for a track's own nodes, which are made with it",
+                "{} is only for a track's own devices, which are made with it",
                 is()
             );
             return Err(Refusal::new(wrong, "Use the one the track has").at(id, "is"));
@@ -21,13 +21,13 @@ pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(
     }
     let on_a_track = record.owner().is_some_and(|of| of.kind() == Kind::Track);
     if part.is_none() || !on_a_track {
-        let wrong = format!("{} can't be a track's own node here", is());
-        let fix = "Leave 'own' out: only the nodes made with a track have it";
+        let wrong = format!("{} can't be a track's own device here", is());
+        let fix = "Leave 'own' out: only the devices made with a track have it";
         return Err(Refusal::new(wrong, fix).at(id, "own"));
     }
     if record.get("on") == Some(&false.into()) {
         let fix = "Turn down its level, or mute it";
-        return Err(Refusal::new("a track's own nodes are always on", fix).at(id, "on"));
+        return Err(Refusal::new("a track's own devices are always on", fix).at(id, "on"));
     }
     Ok(())
 }
@@ -35,7 +35,10 @@ pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(
 /// What this did leaves every track with its own nodes, and exactly those.
 pub(super) fn check(records: &Records, fact: &Fact) -> Result<(), Refusal> {
     let stays = |id, track| {
-        let wrong = format!("it's one of the nodes {} always has", name(records, track));
+        let wrong = format!(
+            "it's one of the devices {} always has",
+            name(records, track)
+        );
         let fix = "Change its settings instead. It only goes when its track does";
         Refusal::new(wrong, fix).on(id)
     };
@@ -52,7 +55,8 @@ pub(super) fn check(records: &Records, fact: &Fact) -> Result<(), Refusal> {
                 Some(track) if own => Err(stays(*id, track).at(*id, field)),
                 Some(_) => {
                     let wrong = "'own' never changes";
-                    let fix = "Only the nodes made with a track have it, for as long as it's there";
+                    let fix =
+                        "Only the devices made with a track have it, for as long as it's there";
                     Err(Refusal::new(wrong, fix).at(*id, field))
                 }
                 None => Ok(()),
@@ -80,7 +84,7 @@ pub(super) fn has_all(records: &Records, id: Id) -> Result<(), Refusal> {
         for (part, info) in records.nodes().parts() {
             if records.own_node(id, part).is_none() {
                 let wrong = format!("a track needs its own {:?}", info.id);
-                let fix = "Make a track's own nodes in the same edit, with 'own' on";
+                let fix = "Make a track's own devices in the same edit, with 'own' on";
                 return Err(Refusal::new(wrong, fix).on(id));
             }
         }

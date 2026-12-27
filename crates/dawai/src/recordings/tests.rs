@@ -296,7 +296,7 @@ fn what_is_wrong_is_said_in_words() {
     });
     assert_eq!(
         doesnt.to_string(),
-        "doesn't fit in memory: it needs 121 MB, and the other recordings use 900 of 1000 MB"
+        "doesn't fit in memory: it needs 121 MB, and the other samples use 900 of 1000 MB"
     );
 }
 

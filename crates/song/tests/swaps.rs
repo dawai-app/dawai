@@ -339,14 +339,14 @@ fn what_cannot_take_its_place_is_refused() {
         (inside, "horn", "changes the sound"),
         (turn, "wide", "gives no sound"),
         (turn, "swell", "follows notes"),
-        (inside, "whole", "can't be in a box"),
-        (around, "horn", "holds other nodes"),
-        (horn.node, "case", "holds other nodes"),
+        (inside, "whole", "can't be in a Notes box"),
+        (around, "horn", "holds other devices"),
+        (horn.node, "case", "holds other devices"),
         (level, "wide", "every track has"),
         (feed, "wide", "sends sound on"),
         (inside, "feed", "sends sound on"),
-        (inside, "nothing", "no node called"),
-        (track, "wide", "there's no node"),
+        (inside, "nothing", "no device called"),
+        (track, "wide", "there's no device"),
     ] {
         let refusal = desk.refuses(|draft| draft.swap(swap(node, is)));
         assert!(refusal.wrong.contains(wrong), "{is}: {refusal}");
@@ -457,7 +457,7 @@ fn a_track_without_an_instrument_just_gets_one() {
     for (on, is, wrong) in [
         (track, "wide", "by itself"),
         (swapped.added.node, "horn", "no track"),
-        (track, "nothing", "no node called"),
+        (track, "nothing", "no device called"),
     ] {
         let refusal = desk.refuses(|draft| draft.swap_instrument(instrument(on, is)));
         assert!(refusal.wrong.contains(wrong), "{refusal}");
@@ -541,7 +541,7 @@ fn a_sound_that_is_not_added_after_all_leaves_the_old_one() {
             draft.add_node(node(Place::In(track), "nothing", "Nothing"))
         })
     });
-    assert!(no.wrong.contains("no node called"), "{no}");
+    assert!(no.wrong.contains("no device called"), "{no}");
 }
 
 /// A box can only be in itself in a draft, but nothing may follow it for ever.

@@ -584,7 +584,7 @@ fn a_saved_song_finds_its_recordings_when_it_is_opened_again() {
     assert_eq!(said[0]["is"], "can't be read");
     assert_eq!(loud(&sound, 0), 0.0);
     let says = said[0]["says"].as_str().unwrap();
-    assert!(says.contains("isn't the recording this song had"), "{says}");
+    assert!(says.contains("isn't the sample this song had"), "{says}");
 }
 
 /// As it could be in a song from someone else. If either was opened, reading would never end, and `all_read` gives up.

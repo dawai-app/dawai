@@ -345,14 +345,14 @@ fn check_needed(
     needed: Needed,
     there: bool,
 ) -> Result<(), Refusal> {
-    let kind = id.kind();
+    let kind = id.kind().called();
     let refuse = |wrong: String, fix: &str| Err(Refusal::new(wrong, fix).at(id, field));
     match needed {
         Needed::Must if !there => refuse(format!("a {kind} needs '{field}'"), "Give it a value"),
         Needed::Must | Needed::May => Ok(()),
         Needed::Place(number) => {
             // Said once, for the first of these fields.
-            if places(kind).next() == Some((number, field.name)) {
+            if places(id.kind()).next() == Some((number, field.name)) {
                 return check_place(id, record);
             }
             Ok(())
@@ -375,7 +375,7 @@ fn check_needed(
         Needed::OnlyIf(so) => {
             let holds = is_so(records, record, so);
             let when = match so {
-                If::Names(other, kind) => format!("when '{other}' is a {kind}"),
+                If::Names(other, kind) => format!("when '{other}' is {}", kind.with_article()),
                 If::Moves { input, .. } => format!("when '{input}' is a setting, not an input"),
             };
             if there && !holds {
@@ -405,7 +405,7 @@ fn check_place(id: Id, record: &Record) -> Result<(), Refusal> {
         own.collect::<Vec<_>>().join(" and ")
     });
     let each: Vec<_> = each.collect();
-    let wrong = format!("a {kind} has to be in exactly one place");
+    let wrong = format!("a {} has to be in exactly one place", kind.called());
     let fix = format!("Give it only {}", each.join(", or only "));
     Err(Refusal::new(wrong, fix).on(id))
 }
@@ -434,7 +434,7 @@ pub(crate) fn field(
         Some(info) => Ok(Field::own(info.name)),
         None => {
             let names = kind.info().fields.iter().map(|f| f.name);
-            let wrong = format!("a {kind} has no '{name}'");
+            let wrong = format!("a {} has no '{name}'", kind.called());
             Err(Refusal::new(wrong, one_of(names)).at(id, name))
         }
     }
@@ -452,7 +452,7 @@ fn unknown_setting(records: &Records, id: Id, record: &Record, name: &str) -> Re
     }
     let what = match record.get("is").or(record.get("list")) {
         Some(is) => is.to_string(),
-        None => format!("a {}", id.kind()),
+        None => id.kind().with_article(),
     };
     let names = settings(records, id.kind(), record).iter().map(|s| s.id);
     let wrong = format!("{what} has no such setting");
@@ -521,7 +521,7 @@ fn check_value(
         (Hold::NodeId, Value::Text(text)) => {
             if records.nodes().get(text).is_none() {
                 let names = records.nodes().all().iter().map(|n| n.id);
-                return refuse(format!("there's no node called {value}"), one_of(names));
+                return refuse(format!("there's no device called {value}"), one_of(names));
             }
             true
         }
@@ -600,8 +600,8 @@ fn check_holder(records: &Records, id: Id, field: Field, holder: Id) -> Result<(
         return Err(Refusal::new(wrong, fix).at(id, field));
     }
     if !info.holds_nodes {
-        let wrong = format!("{holder} isn't a node that holds other nodes");
-        let fix = "Put it in the song, a track, or a node that holds others";
+        let wrong = format!("{holder} isn't a device that holds other devices");
+        let fix = "Put it in the song, a track, or a device that holds others";
         return Err(Refusal::new(wrong, fix).at(id, field));
     }
     // Go up from there. If something above goes round in a circle without this, that's for the
