@@ -263,6 +263,7 @@ fn fold(each: &[f32]) -> Option<Vec<f32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use song::{AddSample, Recording, Song};
 
     #[test]
     fn it_is_folded_into_its_parts_with_the_highest_as_one() {
@@ -281,6 +282,33 @@ mod tests {
         assert_eq!([parts[60], parts[119]], [0.5, 0.5]);
         assert_eq!(fold(&[0.0; 9]), None);
         assert_eq!(fold(&[]), None);
+    }
+
+    #[test]
+    fn a_recording_is_shown_for_as_long_as_it_plays_on_its_key() {
+        let mut song = Song::new(translator::nodes());
+        let mut draft = song.draft();
+        let sample = draft.add_sample(AddSample {
+            name: "Low".into(),
+            of: Recording {
+                file: "low.wav".into(),
+                source: None,
+                rate: 1_000,
+                frames: 20_000,
+                channels: 2,
+            },
+            root: Some(48.0),
+            beats: None,
+            loops: None,
+        });
+        let sample = draft.records().get(sample.unwrap()).unwrap();
+        let long = |cuts: &[i64], key| plays_for(sample, cuts, key);
+        assert_eq!(long(&[], 48), Long::Exactly(20.0));
+        // An octave up it's over in half the time, and an octave down the note ends before it does.
+        assert_eq!(long(&[], 60), Long::Exactly(10.0));
+        assert_eq!(long(&[], 36), Long::Exactly(30.0));
+        assert_eq!(long(&[5_000, 8_000], 48), Long::Exactly(3.0));
+        assert_eq!(long(&[5_000], 48), Long::Exactly(15.0));
     }
 
     #[test]

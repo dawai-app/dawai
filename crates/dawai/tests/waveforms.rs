@@ -199,8 +199,12 @@ fn only_the_last_press_gets_one_and_an_export_doesnt_hold_it_up() {
     // It's there already. Twice the same sound, and only the last is told.
     desk.presses(json!({"sound": "kick"}));
     assert_eq!(desk.waveform(), kick);
+    // The same while it's being worked out.
+    desk.asks(json!({"sound": "tone"}));
+    desk.asks(json!({"sound": "tone"}));
+    assert_eq!(desk.waveform().0, 4.0);
     // None for a certain note, nor after a pause, and then there's one again.
-    desk.presses(json!({"sound": "kick", "pitch": 50}));
+    desk.presses(json!({"sound": "tone", "pitch": 50}));
     desk.asks(json!({"sound": "saw"}));
     desk.window.asks(json!({"is": "pause"}));
     desk.asks(json!({"sound": "saw"}));
