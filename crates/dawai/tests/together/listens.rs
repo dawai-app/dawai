@@ -7,24 +7,27 @@ use serde_json::{Value, json};
 /// At 120 beats a minute.
 const BAR: u32 = 96_000;
 
-/// A track with one long note.
-fn held(name: &str) -> [Value; 3] {
+/// A track with one long note, its sound at `level`.
+fn held(name: &str, level: &str) -> [Value; 3] {
     let clip = json!({"add": "clip", "to": name, "name": name, "at": "1|1", "loop": "16 bars", "for": "16 bars",
         "notes": "1|1 C3 64 v110"});
+    let saw = json!({"is": "saw", "set": {"level": level}});
     [
         json!({"add": "track", "name": name}),
-        json!({"add": "node", "is": "notes", "name": "Voice", "to": name, "inside": [{"is": "saw"}]}),
+        json!({"add": "node", "is": "notes", "name": "Voice", "to": name, "inside": [saw]}),
         clip,
     ]
 }
 
-/// `Loud` and `Faint` can't be heard, but the compressor on the pad hears them. With `Loud` it turns the pad far down. Where they're
-/// taken, before the level, is all that counts for it.
+/// `Loud` and `Faint` can't be heard, but the compressor on the pad hears them before their tracks' level. With `Loud` it
+/// turns the pad far down.
 fn song(agent: &Agent) {
     let mut steps = vec![json!({"remove": "bass"}), json!({"remove": "tune"})];
-    steps.extend(["Pad", "Loud", "Faint"].iter().flat_map(|name| held(name)));
+    for (name, level) in [("Pad", "-6 dB"), ("Loud", "-6 dB"), ("Faint", "-60 dB")] {
+        steps.extend(held(name, level));
+    }
     steps.extend([
-        json!({"set": {"loud.level": "-60 dB", "faint.level": "-60 dB", "faint/voice.level": "-60 dB"}}),
+        json!({"set": {"loud.level": "-60 dB", "faint.level": "-60 dB"}}),
         json!({"add": "node", "is": "compressor", "to": "pad", "set": {"threshold": "-40 dB", "ratio": "20:1"}}),
         json!({"connect": "faint", "to": "pad/compressor.trigger"}),
     ]);
