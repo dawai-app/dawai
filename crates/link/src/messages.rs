@@ -3685,6 +3685,13 @@ mod tests {
         assert_eq!(json(no_file(&no)), example("dawai-no-file"));
     }
 
+    #[test]
+    fn what_the_app_is_told_of_a_picked_folder_is_the_example() {
+        assert_eq!(json(picked(7)), example("dawai-picked"));
+        let no = not_picked(CantPick::AnotherApp);
+        assert_eq!(json(no), example("dawai-no-folder"));
+    }
+
     /// A new example has to get a test here too.
     #[test]
     fn every_example_is_looked_at() {
