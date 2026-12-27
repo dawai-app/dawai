@@ -5,6 +5,7 @@ use kit::describe::{Setting, Unit};
 const fn setting(unit: Unit, lowest: f32, highest: f32) -> Setting {
     Setting {
         id: "it",
+        shown: None,
         unit,
         lowest,
         highest,

@@ -96,7 +96,7 @@ impl Recordings {
         })
     }
 
-    /// `silent. Kit/Sampler has no recording for E2. It has some for C2 and D2`, if it has one for none of these notes.
+    /// `silent. Kit/Sampler has no sample for E2. It has some for C2 and D2`, if it has one for none of these notes.
     pub fn has_none_for(&self, pitches: &[i64]) -> Option<String> {
         // If a box keeps a note from a recording that's there, it isn't the recordings that are missing.
         let has = |pitch: &i64| {
@@ -121,7 +121,7 @@ impl Recordings {
             few(&each.collect::<Vec<_>>())
         };
         if self.without_boxes.is_empty() {
-            return Some(format!("silent. {name} has no recordings at all"));
+            return Some(format!("silent. {name} has no samples at all"));
         }
         if self.all.is_empty() {
             let some = ranges(&self.without_boxes);
@@ -130,12 +130,12 @@ impl Recordings {
                 None => "which none of its Notes boxes plays".into(),
             };
             return Some(format!(
-                "silent. {name} only has recordings for {some}, {plays}"
+                "silent. {name} only has samples for {some}, {plays}"
             ));
         }
         let some = ranges(&self.all);
         Some(format!(
-            "silent. {name} has no recording for {asked}. It has some for {some}"
+            "silent. {name} has no sample for {asked}. It has some for {some}"
         ))
     }
 

@@ -123,7 +123,7 @@ fn name_of<'a>(people: &'a [Someone], who: Option<&Who>) -> &'a str {
 
 /// Why it can't be kept, and the field of the box that's about. Most are the designer's words.
 fn why_not(cant: &CantKeep, people: &[Someone]) -> (String, Option<&'static str>) {
-    let gone = "None of those bars are remembered any more, so they can’t be kept again.";
+    let gone = "None of those bars are remembered any more, so they can’t be captured again.";
     let (wrong, field) = match cant {
         CantKeep::NothingYet => ("Nothing to keep yet. Play at least one full bar.", None),
         CantKeep::NothingNew { .. } => (
@@ -269,7 +269,7 @@ fn title(keep: &Keep, dawai: &impl Dawai) -> String {
         (false, 1) => "1 bar".into(),
         (false, bars) => format!("{bars} bars"),
     };
-    format!("kept {which} as {at}")
+    format!("captured {which} as {at}")
 }
 
 fn has_no_place(press: &KeepPress, dawai: &mut impl Dawai) -> bool {
@@ -295,7 +295,7 @@ fn written_there(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Opti
     (first.is_elsewhere && matches!(cant, CantKeep::NothingNew { .. })).then(|| {
         let stays = place_of(first, dawai);
         format!(
-            "Those bars are already written where you heard them, so nothing would change there. What you kept stays at {stays}."
+            "Those bars are already written where you heard them, so nothing would change there. What you captured stays at {stays}."
         )
     })
 }

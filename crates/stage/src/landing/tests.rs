@@ -38,6 +38,7 @@ fn add_sample(stage: &mut Stage, n: usize) -> Id {
 fn stage_with_tapes() -> Stage {
     let reel = Setting {
         id: "reel",
+        shown: None,
         holds: Hold::Recording,
         scale: Scale::Never,
         start: None,

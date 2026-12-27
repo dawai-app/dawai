@@ -185,7 +185,7 @@ Break has 2 slices: Break/1 to Break/2. They start at 0 and 0.5 beats
 hear with \"what\": [\"Break\"] says how loud and how bright each one is
 Kit/Sampler lost 3 entries of its samples, because their slices are gone: the ones on D2, F2 and C3 to C4
 Slices are numbered by where they start, so Break/2 is another slice now. What played a slice still plays the same one
-Kit/Grains has no recording now, so it makes no sound";
+Kit/Grains has no sample now, so it makes no sound";
     assert_eq!(says, expected);
     desk.undoes(None);
     assert!(before == *desk.records());
