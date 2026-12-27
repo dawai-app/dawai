@@ -260,7 +260,10 @@ fn keep_as_notes_is_one_edit_that_stops_the_player_and_undo_leaves_it_stopped() 
     tried.plays_on(200, Some(gives(None)));
     let kept = asks(&mut tried, &keep);
     assert_eq!(kept["is"], "change", "{kept}");
-    assert_eq!(kept["change"]["called"], "converted Player 0 to notes in “Riff”");
+    assert_eq!(
+        kept["change"]["called"],
+        "converted Player 0 to notes in “Riff”"
+    );
     let is = tried.told();
     let is = all(&is, "players").pop().cloned();
     let number = kept["change"]["edit"].clone();
