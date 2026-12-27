@@ -21,9 +21,10 @@
 //! `--test-song <number>`. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
-//! secret, `window_secret`, and the Mac app's, `app_secret`. If it can't start, the reason is the last line on the error stream, in words for a person. What
-//! only helps whoever has to repair a song is on the line before. It ends with [`REFUSED`], or with [`LAST_SONG`] if only
-//! the song that was open last is the trouble. Then it can be started with `--first-song`.
+//! secret, `window_secret`, and the Mac app's, `app_secret`. If it can't start, the reason is the last line on the error
+//! stream, in words for a person. What only helps whoever has to repair a song is on the line before. It ends with
+//! [`REFUSED`], or with [`LAST_SONG`] if only the song that was open last is the trouble. Then it can be started with
+//! `--first-song`.
 //!
 //! When it's asked to stop, it saves the song first. If that fails, it says so and ends with [`NOT_SAVED`].
 //!
