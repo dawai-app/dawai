@@ -99,7 +99,7 @@ export type Action =
   | { do: "swap_node"; id: Ref; is: string } // another node in its place. What fits stays, `cleared` in the outcome says what didn't
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
-  | ({ do: "move_node"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // on its track, into a box or out of one, or an effect or a Notes box to another track. `cleared` in the outcome says what couldn't come: cables, and curves in clips of the old track. On another track a taken name gets a number, and a box beside another source comes in no louder than a new one
+  | ({ do: "move_node"; id: Ref } & ({ in: Ref; after?: never } | { after: Ref; in?: never })) // on its track, into a box or out of one, or an effect or a Notes box to another track. `cleared` in the outcome says what couldn't come: cables, and curves in clips of the old track. On another track a taken name gets a number, and a box beside another source comes in no louder than a new one, or than it was if that's known: `turned_down` in the outcome says by how much
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
   // Notes. Their times are the clip's own, from its start, and `in` is the clip.
   | { do: "put_notes"; in: Ref; notes: PutNote[] } // one where there's a note already gives that its length and velocity
@@ -548,6 +548,7 @@ export interface WhatItDid {
   past_end?: { id: Id; notes: number; points: number }[]; // clips whose loop was doubled, and how much past its old end was removed
   no_place?: { node: Id; setting: string }[]; // the same, for curves of a clip that was given in full
   came_back?: { node: Id; setting: string }[]; // asked to go on after a stretch, but what was there before came back
+  turned_down?: { id: Id; by: number }[]; // Notes boxes that came to another track, and by how many dB they were turned down there
   automated?: { curve: Id; covers?: Id }[]; // settings that had no curve there. `covers`: the song's own, while the clip plays
   unautomated?: { node: Id; setting: string; in?: Id; follows?: Id }[]; // settings that have none there now, and the curve they follow instead
 }

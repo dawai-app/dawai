@@ -1,6 +1,6 @@
 //! Putting a node somewhere else, also on another track. The song joins it up. What it's called and how loud it is there isn't
 //! the song's to know, and it's the same for agents and windows, so both go through this.
-use crate::levels;
+use crate::levels::{self, Heard};
 use song::{Id, Kind, Place, Record, Records, Refusal, SongDraft, Step};
 
 /// What's different for a node that has come to another track.
@@ -13,7 +13,8 @@ pub struct CameAcross {
 }
 
 /// Puts a node there, as [`SongDraft::move_node`] does. If that's another track, what shares its name with something there gets
-/// the next free one, and a Notes box that comes to a track that has a source already comes in no louder than a new one would.
+/// the next free one, and a Notes box that comes to a track that has a source already comes in no louder than a new one would,
+/// or than it was heard on its old track, if that's known.
 /// `name` is what it's called from now on, if that's to be something else.
 pub fn move_node(
     draft: &mut SongDraft,
@@ -26,7 +27,16 @@ pub fn move_node(
     let track = records.track_of(on);
     let is_new_there = track != records.track_of(node);
     let has_a_source = track.is_some_and(|track| has_a_source(records, track));
+    let comes_beside = is_new_there && has_a_source;
+    let was = if comes_beside {
+        heard(draft, node)
+    } else {
+        None
+    };
+    let cleared = draft.cleared().len();
     draft.move_node(node, place)?;
+    // What it couldn't take along may have held it back.
+    let was = was.filter(|_| draft.cleared().len() == cleared);
     if let Some(name) = name {
         draft.step(Step::set(node, "name", name))?;
     }
@@ -46,10 +56,18 @@ pub fn move_node(
             came.renamed.push((*id, was));
         }
     }
-    if has_a_source {
-        came.lower = levels::comes_beside(draft, &all)?;
+    if comes_beside {
+        let enough = was.and_then(|was| was.enough(draft.records(), &all));
+        came.lower = levels::comes_beside(draft, &all, enough)?;
     }
     Ok(came)
+}
+
+/// How it's heard where it is. Nothing if this edit has made that different first: nobody has heard it so.
+fn heard(draft: &mut SongDraft, node: Id) -> Option<Heard> {
+    let of = |records: &Records| Heard::of(records, &with_what_is_in_it(records, node));
+    let now = of(draft.records())?;
+    (draft.before(of).as_ref() == Some(&now)).then_some(now)
 }
 
 /// Whether there's anything on this track that makes sound, a Notes box too. One that's switched off counts: it can be switched on.

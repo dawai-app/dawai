@@ -253,7 +253,7 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
     }
     if came.lower > 0.0 {
         says.push_str(&format!(
-            ". Its sources are {} dB lower, so it comes in no louder than a new one",
+            ". Its sources are {} dB lower, so it comes in no louder than it was, or than a new one",
             came.lower
         ));
     }

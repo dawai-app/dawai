@@ -566,6 +566,57 @@ fn a_window_sends_a_track_on_once_and_never_round() {
     dawai.stops("TERM");
 }
 
+/// Both are told by how many dB a box came in lower, so that they can turn it up again.
+#[test]
+fn a_window_and_an_agent_are_told_how_far_a_moved_box_was_turned_down() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    window.greet(&secret, None);
+    let agent = Agent::joins(&place, &dawai);
+    let mut edit = |steps: Value| {
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        window.until(ask).pop().unwrap()
+    };
+    let made = edit(json!([
+        {"do": "add_track", "as": "?claps", "name": "Claps"},
+        {"do": "add_sound", "sound": "clap", "to": "?claps"},
+        {"do": "add_track", "as": "?pads", "name": "Pads"},
+        {"do": "add_sound", "sound": "saw", "to": "?pads"},
+    ]));
+    let id = |name: &str| made["answer"]["ids"][name].clone();
+    let (claps, pads) = (id("?claps"), id("?pads"));
+    let did = made["change"]["did"].as_array().expect("it's a change");
+    let node = |on: &Value, is: &str| {
+        let mut nodes = did.iter().map(|fact| &fact["made"]);
+        let found = nodes.find(|node| node["in"] == *on && node["is"] == is);
+        found.expect("it's there")["id"].clone()
+    };
+    let (clap, level) = (node(&claps, "notes"), node(&pads, "level"));
+    let moved = json!([{"do": "move_node", "id": clap, "in": pads}]);
+
+    let as_loud = edit(moved.clone());
+    assert_eq!(
+        as_loud["answer"]["outcome"].get("turned_down"),
+        None,
+        "{as_loud}"
+    );
+    edit(json!([{"do": "move_node", "id": clap, "in": claps}]));
+    edit(json!([{"set": level, "field": "set.level", "now": 2.5}]));
+    let lower = edit(moved);
+    let told = &lower["answer"]["outcome"]["turned_down"];
+    assert_eq!(*told, json!([{"id": clap, "by": 2.5}]), "{lower}");
+
+    let ask = window.asks(json!({"is": "undo", "number": lower["change"]["edit"]}));
+    window.until(ask);
+    agent.does("look", json!({"at": ["Claps", "Pads"]}));
+    let steps = json!([{"move": "claps/clap", "to": "pads"}]);
+    let said = agent.does("edit", json!({"steps": steps}));
+    assert!(said.contains("Its sources are 2.5 dB lower"), "{said}");
+    dawai.stops("TERM");
+}
+
 /// A key in the window, on the real program while the song is stopped. The note goes with the window.
 #[test]
 fn a_window_tries_a_note_and_it_ends_when_the_window_goes() {

@@ -26,6 +26,8 @@ pub struct Told {
     pub no_place: Vec<(Id, String)>,
     /// Each node and setting that was recorded, where what was there before came back after it.
     pub came_back: Vec<(Id, String)>,
+    /// Each Notes box that was turned down as it came to another track, and by how many dB.
+    pub turned_down: Vec<(Id, f64)>,
 }
 
 pub enum Not {
@@ -126,7 +128,7 @@ fn with_actions(
 ) -> Result<Edit, Not> {
     let (mut of, mut refused, mut not_here) = (vec![], None, None);
     // The song is lent to `doing` for as long as that's there.
-    let (draft, no_place, came_back, uses_file) = {
+    let (draft, no_place, came_back, turned_down, uses_file) = {
         let draft = match begin(song, group) {
             Ok(draft) => draft,
             Err(refusal) => {
@@ -138,6 +140,7 @@ fn with_actions(
             draft,
             no_place: vec![],
             came_back: vec![],
+            turned_down: vec![],
             group: group.first,
             shaped: 0,
             brought,
@@ -162,6 +165,7 @@ fn with_actions(
             doing.draft,
             doing.no_place,
             doing.came_back,
+            doing.turned_down,
             doing.uses_file,
         )
     };
@@ -183,6 +187,7 @@ fn with_actions(
         outcome,
         no_place,
         came_back,
+        turned_down,
     });
     Ok(Edit {
         steps,
