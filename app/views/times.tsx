@@ -27,12 +27,16 @@ function facts(song: Song, now: Now) {
   const who = moved?.macro ?? (moved?.who && (moved.who.shape === 0 ? "you" : moved.who.name));
   return {
     bpm: `${number} bpm`, to: ramp ? `, to ${Math.round(ramp.to)}` : "", signature: `${top}/${bottom}`, key: keyName(song.key),
-    moved: moved && `, moved${who ? ` by ${who}` : ""}. The song’s tempo is ${Math.round(own * 10) / 10}.`,
+    moved: moved && `, ${moved.macro ? `mapped: ${moved.macro}` : `moved${who ? ` by ${who}` : ""}`}. The song’s tempo is ${Math.round(own * 10) / 10}.`,
   };
 }
 
 /** Where the panel was opened. `n`: which time, so it starts afresh. */
 export interface Opened { at: number; paused: boolean; n: number }
+
+/** Words with a shorter form for a top bar with no room: `views.css` says which shows. Whoever uses it gives the button its
+ *  whole name, to be read. */
+export const Shorter = ({ whole, short }: { whole: string; short: string }) => <><span className="whole">{whole}</span><span className="short" aria-hidden>{short}</span></>;
 
 export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act; off?: boolean }) {
   const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
@@ -45,9 +49,9 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
     const all = facts(song, now), here = words.current!, button = here.closest("button")!;
     // While picking what a macro should move, a press connects the tempo and opens nothing.
     const hint = pick ? `${all.bpm}${all.to}: tempo. ${pick.hint}` : `${all.bpm}${all.to}${all.moved ?? ""} ${all.signature} ${all.key}: tempo, signature and key`;
-    for (const part of ["bpm", "to", "signature", "key"] as const) {
+    for (const [part, words] of [["number", all.bpm.replace(" bpm", "")], ["to", all.to]] as const) {
       const e = here.querySelector(`.${part}`)!;
-      if (e.textContent !== all[part]) e.textContent = all[part];
+      if (e.textContent !== words) e.textContent = words;
     }
     if (button.title !== hint) { button.title = hint; button.setAttribute("aria-label", hint); }
   };
@@ -73,12 +77,12 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
   return (
     <span className={"tempo" + (moved ? " moved" : "") + (drag.can ? " can-drag" : "")} {...drag.props}>
       <Popover kind="quiet" button={<span className="facts" ref={words}>
-        <span className="bpm-part" data-pick={pick && (pick.can ? "can" : "cannot")}>{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm" /><span className="to" /></span><span className="signature" /><span className="key" />
+        <span className="bpm-part" data-pick={pick && (pick.can ? "can" : "cannot")}>{moved?.macro ? <Wave /> : who && who.shape !== 0 ? <Mark who={who} /> : null}<span className="bpm"><span className="number" /><span className="unit"> bpm</span></span><span className="to" /></span>
       </span>} hint="Tempo, signature and key" label="Tempo, signature and key">
         <div className="times-panel">{opened && <Panel key={opened.n} song={song} now={now} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
       </Popover>
-      {moved && <span className="tempo-back" {...switchedOff(off)}><Button cannot={act.cannot?.has("giveTempoBack") ? "dawai can’t do this yet." : undefined} {...(song.tempos.length > 1 && { title: "The song’s tempo changes come back on." })} onPress={back}>
-        {song.tempos.length > 1 ? "Song’s tempo" : `Back to ${song.tempos[0]!.bpm}`}
+      {moved && <span className="tempo-back" {...switchedOff(off)}><Button label={song.tempos.length > 1 ? "Song’s tempo" : `Back to ${song.tempos[0]!.bpm}`} cannot={act.cannot?.has("giveTempoBack") ? "dawai can’t do this yet." : undefined} {...(song.tempos.length > 1 && { title: "The song’s tempo changes come back on." })} onPress={back}>
+        {song.tempos.length > 1 ? "Song’s tempo" : <Shorter whole={`Back to ${song.tempos[0]!.bpm}`} short={`To ${song.tempos[0]!.bpm}`} />}
       </Button></span>}
     </span>
   );

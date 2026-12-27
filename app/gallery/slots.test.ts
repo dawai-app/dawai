@@ -131,6 +131,8 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
 
 test("Song: clicking a lane selects its track, double-clicking a clip opens it there, and the header stays the same", async () => {
   const { page, faults } = await gallery.open("view=Song"), track = (name: string) => page.locator(`section[aria-label="${name}"]`), muted = (name: string) => page.getByRole("button", { name: `Mute ${name}`, exact: true }).getAttribute("aria-pressed");
+  await page.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
+  await settled(page);
   const lane = track("Kick").locator(".timeline"), box = (await lane.boundingBox())!, head = async () => { const o = (await track("Kick").boundingBox())!; return track("Kick").locator(".head *").evaluateAll((all, y) => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y - y, r.width, r.height].map(Math.round).join(); }), o.y); };
   assert.equal(box.height, 60);
   await lane.click({ position: { x: 100, y: 30 } });

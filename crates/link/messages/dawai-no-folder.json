@@ -1,0 +1,7 @@
+{
+  "is": "no",
+  "version": 1,
+  "why": "another_app",
+  "wrong": "That folder belongs to another app on this Mac",
+  "fix": "Choose another folder"
+}

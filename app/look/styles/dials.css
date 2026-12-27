@@ -2,10 +2,11 @@
 .knob { display: inline-grid; justify-items: center; align-content: start; width: 64px; text-align: center; line-height: 1.3; --d: 44px; }
 .knob.small { --d: 36px; width: 62px; }
 .knob.large { --d: 68px; width: 108px; }
+.knob.row { --d: 32px; }
 .knob .face { position: relative; width: var(--d); height: var(--d); cursor: ns-resize; touch-action: none; border-radius: 50%; margin-bottom: 3px; }
 .knob .face > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .knob .face > svg path { fill: none; stroke-width: 6; }
-.knob.small .face > svg path { stroke-width: 7.5; }
+.knob:is(.small, .row) .face > svg path { stroke-width: 7.5; }
 .knob .face .track { stroke: var(--line); }
 .knob .face .value { stroke: var(--ink); }
 .knob .cap { fill: var(--raised); }

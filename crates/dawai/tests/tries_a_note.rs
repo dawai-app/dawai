@@ -164,7 +164,7 @@ fn while_the_song_plays_with_its_sound_off_its_refused() {
     let mut open = open();
     open.play().unwrap();
     let why = presses(&mut open, 1).unwrap_err();
-    assert!(why.contains("Hear it"), "{why}");
+    assert!(why.contains("Unmute"), "{why}");
     open.play_aloud().unwrap();
     assert_eq!(presses(&mut open, 1), Ok(None));
 }

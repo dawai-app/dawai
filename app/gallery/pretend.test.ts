@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { answered, frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
+import { answered, frames, knob, pretend, says, turn, type Its, capture } from "./pretending.ts";
 import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
@@ -44,15 +44,15 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.deepEqual(faults, []);
 });
 
-test("an agent plays with the sound off: the button says Hear it, nothing lights up or moves, and one press turns it on", async () => {
+test("an agent plays with the sound off: the button says Unmute, nothing lights up or moves, and one press turns it on", async () => {
   const { page, faults } = await open(), main = page.locator(".topbar .button.main"), place = page.getByRole("timer"), after = page.locator(".topbar .facts").first();
   const looks = async () => ({ wide: (await main.boundingBox())!.width, next: (await after.boundingBox())!.x, colour: await place.evaluate((e) => getComputedStyle(e).color) });
   const paused = await looks();
   await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
-  const hear = page.getByRole("button", { name: "Hear it. Moss is playing with the sound off.", exact: true });
+  const hear = page.getByRole("button", { name: "Unmute. Moss is playing with the sound off.", exact: true });
   await hear.waitFor();
-  assert.equal(await hear.innerText(), "Hear it");
-  await says(page, "Moss pressed Play. You won’t hear it until you press “Hear it”.");
+  assert.equal(await hear.innerText(), "Unmute");
+  await says(page, "Moss pressed Play. You won’t hear it until you press “Unmute”.");
   const silent = await looks();
   assert.deepEqual([silent.wide, silent.next], [paused.wide, paused.next]);
   assert.notEqual(silent.colour, paused.colour, "the place is dim");
@@ -63,7 +63,7 @@ test("an agent plays with the sound off: the button says Hear it, nothing lights
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   assert.deepEqual(await looks(), paused);
   assert.deepEqual(await asked(page), [{ is: "play" }]);
-  await page.locator(".notice", { hasText: "Hear it" }).waitFor({ state: "detached" });
+  await page.locator(".notice", { hasText: "Unmute" }).waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
 
@@ -267,7 +267,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo", "keep", "stop_agents", "ramp", "record"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
-    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch scene 1"] : ["Launch Reply"])]) {
+    for (const name of ["Solo Bass", "Capture", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch scene 1"] : ["Launch Reply"])]) {
       const button = page.getByRole("button", { name, exact: true });
       assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("title")], [name, "true", "dawai can’t do this yet."]);
       await button.focus();
@@ -280,7 +280,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     // On the day it works nothing moves.
     const moved = await page.locator("[data-cannot]").evaluateAll((all) => { const at = () => all.map((e) => JSON.stringify(e.getBoundingClientRect())).join(); const was = at(); all.forEach((e) => e.removeAttribute("data-cannot")); const now = at(); all.forEach((e) => e.setAttribute("data-cannot", "true")); return was !== now; });
     assert.equal(moved, false);
-    for (const gone of [page.locator(".ramp-box"), page.getByRole("button", { name: "Record moves" })]) assert.equal(await gone.count(), 0);
+    for (const gone of [page.locator(".fade"), page.getByRole("button", { name: "Record automation" })]) assert.equal(await gone.count(), 0);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
     // Their keys name them, since nobody points at a button then. Twice is still one notice.
     const notice = page.locator(".notice");
@@ -300,7 +300,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
   }
 });
 
-test("Ramp in a knob's menu is off, and without macros the column says there are none", async () => {
+test("\"Fade to…\" in a knob's menu is off, and without macros the pinned row says nothing is pinned", async () => {
   const { page } = await open();
   await knob(page).waitFor();
   // A dawai from before it took ramps.
@@ -311,7 +311,7 @@ test("Ramp in a knob's menu is off, and without macros the column says there are
   assert.equal(await page.getByRole("menuitem", { name: "Fade to…" }).getAttribute("title"), "dawai can’t do this yet.");
   await page.keyboard.press("Escape");
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "macro" ? [{ remove: x.id }] : []))));
-  await page.locator(".macros").getByText("No macros yet.").waitFor();
+  await page.locator(".pinned").getByText("Nothing pinned.").waitFor();
 });
 
 test("the next 8 bars say what they're for until something has waited there", async () => {
@@ -431,7 +431,7 @@ test("a knob and a level show where they are while something moves them, and a h
 });
 
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {
-  const { page } = await open("later"), button = page.getByRole("button", { name: "Not heard yet" });
+  const { page } = await open("later"), button = page.getByRole("button", { name: "Restart to hear" });
   await says(page, "You’ll hear Moss’s change after you pause and press Play again.");
   await button.click();
   await page.getByText("Some changes were made while the song was playing. You’ll hear them after you pause and press Play again.").waitFor();
@@ -616,7 +616,7 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
-  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
+  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", mapped", "")));
   assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
   assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
@@ -739,17 +739,17 @@ test("Keep: the press says what it did, Change asks again with the same words, a
       return { number, keep };
     };
   });
-  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
-  await says(page, "Kept the last 8 bars as bars 15–22. They replaced 3 clips.");
-  await page.getByRole("button", { name: "Change what was kept" }).first().click();
-  const box = page.getByRole("dialog", { name: "Change what was kept" });
+  await capture(page);
+  await says(page, "Captured the last 8 bars as bars 15–22. They replaced 3 clips.");
+  await page.getByRole("button", { name: "Change what was captured" }).first().click();
+  const box = page.getByRole("dialog", { name: "Change what was captured" });
   await box.getByText(/^Bars 15–22\. Replaces 3 clips on /).waitFor();
   await box.getByLabel("How many").fill("4");
   await box.getByText(/^Bars 15–18\. Replaces 3 clips on /).waitFor();
   await box.getByLabel("How many").press("Enter");
-  await says(page, "Kept the last 4 bars as bars 15–18. They replaced 3 clips.");
+  await says(page, "Captured the last 4 bars as bars 15–18. They replaced 3 clips.");
   await box.waitFor({ state: "detached" });
-  await page.locator(".notice", { hasText: "Kept the last" }).getByRole("button", { name: "Undo" }).click();
+  await page.locator(".notice", { hasText: "Captured the last" }).getByRole("button", { name: "Undo" }).click();
   await page.waitForFunction(([knob, was]) => (knob as Element).getAttribute("aria-valuetext") === was, [await knob(page).elementHandle(), was] as const);
   assert.deepEqual((await asked(page)).map((a) => a.is).filter((is) => is !== "edit" && is !== "would_keep"), ["keep", "keep", "undo"]);
   assert.deepEqual(faults, []);
@@ -774,17 +774,17 @@ test("turning automation back on: the notice counts what ended, and its line in 
     p.say({ is: "taken", taken: (p.taken = all.map((t, i) => ({ ...t, by: i ? "a2" : "p1", back: "curve", does: "ramp", ends: at + 64 }))) });
     return all.length;
   });
-  const press = page.getByRole("button", { name: /^Turn automation back on/ });
+  const press = page.getByRole("button", { name: "Re-enable automation", exact: true });
   await press.click();
   await page.getByText(`Automation is back on. ${many} fades ended.`).waitFor();
-  const line = lines.filter({ hasText: "turned automation back on. These ended: your fade on" });
+  const line = lines.filter({ hasText: "re-enabled automation. These ended: your fade on" });
   await line.waitFor();
   assert.equal((await line.innerText()).match(/fade on/g)!.length, many, "each is named");
   assert.equal(await line.getByRole("button").count(), 0, "it can't be undone");
-  await press.waitFor({ state: "detached" });
+  await page.locator(".autoback [data-cannot]").waitFor(); // nothing is left to turn on
   // An agent's says whose ramp it was, with no notice.
   await pretend(page, (p) => p.turnsOn({ by: "a2", ended: [{ ...p.turnedOn[0]!.ended[0]! }], left: [] }));
-  await lines.filter({ hasText: /Moss turned automation back on\. Your fade on .+ ended\.$/ }).waitFor();
+  await lines.filter({ hasText: /Moss re-enabled automation\. Your fade on .+ ended\.$/ }).waitFor();
   await settled(page);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   assert.deepEqual(await problems(page), []);
@@ -809,18 +809,18 @@ test("Keep, then Hear it: Song shows, every track is back on the song, and it pl
   await page.getByRole("button", { name: "Launch scene 1" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await page.keyboard.press("Space"); // paused, so "back" is at once
-  await page.getByRole("button", { name: "Keep what I’m hearing" }).click();
-  await says(page, "Kept the last 8 bars as bars 15–22. You’re still hearing Clips.");
+  await capture(page);
+  await says(page, "Captured the last 8 bars as bars 15–22. You’re still hearing Clips.");
   await asked(page);
-  await page.getByRole("button", { name: "Hear it: what was kept" }).click();
+  await page.getByRole("button", { name: "Hear it: what was captured" }).click();
   await page.locator(".song").waitFor();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await answered(page);
   // Clips isn't heard any more, so the notice stops saying so. The rest of it stays.
-  const notice = page.locator(".notice", { hasText: "Kept the last" });
-  await notice.getByText("Kept the last 8 bars as bars 15–22.", { exact: true }).waitFor();
+  const notice = page.locator(".notice", { hasText: "Captured the last" });
+  await notice.getByText("Captured the last 8 bars as bars 15–22.", { exact: true }).waitFor();
   await notice.getByRole("button", { name: "Undo" }).waitFor();
-  await notice.getByRole("button", { name: "Change what was kept" }).waitFor();
+  await notice.getByRole("button", { name: "Change what was captured" }).waitFor();
   assert.deepEqual((await asked(page)).slice(-3).map((a) => a.is), ["back", "jump", "play"]);
   assert.deepEqual(await pretend(page, (p) => [p.plays.length, p.playback.place.at, p.playback.playing]), [0, 56, true]);
   await settled(page);

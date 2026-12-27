@@ -105,7 +105,7 @@ impl OpenSong {
     /// It goes through the same final mix, so it can't be heard without what an agent started.
     pub(super) fn may_be_tried(&self) -> Result<(), String> {
         match self.stage.is_playing() && !self.is_wanted() {
-            true => Err("the song plays with its sound off. Press \"Hear it\" first".into()),
+            true => Err("the song plays with its sound off. Press \"Unmute\" first".into()),
             false => Ok(()),
         }
     }

@@ -60,6 +60,8 @@ test("a painted fill asks once when it's let go, and so do a move, a resize, a c
 test("by keyboard alone a fill is added, moved, made longer and removed, one request each", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass&tab=fills");
   const lane = page.getByRole("application", { name: "Stutter", exact: true });
+  await page.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
+  await settled(page);
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps as unknown as Record<string, unknown>[]] : [])));

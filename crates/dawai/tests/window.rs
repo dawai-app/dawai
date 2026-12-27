@@ -452,6 +452,72 @@ fn every_node_is_told() {
     }
 }
 
+/// A setting with a name of its own, beside its id: a person sees the name in the window and in History, and an agent and the
+/// song's file keep the id.
+#[test]
+fn a_person_sees_a_settings_own_name_and_an_agent_its_id() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let agent = Agent::joins(&place, &dawai);
+    let add = |is: &str, name: &str| json!({"add": "node", "is": is, "name": name, "to": "bass"});
+    let steps = [
+        add("room", "Hall"),
+        add("lfo", "Slow"),
+        add("free_lfo", "Fast"),
+    ];
+    agent.does("edit", json!({"steps": steps}));
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret, None);
+    let all = whole["song"].as_array().unwrap();
+    let id = |name: &str| {
+        let one = all.iter().find(|one| one["name"] == name);
+        one.unwrap_or_else(|| panic!("no {name}"))["id"].clone()
+    };
+    let mut title = |name: &str, field: &str, now: f64| {
+        let steps = json!([{"set": id(name), "field": field, "now": now}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let done = window.until(ask).pop().expect("an answer");
+        let title = done["change"]["title"].as_str().expect("it's a change");
+        title.replace('\u{a0}', " ")
+    };
+    let turned = title("Hall", "set.wait", 40.0);
+    assert_eq!(turned, "changed Bass Pre-delay from 10 ms to 40 ms");
+    // Both are a Rate to a person, though their ids differ, so the title says whose.
+    let slow = title("Slow", "set.cycle", 2.0);
+    assert_eq!(slow, "changed Bass Slow Rate from 4 beats to 2 beats");
+    let fast = title("Fast", "set.speed", 7.0);
+    assert_eq!(fast, "changed Bass Fast Rate from 5 Hz to 7 Hz");
+
+    // At the very start the next bar line is now, so it wouldn't wait and be told.
+    let ask = window.asks(json!({"is": "jump", "at": 1}));
+    window.until(ask);
+    let ramp = json!({"is": "ramp", "set": id("Hall"), "field": "set.wait", "to": 80.0, "bars": 1});
+    let ask = window.asks(ramp);
+    let said = window.until(ask);
+    let told = Value::from(said).to_string();
+    assert!(told.contains("Fade Bass pre-delay to 80"), "{told}");
+
+    let room = agent.does("find", json!({"for": ["room"]}));
+    assert!(
+        room.contains("wait (\"Pre-delay\" in the window): "),
+        "{room}"
+    );
+    let hall = agent.does("look", json!({"at": ["bass/Hall"]}));
+    assert!(
+        hall.contains("wait") && !hall.contains("Pre-delay:"),
+        "{hall}"
+    );
+    let steps = json!([{"set": {"bass/Hall.pre-delay": "20 ms"}}]);
+    let no = agent.refused("edit", json!({"steps": steps}));
+    assert!(no.contains("Perhaps you mean wait."), "{no}");
+    agent.does(
+        "edit",
+        json!({"steps": [{"set": {"bass/Hall.wait": "20 ms"}}]}),
+    );
+    dawai.stops("TERM");
+}
+
 /// The window draws how far a macro moves a setting from this.
 #[test]
 fn every_setting_that_can_be_moved_says_how_far() {
@@ -657,4 +723,54 @@ fn a_window_tries_a_note_and_it_ends_when_the_window_goes() {
         loudest(4_800) == 0.0
     });
     assert!(ended, "it goes on without its window");
+}
+
+#[test]
+fn a_picked_folder_comes_with_the_apps_secret_and_never_with_the_windows() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let (window, app) = (secret(&place), common::app_secret(&place.at("data")));
+    for folder in ["Drums", "dawai-safe-copies", "Library"] {
+        std::fs::create_dir(place.at(folder)).expect("a folder");
+    }
+    let brings = |secret: &str, what: &str, folder: &str| {
+        let mut brings = Window::at(dawai.window, None).expect("it's let in");
+        let picked = json!({"for": what, "path": place.at(folder)});
+        brings.say(&json!({"is": "hello", "version": 1, "secret": secret, "picked": picked}));
+        let first = brings.hear().expect("an answer");
+        assert!(!first.to_string().contains(folder), "where it is: {first}");
+        first
+    };
+    let one = brings(&app, "browse", "Drums");
+    assert_eq!(one, json!({"is": "picked", "folder": 1}));
+    assert_eq!(brings(&app, "exports", "Drums")["folder"], 2);
+    assert_eq!(brings(&app, "browse", "Drums"), one);
+    assert_eq!(brings(&app, "browse", "dawai-safe-copies")["folder"], 3);
+    for (what, folder, why) in [
+        ("exports", "dawai-safe-copies", "another_app"),
+        ("browse", "Library", "library"),
+        ("browse", "", "home"),
+        ("browse", "gone", "not_there"),
+    ] {
+        let mut says = Window::at(dawai.window, None).expect("it's let in");
+        let picked = json!({"for": what, "path": place.at(folder)});
+        says.say(&json!({"is": "hello", "version": 1, "secret": app, "picked": picked}));
+        let no = says.hears("no");
+        assert_eq!(no["why"], why, "{no}");
+        assert!(!no.to_string().contains(place.at("").to_str().unwrap()));
+    }
+    // With the window's it's only a window, and what it asks for later isn't known either.
+    let mut as_window = Window::at(dawai.window, None).expect("it's let in");
+    let picked = json!({"for": "browse", "path": place.at("Drums")});
+    as_window
+        .say(&json!({"is": "hello", "version": 1, "secret": window, "picked": picked.clone()}));
+    as_window.hears("hello");
+    as_window.hears("nodes");
+    as_window.hears("whole");
+    let ask = as_window.asks(json!({"is": "picked", "picked": picked}));
+    assert_eq!(as_window.hears("refused")["ask"], ask);
+    dawai.stops("TERM");
+    // Neither the secret nor a folder is in anything it said.
+    let said = dawai.said.clone() + &dawai.rest();
+    assert!(!said.contains(&app) && !said.contains("Drums"), "{said}");
 }

@@ -515,7 +515,7 @@ export class Pretend {
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
       if (off.length) this.turnsOn({ by: "p1", ended, left: held.map(of) });
     }
-    if (m.is === "try_note") return this.say(done({ is: "answer", ask: m.ask, ...(this.unheard && { silent: this.unheard }) }));
+    if (m.is === "try_note" || m.is === "try_sound") return this.say(done({ is: "answer", ask: m.ask, ...(this.unheard && { silent: this.unheard }) }));
     if (m.is === "volume") this.say({ is: "volume", volume: (this.volume = { ...this.volume, db: m.to, moved: true }) });
     // It knows no tempo map and glides nothing: the number is heard at once.
     if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);
@@ -683,8 +683,8 @@ export class Pretend {
     make(node, is, holder, name);
     if (info.gives === "sound") {
       if (source || info.holds) wire(node, end(holder));
-      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", now: node }); wire(after, node); }
-      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", now: node }); wire(node, end(holder)); }
+      else if (after) { for (const c of cables.filter((c) => c.from === after)) made.push({ set: c.id, field: "from", was: after, now: node }); wire(after, node); }
+      else { for (const c of cables.filter((c) => c.to === end(holder))) made.push({ set: c.id, field: "to", was: c.to, now: node }); wire(node, end(holder)); }
     }
     this.acts = { did: made, ids: { "?node": node } };
   }

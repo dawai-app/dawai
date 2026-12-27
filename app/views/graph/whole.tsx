@@ -1,0 +1,86 @@
+// The whole song: a card for each track with its name and devices, the tracks that others go into to their right, and
+// Master last. Thick cables are outputs and thin ones sends. A card says and does what the track's row in Sound does,
+// except for its level and its output, which are in the Level box of the track's own graph.
+import { useRef, useState } from "react";
+import { Box, Mute, failed, trackVars, useArrows } from "../../look/index.ts";
+import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
+import { useChangeTo } from "../changeto.tsx";
+import { useConnects } from "../connecting.tsx";
+import type { Kept } from "../kept.ts";
+import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "../leaving.tsx";
+import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, type Act, type Channel, type Node, type Song, type Track } from "../model.ts";
+import { useTaking } from "../taking.tsx";
+import { openSound, useBox } from "../tabs/sound.tsx";
+import { nameAloud, TrackName } from "../trackname.tsx";
+import type { ViewProps } from "../views.tsx";
+import { Cables, usePointing } from "./wholecables.tsx";
+import { columns, heardTracks } from "./wholeplaces.ts";
+import "./whole.css";
+
+/** `onGraph`: a track's name was pressed. `macroAt`: a macro's knob, so what it moves lights up while it's pointed at. */
+export function WholeSong({ part: { song, now, act, open }, keeping, tracks, selected, onGraph, macroAt }: ViewProps & { tracks: Track[]; onGraph: (track: string) => void; macroAt: (id: string) => HTMLElement | null | undefined }) {
+  const all: readonly Channel[] = song.master ? [...tracks, song.master] : tracks;
+  const heard = heardTracks(tracks, now.beat()), { rows, hubs } = columns(tracks);
+  const content = useRef<HTMLDivElement>(null), point = usePointing(content, song, selected, macroAt);
+  const card = (t: Channel, hub: boolean) => (
+    <Card key={t.id} {...{ song, act, hub }} track={t} chosen={t.id === selected} playing={heard.get(t.id)} kept={keeping.of("sound", t.id)}
+      onGraph={() => onGraph(t.id)} onDevice={(box, panel, keys) => openSound(open, t.id, { box, panel, keys })} />
+  );
+  return (
+    <div className="song-graph scrolls">
+      <div ref={content} className="song-cards" {...point}>
+        <Cables song={song} channels={all} heard={heard} />
+        <div className="song-rows">{rows.map((t) => card(t, false))}</div>
+        {hubs.map((column, i) => <div key={i} className="song-hubs">{column.map((t) => card(t, true))}</div>)}
+        {song.master && <div className="song-master">{card(song.master, true)}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** `hub`: its devices stand under its name, not beside it. */
+function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, onDevice }: {
+  song: Song; act: Act; track: Channel; hub: boolean; chosen: boolean; playing?: string; kept: Kept;
+  onGraph: () => void; onDevice: (box: string, panel?: boolean, keys?: boolean) => void;
+}) {
+  const t = channel as Track, main = t.id === "main"; // Master is one without a colour
+  const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
+  const why = whyLeaving(t), leaving = useLeavingMenu(act, t);
+  const arrows = useArrows<HTMLDivElement>(hub ? "list" : "row"), line = arrows.ref, name = useRef<HTMLButtonElement>(null);
+  const run = useBoxActs(act, t.id, line), swaps = useChangeTo(song, t, act, line, (id) => onDevice(id)), taking = useTaking(song, t.id, act, line);
+  // A plain send's `feed` has no device, unless there's something to see on it. It's the thin cable.
+  const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
+  const devices = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }))
+    .filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
+  const said = main ? "Master: show its sound" : `${nameAloud(t)}: ${playing ?? "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`;
+  return (
+    <section className={"song-card" + (hub ? " hub" : "") + (main ? " master" : "") + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")}
+      style={t.colour === undefined ? undefined : trackVars(t.colour)} aria-label={main ? "Master" : t.name} data-track={t.id} data-drop-track={main ? undefined : t.id}>
+      <div className="song-head">
+        {/* "track-name": it's where a press still goes while something is being picked. */}
+        <button ref={name} type="button" className={"track-name" + (playing !== undefined ? " playing" : "")} aria-pressed={chosen} aria-label={said} title={t.name}
+          onClick={() => { choose({}); onGraph(); }} {...(!main && leaving.props)}>
+          {t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}
+        </button>
+        {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => { name.current!.focus(); act.mute(t.id); }} />}
+        {why && <Goes track={t} act={act} />}
+        {!main && !why && t.goes?.length === 0 && <span className="dim">No output</span>}
+      </div>
+      <div className="song-devices" role="group" aria-label={`${t.name}: sound`} {...arrows} title={why}>
+        {withGone(devices.map(({ node: n, at, state, moved }) => ({ id: n.id, is: (
+          <div key={n.id} data-box data-box-id={n.id} data-node={at} inert={!!why}>
+            <Box selected={chosen && box === n.id} onOpen={() => onDevice(n.id, true)} menu={boxMenu(act, n, { take: taking.take, across: acrossBoxes(act, song, t, n, (does) => run(n.id, does)), open: () => onDevice(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
+              onRename={renaming === n.id ? (to) => closes(to && to !== n.name ? act.renameBox(t.id, n.id, to) : undefined, () => rename(undefined)) : undefined}
+              name={n.name} hint={n.lack?.why} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved}
+              pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onDevice(n.id)} />
+          </div>) })), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
+      </div>
+      {swaps.panel}
+      {taking.menu}
+      {!main && leaving.menu}
+    </section>
+  );
+}
+
+/** What's wrong in a Notes box, when what's in it isn't there to say so. */
+const failedIn = (inside: Node[]) => { const many = inside.filter((n) => failed(n.state)).length; return many ? `${many} failed` : undefined; };

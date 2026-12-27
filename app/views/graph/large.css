@@ -1,0 +1,24 @@
+/* The large graph. It fills the view, beyond the room round it. */
+.graph-view { flex: 1; min-height: 0; display: flex; margin: -10px -14px 0; }
+.graph-rail { flex: 0 0 136px; overflow: auto; display: flex; flex-direction: column; padding: 6px 0 0; background: var(--ground); border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.graph-rail .track-name { flex: none; display: flex; align-items: center; min-height: 28px; padding: 0 8px 0 12px; border-radius: 0; background: none; color: var(--track); font-size: 12px; text-align: left; white-space: nowrap; }
+.graph-rail .track-name .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.graph-rail .track-name:hover { background: var(--raised); }
+.graph-rail .add:hover { color: var(--ink); }
+.graph-rail .track-name[aria-pressed="true"] { background: var(--raised); box-shadow: inset 3px 0 var(--ink); }
+.graph-rail .add { color: var(--dim); }
+.graph-rail .master { position: sticky; bottom: 0; margin-top: auto; min-height: 34px; background: var(--ground); border-top: 1px solid var(--line); color: var(--ink); font-size: var(--text-name); }
+.graph-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.graph-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; background: var(--ground); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.graph-bar .track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--track, var(--ink)); }
+.graph-bar .gap { flex: 1; }
+.graph-bar .bar-end { display: contents; }
+.graph-main > .lane, .graph-main > div[style*="contents"] > .lane { border-radius: 0; }
+.graph-main > .blank { margin: auto; }
+/* Over the cables, as the patch's own boxes are. */
+.graph-end { position: relative; z-index: 1; width: 176px; display: grid; gap: 8px; padding: 0 8px 8px; background: var(--raised); border-radius: 4px; box-shadow: 0 0 0 1px var(--line); justify-items: stretch; }
+.graph-end > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; margin: 0 -8px; padding: 0 8px; font-size: 13px; }
+.graph-end > header button { min-height: 24px; padding: 0 4px; background: none; font-weight: var(--weight-strong); }
+.graph-end > header[data-pick="can"] { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 4px; }
+.graph-end .two { display: flex; gap: 6px; }
+.graph-end .where > button { width: 100%; justify-content: flex-start; }

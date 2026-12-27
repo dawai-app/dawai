@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Placed, Setting, Reads, Song, SoundWay, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Order, Placed, Setting, Reads, Song, SoundWay, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -281,7 +281,7 @@ export class Shown {
       const cuts = this.#held.naming(s.id, "entry").filter((e) => e.list === "slices").map((e) => ({ id: e.id as string, at: Number(e.set?.at ?? 0) })).sort((a, b) => a.at - b.at)
         .map(({ id, at }) => { const x = Math.round((at * long / s.frames) * 1000) / 1000; return { id, at, text: `${x} ${unit}${x === 1 ? "" : "s"}` }; });
       const by = [...(users.get(s.id) ?? [])].flatMap((id) => { const n = this.#held.is(id, "node"); return n ? [{ id: id as string, name: nameOf(n, this.#nodes.get(n.is)) }] : []; });
-      return { id: s.id as string, name: s.name, frames: s.frames, long, unit, cuts, users: by };
+      return { id: s.id as string, name: s.name, seconds: s.frames / s.rate, ...(s.loop_from !== undefined && s.loop_to !== undefined && { loops: true as const }), frames: s.frames, long, unit, cuts, users: by };
     }).sort((a, b) => number(a.id) - number(b.id));
   }
 
@@ -358,9 +358,7 @@ export class Shown {
     this.#tracks.set(t.id, now); // what a macro moves of it is found as on a track
     const { colour: _, free: __, noNotes: ___, goes: ____, unreached: _____, ...master } = now;
     const after = master.late === undefined ? [] : master.nodes.slice(master.late);
-    const out = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "out");
-    const [last, other] = out ? this.#held.naming(out.id, "cable").filter((c) => c.to === out.id && (c.into ?? "sound") === "sound") : [];
-    return { ...master, ...(last && !other && { end: last.from as string }), ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
+    return { ...master, ...(after.some((n) => this.#held.is(n.id as Ref, "node")?.is === "limiter") && { limited: true as const }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
@@ -470,7 +468,8 @@ export class Shown {
           const knob = this.#link(w, t.id, here);
           return knob ? [{ id: w.id, to: knob.to!, says: knob.says, knob }] : [];
         }
-        if (own) return [{ id: w.id, to: t.id, says: isLate(n) ? `The end of ${t.name}` : "The mixer" }];
+        // After the level, the end can't be picked again, so a way there stays.
+        if (own) return [{ id: w.id, to: t.id, says: isLate(n) ? `The end of ${t.name}` : "The mixer", ...(isLate(n) && { stays: true as const }) }];
         const name = nameAt.get(w.to as Ref);
         if (name === undefined) { sends = true; return []; }
         return [{ id: w.id, to: w.to as string, says: w.to === n.in ? `Out of ${name}` : name }];
@@ -479,6 +478,7 @@ export class Shown {
       return { ways: all, ...(sends && { sends }), ...(moving.length && { moving }) };
     };
     const order = this.#order(heard, (n) => !!looseAt(n), from, closing);
+    if (t.id === "main") this.#pastLevel(order, own, closing);
     const goesBack = this.#goesBack(heard, from, closing);
     const nodes = kept(was?.nodes, heard.map((n, i) => {
       const by = source(n, i), why = loose.get(n.id), fed = sources(n).filter((j) => j !== by).map((j) => heard[j]!.id as string);
@@ -503,7 +503,7 @@ export class Shown {
         return { ...this.#node(n), moves, links, ...(also.length && { also }) };
       }
       const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${one.says.toLowerCase()}` : one.says);
-      const state = what === undefined ? (n.on ? "Moves nothing yet" : "Off, moves nothing yet") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
+      const state = what === undefined ? (n.on ? "Not mapped" : "Off, not mapped") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
       return this.#node(n, undefined, { state, links, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) } as Partial<Control>);
     });
     // One that this window doesn't know may play notes, for all it can tell.
@@ -537,12 +537,12 @@ export class Shown {
   /** Each effect that's joined up, with the effect it can change places with on either side: the one in the same place that
    *  its sound goes right into, if that's the only one, and the only one that goes into that. Where two effects go into one,
    *  neither side has one to change with, and that's `null`. The track's level and the edge of a Notes box aren't effects, so
-   *  nothing changes places across them. */
+   *  nothing changes places across them, but for Master's level: see `#pastLevel`. */
   #order(heard: Of<"node">[], isLoose: (n: Of<"node">) => boolean, from: Map<Ref, Of<"cable">[]>, closing: ReadonlySet<Ref>) {
     const effects = heard.filter((n) => { const i = this.#nodes.get(n.is); return !!i && !i.holds && i.gives === "sound" && i.inputs.includes("sound") && !isLoose(n); });
     const byId = new Map(effects.map((n) => [n.id as Ref, n]));
     const next = effects.map((n) => [n, (from.get(n.id) ?? []).flatMap((w) => { const to = (w.into ?? "sound") === "sound" && !closing.has(w.id) ? byId.get(w.to as Ref) : undefined; return to && to.in === n.in ? [to] : []; })] as const);
-    const all = new Map<Ref, { earlier?: string | null; later?: string | null }>(effects.map((n) => [n.id as Ref, {}]));
+    const all = new Map<Ref, Order>(effects.map((n) => [n.id as Ref, {}]));
     for (const [n, [to, more]] of next) {
       if (!to || more) continue;
       if (next.filter(([, goes]) => goes.includes(to)).length > 1) { all.get(n.id)!.later = all.get(to.id)!.earlier = null; continue; }
@@ -550,6 +550,23 @@ export class Shown {
       all.get(to.id)!.earlier = n.id;
     }
     return all;
+  }
+
+  /** On Master an effect also steps past the level, which counts as one place. `past`: what it goes after then, which is the
+   *  level itself, or what goes into the level now, `in` when that's nothing else. */
+  #pastLevel(order: Map<Ref, Order>, own: Of<"node">[], closing: ReadonlySet<Ref>) {
+    const part = (is: string) => own.find((n) => n.own && n.is === is)?.id as Ref | undefined, mute = part("mute"), level = part("level");
+    if (!mute || !level) return;
+    const cables = (id: Ref, end: "to" | "from") => this.#held.naming(id, "cable").filter((w) => w[end] === id && (w.into ?? "sound") === "sound" && !closing.has(w.id));
+    const [into, more] = cables(mute, "to"), [out, other] = cables(level, "from");
+    if (!into) return;
+    const step = (n: Ref, way: "earlier" | "later", after: Ref) => {
+      const o = order.get(n)!;
+      o[way] = more ? null : level;
+      if (!more) o.past = { ...o.past, [way]: after };
+    };
+    for (const w of cables(mute, "to")) if (order.has(w.from as Ref)) step(w.from as Ref, "later", level);
+    if (out && !other && order.has(out.to as Ref) && cables(out.to as Ref, "to").length === 1) step(out.to as Ref, "earlier", into.from as Ref);
   }
 
   /** Those that can't be heard as they're joined up, of the ones in one place, and why. What an effect listens to is no sound of
@@ -606,7 +623,7 @@ export class Shown {
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, is: n.is, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
@@ -771,7 +788,7 @@ export class Shown {
 
 const readers = new WeakMap<SettingInfo, Reads>();
 /** What typed words stand for on a setting. The same function each time, so a song that's as it was compares as that. */
-function reader(s: SettingInfo) {
+export function reader(s: SettingInfo) {
   let read = readers.get(s);
   if (!read) readers.set(s, (read = (text, stands) => {
     const is = readStanding(s, text, stands);

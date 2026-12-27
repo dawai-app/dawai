@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 /// What whoever plays without being heard is told.
-pub const MUTED: &str = "It's playing with the sound off. It's heard once a person presses \"Hear it\" in dawai's window";
+pub const MUTED: &str = "It's playing with the sound off. It's heard once a person presses \"Unmute\" in dawai's window";
 
 #[derive(Debug, PartialEq)]
 enum Request {

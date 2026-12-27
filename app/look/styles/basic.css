@@ -110,4 +110,10 @@ input[type="search"]::-webkit-search-cancel-button:hover { background: var(--ink
 .button.icon-button { flex: none; min-width: 32px; padding: 0 7px; gap: 5px; }
 .button.icon-button[aria-pressed="true"] { background: var(--lifted); color: var(--ink); box-shadow: inset 0 -2px var(--ink); }
 .icon-button .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.icon-button .count { font-size: var(--text-small); font-weight: 620; font-variant-numeric: tabular-nums; }
+.icon-button .count, .icon-button .word { font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.icon-button .count { font-weight: 620; }
+.button.icon-button.lit { background: var(--ink); color: var(--dark); }
+.button.icon-button.rest { background: none; color: var(--dim); }
+.button.icon-button.record .icon { stroke: var(--alarm); stroke-width: 2; }
+.button.icon-button.record[aria-pressed="true"] { background: var(--alarm); color: var(--dark); box-shadow: none; }
+.button.icon-button.record[aria-pressed="true"] .icon { stroke: var(--dark); fill: var(--dark); }
