@@ -464,6 +464,9 @@ export interface Measures {
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures> {
   cannot?: ReadonlySet<string>;
+  /** Plays a sound or a recording without putting it in the song, and gives back what stops it. `over` is called if it ends
+   *  otherwise, with why nothing is heard, or why dawai wouldn't. */
+  listen?: (what: Given, over: (said?: string, wrong?: string) => void) => (() => void) | void;
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;

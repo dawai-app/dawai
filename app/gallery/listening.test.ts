@@ -1,0 +1,111 @@
+// Listening in the browser, on the window with a program that stands in for dawai.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { settled, theGallery } from "./open.ts";
+import { problems } from "../look/check-screen.ts";
+import { frames, pretend, type Its } from "./pretending.ts";
+
+const gallery = theGallery();
+const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
+const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
+const row = (page: Page, name: string) => panel(page).locator("li[id^='sound-']").filter({ has: page.locator(".name").getByText(name, { exact: true }) });
+/** What's asked of dawai to listen: a sound's id, or "up". */
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "try_sound" ? [m.sound ?? m.sample] : m.is === "let_go_note" ? ["up"] : [])));
+const says = (page: Page) => panel(page).locator(".says").allInnerTexts();
+const press = async (page: Page, name: string) => { await row(page, name).locator(".name").click(); await answered(page); };
+const key = async (page: Page, k: string) => { await page.keyboard.press(k); await answered(page); };
+const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, " "));
+const buttons = (page: Page) => panel(page).getByRole("list", { name: "Sounds" }).getByRole("button").allInnerTexts();
+const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
+const open = async () => {
+  const got = await gallery.open("view=Song&pretend=");
+  await got.page.getByRole("button", { name: "Browser", exact: true }).click();
+  return got;
+};
+
+test("pressing a row plays it, again or another stops it, and nothing moves when Add comes", async () => {
+  const { page, faults } = await open();
+  assert.deepEqual(await buttons(page), [], "Add stands on the chosen row only");
+  const places = () => Promise.all([row(page, "Saw").boundingBox(), row(page, "Saw").locator(".name").boundingBox(), row(page, "Tone").boundingBox()]);
+  const before = await places();
+  await press(page, "Saw");
+  assert.deepEqual(await places(), before);
+  assert.deepEqual(await asked(page), ["saw"]);
+  assert.deepEqual(await says(page), ["Playing"]);
+  assert.deepEqual(await buttons(page), ["Add", "Use"]);
+  assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length), 0, "it isn't in the song");
+  await clean(page);
+  await press(page, "Saw");
+  assert.deepEqual(await asked(page), ["saw", "up"]);
+  assert.deepEqual(await says(page), []);
+  assert.deepEqual(await buttons(page), ["Add", "Use"], "still chosen");
+  await press(page, "Saw");
+  await press(page, "Tone");
+  assert.deepEqual(await asked(page), ["saw", "up", "saw", "up", "tone"]);
+  // An effect can't be listened to: it's only chosen, and what played stops.
+  await press(page, "Echo");
+  assert.deepEqual(await asked(page), ["saw", "up", "saw", "up", "tone", "up"]);
+  assert.deepEqual(await says(page), []);
+  assert.deepEqual(await buttons(page), ["Add"]);
+  // Add puts it in the song, and it's heard no longer by itself.
+  await press(page, "Kick");
+  await row(page, "Kick").getByRole("button", { name: "Add Kick" }).click();
+  await answered(page);
+  assert.equal((await asked(page)).at(-1), "up");
+  assert.deepEqual(await says(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("by keyboard: arrows move, Enter plays and stops, → goes to Add, and Space is the song's Play", async () => {
+  const { page, faults } = await open();
+  await page.keyboard.press("/");
+  await key(page, "ArrowDown");
+  await key(page, "ArrowDown");
+  assert.match(await focused(page), /^Tone/);
+  assert.deepEqual(await asked(page), [], "the arrows only move");
+  await key(page, "Enter");
+  assert.deepEqual(await asked(page), ["tone"]);
+  assert.deepEqual(await says(page), ["Playing"]);
+  await key(page, "Enter");
+  assert.deepEqual(await asked(page), ["tone", "up"]);
+  await key(page, "ArrowUp");
+  await key(page, "ArrowRight");
+  assert.equal(await focused(page), "Add", "also on a row that isn't chosen");
+  await key(page, "ArrowLeft");
+  await key(page, "Enter");
+  await key(page, "Space");
+  assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "play").length), 1);
+  assert.deepEqual(await says(page), ["Playing"], "it's heard over the song");
+  await key(page, "Space"); // a pause ends it
+  assert.deepEqual(await asked(page), ["tone", "up", "saw", "up"]);
+  assert.deepEqual(await says(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("it says why it isn't heard, and shutting the browser stops it", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => { p.unheard = "muted"; });
+  await pretend(page, (p) => { p.refusal = { wrong: "there's nothing that could play it", why: "cannot" }; });
+  await press(page, "Saw");
+  assert.match(await row(page, "Saw").getByRole("alert").innerText(), /You didn’t hear it: there’s nothing that could play it\./);
+  assert.deepEqual(await says(page), []);
+  await clean(page);
+  await press(page, "Tone");
+  assert.equal(await panel(page).getByRole("alert").count(), 0);
+  assert.deepEqual(await says(page), ["Master is muted"]);
+  await pretend(page, (p) => { p.unheard = undefined; });
+  await press(page, "Tone");
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  await answered(page);
+  assert.equal((await asked(page)).at(-1), "up");
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  // While an agent plays with the sound off, nothing is asked.
+  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
+  const before = await asked(page);
+  await press(page, "Kick");
+  assert.deepEqual(await says(page), ["Unmute first"]);
+  assert.deepEqual(await asked(page), before);
+  await clean(page);
+  assert.deepEqual(faults, []);
+});
