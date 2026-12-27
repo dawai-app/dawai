@@ -284,7 +284,12 @@ fn clip_at(fields: &mut Fields, draft: &SongDraft) -> Result<ClipAt, Wrong> {
             long: fields.may("for", |fields, field| fields.time(field))?,
         });
     };
-    let new = || draft.records().free_name(Id::SONG, "Scene 1");
+    // Older songs call their scenes `Row 1`, which takes the number too.
+    let new = || {
+        let free = |name: &str| draft.records().free_name(Id::SONG, name) == name;
+        let number = (1..).find(|n| free(&format!("Scene {n}")) && free(&format!("Row {n}")));
+        format!("Scene {}", number.expect("the numbers never run out"))
+    };
     let row = match row.as_str() {
         "free" => RowAt::Free(new()),
         "new" => RowAt::New(new()),

@@ -1435,7 +1435,7 @@ fn an_edit_can_have_actions_and_steps_about_what_they_made() {
     assert_eq!(name(&id("?track")), "Bass 3");
     assert_eq!(name(&id("?reply")), "Reply again");
     let row = after.value(id("?two").parse().unwrap(), "row").unwrap();
-    assert_eq!(name(&row.id().unwrap().to_string()), "Row 1");
+    assert_eq!(name(&row.id().unwrap().to_string()), "Scene 1");
     assert!(after.get(id("?tempo").parse().unwrap()).is_some());
     assert_eq!(
         answer["outcome"]["copied"],
