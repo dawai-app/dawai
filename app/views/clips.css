@@ -33,9 +33,9 @@
 .clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
 /* Where there isn't room for the mixer and the open panel, all of the mixer but the Stop buttons gives way. */
-.clips.gave { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px; scroll-padding-bottom: 34px; }
+.clips.gave { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 32px; scroll-padding-bottom: 34px; }
 .clips.gave .strips, .clips.gave .corner.foot { display: none; }
-.clips.gave .stops, .clips.gave .corner.stop { bottom: 0; }
+.clips.gave .stops, .clips.gave .corner.stop { bottom: 0; padding-bottom: 2px; } /* clear of the editor's edge */
 /* And the next 8 bars aren't shown: Upcoming changes has them. */
 @media (height < 660px) {
   .frame:has(> .view > .editor.panel-open) { grid-template-rows: 54px auto 0 minmax(0, 1fr) auto; }

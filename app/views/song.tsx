@@ -84,7 +84,9 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   if (!tracks.length) return <NoTracks act={part.act} />;
   const letters = lettersOf(song);
   // Before anyone has chosen, it's the first track's name, and pressing it chooses it.
-  const named = shown ?? tracks[0]!, openNamed = () => { onSelect(named.id); onOpen(true); };
+  // Master is chosen in the mixer: it has no row here, and the panel shows its sound.
+  const below = selected === "main" ? song.master : shown;
+  const named = below ?? tracks[0]!, openNamed = () => { onSelect(named.id); onOpen(true); };
   return (<>
     <div className="song scrolls" ref={page}>
       <div className="pair-row ruler">
@@ -109,7 +111,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
       {lanes.menu}
     </div>
     {mixer?.shown ? <MixerPanel under="Song" part={part} keeping={keeping} selected={selected} onPress={mixer.press} onHide={mixer.hide} />
-      : open ? <Editor part={part} tabs={tabs} keeping={keeping} track={shown} tab={tab} onTab={onTab} opened={opened} tall={tall} inSong={{ line, asked, addClip: () => void addClip() }} panel={{ onHide: close, onName: () => onOpen(false) }} onMixer={mixer?.show} />
+      : open ? <Editor part={part} tabs={tabs} keeping={keeping} track={below} tab={tab} onTab={onTab} opened={opened} tall={tall} inSong={{ line, asked, addClip: () => void addClip() }} panel={{ onHide: close, onName: () => onOpen(false) }} onMixer={mixer?.show} />
       : <ShutPanel track={named} letter={letters.get(named.id)} onOpen={openNamed} onShow={mixer?.last ? mixer.show : openNamed} onMixer={mixer?.show} />}
   </>);
 }
