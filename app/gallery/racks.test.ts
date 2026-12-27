@@ -140,7 +140,7 @@ test("in the low graph the rack's switch says why dawai refuses", async () => {
   await page.evaluate(() => { (window as unknown as Its).pretend.refusal = { wrong: "what comes into Growl would be heard twice, and louder", fix: "Take out the split first" }; });
   await button.click();
   await answered(page);
-  await says(page, "Growl wasn’t switched off. What comes into Growl would be heard twice, and louder.");
+  await says(page, "“Growl” wasn’t switched off. what comes into Growl would be heard twice, and louder. Take out the split first.");
   assert.equal(await button.innerText(), "On");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
