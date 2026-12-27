@@ -2840,6 +2840,74 @@ fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
+/// All at once: a cut waits for a change to its clip, a node is removed and brought back, and the node that's back is to play one
+/// recording and then another. Each is listed with its own recording, and still waits for what it needs.
+#[test]
+fn each_waits_for_its_own_recording_beside_a_cut_and_a_node_that_comes_back() {
+    let mut t = tried();
+    let (kick, make_kick) = sample(&mut t, "kick.wav");
+    let (hat, make_hat) = sample(&mut t, "hat.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    t.stage.loaded(&["kick.wav", "hat.wav"]);
+    let made = vec![make_kick, make_hat, Step::make(tape, fields)];
+    let made = t.stage.edit(made, person()).unwrap().unwrap();
+    assert!(made.landed.is_some());
+    t.stage.not_loaded("kick.wav");
+    t.stage.not_loaded("hat.wav");
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let asks = |t: &mut Tried, step: Step, when| {
+        let asked = t.stage.edit(vec![step], agent(when));
+        asked.unwrap().unwrap()
+    };
+    let higher = Step::set(t.notes[0], "pitch", 72i64);
+    let higher = asks(&mut t, higher, When::AtBar(5));
+    let (part, cut) = cut(&mut t, clip, 3 * BAR + 960);
+    let gone = asks(&mut t, Step::Remove(tape), When::AtBar(6));
+    let back = t.stage.undo(gone.number, agent(When::AtBar(7))).unwrap();
+    let plays_kick = asks(&mut t, Step::set(tape, "set.reel", kick), When::AtBar(8));
+    let plays_hat = asks(&mut t, Step::set(tape, "set.reel", hat), When::AtBar(9));
+    let loading = |t: &Tried| {
+        let all = t.stage.waiting().into_iter();
+        let all = all.filter(|line| !line.loading.is_empty());
+        all.map(|line| (line.number, line.loading.join(" ")))
+            .collect::<Vec<_>>()
+    };
+    let of_kick = (plays_kick.number, "kick.wav".to_string());
+    let of_hat = (plays_hat.number, "hat.wav".to_string());
+    assert_eq!(loading(&t), [of_kick.clone(), of_hat.clone()]);
+    // The cut's own bar has come, and it waits for the note.
+    t.stage.play_to(3 * SAMPLES + 1);
+    assert!(t.stage.sound().get(part).is_none());
+    finish(&mut t.stage);
+    let all = t.stage.waiting();
+    let line = all.iter().find(|line| line.number == cut).unwrap();
+    assert!(line.held && line.needs == [higher.number], "{line:?}");
+    assert_eq!(loading(&t), [of_kick, of_hat.clone()]);
+    t.stage.play_to(4 * SAMPLES + 1);
+    assert!(t.stage.sound().get(part).is_some());
+    // The settings are for the node that comes back, not for the one that sounds until then.
+    t.stage.loaded(&["kick.wav"]);
+    assert_eq!(loading(&t), [of_hat]);
+    t.stage.play_to(5 * SAMPLES + 1);
+    assert!(t.stage.sound().get(tape).is_none());
+    let landed = t.stage.play_to(6 * SAMPLES + 1);
+    assert_eq!(landed[0].edits, [back.number]);
+    assert_eq!(t.stage.sound().value(tape, "set.reel"), None);
+    t.stage.play_to(7 * SAMPLES + 1);
+    assert_eq!(t.stage.sound().value(tape, "set.reel"), Some(kick.into()));
+    t.stage.loaded(&["hat.wav"]);
+    t.stage.play_to(8 * SAMPLES + 1);
+    assert!(t.stage.sound() == t.stage.song().records());
+    assert!(t.stage.waiting().is_empty());
+}
+
 /// The middle piece is removed when the last one can be there, or the bars up to then would be silent.
 #[test]
 fn a_clip_cut_twice_sounds_as_it_was_until_the_change_its_last_piece_waits_for() {
