@@ -46,7 +46,7 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
 });
 
 test("an agent plays with the sound off: the button says Unmute, nothing lights up or moves, and one press turns it on", async () => {
-  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), place = page.getByRole("timer"), after = page.locator(".topbar .facts").first();
+  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), place = page.locator(".position"), after = page.locator(".topbar .facts").first();
   const looks = async () => ({ wide: (await main.boundingBox())!.width, next: (await after.boundingBox())!.x, colour: await place.evaluate((e) => getComputedStyle(e).color) });
   const paused = await looks();
   await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });

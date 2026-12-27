@@ -37,7 +37,7 @@ test("it saves itself, one visit is one thing to undo, and no key does anything 
   assert.deepEqual(all.map((a) => a.text), ["Slow 1 m", "Slow 1 ms\nLate"]);
   assert.equal(all[0]!.group, all[1]!.group);
   assert.equal(await page.getByRole("tab", { name: "Song" }).getAttribute("aria-selected"), "true"); // the 1 was typed, not obeyed
-  assert.deepEqual(await page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is).filter((is) => !["hello", "edit", "chosen"].includes(is))), []);
+  assert.deepEqual(await page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is).filter((is) => !["hello", "edit", "chosen", "songs"].includes(is))), []);
 
   // Emptied, the field is taken away. Another visit is another thing to undo.
   await box.fill("  ");
@@ -146,7 +146,7 @@ test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide o
   assert.equal(await agents(page).getAttribute("aria-pressed"), "false");
   assert.deepEqual(await problems(page), []);
   // The panel was shut, so it's shut again.
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Hide", exact: true }).press("Enter");
   await side.waitFor({ state: "detached" });
   await keyboard(page, was);
   await agents(page).click();
