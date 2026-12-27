@@ -14,8 +14,6 @@ const tile = (page: Page, name: string) => rail(page).getByRole("button", { name
 const end = (page: Page) => page.locator(".graph-end");
 const box = (page: Page, name: string) => page.locator('[data-part="chain"] .node > [data-item]', { hasText: name });
 const show = (page: Page, which: "Track" | "Whole song") => page.getByRole("tab", { name: which, exact: true }).click();
-/** One of the song's things, as the program has it. */
-const has = (page: Page, name: string) => page.evaluate((name) => ([...(window as unknown as Its).pretend.song.values()] as unknown as Record<string, unknown>[]).find((t) => t.name === name)!, name);
 const focused = (page: Page, text: string) => page.waitForFunction((text) => document.activeElement?.textContent === text, text);
 
 test("the tracks stand at the left with Master at their foot, and the chosen one's graph ends in its level", async () => {
@@ -36,11 +34,14 @@ test("the tracks stand at the left with Master at their foot, and the chosen one
   assert.ok(into > 0, "a cable ends at it");
 
   await end(page).getByRole("button", { name: /Mute/ }).click();
-  await answered(page);
-  assert.equal(((await has(page, "Chords")) as { mute?: boolean }).mute, true);
-  await end(page).getByRole("slider", { name: "Chords level" }).press("ArrowLeft");
-  await end(page).getByRole("slider", { name: "Chords pan" }).press("ArrowRight");
-  await answered(page);
+  await end(page).getByRole("button", { name: /Mute/, pressed: true }).waitFor();
+  // What's turned here is asked of dawai, and comes back.
+  for (const [name, key] of [["Chords level", "ArrowLeft"], ["Chords pan", "ArrowRight"]] as const) {
+    const dial = end(page).getByRole("slider", { name }), was = await dial.getAttribute("aria-valuetext");
+    await dial.press(key);
+    await answered(page);
+    assert.notEqual(await dial.getAttribute("aria-valuetext"), was, name);
+  }
   await end(page).getByRole("button", { name: /^Output of Chords/ }).click();
   await page.getByRole("button", { name: "Add send…" }).waitFor();
   await clean(page, "its output open");
