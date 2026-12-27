@@ -118,7 +118,7 @@ fn a_row_has_one_clip_for_each_track() {
     refuses(
         &mut song,
         &["c62 in=t30 name=Three loop=4q from=0q row=r55"],
-        "c62.row: \"Bass\" (t30) already has a clip in \"Drop\" (r55): \"One\" (c60). Change c60, or choose another row.",
+        "c62.row: \"Bass\" (t30) already has a clip in \"Drop\" (r55): \"One\" (c60). Change c60, or choose another scene.",
     );
 }
 
