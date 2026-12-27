@@ -31,11 +31,11 @@ await Promise.all(jobs.map(async ([d, size, part]) => {
   for (const st of ["live", "unsaved", "stopped"]) { await go(`view=song&state=${st}`); await shot("state-" + st); await check("state " + st); }
   await go("view=clips"); await step("menu-clip", () => page.locator(".clip.on").first().click({ button: "right" }));
   await go("view=sound"); await step("menu-device", () => page.locator(".graph [data-box] header").nth(1).click({ button: "right" }));
-  await go("view=song"); await step("menu-track-keys", async () => { await page.locator('.song .tn').nth(1).focus(); await page.keyboard.press("Meta+Enter"); });
+  await go("view=song"); await step("menu-track-keys", async () => { await page.locator('.song .tn, .list .tn').nth(1).focus(); await page.keyboard.press("Meta+Enter"); });
   await go("view=clips"); await step("recording", () => page.locator('[data-do="rec"]').click());
   await go("view=song"); await step("track-from-song", () => page.locator('[data-do^="sel:"]').nth(3).click());
   await go("view=clips&sel=dub"); await shot("clips-echo-chosen");
-  await go("view=song"); await step("song-unfolded", () => page.evaluate(() => { const g = globalThis as any; (document.querySelectorAll("[data-do^=unfold]")[2] as HTMLElement).click(); }));
+  if (d !== "d") await go("view=song"); if (d !== "d") await step("song-unfolded", () => page.evaluate(() => { const g = globalThis as any; (document.querySelectorAll("[data-do^=unfold]")[2] as HTMLElement).click(); }));
   await go("view=clips"); await step("catch", () => page.locator('[data-f="pop:catch"]').click());
   await go("view=clips"); await step("tip-auto", async () => { await page.locator('.ics [data-do="autoall"]').hover(); await page.waitForTimeout(450); });
   }
@@ -47,7 +47,7 @@ await Promise.all(jobs.map(async ([d, size, part]) => {
   await go("view=sound&sel=dub"); await shot("graph-dub");
   await go("view=sound&z=1"); await step("group", async () => { await page.locator(".graph .gn[data-box] .grip", { hasText: "Compressor" }).last().click(); await page.locator('[data-do="group"]').click(); });
   await step("knob", () => page.locator('[data-do^="rackknob"]').last().click());
-  await step("mapped", async () => { await page.locator(".rkf").last().waitFor(); const q = (await page.locator('.gn[aria-label="Compressor"] [role=slider]').last().boundingBox())!; await page.mouse.click(q.x + 20, q.y + 20); });
+  await step("mapped", async () => { await page.locator(".rkf").last().waitFor(); await page.locator('.gn[aria-label="Compressor"] [role=slider]').last().scrollIntoViewIfNeeded(); const q = (await page.locator('.gn[aria-label="Compressor"] [role=slider]').last().boundingBox())!; await page.mouse.click(q.x + 20, q.y + 20); });
   await step("folded", async () => { await page.locator('[data-do="mapdone"]').click(); await page.locator('.rkf .ib.tiny').first().click(); });
   await step("menu-rack", () => page.locator('.gn.rk header, .gn.rkf header').first().click({ button: "right" })); await step("saved", () => page.locator('#pop button', { hasText: "Save to browser" }).click());
   await step("menu-rackknob", () => page.locator('.rk .gk .kn').first().click({ button: "right" }));
