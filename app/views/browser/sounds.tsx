@@ -294,7 +294,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const inFolders = !folders || only !== "Folders" ? null : inside ? <>
     <FolderTop folders={folders} folder={inside} onBack={leave} />
     {many}
-    {files.length > 0 && <div className="found-in"><List label="Sounds">{headed}{moreHere}</List></div>}
+    {/* What a search finds says where it lies, so it needs no headings. */}
+    {files.length > 0 && <div className={sought ? "found" : "found-in"}><List label="Sounds">{sought ? files.map(row) : headed}{moreHere}</List></div>}
     {sought && rows && !files.length && <Blank title={`Nothing here fits “${rows.for}”.`} />}
     {!sought && <FolderEnd folder={inside} />}
   </> : sought ? rows && <>

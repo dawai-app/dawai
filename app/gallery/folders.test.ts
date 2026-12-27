@@ -23,7 +23,7 @@ async function open(more = "&mac", show = "Folders") {
   const opened = await gallery.open(`view=Song&pretend=folders${more}`), { page } = opened;
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   await category(page, show).click();
-  await folder(page, 1).or(panel(page).locator(".none")).first().waitFor();
+  if (show === "Folders") await folder(page, 1).or(panel(page).locator(".none")).first().waitFor();
   return opened;
 }
 

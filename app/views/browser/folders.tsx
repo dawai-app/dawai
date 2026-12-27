@@ -61,7 +61,7 @@ export function FolderList({ folders }: { folders: FoldersHere }) {
               <Row key={f.folder} id={`folder-${f.folder}`} flat title="" hint={f.name}
                 refusal={refused?.folder === f.folder ? { text: refused.text, onClose: folders.refusedClosed } : undefined}
                 actions={folderSays(f).again ? [{ name: "Look again", label: `Look again in ${f.name}`, onPress: () => folders.lookAgain(f.folder) }] : []}
-                what={<><Icon name="folder" /><span className="name" title={f.name}>{f.name}</span>{f.sounds !== undefined && f.how !== "not_read" && <span className="dim count">{counted(f.sounds, "sound")}</span>}<Says folder={f} /></>} />
+                what={<><Icon name="folder" /><span className="name" title={f.name}>{f.name}</span>{f.sounds !== undefined && f.how !== "not_read" && f.how !== "reading" && <span className="dim count">{counted(f.sounds, "sound")}</span>}<Says folder={f} /></>} />
             ))}
           </List>
         </div>
