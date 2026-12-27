@@ -435,7 +435,7 @@ test("on Master an effect steps past the level, and not where two sounds join be
   const own = (is: string) => song.find((t) => t.kind === "node" && t.in === "main" && t.is === is)!.id as Id, [inside, level] = [own("in"), own("level")];
   assert.deepEqual([order(eq).later, order(eq).past], [level, { later: level }]);
   assert.deepEqual([order(limiter).earlier, order(limiter).past], [level, { earlier: eq }]);
-  assert.deepEqual([order(eq).earlier, order(limiter).later, now().master!.limiter], [undefined, undefined, true]);
+  assert.deepEqual([order(eq).earlier, order(limiter).later], [undefined, undefined]);
   // With nothing else before the level, an effect steps back to right after `in`.
   did({ set: "w900" as Id, field: "to", now: own("mute") }, { gone: { id: "w901" as Id, kind: "cable", from: eq as Id, to: own("mute"), into: "sound" } as Thing }, { gone: { id: eq as Id, kind: "node", in: "main", is: "eq" } as Thing });
   assert.deepEqual(order(limiter).past, { earlier: inside });

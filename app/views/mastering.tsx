@@ -57,7 +57,8 @@ function Place({ onGo, children }: { onGo: () => void; children: ReactNode }) {
 
 /** What goes under Loudness for the limiter, which is turned in Master's Sound tab: the button that finds its Push. */
 function Limiter({ song, act }: { song: Song; act: Act }) {
-  const master = song.master!, node = master.nodes.find((n) => n.id === song.limiter?.box);
+  const nodes = song.master!.nodes, node = nodes.find((n) => n.id === song.limiter?.box);
+  const has = nodes.some((n) => n.is === "limiter"); // wherever it is
   const [asking, setAsking] = useState(false), push = song.measuring?.push, finding = push?.how === "waiting" || push?.how === "going" ? push : undefined;
   const measuring = song.measuring?.now?.how === "waiting" || song.measuring?.now?.how === "going"; // one at a time
   // The button isn't switched off while it's asked, or the keyboard would be gone before the line with Cancel is there.
@@ -76,7 +77,7 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
   }, [!!finding]);
   return (
     <div ref={place} className="limiter-find">
-      {master.limiter && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
+      {has && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
         : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button title="Turns Push on the Limiter." aria-description="Turns Push on the Limiter." cannot={!node ? "This needs a limiter after Master’s level, with all of the sound going through it." : node.off ? "The Limiter is off." : undefined} disabled={measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
     </div>
   );

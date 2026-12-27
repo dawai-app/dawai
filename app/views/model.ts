@@ -136,9 +136,9 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** What has a sound of its own: a track, or Master, which has no colour. */
 export type Channel = Omit<Track, "colour"> & { colour?: number };
 /** Master, the track "main". It isn't among the song's `tracks`: it has no clips, and it can't be removed, muted, soloed or sent anywhere. */
-/** `limiter`: it has one, wherever it is. `limited`: a limiter comes after the place where an effect is added. `clipped`: it
+/** `limited`: a limiter comes after the place where an effect is added. `clipped`: it
  *  has been over 0 dB, and stays said until it's cleared. */
-export type Master = Channel & { clipped?: boolean; limited?: boolean; limiter?: boolean };
+export type Master = Channel & { clipped?: boolean; limited?: boolean };
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
