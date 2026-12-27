@@ -1,13 +1,16 @@
 //! Who's let in, coming back after a break, and how a connection ends.
 use common::{Desk, FAULT, PAGE, SECRET, Window, example};
-use link::{App, Beside, BringsSound, Browses, CantPick, Door, Heard, PickFor};
+use link::{
+    App, Beside, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken, PickFor, TakesFile,
+};
 use link::{FoundSounds, Listed, WantsSounds};
 use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::io::Write;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 mod common;
@@ -294,8 +297,80 @@ impl Browses for Nobodys {
         seen
     }
     fn leaves(&self, _: u64) {}
-    fn sound(&self, _: u64) -> Option<Box<dyn BringsSound>> {
-        None
+    fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>> {
+        let comes = match number {
+            7 => vec![Coming::Begins(5), Coming::Piece(vec![1; 5]), Coming::End],
+            8 => vec![Coming::Begins(5), Coming::Piece(vec![1; 4]), Coming::End],
+            9 => vec![Coming::Begins(5), Coming::Piece(vec![1; 6]), Coming::End],
+            _ => return None,
+        };
+        Some(Box::new(Comes(comes.into())))
+    }
+}
+
+/// A sound of which this comes.
+struct Comes(VecDeque<Coming>);
+
+impl BringsSound for Comes {
+    fn name(&self) -> String {
+        "kick.wav".into()
+    }
+    fn next(&mut self, _: Duration) -> Result<Coming, NotTaken> {
+        Ok(self.0.pop_front().expect("nothing comes after the end"))
+    }
+}
+
+/// Says so once it reads.
+struct Reads(Sender<()>);
+
+impl TakesFile for Reads {
+    fn begins(&mut self, bytes: u64) -> Result<(), NotTaken> {
+        assert_eq!(bytes, 5);
+        Ok(())
+    }
+    fn piece(&mut self, _: &[u8]) -> Result<(), NotTaken> {
+        Ok(())
+    }
+    fn read(&mut self, _: &dyn Fn() -> bool) -> Result<(), NotTaken> {
+        self.0.send(()).unwrap();
+        Ok(())
+    }
+}
+
+/// A file can change while it's read, and then nothing of it is used.
+#[test]
+fn a_sound_from_a_folder_is_only_used_if_all_of_it_came() {
+    let (port, _brought, told) = with_app();
+    let mut hello = example("window-hello-sound");
+    hello["secret"] = SECRET.into();
+    for (number, is_whole) in [(7, true), (8, false), (9, false)] {
+        hello["sound"] = number.into();
+        let mut window = Window::at(port, Some(PAGE)).unwrap();
+        window.say(&hello);
+        let (reads, was_read) = channel();
+        match told.recv_timeout(LONG) {
+            Ok(Heard::CameWithFile { name, takes, .. }) => {
+                assert_eq!(name, "kick.wav");
+                takes.send(Box::new(Reads(reads))).unwrap();
+            }
+            _ => panic!("the song isn't asked"),
+        }
+        assert_eq!(window.hears("ready")["bytes"], 5);
+        if is_whole {
+            assert_eq!(window.hears("took")["bytes"], 5);
+            assert!(matches!(told.recv_timeout(LONG), Ok(Heard::HasRead { .. })));
+            drop(window);
+        } else {
+            let no = window.hears("no");
+            let wrong = "kick.wav: The file changed while dawai read it";
+            assert_eq!(
+                (&no["why"], &no["wrong"]),
+                (&json!("failed"), &json!(wrong))
+            );
+            assert_eq!(window.hear(), None);
+        }
+        assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Gone { .. })));
+        assert_eq!(was_read.try_iter().count(), usize::from(is_whole));
     }
 }
 
