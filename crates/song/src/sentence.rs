@@ -40,7 +40,21 @@ pub(crate) fn what_changed_then(records: &Records, facts: &[Fact]) -> String {
     cut(&items.title_of_all())
 }
 
-/// The same for an edit that was one larger action, if it's known which.
+/// The title for facts that made this one thing and then only set it, whether or not it's still there. Nothing if they made or
+/// changed anything else that's told, or if what it was on is gone.
+pub(crate) fn what_was_made(records: &Records, facts: &[Fact], id: Id) -> Option<String> {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    let is_it = match items.all[..] {
+        [Item::Made(made)] => made == id,
+        [Item::Small(small)] => (small.added, small.changed, small.deleted) == (1, 0, 0),
+        _ => false,
+    };
+    let owner = items.sides.owner(After, id);
+    let is_on_something = owner.is_none_or(|owner| records.get(owner).is_some());
+    (is_it && is_on_something).then(|| cut(&items.title_of_all()))
+}
+
+/// As [`what_changed`], for an edit that was one larger action, if it's known which.
 pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
     let title = deed.and_then(|deed| items.title_of_deed(deed));

@@ -12,7 +12,7 @@ use window::Window;
 
 #[path = "common/agent.rs"]
 mod agent;
-use agent::{Agent, person, song};
+use agent::{Agent, opens, person, song};
 
 /// One edit, which has to be done. Gives its number, and the ids of what it made.
 fn edit(window: &mut Window, steps: Value) -> (u64, Value) {
@@ -97,4 +97,37 @@ fn fm_built_by_hand_sounds_different_and_each_step_is_one_undo() {
     }
     assert_eq!(sorted(song(&dawai, &place)), before);
     assert_eq!(hears(&agent), plain);
+}
+
+/// As the mixer asks for it: the first turn of an unused send's knob makes the send, and the rest of the drag sets its level.
+#[test]
+fn a_send_made_by_a_drag_is_told_as_added() {
+    let place = Place::new();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let (mut window, _) = person(&dawai, &place);
+    let track = |name: &str, is: &str| json!({"do": "add_track", "as": is, "name": name});
+    let (_, ids) = edit(&mut window, json!([track("Dry", "?a"), track("Wet", "?b")]));
+    let mut asks = |what: Value| {
+        let ask = window.asks(what);
+        window.until(ask).pop().expect("an answer")
+    };
+    let mut turn = |step: Value| asks(json!({"is": "edit", "steps": [step], "group": "send 1"}));
+    let made = turn(json!({"do": "send", "from": ids["?a"], "to": ids["?b"], "level": -30}));
+    assert_eq!(made["change"]["title"], "added Wet to Dry", "{made}");
+    let records = song(&dawai, &place);
+    let mut nodes = records.as_array().expect("records").iter();
+    let feed = nodes.find(|one| one["is"] == "feed" && one["in"] == ids["?a"]);
+    let feed = &feed.expect("the send")["id"];
+    let mut last = Value::Null;
+    for level in [-20, -12] {
+        last = turn(json!({"set": feed, "field": "set.level", "now": level}));
+        assert_eq!(last["together"], "added Wet to Dry", "{last}");
+    }
+    let undone = asks(json!({"is": "undo", "number": last["change"]["edit"]}));
+    assert_eq!(undone["change"]["title"], "undid: added Wet to Dry");
+    // A window that opens now lists the drag so too, though the send is gone.
+    let happened = opens(&dawai, &place).1["happened"].take();
+    let mut lines = happened.as_array().expect("a list").iter();
+    let drag = lines.find(|line| line["change"]["edit"] == last["change"]["edit"]);
+    assert_eq!(drag.expect("the drag")["together"], "added Wet to Dry");
 }
