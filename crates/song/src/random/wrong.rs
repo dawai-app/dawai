@@ -188,7 +188,8 @@ fn one_refused(
     }
 }
 
-/// A node that can't be in that rack, one that can't be pinned, or a macro that's connected to something outside its rack.
+/// A node that can't be in that rack, one that can't be pinned, a macro that's connected to something outside its rack, or a node
+/// that leaves the rack without the cable from its macro.
 fn wrong_in_a_rack(
     records: &Records,
     number: u64,
@@ -199,7 +200,7 @@ fn wrong_in_a_rack(
     let nodes = || records.of(Kind::Node).map(|(id, _)| id);
     let is_in = |id: &Id| records.value(*id, "rack") == Some(rack.into());
     let is_macro = |id: &Id| node(records, *id).is_some_and(|info| info.knob.is_some());
-    match dice.whole(1, 3) {
+    match dice.whole(1, 4) {
         1 => {
             let cant = |id: &Id| {
                 let own = records.value(*id, "own").is_some();
@@ -215,6 +216,24 @@ fn wrong_in_a_rack(
             let id = dice.pick(nodes().filter(cant))?;
             let step = Step::set(id, "pinned", true);
             Some(("pinned, and can't be", id, step))
+        }
+        3 => {
+            let moved = records.of(Kind::Cable).filter(|(_, cable)| {
+                let end = |field| cable.get(field).and_then(Value::id);
+                let [from, to] = ["from", "to"].map(end);
+                let is_ours = |id: Option<Id>| id.filter(is_in);
+                is_ours(from).is_some_and(|id| is_macro(&id))
+                    && is_ours(to).is_some_and(|id| !is_macro(&id))
+            });
+            let (cable, its) = dice.pick(moved)?;
+            let to = its.get("to")?.id()?;
+            // Another one would be wrong as well.
+            let cables = records.naming_of(to, Kind::Cable);
+            let from = |id| records.value(id, "from").and_then(|from| from.id());
+            let macros =
+                cables.filter(|id| from(*id).is_some_and(|id| is_in(&id) && is_macro(&id)));
+            let step = Step::clear(to, "rack");
+            (macros.count() == 1).then_some(("left the rack of its macro", cable, step))
         }
         _ => {
             let from = dice.pick(nodes().filter(|id| is_in(id) && is_macro(id)))?;

@@ -29,6 +29,8 @@ mod loops;
 mod own;
 mod racks;
 
+pub(crate) use racks::{cables_into, leads_out, rack_of};
+
 /// What an edit has to keep to: that the song is valid after it, and what's only asked of edits.
 pub(crate) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     check(records, facts)?;

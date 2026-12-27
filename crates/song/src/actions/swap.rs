@@ -454,12 +454,25 @@ impl SongDraft<'_> {
                 controls,
                 into,
             } = Instrument::of(draft.records(), track);
-            for id in sources.iter().chain(&effects).chain(&controls) {
+            let rack_of = |id: &Id| rules::rack_of(draft.records(), *id);
+            let went = sources.iter().chain(&effects).chain(&controls);
+            let racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
+            // The new sound goes in the rack that all of the old one was in.
+            let mut of_sources = sources.iter().map(rack_of);
+            let rack = of_sources.next().flatten();
+            let rack = rack.filter(|rack| of_sources.all(|of| of == Some(*rack)));
+            for id in went {
                 draft.step(Step::Remove(*id))?;
             }
             let stayed: BTreeSet<Id> = Flow::new(draft.records(), track).nodes().collect();
             let made = add(draft)?;
             draft.send_into(track, &stayed, &into)?;
+            if let Some(rack) = rack {
+                draft.put_what_came_in(rack, track, &stayed)?;
+            }
+            for rack in racks {
+                draft.goes_if_empty(rack)?;
+            }
             let went = Went {
                 sources,
                 effects,

@@ -233,7 +233,7 @@ pub fn add_node(draft: &mut SongDraft, is: &str, place: Place) -> Result<Id, Not
     };
     let mut place = place;
     if is_source
-        && holder.is_some_and(|holder| holder.kind() == Kind::Track)
+        && holder.is_some_and(|holder| [Kind::Track, Kind::Rack].contains(&holder.kind()))
         && let Some(around) = all.iter().find(|node| node.holds_nodes)
     {
         place = Place::In(add(draft, place, around.id, "Notes", vec![])?);

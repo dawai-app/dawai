@@ -19,6 +19,7 @@ mod racks;
 mod rounds;
 mod sound;
 mod swap;
+mod whole_racks;
 
 pub use along::Along;
 pub use bars::MovedBars;
@@ -36,6 +37,7 @@ pub use joining::{AddNode, Added, Place, heard_sources};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went};
+pub use whole_racks::CopyRack;
 
 use crate::{
     Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Who, Why, lookup,

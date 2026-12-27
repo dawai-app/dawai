@@ -50,8 +50,6 @@ struct WithTrack {
 impl WithTrack {
     fn of(records: &Records, track: Id) -> WithTrack {
         let mut all = belonging(records, track);
-        // Its racks stay with the first one.
-        all.retain(|id| id.kind() != Kind::Rack);
         let mut left_out = BTreeSet::new();
         for id in all.clone() {
             left_out.extend(records.naming_of(id, Kind::Player));
@@ -95,8 +93,8 @@ fn is_sound(records: &Records, cable: &Record, to: Id) -> bool {
 
 impl SongDraft<'_> {
     /// Makes these again with new ids. What named one of them names its copy, and everything else stays as it is: by the table of
-    /// kinds, so a new kind needs nothing here. Only a rack that isn't copied is left behind, with what a node has for being
-    /// in it: the copy can be anywhere. `instead` gives other values for some fields, or none to leave one out.
+    /// kinds, so a new kind needs nothing here. Only a rack that isn't copied is left behind, because the copy can be anywhere. And no
+    /// copy is pinned: two of the same knobs in a row help nobody. `instead` gives other values for some fields, or none to leave one out.
     ///
     /// The ids are in the order of the kinds, so that what decides about something is made before it.
     pub(super) fn copies(
@@ -117,7 +115,7 @@ impl SongDraft<'_> {
             let leaves_it = rack.is_some_and(|rack| !new.contains_key(&rack));
             let mut made: Vec<(String, Value)> = vec![];
             for (field, value) in fields {
-                if leaves_it && ["rack", "pinned"].iter().any(|name| field.is(name)) {
+                if field.is("pinned") || leaves_it && field.is("rack") {
                     continue;
                 }
                 let field = field.to_string();
@@ -175,7 +173,7 @@ impl SongDraft<'_> {
         })
     }
 
-    /// Copies a node to a place where a new one could go. What it was connected to outside, its curves and its players stay with the
+    /// Copies a node to a place where a new one could go, also in a rack. What it was connected to outside, its curves and its players stay with the
     /// first.
     pub fn copy_node(&mut self, copy: CopyNode) -> Result<Added, Refusal> {
         self.whole(|draft| {

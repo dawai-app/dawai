@@ -12,8 +12,10 @@ use std::collections::BTreeSet;
 pub enum Place {
     /// On this track or in this box: an effect last, and a source beside the others. A control can also be in the song.
     /// On the final mix, the kind of effect that a new song has there, such as a limiter, goes after everything else.
+    /// In a rack it's last of what's there, and in an empty one last on the rack's track.
     In(Id),
-    /// Right after this node, in what holds that.
+    /// Right after this node, in what holds that. Between two of a rack's own it joins that rack. After a rack it's right after all
+    /// that's in there, and not in it.
     After(Id),
 }
 
@@ -43,6 +45,10 @@ pub(super) struct Spot {
     pub role: Role,
     pub holder: Id,
     pub after: Option<Id>,
+    /// The rack it's last in, or comes right after. `holder` is the track that's on.
+    pub end_of: Option<Id>,
+    /// Whether it goes in that rack.
+    pub goes_in: bool,
     pub needs_a_box: bool,
 }
 
@@ -95,6 +101,10 @@ impl<'a> Flow<'a> {
 
     fn owner(&self, id: Id) -> Option<Id> {
         self.records.get(id)?.owner()
+    }
+
+    pub fn rack_of(&self, id: Id) -> Option<Id> {
+        rules::rack_of(self.records, id)
     }
 
     pub fn nodes(&self) -> impl Iterator<Item = Id> {
@@ -228,9 +238,18 @@ impl<'a> Flow<'a> {
         self.first_shared(&effects, true, end)
     }
 
+    /// Where a source goes that comes after these: into the first node that all their sound goes through.
+    pub fn for_a_source_after(&self, heads: &[Id]) -> Id {
+        // After the mute, what counts is the way out of the track.
+        let ends = [Part::Mute, Part::Out].map(|part| self.end(part));
+        let is_after = |end: &Id| heads.iter().all(|head| self.reaches(*head, *end, None));
+        let end = ends.into_iter().find(is_after);
+        end.map_or(ends[0], |end| self.first_shared(heads, false, end))
+    }
+
     /// The first node that all sound from each of these goes through on its way to the end. `themselves`: whether they can
     /// be that node.
-    fn first_shared(&self, heads: &[Id], themselves: bool, end: Id) -> Id {
+    pub fn first_shared(&self, heads: &[Id], themselves: bool, end: Id) -> Id {
         if heads.is_empty() {
             return end; // nothing goes through anything yet
         }
@@ -314,7 +333,11 @@ impl SongDraft<'_> {
         let (role, sends) = (role(info), info.only_sends_on);
         // A box takes notes too, but none is put round it.
         let plays_notes = info.plays_notes && !info.holds_nodes;
+        let end_of = Some(on).filter(|on| on.kind() == Kind::Rack);
+        let track = end_of.and_then(|rack| records.get(rack)?.owner());
         let (holder, after) = match place {
+            // What's in a rack is on its track.
+            _ if track.is_some() => (track.unwrap_or(on), None),
             Place::In(holder) => (holder, None),
             Place::After(node) => {
                 let owner = records.get(node).and_then(Record::owner);
@@ -342,39 +365,17 @@ impl SongDraft<'_> {
                 holder,
             );
         }
-        if let Some(after) = after {
+        if place == Place::After(on) {
             if role == Role::Control {
                 let wrong = "it gives no sound, so it can't come after another";
                 return refuse(
                     wrong,
                     "Leave out what it comes after, and connect it to a setting",
                     Why::NotAllowed,
-                    after,
+                    on,
                 );
             }
-            if lookup::node(records, after).is_some_and(|node| !node.gives_sound) {
-                let wrong = "that gives no sound, so nothing can come after it";
-                return refuse(
-                    wrong,
-                    "Name a node that sound goes through",
-                    Why::NotAllowed,
-                    after,
-                );
-            }
-            if lookup::node(records, after).is_some_and(|node| node.only_sends_on) {
-                let wrong = "that sends the sound to another track, so nothing here comes after it";
-                let fix = "Put it on the track it goes to";
-                return refuse(wrong, fix, Why::NotAllowed, after);
-            }
-            if self.own(holder, Part::Out) == Some(after) {
-                let wrong = "that's where the sound leaves the track, so nothing comes after it";
-                return refuse(
-                    wrong,
-                    "Put it after the track's level",
-                    Why::NotAllowed,
-                    after,
-                );
-            }
+            self.can_be_followed(on, holder)?;
         }
         if sends {
             let wrong = "a node that sends sound on is silent until it goes to another track";
@@ -397,8 +398,34 @@ impl SongDraft<'_> {
             role,
             holder,
             after,
+            end_of,
+            goes_in: place == Place::In(on),
             needs_a_box,
         })
+    }
+
+    /// Whether something can come right after this in the sound of what holds it.
+    pub(super) fn can_be_followed(&self, after: Id, holder: Id) -> Result<(), Refusal> {
+        let info = lookup::node(self.records(), after);
+        let (wrong, fix) = if info.is_some_and(|node| !node.gives_sound) {
+            (
+                "that gives no sound, so nothing can come after it",
+                "Name a node that sound goes through",
+            )
+        } else if info.is_some_and(|node| node.only_sends_on) {
+            (
+                "that sends the sound to another track, so nothing here comes after it",
+                "Put it on the track it goes to",
+            )
+        } else if self.own(holder, Part::Out) == Some(after) {
+            (
+                "that's where the sound leaves the track, so nothing comes after it",
+                "Put it after the track's level",
+            )
+        } else {
+            return Ok(());
+        };
+        refuse(wrong, fix, Why::NotAllowed, after)
     }
 
     pub(super) fn add_node_in(&mut self, add: AddNode) -> Result<Added, Refusal> {
@@ -419,21 +446,16 @@ impl SongDraft<'_> {
         box_name: &str,
         make: impl FnOnce(&mut Self, Id) -> Result<Id, Refusal>,
     ) -> Result<Added, Refusal> {
-        let Spot {
-            role,
-            holder,
-            after,
-            ..
-        } = spot;
         if !spot.needs_a_box {
-            let node = make(self, holder)?;
-            self.join(node, role, holder, after)?;
+            let node = make(self, spot.holder)?;
+            self.join_at(node, spot)?;
             return Ok(Added { node, around: None });
         }
-        let around = self.make_box(holder, box_name)?;
-        self.join(around, Role::Source, holder, after)?;
+        let around = self.make_box(spot.holder, box_name)?;
+        let role = Role::Source;
+        self.join_at(around, Spot { role, ..spot })?;
         let node = make(self, around)?;
-        self.join(node, role, around, None)?;
+        self.join(node, spot.role, around, None)?;
         self.boxes.push((around, node));
         Ok(Added {
             node,
@@ -462,6 +484,15 @@ impl SongDraft<'_> {
         set.try_for_each(|(setting, to)| self.step(Step::set(node, format!("set.{setting}"), to)))
     }
 
+    /// Joins it to the sound at this place, and puts it in the rack there or takes it out of its own.
+    fn join_at(&mut self, node: Id, spot: Spot) -> Result<(), Refusal> {
+        match spot.end_of {
+            Some(rack) => self.join_to_rack(node, spot, rack)?,
+            None => self.join(node, spot.role, spot.holder, spot.after)?,
+        }
+        self.takes_its_rack(node, spot)
+    }
+
     pub(super) fn join(
         &mut self,
         node: Id,
@@ -477,10 +508,7 @@ impl SongDraft<'_> {
                 self.cable(node, to, holder)
             }
             (Role::Source, Some(after)) => {
-                // After the mute, what counts is the way out of the track.
-                let ends = [Part::Mute, Part::Out].map(|part| flow.end(part));
-                let end = ends.into_iter().find(|end| flow.reaches(after, *end, None));
-                let to = end.map_or(ends[0], |end| flow.first_shared(&[after], false, end));
+                let to = flow.for_a_source_after(&[after]);
                 self.cable(node, to, holder)
             }
             (Role::Effect, None) => {
@@ -511,7 +539,7 @@ impl SongDraft<'_> {
 
     /// Whether this is of the kind that a new song has last on its final mix, such as a limiter, and goes there. Then all that
     /// comes to the way out goes through it, by one cable or more. Without any there's nothing to come after.
-    fn goes_after_all(&self, node: Id, flow: &Flow) -> bool {
+    pub(super) fn goes_after_all(&self, node: Id, flow: &Flow) -> bool {
         let records = self.records();
         let is = records.get(node).and_then(|node| node.get("is")?.text());
         let is_it = is.is_some() && is == records.nodes().final_mix_is();
@@ -542,18 +570,21 @@ impl SongDraft<'_> {
     }
 
     /// Takes a node out and joins the ends: whatever sound came into it goes on to where it went. A cable that's there already
-    /// isn't made again.
+    /// isn't made again. A rack that has nothing left in it goes too.
     pub fn take_out(&mut self, node: Id) -> Result<(), Refusal> {
         self.whole(|draft| {
+            let rack = rules::rack_of(draft.records(), node);
             draft.join_the_ends(node)?;
-            draft.step(Step::Remove(node))
+            draft.step(Step::Remove(node))?;
+            rack.map_or(Ok(()), |rack| draft.goes_if_empty(rack))
         })
     }
 
     /// Puts a node somewhere else: in the sound of what it's in, into a Notes box or out of one, or, if it's an effect or a Notes
     /// box, on another track. The ends are joined where it was. Its settings, its curves and its players stay, and so does what
     /// triggers and moves it. When it goes into a box or out of one, a cable that isn't allowed any more is taken away, and is in
-    /// [`crate::Outcome::cleared`]. So is what can't come to another track: see `leave_what_stays_behind`.
+    /// [`crate::Outcome::cleared`]. So is what can't come to another track: see `leave_what_stays_behind`. And so are the cables
+    /// from the macros of a rack that it isn't in any more: [`Place`] says when it is.
     ///
     /// It keeps its name and its levels. `move_node` in `stage` also looks after those, so windows and agents go through that.
     pub fn move_node(&mut self, node: Id, place: Place) -> Result<(), Refusal> {
@@ -613,7 +644,9 @@ impl SongDraft<'_> {
                     let wrong = "it plays the notes, so it stays in a Notes box";
                     return is_no(wrong, "Move the whole box, or move it to another Notes box");
                 }
-            } else if spot.role == Role::Control {
+            } else if spot.role == Role::Control
+                && rules::rack_of(records, node) == spot.end_of.filter(|_| spot.goes_in)
+            {
                 let wrong = "it gives no sound, so it has no place in the order of the sound";
                 return is_no(wrong, "Connect it to what it should move");
             }
@@ -628,26 +661,30 @@ impl SongDraft<'_> {
                 draft.step(Step::Remove(cable))?;
             }
             if let Some(track) = track.filter(|_| leaves) {
-                draft.leave_what_stays_behind(node, track)?;
+                let all = belonging(draft.records(), node);
+                draft.leave_what_stays_behind(&all, track)?;
             }
             if crosses {
                 draft.put_across(node, spot.holder)?;
             }
-            draft.join(node, spot.role, spot.holder, spot.after)?;
-            match crosses {
-                true => draft.leave_what_cannot_cross(node),
-                false => Ok(()),
+            draft.join_at(node, spot)?;
+            if crosses {
+                draft.leave_what_cannot_cross(node)?;
             }
+            draft.leave_the_macros(node)
         })
     }
 
-    /// Takes away what can't come along when a node, with what's in it, leaves this track. That's its curves in clips there, and
+    /// Takes away what can't come along when `all` of a node or a rack leaves this track. That's its curves in clips there, and
     /// what triggers or moves it from there. Any other sound between it and what isn't in it goes as well: with it, one
     /// track's sound would be heard on another. What a macro or a third track does to it stays, and so does what it triggers.
     /// The sound it had its place in is joined up and gone already.
-    fn leave_what_stays_behind(&mut self, node: Id, track: Id) -> Result<(), Refusal> {
+    pub(super) fn leave_what_stays_behind(
+        &mut self,
+        all: &BTreeSet<Id>,
+        track: Id,
+    ) -> Result<(), Refusal> {
         let records = self.records();
-        let all = belonging(records, node);
         let nodes = || all.iter().filter(|id| id.kind() == Kind::Node);
         let curves = nodes().flat_map(|id| records.naming_of(*id, Kind::Curve));
         let in_clips = curves.filter(|id| records.get(*id).and_then(Record::owner).is_some());
@@ -676,13 +713,7 @@ impl SongDraft<'_> {
 
     /// Only its record: it isn't joined there yet.
     fn put_across(&mut self, node: Id, holder: Id) -> Result<(), Refusal> {
-        self.step(Step::set(node, "in", holder))?;
-        // Where it lay is a place in what it was in.
-        for at in ["x", "y"] {
-            if self.records().value(node, at).is_some() {
-                self.step(Step::clear(node, at))?;
-            }
-        }
+        self.put_on(node, holder)?;
         // A rack stays with what it was on.
         self.leave_the_rack(node)?;
         // It may have given sound to something in there already. Joined as well, it'd be twice as loud.
@@ -694,9 +725,20 @@ impl SongDraft<'_> {
         Ok(())
     }
 
+    pub(super) fn put_on(&mut self, node: Id, holder: Id) -> Result<(), Refusal> {
+        self.step(Step::set(node, "in", holder))?;
+        // Where it lay is a place in what it was in.
+        for at in ["x", "y"] {
+            if self.records().value(node, at).is_some() {
+                self.step(Step::clear(node, at))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Takes away each cable of a node that has come into a box or out of one, if it isn't allowed any more: by itself, or because
     /// sound or a control would go round across the edge of the box.
-    fn leave_what_cannot_cross(&mut self, node: Id) -> Result<(), Refusal> {
+    pub(super) fn leave_what_cannot_cross(&mut self, node: Id) -> Result<(), Refusal> {
         // Boxes that are in each other would be followed for ever. The whole edit is refused then.
         let can_follow = self
             .records()
@@ -719,36 +761,43 @@ impl SongDraft<'_> {
         if let Some(holder) = holder.filter(|_| node.kind() == Kind::Node) {
             let flow = Flow::new(records, holder);
             let goes: Vec<Id> = flow.next(node).map(|(_, to)| to).collect();
-            let comes: Vec<Vec<(&str, Value)>> = flow
-                .coming_into(node)
-                .map(|(_, cable)| {
-                    let start = ["from", "tap"].into_iter();
-                    start
-                        .filter_map(|end| Some((end, cable.get(end)?.clone())))
-                        .collect()
-                })
-                .collect();
-            for (comes, to) in comes
-                .iter()
-                .flat_map(|comes| goes.iter().map(move |to| (comes, *to)))
-            {
-                let flow = Flow::new(self.records(), holder);
-                let input = flow.input(to);
-                let is_there = flow.coming_into(to).any(|(_, cable)| {
-                    ["from", "tap"].iter().all(|end| {
-                        let ours = comes.iter().find(|(name, _)| name == end);
-                        cable.get(end) == ours.map(|(_, value)| value)
-                    })
-                });
-                if is_there {
-                    continue;
+            let comes = flow.coming_into(node);
+            let comes: Vec<Start> = comes.map(|(_, cable)| start_of(cable)).collect();
+            for start in &comes {
+                for to in &goes {
+                    self.cable_from(start, *to, holder)?;
                 }
-                let id = self.new_id(Kind::Cable);
-                let into = input.map(|input| ("into", Value::from(input)));
-                let ends = comes.iter().cloned().chain([("to", to.into())]).chain(into);
-                self.step(Step::make(id, ends.collect::<Vec<_>>()))?;
             }
         }
         Ok(())
     }
+
+    /// A sound cable that starts as `start` says, unless there's one already.
+    pub(super) fn cable_from(
+        &mut self,
+        start: &[(&'static str, Value)],
+        to: Id,
+        holder: Id,
+    ) -> Result<(), Refusal> {
+        let flow = Flow::new(self.records(), holder);
+        let input = flow.input(to);
+        let mut comes = flow.coming_into(to);
+        if comes.any(|(_, cable)| start_of(cable) == start) {
+            return Ok(());
+        }
+        drop(comes);
+        let id = self.new_id(Kind::Cable);
+        let into = input.map(|input| ("into", Value::from(input)));
+        let ends = start.iter().cloned().chain([("to", to.into())]).chain(into);
+        self.step(Step::make(id, ends.collect::<Vec<_>>()))
+    }
+}
+
+/// What a cable comes from, and where it leaves that if it's a track.
+pub(super) type Start = Vec<(&'static str, Value)>;
+
+pub(super) fn start_of(cable: &Record) -> Start {
+    let start = ["from", "tap"].into_iter();
+    let start = start.filter_map(|end| Some((end, cable.get(end)?.clone())));
+    start.collect()
 }

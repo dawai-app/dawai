@@ -321,6 +321,9 @@ impl<'a> Items<'a> {
     /// Something that was there before and still is.
     fn compare(&mut self, id: Id) {
         let mut fields = self.changed_fields(id);
+        if self.moved_with_its_rack(id) {
+            fields.retain(|field| !["in", "x", "y"].iter().any(|name| field.is(name)));
+        }
         if id.kind() == Kind::Node && fields.iter().any(|field| field.is("rack")) {
             // It leaves its rack when it goes elsewhere, and is pinned nowhere then.
             let moves = fields.iter().any(|field| field.is("in"));
@@ -355,6 +358,7 @@ impl<'a> Items<'a> {
                 };
                 told_by(Item::Rewired(id), &ends, also);
             }
+            Kind::Rack => told_by(Item::Moved(id), &["in"], &[]),
             Kind::Section | Kind::Tempo | Kind::Signature => {
                 told_by(Item::Moved(id), &["at"], &[]);
             }
@@ -410,6 +414,18 @@ impl<'a> Items<'a> {
                 self.sides.touches(rack)
                     && [Before, After].map(|side| self.sides.get(side, rack).is_some()) != [true; 2]
             })
+        })
+    }
+
+    /// Whether this node is in a rack that went to another track with all that's in it.
+    fn moved_with_its_rack(&self, node: Id) -> bool {
+        if node.kind() != Kind::Node {
+            return false;
+        }
+        let [was, is] = [Before, After].map(|side| self.sides.named(side, node, "rack"));
+        is.is_some_and(|rack| {
+            let [old, new] = [Before, After].map(|side| self.sides.owner(side, rack));
+            was == is && self.sides.touches(rack) && old != new
         })
     }
 

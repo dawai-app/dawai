@@ -378,7 +378,7 @@ impl Items<'_> {
         let sides = &self.sides;
         let place = |side| match id.kind() {
             Kind::Clip => self.clip_place(side, id),
-            Kind::Node => String::new(),
+            Kind::Node | Kind::Rack => String::new(),
             _ => self.own(side, id, "at"),
         };
         let [was, is] = [Before, After].map(place);
@@ -392,6 +392,7 @@ impl Items<'_> {
         }
         let name = match id.kind() {
             Kind::Clip => format!("\"{}\"", sides.name(After, id)),
+            Kind::Rack => sides.subject(After, id),
             _ => sides.name(After, id),
         };
         // A track, a box, or the song itself.

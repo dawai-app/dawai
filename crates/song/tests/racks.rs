@@ -51,6 +51,49 @@ impl Line {
         records.naming_of(rack, Kind::Node).collect()
     }
 
+    fn rack_of(&self, node: Id) -> Option<Id> {
+        self.desk.song.records().value(node, "rack")?.id()
+    }
+
+    fn value(&self, id: Id, field: &str) -> Option<Value> {
+        self.desk.song.records().value(id, field)
+    }
+
+    /// A macro in this rack that moves these.
+    fn knob(&mut self, rack: Id, name: &str, moves: &[Id]) -> Id {
+        let done = self.desk.does(|draft| {
+            let knob = draft.add_macro(rack, name)?;
+            for to in moves {
+                cable(draft, knob, *to, "speed")?;
+            }
+            Ok(knob)
+        });
+        done.0
+    }
+
+    /// Every way its sound takes, by the names of the track's devices, without its own four.
+    fn sound(&self, from: Id) -> Vec<String> {
+        let records = self.desk.song.records();
+        let nodes = records.of(Kind::Node);
+        let its = nodes.filter(|(_, node)| node.get("own").is_none());
+        let its: Vec<&str> = its.filter_map(|(id, _)| records.name(id)).collect();
+        let ways = self.desk.ways(from).into_iter().map(|way| {
+            let way: Vec<&str> = way.split(" > ").filter(|name| its.contains(name)).collect();
+            way.join(" ")
+        });
+        ways.collect()
+    }
+
+    /// The cables from here to there.
+    fn between(&self, from: Id, to: Id) -> usize {
+        let records = self.desk.song.records();
+        let cables = records.of(Kind::Cable).filter(|(_, cable)| {
+            let end = |field| cable.get(field).and_then(Value::id);
+            (end("from"), end("to")) == (Some(from), Some(to))
+        });
+        cables.count()
+    }
+
     fn title(&self) -> &str {
         &self.desk.song.since(0).next_back().unwrap().title
     }
@@ -343,55 +386,6 @@ fn an_undone_ungroup_brings_the_rack_back_whole() {
 }
 
 #[test]
-fn copies_and_what_goes_elsewhere_leave_the_rack_behind() {
-    let mut line = line();
-    let (track, one, two) = (line.track, line.one, line.two);
-    let hats = line.desk.track("Hats");
-    let around = line.desk.adds(Place::In(track), "case", "Notes");
-    let rack = line.group(&[one, two]);
-    line.desk.does(|draft| {
-        let knob = draft.add_macro(rack, "Dirt")?;
-        draft.step(Step::set(knob, "pinned", true))?;
-        cable(draft, knob, two, "speed")
-    });
-    let in_racks = |line: &Line| {
-        let records = line.desk.song.records();
-        assert_eq!(records.of(Kind::Rack).count(), 1);
-        let nodes = records.of(Kind::Node);
-        let has = |node: &Record| node.get("rack").is_some() || node.get("pinned").is_some();
-        nodes.filter(|(_, node)| has(node)).count()
-    };
-    assert_eq!(in_racks(&line), 3);
-    let copy = CopyTrack {
-        track,
-        name: "Copy".into(),
-        colour: None,
-    };
-    line.desk.does(|draft| draft.copy_track(copy));
-    let copy = CopyNode {
-        node: one,
-        place: Place::After(one),
-        name: "Again".into(),
-        box_name: "Box".into(),
-    };
-    line.desk.does(|draft| draft.copy_node(copy));
-    assert_eq!(in_racks(&line), 3);
-    let there = Place::In(hats);
-    line.desk.does(|draft| draft.move_node(one, there));
-    assert_eq!(in_racks(&line), 2);
-    let there = Place::In(around);
-    line.desk.does(|draft| draft.move_node(two, there));
-    assert_eq!(in_racks(&line), 1);
-    // The rack's macro still moves that one. Only an edit that connects it is asked where to: landing isn't, nor is a file.
-    let mut landed = Records::new(nodes_with_a_macro());
-    for change in line.desk.song.since(0) {
-        landed.apply(change.facts.clone()).unwrap();
-    }
-    assert!(landed == *line.desk.song.records());
-    landed.check().unwrap();
-}
-
-#[test]
 fn a_swap_keeps_the_rack_and_only_a_macro_stays_pinned() {
     let mut line = line();
     let one = line.one;
@@ -411,4 +405,379 @@ fn a_swap_keeps_the_rack_and_only_a_macro_stays_pinned() {
     }
     assert_eq!(line.inside(rack), [one, knob]);
     assert_eq!(line.desk.song.records().value(knob, "pinned"), None);
+}
+
+fn copy_of(rack: Id, place: Place) -> CopyRack {
+    let name = "Growl 2".into();
+    CopyRack { rack, place, name }
+}
+
+fn gone(ids: &[Id]) -> Vec<Cleared> {
+    let all = ids.iter().map(|id| Cleared {
+        id: *id,
+        setting: None,
+    });
+    all.collect()
+}
+
+#[test]
+fn a_device_between_two_of_a_racks_own_joins_it_and_no_other() {
+    let mut line = line();
+    let (track, tape, one, two, three) = (line.track, line.tape, line.one, line.two, line.three);
+    let rack = line.group(&[one, two]);
+    let mut adds = |place, is, name| line.desk.adds(place, is, name);
+    let new = adds(Place::After(one), "wobbler", "New");
+    let past = adds(Place::After(two), "wobbler", "Past");
+    let early = adds(Place::After(tape), "wobbler", "Early");
+    let last = adds(Place::In(rack), "wobbler", "Last");
+    let after = adds(Place::After(rack), "wobbler", "After");
+    let sway = adds(Place::In(rack), "sway", "Sway");
+    assert_eq!(
+        line.sound(tape),
+        ["Tape Early One New Two Last After Past Three"]
+    );
+    assert_eq!(line.inside(rack), [one, two, new, last, sway]);
+    assert!(
+        [past, early, after]
+            .iter()
+            .all(|id| line.rack_of(*id).is_none())
+    );
+
+    // The same when it's moved there. One that was there already is still pinned.
+    line.desk
+        .does(|draft| draft.move_node(three, Place::After(one)));
+    assert_eq!(line.rack_of(three), Some(rack));
+    line.desk
+        .does(|draft| draft.move_node(three, Place::In(rack)));
+    line.desk
+        .does(|draft| draft.move_node(past, Place::After(tape)));
+    assert_eq!(
+        line.sound(tape),
+        ["Tape Past Early One New Two Last Three After"]
+    );
+    line.desk
+        .does(|draft| draft.move_node(three, Place::In(track)));
+    line.desk
+        .does(|draft| draft.move_node(sway, Place::In(track)));
+    assert_eq!(line.inside(rack), [one, two, new, last]);
+    // A control has no other place to go to.
+    line.desk
+        .refuses(|draft| draft.move_node(sway, Place::In(track)));
+
+    let copy = CopyNode {
+        node: past,
+        place: Place::After(new),
+        name: "Again".into(),
+        box_name: "Box".into(),
+    };
+    let copy = line.desk.does(|draft| draft.copy_node(copy)).0.node;
+    assert_eq!(line.rack_of(copy), Some(rack));
+}
+
+#[test]
+fn in_an_empty_rack_it_goes_last_on_the_track() {
+    let mut line = line();
+    let (track, tape, one) = (line.track, line.tape, line.one);
+    let rack = line.group(&[one]);
+    line.desk
+        .does(|draft| draft.move_node(one, Place::In(track)));
+    // Only a removal takes an empty one away.
+    assert_eq!(line.inside(rack), []);
+    let new = line.desk.adds(Place::In(rack), "wobbler", "New");
+    assert_eq!(line.sound(tape), ["Tape Two Three One New"]);
+    assert_eq!(line.inside(rack), [new]);
+}
+
+/// Beside a rack's own sources, and never so that something outside comes between.
+#[test]
+fn a_source_in_a_rack_goes_through_what_is_in_there() {
+    let mut line = line();
+    let (tape, one, two, three) = (line.tape, line.one, line.two, line.three);
+    let effects = line.group(&[two, three]);
+    let first = line.desk.adds(Place::In(effects), "tape", "First");
+    assert_eq!(line.sound(first), ["First Two Three"]);
+    let sounds = line.group(&[tape, one]);
+    let second = line.desk.adds(Place::In(sounds), "tape", "Second");
+    assert_eq!(line.sound(second), ["Second One Two Three"]);
+    assert_eq!(line.rack_of(first), Some(effects));
+    assert_eq!(line.rack_of(second), Some(sounds));
+    // The first instrument is still heard once.
+    assert_eq!(line.sound(tape), ["Tape One Two Three"]);
+}
+
+#[test]
+fn what_leaves_a_rack_loses_the_cables_of_its_macros_and_no_others() {
+    let mut line = line();
+    let (track, one, two, three) = (line.track, line.one, line.two, line.three);
+    let around = line.desk.adds(Place::In(track), "case", "Notes");
+    let rack = line.group(&[one, two, three]);
+    let knob = line.knob(rack, "Dirt", &[one, two, three]);
+    let sway = line.control("sway", "Sway", &[(one, "depth")]);
+    let cable_to = |line: &Line, to| {
+        let records = line.desk.song.records();
+        let mut cables = records.cables_from(knob);
+        let is_it = |cable: &Record| cable.get("to").and_then(Value::id) == Some(to);
+        cables.find(|(_, cable)| is_it(cable)).unwrap().0
+    };
+    // On its own track, into a box, and on another track.
+    let hats = line.desk.track("Hats");
+    for (node, place) in [
+        (one, Place::In(track)),
+        (two, Place::In(around)),
+        (three, Place::In(hats)),
+    ] {
+        // By a plain step, it's refused.
+        let no = line.edit_refused(|draft| draft.step(Step::clear(node, "rack")));
+        let its = cable_to(&line, node);
+        assert_eq!((no.id, no.why), (Some(its), Why::NotAllowed), "{no}");
+        let (_, outcome) = line.desk.does(|draft| draft.move_node(node, place));
+        assert_eq!(outcome.cleared, gone(&[its]));
+        assert_eq!(line.rack_of(node), None);
+    }
+    assert_eq!(line.between(sway, one), 1);
+    assert_eq!(line.inside(rack), [knob]);
+
+    // Into a box that's in the same rack, or out of it, the macro still moves it. Until the box goes.
+    line.desk
+        .does(|draft| draft.move_node(around, Place::In(rack)));
+    line.desk.does(|draft| cable(draft, knob, two, "speed"));
+    line.desk
+        .does(|draft| draft.move_node(two, Place::In(rack)));
+    line.desk
+        .does(|draft| draft.move_node(two, Place::In(around)));
+    assert_eq!((line.between(knob, two), line.rack_of(two)), (1, None));
+    let its = cable_to(&line, two);
+    let (_, outcome) = line
+        .desk
+        .does(|draft| draft.move_node(around, Place::In(track)));
+    assert_eq!(outcome.cleared, gone(&[its]));
+}
+
+#[test]
+fn a_copied_rack_has_all_that_is_in_it_and_nothing_pinned() {
+    let mut line = line();
+    let (track, tape, one, two) = (line.track, line.tape, line.one, line.two);
+    let rack = line.group(&[one, two]);
+    let knob = line.knob(rack, "Dirt", &[two]);
+    line.control("sway", "Sway", &[(one, "depth")]);
+    line.desk.does(|draft| {
+        draft.step(Step::set(knob, "pinned", true))?;
+        draft.step(Step::set(one, "set.speed", 440.0))
+    });
+    let copied = |line: &Line, copy: Id, on: Id| {
+        assert_eq!(line.value(copy, "in"), Some(on.into()));
+        assert_eq!(line.value(copy, "name"), Some("Growl 2".into()));
+        let [first, second, dirt] = line.inside(copy)[..] else {
+            panic!("it has three")
+        };
+        assert_eq!(line.value(first, "set.speed"), Some(440.0.into()));
+        assert_eq!(line.value(dirt, "pinned"), None);
+        assert_eq!(
+            (line.between(dirt, second), line.between(dirt, two)),
+            (1, 0)
+        );
+        let records = line.desk.song.records();
+        let cables = records.naming_of(first, Kind::Cable).count();
+        assert_eq!(
+            cables, 2,
+            "only its sound, and not what moves the first one"
+        );
+    };
+    let copy = copy_of(rack, Place::After(rack));
+    let (copy, outcome) = line.desk.does(|draft| draft.copy_rack(copy));
+    assert_eq!(outcome.copied, [(rack, copy)]);
+    copied(&line, copy, track);
+    assert_eq!(line.sound(tape), ["Tape One Two One Two Three"]);
+    assert_eq!(line.title(), "added the rack Growl 2 to Bass");
+
+    let hats = line.desk.track("Hats");
+    let hat = line.desk.adds(Place::In(hats), "tape", "Hat");
+    let copy = copy_of(rack, Place::In(hats));
+    let copy = line.desk.does(|draft| draft.copy_rack(copy)).0;
+    copied(&line, copy, hats);
+    assert_eq!(line.sound(hat), ["Hat One Two"]);
+    assert_eq!(line.value(knob, "pinned"), Some(true.into()));
+}
+
+#[test]
+fn a_rack_with_an_instrument_is_copied_beside_it() {
+    let mut line = line();
+    let (tape, one) = (line.tape, line.one);
+    let rack = line.group(&[tape, one]);
+    let copy = copy_of(rack, Place::After(rack));
+    let copy = line.desk.does(|draft| draft.copy_rack(copy)).0;
+    let again = line.inside(copy)[0];
+    for tape in [tape, again] {
+        assert_eq!(line.sound(tape), ["Tape One Two Three"]);
+    }
+    let onto_master = copy_of(rack, Place::In(Id::MAIN));
+    let no = line.desk.refuses(|draft| draft.copy_rack(onto_master));
+    assert!(no.wrong.contains("the final mix"), "{no}");
+}
+
+#[test]
+fn a_moved_rack_takes_all_of_it_along() {
+    let mut line = line();
+    let (track, tape, one, two) = (line.track, line.tape, line.one, line.two);
+    let hats = line.desk.track("Hats");
+    let hat = line.desk.adds(Place::In(hats), "tape", "Hat");
+    let rack = line.group(&[one, two]);
+    let knob = line.knob(rack, "Dirt", &[two]);
+    line.desk
+        .does(|draft| draft.step(Step::set(knob, "pinned", true)));
+    let sway = line.control("sway", "Sway", &[(one, "depth")]);
+    let energy = line.desk.adds(Place::In(Id::SONG), "hand", "Energy");
+    line.desk.does(|draft| cable(draft, energy, one, "speed"));
+    let stays = line.desk.song.records().cables_from(sway).next().unwrap().0;
+
+    // On its own track nothing is lost.
+    let (_, outcome) = line
+        .desk
+        .does(|draft| draft.move_rack(rack, Place::In(track)));
+    assert_eq!(outcome.cleared, []);
+    assert_eq!(line.sound(tape), ["Tape Three One Two"]);
+    let (_, outcome) = line
+        .desk
+        .does(|draft| draft.move_rack(rack, Place::After(hat)));
+    assert_eq!(outcome.cleared, gone(&[stays]));
+    assert_eq!(line.title(), "moved the rack Growl from Bass to Hats");
+    assert_eq!(line.sound(tape), ["Tape Three"]);
+    assert_eq!(line.sound(hat), ["Hat One Two"]);
+    assert_eq!(line.inside(rack), [one, two, knob]);
+    let on = |id| line.value(id, "in").and_then(|on| on.id());
+    assert!(
+        [rack, one, two, knob]
+            .iter()
+            .all(|id| on(*id) == Some(hats))
+    );
+    assert_eq!((line.between(knob, two), line.between(energy, one)), (1, 1));
+    assert_eq!(line.value(knob, "pinned"), Some(true.into()));
+
+    let around = line.desk.adds(Place::In(track), "case", "Notes");
+    let boxed = line.desk.adds(Place::In(around), "tape", "Boxed");
+    let other = line.group(&[tape, line.three]);
+    for (place, words) in [
+        (Place::In(other), "no rack is in a rack"),
+        (Place::After(tape), "inside another rack"),
+        (Place::In(around), "directly on a track"),
+        (Place::After(boxed), "directly on a track"),
+    ] {
+        let no = line.desk.refuses(|draft| draft.move_rack(rack, place));
+        assert!(no.wrong.contains(words), "{no}");
+    }
+}
+
+/// Two sounds that each go through an effect of their own in one rack. Anywhere else each effect would get both.
+#[test]
+fn nothing_goes_twice_through_a_rack_that_takes_two_sounds() {
+    let mut line = line();
+    let (track, tape, one, two, three) = (line.track, line.tape, line.one, line.two, line.three);
+    let other = line.desk.adds(Place::After(three), "tape", "Other");
+    let its = line.desk.adds(Place::After(other), "wobbler", "Its");
+    let rack = line.group(&[three, its]);
+    let copy = copy_of(rack, Place::After(rack));
+    for no in [
+        line.desk
+            .refuses(|draft| draft.move_rack(rack, Place::After(tape))),
+        line.desk.refuses(|draft| draft.copy_rack(copy)),
+    ] {
+        assert_eq!((no.id, no.why), (Some(rack), Why::NotAllowed));
+        assert!(no.wrong.contains("louder"), "{no}");
+    }
+    // One that goes last in there gets each once.
+    line.desk.adds(Place::In(rack), "wobbler", "Last");
+    assert_eq!(line.sound(other), ["Other Its Last"]);
+    assert_eq!(line.sound(tape), ["Tape One Two Three Last"]);
+    line.desk.does(|draft| draft.ungroup(rack));
+
+    // One that comes in halfway is no reason to refuse it.
+    let halfway = line.desk.adds(Place::After(one), "tape", "Halfway");
+    assert_eq!(line.sound(halfway), ["Halfway Two Three Last"]);
+    let rack = line.group(&[one, two]);
+    line.desk
+        .does(|draft| draft.move_rack(rack, Place::In(track)));
+    assert_eq!(line.sound(halfway), ["Halfway Three Last One Two"]);
+    assert_eq!(line.sound(tape), ["Tape Three Last One Two"]);
+}
+
+#[test]
+fn a_copied_track_has_its_racks() {
+    let mut line = line();
+    let (track, one, two) = (line.track, line.one, line.two);
+    let rack = line.group(&[one, two]);
+    let knob = line.knob(rack, "Dirt", &[two]);
+    line.desk
+        .does(|draft| draft.step(Step::set(knob, "pinned", true)));
+    let copy = CopyTrack {
+        track,
+        name: "Copy".into(),
+        colour: None,
+    };
+    let copy = line.desk.does(|draft| draft.copy_track(copy)).0;
+    let records = line.desk.song.records();
+    let mut racks = records.of(Kind::Rack).map(|(id, _)| id);
+    let new = racks.find(|id| *id != rack).unwrap();
+    assert_eq!(
+        (records.name(new), records.track_of(new)),
+        (Some("Growl"), Some(copy))
+    );
+    let [_, second, dirt] = line.inside(new)[..] else {
+        panic!("it has three")
+    };
+    assert_eq!(line.between(dirt, second), 1);
+    assert_eq!(line.value(dirt, "pinned"), None);
+    assert_eq!(line.value(knob, "pinned"), Some(true.into()));
+    assert_eq!(line.inside(rack), [one, two, knob]);
+}
+
+#[test]
+fn a_new_instrument_is_in_the_rack_the_old_one_was_in() {
+    let swap = |line: &mut Line, name: &str| {
+        let swap = SwapInstrument {
+            track: line.track,
+            is: "tape".into(),
+            name: name.into(),
+            box_name: "Box".into(),
+            set: vec![],
+        };
+        line.desk
+            .does(|draft| draft.swap_instrument(swap))
+            .0
+            .added
+            .node
+    };
+    let mut line = line();
+    let (tape, one) = (line.tape, line.one);
+    let rack = line.group(&[tape, one]);
+    let new = swap(&mut line, "New");
+    assert_eq!(line.inside(rack), [one, new]);
+    assert_eq!(line.sound(new), ["New One Two Three"]);
+    line.desk.does(|draft| draft.ungroup(rack));
+    // Even if it was all there was.
+    let rack = line.group(&[new]);
+    let newer = swap(&mut line, "Newer");
+    assert_eq!(line.inside(rack), [newer]);
+    // One of two sources wasn't in it, so the new one isn't. Nothing is left in there then.
+    line.desk.adds(Place::After(newer), "tape", "Beside");
+    let newest = swap(&mut line, "Newest");
+    assert_eq!(line.rack_of(newest), None);
+    assert!(line.desk.song.records().get(rack).is_none());
+}
+
+#[test]
+fn a_rack_goes_with_the_last_that_is_removed() {
+    let mut line = line();
+    let (one, two) = (line.one, line.two);
+    let rack = line.group(&[one, two]);
+    line.desk.does(|draft| draft.take_out(one));
+    assert_eq!(line.inside(rack), [two]);
+    let (_, outcome) = line.desk.does(|draft| draft.take_out(two));
+    assert!(outcome.gone.contains(&rack));
+    // A macro keeps it.
+    let rack = line.group(&[line.three]);
+    let knob = line.knob(rack, "Dirt", &[line.three]);
+    line.desk.does(|draft| draft.take_out(line.three));
+    assert_eq!(line.inside(rack), [knob]);
+    line.desk.does(|draft| draft.take_out(knob));
+    assert!(line.desk.song.records().get(rack).is_none());
 }
