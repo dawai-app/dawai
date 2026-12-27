@@ -843,7 +843,7 @@ fn a_section_named_like_a_track_leaves_the_tracks_cues_clear() {
     for (word, says) in [
         ("stop", format!(": stop {bass}.")),
         ("back", format!(": give {bass} back to Song.")),
-        ("automation_on", format!("on {bass} back on")),
+        ("automation_on", format!(": re-enable the automation on {bass}.")),
         ("restart", format!("Nothing on {bass} has failed")),
     ] {
         let said = song.cues(json!({"do": [{word: "bass"}]}));
