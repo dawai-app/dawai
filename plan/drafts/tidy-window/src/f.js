@@ -5,7 +5,7 @@ const quiet = (t) => "s stopb" + (t.playing < 0 ? " calm" : "");
 const strip = (t) => `<section class="col${S.sel === t.id ? " sel" : ""}${t.letter || t.id === "drums" ? " ret" : ""}" data-track="${t.id}" style="${tint(t)}" aria-label="${esc(t.name)}">
 <div class="ct">${nameOf(t)}${t.clips.length ? t.clips.map((_, r) => clip(t, r)).join("") : `<div class="rx"><span class="dim">${sendersTo(t.id).length} inputs</span>${chips(t, "y")}<span class="calm">${addTo(t)}</span></div>`}</div>
 <div class="cb">${t.clips.length ? btn("Stop", `launch:${t.id}:${t.playing}`, quiet(t)) : `<span class="stopb"></span>`}${outOf(t)}${song.sends.length ? `<div class="sds">${sendsOf(t)}</div>` : ""}
-<div class="lvb">${levelOf(t)}<div class="side">${pan(t)}${muteSolo(t)}<span class="dim rd nu">${db(t.level)}</span></div></div></div></section>`;
+<div class="lvb">${levelOf(t)}<div class="side">${pan(t)}${muteSolo(t)}</div></div></div></section>`;
 const masterStrip = () => { const t = song.master; return `<section class="col${S.sel === "main" ? " sel" : ""}" data-track="main" style="${tint(t)}" aria-label="Master"><div class="ct mct">${nameOf(t)}<div class="mbody">${levelOf(t)}<div class="rx" data-more>${chips(t, "y")}<span class="calm">${addTo(t)}</span></div></div><span class="mread">${reading()}</span></div></section>`; };
 const clipsView = () => `<div class="mix"><div class="cols" data-scroll="cols"><section class="col rowsc"><div class="ct"><span class="tn"></span>${song.rows.map((r, i) => `<button type="button" class="clip row" data-do="none" data-f="row:${i}" aria-label="Launch scene ${i + 1}">${r || i + 1}</button>`).join("")}${btn("+ Scene", "none", "s q")}</div><div class="cb">${btn("Stop all", "none", "s q stopb")}<span class="dim lab">Output</span>${song.sends.length ? `<span class="dim lab sl">Sends</span>` : ""}</div></section>${song.tracks.map(strip).join("")}<section class="col addc" data-newtrack>${btn("+ Track", "newtrack", "s q")}<span class="dim">or drop a sound</span></section></div>${masterStrip()}</div>`;
 /** The mixer below: a row for each send, with its name and amounts. */
@@ -23,16 +23,16 @@ const below = (t) => {
 };
 const LAYOUT = {
   name: "F", graph: true,
-  first() { S.lo = { clips: !small(), song: false, sound: false }; S.what = "track"; S.browser = !small(); S.agents = S.agents2 = S.pins = false; S.z = 1; },
+  first() { S.lo = { clips: !small(), song: false, sound: false }; S.what = "track"; S.browser = !small(); S.agents = S.agents2 = S.pins = false; S.z = 1; Object.defineProperty(S, "drawer", { configurable: true, get: isLow, set() {} }); },
   onSize() { const agents = S.agents; LAYOUT.first(); S.agents = small() && agents; },
   low: () => S.view !== "sound",
   /** A name opens its track below. The same name again, or Escape, shuts it. */
   onSel(id, open) { if (S.view === "sound") { S.whole = false; S.pick = []; return; } const same = S.was === id && isLow() && what() === "track"; S.was = id; S.what = "track"; S.pick = []; S.lo[S.view] = !!open || !same; },
   onAdd() { if (small()) S.agents = S.agents2 = false; },
-  esc() { const key = S.view === "sound" ? "agents2" : "agents"; if (S[key]) { S[key] = false; return true; } if (isLow()) { S.lo[S.view] = false; S.focus = "fopen:" + what(); return true; } if (S.pins) { S.pins = false; return true; } },
+  esc() { const key = S.view === "sound" ? "agents2" : "agents"; if (S[key]) { S[key] = false; return true; } if (isLow()) { S.lo[S.view] = false; S.focus = what() === "track" ? "sel:" + S.sel : "fopen:mixer"; return true; } if (S.pins) { S.pins = false; return true; } },
   room: () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - ((S.view === "sound" ? S.agents2 : S.agents) ? 236 : 0) - 14,
   /** What's chosen stays in sight, in the song, the clips and the mixer. */
-  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); },
+  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); for (const [q, step] of [[".cols", 86], [".mcols", 76]]) { const l = $(q); if (l) l.scrollLeft = Math.ceil(l.scrollLeft / step) * step; } const l = $(".song"); if (l) l.scrollTop = Math.ceil(l.scrollTop / 49) * 49; },
   window() {
     const t = selected(), snd = S.view === "sound", ag = snd ? S.agents2 : S.agents, off = song.macros.filter((m) => m.off).length; if (S.was === undefined) S.was = S.sel;
     const press = (h, on) => h.replace("<button", `<button aria-pressed="${!!on}"`);

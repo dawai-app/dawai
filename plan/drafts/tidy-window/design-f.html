@@ -418,13 +418,13 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre {
 /* F stands on A's sheet, which is put in before this one. */
 .F .top { border: 0; } .F .ib:not(.lit):not([aria-pressed="true"]) { background: none; } .F .views kbd { display: none; } .pw { font-size: 12px; } .small .pw, .st-live .pw, .st-unsaved .pw { display: none; } .st-live .wo, .st-unsaved .wo { display: none; }
 .F .browser { background: #182b27; border: 0; } .F .agentsp { background: #182b27; border: 0; } .F .mrowtop { border: 0; }
-.F .clip.empty { background: #11201d; } .F .row { background: none; color: var(--dim); } .F .mct { max-height: none; gap: 4px; padding-bottom: 8px; } .F .cb .out { color: var(--dim); } .F .rowsc .cb { height: 224px; } .F .mix > .col { border-color: var(--line); } .F .cols > .col { scroll-margin-left: 70px; } .F .cb { padding-bottom: 6px; }
+.F .clip.empty { background: #11201d; } .F .row { background: none; color: var(--dim); } .F .mct { max-height: none; gap: 4px; padding-bottom: 8px; } .F .cb .out { color: var(--dim); } .F .rowsc .cb { height: 208px; } .F .rowsc .cb:not(:has(.sl)) { height: 154px; } .cols .lvb .fd.v, .cols .lvb .lv { height: 84px; } .F .mix > .col { border-color: var(--line); } .F .cols > .col { scroll-margin-left: 70px; } .F .cb { padding-bottom: 6px; }
 .F :is(.mbody, .ret) .chip { background: none; padding: 0 4px; } .F :is(.mbody, .ret) .chip:hover { background: var(--raised); }
 /* Out of sight or dim until its track is pointed at, chosen, or reached with the keyboard. */
 .F :is(.kn.mini.zero, .kn.mini.no, .nu:not(.on), .sd > .lt) { opacity: 0; transition: opacity .1s; } .F :is(.calm, .ms[aria-pressed="false"], .fold) { opacity: .6; } .F :is(.col, .srow, .st) .ms[aria-pressed="false"] { background: none; }
 .F :is(.col, .srow, .st):is(:hover, :focus-within, .sel) :is(.calm, .kn.mini.zero, .kn.mini.no, .ms, .nu, .fold, .sd > .lt) { opacity: 1; } .F .sd:has(.mini:not(.zero, .no)) > .lt, .F .ruler .sd > .lt, .F .gn :is(.ms, .kn.mini), .F .gn .sd > .lt { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .F * { transition: none !important; } }
-.low { flex: 0 0 340px; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--edge); background: var(--well); } .low.is-mixer { flex-basis: 328px; background: var(--ground); } .small .low { flex-basis: 304px; } .small .low.is-mixer { flex-basis: 292px; } .F .low.shut { flex-basis: 42px; background: var(--ground); }
+.low { flex: 0 0 356px; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--edge); background: var(--well); } .low.is-mixer { flex-basis: 328px; background: var(--ground); } .small .low { flex-basis: 304px; } .small .low.is-mixer { flex-basis: 292px; } .F .low.shut { flex-basis: 42px; background: var(--ground); }
 .low .gtools { min-height: 42px; } .low.shut .gtools, .low.is-mixer .gtools { border: 0; } .low .edit { flex: 1; min-height: 0; padding: 10px; } .ftog button { color: var(--c, inherit); max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
 .small .gtools kbd, .small .low .gtools .b.rest { display: none; } .small .gtools { gap: 6px; padding: 0 8px; }
 /* At the small size the clips and an open panel share the window: the mixer half of the strips gives way. */
@@ -433,6 +433,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre {
 .bm .names { flex: 0 0 100px; display: flex; flex-direction: column; font-size: 12px; } .bm .names > * { min-height: 26px; display: flex; align-items: center; font-size: 12px; } .st { flex: 0 0 72px; min-width: 0; display: flex; flex-direction: column; } .st > .tn { min-height: 26px; font-size: 12px; font-stretch: 88%; flex: none; } .st.sel > .tn { box-shadow: inset 0 -2px var(--ink); }
 .st .out { background: none; justify-content: flex-start; padding: 0; overflow: hidden; min-height: 26px; color: var(--dim); } .snd { display: flex; align-items: center; gap: 4px; min-height: 26px; font-size: 12px; font-variant-numeric: tabular-nums; } .st .pan { height: 26px; flex: none; }
 .st .lvb { gap: 4px; flex: 1; min-height: 0; } .st .lvb .lv, .st .lvb .fd.v { height: 100%; } .st .ms { padding: 0 3px; } .st.master { flex-basis: 170px; border-left: 1px solid var(--line); padding-left: 10px; gap: 4px; } .st.master > .tn { font-size: 14px; font-stretch: 100%; }
+.F .calm .addto { margin-left: 0; } .F .lvb .lv { position: relative; } .F .lvb .lv.v .offmark { position: absolute; left: 3px; bottom: 3px; right: auto; }
+.F .tempo .sk { display: none; } .F.small .top { gap: 2px; } .F.small .pan2 { margin-left: 2px; padding-left: 6px; } .F.small .ics { gap: 2px; }
 </style>
 <div id="strip"><b>Drawing F: the one we recommend, the best of A, B, D and E</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>Also <button data-state="">Ordinary</button><button data-state="live">Looping, solo</button><button data-state="unsaved">Not saved</button><button data-state="stopped">dawai stopped</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master. Right-click anything.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>
@@ -1075,7 +1077,7 @@ const quiet = (t) => "s stopb" + (t.playing < 0 ? " calm" : "");
 const strip = (t) => `<section class="col${S.sel === t.id ? " sel" : ""}${t.letter || t.id === "drums" ? " ret" : ""}" data-track="${t.id}" style="${tint(t)}" aria-label="${esc(t.name)}">
 <div class="ct">${nameOf(t)}${t.clips.length ? t.clips.map((_, r) => clip(t, r)).join("") : `<div class="rx"><span class="dim">${sendersTo(t.id).length} inputs</span>${chips(t, "y")}<span class="calm">${addTo(t)}</span></div>`}</div>
 <div class="cb">${t.clips.length ? btn("Stop", `launch:${t.id}:${t.playing}`, quiet(t)) : `<span class="stopb"></span>`}${outOf(t)}${song.sends.length ? `<div class="sds">${sendsOf(t)}</div>` : ""}
-<div class="lvb">${levelOf(t)}<div class="side">${pan(t)}${muteSolo(t)}<span class="dim rd nu">${db(t.level)}</span></div></div></div></section>`;
+<div class="lvb">${levelOf(t)}<div class="side">${pan(t)}${muteSolo(t)}</div></div></div></section>`;
 const masterStrip = () => { const t = song.master; return `<section class="col${S.sel === "main" ? " sel" : ""}" data-track="main" style="${tint(t)}" aria-label="Master"><div class="ct mct">${nameOf(t)}<div class="mbody">${levelOf(t)}<div class="rx" data-more>${chips(t, "y")}<span class="calm">${addTo(t)}</span></div></div><span class="mread">${reading()}</span></div></section>`; };
 const clipsView = () => `<div class="mix"><div class="cols" data-scroll="cols"><section class="col rowsc"><div class="ct"><span class="tn"></span>${song.rows.map((r, i) => `<button type="button" class="clip row" data-do="none" data-f="row:${i}" aria-label="Launch scene ${i + 1}">${r || i + 1}</button>`).join("")}${btn("+ Scene", "none", "s q")}</div><div class="cb">${btn("Stop all", "none", "s q stopb")}<span class="dim lab">Output</span>${song.sends.length ? `<span class="dim lab sl">Sends</span>` : ""}</div></section>${song.tracks.map(strip).join("")}<section class="col addc" data-newtrack>${btn("+ Track", "newtrack", "s q")}<span class="dim">or drop a sound</span></section></div>${masterStrip()}</div>`;
 /** The mixer below: a row for each send, with its name and amounts. */
@@ -1093,16 +1095,16 @@ const below = (t) => {
 };
 const LAYOUT = {
   name: "F", graph: true,
-  first() { S.lo = { clips: !small(), song: false, sound: false }; S.what = "track"; S.browser = !small(); S.agents = S.agents2 = S.pins = false; S.z = 1; },
+  first() { S.lo = { clips: !small(), song: false, sound: false }; S.what = "track"; S.browser = !small(); S.agents = S.agents2 = S.pins = false; S.z = 1; Object.defineProperty(S, "drawer", { configurable: true, get: isLow, set() {} }); },
   onSize() { const agents = S.agents; LAYOUT.first(); S.agents = small() && agents; },
   low: () => S.view !== "sound",
   /** A name opens its track below. The same name again, or Escape, shuts it. */
   onSel(id, open) { if (S.view === "sound") { S.whole = false; S.pick = []; return; } const same = S.was === id && isLow() && what() === "track"; S.was = id; S.what = "track"; S.pick = []; S.lo[S.view] = !!open || !same; },
   onAdd() { if (small()) S.agents = S.agents2 = false; },
-  esc() { const key = S.view === "sound" ? "agents2" : "agents"; if (S[key]) { S[key] = false; return true; } if (isLow()) { S.lo[S.view] = false; S.focus = "fopen:" + what(); return true; } if (S.pins) { S.pins = false; return true; } },
+  esc() { const key = S.view === "sound" ? "agents2" : "agents"; if (S[key]) { S[key] = false; return true; } if (isLow()) { S.lo[S.view] = false; S.focus = what() === "track" ? "sel:" + S.sel : "fopen:mixer"; return true; } if (S.pins) { S.pins = false; return true; } },
   room: () => (small() ? 1080 : 1440) - (S.browser ? (small() ? 206 : 256) : 0) - ((S.view === "sound" ? S.agents2 : S.agents) ? 236 : 0) - 14,
   /** What's chosen stays in sight, in the song, the clips and the mixer. */
-  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); },
+  after() { const key = [S.sel, S.view, S.size, isLow(), S.what].join(); if (S.seen === key) return; S.seen = key; for (const q of [".cols", ".song", ".mcols"]) $(`${q} [data-track="${S.sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); for (const [q, step] of [[".cols", 86], [".mcols", 76]]) { const l = $(q); if (l) l.scrollLeft = Math.ceil(l.scrollLeft / step) * step; } const l = $(".song"); if (l) l.scrollTop = Math.ceil(l.scrollTop / 49) * 49; },
   window() {
     const t = selected(), snd = S.view === "sound", ag = snd ? S.agents2 : S.agents, off = song.macros.filter((m) => m.off).length; if (S.was === undefined) S.was = S.sel;
     const press = (h, on) => h.replace("<button", `<button aria-pressed="${!!on}"`);
