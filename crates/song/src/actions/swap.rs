@@ -232,6 +232,17 @@ impl SongDraft<'_> {
             let wrong = format!("the one that's there {was}, and the new one {now}");
             return is_no(wrong, "Take the old one out and add the new one");
         }
+        if let Some(only) = self.only_kind_there(node, holder)
+            && new.id != only
+        {
+            let wrong = format!(
+                "only a {only} can take the place of what comes after the final mix's level"
+            );
+            return is_no(
+                wrong,
+                "Add the new one to the final mix, then remove this one",
+            );
+        }
         if in_a_box && new.runs_once {
             let wrong =
                 "it can't be in a Notes box, because it runs once and not for each note".into();

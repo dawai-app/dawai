@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
-import { boxed } from "../link/songs.ts";
+import { boxed, mastered } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
-import { theGallery } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = boxed();
@@ -57,6 +57,38 @@ test("from the keyboard, in a Notes box and outside one, and refused", async () 
   assert.doesNotMatch(await panel(page, "compressor").innerText(), /Notes box/);
   await page.keyboard.press("Escape");
   await panel(page, "compressor").waitFor({ state: "detached" });
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("after Master's level only a limiter can take a box's place, so the limiter's menu has no Replace…", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=master"), { eq, limiter } = mastered();
+  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  const at = (id: string) => page.locator(`.editor .patch [data-box-id="${id}"] [data-item]`).first();
+  const replace = page.getByRole("menuitem", { name: "Replace…" }), menu = async (id: string) => {
+    await at(id).focus();
+    await page.keyboard.press("Meta+Enter");
+    await page.getByRole("menuitem", { name: "Rename" }).waitFor();
+  };
+  await menu(limiter);
+  assert.equal(await replace.count(), 0);
+  assert.equal(await page.getByRole("menuitem", { name: "Remove" }).count(), 1);
+  await page.keyboard.press("Escape");
+  // Before the level, anything can.
+  await menu(eq);
+  await replace.click();
+  await panel(page, "EQ").waitFor();
+  assert.deepEqual(await rows(page, "EQ"), ["Limiter", "Filter", "Compressor", "Echo"]);
+  await page.keyboard.press("Escape");
+  await panel(page, "EQ").waitFor({ state: "detached" });
+  // A song from before can have something else there. It can be a limiter again, and nothing else.
+  await page.evaluate((limiter) => { const p = (window as unknown as Its).pretend; p.louderIs(null); p.by("a1", { set: limiter, field: "is", now: "compressor" }); }, limiter);
+  await page.locator(".editor .patch").getByRole("slider", { name: "Threshold" }).waitFor();
+  await menu(limiter);
+  await replace.click();
+  await panel(page, "Limiter").waitFor();
+  assert.deepEqual(await rows(page, "Limiter"), ["Limiter"]);
+  await settled(page);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

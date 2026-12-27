@@ -10,6 +10,12 @@ const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["contro
 /** The box that another takes the place of, what it is, and the Notes box it's in. */
 export interface Changing { id: string; name: string; is: string; kind: Module["kind"]; inside?: string }
 
+/** Whether a box comes after Master's level, where only a limiter can take its place: nothing after it would hold back another. */
+export const afterLevel = (track: Channel, box: string) => track.id === "main" && track.late !== undefined && track.nodes.findIndex((n) => n.id === box) >= track.late;
+/** Whether this can take the place of that box, on this track. */
+export const canReplace = (m: Module, track: Channel, box: { id: string; is: string; kind: Module["kind"] }) =>
+  m.kind === box.kind && !m.holds && m.id !== box.is && (m.id === "limiter" || !afterLevel(track, box.id));
+
 /** `chosen`: the box that's chosen. `onAdded`: what's new, and whether it moves settings. `change`: it's "Replace…" of this
  *  box, so nothing is added: the pressed one takes its place, and `onAdded` has the box. */
 export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, change }: { under: HTMLElement; song: Song; track: Channel; act: Act; chosen?: string; change?: Changing; onClose: () => void; onAdded: (id: string, control: boolean) => void }) {
@@ -32,7 +38,7 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const at = into ? names[boxes.findIndex((n) => n.id === into.id)]! : WHOLE;
   // An effect goes after the chosen node, if that's in the place that's chosen and sound goes through it.
   // On Master it never goes after the limiter by itself, or it could be louder than the limiter lets through.
-  const late = master && was.node && track.late !== undefined && track.nodes.findIndex((n) => n.id === was.node!.id) >= track.late;
+  const late = was.node && afterLevel(track, was.node.id);
   const after = was.node && !late && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
   const end = `At the end of ${into?.name ?? track.name}${master && (track as Master).limited ? ", before the limiter" : ""}`;
   const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes box", effect: after ? `After ${after.name}` : end, control: undefined };
@@ -48,7 +54,7 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
     })();
   }, [asked]);
   const searching = asked !== undefined && found !== undefined;
-  const fits = (m: Module) => !(master && (m.kind === "source" || m.holds)) && (!change || (m.kind === change.kind && !m.holds && m.id !== change.is));
+  const fits = (m: Module) => !(master && (m.kind === "source" || m.holds)) && (!change || canReplace(m, track, change));
   const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || found.ids.includes(m.id)));
 
   /** The limiter goes last on Master, after its level, wherever the others go. */

@@ -824,6 +824,48 @@ fn a_song_with_a_source_on_its_final_mix_opens_and_lets_it_go() {
     assert!(before == *opened.records());
 }
 
+/// None can take the limiter's place any more, but a song where one did opens, and it can be a limiter again.
+#[test]
+fn a_song_with_another_effect_in_its_limiters_place_opens_and_can_be_changed_back() {
+    let swap = |song: &mut Song, node, is: &str| {
+        let mut draft = song.draft();
+        draft.swap(Swap {
+            node,
+            is: is.into(),
+            name: None,
+            box_name: "Box".into(),
+            set: vec![],
+        })?;
+        let steps = draft.done().0;
+        Ok::<_, Refusal>(song.edit(steps, by("person")).unwrap().unwrap())
+    };
+    let mut song = Song::new(nodes_with_a_final_mix());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let new = song.records().clone();
+    let (limiter, _) = new.final_mix_louder().unwrap();
+    let old = vec![Step::set(limiter, "is", "wobbler")];
+    let old = song.edit(old, by("person")).unwrap().unwrap();
+    steps.add(&song).unwrap();
+    let disk = steps.close(&song).unwrap();
+    let (mut opened, _, notes) = Steps::open(disk, nodes_with_a_final_mix()).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &opened);
+    let with_it = opened.records().clone();
+    assert!(swap(&mut opened, limiter, "hush").is_err());
+    let back = swap(&mut opened, limiter, "squash").unwrap();
+    assert!(new == *opened.records());
+    // No undo and no redo is refused, also not one that puts the other effect there again.
+    let away = opened.undo(back, by("person")).unwrap();
+    assert!(with_it == *opened.records());
+    opened.undo(away, by("person")).unwrap();
+    assert!(new == *opened.records());
+    opened.undo(back, by("person")).unwrap();
+    let first = opened.undo(old, by("person")).unwrap();
+    assert!(new == *opened.records());
+    opened.undo(first, by("person")).unwrap();
+    assert!(with_it == *opened.records());
+}
+
 /// The lines of a file, each with its end.
 fn lines(disk: &mut Pretend, name: &str) -> Vec<Vec<u8>> {
     let all = disk.file(name).split_inclusive(|byte| *byte == b'\n');

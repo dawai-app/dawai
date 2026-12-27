@@ -366,6 +366,60 @@ fn a_limiter_goes_last_on_the_final_mix_and_other_effects_before_its_level() {
     assert_eq!(desk.ways(lid), ["Lid > Mute > Level > Out"]);
 }
 
+fn swaps(node: Id, is: &str) -> Swap {
+    Swap {
+        node,
+        is: is.into(),
+        name: None,
+        box_name: "Box".into(),
+        set: vec![],
+    }
+}
+
+/// Anything else there would have nothing after it to hold it back.
+#[test]
+fn only_a_limiter_takes_a_place_after_the_final_mixs_level() {
+    let mut desk = Desk {
+        song: Song::new(common::nodes_with_a_final_mix()),
+    };
+    let own = |part| desk.song.records().own_node(Id::MAIN, part).unwrap();
+    let [arrives, level] = [Part::In, Part::Level].map(own);
+    let (limiter, _) = desk.song.records().final_mix_louder().unwrap();
+    let is_refused = |desk: &mut Desk, node: Id| {
+        let no = desk.refuses(|draft| draft.swap(swaps(node, "wobbler")));
+        assert_eq!((no.why, no.id), (Why::NotAllowed, Some(node)), "{no}");
+        let wrong = "only a squash can take the place of what comes after the final mix's level";
+        assert_eq!(no.wrong, wrong);
+        let fix = "Add the new one to the final mix, then remove this one";
+        assert_eq!(no.fix, fix);
+    };
+    is_refused(&mut desk, limiter);
+    // What it says to do leaves the new one before the level.
+    desk.adds(Place::In(Id::MAIN), "wobbler", "Tone");
+    desk.does(|draft| draft.take_out(limiter));
+    assert_eq!(desk.ways(arrives), ["In > Tone > Mute > Level > Out"]);
+    // Also with something between them, and where the sound goes two ways.
+    let late = desk.adds(Place::After(level), "hush", "Late");
+    let last = desk.adds(Place::In(Id::MAIN), "squash", "Last");
+    let out = desk.song.records().own_node(Id::MAIN, Part::Out).unwrap();
+    let beside = desk.song.new_id(Kind::Cable);
+    let ends = [
+        ("from", Value::Id(late)),
+        ("to", out.into()),
+        ("into", "sound".into()),
+    ];
+    let steps = vec![Step::make(beside, ends)];
+    desk.song.edit(steps, by("anna")).unwrap();
+    is_refused(&mut desk, late);
+    is_refused(&mut desk, last);
+    // Before the level, and on any other track, it's an effect like the rest.
+    desk.does(|draft| draft.move_node(last, Place::After(arrives)));
+    desk.does(|draft| draft.swap(swaps(last, "wobbler")));
+    let bass = desk.track("Bass");
+    let lid = desk.adds(Place::In(bass), "squash", "Lid");
+    desk.does(|draft| draft.swap(swaps(lid, "wobbler")));
+}
+
 #[test]
 fn nothing_that_makes_sound_and_no_box_is_put_on_the_final_mix() {
     let mut desk = Desk {

@@ -519,6 +519,15 @@ impl SongDraft<'_> {
         flow.holder == Id::MAIN && is_it && flow.coming_into(out).next().is_some()
     }
 
+    /// What alone may take this node's place, if it stands after the final mix's level: there's nothing after that to hold back
+    /// another effect. The song's rules don't ask for it, so one that's there already stays, and undo isn't asked.
+    pub(super) fn only_kind_there(&self, node: Id, holder: Id) -> Option<&'static str> {
+        let records = self.records();
+        let level = records.own_node(Id::MAIN, Part::Level)?;
+        let is_after = holder == Id::MAIN && Flow::new(records, holder).reaches(level, node, None);
+        records.nodes().final_mix_is().filter(|_| is_after)
+    }
+
     /// The same cable, into another node.
     fn turn(&mut self, cable: Id, to: Id, input: Option<&'static str>) -> Result<(), Refusal> {
         self.step(Step::set(cable, "to", to))?;
