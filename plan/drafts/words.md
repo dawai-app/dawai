@@ -26,10 +26,8 @@ In the tables, `{name}` and the like stand for what the app fills in.
 | Under a macro | Moves 2 things | **2 mappings** |
 | Under a macro | Moves nothing yet | **Not mapped** |
 | Under a knob | moved by Energy | **Mapped: Energy** |
-| Right panel | About to land | **Coming up** |
+| Right panel | About to land | **Upcoming changes** |
 | Right panel | What’s happened | **History** |
-| Right panel | Players | **Generators** |
-| Right panel | Add player | **Add generator** |
 | Right panel | Keep as notes | **Convert to notes** |
 | Next 8 bars, empty | What’s about to change shows up here, in the bar where it lands. | **Upcoming changes** |
 | History, empty | Changes to the song show up here, and any of them can be undone. | **Changes show here.** |
@@ -53,7 +51,6 @@ Hints on pointing:
 | Capture | Puts the last bars you heard into Song. |
 | Record automation (while on: **Recording**) | Records the knobs you turn. |
 | Fade to… | Moves this knob over a number of bars. |
-| Generators | Writes new notes each time round. |
 | Match −14 LUFS | Turns the Limiter’s Push to reach −14 LUFS. |
 
 ## Everything, place by place
@@ -134,15 +131,15 @@ Kept: Type a value…, Turn back on, Back to {value}, Clipped, Automation.
 
 | Today | New |
 |---|---|
-| About to land | Coming up |
+| About to land | Upcoming changes |
 | Nothing is waiting to land. | Nothing queued |
 | No longer waiting | No longer queued |
 | Paused. These land once you press Play. | Paused. Press Play. |
 | It may be heard until its undo lands. | Audible until undone. |
 | Waits for | After |
 | on Play · next bar · in {n} bars · {n} bars left · when loaded | unchanged |
-| Players · No players yet. | Generators · No generators |
-| Add player · Open a clip first, then add a player to it. | Add generator · Open a clip first. |
+| Players · No players yet. | Players · No players |
+| Add player · Open a clip first, then add a player to it. | Add player · Open a clip first. |
 | Vary the notes · Repeat some notes | Vary notes · Repeat notes |
 | Keep as notes | Convert to notes |
 | Start again | Restart |
@@ -396,13 +393,13 @@ Kept: Measurements, Measure, Measured., Waiting, Sub, Bass, Low mids, Mids, High
 | It’s cut at the last bar line, so it loops. | Cut at the bar, loopable. |
 | It ends when the last echo has gone. | Includes the tail. |
 | Together they make the mix as it is before Master’s level and limiter. | Stems are pre-Master. |
-| The song as written. Launched clips and players are left out until you keep them. Solo is ignored. | Exports Song only. Launched clips and generators aren’t included until captured. Solo is ignored. |
+| The song as written. Launched clips and players are left out until you keep them. Solo is ignored. | Exports Song only. Launched clips and players aren’t included until captured. Solo is ignored. |
 | In the folder Exports, with your songs. | Saved in Exports |
 | There’s nothing in the song yet. Put clips in the song, or use “Keep what I’m hearing”. Then export. | Nothing in Song. Add clips or Capture. |
 | {w} is muted / silent / goes nowhere, so it has none. | No stem: {w} is muted / silent / has no output |
 | Automation is off on {x}, but the file follows it. Turn it back on to hear what the file will have. | {x}: automation off here, but on in the file. Re-enable to hear it. |
 | {x} was moved while playing, and that isn’t in the song. The file has {y}. | {x}: live changes aren’t exported. |
-| {n} players are running. The file only has what they give where you’ve kept it. To have them there, use “Keep what I’m hearing” first. | Generators are only exported where captured. Capture first. |
+| {n} players are running. The file only has what they give where you’ve kept it. To have them there, use “Keep what I’m hearing” first. | Players are only exported where captured. Capture first. |
 | {count} samples went over 0 dB and were clipped. | {count} samples clipped (over 0 dB). |
 | It never went quiet, so it fades out 30 s after the last clip. | Tail faded out after 30 s. |
 | {x} broke on the way, and is missing from there on. | {x} failed: missing from that point. |
@@ -508,7 +505,7 @@ The pattern: **Can’t {do}: {why}.** Then the action, if there is one.
 | Type a value such as {example} | e.g. {example} |
 | This isn’t a number | Not a number |
 | A fraction needs its unit, such as 1/4 beat | Add a unit: 1/4 beat |
-| Late. Its settings stayed where they were. | Generator was late. No change |
+| Late. Its settings stayed where they were. | Player was late. No change |
 | Not heard on {tracks}. “{name}” comes first. | “{name}” takes priority on {tracks} |
 | Didn’t start: it took too long. The Mac may be busy. | Didn’t start: Mac too busy |
 
@@ -546,7 +543,6 @@ A person may say a new word to an agent, which knows the old one. The agents’ 
 |---|---|
 | Capture | keep |
 | Fade, Fade to… | ramp |
-| Generator | player |
 | Scene | row |
 | Device, voice group | node, Notes (box) |
 | Sidechain | listens to, trigger |
@@ -554,13 +550,13 @@ A person may say a new word to an agent, which knows the old one. The agents’ 
 | Mappings | what a macro moves |
 | Quantize | snap |
 | Bounce to sample | sample |
-| Coming up | waiting changes, “lands” |
+| Upcoming changes | waiting changes, “lands” |
 | Knob names above (Resonance, Pre-delay and the rest) | resonance, wait and the rest |
 
 ## To settle
 
 1. **Fade** can sound like volume only, and it also moves knobs and tempo. No shorter musician’s word was clearly better.
-2. **Generators**, **Voice group** and **Map** are new proposals.
+2. **Voice group** and **Map** are new proposals.
 3. **Glide to it** in the tempo box becomes “Ramp”, a tempo word musicians know. Say if “ramp” should be gone everywhere.
 4. **Fills** becomes **Stutter**, which is what it does.
 
