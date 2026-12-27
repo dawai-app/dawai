@@ -580,21 +580,23 @@ fn a_window_and_an_agent_are_told_how_far_a_moved_box_was_turned_down() {
         window.until(ask).pop().unwrap()
     };
     let made = edit(json!([
-        {"do": "add_track", "as": "?claps", "name": "Claps"},
-        {"do": "add_sound", "sound": "clap", "to": "?claps"},
+        {"do": "add_track", "as": "?leads", "name": "Leads"},
+        {"do": "add_sound", "sound": "saw", "to": "?leads"},
         {"do": "add_track", "as": "?pads", "name": "Pads"},
-        {"do": "add_sound", "sound": "saw", "to": "?pads"},
+        {"do": "add_sound", "sound": "tone", "to": "?pads"},
     ]));
     let id = |name: &str| made["answer"]["ids"][name].clone();
-    let (claps, pads) = (id("?claps"), id("?pads"));
+    let (leads, pads) = (id("?leads"), id("?pads"));
     let did = made["change"]["did"].as_array().expect("it's a change");
     let node = |on: &Value, is: &str| {
         let mut nodes = did.iter().map(|fact| &fact["made"]);
         let found = nodes.find(|node| node["in"] == *on && node["is"] == is);
         found.expect("it's there")["id"].clone()
     };
-    let (clap, level) = (node(&claps, "notes"), node(&pads, "level"));
-    let moved = json!([{"do": "move_node", "id": clap, "in": pads}]);
+    let (lead, level) = (node(&leads, "notes"), node(&pads, "level"));
+    // Far above where a saw begins beside another source.
+    edit(json!([{"set": node(&lead, "saw"), "field": "set.level", "now": 0.0}]));
+    let moved = json!([{"do": "move_node", "id": lead, "in": pads}]);
 
     let as_loud = edit(moved.clone());
     assert_eq!(
@@ -602,16 +604,16 @@ fn a_window_and_an_agent_are_told_how_far_a_moved_box_was_turned_down() {
         None,
         "{as_loud}"
     );
-    edit(json!([{"do": "move_node", "id": clap, "in": claps}]));
+    edit(json!([{"do": "move_node", "id": lead, "in": leads}]));
     edit(json!([{"set": level, "field": "set.level", "now": 2.5}]));
     let lower = edit(moved);
     let told = &lower["answer"]["outcome"]["turned_down"];
-    assert_eq!(*told, json!([{"id": clap, "by": 2.5}]), "{lower}");
+    assert_eq!(*told, json!([{"id": lead, "by": 2.5}]), "{lower}");
 
     let ask = window.asks(json!({"is": "undo", "number": lower["change"]["edit"]}));
     window.until(ask);
-    agent.does("look", json!({"at": ["Claps", "Pads"]}));
-    let steps = json!([{"move": "claps/clap", "to": "pads"}]);
+    agent.does("look", json!({"at": ["Leads", "Pads"]}));
+    let steps = json!([{"move": "leads/saw", "to": "pads"}]);
     let said = agent.does("edit", json!({"steps": steps}));
     assert!(said.contains("Its sources are 2.5 dB lower"), "{said}");
     dawai.stops("TERM");

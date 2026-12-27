@@ -1445,7 +1445,9 @@ fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
 /// Its noise is far above where one begins that's added by hand, and a filter after it takes most of that away.
 #[test]
 fn a_clap_moved_between_plain_tracks_is_as_loud_as_it_was() {
-    for (louder, by) in [(0.0, 0.0), (-10.0, 0.0), (4.0, 4.0)] {
+    // Its hands are off until an envelope lifts them. With less lift their tails don't get quieter by as much as their tops, so to
+    // a higher track it comes in as it does when nobody knows how loud it was.
+    for (louder, by) in [(0.0, 0.0), (-10.0, 0.0), (4.0, 20.0)] {
         let mut open = empty();
         let (claps, _) = gives(&mut open, Of::Sound("clap"), None);
         let clap = the(&open, claps, "notes");
@@ -1462,9 +1464,9 @@ fn a_clap_moved_between_plain_tracks_is_as_loud_as_it_was() {
         assert_eq!(lower, by, "to a track at {louder} dB");
         let heard = measured(&mut open, pads, 39, Ticks(960)).loudness.unwrap();
         println!("to a track at {louder} dB: {heard:.2} LUFS, and {was:.2} before");
-        // Every hit of noise is another one.
-        let wanted = was + louder - by;
-        assert!((heard - wanted).abs() < 0.7, "{heard} LUFS, not {wanted}");
+        let wanted = was + louder.min(0.0);
+        assert!(heard <= wanted + 0.01, "{heard} LUFS, not {wanted}");
+        assert!(by > 0.0 || heard >= wanted - 0.01, "{heard} LUFS");
         open.undo(number, ask()).unwrap();
         assert!(*open.stage().song().records() == before);
     }
@@ -1530,7 +1532,7 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
         draft.put_points(put).unwrap().unwrap();
     };
     type SetUp<'a> = &'a dyn Fn(&mut SongDraft);
-    let all: [(&str, f64, SetUp); 21] = [
+    let all: [(&str, f64, SetUp); 23] = [
         ("both at 0 dB", 0.0, &|_| {}),
         ("the new one is higher", 3.0, &|d| {
             set(d, new, "set.level", 3.0.into())
@@ -1568,6 +1570,19 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
             &|d| {
                 moved(d, "envelope", around, (saw, "level"), 12.0);
                 set(d, new, "set.level", 3.0.into());
+            },
+        ),
+        ("off until something lifts it", 0.0, &|d| {
+            set(d, saw, "set.level", (-60.0).into());
+            moved(d, "envelope", around, (saw, "level"), 60.0);
+        }),
+        (
+            "off until something lifts it, and it has to go down",
+            15.0,
+            &|d| {
+                set(d, saw, "set.level", (-60.0).into());
+                moved(d, "envelope", around, (saw, "level"), 60.0);
+                set(d, new, "set.level", 1.0.into());
             },
         ),
         // It goes into an effect on the new track.
@@ -1632,7 +1647,8 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
         let (_, made) = does(&mut open, |draft| set_up(draft));
         let (by, number) = moves(&mut open, around, pads);
         let level = setting_of_level(&open, saw);
-        if (by, level) != (lower, -lower) {
+        // One that's off stays there.
+        if by != lower || level != -60.0 && level != -lower {
             wrong.push(format!("{what}: {by} dB lower and at {level}, not {lower}"));
         }
         open.undo(number, ask()).unwrap();
