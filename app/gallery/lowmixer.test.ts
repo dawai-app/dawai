@@ -19,6 +19,12 @@ const knob = (page: Page, name: string) => page.getByRole("slider", { name, exac
 const top = (page: Page, css: string) => page.locator(css).first().evaluate((e) => Math.round(e.getBoundingClientRect().top));
 /** What has been asked to change. */
 const asked = (page: Page) => pretend(page, (p) => p.changes.length);
+/** Six more devices on Master, joined in after its EQ, "Room" the last of them. */
+const crowd = (p: Its["pretend"]) => {
+  const names = ["Wide", "Glue", "Air", "Tape", "Tilt", "Room"], eq = "n900", out = [...p.song.values()].find((t) => t.kind === "cable" && t.from === eq) as { id: string; to: string };
+  p.by("a2", { remove: out.id as never }, ...names.map((name, i) => ({ make: { id: `?${i}`, kind: "node", in: "main", is: "filter", name, on: true, x: 0, y: 0 } })) as never[],
+    ...[eq, ...names.map((_, i) => `?${i}`)].map((from, i) => ({ make: { id: `?c${i}`, kind: "cable", from, to: i < names.length ? `?${i}` : out.to, into: "sound" } })) as never[]);
+};
 
 test("a column for each track with its sends in rows, Master at the right, and all of it in a small window", async () => {
   const { page, faults } = await open("Song");
@@ -140,7 +146,7 @@ test("with more devices than fit, “+3 more” scrolls Master's list, red if on
   await devices(page).getByRole("button", { name: "Filter" }).waitFor();
   assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit" && JSON.stringify(m.steps).includes("add_node")).length), 1);
 
-  await pretend(page, (p) => { for (const name of ["Wide", "Glue", "Air", "Tape", "Tilt", "Room"]) p.by("a2", { make: { id: "?n", kind: "node", in: "main", is: "filter", name, on: true, x: 0, y: 0 } }); });
+  await pretend(page, crowd);
   const more = page.locator(".mx-more");
   await more.waitFor();
   const hidden = Number((await more.innerText()).match(/\+(\d+) more/)![1]);
