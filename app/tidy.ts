@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { mkdirSync, existsSync } from "node:fs";
+import { mkdirSync, existsSync, readdirSync, readFileSync } from "node:fs";
 const out = process.env.SHOTS!; mkdirSync(out, { recursive: true });
 const only = (process.env.ONLY ?? "a,b,c,d,e").split(",");
 const browser = await chromium.launch();
@@ -64,4 +64,8 @@ await Promise.all(jobs.map(async ([d, size, part]) => {
   const sent = await page.locator(".kn.mini[role=slider]").count(); console.log(d, size, "send knobs", sent); }
   await page.close();
 }));
+// The same pictures four to a sheet, to look through quickly.
+const files = readdirSync(out).filter((f) => f.endsWith(".png")).sort(), sheets: [string, string[]][] = [];
+for (const d of only) for (const size of ["large", "small"]) { const l = files.filter((f) => f.startsWith(`${d}-${size}-`)), n = size === "large" ? 4 : 6; for (let i = 0; i < l.length; i += n) sheets.push([`sheet-${d}-${size}-${String(i / n + 1).padStart(2, "0")}.png`, l.slice(i, i + n)]); }
+await Promise.all([0, 1, 2, 3].map(async (k) => { const page = await browser.newPage({ viewport: { width: 2000, height: 1200 } }); for (const [name, l] of sheets.filter((_, i) => i % 4 === k)) { await page.setContent(`<body style="margin:0;background:#555;display:grid;grid-template-columns:1fr 1fr;gap:6px;font:16px sans-serif;color:#fff">${l.map((f) => `<div>${f}<img style="width:100%;display:block" src="data:image/png;base64,${readFileSync(out + "/" + f).toString("base64")}"></div>`).join("")}`); await page.screenshot({ path: `${out}/${name}`, fullPage: true }); } }));
 await browser.close();
