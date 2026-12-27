@@ -161,7 +161,7 @@ export function Knob(given: KnobProps) {
   const roomy = size === "large" || row, mapped = p.movedBy && (movedNow(has) || !p.mapped ? `moved by ${movedNow(has) ?? p.movedBy}` : `Mapped: ${p.movedBy}`);
   const full = p.ramp?.text ?? (has && roomy ? moverLine(has) : undefined) ?? (coming && roomy ? comingLine(coming) : undefined) ?? mapped ?? (p.back && !small ? (!off ? "Overridden" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
   // In a row there's one short line. The face has the shape of whoever's fade it is.
-  const note = row && (p.ramp || has?.does === "ramp") ? full?.replace(/^[^:]+: /, "").replace(/\sleft$/, "") : full;
+  const note = row && (p.ramp || has?.does === "ramp" || (!has && coming)) ? /* who is in the hint */ full?.replace(/^[^:]+: /, "").replace(/\sleft$/, "") : full;
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);

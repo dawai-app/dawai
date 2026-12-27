@@ -115,7 +115,6 @@ test("a screen reader presses the button without a key or a pointer: it opens an
 
 test("an agent comes while the steps are open: they stay, and all the rest is as for another one", async () => {
   const { page } = await open();
-  await page.setViewportSize({ width: 1600, height: 900 }); // room for every name in the top bar
   await button(page).click();
   await steps(page).getByText(DOTS, { exact: true }).waitFor();
   await comes(page);
@@ -148,7 +147,6 @@ test("names fill while an agent works and stay in their places. With five, one t
 
 test("an agent from an earlier time isn't shown as here until it calls", async () => {
   const { page } = await open("&agents=1");
-  await page.setViewportSize({ width: 1600, height: 900 }); // room for every name in the top bar
   await page.locator(".people").getByRole("button", { name: "Moss" }).waitFor();
   await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false }]; p.say({ is: "people", people: p.people }); });
   await settled(page);
@@ -164,7 +162,6 @@ test("an agent from an earlier time isn't shown as here until it calls", async (
 
 test("those who were here already aren't said to come, not after a break either", async () => {
   const { page } = await open("&agents=2");
-  await page.setViewportSize({ width: 1600, height: 900 }); // room for every name in the top bar
   await page.locator(".people").getByRole("button", { name: "Pico" }).waitFor();
   await pretend(page, (p) => p.cut());
   await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "hello").length === 2);
@@ -248,7 +245,6 @@ const calls = (page: Page) => pretend(page, (p) => { p.people = p.people.map((on
 
 test("a new key: it asks first, one that can't be saved says so, and then it says what to do, and why, from then on", async () => {
   const { page, faults } = await open("&agents=1"), panel = page.locator(".steps");
-  await page.setViewportSize({ width: 1600, height: 900 }); // room for every name in the top bar
   await copies(page);
   await button(page).click();
   await press(page, "Make a new key");

@@ -11,6 +11,7 @@
 .widest { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
 .widest > * { grid-area: 1 / 1; }
 .widest > i { visibility: hidden; font-style: normal; }
+.widest .here { font-weight: inherit; }
 .people .button.quiet { padding: 0 8px; }
 .name-list { display: grid; min-width: 150px; margin: -8px -10px; }
 .name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }

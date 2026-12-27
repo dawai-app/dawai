@@ -757,7 +757,6 @@ test("Keep: the press says what it did, Change asks again with the same words, a
 
 test("an agent that isn't known to be working is hollow among the top bar's names, and filled in a list", async () => {
   const { page } = await open(), filled = (where: Locator) => where.locator(".mark").evaluate((e) => getComputedStyle(e).fill !== "none");
-  await page.setViewportSize({ width: 1600, height: 900 }); // room for every name in the top bar
   await pretend(page, (p) => p.by("a2", { set: [...p.song.values()].find((t) => t.kind === "track")!.id as Id, field: "name", now: "Low end" }));
   const line = page.getByRole("list", { name: "History" }).getByRole("listitem").filter({ hasText: "Moss" });
   await line.waitFor();

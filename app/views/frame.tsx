@@ -71,24 +71,26 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
 }
 
 /** While the bar is too wide, and only then, it gives way a step at a time, each only if the ones before weren’t enough.
- *  Names give way by themselves, before any step. `views.css` says what goes at each: 1 the words beside icons, 2 the loop's
- *  bars, an agent's name beside a solo and some of the song's name; 3 things move closer, 4 the button to the next section,
- *  5 the song's name, 6 the button to the start (their keys still work), 7 the tempo, unless it's moved. Then, when all sorts
- *  of things stand there at once: 8 the solo's words ("Clear solo" stays), 9 "bpm", 10 "Restart", 11 "To Song" and
- *  "To 122", 12 the volume's level, which the speaker then opens, 13 closer still. */
+ *  Names give way by themselves. `views.css` says what goes at each: 1 the word "Browser", 2 the word "Pinned", 3 who's here
+ *  may be fewer, 4 the other words beside icons, 5 the loop's bars, an agent's name beside a solo and some of the song's name;
+ *  6 things move closer, 7 the button to the next section, 8 the song's name, 9 the button to the start (their keys still
+ *  work), 10 the tempo, unless it's moved. Then, when all sorts of things stand there at once: 11 the solo's words ("Clear
+ *  solo" stays), 12 "bpm", 13 "Restart", 14 "To Song" and "To 122", 15 the volume's level, which the speaker then opens,
+ *  16 closer still, and the number on Pinned, 17 "3 here" for all the names, 18 less room for a moved tempo, 19 "3". */
+const STEPS = 19;
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
     if (!top) return;
     let step = 0;
-    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].slice(0, ++step).join(" "); };
+    const next = () => { top.dataset.step = Array.from({ length: STEPS }, (_, i) => i + 1).slice(0, ++step).join(" "); };
     delete top.dataset.step;
     // `scrollWidth` doesn't see what only runs into the padding at the right.
     const over = () => {
       const room = top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
       return top.scrollWidth > top.clientWidth || [...top.children].some((e) => !e.matches("[popover]") && e.getBoundingClientRect().right > room + 0.5);
     };
-    while (step < 13 && over()) next();
+    while (step < STEPS && over()) next();
     // A button that gave way with the keyboard on it gives that to Back, which always stays.
     const at = document.activeElement;
     if (at?.closest(".topbar .goto") && !(at as HTMLElement).offsetWidth) top.querySelector<HTMLElement>(".goto-back button")!.focus();
