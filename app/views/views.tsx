@@ -38,7 +38,7 @@ export const NoTracks = ({ act }: { act: Act }) => (
  *  `.clips` in clips.css has them, and a little for a scroll bar. */
 const rowAndAHalf = (foot: number) => 34 + 64 + 6 + 32 + 30 + foot + 10;
 /** How high the mixer under the clips is: with something sent, the send knobs stand under each track's output. */
-const FOOT = 132, FOOT_WITH_SENDS = 186;
+const FOOT = 138, FOOT_WITH_SENDS = 192;
 /** In a low window the mixer gives way, and the panel begins low enough for every clip and the row of Stop buttons. */
 const allClips = (rows: number) => 34 + rows * 64 + 32 + 30 + 10;
 
@@ -82,7 +82,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   };
   return (
     <>
-      <div ref={page} className={"clips scrolls" + (gave ? " gave" : "")} data-mixer-view style={{ "--rows": rows, "--tracks": tracks.length, "--foot": `${foot}px`, "--top": letters.size ? "72px" : "18px" } as Record<string, number | string>}>
+      <div ref={page} className={"clips scrolls" + (gave ? " gave" : "")} data-mixer-view style={{ "--rows": rows, "--tracks": tracks.length, "--foot": `${foot}px`, "--top": letters.size ? "78px" : "24px" } as Record<string, number | string>}>
         <div className="corner top" />
         <NamesRow {...{ song, act, letters, selected, open }} onPress={openOn} />
         <RowHeads song={song} act={act} />
