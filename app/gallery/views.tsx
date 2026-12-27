@@ -220,7 +220,7 @@ async function does(steps: (typeof DOES)[string]) {
   if (state.startsWith("ramp")) await fades();
   for (const [what, words] of steps) {
     await new Promise((done) => setTimeout(done, 30));
-    const within = document.querySelector(".keep-box") ?? document.querySelector(".fade")!;
+    const within = document.querySelector(".keep-box") ?? document.querySelector(".fade") ?? document.body;
     if (words === undefined) {
       const named = (b: Element) => { const name = b.getAttribute("aria-label") ?? b.textContent!; return what.endsWith(" ") ? name.startsWith(what) : name === what; };
       ([...within.querySelectorAll<HTMLElement>("button")].find(named) ?? [...document.querySelectorAll<HTMLElement>("button")].find(named))!.click();
