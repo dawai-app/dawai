@@ -4,7 +4,7 @@
 
 Names here start with "C-"; those without it are the window's, in window.md.
 
-**Now:** C-M1 and C-M2, beside the frame. **Racks (C-R1 to C-R6)** wait for the owner's word on the lines in plan/product.md. **The rest** starts with its part of the window.
+**Now:** C-M1 and C-M2, beside the frame. **Racks** are on GitHub, but for C-R6. **The rest** starts with its part of the window.
 
 ## What's decided
 
@@ -77,41 +77,7 @@ A box's Off, and where a send is taken, are told in `waits` already (#1717). Sho
 
 ## With part 4, racks
 
-One after the other. C-R3 and C-R4 can go side by side.
-
-### C-R1. The rack itself
-**Opus. Yes: chief architect.** Medium. **The only ticket that brings step 1 into the file.**
-**Done when**
-- The kind and the two fields are there as in the table. A node's `rack` is one on the node's own track. It's never on a track's own nodes, a `feed`, or anything in a Notes box. `pinned` is only on a macro in a rack.
-- Actions: `group` (these nodes, a name) and `ungroup`. `group` takes only neighbours: no sound goes out of the rack and back in through a device that isn't in it. Otherwise it's refused, and says which one is between. Controls that move only what's in there come along.
-- `ungroup` leaves the devices, their cables and what's heard as they were. A macro that moves something stays on the track as a device of its own, one for each. One that moves nothing goes. Undo brings the rack back whole.
-- A macro in a rack can be added, and connected only to what's in there. That's a rule for edits, not for the file.
-- Removing a rack takes its devices out as `take_out` does: the sound is joined up.
-- What's in History: "grouped 3 devices into Growl", "ungrouped Growl".
-
-**Must stay true:** rendered before and after `group` and `ungroup`, the sound is the same, sample by sample. An older song opens and is saved as before.
-**Files:** crates/song/src/kinds.rs, rules, a new actions/racks.rs, sentence, random; plan/song-format.md and core.md.
-
-### C-R2. Everything there is works with a rack
-**Opus. Yes: chief architect.** Medium.
-**Done when** copying or moving a rack takes all of it, also to another track (after C-G1), and copying a track copies its racks. A device put between two of a rack's own joins it, and one can be put `in` a rack, also an empty one, whose first device goes last on the track. One that's moved out loses the rack's macros' cables, and that's told. `swap` keeps the place. `swap_instrument` leaves no rack that was emptied by it.
-**Files:** crates/song/src/actions (joining, copy, swap).
-
-### C-R3. Agents and racks
-**Sonnet. Yes: chief architect** on the words. Small to medium. **After C-R2.**
-**Done when** an agent can group, ungroup, copy, move and remove a rack, add a macro to it, and see it in `look`. Names: `bass/Growl` is the rack and `bass/Dirt` its knob. `bass/filter` stays that, in a rack or not.
-**Tools' words:** they stand at about 13,998 of 14,000. So `edit` gets one line, `{"group": ["bass/filter", "bass/drive"], "name": "Growl"}`, of 90 characters at most, and the rest is a page in `find`. That line's room comes from shortening others, and architect-5 looks at that. The limit stays.
-**Try it:** a fresh agent, told only "put the filter and the drive in one rack with a knob for both", does it without help.
-**Files:** crates/tools.
-
-### C-R4. The window's actions for racks
-**Sonnet. Yes: chief architect** on the messages. Small. **After C-R2.** `group`, `ungroup`, `add_macro` to a rack and `rack` as a place in `add_node`, `move_node` and `copy_node`.
-**Files:** crates/link/src/actions.rs, app/link/messages.ts.
-
-### C-R5. A whole rack off
-**Opus. Yes: chief architect.** Medium. Step 2 in the file.
-**Done when** a rack that's off lets the sound through as if each of its devices were off, and each one's own switch is as it was once it's on again. It goes over without a click. **If the sound splits in a rack and comes together again, or a way goes round it, switching it off is refused,** because it would come through twice, so louder. A cable that would make such a split is refused while the rack is off.
-**Files:** crates/song/src/kinds.rs and rules, crates/translator, crates/stage/src/landing.rs (`on` counts as a value, as a node's).
+The owner said yes to racks on 27 December 2026 (#1729). C-R1 to C-R5 are on GitHub: #1763 to #1767, and what's written there counts. #1764 and #1767 can go side by side after #1763, and then #1765 and #1766. Folding a rack isn't in the song: each window keeps that.
 
 ### C-R6. Saving a rack to use anywhere
 **Opus. Yes: chief architect.** Medium to large. It's the browser's last step.
