@@ -644,10 +644,11 @@ fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     Ok(Made::One(doing.draft.copy_node(copy)?.node))
 }
 
+/// Also to another track, where it gets the next free name if its own is taken.
 fn move_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let node = fields.id("id")?;
     let place = place(fields)?;
-    doing.draft.move_node(node, place)?;
+    stage::move_node(&mut doing.draft, node, place, None)?;
     Ok(Made::Nothing)
 }
 

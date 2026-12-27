@@ -1314,3 +1314,127 @@ fn what_the_new_one_has_no_place_for_goes_and_one_undo_brings_it_back() {
     open.undo(number, ask()).unwrap();
     assert!(*open.stage().song().records() == before);
 }
+
+/// Moves it as a window does, which has to work. Gives by how many dB its sources are lower.
+fn moves(open: &mut OpenSong, node: Id, to: Id) -> (f64, u64) {
+    let moves = |draft: &mut SongDraft| stage::move_node(draft, node, Where::In(to), None);
+    let (came, number) = does(open, moves);
+    (came.expect("it can go there").lower, number)
+}
+
+/// Beside another source a new saw begins at -15 dB, so one that comes in its box is at most that loud: by its number, by its
+/// curves, and by what lifts it. Heard as well: the track is no louder than with a new saw in place of this one.
+#[test]
+fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
+    let level = |open: &OpenSong, node| setting(open, node, "level").and_then(|x| x.number());
+    let mut open = empty();
+    let (pads, tone) = added_by_hand(&mut open, "tone");
+    // Silent, so that only the saw is measured. How the two waves happen to meet makes it louder or quieter too.
+    does(&mut open, |draft| {
+        draft.step(Step::set(tone, "set.level", -60.0)).unwrap()
+    });
+    let add = |draft: &mut SongDraft| link::add_node(draft, "saw", Where::In(pads)).ok();
+    let (_, number) = does(&mut open, add);
+    let most = measured(&mut open, pads, 60, Ticks(960)).loudness.unwrap();
+    open.undo(number, ask()).unwrap();
+
+    let (bass, saw) = added_by_hand(&mut open, "saw");
+    let around = the(&open, bass, "notes");
+    let hiss = does(&mut open, |draft| {
+        draft.step(Step::set(saw, "set.level", 0.0)).unwrap();
+        let hiss = link::add_node(draft, "noise", Where::In(around)).ok();
+        let hiss = hiss.expect("it's added");
+        draft.step(Step::set(hiss, "set.level", -30.0)).unwrap();
+        hiss
+    });
+    let hiss = hiss.0;
+    let before = open.stage().song().records().clone();
+    let (lower, number) = moves(&mut open, around, pads);
+    assert_eq!((lower, level(&open, saw)), (15.0, Some(levels::SAW_BESIDE)));
+    assert_eq!(
+        level(&open, hiss),
+        Some(-45.0),
+        "it stays as far below the saw"
+    );
+    let heard = measured(&mut open, pads, 60, Ticks(960)).loudness.unwrap();
+    println!("{heard} LUFS, and {most} with a new one");
+    assert!(
+        heard <= most + 0.1,
+        "{heard} LUFS, and {most} with a new one"
+    );
+    open.undo(number, ask()).unwrap();
+    assert!(*open.stage().song().records() == before);
+
+    // A quiet one stays as it is, and so does any on a track that has no source.
+    let free = new_track(&mut open, "Free");
+    let (lower, number) = moves(&mut open, around, free);
+    assert_eq!((lower, level(&open, saw)), (0.0, Some(0.0)));
+    open.undo(number, ask()).unwrap();
+    does(&mut open, |draft| {
+        draft.step(Step::set(saw, "set.level", -40.0)).unwrap()
+    });
+    let (lower, number) = moves(&mut open, around, pads);
+    assert_eq!((lower, level(&open, saw)), (0.0, Some(-40.0)));
+    open.undo(number, ask()).unwrap();
+
+    // Off by its number, but an LFO lifts it to 0 dB, with either sign. So can a Touch that follows the pitch, on low notes. Then a
+    // curve does, and then a Level after it.
+    for (is, amount) in [("lfo", 60.0), ("lfo", -60.0), ("touch", -60.0)] {
+        let (cable, made) = does(&mut open, |draft| {
+            draft.step(Step::set(saw, "set.level", -60.0)).unwrap();
+            let control = link::add_node(draft, is, Where::In(around)).ok().unwrap();
+            let cable = draft.new_id(Kind::Cable);
+            let ends = [("from", control.into()), ("to", saw.into())];
+            let how = [("into", "level".into()), ("amount", amount.into())];
+            draft
+                .step(Step::make(cable, ends.into_iter().chain(how)))
+                .unwrap();
+            cable
+        });
+        let (lower, number) = moves(&mut open, around, pads);
+        let records = open.stage().song().records();
+        let left = records.value(cable, "amount").and_then(|x| x.number());
+        assert_eq!((lower, left), (15.0, Some(amount * 0.75)));
+        open.undo(number, ask()).unwrap();
+        open.undo(made, ask()).unwrap();
+    }
+    let (curve, made) = does(&mut open, |draft| {
+        let points = vec![song::Timed {
+            at: Ticks(0),
+            value: (-5.0).into(),
+            line: false,
+        }];
+        let of = song::CurveOf {
+            node: saw,
+            setting: "level".into(),
+            clip: None,
+        };
+        draft
+            .put_points(song::PutPoints {
+                of,
+                points,
+                jump: false,
+            })
+            .unwrap()
+            .unwrap()
+    });
+    let (lower, number) = moves(&mut open, around, pads);
+    let records = open.stage().song().records();
+    let point = records.naming_of(curve, Kind::Point).next().unwrap();
+    assert_eq!(
+        (lower, records.value(point, "value")),
+        (10.0, Some((-15.0).into()))
+    );
+    open.undo(number, ask()).unwrap();
+    open.undo(made, ask()).unwrap();
+    does(&mut open, |draft| {
+        draft.step(Step::set(saw, "set.level", -15.0)).unwrap();
+        let louder = link::add_node(draft, "level", Where::In(around))
+            .ok()
+            .unwrap();
+        draft.step(Step::set(louder, "set.level", 6.0)).unwrap();
+    });
+    assert_eq!(moves(&mut open, around, pads).0, 6.0);
+    // The name it had is taken there, and in a window that's no reason to refuse it.
+    assert_eq!(name(&open, around), "Notes 2");
+}
