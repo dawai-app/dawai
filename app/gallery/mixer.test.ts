@@ -32,6 +32,7 @@ test("where the open panel and a row and a half of clips don't both fit, the mix
   assert.equal(await editor.count(), 1);
 
   // Dragged as high as it goes, the panel takes the room. A value that's turned changes nothing.
+  await pretend(page, (p) => { p.acts = { did: [] }; });
   await page.getByRole("slider", { name: "Height of the editor" }).press("End");
   await gave.waitFor();
   await page.getByRole("slider", { name: "Height of the editor" }).press("Home");

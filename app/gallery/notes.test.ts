@@ -40,9 +40,9 @@ test("in Song the panel's notes go up and down through the pitches, each clip ke
   assert.deepEqual(faults, []);
 });
 
-test("below Clips and Sound, a scroll that turns round at the last pitch moves the notes at once", async () => {
-  for (const view of ["Clips", "Sound"]) {
-    const { page, faults } = await gallery.open(`view=${view}&selected=bass&tab=notes`), rows = page.locator(".notes .rows");
+test("below Clips and Song, a scroll that turns round at the last pitch moves the notes at once", async () => {
+  for (const view of ["view=Clips", "view=Song&open=bass"]) {
+    const { page, faults } = await gallery.open(`${view}&selected=bass&tab=notes`), rows = page.locator(".notes .rows");
     const box = (await rows.boundingBox())!;
     const end = await rows.evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; });
     await settled(page);
