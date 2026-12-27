@@ -288,7 +288,7 @@ fn silent(why: &NotHere) -> String {
         NotHere::DoesntFit { needs, used, limit } => {
             let [needs, used, limit] = [needs, used, limit].map(|bytes| bytes.div_ceil(1_000_000));
             format!(
-                "{is}: it needs {needs} MB, and the other recordings use {used} of {limit} MB. What plays it is silent"
+                "{is}: it needs {needs} MB, and the other samples use {used} of {limit} MB. What plays it is silent"
             )
         }
     }

@@ -53,7 +53,7 @@ fn into_the_grid_and_out_again() {
     let says = undoes(&mut desk, json!({"move": "bass/answer", "row": true}));
     has(
         &says,
-        "Moved Bass/Answer to Row 2, which is new. It isn't heard until it's launched",
+        "Moved Bass/Answer to Scene 2, which is new. It isn't heard until it's launched",
     );
     let says = undoes(&mut desk, json!({"move": "bass/idea", "at": "17|1"}));
     has(
@@ -70,7 +70,7 @@ fn into_the_grid_and_out_again() {
 fn what_is_in_the_way_or_missing_is_refused() {
     let mut desk = desk();
     desk.does(json!([{"copy": "bass/answer", "at": "17|1"}]));
-    let place = "A move needs a place. Use \"at\": \"17|1\" for the timeline, \"row\": \"Row 1\" for the grid, or \"to\" for another track";
+    let place = "A move needs a place. Use \"at\": \"17|1\" for the timeline, \"row\": \"Scene 1\" for the grid, or \"to\" for another track";
     for (step, says) in [
         (json!({"move": "bass@1"}), place),
         (json!({"move": "bass@1", "for": "4 bars"}), place),

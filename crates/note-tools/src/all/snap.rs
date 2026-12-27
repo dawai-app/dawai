@@ -4,8 +4,8 @@ use time::{TICKS_PER_QUARTER, Ticks};
 pub fn tool() -> Tool {
     Tool {
         id: "snap",
-        name: "Snap to grid",
-        help: "Moves the start of each note to the nearest line of a grid, to tighten it (quantize, quantise).",
+        name: "Quantize",
+        help: "Moves the start of each note to the nearest line of a grid, to tighten it (snap to grid, quantise).",
         changes_pitch: false,
         amount: Some("grid"),
         example: Some("1/16".into()),

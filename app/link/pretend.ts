@@ -574,7 +574,7 @@ export class Pretend {
   #ramp(m: Extract<Ask, { is: "ramp" }>) {
     const number = ++this.number, { at, running } = this.playback.place, ahead = this.playback.playing ? 4 : 0;
     this.#ramps.set(number, { set: m.set, field: m.field });
-    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: `Ramp over ${m.bars} bars`, tracks: [], cue: true, asked: m.when ?? "bar", lands: { at: at + ahead, running: running + ahead }, ramp_ends: running + ahead + m.bars * 4, held: false, needs: [], loading: [] }]) });
+    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: `Fade over ${m.bars} bars`, tracks: [], cue: true, asked: m.when ?? "bar", lands: { at: at + ahead, running: running + ahead }, ramp_ends: running + ahead + m.bars * 4, held: false, needs: [], loading: [] }]) });
     return number;
   }
   #ramps = new Map<number, { set: Id; field: string }>();
