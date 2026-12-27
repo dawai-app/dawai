@@ -1423,14 +1423,14 @@ fn a_song_where_a_rack_that_is_off_lets_sound_out_twice_still_opens() {
     *disk.file("song.jsonl") = text
         .replace(its, &format!("{its},\"on\":false"))
         .into_bytes();
-    let (mut opened, ..) = Steps::open(disk, nodes_with_a_macro()).unwrap();
+    let (mut opened, steps, _) = Steps::open(disk, nodes_with_a_macro()).unwrap();
     assert_eq!(opened.records().value(rack, "on"), Some(false.into()));
     // An edit of the sound there, saved and opened once more.
     does(&mut opened, |draft| {
         let other = draft.add_node(common::desk::node(Place::In(track), "wobbler", "Other"));
         other.map(drop)
     });
-    let (mut again, ..) = Steps::open(saved(&opened), nodes_with_a_macro()).unwrap();
+    let (mut again, ..) = Steps::open(steps.close(&opened).unwrap(), nodes_with_a_macro()).unwrap();
     is_same(&opened, &again);
     does(&mut again, |draft| draft.switch_rack(rack, true));
     assert!(refused(&mut again).wrong.contains("twice"));

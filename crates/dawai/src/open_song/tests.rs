@@ -736,7 +736,7 @@ fn a_rack_is_never_heard_and_asks_for_no_new_plan() {
     assert!(rendered(&open) == before, "it's rendered another way");
 }
 
-/// The same song plays twice, with a loud drive after the filter. In one of them the rack round both goes off and on again while it
+/// The same song plays twice, with a loud drive and a filter after its Notes box. In one of them the rack round both goes off and on again while it
 /// plays, and in the other each of them does.
 #[test]
 fn a_whole_rack_goes_off_and_on_as_its_nodes_do() {
@@ -750,21 +750,28 @@ fn a_whole_rack_goes_off_and_on_as_its_nodes_do() {
         open.edit(steps, Ask::agent(by()).at(When::Now)).unwrap();
     };
     let both = |records: &Records| {
-        let is_drive = |id: &Id| records.name(*id) == Some("Loud");
-        let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
-        [filter, nodes.find(is_drive).unwrap()]
+        ["Loud", "Dark"].map(|name| {
+            let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+            nodes.find(|id| records.name(*id) == Some(name)).unwrap()
+        })
     };
     let rack = |records: &Records| records.of(Kind::Rack).next().unwrap().0;
     for open in [&mut one, &mut other] {
         does(open, &|draft| {
-            let drive = song::AddNode {
-                place: song::Place::After(filter),
-                is: "drive".into(),
-                name: "Loud".into(),
-                box_name: "Box".into(),
-                set: vec![("amount".into(), 24.0.into())],
-            };
-            draft.add_node(drive).unwrap();
+            let around = draft.records().get(filter).unwrap().owner().unwrap();
+            for (is, name, set, to) in [
+                ("filter", "Dark", "cutoff", 500.0),
+                ("drive", "Loud", "amount", 24.0),
+            ] {
+                let node = song::AddNode {
+                    place: song::Place::After(around),
+                    is: is.into(),
+                    name: name.into(),
+                    box_name: "Box".into(),
+                    set: vec![(set.into(), to.into())],
+                };
+                draft.add_node(node).unwrap();
+            }
             let both = both(draft.records());
             draft.group(&both, "Growl").unwrap();
         });

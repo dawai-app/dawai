@@ -491,7 +491,6 @@ fn a_rack_cannot_be_off_where_sound_would_come_out_twice() {
     }
     // It splits and joins inside, or it leaves by two ways that join behind it.
     let mut line = line();
-    let mute = line.desk.song.records().own_node(line.track, Part::Mute);
     line.wire(line.one, line.three);
     let rack = line.group(&[line.one, line.two, line.three]);
     line.cant_be_off(rack);

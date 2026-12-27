@@ -304,11 +304,11 @@ impl Fits<'_> {
             }
             // Out of a box, or into one. What only adds up inside one isn't a way.
             let outermost = |id: Id| {
-                let boxes = self
+                let mut boxes = self
                     .above(id)
                     .into_iter()
                     .filter(|id| id.kind() == Kind::Node);
-                boxes.last().unwrap_or(id)
+                boxes.next_back().unwrap_or(id)
             };
             let (from, to) = (outermost(from), outermost(to));
             if from == to && !is_here(from) || from == to && !passes(from) {
