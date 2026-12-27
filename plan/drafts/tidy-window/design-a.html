@@ -413,6 +413,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre {
 .small.A:not(.hasd) .ct { max-height: 145px; } .small.A:not(.hasd) .cb { margin-top: auto; }
 .ct .clip, .cb .out { font-stretch: 90%; padding: 0 5px; } .ct > .tn { font-size: 12px; font-stretch: 90%; } .cb .out { padding: 0 2px; } .cols > .col .lvb { gap: 4px; } .cols > .col .ms { padding: 0 3px; }
 .A .mct { max-height: none !important; gap: 4px; padding-bottom: 8px; } .mbody { flex: 1; min-height: 0; display: flex; gap: 8px; } .mbody .lv, .mbody .fd.v { height: 100%; } .mbody .lv { max-height: 330px; } .mbody .lv.v .offmark { left: 3px; bottom: 3px; } .mbody .rx { flex: 1; min-width: 0; } .mbody .chip { padding: 0 6px; } .mix > .col { flex-basis: 146px; } .mct .mread { flex: none; } .addc { flex-basis: 92px !important; }
+.cols > .col { min-width: 0; width: 82px; } .cols > .rowsc { width: 62px; } .rowsc .lab { margin-top: 3px; }
 </style>
 <div id="strip"><b>Drawing A: browser left, devices along the bottom</b><span>Song <button data-kind="busy">Busy</button><button data-kind="empty">Nearly empty</button></span><span>Window <button data-size="large">1440 × 900</button><button data-size="small">1080 × 600</button></span><span>Also <button data-state="">Ordinary</button><button data-state="live">Looping, solo</button><button data-state="unsaved">Not saved</button><button data-state="stopped">dawai stopped</button></span><span>No sound: it’s a drawing. Drag from the browser to a track, between two effects, or to Master. Right-click anything.</span></div>
 <div id="win"><div id="body"></div><svg id="wires" aria-hidden="true"></svg><div id="note" hidden></div><div id="pop" role="dialog" hidden></div><div id="tip" role="tooltip" hidden></div><i id="line" hidden></i><div id="ghost" hidden></div></div>
@@ -848,7 +849,7 @@ addEventListener("keydown", (e) => {
   if (e.metaKey && e.key === "Enter" && at) { const m = menuFor(at); if (m) { e.preventDefault(); S.at = `[data-f="${CSS.escape(at.dataset.f)}"]`; S.open = "menu-" + m[1]; render(); $("#pop button")?.focus(); return; } }
   const id = at?.dataset?.box ?? at?.dataset?.boxKey;
   if (id && e.altKey && up) { e.preventDefault(); const { t, i } = boxOf(id), to = i + (up > 0 ? 2 : -1); if (to >= 0 && to <= t.boxes.length) moveBox(id, t.id, to); return render(); }
-  if (id && (e.key === "Backspace" || e.key === "Delete")) { e.preventDefault(); const { t, i, b } = boxOf(id); keepPast(); take(t, i); notice(`${b.name} removed from ${t.name}`); return render(); }
+  if (id && (e.key === "Backspace" || e.key === "Delete")) { e.preventDefault(); const { t, i, b } = boxOf(id); keepPast(); take(t, i); const by = t.boxes[Math.min(i, t.boxes.length - 1)]; if (by) S.focus = at.dataset.f.replace(id, by.id); notice(`${b.name} removed from ${t.name}`); return render(); }
   if (at?.matches("[data-item]") && up) { e.preventDefault(); const l = $$("[data-item]"), n = l[l.indexOf(at) + (up > 0 ? 1 : -1)] ?? $(".find"); n.focus(); return; }
   if (at?.matches("[data-item][data-drag]") && e.key === "Enter") { e.preventDefault(); S.pre = at.dataset.drag.split(":")[1]; S.at = `.it.on`; S.open = "puton"; render(); $("#pop button")?.focus(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;

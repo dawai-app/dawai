@@ -21,3 +21,4 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; } .centre {
 .small.A:not(.hasd) .ct { max-height: 145px; } .small.A:not(.hasd) .cb { margin-top: auto; }
 .ct .clip, .cb .out { font-stretch: 90%; padding: 0 5px; } .ct > .tn { font-size: 12px; font-stretch: 90%; } .cb .out { padding: 0 2px; } .cols > .col .lvb { gap: 4px; } .cols > .col .ms { padding: 0 3px; }
 .A .mct { max-height: none !important; gap: 4px; padding-bottom: 8px; } .mbody { flex: 1; min-height: 0; display: flex; gap: 8px; } .mbody .lv, .mbody .fd.v { height: 100%; } .mbody .lv { max-height: 330px; } .mbody .lv.v .offmark { left: 3px; bottom: 3px; } .mbody .rx { flex: 1; min-width: 0; } .mbody .chip { padding: 0 6px; } .mix > .col { flex-basis: 146px; } .mct .mread { flex: none; } .addc { flex-basis: 92px !important; }
+.cols > .col { min-width: 0; width: 82px; } .cols > .rowsc { width: 62px; } .rowsc .lab { margin-top: 3px; }

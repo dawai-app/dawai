@@ -23,3 +23,4 @@
 .grow1.open .urow .addto { display: none; }
 .cols > .col:not(.sel, .rowsc) { flex-basis: 106px; } .col .clip { font-stretch: 90%; } .cols > .col:not(.sel) .ft .ms { padding: 0 3px; }
 .small .cols > .col.sel .cl .clip:not(.on) { display: none; }
+.cols > .col:not(.sel) .ft .bts { flex-wrap: wrap; } .cols > .col:not(.sel) .ft .out { flex: 0 0 100%; min-height: 24px; }
