@@ -1105,7 +1105,8 @@ pub struct SettingsNow {
     pub moving: Map<String, Json>,
     /// What has each of those: `{"n5": {"cutoff": {"does": "curve"}}}`. One that isn't here isn't known.
     pub movers: Map<String, Json>,
-    /// What isn't a number, with what's heard and the next edit that sets it to something else:
+    /// What isn't a number, a tempo, and how far a macro moves the tempo, with what's heard and the next edit that sets it to
+    /// something else:
     /// `{"n7": {"set.mute": {"is": false, "next": {"change": 412, "to": true}}}}`.
     pub waits: Map<String, Json>,
 }
@@ -1117,8 +1118,8 @@ impl SettingsNow {
         for one in waits {
             let of = now.waits.entry(one.id.to_string());
             of.or_insert_with(|| json!({}))[&one.field] = json!({
-                "is": switch_or_choice(&one.is),
-                "next": {"change": one.edit, "to": switch_or_choice(&one.to)},
+                "is": as_json(&one.is),
+                "next": {"change": one.edit, "to": as_json(&one.to)},
             });
         }
         for one in all {
@@ -1143,9 +1144,11 @@ impl SettingsNow {
     }
 }
 
-fn switch_or_choice(value: &Value) -> Json {
+/// A switch, a choice or a number.
+fn as_json(value: &Value) -> Json {
     match value {
         Value::Switch(on) => json!(on),
+        Value::Number(x) => json!(x),
         other => json!(other.text()),
     }
 }
@@ -2244,6 +2247,7 @@ mod tests {
             (Kind::Node, 9, "set.mute", false.into(), 412, true.into()),
             (Kind::Node, 10, "on", true.into(), 413, false.into()),
             (Kind::Cable, 5, "tap", "raw".into(), 414, "after".into()),
+            (Kind::Tempo, 1, "bpm", 91.0.into(), 417, 180.0.into()),
         ];
         let waits = waits.map(|(kind, id, field, is, edit, to)| stage::Waits {
             id: Id::new(kind, id),

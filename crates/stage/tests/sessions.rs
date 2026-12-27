@@ -102,6 +102,7 @@ fn many_sessions_go_right_and_try_everything() {
         "cancelling refused",
         "heard early",
         "a person set the same",
+        "a person set a tempo that waits",
         "landed at once: nobody can hear it",
         "nowhere while going round",
         "moved",
@@ -526,6 +527,8 @@ struct Session {
     swaps: Option<Dice>,
     /// The same for a person who sets what an agent's edit is still to set.
     presses: Option<Dice>,
+    /// The same for the song's tempo.
+    tempos: Option<Dice>,
     /// Some have, so the loop can be another than the one that was chosen.
     bars_moved: bool,
     /// The loops that players were asked for and that haven't come.
@@ -733,6 +736,7 @@ impl Session {
             bars: (seed % 5 == 3 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 3)),
             swaps: (seed % 5 == 4 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 4)),
             presses: (seed % 3 == 1 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 5)),
+            tempos: (seed % 3 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 6)),
             bars_moved: false,
             to_come: vec![],
             gave: BTreeSet::new(),
@@ -803,6 +807,7 @@ impl Session {
             self.moves_bars(counts);
             self.swaps_nodes(counts);
             self.sets_the_same(counts);
+            self.sets_a_tempo_that_waits(counts);
             self.looks_on(counts);
             for news in self.take_news() {
                 if let Told::Moved { from: Some(_), .. } = news.what {
@@ -1933,6 +1938,41 @@ impl Session {
             }
         }
         self.presses = Some(dice);
+    }
+
+    /// An agent sets the song's tempo for later, and a person sets it too, to the same or to another. That's heard at once, and mostly
+    /// undone again, some of it later.
+    fn sets_a_tempo_that_waits(&mut self, counts: &mut Counts) {
+        let Some(mut dice) = self.tempos.take() else {
+            return;
+        };
+        if dice.one_in(4) {
+            let tempos = self.stage.song().records().of(Kind::Tempo);
+            let id = dice.pick(tempos.map(|(id, _)| id).collect()).unwrap();
+            let [person, agent] = [0, 1].map(|n| By::new(&self.people[n], 0, 1));
+            let bpm = dice.whole(40, 300) as f64;
+            let later = dice.pick([When::Bar, When::FourBars]).unwrap();
+            let set = |bpm: f64| Step::set(id, "bpm", bpm);
+            let waits = self.asks(vec![set(bpm)], Ask::agent(agent).at(later), counts);
+            let to = if dice.one_in(3) { bpm } else { bpm + 1.0 };
+            let person = || Ask::person(person.clone());
+            if let Some(turned) = self.asks(vec![set(to)], person(), counts) {
+                let is_waiting = |stage: &Stage, number| {
+                    let mut all = stage.waiting().into_iter();
+                    all.any(|line| line.number == number)
+                };
+                if waits.is_some() && !is_waiting(&self.stage, turned) {
+                    assert_eq!(self.stage.sound().value(id, "bpm"), Some(to.into()));
+                    let what = "a person set a tempo that waits";
+                    *counts.entry(what.into()).or_default() += 1;
+                }
+                let when = dice.pick([When::Now, When::Now, When::Bar]).unwrap();
+                if !dice.one_in(3) {
+                    self.undoes(turned, person().at(when), counts);
+                }
+            }
+        }
+        self.tempos = Some(dice);
     }
 
     /// Puts bars into the whole song or takes some out, sometimes.

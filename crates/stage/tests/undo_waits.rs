@@ -788,3 +788,74 @@ fn a_node_goes_off_again_with_an_undo_while_a_swap_of_it_waits() {
     t.stage.play_to(8 * SAMPLES + 100);
     assert!(t.stage.sound() == t.stage.song().records());
 }
+
+/// The song's tempo, and how far a macro moves it. A person sets another number, or exactly the one that waits, and undoes that. What
+/// else waits lands on its own bar all the same.
+#[test]
+fn a_tempo_goes_like_a_knob_and_what_else_waits_keeps_its_bar() {
+    for (of_macro, is, waits) in [
+        (false, 120.0, 180.0),
+        (false, 120.0, 60.0),
+        (true, 10.0, -20.0),
+    ] {
+        for to in [is - 1.0, waits] {
+            let mut song = Song::new(translator::nodes());
+            let level = song.records().own_node(Id::MAIN, Part::Level).unwrap();
+            let mut id = song.records().of(Kind::Tempo).next().unwrap().0;
+            if of_macro {
+                id = song.new_id(Kind::Node);
+                let fields: [(&str, Value); 5] = [
+                    ("in", Id::SONG.into()),
+                    ("is", "macro".into()),
+                    ("name", "Energy".into()),
+                    ("on", true.into()),
+                    ("tempo", is.into()),
+                ];
+                song.edit(vec![Step::make(id, fields)], by("person"))
+                    .unwrap();
+            }
+            let mut stage = Stage::new(song, 48_000.0);
+            stage.play();
+            stage.play_to(100);
+            let field = if of_macro { "tempo" } else { "bpm" };
+            let set = |stage: &mut Stage, to: f64, ask: Ask| {
+                let steps = vec![Step::set(id, field, to)];
+                stage.edit(steps, ask).unwrap().unwrap().number
+            };
+            let heard = |stage: &Stage| {
+                let heard = stage.sound().value(id, field);
+                let told = stage.waits().into_iter().find(|one| one.id == id);
+                let told = told.map(|one| (one.field, one.is, one.edit, one.to));
+                (heard.unwrap().number().unwrap(), told)
+            };
+            let agents = set(&mut stage, waits, agent(When::AtBar(5)));
+            let told = Some((field.to_string(), is.into(), agents, waits.into()));
+            let quieter = vec![Step::set(level, "set.level", -9.0)];
+            stage.edit(quieter, agent(When::AtBar(4))).unwrap();
+            assert_eq!(heard(&stage), (is, told.clone()));
+
+            let turned = set(&mut stage, to, person());
+            assert_eq!(heard(&stage), (to, None));
+            stage.undo(turned, person()).unwrap();
+            assert_eq!(heard(&stage), (is, told));
+
+            let is_quieter =
+                |stage: &Stage| stage.sound().value(level, "set.level") == Some((-9.0).into());
+            // By when each lands, to the nearest 10 samples.
+            let bar = |stage: &Stage| stage.now().song.0 as f64 / 3_840.0;
+            while !is_quieter(&stage) {
+                assert!(bar(&stage) < 3.01, "it's still to land at {}", bar(&stage));
+                stage.play_to(stage.played() + 10);
+            }
+            assert!((bar(&stage) - 3.0).abs() < 0.01, "{}", bar(&stage));
+            assert_eq!(heard(&stage).0, is);
+            while heard(&stage).0 != waits {
+                assert!(bar(&stage) < 4.01, "it's still to land at {}", bar(&stage));
+                stage.play_to(stage.played() + 10);
+            }
+            assert!((bar(&stage) - 4.0).abs() < 0.01, "{}", bar(&stage));
+            assert_eq!(stage.waits(), []);
+            assert!(stage.sound() == stage.song().records());
+        }
+    }
+}
