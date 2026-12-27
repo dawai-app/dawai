@@ -889,6 +889,21 @@ fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
     assert_eq!(stored(&open), Some(600.0.into()));
 }
 
+/// The song closes with a hand on two knobs.
+#[test]
+fn a_drag_of_several_that_dawai_ends_is_one_change() {
+    let (mut open, filter) = with_a_filter(1_000.0, false);
+    let all = [("set.cutoff", 500.0), ("set.reso", 20.0)];
+    let to = all.map(|(field, x)| Step::set(filter, field, x));
+    let drag = Ask::person(by()).in_group("drag");
+    open.hand_turns(to.to_vec(), drag).unwrap();
+    let before = open.stage.song().since(0).count();
+    open.all_let_go();
+    let changes: Vec<_> = open.stage.song().since(0).skip(before).collect();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].facts.len(), 2);
+}
+
 /// Nothing that a hand does is refused today, so the refusal is one of another edit.
 #[test]
 fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
