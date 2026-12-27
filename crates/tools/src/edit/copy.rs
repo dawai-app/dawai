@@ -263,6 +263,7 @@ pub fn copy(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         Kind::Clip => clip(draft, fields, id),
         Kind::Track => track(draft, fields, id),
         Kind::Node => node::copy(draft, fields, id).map(|says| vec![Act::Said(says)]),
+        Kind::Rack => rack::copy(draft, fields, id).map(|says| vec![Act::Said(says)]),
         kind => {
             let what = with_article(kind.info().name);
             Err(Refusal::new(

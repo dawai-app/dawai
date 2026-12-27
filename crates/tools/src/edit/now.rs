@@ -2,6 +2,7 @@
 //! knowing that nobody would see from that. Only what's so because of this edit.
 use super::add::{Role, role};
 use super::ends::is_control;
+use super::members;
 use super::send::{is_loud, sent_to};
 use crate::about::{entries, info, inside, track_of};
 use crate::feeds_back;
@@ -51,7 +52,11 @@ impl Before {
             unused: tracks.iter().flat_map(|id| unused(reading, *id)).collect(),
             touched,
             off: switched(steps)
-                .filter(|id| is_off(reading.song, *id))
+                .flat_map(|id| match id.kind() {
+                    Kind::Rack => members(reading.song, id),
+                    _ => vec![id],
+                })
+                .filter(|id| !song::is_on(reading.song, *id))
                 .collect(),
         }
     }
@@ -63,10 +68,6 @@ fn switched(steps: &[Step]) -> impl Iterator<Item = Id> {
         Step::Set { id, field, .. } if field == "on" => Some(*id),
         _ => None,
     })
-}
-
-fn is_off(song: &Records, id: Id) -> bool {
-    song.value(id, "on") == Some(Value::Switch(false))
 }
 
 /// The nodes that sound from these tracks, or from anything on them, comes into. Whatever sound goes into on a track comes
@@ -261,7 +262,7 @@ fn worth_knowing(
         .into_iter()
         .filter(|id| id.kind() == Kind::Cable)
         .collect();
-    let on = before.off.iter().filter(|id| !is_off(song, **id));
+    let on = before.off.iter().filter(|id| song::is_on(song, **id));
     let on: BTreeSet<Id> = on.copied().collect();
     let new: Vec<Id> = new
         .into_iter()

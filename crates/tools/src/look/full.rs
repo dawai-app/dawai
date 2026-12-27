@@ -2,13 +2,14 @@
 //! `others`.
 use super::going::still_heard;
 use super::others::{a_macro, a_player, other, whole_song};
-use super::outline::{ends, mix, patch, waiting, with_what_it_plays};
+use super::outline::{ends, first_in, knob, mix, patch, waiting, with_what_it_plays};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
 use crate::about::{
     counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
 };
+use crate::edit::{is_macro, members, rack_of};
 use crate::names::{Of, Thing};
 use crate::performed::is_playing;
 use crate::places::{Bars, Note, Rows, plain};
@@ -64,6 +65,7 @@ pub fn in_full(reading: &Reading, thing: Thing, bars: Option<&str>) -> Result<Ve
         (Kind::Node, Some(Of::Setting(name))) => vec![setting(reading, id, name, bars)?],
         (Kind::Node, _) if owner == Some(Id::SONG) => vec![a_macro(reading, id)],
         (Kind::Node, _) => vec![node(reading, id)],
+        (Kind::Rack, _) => rack(reading, id),
         (Kind::Track, _) => track(reading, id, bars)?,
         (Kind::Clip, _) => clip(reading, id, bars)?,
         (Kind::Curve, _) => vec![curve(reading, id, bars)?],
@@ -117,7 +119,11 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
     let mut blocks = vec![Block {
         name: reading.names.name(id),
         head: text.join("\n  "),
-        shows: own().chain([id]).chain(joins).collect(),
+        shows: own()
+            .chain([id])
+            .chain(inside(song, id, Kind::Rack))
+            .chain(joins)
+            .collect(),
         ..Block::default()
     }];
     let mut holders = vec![id];
@@ -144,6 +150,46 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
     Ok(blocks)
 }
 
+/// What's in it, in the order of the sound, and what each knob moves. Then each of those in full.
+fn rack(reading: &Reading, id: Id) -> Vec<Block> {
+    let song = reading.song;
+    let track = song.get(id).and_then(Record::owner).unwrap_or(id);
+    let sound = reading.flow(track);
+    let mut held = members(song, id);
+    held.sort_by_key(|node| (first_in(&sound, *node), *node));
+    let off = match song.value(id, "on") {
+        Some(Value::Switch(false)) => ", switched off",
+        _ => "",
+    };
+    let mut text = vec![format!(
+        "{}, a rack on {}{off}",
+        reading.names.with_id(id),
+        reading.names.name(track)
+    )];
+    let all: Vec<String> = held.iter().map(|node| reading.short(*node)).collect();
+    text.push(format!("In it: {}", listed(&all)));
+    for node in held.iter().filter(|node| is_macro(song, **node)) {
+        let pinned = match song.value(*node, "pinned") {
+            Some(_) => ", pinned",
+            None => "",
+        };
+        text.push(format!("Knob {}{pinned}", knob(reading, *node)));
+    }
+    let mut blocks = vec![Block {
+        name: reading.names.name(id),
+        head: text.join("\n  "),
+        shows: vec![id],
+        ..Block::default()
+    }];
+    for node in held {
+        blocks.push(self::node(reading, node));
+        let mut boxed: Vec<Id> = inside(song, node, Kind::Node).collect();
+        boxed.sort();
+        blocks.extend(boxed.into_iter().map(|node| self::node(reading, node)));
+    }
+    blocks
+}
+
 /// Every setting it has, what moves each, and the lines of its lists.
 fn node(reading: &Reading, id: Id) -> Block {
     let song = reading.song;
@@ -157,8 +203,17 @@ fn node(reading: &Reading, id: Id) -> Block {
     if let Some(holder) = holder.filter(|holder| holder.kind() == Kind::Node) {
         text.push_str(&format!(" in {}", shown_name(song, holder)));
     }
+    let in_rack = rack_of(song, id);
+    if let Some(rack) = in_rack {
+        text.push_str(&format!(", in the rack {}", reading.names.name(rack)));
+    }
+    if song.value(id, "pinned").is_some() {
+        text.push_str(", pinned");
+    }
     if song.value(id, "on") == Some(Value::Switch(false)) {
         text.push_str(", switched off");
+    } else if !song::is_on(song, id) {
+        text.push_str(", off with its rack");
     }
     if reading.is_new(id) {
         text.push_str(", not heard yet");

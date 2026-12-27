@@ -21,6 +21,7 @@ mod listens;
 mod marks;
 mod move_clip;
 mod node;
+mod racks;
 mod sections;
 mod shape;
 mod tempo;

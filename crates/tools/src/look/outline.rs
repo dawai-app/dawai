@@ -8,6 +8,7 @@ use crate::about::{
     shown_name, time_in, timeline, title_of,
 };
 use crate::cue::{how_to_restart, solo};
+use crate::edit::{is_macro, members};
 use crate::heard::while_looping;
 use crate::names::Names;
 use crate::performed::{self, Playing, away, recording, together};
@@ -784,6 +785,49 @@ pub fn unused(reading: &Reading, track: Id) -> Vec<Id> {
     all.flat_map(|holder| reading.unused(holder)).collect()
 }
 
+/// A line for each rack on a track, with its knobs, in the order the sound goes through them. `sound` are the lines
+/// that show that.
+fn racks(reading: &Reading, track: Id, sound: &[String]) -> Vec<String> {
+    let mut racks: Vec<Id> = inside(reading.song, track, Kind::Rack).collect();
+    racks.sort_by_key(|rack| (first_in(sound, *rack), *rack));
+    let racks = racks.into_iter().map(|rack| {
+        let held = members(reading.song, rack).into_iter();
+        let (knobs, others): (Vec<Id>, Vec<Id>) = held.partition(|id| is_macro(reading.song, *id));
+        let knobs = knobs.into_iter().map(|id| {
+            let value = info(reading.song, id).and_then(|info| info.settings.first());
+            let value = value.map_or(String::new(), |one| reading.state(id, one));
+            let pinned = match reading.song.value(id, "pinned") {
+                Some(_) => ", pinned",
+                None => "",
+            };
+            format!("{} {value}{pinned}", reading.short(id))
+        });
+        let knobs: Vec<String> = knobs.collect();
+        let knobs = match knobs.is_empty() {
+            true => "no knobs yet".into(),
+            false => format!("knobs {}", listed(&knobs)),
+        };
+        // What no sound goes through isn't in the lines above.
+        let unsaid = others
+            .iter()
+            .filter(|id| first_in(sound, **id) == usize::MAX);
+        let unsaid: Vec<String> = unsaid.map(|id| reading.short(*id)).collect();
+        let also = match unsaid.is_empty() {
+            true => String::new(),
+            false => format!(". Also in it: {}", listed(&unsaid)),
+        };
+        format!("Rack {}: {knobs}{also}", reading.rack_in_flow(rack, true))
+    });
+    racks.collect()
+}
+
+/// Where something is first named in these lines, by its id in brackets.
+pub fn first_in(lines: &[String], id: Id) -> usize {
+    let all = lines.join("\n");
+    let at = [")", ","].map(|end| all.find(&format!("({id}{end}")));
+    at.into_iter().flatten().min().unwrap_or(usize::MAX)
+}
+
 /// The way sound goes, what's in each box, what moves what, triggers and sends.
 pub fn connections(reading: &Reading, track: Id) -> Vec<String> {
     let song = reading.song;
@@ -795,6 +839,9 @@ pub fn connections(reading: &Reading, track: Id) -> Vec<String> {
                 true => format!("Sound: {flow}"),
                 false => format!("In {}: {flow}", shown_name(song, holder)),
             });
+        }
+        if holder == track {
+            lines.extend(racks(reading, track, &lines));
         }
         let mut nodes: Vec<Id> = inside(song, holder, Kind::Node).collect();
         let is_box = |id: &Id| info(song, *id).is_some_and(|info| info.holds_nodes);

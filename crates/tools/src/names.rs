@@ -190,7 +190,10 @@ impl<'a> Names<'a> {
                 Kind::Sample,
                 Kind::Player,
             ];
-            for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {
+            for kind in alone
+                .into_iter()
+                .chain([Kind::Node, Kind::Clip, Kind::Rack])
+            {
                 for (id, _) in self.records.of(kind) {
                     let on = track_of(self.records, id).filter(|_| !alone.contains(&kind));
                     let name = plain(self.records.name(id).unwrap_or_default());
@@ -433,7 +436,7 @@ impl<'a> Names<'a> {
                     let all = self.records.of(kind).map(|(id, _)| id);
                     all.filter(|id| track_of(self.records, *id) == Some(holder))
                 };
-                let all = on(Kind::Node).chain(on(Kind::Clip));
+                let all = on(Kind::Node).chain(on(Kind::Clip)).chain(on(Kind::Rack));
                 let all: Vec<String> = all.map(|id| self.name(id)).collect();
                 let wrong = format!("There's no \"{name}\" on {of}");
                 Err(Refusal::new(wrong, format!("It has {}", listed(&all))))
@@ -714,9 +717,14 @@ impl<'a> Names<'a> {
         }
         for field in id.kind().info().fields {
             // What it belongs to isn't one, and a signature is written whole. How far a macro moves the tempo is a connection.
-            // Agents can't reach racks yet.
-            let is_a_macros =
-                id.kind() == Kind::Node && ["tempo", "rack", "pinned"].contains(&field.name);
+            // Which rack something is in is said with `group`, `move` and their like. Only a rack's macro can be pinned.
+            let is_pinnable = || {
+                let in_a_rack = self.records.value(id, "rack").is_some();
+                in_a_rack && crate::edit::is_macro(self.records, id)
+            };
+            let is_a_macros = id.kind() == Kind::Node
+                && (["tempo", "rack"].contains(&field.name)
+                    || field.name == "pinned" && !is_pinnable());
             if !is_a_macros && !["in", "set", "own", "top", "bottom"].contains(&field.name) {
                 add(field.name, id, Of::Field(field.name));
             }
@@ -752,7 +760,7 @@ impl Names<'_> {
         match id.kind() {
             Kind::Song => Some("song".into()),
             Kind::Track | Kind::Row | Kind::Sample | Kind::Player => own.map(str::to_string),
-            Kind::Node | Kind::Clip => match (track, own) {
+            Kind::Node | Kind::Clip | Kind::Rack => match (track, own) {
                 (None, own) => own.map(str::to_string),
                 (Some(track), Some(own)) => Some(self.on_track(track, own)),
                 (Some(track), None) => {
@@ -830,8 +838,10 @@ impl Names<'_> {
     /// The setting that a macro's name alone stands for.
     pub fn knob(&self, node: Id) -> Option<&'static str> {
         let in_song = self.records.get(node)?.owner() == Some(Id::SONG);
-        match &info(self.records, node)?.settings[..] {
-            [one] if in_song => Some(one.id),
+        let info = info(self.records, node)?;
+        match &info.settings[..] {
+            // A macro of a rack is on a track.
+            [one] if in_song || info.knob.is_some() => Some(one.id),
             _ => None,
         }
     }

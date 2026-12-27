@@ -728,7 +728,7 @@ fn has_effects(records: &Records) -> bool {
     let mut nodes = inside(records, Id::MAIN, Kind::Node);
     nodes.any(|node| {
         let is_own = records.get(node).is_some_and(|it| it.get("own").is_some());
-        !is_own && records.value(node, "on") == Some(Value::Switch(true))
+        !is_own && song::is_on(records, node)
     })
 }
 
