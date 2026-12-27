@@ -262,6 +262,8 @@ fn run() -> Result<(), Ended> {
     }
     // It reads nothing until a person opens one of them in a window.
     let browser = Browser::new(picked, Library::start()?);
+    let hears = browser.clone();
+    owner.ask(move |song| song.has_folders(hears))?;
     let takes_it = browser.clone();
     let app = App {
         secret: new_secret(32)?,

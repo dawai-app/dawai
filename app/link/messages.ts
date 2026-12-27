@@ -200,10 +200,14 @@ export interface Asks {
    *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Unmute" comes first. */
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
-   *  the song's, or one slice of it, which plays up to the next cut. One of the two. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
+   *  the song's, or one slice of it, which plays up to the next cut, or `in_folder` a sound in a folder that a person picked, by the
+   *  number its row has. One of the three. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
    *  such as a drum's, and else on middle C. `silent` is "not loaded" for a recording that dawai is still reading: that press isn't heard,
-   *  and a later one is. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
-  try_sound: { sound?: string; sample?: Id; pitch?: number; velocity: number; note: number };
+   *  and a later one is. One from a folder has to be read first, 30 seconds of it at most, so its answer can come later than
+   *  others asked after it: once it's heard, or a `refused` that says why it can't be, never where it is. If it's let go or another
+   *  is pressed before it's read, it isn't heard, and `silent` is "not loaded" too. Only for a dawai that has `folders` in
+   *  `takes`. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
+  try_sound: { sound?: string; sample?: Id; in_folder?: number; pitch?: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
   let_go_note: { note: number };
   /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
@@ -740,7 +744,7 @@ export interface Answer {
   silent?: Silent;
 }
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
- *  the recordings it plays is there yet. */
+ *  the recordings it plays is there yet, or it wasn't read from its folder in time. */
 export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";
 /** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
  *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */

@@ -71,7 +71,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 ## 7. Hearing and using a file (C-B2, C-B3)
 
 Both begin with a number. The module of part 3 gives an open file, or says why not: gone, only online, not allowed.
-- **Hearing** reads it piece by piece, on a thread that may hang.
+- **Hearing** reads its first 30 seconds into memory, on a thread that may hang, and then plays it as a guest ([core.md](../../core.md), "Trying something out"). It's `try_sound` with `in_folder`.
 - **Using** is as with a dropped file: copied into the song, then one ordinary edit. So a song never needs the folder again. The window says only the sound's number, on a connection like the one for a dropped file.
   - **The reading thread only hands over pieces,** to that connection's thread, which writes them where a dropped file's pieces wait and then calls `bring_in`. Not `bring_in` on the original itself: it holds the song's recordings while it copies, so a disk that hangs there would hold up every other one and leave half a file in the song's folder. It costs writing the file twice.
   - **Taking the folder out of the list** stops one that's on its way. A file that changes while it's read is refused.

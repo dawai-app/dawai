@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use tools::{BroughtIn, Imported, NotImported, Recording};
 
 /// 40 dB over full level. No recording is that loud, and a damaged one can be: a few wrong bytes make any number at all.
-const TOO_LOUD: f32 = 100.0;
+pub(crate) const TOO_LOUD: f32 = 100.0;
 
 /// The most bytes one sample takes in any file.
 const BIGGEST: u64 = 8;
