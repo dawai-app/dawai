@@ -118,7 +118,7 @@ fn a_row_has_one_clip_for_each_track() {
     refuses(
         &mut song,
         &["c62 in=t30 name=Three loop=4q from=0q row=r55"],
-        "c62.row: \"Bass\" (t30) already has a clip in \"Drop\" (r55): \"One\" (c60). Change c60, or choose another row.",
+        "c62.row: \"Bass\" (t30) already has a clip in \"Drop\" (r55): \"One\" (c60). Change c60, or choose another scene.",
     );
 }
 
@@ -221,7 +221,7 @@ fn a_clips_curve_only_moves_its_own_track() {
     refuses(
         &mut song,
         &["v60 in=c50 node=n54 setting=value"],
-        "v60.node: \"Answer\" (c50) only moves settings on \"Bass\" (t30), and \"Energy\" (n54) isn't there. Choose a node on that track, or put the curve in the arrangement.",
+        "v60.node: \"Answer\" (c50) only moves settings on \"Bass\" (t30), and \"Energy\" (n54) isn't there. Choose a device on that track, or put the curve in the arrangement.",
     );
     // In a box on the track is on the track, and the arrangement moves anything.
     does(
@@ -235,7 +235,7 @@ fn a_clips_curve_only_moves_its_own_track() {
     let refusal = refuses(
         &mut song,
         &["c50 in=t40"],
-        "v61.node: \"Answer\" (c50) only moves settings on \"Pads\" (t40), and \"Sway\" (n60) isn't there. Choose a node on that track, or put the curve in the arrangement.",
+        "v61.node: \"Answer\" (c50) only moves settings on \"Pads\" (t40), and \"Sway\" (n60) isn't there. Choose a device on that track, or put the curve in the arrangement.",
     );
     assert_eq!(refusal.causes[0].id, "c50".parse().ok());
     // Moving a track's own node is what's wrong, whatever a clip on that track does with it.
@@ -243,7 +243,7 @@ fn a_clips_curve_only_moves_its_own_track() {
     refuses(
         &mut song,
         &["n34 in=t40"],
-        "n34.in: it's one of the nodes \"Bass\" (t30) always has. Change its settings instead. It only goes when its track does.",
+        "n34.in: it's one of the devices \"Bass\" (t30) always has. Change its settings instead. It only goes when its track does.",
     );
 }
 
@@ -449,7 +449,7 @@ fn sound_only_leaves_a_box_through_the_box() {
     refuses(
         &mut song,
         &["w66 from=n52 to=n53 into=out"],
-        "w66.from: only what's directly in \"Kick\" (n53) can go in there. Connect a node that's in n53.",
+        "w66.from: only what's directly in \"Kick\" (n53) can go in there. Connect a device that's in n53.",
     );
     // A box is one thing: what's in it can't move it, or go out through something and come back.
     refuses(
@@ -547,18 +547,18 @@ fn a_track_keeps_its_own_nodes() {
     assert_eq!(
         refusal.to_string(),
         format!(
-            "{level}: it's one of the nodes \"Bass\" (t30) always has. Change its settings instead. It only goes when its track does."
+            "{level}: it's one of the devices \"Bass\" (t30) always has. Change its settings instead. It only goes when its track does."
         )
     );
     refuses(
         &mut song,
         &["t60 name=Bare colour=1 order=9.0"],
-        "t60: a track needs its own \"arrive\". Make a track's own nodes in the same edit, with 'own' on.",
+        "t60: a track needs its own \"arrive\". Make a track's own devices in the same edit, with 'own' on.",
     );
     refuses(
         &mut song,
         &["n60 in=t30 is=leave name=Another on=yes"],
-        "n60.is: \"leave\" is only for a track's own nodes, which are made with it. Use the one the track has.",
+        "n60.is: \"leave\" is only for a track's own devices, which are made with it. Use the one the track has.",
     );
     refuses(
         &mut song,
@@ -1021,7 +1021,7 @@ fn a_node_that_moves_still_fits_with_what_comes_with_it() {
     refuses(
         &mut song,
         &["n60 in=t40"],
-        "v61.node: \"Answer\" (c50) only moves settings on \"Bass\" (t30), and \"Sway\" (n60) isn't there. Choose a node on that track, or put the curve in the arrangement.",
+        "v61.node: \"Answer\" (c50) only moves settings on \"Bass\" (t30), and \"Sway\" (n60) isn't there. Choose a device on that track, or put the curve in the arrangement.",
     );
     refuses(
         &mut song,

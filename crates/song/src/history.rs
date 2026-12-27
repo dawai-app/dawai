@@ -419,8 +419,10 @@ impl History {
             Why::GoneSince if first.cause != first.id => {
                 let (id, kind) = (first.cause, first.cause.kind());
                 match self.called(records, id, change) {
-                    Some(name) if !name.is_empty() => format!("removed the {kind} {name:?} ({id})"),
-                    _ => format!("removed the {kind} {id}"),
+                    Some(name) if !name.is_empty() => {
+                        format!("removed the {} {name:?} ({id})", kind.called())
+                    }
+                    _ => format!("removed the {} {id}", kind.called()),
                 }
             }
             Why::GoneSince => "removed it".into(),

@@ -656,11 +656,13 @@ impl<'a> Names<'a> {
         name.unwrap_or_else(|| self.name(row))
     }
 
-    /// `Row 1`, or the first number that's free.
+    /// `Scene 1`, or the first number that's free. Older songs call their scenes `Row 1`, which takes the number too.
     pub fn free_row(&self) -> String {
-        let mut all = (1..).map(|n| format!("Row {n}"));
-        let free = all.find(|name| !self.is_called(name));
-        free.expect("the numbers never run out")
+        let free = (1..).find(|n| {
+            let taken = |word| self.is_called(&format!("{word} {n}"));
+            !taken("Scene") && !taken("Row")
+        });
+        format!("Scene {}", free.expect("the numbers never run out"))
     }
 
     /// The part of something that comes after the dot.

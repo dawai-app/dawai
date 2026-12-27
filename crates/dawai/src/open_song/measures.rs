@@ -82,7 +82,7 @@ impl OpenSong {
         })?;
         let taken = self.stage.settings();
         match { taken.iter() }.any(|one| one.node == node && one.setting == setting) {
-            true => Err("A hand, a ramp or a player has it right now".into()),
+            true => Err("A hand, a fade or a player has it right now".into()),
             false => Ok((node, setting)),
         }
     }

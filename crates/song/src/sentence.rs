@@ -336,12 +336,11 @@ impl Items<'_> {
         }
     }
 
-    /// `bar 29`, or `row Verse` in the grid.
+    /// `bar 29`, or `scene Verse` in the grid.
     fn clip_place(&self, side: Side, clip: Id) -> String {
         self.value(side, clip, Field::own("at")).unwrap_or_else(|| {
             let row = self.sides.named(side, clip, "row");
-            let row = row.map(|row| self.sides.name(side, row));
-            format!("row {}", row.unwrap_or("Untitled".into()))
+            row.map_or("scene Untitled".into(), |row| self.sides.scene(side, row))
         })
     }
 
@@ -521,7 +520,9 @@ impl Items<'_> {
             counts[one.kind() as usize] += 1;
         }
         let some = KINDS.iter().zip(counts).filter(|(_, n)| *n > 0);
-        let words: Vec<_> = some.map(|(kind, n)| counted(n, kind.name)).collect();
+        let words: Vec<_> = some
+            .map(|(kind, n)| counted(n, kind.kind.called()))
+            .collect();
         match words.is_empty() {
             true => String::new(),
             false => format!(", with {}", words.join(", ")),
@@ -536,7 +537,7 @@ impl Items<'_> {
         }
         let noun = match small.kind {
             Kind::Entry => "line",
-            kind => kind.info().name,
+            kind => kind.called(),
         };
         if small.added + small.deleted == 0 {
             return match (small.changed, small.one) {
@@ -679,7 +680,7 @@ impl Items<'_> {
     fn sort(&self, item: &Item) -> (Did, &'static str) {
         let noun = match item.id().kind() {
             Kind::Cable => "connection",
-            kind => kind.info().name,
+            kind => kind.called(),
         };
         match item {
             Item::Made(_) => (Did::Added, noun),
@@ -712,7 +713,7 @@ impl Did {
 }
 
 fn order_changed(kind: Kind) -> String {
-    format!("changed the order of the {kind}s")
+    format!("changed the order of the {}s", kind.called())
 }
 
 fn from_to(was: Option<String>, is: Option<String>) -> String {
@@ -730,7 +731,7 @@ fn field_words(name: &'static str) -> &'static str {
         "beats" => "length in beats",
         "bpm" => "tempo",
         "by" => "owner",
-        "file" => "recording",
+        "file" => "sample",
         "for" | "len" => "length",
         "from" => "start",
         "loop_from" => "loop start",

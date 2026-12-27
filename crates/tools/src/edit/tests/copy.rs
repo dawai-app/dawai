@@ -120,7 +120,7 @@ fn a_clip_goes_into_a_row() {
     let says = no_ids(&desk.does(json!([{"copy": "bass/answer", "row": true}])));
     assert_eq!(
         says,
-        "Copied Bass/Answer as Bass/Answer in Row 2, which is new. It goes round every 4 bars, and has 3 notes. \
+        "Copied Bass/Answer as Bass/Answer in Scene 2, which is new. It goes round every 4 bars, and has 3 notes. \
          It isn't heard until it's launched. Both are called Answer: bass/answer is this one, and the first is bass@1"
     );
     for (step, wrong) in [

@@ -345,18 +345,18 @@ fn a_row_with_a_clip_for_each_track_is_one_edit() {
         {"add": "node", "is": "notes", "to": "low", "inside": [{"is": "saw"}]},
         {"add": "track", "name": "High"},
         {"add": "node", "is": "notes", "to": "high", "inside": [{"is": "saw"}]},
-        {"add": "clip", "to": "low", "name": "Round", "row": "Row 1", "loop": "4 bars", "notes": "1|1 C2 1\n4|4 G1 1"},
-        {"add": "clip", "to": "high", "name": "Seven", "row": "row 1", "loop": "2 bars", "signature": "7/8",
+        {"add": "clip", "to": "low", "name": "Round", "row": "Scene 1", "loop": "4 bars", "notes": "1|1 C2 1\n4|4 G1 1"},
+        {"add": "clip", "to": "high", "name": "Seven", "row": "scene 1", "loop": "2 bars", "signature": "7/8",
          "notes": "2|1 C5 .5"},
         {"set": {"low/round.loop": "2 bars"}},
     ]));
     let says = no_ids(&says);
     let unheard = "It isn't heard until it's launched";
     for line in [
-        "Added the row Row 1".into(),
+        "Added the row Scene 1".into(),
         "Added the row Verse".into(),
         format!(
-            "Added High/Seven in Row 1. It goes round every 2 bars, and has 1 note. It counts in 7/8. {unheard}"
+            "Added High/Seven in Scene 1. It goes round every 2 bars, and has 1 note. It counts in 7/8. {unheard}"
         ),
     ] {
         assert!(says.lines().any(|one| one == line), "{line}\n\n{says}");
@@ -430,16 +430,16 @@ fn a_clip_goes_in_the_first_row_where_its_track_has_none() {
     ]));
     let says = no_ids(&says);
     for line in [
-        "Low/A in Row 1, which is new. It",
-        "High/B in Row 1. It",
-        "Low/C in Row 2, which is new. It",
+        "Low/A in Scene 1, which is new. It",
+        "High/B in Scene 1. It",
+        "Low/C in Scene 2, which is new. It",
     ] {
         assert!(says.contains(line), "{line}\n\n{says}");
     }
-    let says = no_ids(&desk.does(json!([in_any("high", "D"), {"remove": "Row 1"}])));
-    assert!(says.contains("High/D in Row 2. It"), "{says}");
+    let says = no_ids(&desk.does(json!([in_any("high", "D"), {"remove": "Scene 1"}])));
+    assert!(says.contains("High/D in Scene 2. It"), "{says}");
     assert!(
-        says.ends_with("Removed Row 1, and with it 2 clips"),
+        says.ends_with("Removed Scene 1, and with it 2 clips"),
         "{says}"
     );
 }
@@ -458,7 +458,7 @@ fn a_clip_that_has_no_place_in_the_grid_is_refused() {
     for (step, says) in [
         (clip(json!({"at": "17|1"})), "A clip is either on the timeline or in the grid. Use \"at\" and \"for\", or only \"row\"".to_string()),
         (clip(json!({"for": "4 bars"})), "A clip is either on the timeline or in the grid. ".into()),
-        (clip(json!({"row": null})), "A new clip needs a place. Use \"at\": \"17|1\" for the timeline, or \"row\": \"Row 1\" for the grid".into()),
+        (clip(json!({"row": null})), "A new clip needs a place. Use \"at\": \"17|1\" for the timeline, or \"row\": \"Scene 1\" for the grid".into()),
         (clip(json!({"row": true, "loop": null})), "A clip in the grid needs \"loop\", such as \"4 bars\". ".into()),
         (clip(json!({"row": 1})), "\"row\" takes the name of a row, or true. ".into()),
         (

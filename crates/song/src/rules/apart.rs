@@ -52,7 +52,7 @@ pub(super) fn has_its_place(records: &Records, id: Id) -> Result<(), Refusal> {
         Kind::Clip => {
             let (row, track, clip) = (named("row"), named("in"), name(records, other));
             let wrong = format!("{track} already has a clip in {row}: {clip}");
-            ("row", wrong, fix("row"))
+            ("row", wrong, fix("scene"))
         }
         Kind::Curve => {
             let (setting, node, place) = (value("setting"), named("node"), named("in"));

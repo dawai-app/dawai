@@ -30,7 +30,7 @@
     {
       "number": 419,
       "who": "p1",
-      "title": "Ramp Energy to 90 % over 4 bars",
+      "title": "Fade Energy to 90 % over 4 bars",
       "tracks": [],
       "cue": true,
       "asked": "bar",

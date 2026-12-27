@@ -472,8 +472,8 @@ impl SongDraft<'_> {
                 return Ok(*row);
             }
             RowAt::In(row) => {
-                let wrong = format!("there's no row {row}");
-                return refuse(wrong, "Name a row that's there", Why::NotThere, *row);
+                let wrong = format!("there's no scene {row}");
+                return refuse(wrong, "Name a scene that's there", Why::NotThere, *row);
             }
             RowAt::Free(name) => {
                 let records = self.records();

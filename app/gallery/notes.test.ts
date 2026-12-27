@@ -655,13 +655,13 @@ test("the note tools are dawai's list: a new one shows up, drums have no octaves
   assert.equal(await tool("Stutter").getAttribute("title"), "Cuts each note in four.");
   await click(0.6, 36);
   await acts(page);
-  await tool("Snap to grid").click();
+  await tool("Quantize").click();
   await edits(page, 1);
   assert.deepEqual(await asked(page), [[{ do: "shape", in: id, tool: "snap", with: { grid: "1/16" }, notes: [notes[0]] }]]);
   assert.deepEqual(await problems(page), []);
   await page.getByRole("button", { name: /^Grid:/ }).click();
   await page.getByRole("menuitemcheckbox", { name: "Off" }).or(page.getByRole("menuitem", { name: "Off" })).or(page.getByRole("menuitemradio", { name: "Off" })).click();
-  assert.deepEqual([await tool("Snap to grid").isDisabled(), await tool("Snap to grid").getAttribute("title"), await tool("Reverse").isDisabled()], [true, "The grid is off", false]);
+  assert.deepEqual([await tool("Quantize").isDisabled(), await tool("Quantize").getAttribute("title"), await tool("Reverse").isDisabled()], [true, "The grid is off", false]);
   await tool("Octave up").waitFor();
   await page.getByRole("button", { name: "Drums", exact: true }).click();
   await tool("Reverse").waitFor();

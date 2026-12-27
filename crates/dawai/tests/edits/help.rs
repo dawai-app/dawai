@@ -223,8 +223,8 @@ fn rows_and_their_clips_are_saved() {
     let (folder, mut desk) = Folder::desk("rows");
     desk.does(song());
     desk.does(json!([
-        {"add": "row", "name": "Row 1"},
-        {"add": "clip", "to": "bass", "name": "Round", "row": "Row 1", "loop": "1 bar", "signature": "7/8",
+        {"add": "row", "name": "Scene 1"},
+        {"add": "clip", "to": "bass", "name": "Round", "row": "Scene 1", "loop": "1 bar", "signature": "7/8",
          "notes": "1|1 C2 1 v100"},
         {"add": "clip", "to": "drums", "name": "Beat", "row": true, "loop": "1 bar", "notes": "1|1 C2 .25 v110"}
     ]));
