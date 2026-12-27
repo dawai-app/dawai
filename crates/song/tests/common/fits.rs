@@ -243,7 +243,7 @@ impl Fits<'_> {
     }
 
     /// With a rack off, the sound of one thing never gets anywhere twice because of it. Here every way there is is walked, from
-    /// each source, and any two that end in the same place are compared.
+    /// each source, but for what goes back on a circle, and any two that end in the same place are compared.
     fn racks_off(&mut self) {
         let mut found = false;
         for rack in self.all(Kind::Rack) {
@@ -270,7 +270,8 @@ impl Fits<'_> {
         })
     }
 
-    /// Every way through the rack's track from where sound comes from to anywhere outside the rack, never through one thing twice.
+    /// Every way through the rack's track from where sound comes from to anywhere outside the rack. A cable on a circle that goes to
+    /// what's nearer to a source, or as near and with a lower id, isn't on any.
     fn ways_with_it_off(&self, rack: Id) -> Vec<Vec<End>> {
         let track = self.id(rack, "in").unwrap();
         let is_here = |id: Id| id.kind() == Kind::Node && self.id(id, "in") == Some(track);
@@ -330,6 +331,26 @@ impl Fits<'_> {
         let starts: BTreeSet<End> = starts
             .filter(|(id, _)| !is_here(*id) || !passes(*id))
             .collect();
+        // How many cables away each thing is, from the nearest start.
+        let far = |from: &BTreeSet<End>| {
+            let mut far: BTreeMap<End, usize> = from.iter().map(|end| (*end, 0)).collect();
+            for n in 0..cables.len() {
+                for (from, to) in &cables {
+                    if far.get(from) == Some(&n) {
+                        far.entry(*to).or_insert(n + 1);
+                    }
+                }
+            }
+            far
+        };
+        let first = far(&starts);
+        let place = |end: &End| (first.get(end).copied(), end.0);
+        let goes_back = |(from, to): &(End, End)| {
+            place(to) <= place(from) && far(&BTreeSet::from([*to])).contains_key(from)
+        };
+        let back: Vec<bool> = cables.iter().map(goes_back).collect();
+        let mut back = back.into_iter();
+        cables.retain(|_| !back.next().unwrap());
         let mut left: Vec<Vec<End>> = starts.into_iter().map(|end| vec![end]).collect();
         let mut all = vec![];
         while let Some(way) = left.pop() {

@@ -1034,12 +1034,20 @@ fn a_racks_switch_is_undone_as_a_value() {
     let (steps, rack) = t.stage.make_steps(of);
     t.stage.edit(steps, person()).unwrap();
     let off = |t: &Tried| t.stage.sound().value(rack, "on") == Some(false.into());
-    let switch = vec![Step::set(rack, "on", false)];
-    let edit = t.stage.edit(switch.clone(), agent(When::AtBar(5)));
+    let switch = |t: &mut Tried, on: bool| {
+        t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            draft.switch_rack(rack, on).unwrap();
+            draft.done().0
+        })
+    };
+    let steps = switch(&mut t, false);
+    let edit = t.stage.edit(steps, agent(When::AtBar(5)));
     let waits = edit.unwrap().unwrap().number;
     assert_eq!((off(&t), t.waiting()), (false, vec![waits]));
     // The person sets just what waits, and is heard at once.
-    let edit = t.stage.edit(switch, person()).unwrap().unwrap();
+    let steps = switch(&mut t, false);
+    let edit = t.stage.edit(steps, person()).unwrap().unwrap();
     assert_eq!((off(&t), t.waiting()), (true, vec![]));
     t.undo(edit.number, person());
     assert_eq!((off(&t), t.waiting()), (false, vec![waits]));
@@ -1047,6 +1055,14 @@ fn a_racks_switch_is_undone_as_a_value() {
     assert!(!off(&t));
     t.in_bar(5);
     assert!(off(&t));
+    // The same when it's switched on again.
+    let steps = switch(&mut t, true);
+    let edit = t.stage.edit(steps, agent(When::AtBar(9)));
+    edit.unwrap().unwrap();
+    assert!(off(&t));
+    let steps = switch(&mut t, true);
+    t.stage.edit(steps, person()).unwrap().unwrap();
+    assert_eq!((off(&t), t.waiting()), (false, vec![]));
     assert!(t.stage.sound() == t.stage.song().records());
 }
 

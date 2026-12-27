@@ -1,16 +1,13 @@
 //! A rack that's off lets sound through as if each node in it were off. Where sound comes into it, splits and joins again, or
 //! where there's a way past it, the same sound would then come out twice, and louder than it went in. So that's refused.
 //!
-//! Only the rack's own track is looked at. Sound that goes round through a Delay may do so, as always: no way here goes through
-//! one thing twice.
+//! Only the rack's own track is looked at. Sound that goes round through a Delay may do so, as always, and what goes back isn't
+//! a way past anything. So of two ways that split and join on such a circle, one that goes back isn't noticed.
 use super::loops::joins_sound;
 use crate::lookup::{is_own, node};
 use crate::value::Field;
 use crate::{Fact, Id, Kind, Record, Records, Refusal, Value};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-
-/// So many steps are looked at where nodes lead to each other in circles. Nobody gets near it by hand. Past it, it's refused.
-const MOST_STEPS: usize = 20_000;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn is_off(rack: &Record) -> bool {
     rack.get("on").and_then(Value::switch) == Some(false)
@@ -111,13 +108,47 @@ fn twice(records: &Records, rack: Id) -> Option<Twice> {
     }
     // Only what some sound gets to, and what's heard outside the rack.
     let sounds = |id: &Id| !here.contains(id) || !passes(id);
+    let sources: Vec<Id> = all.iter().map(|way| way.from).filter(sounds).collect();
     let ways = Ways::new(&all, here.clone());
-    let heard = ways.reached(all.iter().map(|way| way.from).filter(sounds), true);
-    let out = ways.reached(all.iter().map(|way| way.to).filter(|id| !is_in(id)), false);
-    all.retain(|way| heard.contains(&way.from) && out.contains(&way.to));
-    let ways = Ways::new(&all, here.clone());
-    let mut inside = here.iter().filter(|id| is_in(id) && heard.contains(id));
+    let heard = ways.reached(sources, true, None);
+    let out = all.iter().map(|way| way.to).filter(|id| !is_in(id));
+    let out = ways.reached(out, false, None);
+    // And nothing that goes back: a cable on a circle, to what sound gets to first. Each circle has one, and without them
+    // sound still gets to all that it got to.
+    let goes_back = |way: &Way| {
+        here.contains(&way.to)
+            && heard.place(way.to) <= heard.place(way.from)
+            && ways.reached([way.to], true, None).has(way.from)
+    };
+    let stays = |way: &Way| heard.has(way.from) && out.has(way.to) && !goes_back(way);
+    let left: Vec<Way> = all.iter().copied().filter(stays).collect();
+    let ways = Ways::new(&left, here.clone());
+    let mut inside = here.iter().filter(|id| is_in(id) && heard.has(**id));
     inside.find_map(|id| ways.past(*id))
+}
+
+/// What was found, in the order it was found in, and the cable that led there.
+#[derive(Default)]
+struct Found {
+    order: Vec<Id>,
+    by: BTreeMap<Id, (usize, Option<Way>)>,
+}
+
+impl Found {
+    fn add(&mut self, id: Id, by: Option<Way>) {
+        if !self.has(id) {
+            self.by.insert(id, (self.order.len(), by));
+            self.order.push(id);
+        }
+    }
+
+    fn has(&self, id: Id) -> bool {
+        self.by.contains_key(&id)
+    }
+
+    fn place(&self, id: Id) -> Option<usize> {
+        self.by.get(&id).map(|(place, _)| *place)
+    }
 }
 
 impl Ways {
@@ -143,141 +174,68 @@ impl Ways {
         self.before.get(&id).map_or(&[], Vec::as_slice)
     }
 
-    /// These and all that sound gets to from them, or with `on` false all that it comes from. It goes through nothing elsewhere.
-    fn reached(&self, from: impl Iterator<Item = Id>, on: bool) -> BTreeSet<Id> {
-        let mut left: Vec<Id> = from.collect();
-        let mut found: BTreeSet<Id> = left.iter().copied().collect();
-        while let Some(at) = left.pop() {
-            let ways = if on { self.after(at) } else { self.before(at) };
-            for way in ways {
-                let next = if on { way.to } else { way.from };
-                if found.insert(next) && self.here.contains(&next) {
-                    left.push(next);
+    /// These and all that sound gets to from them, or with `on` false all that it comes from. The nearest come first, and of
+    /// those the lowest id, so the same song always gives the same order. It goes through nothing elsewhere, nor through `but`.
+    fn reached(&self, from: impl IntoIterator<Item = Id>, on: bool, but: Option<Id>) -> Found {
+        let mut found = Found::default();
+        let from = from.into_iter().filter(|id| Some(*id) != but);
+        let mut nearest: BTreeMap<Id, Option<Way>> = from.map(|id| (id, None)).collect();
+        while !nearest.is_empty() {
+            let mut next = BTreeMap::new();
+            for (id, by) in nearest {
+                found.add(id, by);
+                // Sound that leaves for another track and comes back from there isn't followed.
+                if by.is_some() && !self.here.contains(&id) {
+                    continue;
+                }
+                for way in if on { self.after(id) } else { self.before(id) } {
+                    let to = if on { way.to } else { way.from };
+                    if Some(to) != but {
+                        next.entry(to).or_insert(Some(*way));
+                    }
                 }
             }
+            next.retain(|id, _| !found.has(*id));
+            nearest = next;
         }
         found
     }
 
-    /// A way that sound can go besides the one through this node, from something before it to something after it.
+    /// Whether something before this node leads to something after it without going through it, and how.
     fn past(&self, through: Id) -> Option<Twice> {
-        // What it leads to and that leads to it again, through a Delay. Mostly that's only the node itself.
-        let after = self.reached([through].into_iter(), true);
-        let mut round = self.reached([through].into_iter(), false);
-        round.retain(|id| after.contains(id) && self.here.contains(id));
-        let comes_in = |id: &Id| {
-            let mut before = self.before(*id).iter();
-            before.any(|way| !round.contains(&way.from))
-        };
-        let first = round.iter().copied().filter(comes_in);
-        let mut left: Vec<Vec<Id>> = first.map(|id| vec![id]).collect();
-        let mut steps = 0;
-        while let Some(line) = left.pop() {
-            let (first, last) = (*line.first()?, *line.last()?);
-            let mut leaves = self
-                .after(last)
-                .iter()
-                .filter(|way| !round.contains(&way.to));
-            if line.contains(&through)
-                && leaves.next().is_some()
-                && let Some(twice) = self.past_a_line(&line, through, &round)
-            {
-                return Some(twice);
-            }
-            for way in self.after(last) {
-                if !round.contains(&way.to) || line.contains(&way.to) {
-                    continue;
-                }
-                steps += 1;
-                if steps > MOST_STEPS {
-                    return Some(Twice {
-                        from: first,
-                        through,
-                        to: way.to,
-                        past: vec![first, way.to],
-                        cables: BTreeSet::from([way.cable]),
-                    });
-                }
-                left.push([&line[..], &[way.to]].concat());
-            }
-        }
-        None
-    }
-
-    /// The same for sound that goes along this line, where everything in `round` leads to everything else in it.
-    fn past_a_line(&self, line: &[Id], through: Id, round: &BTreeSet<Id>) -> Option<Twice> {
-        let at = line.iter().position(|id| *id == through)?;
-        let (first, last) = (*line.first()?, *line.last()?);
-        let outside = |ways: &[Way], on: bool| {
-            let ends = ways.iter().map(|way| if on { way.to } else { way.from });
-            let ends = ends.filter(|id| !round.contains(id));
-            // Sound that leaves for another track and comes back from there isn't followed.
-            let (here, away): (Vec<Id>, Vec<Id>) = ends.partition(|id| self.here.contains(id));
-            let mut all = self.reached(here.into_iter(), on);
-            all.extend(away);
-            all
-        };
-        let mut starts = outside(self.before(first), false);
-        let mut ends = outside(self.after(last), true);
-        starts.extend(&line[..at]);
-        ends.extend(&line[at + 1..]);
-        // From all of those at once, by the fewest cables.
-        let mut came: BTreeMap<Id, Way> = BTreeMap::new();
-        let mut left: VecDeque<Id> = starts.iter().copied().collect();
-        while let Some(at) = left.pop_front() {
-            for way in self.after(at) {
-                // What's elsewhere can be both, such as a track that sends sound here and gets it back.
-                let is_end = ends.contains(&way.to);
-                let is_known = starts.contains(&way.to) && !is_end || came.contains_key(&way.to);
-                if way.to == through || is_known {
-                    continue;
-                }
-                came.insert(way.to, *way);
-                if is_end {
-                    return Some(self.told(through, *way, &came, &starts));
-                }
-                left.push_back(way.to);
-            }
-        }
-        None
-    }
-
-    /// Goes back from the last cable of the way that isn't through it.
-    fn told(
-        &self,
-        through: Id,
-        last: Way,
-        came: &BTreeMap<Id, Way>,
-        starts: &BTreeSet<Id>,
-    ) -> Twice {
-        let (mut past, mut cables) = (vec![last.to], BTreeSet::new());
-        let mut way = last;
-        loop {
+        let before = self.reached([through], false, None);
+        let after = self.reached([through], true, None);
+        let found = self.reached(before.order.iter().copied(), true, Some(through));
+        let goes_on = |id: &&Id| before.has(**id) || self.here.contains(*id);
+        let mut ways = (found.order.iter().filter(goes_on)).flat_map(|id| self.after(*id));
+        let last = *ways.find(|way| way.to != through && after.has(way.to))?;
+        // Back from there to where the two ways split.
+        let (mut first, mut past) = (last, vec![last.to]);
+        let mut cables = BTreeSet::from([last.cable]);
+        while let Some(way) = found.by.get(&first.from).and_then(|(_, by)| *by) {
+            past.push(first.from);
             cables.insert(way.cable);
-            past.push(way.from);
-            match came.get(&way.from).filter(|_| !starts.contains(&way.from)) {
-                Some(before) => way = *before,
-                None => break,
-            }
+            first = way;
         }
+        past.push(first.from);
         past.reverse();
-        cables.extend(self.between(way.from, through));
+        cables.extend(self.between(first.from, through));
         cables.extend(self.between(through, last.to));
-        Twice {
-            from: way.from,
+        Some(Twice {
+            from: first.from,
             through,
             to: last.to,
             past,
             cables,
-        }
+        })
     }
 
     /// The cables on every way from here to there.
     fn between(&self, from: Id, to: Id) -> BTreeSet<Id> {
-        let after = self.reached([from].into_iter(), true);
-        let before = self.reached([to].into_iter(), false);
+        let after = self.reached([from], true, None);
+        let before = self.reached([to], false, None);
         let all = self.after.values().flatten();
-        let on_it = all.filter(|way| after.contains(&way.from) && before.contains(&way.to));
+        let on_it = all.filter(|way| after.has(way.from) && before.has(way.to));
         on_it.map(|way| way.cable).collect()
     }
 }

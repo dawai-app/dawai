@@ -190,11 +190,11 @@ impl SongDraft<'_> {
     pub fn switch_rack(&mut self, rack: Id, on: bool) -> Result<(), Refusal> {
         self.whole(|draft| {
             draft.in_rack(rack)?;
-            match (on, draft.is_rack_off(rack)) {
-                (true, true) => draft.step(Step::clear(rack, "on")),
-                (false, false) => draft.step(Step::set(rack, "on", false)),
-                _ => Ok(()),
-            }
+            // Also if it's so already: it may wait still, and then a person who does it hears it at once.
+            draft.step(match on {
+                true => Step::clear(rack, "on"),
+                false => Step::set(rack, "on", false),
+            })
         })
     }
 

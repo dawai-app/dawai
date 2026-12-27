@@ -50,7 +50,7 @@ pub enum Push {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoPush {
     NoLimiter,
-    /// This limiter is switched off.
+    /// This limiter is switched off, or this rack that it's in.
     Off(Id),
     /// A cable from this moves it.
     MovedBy(Id),
@@ -62,8 +62,10 @@ pub enum NoPush {
 /// off, or that something moves, every try would sound the same.
 pub fn can_find_push(records: &Records) -> Result<(Id, &'static str), NoPush> {
     let (node, setting) = records.final_mix_louder().ok_or(NoPush::NoLimiter)?;
-    if records.value(node, "on") == Some(false.into()) {
-        return Err(NoPush::Off(node));
+    let rack = records.value(node, "rack").and_then(|rack| rack.id());
+    let is_off = |id: &Id| records.value(*id, "on") == Some(false.into());
+    if let Some(off) = [Some(node), rack].into_iter().flatten().find(is_off) {
+        return Err(NoPush::Off(off));
     }
     let from = records.naming_of(node, Kind::Cable).find_map(|cable| {
         let cable = records.get(cable)?;
@@ -108,6 +110,13 @@ pub(super) fn aimed(names: &Names, aim: f64) -> Result<Aimed, Refusal> {
     match can_find_push(records) {
         Ok(_) => {}
         Err(NoPush::NoLimiter) => return Err(no_limiter(records, &master)),
+        Err(NoPush::Off(rack)) if rack.kind() == Kind::Rack => {
+            let rack = records.name(rack).unwrap_or("Untitled");
+            return Err(Refusal::new(
+                format!("{master}'s limiter is in the rack {rack}, which is off"),
+                "Switch the rack on first",
+            ));
+        }
         Err(NoPush::Off(node)) => {
             let on = format!("{}.on", names.name(node));
             return Err(Refusal::new(

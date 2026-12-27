@@ -564,10 +564,32 @@ fn sound_that_goes_round_through_a_delay_is_not_a_way_round_a_rack() {
         .does(|draft| draft.step(Step::set(three, "on", true)));
     // The dry sound beside all of it.
     let mute = line.desk.song.records().own_node(line.track, Part::Mute);
-    line.wire(one, mute.unwrap());
+    let dry = line.wire(one, mute.unwrap());
     let rack = line.group(&[two, three, echo]);
     let no = line.cant_be_off(rack);
     assert!(no.wrong.contains("the sound of One would get to"), "{no}");
+    // Without the dry sound, the same loop may.
+    line.desk.does(|draft| draft.step(Step::Remove(dry)));
+    line.switch(rack, false);
+}
+
+#[test]
+fn a_way_past_a_rack_through_a_delay_counts_if_it_does_not_go_back() {
+    let mut line = line();
+    let (one, two) = (line.one, line.two);
+    let echo = line.desk.adds(Place::After(two), "pause", "Echo");
+    line.wire(one, echo);
+    let rack = line.group(&[two]);
+    let no = line.cant_be_off(rack);
+    let says = "the sound of One would get to Echo twice, and be too loud: through Two, and also One > Echo";
+    assert!(no.wrong.ends_with(says), "{no}");
+    // And one that's all the way through it.
+    line.desk.does(|draft| draft.ungroup(rack));
+    let mute = line.desk.song.records().own_node(line.track, Part::Mute);
+    line.wire(echo, mute.unwrap());
+    let rack = line.group(&[line.three]);
+    let no = line.cant_be_off(rack);
+    assert!(no.wrong.contains("through Three, and also Echo > "), "{no}");
 }
 
 #[test]
