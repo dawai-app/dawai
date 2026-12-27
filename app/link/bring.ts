@@ -1,10 +1,12 @@
 // Brings a sound file into dawai, over a connection of its own: see the end of messages.ts. The file is only read, and dawai
 // never learns where it is.
 import type { Clock, Connect } from "./dawai.ts";
-import { PIECE, type AboutFile, type CantBring, type HelloFile, type Read } from "./messages.ts";
+import { PIECE, type AboutFile, type CantBring, type HelloFile, type HelloSound, type Read } from "./messages.ts";
 
 /** What it needs of a browser's `File`. */
 export type FileHere = Pick<File, "name" | "size"> & { slice: (from: number, until: number) => Pick<Blob, "arrayBuffer"> };
+/** A sound in a folder that a person picked: dawai has its number, and reads it itself. `name` is only for what's said. */
+export interface SoundThere { sound: number; name: string }
 /** `far`: how much dawai has, from 0 to 1. It reads the file after that, which takes a moment. `signal` stops it: then nothing is
  *  left of it in dawai. */
 export interface Bringing { far?: (part: number) => void; signal?: AbortSignal }
@@ -18,9 +20,9 @@ const TRIES = 20, AGAIN = 250;
 const no = (why: (Brought & { is: "no" })["why"], wrong: string, fix = "Try again"): Brought => ({ is: "no", why, wrong, fix });
 export const cut = (name: string) => no("stopped", `${name}: The connection to dawai ended before it was in`);
 
-export function bring(connect: Connect["file"], clock: Clock, hello: Omit<HelloFile, "is" | "secret" | "file">, file: FileHere, { far, signal }: Bringing = {}): Promise<Brought> {
+export function bring(connect: Connect["file"], clock: Clock, hello: Omit<HelloFile, "is" | "secret" | "file">, file: FileHere | SoundThere, { far, signal }: Bringing = {}): Promise<Brought> {
   return new Promise((end) => {
-    let over = false, tries = 0, close = () => {};
+    let over = false, tries = 0, size = "size" in file ? file.size : 0, close = () => {};
     const ends = (what: Brought) => {
       if (over) return;
       over = true;
@@ -32,15 +34,17 @@ export function bring(connect: Connect["file"], clock: Clock, hello: Omit<HelloF
     const open = () => {
       let again = false; // this one is done with, and another is tried
       const line = connect({
-        opened: (secret) => line.send(JSON.stringify({ is: "hello", ...hello, secret, file: { name: file.name, bytes: file.size } } satisfies HelloFile)),
+        opened: (secret) => line.send(JSON.stringify("sound" in file
+          ? { is: "hello", ...hello, secret, sound: file.sound } satisfies HelloSound
+          : { is: "hello", ...hello, secret, file: { name: file.name, bytes: file.size } } satisfies HelloFile)),
         heard: (text) => {
           if (over || again) return;
           const m = JSON.parse(text) as AboutFile;
           switch (m.is) {
-            case "ready": return void next(0);
+            case "ready": return "sound" in file ? void (size = m.bytes ?? 0) : void next(0);
             case "took":
-              far?.(m.bytes / file.size);
-              return void (m.bytes < file.size && next(m.bytes));
+              if (size) far?.(m.bytes / size);
+              return void (!("sound" in file) && m.bytes < file.size && next(m.bytes));
             case "read": return ends({ ...m, done: () => line.close() });
             case "no":
               if (!("why" in m)) return ends(cut(file.name)); // it's another dawai by now, and the window hears that by itself
@@ -54,6 +58,7 @@ export function bring(connect: Connect["file"], clock: Clock, hello: Omit<HelloF
       });
       close = () => line.close();
       const next = async (from: number) => {
+        if ("sound" in file) return;
         const piece = await file.slice(from, from + PIECE).arrayBuffer().catch(() => undefined);
         if (over) return;
         if (piece?.byteLength) line.send(piece);
