@@ -15,7 +15,8 @@ const end = (page: Page) => page.locator(".graph-end");
 /** How far the graph goes on below what's seen, and the boxes whose knobs aren't side by side. */
 const fit = (page: Page) => page.evaluate(() => {
   const lane = document.querySelector(".graph-low .lane")!;
-  const stacked = [...lane.querySelectorAll(".node .knobs")].filter((k) => new Set([...k.children].map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2) > k.getBoundingClientRect().bottom - 4)).size > 1 || [...k.children].some((c, i, all) => i > 0 && c.getBoundingClientRect().left < all[i - 1]!.getBoundingClientRect().right - 1));
+  // Knobs that wrap go back to the left.
+  const stacked = [...lane.querySelectorAll(".node .knobs")].filter((k) => [...k.children].some((c, i, all) => i > 0 && c.getBoundingClientRect().left < all[i - 1]!.getBoundingClientRect().right - 1));
   return { below: lane.scrollHeight - lane.clientHeight, stacked: stacked.map((k) => k.closest(".node")!.textContent) };
 });
 
@@ -68,6 +69,9 @@ test("very full, failed, a track with no sound and no tracks can be read", async
   for (const scene of ["large", "failed", "boxes", "sends"]) {
     const { page, faults } = await open(scene);
     await end(page).waitFor();
+    // Notes boxes side by side have their cables over the top, where they must be seen too.
+    await settled(page);
+    assert.equal(await page.evaluate(() => { const top = document.querySelector(".graph-low .lane")!.getBoundingClientRect().top; return [...document.querySelectorAll(".graph-low .cables path")].filter((p) => p.getBoundingClientRect().top < top - 1).length; }), 0, `${scene}: cables cut off`);
     await clean(page, scene);
     assert.deepEqual(faults, [], scene);
     await gallery.done(page);
@@ -77,7 +81,9 @@ test("very full, failed, a track with no sound and no tracks can be read", async
   await pretend(page, (p) => p.by("a2", { make: { id: "?t", kind: "track", name: "Rain", colour: 3, order: 9 } }));
   await chip(page, "Rain").click();
   await page.getByText("This track has no sound yet.").waitFor();
+  await page.setViewportSize({ width: 1080, height: 600 });
   await clean(page, "a track with no sound");
+  assert.deepEqual(await fit(page), { below: 0, stacked: [] }, "a track with no sound");
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.id !== "main" ? [{ remove: t.id }] : []))));
   await page.getByText("No tracks yet").waitFor();
   assert.deepEqual(faults, []);

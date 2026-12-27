@@ -1,7 +1,7 @@
 // The low graph on the song that a program sends, in a panel of the height it gets below Song and Clips: ?lowgraph, or
 // ?lowgraph&pretend= one of those in pretend.tsx. The line above it is only the gallery's: the window has its own.
 import { useCallback, useEffect, useState } from "react";
-import { Button, Notices } from "../look/index.ts";
+import { Notices } from "../look/index.ts";
 import { Connects, useConnecting } from "../views/connecting.tsx";
 import { LowGraph } from "../views/graph/low.tsx";
 import { Keeping } from "../views/kept.ts";
@@ -29,7 +29,7 @@ export function Low({ song, now, act, trouble, said = [], onSaid = () => {}, fir
         <main className="view">{bar}</main>
         <section className="low-panel" aria-label={track?.name ?? "Track"}>
           <div className="low-bar">
-            {[...tracks, ...(song.master ? [song.master] : [])].map((t) => <Button small kind="quiet" key={t.id} on={t.id === track?.id} onPress={() => select(t.id)}>{t.name}</Button>)}
+            {[...tracks, ...(song.master ? [song.master] : [])].map((t) => <button type="button" key={t.id} aria-pressed={t.id === track?.id} onClick={() => select(t.id)}>{t.name}</button>)}
             <span className="bar-end" ref={setBarEnd} />
           </div>
           {tab ? <Guard key={tab.track.id} name="Sound"><LowGraph {...tab} /></Guard> : <p className="dim">No tracks yet</p>}

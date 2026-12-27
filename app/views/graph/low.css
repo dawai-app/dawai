@@ -1,7 +1,10 @@
 /* The low graph: see low.tsx. The patch and a device's panel, drawn tight: each box's knobs in one row. */
 .graph-low { display: contents; }
 .graph-low .lane { border-radius: 0; }
-.graph-low .patch .inner { padding: 8px 12px; }
+/* 16 at the top: a cable that passes boxes runs that high above them. */
+.graph-low .patch .inner { padding: 16px 12px 8px; }
+/* The message of a track with no sound stands above the graph, which mustn't be as high as the panel on top of that. */
+.graph-low .patch > .no-sound ~ .inner { min-height: 0; }
 .graph-low .patch .chain { gap: 26px; }
 .graph-low .patch .stack { gap: 20px; }
 .graph-low .patch .stack.beside { margin-left: 26px; }
