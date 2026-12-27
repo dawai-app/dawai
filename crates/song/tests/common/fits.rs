@@ -79,7 +79,7 @@ pub fn lets_sound_out_twice(before: &Plain, after: &Plain, nodes: &Nodes) -> boo
     is_new && !twice(after).is_subset(&twice(before))
 }
 
-/// What only an edit is asked: whether it connected a rack's macro to something outside the rack.
+/// What only an edit is asked: whether a rack's macro is connected to something outside the rack now, and wasn't before.
 pub fn leads_out_of_a_rack(before: &Plain, after: &Plain, nodes: &Nodes) -> bool {
     let id = |song: &Plain, of: Id, field: &str| song.get(&of)?.get(field)?.id();
     let same = |of: Id, field: &str| {
@@ -95,10 +95,14 @@ pub fn leads_out_of_a_rack(before: &Plain, after: &Plain, nodes: &Nodes) -> bool
             let is = after[&from].get("is").and_then(Value::text);
             let is_macro = is.is_some_and(|is| nodes.get(is).unwrap().knob.is_some());
             let rack = id(after, from, "rack").filter(|_| is_macro);
+            let mut stayed = same(to, "in");
             while let Some(holder) = id(after, to, "in").filter(|of| of.kind() == Kind::Node) {
                 to = holder;
+                stayed &= same(to, "in");
             }
             let as_before = ["from", "to"].iter().all(|field| same(*cable, field))
+                && stayed
+                && same(to, "rack")
                 && ["rack", "is"].iter().all(|field| same(from, field));
             rack.is_some() && id(after, to, "rack") != rack && !as_before
         })

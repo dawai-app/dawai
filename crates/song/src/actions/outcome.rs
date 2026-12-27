@@ -26,9 +26,9 @@ pub struct Outcome {
     /// Controls that moved something before, and don't now.
     pub move_nothing: Vec<Id>,
     /// What a swapped node had that the new one has no place for, and what a node couldn't keep when it was moved: cables, into a
-    /// box or out of one, and to another track also its curves in clips. Each was there before the edit, so its names are in the song as it was then.
+    /// box or a rack or out of one, and to another track also its curves in clips. Each was there before the edit, so its names are in the song as it was then.
     pub cleared: Vec<Cleared>,
-    /// Each track, node or clip that was copied, and its copy, if that's still there. Not what's in them.
+    /// Each track, rack, node or clip that was copied, and its copy, if that's still there. Not what's in them.
     pub copied: Vec<(Id, Id)>,
     /// Each clip on the timeline that was cut in two, and the new clip that's its second part, if that's still there: by a
     /// split, or because something was cleared or put in the middle of it. In the order they were cut. With

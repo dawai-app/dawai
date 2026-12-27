@@ -1,8 +1,8 @@
 //! Racks: a name round nodes that are next to each other on one track. "Racks" in plan/song-format.md has the rules. None of
 //! this touches a cable or a setting, so nothing is heard differently.
-use super::joining::{Flow, Role, role};
+use super::joining::{Flow, Role, Spot, role};
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, NodeInfo, Record, Records, Refusal, Step, Value, Why, lookup};
+use crate::{Id, Kind, NodeInfo, Record, Records, Refusal, Step, Value, Why, lookup, rules};
 use std::collections::BTreeSet;
 
 fn is_macro(records: &Records, id: Id) -> bool {
@@ -148,7 +148,7 @@ impl SongDraft<'_> {
     }
 
     /// What's in this rack.
-    fn in_rack(&self, rack: Id) -> Result<Vec<Id>, Refusal> {
+    pub(super) fn in_rack(&self, rack: Id) -> Result<Vec<Id>, Refusal> {
         if rack.kind() != Kind::Rack || self.records().get(rack).is_none() {
             let wrong = format!("there's no rack {rack}");
             return refuse(wrong, "Name a rack that's there", Why::NotThere, rack);
@@ -204,7 +204,7 @@ impl SongDraft<'_> {
             for node in draft.in_rack(rack)? {
                 draft.take_out(node)?;
             }
-            draft.step(Step::Remove(rack))
+            draft.goes_if_empty(rack)
         })
     }
 
@@ -238,5 +238,86 @@ impl SongDraft<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether it's off with the rack that it, or the box it's in, is in.
+    pub(super) fn is_off_with_its_rack(&self, node: Id) -> bool {
+        rules::rack_round(self.records(), node).is_some_and(|rack| self.is_rack_off(rack))
+    }
+
+    /// For a node that has come out of a rack that's off, or a copy of one: it's switched off by itself, or it would suddenly be
+    /// heard. Not in another rack that's off.
+    pub(super) fn stays_off(&mut self, node: Id) -> Result<(), Refusal> {
+        let is_off = self.records().value(node, "on") == Some(false.into());
+        match is_off || self.is_off_with_its_rack(node) {
+            true => Ok(()),
+            false => self.step(Step::set(node, "on", false)),
+        }
+    }
+
+    /// Out of its rack, and where it is in the sound.
+    pub(super) fn goes_out_in_place(&mut self, node: Id) -> Result<(), Refusal> {
+        let was_off = self.is_off_with_its_rack(node);
+        self.leave_the_rack(node)?;
+        if was_off {
+            self.stays_off(node)?;
+        }
+        self.leave_the_macros(node)
+    }
+
+    /// Once nothing is in this rack any more, it goes too.
+    pub(super) fn goes_if_empty(&mut self, rack: Id) -> Result<(), Refusal> {
+        let records = self.records();
+        let is_empty = records.naming_of(rack, Kind::Node).next().is_none();
+        match is_empty && records.get(rack).is_some() {
+            true => self.step(Step::Remove(rack)),
+            false => Ok(()),
+        }
+    }
+
+    /// Once a node is joined at this place: it's in the rack there, and in no other. Between two of a rack's own is in that rack.
+    pub(super) fn takes_its_rack(&mut self, node: Id, spot: Spot) -> Result<(), Refusal> {
+        let records = self.records();
+        let rack = match (spot.end_of, spot.after) {
+            (Some(rack), _) => Some(rack).filter(|_| spot.goes_in),
+            (None, Some(after)) => rules::rack_of(records, after).filter(|rack| {
+                let flow = Flow::new(records, spot.holder);
+                let mut goes = flow.next(node).filter(|(_, to)| *to != node);
+                goes.any(|(_, to)| flow.rack_of(to) == Some(*rack))
+            }),
+            (None, None) => None,
+        };
+        if rack == rules::rack_of(records, node) {
+            return Ok(());
+        }
+        self.leave_the_rack(node)?;
+        rack.map_or(Ok(()), |rack| self.step(Step::set(node, "rack", rack)))
+    }
+
+    /// Takes away each cable by which a rack's macro moves this node, or something in it, if that isn't in the rack any more.
+    pub(super) fn leave_the_macros(&mut self, node: Id) -> Result<(), Refusal> {
+        for cable in rules::cables_into(self.records(), node) {
+            if rules::leads_out(self.records(), cable).is_some() {
+                self.leave(cable)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts what has come to the track in this rack, but for what sends sound to another track.
+    pub(super) fn put_what_came_in(
+        &mut self,
+        rack: Id,
+        track: Id,
+        stayed: &BTreeSet<Id>,
+    ) -> Result<(), Refusal> {
+        let flow = Flow::new(self.records(), track);
+        let came = flow.nodes().filter(|id| {
+            let sends = flow.info(*id).is_some_and(|info| info.only_sends_on);
+            !stayed.contains(id) && !sends
+        });
+        let came: Vec<Id> = came.collect();
+        let mut came = came.into_iter();
+        came.try_for_each(|id| self.step(Step::set(id, "rack", rack)))
     }
 }
