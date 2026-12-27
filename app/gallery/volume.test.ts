@@ -17,7 +17,7 @@ test("each state says what it is, in every view", async () => {
   for (const [ask, text, quiet] of [["view=Song", "−24 dB", true], ["view=Clips&volume=moved", "−10 dB", false], ["view=Sound&volume=full", "Full", false], ["view=Song&volume=off", "Off", false], ["view=Song&volume=muted", "Muted", false], ["view=Song&volume=none", "No sound", false]] as const) {
     const { page, faults } = await gallery.open(ask);
     assert.equal(await reads(page), text);
-    assert.equal(await page.getByText("Starts quiet each time").isVisible(), quiet, ask);
+    assert.equal((await page.locator(".volume").getAttribute("title"))!.includes("Starts quiet each time"), quiet, ask);
     assert.deepEqual(await problems(page), [], ask);
     assert.deepEqual(faults, []);
     await gallery.done(page);
@@ -38,17 +38,13 @@ test("muted or without sound there's no handle, and neither the mouse nor a key 
   }
 });
 
-test("a low window with eight knobs: they scroll, and Volume stays whole at the foot", async () => {
+test("a low window with eight knobs: they scroll, and Volume stays whole in the top bar", async () => {
   const { page } = await gallery.open("view=Song");
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { id: string; name: string }[] }) => object) => void }).agent((s) => ({ macros: Array.from({ length: 8 }, (_, i) => ({ ...s.macros[i % 3]!, id: `m${i}`, name: `Knob ${i + 1}` })) })));
   await page.setViewportSize({ width: 1080, height: 600 });
   await settled(page);
-  const inSight = () => page.locator(".volume").evaluate((e) => { const r = e.getBoundingClientRect(), all = e.parentElement!.getBoundingClientRect(); return r.bottom <= all.bottom && r.height > 50; });
-  assert.equal(await inSight(), true);
-  assert.equal(await page.getByText("Starts quiet each time").evaluate((e) => e.scrollWidth <= e.clientWidth), true, "all of it can be read");
   assert.ok(await page.locator(".bigs").evaluate((e) => e.scrollHeight > e.clientHeight));
-  await page.locator(".bigs").evaluate((e) => e.scrollTo(0, e.scrollHeight));
-  assert.equal(await inSight(), true);
+  assert.equal(await page.locator(".topbar .volume").evaluate((e) => { const r = e.getBoundingClientRect(); return r.width > 60 && r.right <= innerWidth; }), true);
   assert.deepEqual(await problems(page), []);
   await gallery.done(page);
 });
@@ -73,7 +69,7 @@ test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
   await slider(page).dblclick();
   await until(page, "−24 dB");
-  assert.equal(await page.getByText("Starts quiet each time").isVisible(), false);
+  assert.equal((await page.locator(".volume").getAttribute("title"))!.includes("Starts quiet each time"), false);
   // The slider shows that at once, and dawai's answer comes later. Until then the other window's move isn't the last one.
   await page.waitForFunction(() => { const p = (window as unknown as Its).pretend; return p.volume.db === -24 && !p.unanswered; });
   // With no hand on it, it goes where another window puts it, and asks for nothing.

@@ -13,7 +13,7 @@ html { overscroll-behavior: none; }
 /* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
 @media (width < 1200px) { .browser .sounds .finds { flex-wrap: wrap; } .browser .sounds .finds .field { flex-basis: 100%; } }
 .topbar .sides, .agent-icons, .agent-icons > span { display: flex; gap: 4px; }
-.topbar .spacer { flex: 1 1 0; min-width: 0; margin: 0 -3px; }
+.topbar .spacer { flex: 1 1 0; min-width: 0; }
 /* In the top bar an icon has no ground until it's pointed at, lit or pressed. */
 .topbar .button.icon-button:not(.lit, [aria-pressed="true"], :hover) { background: none; }
 /* Late among the steps the icons stand as close as can still be pressed. */

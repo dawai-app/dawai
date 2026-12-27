@@ -500,7 +500,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   pretend.by("a2", { set: ids.track as never, field: "colour", now: 7 });
   const first = lines();
   pretend.turnsOn({ by: "a2", track: ids.track as never, ended: [{ set: ids.filter, field: "set.cutoff", by: "p1", was: "ramp" }], left: [{ set: ids.level, field: "set.level", by: "p1" }] });
-  const theirs = ["Moss", "turned automation back on for Bass. Your fade on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
+  const theirs = ["Moss", "re-enabled automation for Bass. Your fade on Bass cutoff ended. You had hold of Bass level, so its automation stayed off.", false];
   assert.deepEqual(lines(), [theirs, ...first]);
   assert.equal(said.length, 0, "only the one who pressed gets a notice");
   // Another change is above it, and a new name for the track changes nothing in the line.
@@ -509,7 +509,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.filter, field: "set.cutoff", by: "a2", back: "curve", does: "ramp", ends: 64 }]) });
   act.allBack!();
   await settled();
-  assert.deepEqual(lines()[0], ["You", "turned automation back on. Moss’s fade on Low cutoff ended.", false]);
+  assert.deepEqual(lines()[0], ["You", "re-enabled automation. Moss’s fade on Low cutoff ended.", false]);
   // They're there again when the window comes back, by the same names.
   const all = lines().filter(([, , edit]) => !edit);
   pretend.cut();
@@ -520,7 +520,7 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   const later = new Dawai(pretend.connect);
   while (later.known().state !== "on") await settled();
   const texts = songOf(later.known(), [], new Map(), peopleOf(later.known(), new Shapes())).happened.map((e) => e.text);
-  assert.deepEqual(texts, ["turned automation back on. Moss’s fade on a setting ended.", "turned automation back on for a track. Your fade on a setting ended. You had hold of a setting, so its automation stayed off."]);
+  assert.deepEqual(texts, ["re-enabled automation. Moss’s fade on a setting ended.", "re-enabled automation for a track. Your fade on a setting ended. You had hold of a setting, so its automation stayed off."]);
 });
 
 test("two compressors on one track listen to different things, and changing one leaves the other", async () => {

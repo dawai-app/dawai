@@ -102,25 +102,24 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
   }
 });
 
-test("with “Not saved”, a loop and a solo too, “Keep” and then “Clear” are all that’s said, and nothing runs over", async () => {
+test("with “Not saved”, a loop and a solo too, the words beside icons go, and nothing runs over", async () => {
   for (const state of ["tempo-changes&unsaved", "tempo-agent&unsaved=failing"]) {
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
-    const keep = page.getByRole("button", { name: "Keep what I’m hearing" }), clear = page.getByRole("button", { name: "Clear solo" });
-    const said = async () => [await keep.innerText(), await clear.innerText(), await keep.getAttribute("title")];
+    const word = page.locator(".topbar .keeps .word"), clear = page.getByRole("button", { name: "Clear solo" });
     const fits = async () => assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
-    assert.deepEqual(await said(), ["Keep what I’m hearing", "Clear solo", null], state);
+    assert.equal(await word.isVisible(), true, state);
     await page.setViewportSize({ width: 1080, height: 700 });
     await settled(page);
-    assert.deepEqual(await said(), ["Keep", "Clear", "Keep what I’m hearing"], state);
+    // What never gives way: Play, the position, “Not saved”, “Clear solo”, the loop and a moved tempo.
+    const stays = async () => [await word.isVisible(), await clear.innerText(), ...(await Promise.all([".button.main", ".position", ".not-saved", ".loops .button", ".tempo .bpm"].map((s) => page.locator(`.topbar ${s}`).isVisible())))];
+    assert.deepEqual(await stays(), [false, "Clear solo", true, true, true, true, true], state);
     await fits();
     assert.deepEqual(await problems(page), [], state);
     // Something more in the bar, as a long list of bars would be: it still fits, and Back is still there.
     await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i style="flex: none; width: 30px"></i>'));
     await page.evaluate(() => dispatchEvent(new Event("resize")));
-    assert.deepEqual(await said(), ["Keep", "Clear", "Keep what I’m hearing"], state);
     await fits();
     assert.equal(await page.getByRole("button", { name: "Back", exact: true }).isVisible(), true, state);
-    assert.equal(await clear.getAttribute("title"), "Clear solo");
     assert.deepEqual(faults, [], state);
     await page.setViewportSize({ width: 1440, height: 900 });
   }

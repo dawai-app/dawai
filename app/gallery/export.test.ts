@@ -147,7 +147,7 @@ test("the form names the running players that these bars leave out, and the Done
     p.say({ is: "players", players: (p.players = made.map(([, name, , left_out]) => ({ player: [...p.song.values()].find((t) => t.kind === "player" && t.name === name)!.id as Id, state: "running" as const, by: "a2", left_out }))) });
   });
   await button(page, "Export WAV…").click();
-  const end = " are running. The file only has what they give where you’ve kept it. To have them there, use “Keep what I’m hearing” first.";
+  const end = " are running. The file only has what they give where you’ve captured it. To have them there, use “Capture” first.";
   await says.waitFor();
   assert.equal(await says.innerText(), "Gaps, Fills and 2 more" + end);
   assert.deepEqual(await problems(page), []);
@@ -164,8 +164,8 @@ test("the form names the running players that these bars leave out, and the Done
     p.say({ is: "players", players: (p.players = p.players.map(({ player }, i) => (i ? { player, state: "stopped" } : { player, state: "running", by: "a2", left_out: { from: 0, to: 16 } }))) });
     p.exporting([{ export: 1, name: "Song.wav", by: "p1", players: ["Gaps"], how: "done", seconds: 4, over: 0 }]);
   });
-  await page.getByText("0:04. Gaps was running. The file only has what it gave where that was kept. Use “Keep what I’m hearing”, then export again to have it there. In Exports, with your songs.").waitFor();
-  assert.equal(await says.innerText(), "Gaps is running. The file only has what it gives where you’ve kept it. To have it there, use “Keep what I’m hearing” first.");
+  await page.getByText("0:04. Gaps was running. The file only has what it gave where that was captured. Use “Capture”, then export again to have it there. In Exports, with your songs.").waitFor();
+  assert.equal(await says.innerText(), "Gaps is running. The file only has what it gives where you’ve captured it. To have it there, use “Capture” first.");
   if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/done.png` });
   await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "players", players: (p.players = []) }); });
   await settled(page);
