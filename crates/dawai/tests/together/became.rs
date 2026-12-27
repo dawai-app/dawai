@@ -186,8 +186,9 @@ fn an_agent_that_brings_its_own_change_forward_reads_one_line() {
 fn an_agent_is_told_that_an_undo_made_its_change_heard() {
     let two = Two::playing();
     let before = look(&two.marlow);
-    let edit = off(&two.juniper, "bar 9");
+    // The filter has another name after this.
     let (mut window, filter) = two.person();
+    let edit = off(&two.juniper, "bar 9");
     let mut turned = json!(null);
     for _ in 0..3 {
         turned = does(&mut window, json!({"is": "edit", "steps": on(&filter)}));
@@ -450,8 +451,8 @@ fn a_change_that_moved_and_was_then_cancelled_is_only_cancelled() {
 #[test]
 fn a_change_heard_early_isnt_planned_as_before_once_it_moved_or_ended() {
     let two = Two::playing();
-    let edit = off(&two.juniper, "4 bars");
     let (mut window, filter) = two.person();
+    let edit = off(&two.juniper, "4 bars");
     let is_heard_early = |window: &mut Window| {
         let turned = does(window, json!({"is": "edit", "steps": on(&filter)}));
         does(window, json!({"is": "undo", "number": turned}));
