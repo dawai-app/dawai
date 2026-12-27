@@ -184,6 +184,11 @@ pub fn sample_of(one: &Imported, song: &Records) -> AddSample {
     called(one, name)
 }
 
+/// How many beats long the sample would be, from the tempo in its file's name.
+pub fn beats_of(source: &str, seconds: f64) -> Option<f64> {
+    beats_at(tempo_in(source)?, seconds)
+}
+
 /// Why the file with this name didn't come in, as an agent is told.
 pub fn not_imported(source: &str, why: NotImported) -> Refusal {
     refused(source, None, why)
