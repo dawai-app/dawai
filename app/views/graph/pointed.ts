@@ -5,9 +5,12 @@ import { useEffect, type RefObject } from "react";
 import type { Channel, Song } from "../model.ts";
 import "./pointed.css";
 
-export function usePointed(graph: RefObject<HTMLElement | null>, song: Song, track: Channel) {
+/** `off`: something is being picked, and nothing is to look as if it couldn't be. */
+export function usePointed(graph: RefObject<HTMLElement | null>, song: Song, track: Channel, off: boolean) {
   useEffect(() => {
-    const macro = (at: EventTarget | Element | null) => (at as Element | null)?.closest?.<HTMLElement>(".pins [data-macro]")?.dataset.macro;
+    if (off) return;
+    // Its knob and buttons, not a list that's open over the graph from there.
+    const macro = (at: EventTarget | Element | null) => ((at as Element | null)?.closest?.(".popover, [role=menu]") ? undefined : (at as Element | null)?.closest?.<HTMLElement>(".pins [data-macro]")?.dataset.macro);
     const rail = () => graph.current?.closest(".graph-view")?.querySelectorAll<HTMLElement>(".graph-rail [data-track-name]") ?? [];
     let under: string | undefined; // the pointer. Without one, the macro the keyboard is on.
     const clear = () => {
@@ -62,5 +65,5 @@ export function usePointed(graph: RefObject<HTMLElement | null>, song: Song, tra
       removeEventListener("focusout", blur);
       clear();
     };
-  }, [song.macros, track]);
+  }, [song.macros, track, off]);
 }

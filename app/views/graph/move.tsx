@@ -155,10 +155,11 @@ function aimAt(within: HTMLElement, song: Song, track: Channel, id: string, poin
     if (next) return [{ p, x: column ? next.left : next.left - 8, y: column ? next.top - 3 : next.top, width: next.width, height: next.height }];
     // A card shows only what's on the track's own line, so a place before anything else there can't be pointed at.
     if (p.before !== undefined) return [];
-    const mixer = p.on === track.id && !p.late ? within.querySelector("[data-mixer]")?.getBoundingClientRect() : undefined;
-    if (mixer) return [{ p, x: mixer.left - 8, y: mixer.top, width: 0, height: Math.min(mixer.height, 60) }];
-    const last = row.filter((n) => p.on !== track.id || !p.late || late(n)).at(-1), at = last ? box(last.id) : p.late ? within.querySelector("[data-mixer]")?.getBoundingClientRect() : box(p.on);
-    return at ? [{ p, x: column ? at.left : at.right + 8, y: column ? at.bottom + 3 : at.top, width: at.width, height: Math.min(at.height, 60) }] : [];
+    // Last: after the last device there, which for a Notes box is after all that's in it. With none, by the level or the box.
+    const last = row.filter((n) => p.on !== track.id || late(n) === !!p.late).at(-1), mixer = within.querySelector("[data-mixer]")?.getBoundingClientRect();
+    const after = last ? (last.holds ? (within.querySelector(`[data-ground="${CSS.escape(last.id)}"]`)?.getBoundingClientRect() ?? box(last.id)) : box(last.id)) : p.on === track.id ? undefined : box(p.on);
+    if (after) return [{ p, x: column ? after.left : after.right + 8, y: column ? after.bottom + 3 : after.top, width: after.width, height: Math.min(after.height, 60) }];
+    return mixer ? [{ p, x: p.late ? mixer.right + 8 : mixer.left - 8, y: mixer.top, width: 0, height: Math.min(mixer.height, 60) }] : [];
   });
   if (!lines.length) return {};
   // In a row, how far along counts most, and in a column how far down. A pointer level with a line is no further from it.
