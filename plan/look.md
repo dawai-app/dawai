@@ -243,11 +243,11 @@ Knobs a musician would look for under another name, all † :
 |---|---|---|
 | Filter | Reso | Resonance |
 | Room | Wait | Pre-delay |
-| Saw | Copies, Spread | Voices, Detune spread |
+| Saw | Copies | Voices |
 | LFO, Free LFO | Cycle, Speed | Rate |
 | Random | Every, Pace | Sync, Rate |
 | Grains | Place, Scatter | Position, Spray |
-| Phaser | Dips | Stages |
+| Phaser | Dips | Notches |
 | FM pair | Bite, Bite decay | FM amount, FM decay |
 | Echo | Sides, Motion | Ping-pong, Time change |
 | Drums | Group, Cuts off | Choke group, Chokes |

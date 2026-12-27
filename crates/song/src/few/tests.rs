@@ -5,6 +5,7 @@ use crate::random::Dice;
 fn setting(holds: Hold, scale: Scale) -> Setting {
     Setting {
         id: "made_up",
+        shown: None,
         holds,
         scale,
         start: None,
