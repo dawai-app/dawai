@@ -469,7 +469,7 @@ fn a_clip_that_has_no_place_in_the_grid_is_refused() {
         (clip(json!({"row": "energy"})), "Energy is a macro, and \"row\"".into()),
         (
             clip(json!({})),
-            format!("Bass already has a clip in Row 1: Bass/Idea ({idea}). Use another row, or \"row\": true for the first one that's free"),
+            format!("Bass already has a clip in Row 1: Bass/Idea ({idea}). Use another scene, or \"row\": true for the first one that's free"),
         ),
         (clip(json!({"row": true, "signature": "7/5"})), "\"7/5\" isn't a signature. ".into()),
         (

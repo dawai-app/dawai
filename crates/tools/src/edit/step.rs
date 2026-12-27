@@ -692,7 +692,7 @@ pub fn row_is_free(
                 names.row(row),
                 names.with_id(clip)
             ),
-            "Use another row, or \"row\": true for the first one that's free",
+            "Use another scene, or \"row\": true for the first one that's free",
         )),
     }
 }
