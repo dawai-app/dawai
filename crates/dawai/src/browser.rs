@@ -22,6 +22,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 mod brings;
+mod for_agents;
 mod hears;
 
 pub(crate) use hears::{Beginning, CantHear, Reading};
@@ -332,6 +333,43 @@ impl Browser {
         Some((pieces, not_read))
     }
 
+    /// The search. It can go through a million names.
+    fn looks_for(&self, wants: &WantsSounds) -> Option<FoundSounds> {
+        let (folders, not_read) = self.pieces(wants.folder)?;
+        let search = Search::new(&wants.text);
+        let (mut all, mut sounds) = (0, vec![]);
+        for (folder, pieces) in &folders {
+            let mut place = (0, String::new());
+            for row in pieces.iter().flat_map(|piece| piece.iter()) {
+                if !search.finds(row, &mut place) {
+                    continue;
+                }
+                all += 1;
+                if all <= wants.from || sounds.len() == ROWS {
+                    continue;
+                }
+                let lies_in = row.place.as_ref();
+                sounds.push(FoundSound {
+                    number: row.number,
+                    name: row.sound.name(),
+                    folder: *folder,
+                    lies_in: lies_in.map(|place| (place.number, place.name.clone())),
+                    is_only_online: row.sound.is_only_online,
+                    length: None,
+                });
+            }
+        }
+        let known = self.all();
+        for sound in &mut sounds {
+            sound.length = known.lengths.get(&sound.number).copied().flatten();
+        }
+        Some(FoundSounds {
+            sounds,
+            all,
+            not_read,
+        })
+    }
+
     /// A sound by its number, and the number of the folder that was picked. It can go through a million rows.
     fn sound_of(&self, number: u64) -> Option<(u64, Sound)> {
         let (folders, _) = self.pieces(None)?;
@@ -472,41 +510,8 @@ impl Browses for Browser {
     }
 
     fn finds(&self, wants: &WantsSounds) -> Option<FoundSounds> {
-        // It can go through a million names.
         let _ = mac::gives_way(); // if it's refused it only gives way less
-        let (folders, not_read) = self.pieces(wants.folder)?;
-        let search = Search::new(&wants.text);
-        let (mut all, mut sounds) = (0, vec![]);
-        for (folder, pieces) in &folders {
-            let mut place = (0, String::new());
-            for row in pieces.iter().flat_map(|piece| piece.iter()) {
-                if !search.finds(row, &mut place) {
-                    continue;
-                }
-                all += 1;
-                if all <= wants.from || sounds.len() == ROWS {
-                    continue;
-                }
-                let lies_in = row.place.as_ref();
-                sounds.push(FoundSound {
-                    number: row.number,
-                    name: row.sound.name(),
-                    folder: *folder,
-                    lies_in: lies_in.map(|place| (place.number, place.name.clone())),
-                    is_only_online: row.sound.is_only_online,
-                    length: None,
-                });
-            }
-        }
-        let known = self.all();
-        for sound in &mut sounds {
-            sound.length = known.lengths.get(&sound.number).copied().flatten();
-        }
-        Some(FoundSounds {
-            sounds,
-            all,
-            not_read,
-        })
+        self.looks_for(wants)
     }
 
     fn shows(&self, line: u64, sounds: Vec<u64>) {

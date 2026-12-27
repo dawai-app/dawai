@@ -551,7 +551,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"kind": "preset"}),
-            "`kind` can't be \"preset\". Pass one of \"node\", \"note tool\", \"help\", \"sound\", \"sample\".",
+            "`kind` can't be \"preset\". Pass one of \"node\", \"note tool\", \"help\", \"sound\", \"sample\", \"folder\".",
             true,
         ),
         (
@@ -563,6 +563,11 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
             json!({"for": [1]}),
             "`for[0]` isn't text. Pass text for `for[0]`.",
             true,
+        ),
+        (
+            json!({"for": ["kick"], "kind": "folder"}),
+            "The person hasn't added a folder of sounds. ",
+            false,
         ),
     ] {
         let params = json!({"name": "find", "arguments": fields});

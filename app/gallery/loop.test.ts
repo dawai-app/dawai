@@ -16,7 +16,7 @@ async function open(more = "") {
   const { page, faults } = await gallery.open(`view=Song&still${more}`), ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!;
   const at = (bar: number) => box.x + ((bar - 1) / 72) * box.width, y = box.y + 30;
   const drag = async (from: number, to: number, end: () => Promise<void> = () => page.mouse.up()) => { await page.mouse.move(at(from), y); await page.mouse.down(); await page.mouse.move(at(to), y, { steps: 4 }); await end(); };
-  return { page, faults, ruler, box, at, y, drag, position: page.getByRole("timer", { name: "Position" }) };
+  return { page, faults, ruler, box, at, y, drag, position: page.locator(".position") };
 }
 
 test("drag along the bar numbers, drag an end, and one press stops it and starts it again", async () => {
