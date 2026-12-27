@@ -2938,6 +2938,8 @@ fn only_the_window_that_pressed_is_told_the_waveform_and_after_the_answer() {
     let first = window.asks(common::example("window-try_sound"));
     window.until(first);
     let folder = window.asks(common::example("window-try_sound-in-folder"));
+    let later = window.asks(json!({"is": "let_go_note", "note": 100}));
+    window.until(later);
     let by = desk.does(|dawai| {
         let by = dawai.held_sounds[0].0;
         let parts = vec![1.0, 0.123_4];

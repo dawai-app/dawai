@@ -211,11 +211,14 @@ fn only_the_last_press_gets_one_and_an_export_doesnt_hold_it_up() {
     assert_eq!(desk.waveform().0, 4.0);
 
     // The export was going all the while. Whoever waits for it would have waited until now.
-    let ask = desk
-        .window
-        .asks(json!({"is": "cancel_export", "export": export}));
-    let said = desk.window.until(ask);
-    let now = said.iter().rfind(|one| one["is"] == "exports");
-    let now = now.expect("it's told");
-    assert_eq!(now["exports"][0]["how"], "cancelled", "{now}");
+    let stops = json!({"is": "cancel_export", "export": export});
+    desk.window.asks(stops);
+    let ended = loop {
+        let next = desk.window.hear().expect("it's told");
+        let how = &next["exports"][0]["how"];
+        if next["is"] == "exports" && how != "going" {
+            break how.clone();
+        }
+    };
+    assert_eq!(ended, "cancelled");
 }
