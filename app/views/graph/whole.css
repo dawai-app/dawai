@@ -21,8 +21,8 @@
 .song-head > .dim { padding: 0 8px; }
 
 .song-devices { position: relative; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 26px; }
-.song-devices:empty { display: none; }
 .song-card.hub > .song-devices { display: grid; justify-items: start; gap: 3px; padding: 0 4px; min-height: 0; }
+.song-card.hub > .song-devices:empty { display: none; }
 .song-devices > div { min-width: 0; max-width: 100%; }
 .song-devices .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
 .song-devices .node > button { min-height: 24px; display: flex; align-items: center; gap: 6px; padding: 2px 9px; font-size: 12px; }
