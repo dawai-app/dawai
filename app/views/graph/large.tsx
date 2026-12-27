@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Blank, Choices, trackVars, useArrows } from "../../look/index.ts";
 import { useKept } from "../kept.ts";
-import { cancelItem, useLeavingMenu } from "../leaving.tsx";
+import { cancelItem, saidLeaving, useLeavingMenu } from "../leaving.tsx";
 import { lettersOf } from "../mixer/letters.ts";
 import { Lettered } from "../mixer/sends.tsx";
 import { drawn, notYet, whyLeaving, type Channel, type Track } from "../model.ts";
@@ -95,7 +95,7 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
 function RailTrack({ act, track: t, letter, chosen, onPress }: { act: ViewProps["part"]["act"]; track: Track; letter?: string; chosen: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}`} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}><Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={[letter, nameAloud(t), t.leaving && saidLeaving(t.leaving)].filter(Boolean).join(", ")} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}><Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered></button>
     {menu}
   </>);
 }

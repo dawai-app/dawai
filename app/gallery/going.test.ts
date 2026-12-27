@@ -85,6 +85,20 @@ test("in Clips: Stop asks for the stop, the name's menu has Cancel, and when it 
   assert.deepEqual(faults, []);
 });
 
+test("in Sound: its name in the list has the dashed edge and says the bar it goes at, and so does a track that's new", async () => {
+  const edge = (e: Element) => getComputedStyle(e).outlineStyle;
+  const { page, faults } = await open("Sound"), name = page.locator(".graph-rail button.leaving");
+  await name.waitFor();
+  assert.equal(await name.getAttribute("aria-label"), "Bass, goes at bar 20, asked for by Moss");
+  assert.equal(await name.evaluate(edge), "dashed");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+  const other = await gallery.open("view=Sound&pretend=coming"), added = other.page.locator(".graph-rail button.coming").first();
+  await added.waitFor();
+  assert.equal(await added.evaluate(edge), "dashed");
+  assert.deepEqual(other.faults, []);
+});
+
 test("in Sound: its boxes and level can't be pressed, and the panel cancels", async () => {
   const { page, faults } = await open("Sound"), row = page.locator(".song-card.leaving");
   await wholeSong(page);
