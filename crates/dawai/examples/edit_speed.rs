@@ -1081,7 +1081,7 @@ fn says_a_large_drag(what: &str, song: &Song) -> Result<(), String> {
         levels
             .iter()
             .take(64)
-            .map(|id| Step::set(*id, "set.level", db))
+            .map(move |id| Step::set(*id, "set.level", db))
     };
     let drag = || Ask::person(by()).in_group("drag");
     let no = |no: Refused| no.to_string();

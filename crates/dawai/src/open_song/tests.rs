@@ -893,7 +893,7 @@ fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
 #[test]
 fn a_drag_of_several_that_dawai_ends_is_one_change() {
     let (mut open, filter) = with_a_filter(1_000.0, false);
-    let all = [("set.cutoff", 500.0), ("set.reso", 20.0)];
+    let all = [("set.cutoff", 500.0), ("set.resonance", 20.0)];
     let to = all.map(|(field, x)| Step::set(filter, field, x));
     let drag = Ask::person(by()).in_group("drag");
     open.hand_turns(to.to_vec(), drag).unwrap();

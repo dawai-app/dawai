@@ -1171,7 +1171,7 @@ fn a_device_that_goes_drops_out_of_a_drag_of_several() {
     let bass = records.own_node(bass, Part::Level).unwrap();
     let mute = records.own_node(fader.track, Part::Mute).unwrap();
     let both = |db: f64| vec![fader.to(db), Step::set(bass, "set.level", db)];
-    let [first, second] = [both(-20.0), both(-25.0)];
+    let [first, second, third] = [-20.0, -25.0, -30.0].map(both);
     let drag = || person().in_group("drag");
 
     // Anything that's no number, and nothing moves.
@@ -1193,4 +1193,7 @@ fn a_device_that_goes_drops_out_of_a_drag_of_several() {
     assert_eq!(song.change(went.number).unwrap().facts.len(), 1);
     let is = song.records().value(bass, "set.level");
     assert_eq!(is, Some(Value::Number(-25.0)));
+    // It was gone before this drag began.
+    fader.open.turns(third.clone(), drag()).unwrap();
+    assert!(fader.open.lets_go(third, drag()).unwrap().is_some());
 }
