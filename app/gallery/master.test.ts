@@ -184,9 +184,10 @@ const movesAfter = (page: Page, id: string, after: string) => page.evaluate(({ i
   const { pretend } = window as unknown as Its, sound = [...pretend.song.values()].flatMap((t) => (t.kind === "cable" && t.into === "sound" ? [t] : []));
   const comes = sound.find((c) => c.to === id)!, goes = sound.find((c) => c.from === id)!;
   const joined = sound.filter((c) => c !== goes).map((c) => (c === comes ? { ...c, to: goes.to } : c));
-  const set = (thing: string, field: string, now: string) => ({ set: thing, field, now });
+  // With what each was, so that an undo can put it back.
+  const set = (thing: string, field: string, was: string, now: string) => ({ set: thing, field, was, now });
   const on = joined.filter((c) => c.from === after);
-  pretend.acts = { did: [set(comes.id, "to", goes.to), ...on.map((c) => set(c.id, "from", id)), set(goes.id, "from", after), set(goes.id, "to", id)] as never };
+  pretend.acts = { did: [set(comes.id, "to", comes.to, goes.to), ...on.map((c) => set(c.id, "from", after, id)), set(goes.id, "from", id, after), set(goes.id, "to", goes.to, id)] as never };
 }, { id, after });
 const own = (is: string) => mastered().song.find((t) => t.kind === "node" && t.in === "main" && t.is === is)!.id;
 /** Master's boxes and its level, which the mixer stands for, from the left. */

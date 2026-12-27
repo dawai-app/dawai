@@ -123,7 +123,6 @@ test("+ Add on Master offers no source or Notes box, and puts an effect after th
   await box("Limiter").focus();
   await page.keyboard.press("a");
   await panel(page).getByText("After Limiter", { exact: true }).waitFor();
-  await clean(page);
   const boxes = () => page.locator(".editor .patch [data-box-id]").count(), before = await boxes();
   await panel(page).getByRole("button", { name: "Add Filter", exact: true }).click();
   await panel(page).waitFor({ state: "detached" });
