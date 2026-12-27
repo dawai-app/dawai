@@ -240,6 +240,8 @@ fn signed(x: f32) -> String {
 #[derive(Debug)]
 pub struct Setting {
     pub id: &'static str,
+    /// What a person sees, only where that isn't the id in words. `song`'s `name_of_setting` says what's shown.
+    pub shown: Option<&'static str>,
     pub unit: Unit,
     pub lowest: f32,
     pub highest: f32,

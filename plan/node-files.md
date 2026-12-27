@@ -30,7 +30,7 @@ node! {
     gives: Control,
     settings: {
         shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
-        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts. For a slower movement, draw a curve along the song. A Free LFO can go slower too, but begins again when the song starts or loops.";
+        cycle as "Rate": Beats(0.0625..64.0) = 4.0, "How long one cycle lasts. For a slower movement, draw a curve along the song. A Free LFO can go slower too, but begins again when the song starts or loops.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }
@@ -195,6 +195,8 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
     test_with: { hold: true }
 }
 ```
+
+**A setting is shown as its id in words,** such as "Turned down" for `turned_down`. Where musicians know it by another name, that stands beside the id, as in the LFO's `cycle as "Rate"`. The window, History and what's read aloud then say "Rate". Songs, agents and the node's own code keep the id, and `find` tells agents the name once. So a shown name can change, and an id can't. No two settings of a node may be shown with the same name. [look.md](look.md) has the names, under "Words".
 
 **`test_with` is for the node's own tests too,** not only the shared ones: `Try::node` starts with it already set. To test the node without it, set it back: `.set("hold", false)`.
 

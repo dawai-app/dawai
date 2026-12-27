@@ -53,7 +53,7 @@ test("a double-click and the drag after it are two changes to take back", async 
 
 test("the connection breaks while someone goes through the window by keyboard: they don't start again from the top", async () => {
   // Four that stay and are off. Side by side, as each waits for the connection.
-  await Promise.all(["Mute Bass", "Play", "Keep what I’m hearing", "Stop agents"].map(async (name) => {
+  await Promise.all(["Mute Bass", "Play", "Capture", "Stop agents"].map(async (name) => {
     const { page } = await open(), at = page.getByRole("button", { name, exact: true }), lost = page.getByText("Reconnecting to the sound…");
     await at.focus();
     // All that Tab gets to from there on, in the order it's on the page.

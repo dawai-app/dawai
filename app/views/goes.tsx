@@ -1,6 +1,6 @@
 // The button with a track's output, and the panel it opens: where a track's sound goes and what comes in. Each send has its amount, where it's
 // taken, and Remove.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Actions, BackButton, Button, Choices, Heading, HeardNumber, LeftAt, Level, Popover, Refusal, type MenuItem } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
@@ -14,7 +14,9 @@ const inOrder = (song: Pick<Song, "tracks">, goes: readonly Goes[]) => {
 };
 const nameOf = (song: Pick<Song, "tracks">, to: string) => (to === "main" ? "Master" : (song.tracks.find((t) => t.id === to)?.name ?? "Track"));
 
-export function WhereItGoes({ song, act, track: t }: { song: Song; act: Act; track: Track }) {
+/** `arrow`: the button names only where its output goes, as "→ Drum bus", for where the sends stand under it. `children`: what
+ *  else the panel says. */
+export function WhereItGoes({ song, act, track: t, arrow, children }: { song: Song; act: Act; track: Track; arrow?: boolean; children?: ReactNode }) {
   // The panel is only there while it's open, so it starts afresh each time, and costs nothing until then.
   const [open, set] = useState(false), at = useRef<HTMLSpanElement>(null), id = useId();
   useEffect(() => {
@@ -31,17 +33,20 @@ export function WhereItGoes({ song, act, track: t }: { song: Song; act: Act; tra
   }, [!!t.goes]);
   if (!t.goes) return null;
   const [first, ...more] = inOrder(song, t.goes);
-  const says = first ? `${nameOf(song, first.to)}${more.length ? ` +${more.length}` : ""}` : "No output";
+  // A send to Master is its output too, if there's no plain way anywhere.
+  const all = inOrder(song, t.goes), plain = all.filter((g) => !g.send), outs = plain.length ? plain : all.filter((g) => g.to === "main");
+  const [to, ...rest] = arrow ? outs : [first, ...more];
+  const says = to ? `${nameOf(song, to.to)}${rest.length ? ` +${rest.length}` : ""}` : "No output";
   return (
     <span ref={at} className="where" data-where={id}>
-      <Popover kind="quiet" small button={says} hint={`Output of ${t.name}: ${says}`} label={`Output of ${t.name}`}>
-        {open && <Panel song={song} act={act} track={t} />}
+      <Popover kind="quiet" small button={arrow && to ? `→ ${says}` : says} hint={`Output of ${t.name}: ${says}`} label={`Output of ${t.name}`}>
+        {open && <Panel song={song} act={act} track={t}>{children}</Panel>}
       </Popover>
     </span>
   );
 }
 
-function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) {
+function Panel({ song, act, track: t, children }: { song: Song; act: Act; track: Track; children?: ReactNode }) {
   const places = inOrder(song, t.goes!), coming = song.tracks.filter((o) => o.goes?.some((g) => g.to === t.id));
   const panel = useRef<HTMLDivElement>(null), had = useRef(false);
   // What had the keyboard can go, by Remove or by someone else. It then goes to what's first here now.
@@ -107,6 +112,7 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
       {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p}
         onRemove={() => panel.current!.querySelector<HTMLElement>(":scope > [popovertarget]")?.focus()} />)}
       {no && <Refusal text={no} onClose={() => setNo(undefined)} />}
+      {children}
       <div className="ways">
         <Actions small button="Add send…" label={`Send ${t.name} to`} items={items} />
         {moves && <Actions small button="Change output…" says={`Change output from Master to another track: ${t.name}`} label={`Move ${t.name} to`} items={moves} />}
@@ -134,7 +140,7 @@ function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: 
         <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
         <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
         {back && <div className="off"><span className="dim">{back.held !== undefined ? "Overridden" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
-          <BackButton name={`${back.held === undefined ? "Turn back on" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Turn back on" : `Back to ${back.held}`} back={back} home=".place" /></div>}
+          <BackButton name={`${back.held === undefined ? "Re-enable" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Re-enable" : `Back to ${back.held}`} back={back} home=".place" /></div>}
         {/* A third one only for what an agent connected so. */}
         {send.tap && <Choices label={`${called}, taken`} options={[TAPS.after, TAPS.before, ...(send.tap === "raw" ? [TAPS.raw] : [])]} value={TAPS[send.tap]}
           onChoose={(v) => act.sendTap(send.cables, (Object.keys(TAPS) as Tap[]).find((x) => TAPS[x] === v)!, called)} />}

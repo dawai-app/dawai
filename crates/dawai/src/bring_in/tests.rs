@@ -231,10 +231,7 @@ fn one_file_twice_is_two_samples_and_kept_once() {
     let mut desk = Desk::new();
     desk.wav("hits.wav", &hits());
     let says = desk.does(json!([add("hits.wav"), add("hits.wav")]));
-    assert!(
-        says.contains("It's the same recording as hits (a"),
-        "{says}"
-    );
+    assert!(says.contains("It's the same sample as hits (a"), "{says}");
     assert_eq!(desk.records().of(Sort::Sample).count(), 2);
     assert_eq!(desk.kept().len(), 1);
     assert_eq!(desk.memory.used(), 8 * u64::from(RATE));

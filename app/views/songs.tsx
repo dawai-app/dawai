@@ -145,7 +145,7 @@ function Hints({ song, now, act }: { song: Song; now: Now; act: Act }) {
   const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name), launched = song.tracks.some((t) => typeof t.launched === "number");
   const all = [
     now.playing && now.silent === undefined && "The music stops when another song opens.",
-    launched && !notYet(act, "keep") && "Launched clips aren’t in the song. Press “Keep what I’m hearing” first to have them there.",
+    launched && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first.",
     agents.length > 0 && `${agents.length > 1 ? `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)} come` : `${agents[0]} comes`} along.`,
   ].filter((x) => typeof x === "string");
   return all.length > 0 && <div className="hints">{all.map((x) => <p key={x} className="dim">{x}</p>)}</div>;

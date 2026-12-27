@@ -10,7 +10,7 @@ const gallery = theGallery();
 test("a hint comes to the keyboard, not to a click, and goes with Escape", async () => {
   const { page, faults } = await gallery.own("view=Song&state=away", (page) => page.clock.install());
   const hint = page.locator(".key-hint"), rest = async () => { await page.clock.runFor(1000); await settled(page); };
-  const back = page.getByRole("button", { name: "Back to the song" }), words = (await back.getAttribute("title"))!;
+  const back = page.getByRole("button", { name: "Back to Song" }), words = (await back.getAttribute("title"))!;
   await back.focus();
   await rest();
   assert.equal(await hint.textContent(), words);
@@ -30,10 +30,10 @@ test("a hint comes to the keyboard, not to a click, and goes with Escape", async
 });
 
 test("something that's off says why", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend"), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page, faults } = await gallery.open("view=Song&pretend"), keep = page.getByRole("button", { name: "Capture", exact: true });
   await keep.waitFor();
   await pretend(page, (p) => { p.takes = p.takes.filter((t) => t !== "keep"); p.cut(); });
-  await page.locator('[data-cannot][aria-label="Keep what I’m hearing"]').focus();
+  await page.locator('[data-cannot][aria-label="Capture"]').focus();
   await page.locator(".key-hint").filter({ hasText: "dawai can’t do this yet." }).waitFor();
   assert.deepEqual(faults, []);
 });

@@ -44,6 +44,9 @@ test("at 1080 px every level is whole and in line, and five boxes fit", async ()
 
 test("boxes that don't fit are “3 more”, which says what failed or is missing, and cables end there", async () => {
   const { page, faults } = await open("view=Sound&state=rows");
+  await page.addStyleTag({ content: ".frame { min-width: 0; }" }); // as wide as the view was at 1080 beside the left column
+  await page.setViewportSize({ width: 956, height: 900 });
+  await settled(page);
   const at = await inLine(page);
   assert.deepEqual(await problems(page), []);
   assert.match(at.lead!.more!.says, /^\d more1 failed$/);

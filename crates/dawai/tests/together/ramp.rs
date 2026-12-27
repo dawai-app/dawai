@@ -133,10 +133,7 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     let why = juniper.refused("cue", wrong);
     if is_automated {
         says(&why, r#"Turn it back on with {"automation_on": "air"}"#);
-        says(
-            &goes(&mut dawai, &right),
-            "turn the automation of Air back on",
-        );
+        says(&goes(&mut dawai, &right), "re-enable the automation of Air");
         says(&at(&juniper, "air.value"), "these points are heard instead");
     } else {
         says(&why, r#"use {"back": "energy"}"#);

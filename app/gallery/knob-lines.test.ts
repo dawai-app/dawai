@@ -18,49 +18,41 @@ const has = (page: Page, mover?: Mover) => page.evaluate((mover) => {
 const ramp = { does: "ramp", on: true, to: 90, ends: 52 } as const, done = { does: "ramp", by: "a2", on: false } as const;
 const top = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!.y;
 
-// A low window has smaller knobs, so all three fit there too.
-for (const height of [720, 900]) test(`the big knobs stay where they are while a line under the one above comes, changes and goes, ${height} high`, async () => {
+const add = (page: Page, names: string[]) => page.evaluate((names) => names.forEach((name, i) => (window as unknown as Its).pretend.by("a2", { make: { id: `?${name}`, kind: "node", in: "song", is: "macro", name, on: true, order: 10 + i } } as never)), names);
+
+test("a pinned knob's line comes, changes and goes, and the row and the view stay where they are", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=");
-  await page.setViewportSize({ width: 1080, height });
-  await page.evaluate(() => ["Dirt", "Space"].forEach((name, i) => (window as unknown as Its).pretend.by("a2", { make: { id: `?${name}`, kind: "node", in: "song", is: "macro", name, on: true, order: 10 + i } } as never)));
-  await page.locator(".bigs .macro").nth(2).waitFor();
-  const bigs = page.locator(".bigs"), second = ".bigs .macro:nth-child(2) .face", note = page.locator(".bigs .macro:first-child .note"), before = await top(page, second);
-  // At rest what it moves stands right under its number, not by the next knob.
-  const number = (await page.locator(".bigs .macro:first-child .reads").boundingBox())!;
-  assert.ok((await top(page, ".bigs .macro:first-child > button")) - number.y - number.height < 8);
+  await add(page, ["Dirt", "Space"]);
+  await page.locator(".pinned .macro").nth(2).waitFor();
+  const note = page.locator(".pinned .macro:first-child .note"), view = await top(page, "main.view"), next = await top(page, ".pinned .macro:nth-child(2) .face");
   const shows = async (words: string) => {
-    await page.waitForFunction((words) => (document.querySelector(".bigs .note")?.textContent ?? "") === words, words);
+    await page.waitForFunction((words) => (document.querySelector(".pinned .note")?.textContent ?? "") === words, words);
     await frames(page);
-    assert.equal(await top(page, second), before, words || "no line");
+    assert.deepEqual([await top(page, "main.view"), await top(page, ".pinned .macro:nth-child(2) .face")], [view, next], words || "no line");
   };
   await has(page, { ...ramp, by: "a2" });
-  await shows("Moss: to 90\u00a0%, 3 bars left");
+  await shows("to 90\u00a0%, 3 bars");
   assert.equal(await note.getAttribute("title"), "Moss: to 90\u00a0%, 3 bars left");
   assert.deepEqual(await problems(page), []);
-  // Looking the screen over scrolls what can be scrolled.
-  await bigs.evaluate((e) => { e.scrollTop = 0; });
   await has(page, done);
   await shows("Overridden");
   await has(page);
   await shows("");
-  assert.equal(await page.locator(".bigs .macro").count(), 3);
-  // All three are seen, down to what each moves, so nothing fades.
-  assert.ok(await bigs.evaluate((e) => [...e.querySelectorAll("[data-macro] > button")].every((b) => b.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom)));
-  assert.equal(await page.locator(".bigs:is([data-above], [data-below])").count(), 0);
   assert.deepEqual(faults, []);
 });
 
-test("with more knobs than fit, they fade where they're cut off, and \"+ Macro\" stays under them", async () => {
+test("more knobs than fit take a second row and then the row scrolls, and \"+ Macro\" stays", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=");
   await page.setViewportSize({ width: 1080, height: 600 });
-  await page.evaluate(() => ["Dirt", "Space", "Air", "Grit"].forEach((name, i) => (window as unknown as Its).pretend.by("a2", { make: { id: `?${name}`, kind: "node", in: "song", is: "macro", name, on: true, order: 10 + i } } as never)));
-  const bigs = page.locator(".bigs"), add = page.getByRole("button", { name: "+ Macro" });
-  await page.locator(".bigs .macro").nth(4).waitFor();
-  const where = await add.boundingBox();
-  await page.locator(".bigs[data-below]:not([data-above])").waitFor();
-  await bigs.evaluate((e) => { e.scrollTop = e.scrollHeight; });
-  await page.locator(".bigs[data-above]:not([data-below])").waitFor();
-  assert.deepEqual(await add.boundingBox(), where);
+  const pins = page.locator(".pins"), more = page.getByRole("button", { name: "Add a macro" });
+  await page.locator(".pinned .macro").first().waitFor();
+  const where = await more.boundingBox(), one = (await pins.boundingBox())!.height;
+  await add(page, Array.from({ length: 16 }, (_, i) => `Knob ${i + 1}`));
+  await page.locator(".pinned .macro").nth(16).waitFor();
+  assert.deepEqual([one, (await pins.boundingBox())!.height], [54, 108]);
+  assert.ok(await pins.evaluate((e) => e.scrollHeight > e.clientHeight));
+  assert.deepEqual(await more.boundingBox(), where);
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });
@@ -73,7 +65,7 @@ test("a smaller knob that a macro moves names who has it now, in the same room",
   await decay.waitFor();
   const tall = await height();
   const shows = async (who: string) => {
-    await page.waitForFunction((words) => [...document.querySelectorAll(".box-panel .note")].some((e) => e.textContent === words), `moved by ${who}`);
+    await page.waitForFunction((words) => [...document.querySelectorAll(".box-panel .note")].some((e) => e.textContent === words), who === "Energy" ? "Mapped: Energy" : `moved by ${who}`);
     assert.equal(await height(), tall, who);
   };
   await shows("Energy");

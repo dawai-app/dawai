@@ -87,7 +87,7 @@ test("a finished file says what happened to it, also somebody else's", async () 
 });
 
 test("the form says what the file will have otherwise than what's heard, and stops once it's given back", async () => {
-  const { page, faults } = await open(), off = page.locator(".export-form").getByText(/^Automation is off on/), moved = page.locator(".export-form").getByText(/^Energy was moved/), back = button(page, "Turn automation back on");
+  const { page, faults } = await open(), off = page.locator(".export-form").getByText(/^Automation is off on/), moved = page.locator(".export-form").getByText(/^Energy was moved/), back = page.locator(".export-form").getByRole("button", { name: "Re-enable automation", exact: true });
   const described = () => page.locator(".export-form .main").evaluate((e) => (e.getAttribute("aria-describedby") ?? "").split(" ").flatMap((id) => document.getElementById(id)?.textContent ?? []).join(" "));
   const focused = () => page.evaluate(() => document.activeElement?.textContent);
   await button(page, "Export WAV…").click();
@@ -102,7 +102,7 @@ test("the form says what the file will have otherwise than what's heard, and sto
   });
   await moved.waitFor();
   assert.equal(await moved.innerText(), "Energy was moved while playing, and that isn’t in the song. The file has 35 %.");
-  assert.match(await off.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Turn it back on to hear what the file will have\./);
+  assert.match(await off.innerText(), /^Automation is off on \S+ level, \S+ level and 3 more, but the file follows it\. Re-enable it to hear what the file will have\./);
   assert.match((await described())!, /^Automation is off on .+ 35 %\.$/);
   assert.match(await page.locator(".export > .unseen").innerText(), /^Automation is off on .+ 35 %\.$/, "it's read out when it changes");
   assert.deepEqual(await problems(page), []);
@@ -147,7 +147,7 @@ test("the form names the running players that these bars leave out, and the Done
     p.say({ is: "players", players: (p.players = made.map(([, name, , left_out]) => ({ player: [...p.song.values()].find((t) => t.kind === "player" && t.name === name)!.id as Id, state: "running" as const, by: "a2", left_out }))) });
   });
   await button(page, "Export WAV…").click();
-  const end = " are running. The file only has what they give where you’ve kept it. To have them there, use “Keep what I’m hearing” first.";
+  const end = " are running. The file only has what they give where you’ve captured it. To have them there, use “Capture” first.";
   await says.waitFor();
   assert.equal(await says.innerText(), "Gaps, Fills and 2 more" + end);
   assert.deepEqual(await problems(page), []);
@@ -164,8 +164,8 @@ test("the form names the running players that these bars leave out, and the Done
     p.say({ is: "players", players: (p.players = p.players.map(({ player }, i) => (i ? { player, state: "stopped" } : { player, state: "running", by: "a2", left_out: { from: 0, to: 16 } }))) });
     p.exporting([{ export: 1, name: "Song.wav", by: "p1", players: ["Gaps"], how: "done", seconds: 4, over: 0 }]);
   });
-  await page.getByText("0:04. Gaps was running. The file only has what it gave where that was kept. Use “Keep what I’m hearing”, then export again to have it there. In Exports, with your songs.").waitFor();
-  assert.equal(await says.innerText(), "Gaps is running. The file only has what it gives where you’ve kept it. To have it there, use “Keep what I’m hearing” first.");
+  await page.getByText("0:04. Gaps was running. The file only has what it gave where that was captured. Use “Capture”, then export again to have it there. In Exports, with your songs.").waitFor();
+  assert.equal(await says.innerText(), "Gaps is running. The file only has what it gives where you’ve captured it. To have it there, use “Capture” first.");
   if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/done.png` });
   await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "players", players: (p.players = []) }); });
   await settled(page);

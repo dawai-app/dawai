@@ -25,7 +25,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   });
   await alone.nth(1).waitFor();
   await settled(page);
-  assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Moves nothing yet, in Notes box", "Wobble, Moves nothing yet"]);
+  assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Not mapped, in Notes box", "Wobble, Not mapped"]);
   // The one in the Notes box stands before what comes after it, and the track's at the end. Both are below every box in the row.
   const where = await patch.locator(".chain").evaluate((row) => [...row.children].map((c) => c.querySelector("b")!.textContent));
   assert.deepEqual(where, ["Notes box", "Sampler", "Filter", "LFO", "Compressor", "Mixer", "Wobble"]);
@@ -33,7 +33,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   for (const box of await alone.locator(".node").all()) assert.ok((await box.boundingBox())!.y > lowest);
   assert.deepEqual(await problems(page), []);
 
-  await alone.getByRole("button", { name: "Wobble, Moves nothing yet" }).click({ button: "right" });
+  await alone.getByRole("button", { name: "Wobble, Not mapped" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Connect…" }).click();
   await page.getByText("Pick what Wobble should move").waitFor();
   await settled(page);
@@ -52,7 +52,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   assert.deepEqual(await problems(page), []);
   // The other one can be removed from its menu, like any control. The stand-in can't take a box out, so this is what's asked.
   await page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [] }; });
-  await patch.getByRole("button", { name: "LFO, Moves nothing yet" }).click({ button: "right" });
+  await patch.getByRole("button", { name: "LFO, Not mapped" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Remove/ }).click();
   await answered(page);
   assert.deepEqual((await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])))).at(-1)!.map((s) => ("do" in s ? s.do : "")), ["take_out"]);

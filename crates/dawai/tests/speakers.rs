@@ -232,7 +232,7 @@ fn only_bars_that_came_out_of_the_speakers_count_as_played_for_an_agent() {
         let name = Step::set(song::Id::SONG, "name", "Later");
         let asked = open.edit(vec![name], Ask::person(agent())).unwrap();
         let number = asked.unwrap().number;
-        // An agent plays it, and nobody hears that. The person presses "Hear it" in the middle of bar 2.
+        // An agent plays it, and nobody hears that. The person presses "Unmute" in the middle of bar 2.
         open.play().unwrap();
         plays(&mut open, 1.5);
         assert!(played_since(&open, number).is_empty());
@@ -256,7 +256,7 @@ fn only_bars_that_came_out_of_the_speakers_count_as_played_for_an_agent() {
     }
 }
 
-/// Their Play or "Hear it" lasts until they pause. A walk through every order of three of these.
+/// Their Play or "Unmute" lasts until they pause. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
@@ -391,7 +391,7 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     assert!(silent(&ask(&device, 20_000)));
 }
 
-/// "Hear it", for what an agent had started, counts as their Play (the owner, 24 December 2026).
+/// "Unmute", for what an agent had started, counts as their Play (the owner, 24 December 2026).
 #[test]
 fn hear_it_and_play_both_last_until_the_person_pauses() {
     let (device, mut open) = open(LOUD);
