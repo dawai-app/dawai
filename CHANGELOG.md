@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- A small step on the tempo begins at the tempo that's heard while an agent's new tempo waits for its bar, so the step no longer jumps to the agent's value. ([#1726](https://github.com/dawai-app/dawai/pull/1726))
 - Mute, switches and choices show what's heard while an agent's change waits for its bar, so a track that still sounds no longer says it's muted. ([#1722](https://github.com/dawai-app/dawai/pull/1722))
 - A level no longer jumps to an old value and stays there after an undo for a later bar. ([#1720](https://github.com/dawai-app/dawai/pull/1720))
 - Setting a knob, level, Mute or box to exactly the value an agent's change is waiting for is heard at once, instead of being dropped. ([#1717](https://github.com/dawai-app/dawai/pull/1717))
