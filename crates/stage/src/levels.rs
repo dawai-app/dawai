@@ -1,6 +1,9 @@
 //! How loud a source begins, by its `level` in dB. Agents and the window both read it here.
 //! And what it becomes when another source comes in its place, or when it comes to another track in its box.
 //! A ready-made sound of several sources keeps their balance, and is turned down as a whole: see [`Old::turns_down`].
+mod heard;
+
+pub(crate) use heard::Heard;
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
 
 pub const SAW: f64 = -14.5;
@@ -109,14 +112,20 @@ fn level_of(records: &Records, is: &str) -> Option<(f64, f64, f64)> {
 
 /// The points of all curves on its level, also of those in clips.
 fn points_of_level(records: &Records, node: Id) -> Vec<(Id, f64)> {
+    let points = points_of(records, node, "level").into_iter();
+    let numbers = points.filter_map(|(point, value)| Some((point, value.number()?)));
+    numbers.collect()
+}
+
+fn points_of(records: &Records, node: Id, setting: &str) -> Vec<(Id, Value)> {
     let curves = records.naming_of(node, Kind::Curve);
-    let of_level = curves.filter(|curve| {
-        let setting = records.value(*curve, "setting");
-        setting.as_ref().and_then(Value::text) == Some("level")
+    let of_it = curves.filter(|curve| {
+        let of = records.value(*curve, "setting");
+        of.as_ref().and_then(Value::text) == Some(setting)
     });
-    of_level
+    of_it
         .flat_map(|curve| records.naming_of(curve, Kind::Point))
-        .filter_map(|point| Some((point, records.value(point, "value")?.number()?)))
+        .filter_map(|point| Some((point, records.value(point, "value")?)))
         .collect()
 }
 
@@ -277,52 +286,69 @@ impl Old {
 /// pitch, for notes below C4. It counts also when its control is switched off: it can be switched on.
 fn lifts(records: &Records, cable: Id, amount: f64) -> f64 {
     let from = records.value(cable, "from").and_then(|from| from.id());
-    let is = from.and_then(|from| records.value(from, "is"));
-    let is = is.as_ref().and_then(Value::text).unwrap_or_default();
-    match ["lfo", "free_lfo", "random", "touch"].contains(&is) || gives_sound(records, is) {
+    let is = from.and_then(|from| is(records, from)).unwrap_or_default();
+    let both_ways = ["lfo", "free_lfo", "random", "touch"].contains(&is.as_str());
+    match both_ways || from.is_some_and(|from| gives_sound(records, from)) {
         true => amount.abs(),
         false => amount.max(0.0),
     }
 }
 
-fn gives_sound(records: &Records, is: &str) -> bool {
-    records.nodes().get(is).is_some_and(|info| info.gives_sound)
+/// Which node this is.
+fn is(records: &Records, id: Id) -> Option<String> {
+    Some(records.value(id, "is")?.text()?.to_string())
+}
+
+/// A track does too.
+fn gives_sound(records: &Records, id: Id) -> bool {
+    let info = is(records, id).and_then(|is| records.nodes().get(&is));
+    id.kind() == Kind::Track || info.is_some_and(|info| info.gives_sound)
+}
+
+/// The highest this node's `level` gets, with its curves and with all that lifts it. It can be past the top of its range.
+fn highest(records: &Records, id: Id, start: f64) -> f64 {
+    let set = records.value(id, "set.level");
+    let set = set.and_then(|level| level.number()).unwrap_or(start);
+    let points = points_of_level(records, id).into_iter();
+    let highest = points.map(|(_, value)| value).fold(set, f64::max);
+    let cables = cables_to_level(records, id).into_iter();
+    let lifts = cables.map(|(cable, amount)| lifts(records, cable, amount));
+    highest + lifts.sum::<f64>()
 }
 
 /// Turns down a Notes box that comes to a track beside another source. `all` is the box and what's in it. No source in it may get
 /// above where one begins that's added there by hand, with its curves and with all that lifts it. An effect in it whose own
 /// `level` is above its start makes the sources louder, so that counts too. If one is too loud, all of them go down by as
 /// much, and stay as loud beside each other as they were. Gives by how many dB. At 0 it changes nothing.
-pub fn comes_beside(draft: &mut SongDraft, all: &[Id]) -> Result<f64, Refusal> {
+///
+/// `enough`: by how many dB it has to go down to be no louder than it was heard on its old track, if [`Heard`] knows. It never
+/// goes down by more than that.
+pub(crate) fn comes_beside(
+    draft: &mut SongDraft,
+    all: &[Id],
+    enough: Option<f64>,
+) -> Result<f64, Refusal> {
     let records = draft.records();
-    let is = |id: Id| Some(records.value(id, "is")?.text()?.to_string());
-    let highest = |id: Id, start: f64| {
-        let set = records.value(id, "set.level");
-        let set = set.and_then(|level| level.number()).unwrap_or(start);
-        let points = points_of_level(records, id).into_iter();
-        let highest = points.map(|(_, value)| value).fold(set, f64::max);
-        let cables = cables_to_level(records, id).into_iter();
-        highest
-            + cables
-                .map(|(cable, amount)| lifts(records, cable, amount))
-                .sum::<f64>()
-    };
     let mut sources = vec![];
     let mut lifted = 0.0;
     for id in all {
-        let Some(is) = is(*id) else { continue };
+        let Some(is) = is(records, *id) else {
+            continue;
+        };
         if let Some((start, low, high)) = level_of(records, &is) {
             let most = by_hand(&is).unwrap_or(start);
-            sources.push((*id, start, low, high, highest(*id, start) - most));
+            sources.push((*id, start, low, high, highest(records, *id, start) - most));
             continue;
         }
         let level = records.nodes().get(&is).and_then(|n| n.setting("level"));
         let start = level.and_then(|level| level.start.as_ref()?.number());
-        lifted += start.map_or(0.0, |start| (highest(*id, start) - start).max(0.0));
+        lifted += start.map_or(0.0, |start| (highest(records, *id, start) - start).max(0.0));
     }
     let too_loud = sources.iter().map(|(.., over)| over + lifted);
     // In whole tenths, because agents are shown it. Up, so it's never louder.
-    let by = (too_loud.fold(0.0, f64::max) * 10.0 - 1e-6).ceil() / 10.0;
+    let by = too_loud.fold(0.0, f64::max);
+    let by = by.min(enough.unwrap_or(f64::INFINITY));
+    let by = (by * 10.0 - 1e-6).ceil() / 10.0;
     if by <= 0.0 {
         return Ok(0.0);
     }

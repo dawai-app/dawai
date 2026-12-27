@@ -525,9 +525,8 @@ fn put_together(
         of.resize(making.draft.steps().len(), n);
     }
     moves.retain(|one| !changes.contains(one));
-    let cut = making.cut;
-    let reads = making.reads;
-    let (steps, outcome) = making.draft.done();
+    let (mut steps, mut outcome, cut, reads) = making.done();
+    connect::keep_a_triggers_cable(song.records(), &mut steps, &mut of, &mut outcome);
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
     let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
     if let Some((_, name, n)) = silent.next() {
@@ -618,6 +617,12 @@ impl<'a> Making<'a> {
 
     fn records(&self) -> &Records {
         self.draft.records()
+    }
+
+    /// The song is as it was after this. What each step came to, all of it together, and what [`Whole`] calls `cut` and `reads`.
+    fn done(self) -> (Vec<Step>, Outcome, HashSet<Id>, Vec<unseen::Read>) {
+        let (steps, outcome) = self.draft.done();
+        (steps, outcome, self.cut, self.reads)
     }
 
     /// The song as the steps so far leave it.

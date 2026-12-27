@@ -398,9 +398,14 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const there = song.naming(box as Ref, "cable").filter((w) => w.to === box && w.into === "trigger");
       // Only a track's sound can be taken at another place, and it stays where it was taken.
       const of = from !== undefined && song.is(from as Ref, "track") ? (tap ?? there.find((w) => song.is(w.from, "track"))?.tap ?? "raw") : undefined;
-      if (from === undefined ? !there.length : there.length === 1 && there[0]!.from === from && (!of || (there[0]!.tap ?? "raw") === of)) return;
-      const make: Step[] = from === undefined ? [] : [{ make: { id: "?cable", kind: "cable", from: from as Ref, to: box as Ref, into: "trigger", ...(of && { tap: of }) } }];
-      const o = await change([...there.map((w): Step => ({ remove: w.id as Ref })), ...make]);
+      if (from === undefined && !there.length) return;
+      // The cable that's there stays, so it goes as a value does: undo gives back what was heard while an agent's change waits. It's
+      // sent also if the song has it like that already, because that can be what waits. If not, dawai does nothing.
+      const only = there.length === 1 ? there[0]!.id as Ref : undefined;
+      const steps: Step[] = from === undefined || !only
+        ? [...there.map((w): Step => ({ remove: w.id as Ref })), ...(from === undefined ? [] : [{ make: { id: "?cable", kind: "cable", from: from as Ref, to: box as Ref, into: "trigger", ...(of && { tap: of }) } } satisfies Step])]
+        : [{ set: only, field: "from", now: from as Id }, { set: only, field: "tap", ...(of && { now: of }) }];
+      const o = await change(steps);
       // Why not stands beside the box.
       if (o.is === "refused") return reason(o.why);
       tell(o, { name: named(box) ?? "Device", done: "changed", doing: "changing" });

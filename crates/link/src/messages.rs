@@ -1469,6 +1469,7 @@ fn outcome(told: &Told) -> Map<String, Json> {
         outcome,
         no_place,
         came_back,
+        turned_down,
     } = told;
     let mut out = Map::new();
     let mut put = |field: &str, all: Vec<Json>| {
@@ -1504,6 +1505,9 @@ fn outcome(told: &Told) -> Map<String, Json> {
         let all = all.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
         put(field, all.collect());
     }
+    let turned_down = turned_down.iter();
+    let turned_down = turned_down.map(|(id, by)| json!({"id": text(id), "by": by}));
+    put("turned_down", turned_down.collect());
     let automated = outcome.automated.iter().map(|one| {
         let mut all = json!({"curve": text(&one.curve)});
         if let Some(covers) = &one.covers {
@@ -3217,6 +3221,7 @@ mod tests {
             outcome,
             no_place,
             came_back: vec![(id("n20"), "level".to_string())],
+            turned_down: vec![(id("n19"), 6.5)],
         };
         let new = [("?track".to_string(), id("t70"))].into();
         let answer = Answer::done(9, Some(420), &new).that_did(&told);
