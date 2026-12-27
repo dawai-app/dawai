@@ -33,8 +33,8 @@ mod tests;
 const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415}, {\"stop_agents\": true} and {\"restart\": \"bass/phaser\"}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
-const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
-const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, and dawai's window isn't open, or isn't ready yet. Ask the person to press \"Hear it\" there.";
+const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Unmute\" in dawai's window. Ask them to, and don't try again before they have.";
+const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, and dawai's window isn't open, or isn't ready yet. Ask the person to press \"Unmute\" there.";
 /// For a stop while the song stands still, when something may ring on from before. Nobody looks whether it does.
 const CUT: &str = "Whatever still rang is cut now.";
 const STAYS_SILENT: &str =
@@ -422,7 +422,7 @@ fn read(
         ("unsolo", Value::Bool(true)) => solo::unsolo_all(),
         ("solo" | "unsolo", _) => Err(solo::takes(name)),
         ("back", Value::Bool(true)) => {
-            let title = "give every track back to the song".into();
+            let title = "give every track back to Song".into();
             does(vec![Act::Back { track: None }], title)
         }
         ("automation_on", Value::Bool(true)) => Ok(settings::all_automation_on()),
@@ -435,7 +435,7 @@ fn read(
                 return settings::back(which, records, names);
             }
             let track = launching::track_for("back", name, records, names)?;
-            let title = format!("give {} back to the song", names.name(track));
+            let title = format!("give {} back to Song", names.name(track));
             does(vec![Act::Back { track: Some(track) }], title)
         }
         ("start", Value::String(name)) => players::start(name, records, names),

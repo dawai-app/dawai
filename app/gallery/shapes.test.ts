@@ -83,7 +83,7 @@ test("cuts: added, moved and removed by keyboard and by mouse, and the keyboard 
 });
 
 test("the editor's top edge: by keyboard, by mouse, back to usual, and the same in Clips and Sound", async () => {
-  const { page } = await gallery.open("view=Sound&tab=Sound"), edge = page.getByRole("slider", { name: "Height of the editor" }), high = async () => (await page.locator(".editor").boundingBox())!.height;
+  const { page } = await gallery.open("view=Sound&tab=Sound&pinned=0"), edge = page.getByRole("slider", { name: "Height of the editor" }), high = async () => (await page.locator(".editor").boundingBox())!.height;
   assert.equal(await high(), 344);
   await edge.press("Home");
   assert.equal(await high(), 180);

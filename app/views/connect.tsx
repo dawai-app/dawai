@@ -1,32 +1,21 @@
 // Connecting an agent: the button after the names, and the steps it opens.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, CopyBox, Heading, PanelUnder } from "../look/index.ts";
+import { Button, CopyBox, Heading, IconButton, PanelUnder } from "../look/index.ts";
 import { onDay } from "./days.ts";
 import type { Act, Connection, Song, Trouble } from "./model.ts";
 
-const WORDS = "Connect an agent", LEAST = 76; // pixels: what the names keep, which is room for "You"
+const WORDS = "Connect an agent";
 const PATIENCE = 60_000; // from the last Copy until it says that nobody has come
 
-/** `agents`: one is here already, so the button is only a "+". It's that too when the top bar has no room for the words.
- *  It stays the same button, so what's open under it stays open. */
+/** The icon after the names. `agents`: one is here already, so the panel is about another. */
 export function Connect({ act, people, agents, trouble, open, onOpen }: { act: Act; people: Song["people"]; agents: boolean; trouble?: Trouble; open: boolean; onOpen: (open: boolean) => void }) {
-  const at = useRef<HTMLSpanElement>(null), [room, setRoom] = useState(true), [button, setButton] = useState<HTMLButtonElement | null>(null);
-  useLayoutEffect(() => {
-    const e = at.current!, names = e.previousElementSibling as HTMLElement, words = e.querySelector<HTMLElement>(".words")!;
-    setButton(e.querySelector("button"));
-    // The names take what the button leaves, so together they're as wide whatever it says.
-    const measure = () => setRoom(names.clientWidth + e.offsetWidth >= words.offsetWidth + LEAST);
-    measure();
-    const watch = new ResizeObserver(measure);
-    [names, e, words].forEach((x) => watch.observe(x));
-    return () => watch.disconnect();
-  }, []);
-  const short = agents || !room, { nobody, copied, forget } = useNobody(people);
+  const at = useRef<HTMLSpanElement>(null), [button, setButton] = useState<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => { setButton(at.current!.querySelector("button")); }, []);
+  const { nobody, copied, forget } = useNobody(people), title = agents ? "Connect another agent" : WORDS;
   return (
     <span ref={at} className="connect">
-      <Button label={short ? WORDS : undefined} title={short ? WORDS : undefined} onPress={() => onOpen(!open)}>{short ? "+" : WORDS}</Button>
-      <span className="button words" aria-hidden>{WORDS}</span>
-      {open && button && <PanelUnder under={button} label={agents ? "Connect another agent" : WORDS} onClose={() => onOpen(false)}><Steps act={act} agents={agents} trouble={trouble} nobody={nobody} onCopied={copied} onNewKey={forget} onClose={() => onOpen(false)} /></PanelUnder>}
+      <IconButton icon="connect" label={WORDS} hint={title} onPress={() => onOpen(!open)} />
+      {open && button && <PanelUnder under={button} label={title} onClose={() => onOpen(false)}><Steps act={act} agents={agents} trouble={trouble} nobody={nobody} onCopied={copied} onNewKey={forget} onClose={() => onOpen(false)} /></PanelUnder>}
     </span>
   );
 }

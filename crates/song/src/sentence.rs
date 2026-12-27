@@ -3,7 +3,7 @@
 //! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
 //! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
 use crate::value::Field;
-use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records};
+use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records, Setting};
 use std::collections::HashSet;
 
 mod deeds;
@@ -128,9 +128,26 @@ pub(crate) fn full_name(
     }
 }
 
-/// What a person calls a setting: `turned_down` as `Turned down`.
-pub fn name_of_setting(id: &str) -> String {
-    capital(&in_words(id))
+/// What a person calls a setting: the name its node gives it, or else its id in words, `turned_down` as `Turned down`.
+/// Everything that shows a setting asks this, so a window and History can't differ.
+pub fn name_of_setting(setting: &Setting) -> String {
+    match setting.shown {
+        Some(shown) => shown.into(),
+        None => capital(&in_words(setting.id)),
+    }
+}
+
+/// The same inside a sentence: `pre-delay`, but `FM amount`.
+pub fn setting_in_a_sentence(setting: &Setting) -> String {
+    let name = name_of_setting(setting);
+    let mut rest = name.chars();
+    let first = rest.next();
+    match first {
+        Some(first) if !rest.clone().next().is_some_and(char::is_uppercase) => {
+            first.to_lowercase().chain(rest).collect()
+        }
+        _ => name,
+    }
 }
 
 pub(crate) fn cut(text: &str) -> String {
@@ -565,7 +582,10 @@ impl Items<'_> {
         let changes = self.changed_fields(id).into_iter().map(|field| {
             let [was, is] = [Before, After].map(|side| self.value(side, id, field));
             let name = match (field.setting, field.name) {
-                (true, name) => in_words(name),
+                (true, name) => match self.sides.setting(After, id, name) {
+                    Some(setting) => setting_in_a_sentence(setting),
+                    None => in_words(name),
+                },
                 (false, "at") => "start".into(),
                 (false, name) => field_words(name).into(),
             };

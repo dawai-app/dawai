@@ -5,7 +5,7 @@ import { problems } from "../look/check-screen.ts";
 import { settled, type theGallery } from "./open.ts";
 
 // These begin like any other song, and change a moment later. Looked at before that, buttons would go off halfway through.
-const LATER: Record<string, string> = { later: "Not heard yet", silent: "Hear it", quiet: "Stay quiet", stopped: "dawai has stopped", away: "Can’t reach dawai", lost: "Reconnecting to the sound…", fault: "The song can’t be changed any more, because of a fault in dawai", other: "dawai was updated while it was running" };
+const LATER: Record<string, string> = { later: "Restart to hear", silent: "Unmute", quiet: "Stay quiet", stopped: "dawai has stopped", away: "Can’t reach dawai", lost: "Reconnecting to the sound…", fault: "The song can’t be changed any more, because of a fault in dawai", other: "dawai was updated while it was running" };
 // Keep's box and the ramp's refusals are reached by pressing, so each is looked at once what it says is there.
 export const SHOWS: Record<string, string> = {
   "keep-box": "Replaces 3 clips", "keep-elsewhere": "Bars 33–48", "keep-five": "Only 5 bars were played", "keep-jumped": "The song jumped", "keep-whole": "Use whole bars", "keep-remembered": "Only 305",

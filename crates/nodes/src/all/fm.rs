@@ -9,8 +9,8 @@ node! {
         tune:       Semitones(-48.0..48.0) fast = 0.0,   "Moves the pitch away from the note.";
         ratio:      Ratio(0.25..16.0)           = 2.0,   "How many times the note's pitch the second tone has. Whole numbers ring in tune with the note, and others sound like metal.";
         fine:       Semitones(-1.0..1.0)        = 0.0,   "Moves the second tone a little away from that.";
-        bite:       Percent(0.0..100.0) fast    = 40.0,  "How strongly the second tone shapes the first. At 0 % it's a plain sine.";
-        bite_decay: Ms(1.0..20000.0)            = 600.0, "How long the bite takes to fade away after the note begins.";
+        bite as "FM amount": Percent(0.0..100.0) fast = 40.0, "How strongly the second tone shapes the first. At 0 % it's a plain sine.";
+        bite_decay as "FM decay": Ms(1.0..20000.0) = 600.0, "How long the second tone takes to stop shaping the first, after the note begins.";
         level:      Level(-60.0..6.0) fast      = -6.0,  "How loud it is.";
     }
 }

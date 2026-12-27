@@ -1208,6 +1208,7 @@ mod tests {
             .into();
         let setting = |id, holds, start: Value| Setting {
             id,
+            shown: None,
             holds,
             scale: crate::Scale::Evenly,
             start: Some(start),

@@ -1,8 +1,8 @@
 /* Where things go. How they look comes from look/. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) auto / var(--browser-wide) 124px minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top top" "browser macros road side" "browser macros view side" "browser macros view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
-.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px auto 80px minmax(0, 1fr) auto / var(--browser-wide) minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top" "pinned pinned pinned" "browser road side" "browser view side" "browser view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame:has(> .road.grows) { grid-template-rows: 54px auto minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
 /* What each panel takes, while it's open. The small window's browser is narrower. */
 .frame { --browser-wide: 0px; --side-wide: 0px; }
 .frame.has-browser { --browser-wide: 256px; }
@@ -12,25 +12,29 @@ html { overscroll-behavior: none; }
 .browser > .scrolls { flex: 1; padding: 6px 10px 20px; }
 /* In the narrow browser the field would be too narrow for its words, so the menu goes under it. */
 @media (width < 1200px) { .browser .sounds .finds { flex-wrap: wrap; } .browser .sounds .finds .field { flex-basis: 100%; } }
-.topbar .sides { display: flex; gap: 4px; margin-left: auto; }
+.topbar .sides, .topbar .pins-button, .agent-icons, .agent-icons > span { display: flex; gap: 4px; }
+@media (width < 1200px) { .topbar .pins-button .word { display: none; } }
+.topbar .spacer { flex: 1 1 0; min-width: 0; }
+/* In the top bar an icon has no ground until it's pointed at, lit or pressed. */
+.topbar .button.icon-button:not(.lit, [aria-pressed="true"], :hover) { background: none; }
 /* Late among the steps the icons stand as close as can still be pressed. */
-.topbar[data-step~="5"] .icon-button { min-width: 24px; padding: 0 4px; }
-.topbar[data-step~="5"] .sides { gap: 2px; margin-left: auto; }
+.topbar[data-step~="6"] .icon-button { min-width: 24px; padding: 0 4px; }
+.topbar[data-step~="6"] :is(.sides, .agent-icons) { gap: 2px; }
 .button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
-.scrolls, .bigs, .box-panel { position: relative; }
+.scrolls, .pins, .box-panel { position: relative; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 
-.topbar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.topbar .button.main { min-width: 92px; } /* as wide as "Hear it" */
+.topbar { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.topbar .button.main { min-width: 92px; margin-right: 6px; } /* as wide as "Unmute" */
 .topbar .goto { display: flex; gap: 2px; }
 .topbar .goto .button { min-width: 24px; padding: 0 5px; }
 .goto svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
 .position.silent { color: var(--dim); }
-.facts { display: flex; gap: 12px; }
+.facts { display: flex; }
 .facts .bpm-part { display: flex; align-items: center; }
 .tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
 .facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
@@ -39,6 +43,8 @@ html { overscroll-behavior: none; }
 .tempo { display: flex; flex: none; align-items: center; gap: 8px; }
 .tempo.can-drag > .button:has(> .facts) { cursor: ns-resize; touch-action: none; user-select: none; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
+/* In the top bar buttons stand close, and may not lie over the one before. */
+.topbar .button:has(> .facts), .topbar .song-name > .button { margin: 0 -4px; }
 .times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .times-panel section { display: grid; gap: 8px; justify-items: start; }
 .times-panel .heading { width: 100%; }
@@ -74,8 +80,6 @@ html { overscroll-behavior: none; }
 .topbar .not-saved { color: var(--ink); }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
-.connect { position: relative; flex: none; display: flex; }
-.connect .words { position: absolute; right: 0; visibility: hidden; white-space: nowrap; } /* leftward: past the window's edge it would count as the bar running over */
 .steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
@@ -92,42 +96,71 @@ html { overscroll-behavior: none; }
 .solo-note b { position: relative; display: grid; grid-template-columns: minmax(0, max-content); overflow: hidden; }
 .solo-note .room { width: max-content; height: 0; visibility: hidden; font-style: normal; }
 .solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
-.solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
+.solo-note .by { display: flex; flex: none; min-width: max-content; /* or the note would be squeezed under it */ align-items: center; gap: 4px; }
 .solo-note .button { flex: none; }
 /* With no room, the top bar gives way a step at a time: `useSteps` in frame.tsx sets data-step. The smallest window is 1080. */
-.topbar[data-step~="1"] :is(.facts > span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim) { display: none; }
-.topbar[data-step~="1"] .song-name > .button { max-width: 110px; }
-.topbar[data-step~="2"] { gap: 8px; padding: 0 12px; }
-.topbar[data-step~="2"] .solo-note { gap: 6px; }
-.topbar[data-step~="2"]:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
-.topbar[data-step~="2"] .choices button { padding: 0 8px; }
-.topbar[data-step~="2"] .choices kbd { display: none; }
-.topbar[data-step~="2"] .button:has(> .facts) { margin: 0 -8px; }
-.topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
-.topbar[data-step~="2"] .tempo { gap: 4px; }
-.topbar[data-step~="2"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
-.topbar[data-step~="3"] .keeps .more, .topbar[data-step~="4"] .solo-note .more, .topbar[data-step~="5"] .goto-on, .topbar[data-step~="6"] .goto-start { display: none; }
-/* The fullest bar: its parts stand as close as controls go. The two `:has` are only there to count for more than the rules above. */
-.topbar[data-step~="5"]:has(.goto):has(.choices) { gap: 4px; padding: 0 4px; }
-.topbar[data-step~="7"] .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -4px 0 0; } /* its panel still opens there */
-.topbar[data-step~="8"] .tempo:not(.moved) { display: none; }
-/* While dawai can't be reached the bar keeps its parts, and what can't be used is a dim word. */
-.topbar :is(.back-to-song, .not-heard, .stop-agents, .keeps, .loops) { display: flex; }
+/* What gives way while the bar is too wide, a step at a time: see `useSteps`. */
+@media (max-width: 1199px) { .topbar :is(span.record:not(.on), .keeps) .word { display: none; } }
+.topbar[data-step~="1"] .sides > .button .word { display: none; }
+.topbar[data-step~="2"] .pins-button .word { display: none; }
+.topbar:not([data-step~="3"]) .people { flex-shrink: 0; } /* who's here matters more than those words */
+.topbar[data-step~="4"] :is(span.record:not(.on), .keeps) .word { display: none; }
+.topbar[data-step~="5"] :is(.loops .which, .solo-note .who b, .solo-note .who .dim) { display: none; }
+.topbar[data-step~="5"] .song-name > .button { max-width: 110px; }
+.topbar[data-step~="6"] { gap: 4px; padding: 0 6px; }
+.topbar[data-step~="6"] .solo-note { gap: 6px; }
+.topbar[data-step~="6"] .choices button { padding: 0 6px; }
+.topbar[data-step~="6"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
+.topbar[data-step~="6"] .tempo { gap: 4px; }
+.topbar[data-step~="6"] .button.main { min-width: 76px; padding: 0 8px; margin-right: 0; }
+.topbar[data-step~="6"] .volume .bar { width: 36px; }
+.topbar[data-step~="6"] .people .button.quiet { padding: 0 4px; }
+.topbar[data-step~="6"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
+.topbar[data-step~="7"] .goto-on, .topbar[data-step~="9"] .goto-start { display: none; }
+.topbar[data-step~="8"] .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -4px 0 0; } /* its panel still opens there */
+.topbar[data-step~="10"] .tempo:not(.moved) { display: none; }
+/* What gives way only when all sorts of things stand there at once. */
+.topbar[data-step~="11"] .solo-note > :is(b, .by) { display: none; }
+.topbar[data-step~="12"] .facts .unit { display: none; }
+.topbar[data-step~="13"] .not-heard .whole { display: none; }
+.topbar[data-step~="14"] :is(.back-to-song, .tempo-back) .whole { display: none; }
+.topbar:not([data-step~="13"]) .not-heard .short, .topbar:not([data-step~="14"]) :is(.back-to-song, .tempo-back) .short { display: none; }
+.topbar[data-step~="15"] .listening > .volume > :is(.icon, .bar) { display: none; }
+.topbar:not([data-step~="15"]) .volume > .speaker { display: none; }
+.topbar[data-step~="16"] { gap: 2px; }
+.topbar[data-step~="16"] .button:has(> .facts) { margin: 0; }
+.topbar[data-step~="16"] .song-name > .button { margin: 0 -2px 0 0; }
+.topbar[data-step~="16"] :is(.button.quiet, .back-to-song > .button, .tempo-back > .button, .loops > .button, .solo-note > .button, .choices button) { padding: 0 4px; }
+/* And for the fullest bar of all. */
+.topbar[data-step~="16"] .pins-button .count { display: none; }
+.topbar[data-step~="17"] .people:has(> :nth-child(3)) { flex: none; min-width: 0; width: max-content !important; } /* all of them in "3 here" */
+.topbar[data-step~="17"] .people:has(> :nth-child(3)) > .name { position: absolute; visibility: hidden; }
+.topbar[data-step~="18"] .tempo.moved .bpm { min-width: 5ch; }
+.topbar[data-step~="19"] .people .here { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still read aloud */
+.topbar[data-step~="19"] .people .widest > i { display: none; }
+.topbar[data-step~="19"] .people .more-names > .button { min-width: 24px; }
+.topbar .volume .popover .bar { width: 120px; }
+.topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
+.topbar .choices kbd { display: none; } /* the keys are on "Keyboard shortcuts" */
 .topbar [data-off] .button.button { background: none; color: var(--dim); box-shadow: none; outline: none; }
 
-.macros { grid-area: macros; position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
-/* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
-.bigs { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 8px; flex: 0 1 auto; min-height: 0; margin: -10px -8px 0; padding: 10px 8px 0; overflow: hidden auto; scrollbar-width: none; scroll-padding-block: 12px; }
-.bigs > * { flex: none; }
-/* Cut-off words fade out. Only the mask's opacity counts, not its colour. */
-.bigs:is([data-above], [data-below]) { mask-image: linear-gradient(transparent, var(--ink) var(--fade-top, 0px), var(--ink) calc(100% - var(--fade-foot, 0px)), transparent); }
-.bigs[data-above] { --fade-top: 12px; }
-.bigs[data-below] { --fade-foot: 12px; }
-/* Knob, name, number and button stand close, and below them is room for the knob's line of two rows, so the next knob
- *  stays where it is when one comes. */
-.macro { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: calc(131px + 2.6 * var(--text-small)); }
-/* What a macro moves opens beside the column, up or down, whichever has more room. */
-.popover:has(> .moves) { position-area: inline-end span-block-end; position-try-order: most-height; position-try-fallbacks: flip-block; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+/* The pinned row, over the whole width: two rows of knobs, and then they scroll. "+ Macro" stays at its end. */
+.pinned { grid-area: pinned; display: flex; align-items: flex-start; gap: 12px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.pins { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 14px; min-width: 0; max-height: 108px; overflow: hidden auto; padding: 0 2px; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.pins > .none { margin: 0; padding: 0; line-height: 54px; color: var(--dim); }
+.pinned > .add-macro { display: flex; align-items: center; height: 54px; }
+.macro { width: 144px; height: 54px; }
+/* The face at the left, and beside it the name, the number and one line for what has it, which keeps its place while empty. */
+.macro .knob.row { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 24px 15px 15px; column-gap: 12px; width: 100%; height: 54px; text-align: left; justify-items: start; }
+.macro .knob.row > * { grid-column: 2; min-width: 0; max-width: 100%; line-height: 15px; }
+.macro .knob.row > .face { grid-column: 1; grid-row: 1 / 4; align-self: center; margin: 0; --d: 32px; }
+.macro .knob.row > .name, .macro .knob.row > .rename { grid-row: 1; align-self: center; line-height: 24px; }
+.macro .knob.row .name > .button { display: block; min-width: 24px; max-width: 100%; min-height: 24px; height: 24px; padding: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
+.macro .knob.row > .reads, .macro .knob.row > .typing { grid-row: 2; white-space: nowrap; }
+.macro .knob.row > .note { grid-row: 3; display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 15px; }
+/* What a macro moves opens under its name. It sits inside the knob's name, so it takes none of that name's letters. */
+.macro .popover:has(> .moves) { font-size: var(--text-body); font-weight: var(--weight-normal); line-height: 1.4; text-align: left; }
+.popover:has(> .moves) { position-area: block-end span-inline-end; position-try-order: most-height; position-try-fallbacks: flip-inline; width: 300px; max-height: calc(100% - 12px); margin: 6px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .moves { display: grid; gap: 8px; }
 .moves h3 { margin: 4px 0 0; font-size: var(--text-small); font-weight: var(--weight-strong); color: var(--dim); }
 .moves p { margin: 0; }
@@ -136,48 +169,23 @@ html { overscroll-behavior: none; }
 .move > .amount, .move > .problem { grid-column: 1 / -1; }
 .move .amount { width: 100%; }
 .move .what { overflow-wrap: anywhere; }
-/* Close to what's round it: at 1440 × 900 there's still room for three knobs and the Ramp box. */
-.macros > .add-macro { display: grid; justify-items: center; margin: -10px 0 -6px; }
-.macros > .add-macro, .macros > .autoback, .macros > .record, .macros > .ramp-box, .macros > .ramp-fold { flex: none; }
-.ramp-box, .autoback { width: 100%; }
-.autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
-/* Volume is at the foot, and stays in sight while the knobs scroll. */
-.volume { flex: none; width: 100%; margin-top: auto; padding: 8px 4px 0; border-top: 1px solid var(--line); }
-.ramp-box ~ .volume { margin-top: 0; }
-/* Folded, the box keeps its width, out of sight and out of reach, so that how high it would be can be measured. */
-.ramp-box.folded { position: absolute; top: 0; left: 8px; right: 8px; width: auto; visibility: hidden; }
-.ramp-fold { display: grid; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
-.volume .says { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; white-space: nowrap; }
-.volume b { font-weight: var(--weight-strong); }
-.volume .says > span, .volume p { font-size: var(--text-small); color: var(--dim); }
-/* It has the column's whole width: a second line would take room from the big knobs. */
-.volume p { margin: 0 -4px; text-align: center; text-wrap: balance; line-height: 1.25; }
-.volume p { font-stretch: var(--width-narrow); }
-.volume p.gone { visibility: hidden; }
-.volume .bar { position: relative; display: block; height: 24px; cursor: ew-resize; touch-action: none; border-radius: var(--size-radius); }
+/* "Fade to…": the panel stands beside its control. The control is marked by a place of its own, which outlives a list it's in. */
+.fade-at { position: fixed; pointer-events: none; }
+.popover:has(> .fade) { position-area: inline-end span-block-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; margin: 0 6px; }
+.fade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 200px; justify-items: start; }
+.fade .field { grid-template-columns: 40px auto; align-items: center; }
+.fade .field .box { width: 96px; }
+.fade .field .problem { grid-column: 1 / -1; max-width: 200px; }
+/* Volume, in the top bar: a short level lying down. The handle is where it was put, and the bar behind it is what's heard. */
+.volume { display: flex; align-items: center; gap: 5px; color: var(--dim); }
+.volume .icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.volume .bar { position: relative; display: block; width: 54px; height: 24px; cursor: ew-resize; touch-action: none; border-radius: var(--size-radius); }
 .volume .bar::before, .volume .fill { content: ""; position: absolute; inset: 9px 0; border-radius: 3px; background: var(--well); }
 .volume .fill { background: var(--dim); transform: scaleX(var(--now, 0)); transform-origin: 0 0; }
 .volume .handle { position: absolute; top: 3px; bottom: 3px; width: 4px; border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--ground); }
-.volume.none .bar { cursor: default; }
-.ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
-/* A line each, so "2000 Hz" fits. A refusal has the whole width. */
-.ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }
-.ramp-box .field .problem { grid-column: 1 / -1; }
-.ramp-box .field .box { width: 100%; padding-right: 5px; font-size: var(--text-small); }
-.ramp-box .field input { padding: 0 0 0 5px; }
-.record { display: grid; width: 100%; }
-.record .button { padding: 0; }
-.record .dim { margin-top: 4px; text-align: center; }
-.record .dim:empty { margin: 0; }
-/* A low window: smaller big knobs that stand closer, so three fit whole. Each still keeps two rows for a line. */
-@media (height < 800px) {
-  .macros { gap: 10px; padding-bottom: 10px; }
-  .macros .bigs { gap: 0; }
-  .macros > .add-macro { margin: 0; }
-  .macros .knob.large { --d: 51px; } /* a 48 px ring */
-  .macros .macro { min-height: calc(114px + 2.6 * var(--text-small)); }
-}
-.ramp-box { margin-top: auto; }
+.volume.none .bar { display: flex; align-items: center; justify-content: center; background: var(--well); cursor: default; }
+.volume.none .bar::before { display: none; }
+.volume .why { font-size: var(--text-small); }
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
@@ -189,7 +197,7 @@ html { overscroll-behavior: none; }
 /* What a notice's "Change" opens stands beside where it was, left of that panel. */
 .put-at { position: fixed; right: var(--side-wide); bottom: 16px; }
 /* With it shut they float at the bottom right of the view, above the editor's panel, so they never cover its knobs. */
-.view .editor { anchor-name: --editor; }
+.view :is(.editor, .panel-shut) { anchor-name: --editor; }
 .frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 8px) + 8px); width: 284px; border: 0; padding: 0; }
 .frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 8px) + 8px); }
 .put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
@@ -272,6 +280,10 @@ html { overscroll-behavior: none; }
 .notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
 .notes .area { position: absolute; inset: 0 0 0 var(--strip); }
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+/* The panel below while it's shut: its bar, as wide as the view. */
+.panel-shut { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 0 8px; margin-top: 10px; border-top: 1px solid var(--line); }
+.panel-shut > .track-name, .editor .bar button.track-name { min-height: 28px; padding: 0 4px; background: none; border: 0; font-family: inherit; color: var(--track, var(--ink)); }
+.panel-shut > .track-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .editor .bar { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 40px; }
 .editor .bar > * { flex-shrink: 0; }
@@ -289,17 +301,6 @@ html { overscroll-behavior: none; }
 .editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
 .typed.shown .box { width: 72px; }
 .typed.shown input { padding: 0 6px; min-height: var(--size-small); }
-.patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
-.patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
-.patch .chain { display: flex; gap: 34px; align-items: start; }
-.patch .inner { isolation: isolate; }
-/* Behind a Notes box and all that's in it. Cables run over it. */
-.patch .notes-ground { position: absolute; z-index: -1; background: var(--ground); border: 1px solid var(--line); border-radius: 5px; }
-/* On a cable that goes back, above the box it goes into. Its ground hides the cable under the words. */
-.patch .back-label { position: absolute; z-index: 1; translate: 0 -50%; display: flex; gap: 8px; align-items: center; height: 24px; padding: 0 4px; white-space: nowrap; background: var(--well); }
-.patch .stack { display: grid; gap: 30px; justify-items: start; }
-.patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
-.patch .stack.alone { padding-top: var(--row, 0px); } /* a control that moves nothing: in the controls' row */
 /* “Listens to”, under a box with a trigger and in its panel. */
 .listens { display: grid; justify-items: start; gap: 3px; }
 .listens > .node { grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 4px 4px 11px; white-space: nowrap; }
@@ -457,6 +458,15 @@ html { overscroll-behavior: none; }
 .clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
 .clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
+/* In a low window the clips and the open panel share the view: all of the mixer but the Stop buttons gives way. */
+.clips.gave { grid-template-rows: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px; scroll-padding-bottom: 34px; }
+.clips.gave .strips, .clips.gave .corner.foot { display: none; }
+.clips.gave .stops, .clips.gave .corner.stop { bottom: 0; }
+/* And the next 8 bars aren't shown: Upcoming changes has them. */
+@media (height < 660px) {
+  .frame:has(> .view > .editor.panel-open) { grid-template-rows: 54px auto 0 minmax(0, 1fr) auto; }
+  .frame:has(> .view > .editor.panel-open) > .road.next { display: none; }
+}
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
@@ -527,7 +537,7 @@ html { overscroll-behavior: none; }
 .out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .out.muted { grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
 .sound-row > .row-nodes { position: relative; flex: 1; min-width: 0; }
-/* From the macros, across the window, behind every box. */
+/* From the pinned row, across the window, behind every box. */
 .sound .cables { position: fixed; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }
@@ -559,7 +569,6 @@ html { overscroll-behavior: none; }
 /* A search's row says more, what it is too, so that goes under the name. */
 .sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
 .sounds .found .what > * { max-width: 100%; }
-.patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
 /* "+ Add": rows as in the browser, with what a node does under its name, so why it can't go there is all there. */
 /* As tall as there's room for, at most 420px, and above the button when there's more room there. */
 .popover:has(> .modules) { position-try-order: most-height; width: 320px; max-width: none; max-height: min(420px, calc(100% - 12px)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
@@ -574,35 +583,37 @@ html { overscroll-behavior: none; }
 .frame.picking .knob[data-pick="cannot"] { opacity: 1; }
 .frame.picking .knob[data-pick="cannot"] .face, .frame.picking .knob.holds > * { color: var(--dim); }
 .frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
-/* A box that sound can't go into. Not the whole box: its knobs may be what's picked. */
-.patch.sending .node:not([data-pick="can"]) > [data-item] { color: var(--dim); }
 .view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
 .pickbar .refused { display: block; font-weight: 400; }
 
 /* Loudness and the limiter, in the Master tab. */
 /* Every heading in the tab has as much above it and under it as those of the Agents tab. */
-.mastering, .mastering > section { display: grid; gap: 8px; }
+.side > .scrolls:has(> .mastering) { grid-template-columns: minmax(0, 1fr); }
+.mastering, .mastering > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .mastering { gap: 14px; }
 .mastering .heading, .export > .heading, .measurements > .heading { margin-bottom: -4px; }
 .over-said { display: grid; justify-items: start; gap: 4px; }
 .mastering p { margin: 0; }
 .mastering .pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
-.mastering .knobs { display: flex; gap: 14px; }
+.mastering .limiter-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+/* Nothing is wider than the panel: a menu gives way, and its choice ends in "…". */
+.mastering .menu, .measurements .menu { min-width: 0; }
+.mastering .menu select, .measurements .menu select { width: 100%; min-width: 0; }
 
 /* Export, in the Master tab. */
-.export, .export-form { display: grid; gap: 8px; }
+.export, .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .export .refusal { margin: 0; }
 .export .pair { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
 .export .pair > span:first-child { color: var(--dim); } /* a label, as “File name” is */
 .export .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px; }
 .export .halves .menu select { padding-right: 20px; }
-.export .buttons, .open-export { display: flex; gap: 6px; }
+.export .buttons, .open-export { display: flex; flex-wrap: wrap; gap: 6px; }
 .export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
 .export .more { display: inline-block; min-height: 24px; margin: -3px 0; padding: 0; background: none; text-decoration: underline; } /* big enough to press, and the lines stay as close */
 .export .back-on { margin-left: -11px; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
 
-.measurements, .measurements .bands { display: grid; gap: 8px; }
+.measurements, .measurements .bands { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .measurements h3 { font-size: var(--text-body); color: var(--dim); }
 .measurements .refusal { margin: 0; }
 .measurements .ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }

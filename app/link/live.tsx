@@ -34,7 +34,7 @@ const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, 
 
 /** `stuck`: dawai ended before it had a song, and why, or it ended by itself later. `onAgain` starts it again, and `onFirst` with First song.
  *  All three are for whoever hands out this window to know. */
-export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck | Ended; onAgain?: () => void; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
+export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, as: Shown = Window }: { as?: typeof Window; dawai: Dawai; quit?: string; stuck?: Stuck | Ended; onAgain?: () => void; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known, stuck = ended === "ended" ? undefined : ended;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [more, setMore] = useState<ReadonlyMap<string, More>>(new Map()); // what a refused Cancel or Undo is about
@@ -158,7 +158,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first }: { d
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Arrivals value={arrives}><Window key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
+  return <Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */
@@ -321,7 +321,7 @@ function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => 
   const name = useRef(who);
   name.current = who;
   const on = who !== undefined, there = state === "on";
-  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Hear it”.` }); else unsay("silent"); }, [on]);
+  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Unmute”.` }); else unsay("silent"); }, [on]);
   useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
 }
 

@@ -2,6 +2,7 @@
 //! for them.
 use crate::edits::Told;
 use crate::files::NotTaken;
+use crate::picks::CantPick;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
@@ -63,6 +64,17 @@ pub fn no(other_version: bool) -> Vec<u8> {
 /// Instead of a file that a window wanted to bring.
 pub fn no_file(no: &NotTaken) -> Vec<u8> {
     let NotTaken { why, wrong, fix } = no;
+    text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
+}
+
+/// The number a picked folder has from now on.
+pub fn picked(folder: u64) -> Vec<u8> {
+    text(&json!({"is": "picked", "folder": folder}))
+}
+
+/// Instead of that.
+pub fn not_picked(why: CantPick) -> Vec<u8> {
+    let (wrong, fix) = why.says();
     text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
 }
 
@@ -1788,7 +1800,7 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
     let each = all.iter().zip(defs).map(|(setting, def)| {
         let mut about = json!({
             "id": setting.id,
-            "name": name_of_setting(setting.id),
+            "name": name_of_setting(setting),
             "help": def.help,
             "unit": def.unit.word(),
             "moves": moves(def.unit.moves()),
@@ -1901,6 +1913,7 @@ mod tests {
     fn nodes() -> Arc<Nodes> {
         let setting = |id, holds, start| Setting {
             id,
+            shown: None,
             holds,
             scale: match holds {
                 Hold::Number { .. } => Scale::Evenly,
@@ -3671,6 +3684,13 @@ mod tests {
         let fix = "Use a WAV, AIFF, FLAC, MP3 or M4A file";
         let no = NotTaken::new(crate::Cant::NotSound, wrong, fix);
         assert_eq!(json(no_file(&no)), example("dawai-no-file"));
+    }
+
+    #[test]
+    fn what_the_app_is_told_of_a_picked_folder_is_the_example() {
+        assert_eq!(json(picked(7)), example("dawai-picked"));
+        let no = not_picked(CantPick::AnotherApp);
+        assert_eq!(json(no), example("dawai-no-folder"));
     }
 
     /// A new example has to get a test here too.

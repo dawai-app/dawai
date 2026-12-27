@@ -176,6 +176,7 @@ pub static SAMPLE_LISTS: LazyLock<Vec<List>> = LazyLock::new(|| {
         // A slice lasts until the next one, so where it starts is all it needs.
         values: vec![Setting {
             id: "at",
+            shown: None,
             holds: Below {
                 of: "in",
                 field: "frames",

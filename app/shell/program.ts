@@ -1,8 +1,8 @@
 // Starts our program, says where it is, and stops it. It knows nothing about Electron.
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { VERSION, type FromDawai, type Saving } from "../link/messages.ts";
+import { VERSION, type AboutFolder, type FromDawai, type HelloApp, type PickFor, type Saving } from "../link/messages.ts";
 import { PAGE, type Places } from "./ours.ts";
 
 /** What the program ends with when it couldn't start, and when that's only because the last song can't be opened: see
@@ -20,12 +20,13 @@ const NOT_STARTED = "dawai didn't start: ", EXACTLY = "What's wrong exactly: ", 
  *  `ended`: it had a song, and then stopped by itself. */
 export interface Trouble { wrong?: string; first_song?: boolean; exactly?: string; ended?: boolean }
 
-/** Where the program says that it is. After a crash that's no longer true. */
-interface Where { port: number; secret: string; pid?: number }
+/** Where the program says that it is. After a crash that's no longer true. `app`: the secret for bringing a folder. It stays in
+ *  this file: no page, log or error ever gets it. */
+interface Where { port: number; secret: string; app?: string; pid?: number }
 function line(data: string): Where | undefined {
   try {
-    const { window_port: port, window_secret: secret, pid } = JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as Record<string, unknown>;
-    return typeof port === "number" && typeof secret === "string" ? { port, secret, ...(typeof pid === "number" && { pid }) } : undefined;
+    const { window_port: port, window_secret: secret, app_secret: app, pid } = JSON.parse(readFileSync(join(data, "running.json"), "utf8")) as Record<string, unknown>;
+    return typeof port === "number" && typeof secret === "string" ? { port, secret, ...(typeof app === "string" && { app }), ...(typeof pid === "number" && { pid }) } : undefined;
   } catch {
     return undefined;
   }
@@ -56,6 +57,49 @@ async function answers(at: Where | undefined) {
   return is;
 }
 
+/** What /pick is answered: the folder's number, or what's wrong, for a person. Never where the folder is. Nothing was chosen: 204. */
+export interface PickAnswer { status: 200 | 204 | 400 | 409 | 422 | 503; body?: { folder: number } | { wrong: string; fix: string } }
+const NOT_NOW: PickAnswer = { status: 503, body: { wrong: "dawai can't take a folder right now", fix: "Quit dawai, open it again, and then choose the folder" } };
+/** Its disk may be slow, or never answer. */
+const LOOKS_WITHIN = 10_000;
+const SLOW: PickAnswer = { status: 503, body: { wrong: "The disk with that folder isn't answering", fix: "See whether it's connected, and choose the folder again" } };
+
+/** What a page wants a folder for. Whatever else it says, such as where one is, is no request for one. */
+function wants(asked: string): PickFor | undefined {
+  try {
+    const all = JSON.parse(asked) as unknown;
+    if (typeof all !== "object" || !all || Object.keys(all).join() !== "for") return undefined;
+    const { for: what } = all as { for: unknown };
+    return what === "browse" || what === "exports" ? what : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Brings dawai a folder, on a connection that's only for this one. */
+function bring(at: { port: number; app: string }, picked: HelloApp["picked"], within: number): Promise<PickAnswer> {
+  const socket = new WebSocket(`ws://127.0.0.1:${at.port}/`);
+  return new Promise<PickAnswer>((done) => {
+    let open = false;
+    const over = (answer: PickAnswer) => { clearTimeout(late); done(answer); socket.close(); };
+    const late = setTimeout(() => over(open ? SLOW : NOT_NOW), within);
+    socket.onopen = () => {
+      open = true;
+      const hello: HelloApp = { is: "hello", version: VERSION, secret: at.app, picked };
+      socket.send(JSON.stringify(hello));
+    };
+    socket.onmessage = (e) => {
+      try {
+        const said = JSON.parse(String(e.data)) as AboutFolder;
+        if (said.is === "picked" && Number.isSafeInteger(said.folder)) return over({ status: 200, body: { folder: said.folder } });
+        if (said.is === "no" && "why" in said) return over({ status: 422, body: { wrong: said.wrong, fix: said.fix } });
+      } catch { /* that's no dawai */ }
+      over(NOT_NOW);
+    };
+    socket.onclose = socket.onerror = () => over(NOT_NOW);
+  });
+}
+
 const isThere = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -77,6 +121,7 @@ export class Program {
   private starting = false;
   private stopping = false;
   private trouble?: Trouble;
+  private picking = false;
 
   /** `before`: words in front of ours, for a test's stand-in. */
   constructor(program: string, at: Places, before: string[] = []) {
@@ -132,6 +177,29 @@ export class Program {
     if (this.trouble) return { status: 503, body: this.trouble };
     const at = line(this.at.data);
     return at ? { status: 200, body: { port: at.port, secret: at.secret } } : { status: 503, body: {} };
+  }
+
+  /** A page asks for a folder, and says only what for. `opens` shows the person the Mac's own dialog and gives the folder they chose,
+   *  or nothing. It goes from here straight to dawai, and the page gets what this gives. `first`: none was ever chosen before. */
+  async pick(asked: string, opens: (what: PickFor, first: boolean) => Promise<string | undefined>, within = LOOKS_WITHIN): Promise<PickAnswer> {
+    const what = wants(asked), before = join(this.at.data, "window", "has-picked");
+    if (!what) return { status: 400 };
+    if (this.picking) return { status: 409 }; // the dialog is open already
+    if (!line(this.at.data)?.app) return NOT_NOW; // before anyone chooses for nothing
+    this.picking = true;
+    try {
+      const path = await opens(what, !existsSync(before));
+      if (path === undefined) return { status: 204 };
+      // Read again: dawai can have been started anew while the dialog was open.
+      const at = line(this.at.data);
+      if (!at?.app) return NOT_NOW;
+      const answer = await bring({ port: at.port, app: at.app }, { for: what, path }, within);
+      // Only that there was one, not which. If it can't be written, the next dialog opens in Music once more.
+      if (answer.status === 200) try { writeFileSync(before, ""); } catch { /* as said */ }
+      return answer;
+    } finally {
+      this.picking = false;
+    }
   }
 
   /** Says why saving fails, if it does, and `undefined` once it works again. `there`: it has said how it is, or doesn't answer. */

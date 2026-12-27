@@ -13,7 +13,7 @@ export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
   node("eq", [setting("bass", "db", "evenly", { low: -18, high: 18, start: 0 })]),
-  node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })]),
+  node("limiter", [setting("push", "db", "evenly", { low: -12, high: 24, start: 0 }), setting("ceiling", "db", "evenly", { low: -24, high: 0, start: -1 })], { add: "Holds a ceiling" }),
   node("feed", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 })]),
   node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000, fast: true })], { add: "Darker or thinner" }),
@@ -200,6 +200,29 @@ export function sending() {
   w.cable(energy, first.feed, "level", { amount: 6 });
   for (const [at, value] of [[0, -6], [64, -18]] as const) w.add("point", "p", { in: curve, at, value, then: "line" });
   return { song: w.song, bass, perc, hats, room: room.track, echo: echo.track, low, first, second };
+}
+
+/** A mixer's worth, for the gallery: three drum tracks on a Drum bus, a Bass whose compressor follows the Kick, Keys, and four
+ *  tracks that are sent to. Big hall is sent on to Dub echo, so Dub echo can't send back. */
+export function mixing() {
+  const w = new Writing(), rows = [1, 2, 3].map((order) => w.add("row", "r", { name: `Row ${order}`, order }));
+  w.track("Master", 0, "main");
+  const track = (name: string, order: number, to: Id | "main", clips: number) => {
+    const t = w.track(name, order);
+    w.cable(t.track, to, undefined, { tap: "after" });
+    for (let i = 0; i < clips; i++) w.clip(t.track, `${name} ${i + 1}`, { row: rows[i] }, [[0, 36], [2, 36]]);
+    return t;
+  };
+  const bus = track("Drum bus", 4, "main", 0).track, kick = track("Kick", 1, bus, 3).track, snare = track("Snare", 2, bus, 2).track, hats = track("Closed hats", 3, bus, 3).track;
+  const bass = track("Bass", 5, "main", 2), keys = track("Keys", 6, "main", 1).track;
+  const [hall, dub, room, crush] = ["Big hall", "Dub echo", "Small room", "Crushed"].map((name, i) => track(name, 7 + i, "main", 0).track) as [Id, Id, Id, Id];
+  const duck = w.node(bass.track, "compressor", { name: "Compressor" });
+  w.cable(duck, bass.mute); w.cable(kick, duck, "trigger", { tap: "raw" });
+  for (const [from, to, level] of [[snare, hall, -12], [snare, room, -20], [hats, room, -16], [bass.track, dub, -18], [keys, hall, -9], [keys, dub, -24], [keys, crush, -30], [hall, dub, -18]] as const) {
+    const feed = w.node(from, "feed", { name: "Feed", set: { level } });
+    w.cable(from, feed, "sound", { tap: "after" }); w.cable(feed, to);
+  }
+  return { song: w.song, kick, snare, hats, bass: bass.track, keys, bus, hall, dub, room, crush };
 }
 
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */

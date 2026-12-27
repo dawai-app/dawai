@@ -53,6 +53,26 @@ pub const fn good_id(id: &str) -> bool {
     !id.is_empty()
 }
 
+/// Whether a setting's shown name is written well, and isn't just its id in words.
+pub const fn good_shown(id: &str, shown: &str) -> bool {
+    let (id, shown) = (id.as_bytes(), shown.as_bytes());
+    if shown.is_empty() || !shown[0].is_ascii_uppercase() || shown[shown.len() - 1] == b' ' {
+        return false;
+    }
+    if id.len() != shown.len() {
+        return true;
+    }
+    let mut i = 0;
+    while i < id.len() {
+        let same = id[i].eq_ignore_ascii_case(&shown[i]) || id[i] == b'_' && shown[i] == b' ';
+        if !same {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Gives the names of a choice back, if each can be told from the others and written without quotes.
 pub const fn good_names(names: &'static [&'static str]) -> &'static [&'static str] {
     let mut i = 0;

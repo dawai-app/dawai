@@ -1,7 +1,7 @@
 // Master's own sound: its row in Sound, its boxes in the Sound tab, and the ways to select it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
 import { frames, type Its } from "./pretending.ts";
@@ -42,6 +42,18 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   await settled(page);
   assert.deepEqual(await problems(page), []);
 
+  // After Master's level, the limiter's way to the end can't be changed or removed: it couldn't be picked again.
+  await patch.getByRole("button", { name: "Limiter", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const way = page.locator(".box-panel .ways");
+  await way.getByText("The end of Master").waitFor();
+  assert.equal(await way.getByRole("button", { name: /^(Change|Remove):/ }).count(), 0);
+  await way.getByRole("button", { name: "+ Add send…" }).waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await way.getByRole("button", { name: "+ Add send…" }).focus();
+  await page.keyboard.press("Escape");
+  await patch.waitFor();
   await patch.getByRole("slider", { name: "Push" }).focus();
   await page.keyboard.press("ArrowUp");
   await page.waitForFunction(() => (window as unknown as Its).pretend.changes.length === 1);
@@ -99,6 +111,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name, exact: true });
   await sounds.getByText("At the end of Master, before the limiter").waitFor();
   await sounds.getByText("Adds a new track").waitFor();
+  await sounds.locator("li[id='sound-filter']").focus(); // its Add stands there then
   await sounds.getByRole("button", { name: "Add Filter", exact: true }).click();
   await box("Filter").waitFor();
   await answered(page);
@@ -126,7 +139,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   // A macro moves the limiter's Push: the box is on Master's row as it's on a track's, and a cable comes to it.
   const cables = page.locator(".sound .cables .cable"), before = await cables.count();
   await patch.getByRole("slider", { name: "Push" }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Move this with…" }).click();
+  await page.getByRole("menuitem", { name: "Map to macro…" }).click();
   await page.getByRole("menuitem", { name: "Energy" }).click();
   await answered(page);
   await page.waitForFunction((n) => document.querySelectorAll(".sound .cables .cable").length === n + 1, before);
@@ -163,5 +176,72 @@ test("Master's row stays clear of the cables to the tracks that scroll under it"
     drawn += await page.locator(".sound .cables .cable").count();
   }
   assert.ok(drawn > 0);
+  assert.deepEqual(faults, []);
+});
+
+/** What the next move of the box `id` comes to: it's taken out, its neighbours are joined, and it goes in right after `after`. */
+const movesAfter = (page: Page, id: string, after: string) => page.evaluate(({ id, after }) => {
+  const { pretend } = window as unknown as Its, sound = [...pretend.song.values()].flatMap((t) => (t.kind === "cable" && t.into === "sound" ? [t] : []));
+  const comes = sound.find((c) => c.to === id)!, goes = sound.find((c) => c.from === id)!;
+  const joined = sound.filter((c) => c !== goes).map((c) => (c === comes ? { ...c, to: goes.to } : c));
+  // With what each was, so that an undo can put it back.
+  const set = (thing: string, field: string, was: string, now: string) => ({ set: thing, field, was, now });
+  const on = joined.filter((c) => c.from === after);
+  pretend.acts = { did: [set(comes.id, "to", comes.to, goes.to), ...on.map((c) => set(c.id, "from", after, id)), set(goes.id, "from", id, after), set(goes.id, "to", goes.to, id)] as never };
+}, { id, after });
+const own = (is: string) => mastered().song.find((t) => t.kind === "node" && t.in === "main" && t.is === is)!.id;
+/** Master's boxes and its level, which the mixer stands for, from the left. */
+const across = (patch: Locator, ...names: string[]) => Promise.all(names.map(async (name) => (await patch.locator(".node").filter({ has: patch.page().getByText(name, { exact: true }) }).boundingBox())!.x)).then((x) => x.every((at, i) => !i || x[i - 1]! < at));
+const holds = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId);
+const lastStep = async (page: Page) => (await changes(page)).at(-1);
+
+test("on Master a device steps past the level and back, and the Master tab says why Push can't be matched", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=master"), patch = page.locator(".editor .patch");
+  await page.locator(".sound-row.master").getByRole("button", { name: "Master: show its sound" }).click();
+  await patch.waitFor();
+  await page.getByRole("tab", { name: "Master" }).click();
+  const part = page.locator(".mastering"), match = part.getByRole("button", { name: "Match −14 LUFS" });
+  await part.getByRole("combobox", { name: "Target" }).selectOption("−14 LUFS, streaming");
+  await match.waitFor();
+  await answered(page);
+  const move = async (name: string, way: "earlier" | "later", id: string, after: string) => {
+    await movesAfter(page, id, after);
+    await patch.getByRole("button", { name, exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: `Move ${way}`, exact: true }).click();
+    await answered(page);
+    assert.equal(await lastStep(page), JSON.stringify([{ do: "move_node", id, after }]));
+    await page.waitForFunction((id) => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId === id, id);
+  };
+  const undone = async (...names: string[]) => {
+    const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "undo").length), was = await asked();
+    await page.keyboard.press("Meta+z");
+    await answered(page);
+    assert.equal(await asked(), was + 1);
+    assert.ok(await across(patch, ...names), "one undo puts it back");
+  };
+
+  await move("EQ", "later", eq, own("level"));
+  assert.ok(await across(patch, "Mixer", "EQ", "Limiter"));
+  await undone("EQ", "Mixer", "Limiter");
+  await move("EQ", "later", eq, own("level"));
+  await move("EQ", "earlier", eq, own("in"));
+  assert.ok(await across(patch, "EQ", "Mixer", "Limiter"));
+  await undone("Mixer", "EQ", "Limiter");
+  await move("EQ", "earlier", eq, own("in"));
+
+  // The limiter before the level: dawai then says of no box that its Push can be found.
+  await move("Limiter", "earlier", limiter, eq);
+  await page.evaluate(() => (window as unknown as Its).pretend.louderIs(null));
+  assert.ok(await across(patch, "EQ", "Limiter", "Mixer"));
+  const greyed = part.getByRole("button", { name: "Match −14 LUFS", disabled: true });
+  await greyed.waitFor();
+  assert.equal(await greyed.getAttribute("title"), "This needs a limiter after Master’s level, with all of the sound going through it.");
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await move("Limiter", "later", limiter, own("level"));
+  await page.evaluate((box) => (window as unknown as Its).pretend.louderIs({ set: box as never, field: "set.push" }), limiter);
+  await match.and(page.locator(":not([disabled])")).waitFor();
+  assert.equal(await holds(page), limiter);
+  assert.ok(await across(patch, "EQ", "Mixer", "Limiter"));
   assert.deepEqual(faults, []);
 });

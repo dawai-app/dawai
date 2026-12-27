@@ -228,6 +228,7 @@ fn as_a_setting() -> Setting {
     let holds = Kind::Tempo.info().field("bpm").map(|bpm| bpm.holds);
     Setting {
         id: "bpm",
+        shown: None,
         holds: holds.expect("a tempo has one"),
         scale: Scale::Evenly,
         start: None,

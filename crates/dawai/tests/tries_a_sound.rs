@@ -267,7 +267,7 @@ fn while_the_song_plays_with_its_sound_off_its_refused() {
     let mut open = open();
     open.play().unwrap();
     let why = tries(&mut open, Of::Sound("saw"), 1).unwrap_err();
-    assert!(why.contains("Hear it"), "{why}");
+    assert!(why.contains("Unmute"), "{why}");
 }
 
 /// A recording of three seconds.
