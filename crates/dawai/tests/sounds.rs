@@ -1377,15 +1377,14 @@ fn a_box_that_comes_beside_a_source_is_no_louder_than_a_new_one() {
     assert_eq!((lower, level(&open, saw)), (0.0, Some(-40.0)));
     open.undo(number, ask()).unwrap();
 
-    // Off by its number, but an LFO lifts it to 0 dB, with either sign. Then a curve does, and then a Level after it.
-    for amount in [60.0, -60.0] {
+    // Off by its number, but an LFO lifts it to 0 dB, with either sign. So can a Touch that follows the pitch, on low notes. Then a
+    // curve does, and then a Level after it.
+    for (is, amount) in [("lfo", 60.0), ("lfo", -60.0), ("touch", -60.0)] {
         let (cable, made) = does(&mut open, |draft| {
             draft.step(Step::set(saw, "set.level", -60.0)).unwrap();
-            let lfo = link::add_node(draft, "lfo", Where::In(around))
-                .ok()
-                .unwrap();
+            let control = link::add_node(draft, is, Where::In(around)).ok().unwrap();
             let cable = draft.new_id(Kind::Cable);
-            let ends = [("from", lfo.into()), ("to", saw.into())];
+            let ends = [("from", control.into()), ("to", saw.into())];
             let how = [("into", "level".into()), ("amount", amount.into())];
             draft
                 .step(Step::make(cable, ends.into_iter().chain(how)))

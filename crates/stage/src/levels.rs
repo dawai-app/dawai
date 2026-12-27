@@ -273,13 +273,13 @@ impl Old {
     }
 }
 
-/// The most this cable can lift the level it goes to. What goes below 0 as well as above lifts it with either sign. It counts also
-/// when its control is switched off: it can be switched on.
+/// The most this cable can lift the level it goes to. What goes below 0 as well as above lifts it with either sign: a Touch does by
+/// pitch, for notes below C4. It counts also when its control is switched off: it can be switched on.
 fn lifts(records: &Records, cable: Id, amount: f64) -> f64 {
     let from = records.value(cable, "from").and_then(|from| from.id());
     let is = from.and_then(|from| records.value(from, "is"));
     let is = is.as_ref().and_then(Value::text).unwrap_or_default();
-    match ["lfo", "free_lfo", "random"].contains(&is) || gives_sound(records, is) {
+    match ["lfo", "free_lfo", "random", "touch"].contains(&is) || gives_sound(records, is) {
         true => amount.abs(),
         false => amount.max(0.0),
     }
