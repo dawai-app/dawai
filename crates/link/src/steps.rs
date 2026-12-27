@@ -106,10 +106,11 @@ fn plain_set(id: Id, field: &str) -> Result<(), Wrong> {
         (Kind::Node, "rack") => "Use the action group, ungroup or move_node",
         _ => return Ok(()),
     };
-    wrong(
-        format!("a plain step can't set the {field} of that in a rack"),
-        fix,
-    )
+    let of = match id.kind() {
+        Kind::Rack => "a rack",
+        _ => "a device",
+    };
+    wrong(format!("a plain step can't set `{field}` of {of}"), fix)
 }
 
 fn make(mut thing: Map<String, Json>, new: &MadeUp) -> Result<Step, Wrong> {
