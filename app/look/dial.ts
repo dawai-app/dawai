@@ -65,7 +65,7 @@ export const movedNow = (m: Named | undefined) => (!m?.on ? undefined : m.does =
 const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is moving it."
   : m.does === "curve" ? "Automation is moving it."
   : m.on ? `${first(whose(m))} is moving it${m.to === undefined ? "" : ` to ${m.to}`}${left && m.left ? `, ${m.left}` : ""}.`
-  : m.curved ? `Automation off since ${whose(m)}.` : `Overridden where ${whose(m)} left it.`);
+  : m.curved ? `Automation off since ${whose(m)}.` : `Overridden by ${whose(m)}.`);
 /** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
 export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */

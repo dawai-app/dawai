@@ -31,7 +31,7 @@ test("from the keyboard, in a Notes box and outside one, and refused", async () 
   await panel(page, "filter").waitFor();
   // Only what changes sound, without the one that's there. An Echo can't go in a Notes box.
   assert.deepEqual(await rows(page, "filter"), ["Compressor", "Echo"]);
-  assert.match(await panel(page, "filter").innerText(), /Echo works on the whole track, so not in a Notes device\./);
+  assert.match(await panel(page, "filter").innerText(), /Echo works on the whole track, so not in a Notes box\./);
   assert.equal(await panel(page, "filter").getByRole("combobox").count(), 0, "no Goes in");
   assert.deepEqual(await problems(page), []);
   if (!(await panel(page, "filter").count())) await change(page, ids.filter);
@@ -54,7 +54,7 @@ test("from the keyboard, in a Notes box and outside one, and refused", async () 
   // Outside a Notes box an Echo can come.
   await change(page, ids.duck);
   assert.deepEqual(await rows(page, "compressor"), ["Filter", "Echo"]);
-  assert.doesNotMatch(await panel(page, "compressor").innerText(), /Notes device/);
+  assert.doesNotMatch(await panel(page, "compressor").innerText(), /Notes box/);
   await page.keyboard.press("Escape");
   await panel(page, "compressor").waitFor({ state: "detached" });
   assert.deepEqual(await problems(page), []);

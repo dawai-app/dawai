@@ -31,13 +31,13 @@ export function acrossBoxes(act: Act, song: Song, track: Channel, n: Node, run: 
   if (!module) return [];
   const item = (name: string, does: Does, cannot?: string): MenuItem => ({ name, cannot, onPress: () => run(does) });
   const box = track.nodes.find((x) => x.id === is!.inside);
-  if (box) return [item(`Move out of ${box.name}`, "out", !module.notes ? undefined : module.kind === "source" ? "It plays the notes, so it stays in a Notes device." : "It follows the notes, so it stays with them.")];
-  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? `${n.name} works on the whole track, so not in a Notes device.` : undefined));
+  if (box) return [item(`Move out of ${box.name}`, "out", !module.notes ? undefined : module.kind === "source" ? "It plays the notes, so it stays in a Notes box." : "It follows the notes, so it stays with them.")];
+  return track.nodes.filter((x) => x.holds && !x.inside).map((x) => item(`Move into ${x.name}`, `into ${x.id}`, module.once ? `${n.name} works on the whole track, so not in a Notes box.` : undefined));
 }
 
 /** What comes out of the box becomes a sample. In a Notes box it plays once for each note, so there's no one sound to take. */
 function sampled(act: Act, n: Node, take: Taking): MenuItem {
-  const why = n.inside ? "It plays inside a Notes device. Bounce that device to a sample." : n.loose ? "It isn’t joined up, so nothing is heard from it." : "why" in take.bars ? take.bars.why : undefined;
+  const why = n.inside ? "It plays inside a Notes box. Bounce that box to a sample." : n.loose ? "It isn’t joined up, so nothing is heard from it." : "why" in take.bars ? take.bars.why : undefined;
   return { name: "Bounce to sample…", cannot: notYet(act, "sample") ?? why, onPress: () => take.ask(n.id) };
 }
 

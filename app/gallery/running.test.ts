@@ -107,7 +107,7 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   // It has arrived, or was stopped, and nothing brings back what was stored.
   await has(page, { does: "ramp", by: "a2", on: false });
   await shows("Overridden");
-  assert.deepEqual(await heard(), ["Left at 35 %. Overridden where Moss’s fade left it.", `Left at ${stored}. Overridden where Moss’s fade left it.`]);
+  assert.deepEqual(await heard(), ["Left at 35 %. Overridden by Moss’s fade.", `Left at ${stored}. Overridden by Moss’s fade.`]);
   await has(page, { does: "ramp", on: true, to: 90, ends: 48 });
   await shows("Fade: to 90\u00a0%, 2 bars left");
   assert.deepEqual(await signs(), [true, false, false], "nobody's");

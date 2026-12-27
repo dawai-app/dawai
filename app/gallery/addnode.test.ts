@@ -20,8 +20,8 @@ test("on a track without a Notes box: where it says things go, searching, refuse
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   await plus(page).click();
   assert.equal(await panel(page).getByRole("combobox").count(), 0, "no Goes in");
-  assert.equal(await headings(page), "In a new Notes device | At the end of Bass");
-  assert.match(await panel(page).innerText(), /Follows notes, so it goes in a Notes device\./);
+  assert.equal(await headings(page), "In a new Notes box | At the end of Bass");
+  assert.match(await panel(page).innerText(), /Follows notes, so it goes in a Notes box\./);
   await clean(page);
   await panel(page).getByRole("searchbox").fill("filt");
   await answered(page);
@@ -51,10 +51,10 @@ test("on a track with several Notes boxes, and one without a sound", async () =>
   assert.deepEqual(await goes.locator("option").allInnerTexts(), ["Kick", "Hats", "Clap", "The whole track"]);
   assert.equal(await headings(page), "Beside what’s there, so it gets louder | At the end of Kick");
   assert.match(await panel(page).innerText(), /Echo works on the whole track\. Choose “The whole track” above\./);
-  assert.match(await panel(page).innerText(), /One Notes device can’t go in another\./);
+  assert.match(await panel(page).innerText(), /One Notes box can’t go in another\./);
   await clean(page);
   await goes.selectOption("The whole track");
-  assert.equal(await headings(page), "In a new Notes device | At the end of Drums");
+  assert.equal(await headings(page), "In a new Notes box | At the end of Drums");
   await clean(page);
   // Its Notes box goes while the panel is open: nothing goes anywhere else.
   await goes.selectOption("Hats");

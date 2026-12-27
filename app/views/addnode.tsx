@@ -30,7 +30,7 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const at = into ? names[boxes.findIndex((n) => n.id === into.id)]! : WHOLE;
   // An effect goes after the chosen node, if that's in the place that's chosen and sound goes through it.
   const after = was.node && !was.node.loose && track.nodes.some((n) => n.id === was.node!.id) && was.node.inside === into?.id ? was.node : undefined;
-  const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes device", effect: after ? `After ${after.name}` : `At the end of ${into?.name ?? track.name}`, control: undefined };
+  const where = { source: into ? "Beside what’s there, so it gets louder" : "In a new Notes box", effect: after ? `After ${after.name}` : `At the end of ${into?.name ?? track.name}`, control: undefined };
 
   const [text, setText] = useState(""), [found, setFound] = useState<{ for: string; ids: string[]; wrong?: string }>();
   const asked = act.find && text.trim() ? text : undefined, typed = useRef(asked);
@@ -47,9 +47,9 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   const all = (song.modules ?? []).filter((m) => fits(m) && (!searching || found.ids.includes(m.id)));
 
   // A Notes box runs once too, so it's asked about first.
-  const cannot = (m: Module) => (m.holds && into ? "One Notes device can’t go in another."
-    : m.once && into ? `${m.name} works on the whole track${change ? ", so not in a Notes device." : `. Choose “${WHOLE}” above.`}`
-    : m.kind === "control" && m.notes && !into ? "Follows notes, so it goes in a Notes device." : undefined);
+  const cannot = (m: Module) => (m.holds && into ? "One Notes box can’t go in another."
+    : m.once && into ? `${m.name} works on the whole track${change ? ", so not in a Notes box." : `. Choose “${WHOLE}” above.`}`
+    : m.kind === "control" && m.notes && !into ? "Follows notes, so it goes in a Notes box." : undefined);
   const [refused, setRefused] = useState<{ row: string; text: string }>(), busy = useRef(false);
   const add = async (m: Module) => {
     if (busy.current) return;

@@ -18,7 +18,7 @@ test("a player is named while it moves a setting, and not once it has only left 
   assert.equal(moverLine(on), "Moss’s player");
   assert.equal(heardReads(level, on), "Left at -8 dB. Moss’s player is moving it.");
   assert.equal(heardBeside(level, on), ", left at -8 dB, Moss’s player");
-  assert.equal(heardReads(level, left), "Left at -8 dB. Overridden where a player left it.");
+  assert.equal(heardReads(level, left), "Left at -8 dB. Overridden by a player.");
 });
 
 test("what a change that waits will make it says who, to what and when", () => {
