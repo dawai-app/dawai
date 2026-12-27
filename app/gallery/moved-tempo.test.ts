@@ -108,6 +108,7 @@ test("with “Not saved”, a loop and a solo too, the words beside icons go, an
     const word = page.locator(".topbar .keeps .word"), clear = page.getByRole("button", { name: "Clear solo" });
     const fits = async () => assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
     await page.setViewportSize({ width: 1700, height: 900 }); // room for the words
+    await settled(page);
     assert.equal(await word.isVisible(), true, state);
     await page.setViewportSize({ width: 1080, height: 700 });
     await settled(page);
