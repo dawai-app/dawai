@@ -733,6 +733,71 @@ fn a_drag_is_undone_as_one_move() {
     assert_eq!(together(&told, last).as_deref(), Some(words));
 }
 
+/// The first turn of an unused send's knob makes the send, and the rest of the drag sets its level.
+#[test]
+fn what_a_drag_made_and_then_set_was_added() {
+    let mut told = song();
+    let group = |told: &mut Told, name: &str, all: &[&'static str]| {
+        let each = all.iter().map(|steps| {
+            let steps = steps.lines().flat_map(|line| told.step(line)).collect();
+            let made = told.song.edit_group(name, steps, by("anna"));
+            made.unwrap().unwrap()
+        });
+        each.collect::<Vec<u64>>()
+    };
+    let spaced = |words: Option<String>| words.map(|words| words.replace('\u{a0}', " "));
+    let now = |told: &Told, n: u64| spaced(told.song.group_in_words(told.song.change(n).unwrap()));
+    let then =
+        |told: &Told, n: u64| spaced(told.song.group_in_words_then(told.song.change(n).unwrap()));
+
+    let send = "make send node in=@bass is=sender name=Voice on=yes set.level=-27.0
+         make arrives cable from=@bass tap=after to=@send into=sound
+         make leaves cable from=@send to=@voice";
+    let turns = ["set send set.level=-20.0", "set send set.level=-12.0"];
+    let all = group(&mut told, "send", &[send, turns[0], turns[1]]);
+    let added = "added Voice to Bass";
+    assert_eq!(told.words(all[0])[0], added);
+    let step = "changed Bass Voice from -20 to -12";
+    assert_eq!(told.words(all[2])[0], step, "each step has its own words");
+    assert_eq!(now(&told, all[2]).as_deref(), Some(added));
+    let mut last = told.song.undo(all[2], by("anna")).unwrap();
+    for did in ["undid", "brought back", "undid"] {
+        assert_eq!(told.words(last)[0], format!("{did}: {added}"));
+        // Whoever opens the song now is told the same, also while the send is gone.
+        assert_eq!(then(&told, all[2]).as_deref(), Some(added), "{did}");
+        last = told.song.undo(last, by("anna")).unwrap();
+    }
+
+    // Anything else reads so too, as it was left.
+    let clip = "make new clip in=@voice name=New loop=4q from=0q at=16q for=4q";
+    let all = group(&mut told, "clip", &[clip, "set new name=Newer"]);
+    let added = r#"added the clip "Newer" to Voice"#;
+    assert_eq!(now(&told, all[1]).as_deref(), Some(added));
+
+    // Not if it also set something else, or made two things.
+    let node = "make tape node in=@hats is=tape name=Tape on=yes";
+    let other = "set wob set.speed=900.0";
+    let two = "make one row name=One order=1.0
+         make two row name=Two order=2.0";
+    let set = "set tape set.level=-3.0";
+    for (name, steps) in [
+        ("other", &[node, set, other][..]),
+        ("two", &[two, "set one name=Uno"][..]),
+        (
+            "not made here",
+            &["set wob set.speed=700.0", "set wob set.depth=30.0"][..],
+        ),
+    ] {
+        let last = *group(&mut told, name, steps).last().unwrap();
+        assert_eq!(now(&told, last), None, "{name}");
+        assert_eq!(then(&told, last), None, "{name}");
+        let words = told.words(last).swap_remove(0);
+        let undo = told.song.undo(last, by("anna")).unwrap();
+        let title = format!("undid {} changes, the last: {words}", steps.len());
+        assert_eq!(told.words(undo)[0], title);
+    }
+}
+
 #[test]
 fn an_agents_own_title_is_the_one_shown_and_dawais_is_kept() {
     let mut told = song();

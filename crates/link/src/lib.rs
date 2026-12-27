@@ -4,12 +4,14 @@
 //! - [`Windows`] is what's known of each window. It lives on the thread that has the song. Every request goes there, and
 //!   after everything that's done there it looks at what's new and puts that in each window's [`Line`].
 //! - `files` takes in a sound file, on a connection of its own.
+//! - `browse` is about the folders of sounds a person picked, on a connection of its own too.
 //! - `picks` takes a folder that a person picked, from the Mac app alone.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
 
 mod actions;
+mod browse;
 mod chosen;
 mod door;
 mod edits;
@@ -26,8 +28,12 @@ mod sounds;
 mod steps;
 mod windows;
 
+pub use browse::{
+    Browses, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed, ListedFolder, ROWS,
+    WantsSounds,
+};
 pub use chosen::Chosen;
-pub use door::{Door, Heard, open, open_with_app};
+pub use door::{Beside, Door, Heard, open, open_with};
 pub use exports::{Apart, Export, ExportIs};
 pub use files::{Cant, NotTaken, TakesFile};
 pub use line::Line;

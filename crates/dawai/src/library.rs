@@ -7,6 +7,9 @@
 //! - Nobody waits for such a thread. A disk may hang: [`Asked::state`] says so, the thread is left to it, and another reads the
 //!   other folders. There are never more than [`THREADS`].
 //! - Links aren't followed, so nothing goes round and nothing leads out of the folder.
+//! - A folder here is made from one that was picked to look through, and from nothing else.
+use crate::picked::{Cant, ToBrowse};
+use link::CantPick;
 use mac::{OnlyReads, Refused};
 use song::folders::{self, NotOpened};
 use std::collections::{BTreeMap, VecDeque};
@@ -20,6 +23,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+
+pub mod order;
 
 /// The most sounds that are listed of one picked folder.
 pub const MOST_SOUNDS: usize = 50_000;
@@ -54,16 +59,20 @@ const ONE_THING: &[&str] = &[
 pub struct Folder(Arc<Picked>);
 
 struct Picked {
-    path: PathBuf,
+    picked: Arc<ToBrowse>,
     /// Someone reads it, or is stuck in it.
     is_read: AtomicBool,
 }
 
 impl Folder {
-    /// Nothing is looked at yet.
-    pub fn picked(path: PathBuf) -> Folder {
-        let is_read = AtomicBool::new(false);
-        Folder(Arc::new(Picked { path, is_read }))
+    /// Nothing is looked at yet. Whether it may be read is looked at each time it is, on the thread that reads it.
+    pub fn of(picked: &Arc<ToBrowse>) -> Folder {
+        let (picked, is_read) = (picked.clone(), AtomicBool::new(false));
+        Folder(Arc::new(Picked { picked, is_read }))
+    }
+
+    fn is(&self, other: &Folder) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -75,7 +84,7 @@ pub struct Within {
 
 enum IsIn {
     /// It's the picked one, and really here: no link in it.
-    Disk(PathBuf),
+    Disk(PathBuf, Folder),
     Folder(Arc<Within>),
 }
 
@@ -87,14 +96,21 @@ impl Within {
     /// The folder it's in. None for the picked one.
     pub fn is_in(&self) -> Option<&Arc<Within>> {
         match &self.is_in {
-            IsIn::Disk(_) => None,
+            IsIn::Disk(..) => None,
             IsIn::Folder(up) => Some(up),
+        }
+    }
+
+    fn picked(&self) -> &Folder {
+        match &self.is_in {
+            IsIn::Disk(_, picked) => picked,
+            IsIn::Folder(up) => up.picked(),
         }
     }
 
     fn at(&self) -> PathBuf {
         match &self.is_in {
-            IsIn::Disk(at) => at.clone(),
+            IsIn::Disk(at, _) => at.clone(),
             IsIn::Folder(up) => up.at().join(&self.name),
         }
     }
@@ -121,7 +137,8 @@ impl Sound {
 
 /// What comes while a folder is read.
 pub enum News {
-    /// More sounds, in no order.
+    /// More sounds. The picked folder's own come first, and then folder by folder: each has its own sounds by name, and then the
+    /// folders in it. Names go in the order Finder has them.
     Sounds(Vec<Sound>),
     /// This folder in it can't be read, or no further. The others go on.
     CantRead(Arc<Within>, Why),
@@ -154,6 +171,8 @@ pub enum Why {
     NotAnswering,
     /// macOS wouldn't promise to fetch nothing, so nothing was read.
     NotSafe,
+    /// It's a place that dawai doesn't look through, though it was picked: something else is there now.
+    MayNot(CantPick),
     /// Anything else. The log has the number.
     Failed,
 }
@@ -180,6 +199,7 @@ pub enum State {
 /// Something that was asked for. Without this nobody wants it any more: it stops at the next sign from the disk.
 #[must_use]
 pub struct Asked {
+    folder: Folder,
     life: Arc<Life>,
     shared: Arc<Shared>,
 }
@@ -195,7 +215,8 @@ impl Asked {
         };
         let quiet = now.saturating_duration_since(since);
         match is {
-            Is::Waiting if all.is_full() && all.running.iter().all(|(_, one)| one.hangs(now)) => {
+            Is::Waiting if all.is_stuck(&self.folder, now) => State::NotAnswering,
+            Is::Waiting if all.is_full() && all.running.iter().all(|one| one.life.hangs(now)) => {
                 State::OthersHang
             }
             Is::Waiting => State::Waits,
@@ -268,8 +289,9 @@ impl Library {
             return Err(IsRead);
         }
         let is_read = IsReadNow(folder.0.clone());
-        Ok(self.ask(Sort::Reads, move |here| {
-            let went = here.and_then(|here| here.reads(&is_read.0.path, &mut tells));
+        Ok(self.ask(Sort::Reads, folder, move |here| {
+            let picked = Folder(is_read.0.clone());
+            let went = here.and_then(|here| here.reads(&picked, &mut tells));
             // Before it's told, so whoever hears it can ask again at once.
             drop(is_read);
             match went {
@@ -280,22 +302,49 @@ impl Library {
         }))
     }
 
-    /// Opens this file and does something with it, on a thread that may hang. It goes beside a folder that's being read.
+    /// Opens this file and does something with it, on a thread that may hang. It goes beside a folder that's being read. While
+    /// something hangs in the same picked folder, it isn't opened: `then` hears at once that the disk isn't answering. That's on
+    /// the thread that starts all others, so it may not wait for anything then.
     pub fn open(
         &self,
         sound: &Sound,
         then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
     ) -> Asked {
+        self.opens(Sort::Opens, sound, then)
+    }
+
+    /// The same, only to look something up in it. It goes beside [`open`](Self::open), so a sound that someone wants to hear never
+    /// waits for this.
+    pub fn look_in(
+        &self,
+        sound: &Sound,
+        then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
+    ) -> Asked {
+        self.opens(Sort::LooksIn, sound, then)
+    }
+
+    fn opens(
+        &self,
+        sort: Sort,
+        sound: &Sound,
+        then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
+    ) -> Asked {
         let sound = sound.clone();
-        self.ask(Sort::Opens, move |here| match here {
+        let folder = sound.folder.picked().clone();
+        self.ask(sort, &folder, move |here| match here {
             Ok(here) if !here.life.is_wanted() => {}
             Ok(here) => then(here.opens(&sound).map(|file| Open { file, here })),
             Err(why) => then(Err(why)),
         })
     }
 
-    fn ask(&self, sort: Sort, does: impl FnOnce(Result<&Here, Why>) + Send + 'static) -> Asked {
-        let shared = self.0.clone();
+    fn ask(
+        &self,
+        sort: Sort,
+        folder: &Folder,
+        does: impl FnOnce(Result<&Here, Why>) + Send + 'static,
+    ) -> Asked {
+        let (shared, folder) = (self.0.clone(), folder.clone());
         let life = Arc::new(Life {
             is_wanted: AtomicBool::new(true),
             doing: Mutex::new(Doing {
@@ -306,12 +355,19 @@ impl Library {
             }),
         });
         shared.all().queue.push_back(Job {
-            sort,
-            life: life.clone(),
+            at: Running {
+                sort,
+                folder: folder.clone(),
+                life: life.clone(),
+            },
             does: Box::new(does),
         });
         shared.bell.notify_all();
-        Asked { life, shared }
+        Asked {
+            folder,
+            life,
+            shared,
+        }
     }
 }
 
@@ -342,14 +398,22 @@ impl Drop for IsReadNow {
 enum Sort {
     Reads,
     Opens,
+    LooksIn,
 }
 
 type Does = Box<dyn FnOnce(Result<&Here, Why>) + Send>;
 
 struct Job {
-    sort: Sort,
-    life: Arc<Life>,
+    at: Running,
     does: Does,
+}
+
+#[derive(Clone)]
+struct Running {
+    sort: Sort,
+    /// The picked one that it's in.
+    folder: Folder,
+    life: Arc<Life>,
 }
 
 /// How a job goes, for whoever asks from outside.
@@ -437,13 +501,28 @@ struct Shared {
 #[derive(Default)]
 struct All {
     queue: VecDeque<Job>,
-    running: Vec<(Sort, Arc<Life>)>,
+    running: Vec<Running>,
     is_closed: bool,
 }
 
 impl All {
     fn is_full(&self) -> bool {
         self.running.len() >= THREADS
+    }
+
+    /// Something hangs in this picked folder. Whatever else touched it now would only take another thread with it.
+    fn is_stuck(&self, folder: &Folder, now: Instant) -> bool {
+        let mut running = self.running.iter();
+        running.any(|one| one.folder.is(folder) && one.life.hangs(now))
+    }
+
+    /// Files that were asked for in a folder that's stuck. A folder itself waits until it isn't.
+    fn give_up(&mut self, now: Instant) -> Vec<Job> {
+        let all = std::mem::take(&mut self.queue).into_iter();
+        let is_over = |job: &Job| job.at.sort != Sort::Reads && self.is_stuck(&job.at.folder, now);
+        let (over, stay): (Vec<Job>, Vec<Job>) = all.partition(is_over);
+        self.queue = stay.into();
+        over
     }
 
     /// The next one that may begin.
@@ -453,9 +532,10 @@ impl All {
         }
         let goes = |sort| {
             let mut running = self.running.iter();
-            running.any(|(its, life)| *its == sort && !life.hangs(now))
+            running.any(|one| one.sort == sort && !one.life.hangs(now))
         };
-        let next = self.queue.iter().position(|job| !goes(job.sort))?;
+        let begins = |job: &Job| !goes(job.at.sort) && !self.is_stuck(&job.at.folder, now);
+        let next = self.queue.iter().position(begins)?;
         self.queue.remove(next)
     }
 }
@@ -470,17 +550,29 @@ impl Shared {
         let mut all = self.all();
         while !all.is_closed {
             let now = (self.now)();
+            let over = all.give_up(now);
+            if !over.is_empty() {
+                drop(all);
+                for job in over {
+                    if job.at.life.is_wanted() {
+                        (job.does)(Err(Why::NotAnswering));
+                    }
+                    job.at.life.doing().is = Is::Over;
+                }
+                all = self.all();
+                continue;
+            }
             if let Some(job) = all.next(now) {
-                job.life.sign(Step::Finds, now);
-                job.life.doing().is = Is::Reading;
-                all.running.push((job.sort, job.life.clone()));
+                job.at.life.sign(Step::Finds, now);
+                job.at.life.doing().is = Is::Reading;
+                all.running.push(job.at.clone());
                 drop(all);
                 self.start_one(job);
                 all = self.all();
                 continue;
             }
             let running = all.running.iter();
-            let stuck: Vec<Step> = running.filter_map(|(_, life)| life.is_news(now)).collect();
+            let stuck: Vec<Step> = running.filter_map(|one| one.life.is_news(now)).collect();
             if !stuck.is_empty() {
                 drop(all);
                 for step in stuck {
@@ -503,7 +595,8 @@ impl Shared {
     }
 
     fn start_one(self: &Arc<Shared>, job: Job) {
-        let Job { life, does, .. } = job;
+        let Job { at, does } = job;
+        let life = at.life;
         // So that it can still be told if there's no thread for it.
         let does = Arc::new(Mutex::new(Some(does)));
         let takes = |does: &Mutex<Option<Does>>| {
@@ -549,7 +642,7 @@ impl Drop for Ends {
         let Ends(shared, life) = self;
         life.doing().is = Is::Over;
         let mut all = shared.all();
-        all.running.retain(|(_, one)| !Arc::ptr_eq(one, life));
+        all.running.retain(|one| !Arc::ptr_eq(&one.life, life));
         drop(all);
         shared.bell.notify_all();
     }
@@ -572,6 +665,14 @@ struct Fault {
 }
 
 impl Fault {
+    fn not_picked(cant: Cant) -> Fault {
+        match cant {
+            Cant::Disk(e) => Fault::of(Step::Finds, &e),
+            Cant::May(CantPick::NotThere) => Fault::new(Step::Finds, Why::Gone),
+            Cant::May(why) => Fault::new(Step::Finds, Why::MayNot(why)),
+        }
+    }
+
     fn new(step: Step, why: Why) -> Fault {
         let number = None;
         Fault { step, why, number }
@@ -632,8 +733,8 @@ struct Found<'a> {
     /// When the last piece was handed over.
     last: Instant,
     whole: Whole,
-    /// Folders that weren't looked in yet, and how deep each is.
-    next: VecDeque<(Arc<Within>, usize)>,
+    /// Folders that weren't looked in yet, the last one first, and how deep each is.
+    next: Vec<(Arc<Within>, usize)>,
     faults: Faults,
 }
 
@@ -684,13 +785,13 @@ impl Here<'_> {
     }
 
     /// The picked folder and all that's in it. None if nobody wants it any more.
-    fn reads(&self, picked: &Path, tells: &mut dyn FnMut(News)) -> Result<Option<Whole>, Why> {
+    fn reads(&self, picked: &Folder, tells: &mut dyn FnMut(News)) -> Result<Option<Whole>, Why> {
         let mut found = Found {
             tells,
             piece: vec![],
             last: (self.shared.now)(),
             whole: Whole::default(),
-            next: VecDeque::new(),
+            next: vec![],
             faults: Faults::default(),
         };
         let went = self.goes_through(picked, &mut found);
@@ -709,19 +810,19 @@ impl Here<'_> {
         }
     }
 
-    fn goes_through(&self, picked: &Path, found: &mut Found) -> Result<(), Fault> {
+    fn goes_through(&self, picked: &Folder, found: &mut Found) -> Result<(), Fault> {
         if !self.life.is_wanted() {
             return Ok(());
         }
-        // The person picked it, so if it's a link itself, that's followed.
-        let real = self.finds(picked)?;
+        let its = &picked.0.picked;
+        let real = self.does(Step::Finds, |disk| disk.may_be_read(its));
+        let real = real.map_err(Fault::not_picked)?;
         let first = Within {
-            name: picked.file_name().unwrap_or_default().into(),
-            is_in: IsIn::Disk(real.clone()),
+            name: real.file_name().unwrap_or_default().into(),
+            is_in: IsIn::Disk(real.clone(), picked.clone()),
         };
-        found.next.push_back((Arc::new(first), 0));
-        // The nearest first, so what's at the top shows first.
-        while let Some((folder, deep)) = found.next.pop_front() {
+        found.next.push((Arc::new(first), 0));
+        while let Some((folder, deep)) = found.next.pop() {
             let went = self.one_folder(&folder, deep, found);
             if !self.life.is_wanted() || found.whole.only_the_first {
                 break;
@@ -761,6 +862,9 @@ impl Here<'_> {
         if self.finds(&at)? != at || self.looks(&at)?.which != look.which {
             return Err(Fault::new(Step::Looks, Why::Gone));
         }
+        // All names first, so they can be put in order.
+        let (mut sounds, mut folders) = (vec![], vec![]);
+        let mut are_too_many = false;
         while let Some(one) = self.does(Step::Lists, |_| list.next()) {
             if !self.life.is_wanted() {
                 return Ok(());
@@ -769,18 +873,25 @@ impl Here<'_> {
             if name.as_encoded_bytes().starts_with(b".") {
                 continue;
             }
-            let is_for_us = match is {
-                What::Link => {
-                    found.whole.links += 1;
-                    false
-                }
-                What::File => ends_in(&name, SOUNDS),
-                What::Folder => !ends_in(&name, ONE_THING),
-                What::Other => false,
-            };
-            if is_for_us {
-                self.finds_one(folder, deep, name, is, found);
+            match is {
+                What::Link => found.whole.links += 1,
+                What::File if ends_in(&name, SOUNDS) => sounds.push(name),
+                What::Folder if !ends_in(&name, ONE_THING) => folders.push(name),
+                _ => {}
             }
+            // So that a folder with millions doesn't take the memory for all of them.
+            if sounds.len() >= 2 * MOST_SOUNDS {
+                order::sort(&mut sounds);
+                sounds.truncate(MOST_SOUNDS);
+                are_too_many = true;
+            }
+        }
+        order::sort(&mut sounds);
+        for name in sounds {
+            if !self.life.is_wanted() {
+                return Ok(());
+            }
+            self.finds_sound(folder, name, found);
             if found.whole.only_the_first {
                 return Ok(());
             }
@@ -790,44 +901,36 @@ impl Here<'_> {
                 found.hand_over(now);
             }
         }
+        // The next folder can take long to answer, such as while macOS asks about it.
+        found.hand_over((self.shared.now)());
+        if are_too_many {
+            found.whole.only_the_first = true;
+            return Ok(());
+        }
+        order::sort(&mut folders);
+        let mut inside = vec![];
+        for name in folders {
+            if !self.life.is_wanted() {
+                return Ok(());
+            }
+            inside.extend(self.finds_folder(folder, deep, name, found));
+        }
+        found.next.extend(inside.into_iter().rev());
         Ok(())
     }
 
-    /// A sound, or another folder.
-    fn finds_one(
-        &self,
-        folder: &Arc<Within>,
-        deep: usize,
-        name: OsString,
-        is: What,
-        found: &mut Found,
-    ) {
+    fn finds_sound(&self, folder: &Arc<Within>, name: OsString, found: &mut Found) {
         let look = match self.looks(&folder.at().join(&name)) {
             Ok(look) => look,
-            // It went meanwhile.
-            Err(fault) if fault.why == Why::Gone => return,
             Err(fault) => {
-                found.faults.add(fault);
-                if is == What::Folder {
-                    let is_in = IsIn::Folder(folder.clone());
-                    let one = Within { name, is_in };
-                    (found.tells)(News::CantRead(Arc::new(one), fault.why));
+                // Unless it only went meanwhile.
+                if fault.why != Why::Gone {
+                    found.faults.add(fault);
                 }
                 return;
             }
         };
-        if look.is_hidden || look.is != is {
-            return;
-        }
-        let folder = folder.clone();
-        if is == What::Folder {
-            if deep == DEEPEST {
-                found.whole.too_deep += 1;
-                return;
-            }
-            let is_in = IsIn::Folder(folder);
-            let one = Within { name, is_in };
-            found.next.push_back((Arc::new(one), deep + 1));
+        if look.is_hidden || look.is != What::File {
             return;
         }
         if found.whole.sounds == MOST_SOUNDS {
@@ -837,9 +940,37 @@ impl Here<'_> {
         found.whole.sounds += 1;
         found.piece.push(Sound {
             name,
-            folder,
+            folder: folder.clone(),
             is_only_online: look.is_only_online,
         });
+    }
+
+    /// The folder and how deep it is, if it's to be looked through.
+    fn finds_folder(
+        &self,
+        folder: &Arc<Within>,
+        deep: usize,
+        name: OsString,
+        found: &mut Found,
+    ) -> Option<(Arc<Within>, usize)> {
+        let look = self.looks(&folder.at().join(&name));
+        let is_in = IsIn::Folder(folder.clone());
+        let one = Arc::new(Within { name, is_in });
+        match look {
+            Ok(look) if look.is_hidden || look.is != What::Folder => None,
+            Ok(_) if deep == DEEPEST => {
+                found.whole.too_deep += 1;
+                None
+            }
+            Ok(_) => Some((one, deep + 1)),
+            // It went meanwhile.
+            Err(fault) if fault.why == Why::Gone => None,
+            Err(fault) => {
+                found.faults.add(fault);
+                (found.tells)(News::CantRead(one, fault.why));
+                None
+            }
+        }
     }
 }
 
@@ -879,6 +1010,8 @@ type List = Box<dyn Iterator<Item = io::Result<(OsString, What)>>>;
 
 /// All that's ever done on a disk here. A test puts another in its place.
 trait Disk: Send + Sync {
+    /// Where a picked folder really is, if it's still one that may be looked through.
+    fn may_be_read(&self, picked: &ToBrowse) -> Result<PathBuf, Cant>;
     /// Where it really is, with every link worked out.
     fn real(&self, path: &Path) -> io::Result<PathBuf>;
     /// A link is looked at itself.
@@ -891,6 +1024,10 @@ trait Disk: Send + Sync {
 struct Real;
 
 impl Disk for Real {
+    fn may_be_read(&self, picked: &ToBrowse) -> Result<PathBuf, Cant> {
+        picked.may_be_read()
+    }
+
     fn real(&self, path: &Path) -> io::Result<PathBuf> {
         folders::really(path)
     }
@@ -932,4 +1069,4 @@ fn is_hidden(_: &fs::Metadata) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

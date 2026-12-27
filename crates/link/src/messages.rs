@@ -1541,7 +1541,7 @@ fn outcome(told: &Told) -> Map<String, Json> {
     out
 }
 
-fn plain(ask: u64, wrong: &str, fix: Option<&str>) -> Json {
+pub(crate) fn plain(ask: u64, wrong: &str, fix: Option<&str>) -> Json {
     let mut refused = json!({"is": "refused", "ask": ask, "wrong": sentence(wrong)});
     if let Some(fix) = fix {
         refused["fix"] = sentence(fix).into();
@@ -1852,7 +1852,7 @@ fn moves(moves: Moves) -> &'static str {
     }
 }
 
-fn text(message: &Json) -> Vec<u8> {
+pub(crate) fn text(message: &Json) -> Vec<u8> {
     let mut out = vec![];
     put(&mut out, message);
     out
@@ -3697,7 +3697,7 @@ mod tests {
     #[test]
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
-        let source = include_str!("messages.rs");
+        let source = [include_str!("messages.rs"), include_str!("browse.rs")].concat();
         let elsewhere = ["dawai-nodes", "dawai-taken-player"]; // the second is in tests/players.rs
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
