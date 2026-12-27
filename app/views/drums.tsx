@@ -7,8 +7,8 @@ import { freeNote, type Act, type Drum, type Node, type Song, type Track } from 
 import { Typed } from "./typed.tsx";
 
 const PITCH = { unit: "pitch", moves: "evenly", low: 0, high: 127 } as const;
-const GROUPS = ["Off", ...Array.from({ length: 16 }, (_, i) => `Group ${i + 1}`)];
-const COLUMNS = [{ name: "Note", wide: 64 }, { name: "Cuts off", wide: 104 }];
+const GROUPS = ["Off", ...Array.from({ length: 16 }, (_, i) => `Choke group ${i + 1}`)];
+const COLUMNS = [{ name: "Note", wide: 64 }, { name: "Chokes", wide: 104 }];
 
 export function Drums({ song, track, node, act }: { song: Song; track: Track; node: Node; act: Act }) {
   const rows = node.drums!, used = (track.rows ?? []).map((r) => r.note), note = freeNote(node.range!, used);
@@ -34,7 +34,7 @@ export function Drums({ song, track, node, act }: { song: Song; track: Track; no
     const other = (track.rows ?? []).find((r) => r.note === to), [low, high] = node.range!;
     if (other) return `${other.name} already plays on ${key(to)}.`;
     // A box that plays only this note goes along. A wider one stays, and the drum would be silent outside it.
-    if (!(low === row.note && high === row.note) && (to < low || to > high)) return `This box only plays ${key(low)} to ${key(high)}.`;
+    if (!(low === row.note && high === row.note) && (to < low || to > high)) return `This device only plays ${key(low)} to ${key(high)}.`;
     return act.moveDrum?.(row.id, to);
   };
   return (
@@ -53,14 +53,14 @@ export function Drums({ song, track, node, act }: { song: Song; track: Track; no
                 e.preventDefault();
                 void Promise.resolve(move(r, to)).then((wrong) => wrong && act.drumRefused?.(wrong));
               }}><Typed label={`Note of ${r.name}`} value={r.note} as={key(r.note)} read={(text) => read(PITCH, text, names)} onSend={(to) => move(r, to)} /></span>
-              <span style={{ width: 104 }}><Menu small label={`${r.name} cuts off`} options={GROUPS} value={GROUPS[r.choke] ?? "Off"} onChoose={(g) => act.setDrum?.(r.id, "choke", GROUPS.indexOf(g))} /></span>
+              <span style={{ width: 104 }}><Menu small label={`${r.name} chokes`} options={GROUPS} value={GROUPS[r.choke] ?? "Off"} onChoose={(g) => act.setDrum?.(r.id, "choke", GROUPS.indexOf(g))} /></span>
             </div>
             <Button small kind="quiet" label={`Remove ${r.name}`} onPress={() => void act.removeDrum?.(r.id)}>Remove</Button>
           </li>
         ))}
       </ul></div>}
       {rows.length > 0 && <p className="dim">Drums in the same group stop each other, like a closed hat stops an open one.</p>}
-      <Button small cannot={note === undefined ? "This box’s Lowest–Highest has no free note." : undefined} onPress={() => void add()}>+ Add drum</Button>
+      <Button small cannot={note === undefined ? "This device’s Lowest–Highest has no free note." : undefined} onPress={() => void add()}>+ Add drum</Button>
     </section>
   );
 }

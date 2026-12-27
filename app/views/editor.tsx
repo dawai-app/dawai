@@ -103,8 +103,8 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
         {on.ofClip && shown && <LoopLength key={clipId(track, shown)} song={song} clip={shown} at={placed?.from} act={p.act} />}
         {on.ofClip && shown && <DoubleLoop song={song} clip={shown} at={placed?.from} act={p.act} />}
         <span className="gap" />
-        {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
-        {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}
+        {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Show all</Button>}
+        {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Add to Song</Button>}
         {inSong && on.ofClip && shown && <CopyToClips {...p} />}
         <span className="bar-end" ref={setBarEnd} />
         {close}
@@ -137,7 +137,7 @@ function ClipName({ name }: { name: string }) {
 }
 
 /** What the other tabs say while it's Master that's selected. */
-const WITHOUT: Record<string, string> = { notes: "Master has no notes.", fills: "Master has no fills.", automation: "Master’s automation is in Song, under “Shared by the whole song”." };
+const WITHOUT: Record<string, string> = { notes: "Master has no notes.", fills: "Master has no stutters.", automation: "Master’s automation is in Song, under “Shared by the whole song”." };
 
 /** What runs along the song, below Song: as wide as the lanes above, and scrolled and zoomed with them. */
 function AlongSong({ id, line, children }: { id: string; line: Timeline; children: ReactNode }) {

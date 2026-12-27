@@ -40,7 +40,7 @@ for (const height of [720, 900]) test(`the big knobs stay where they are while a
   // Looking the screen over scrolls what can be scrolled.
   await bigs.evaluate((e) => { e.scrollTop = 0; });
   await has(page, done);
-  await shows("Held");
+  await shows("Overridden");
   await has(page);
   await shows("");
   assert.equal(await page.locator(".bigs .macro").count(), 3);
@@ -82,7 +82,7 @@ test("a smaller knob that a macro moves names who has it now, in the same room",
   await frames(page);
   assert.deepEqual(await problems(page), []);
   await has(page, ramp);
-  await shows("a ramp");
+  await shows("a fade");
   await has(page, { does: "curve" });
   await shows("automation");
   await has(page, done);

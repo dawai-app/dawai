@@ -56,7 +56,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Delete", does: "Remove it" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
-  "Clips, notes, points, fills and sections": [
+  "Clips, notes, points, stutters and sections": [
     { keys: "Arrows", does: "Move the keyboard’s place" },
     { keys: "Cmd Left, Cmd Right", does: "To the next edge" },
     { keys: "Shift Arrows", does: "Select more" },
@@ -73,7 +73,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "+, −, 0", does: "Zoom in, zoom out, show everything" },
     { keys: "F", does: "Follow the playhead. In the note editor, F again stops it" },
   ],
-  "Boxes, in the Sound tab": [
+  "Devices, in the Sound tab": [
     { keys: "A", does: "Add to the sound" },
     { keys: "0", does: "Switch it on or off" },
     { keys: "Enter", does: "Open its panel. Double-click does the same" },

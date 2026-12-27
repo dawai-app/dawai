@@ -13,9 +13,9 @@ const keys = (r: Recording) => {
 /** The song's recordings for a menu. It goes by name, so two with the same one are told apart. */
 const menuOf = (all: NonNullable<Song["recordings"]>) => all.map((r, i) => { const before = all.slice(0, i).filter((x) => x.name === r.name).length; return { id: r.id, name: before ? `${r.name} (${before + 1})` : r.name }; });
 
-const NoRecordings = ({ act }: { act: Act }) => <p className="dim">There are no recordings in this song yet. <Button small onPress={act.findSound}>Find a sound</Button></p>;
+const NoRecordings = ({ act }: { act: Act }) => <p className="dim">There are no samples in this song yet. <Button small onPress={act.findSound}>Find a sound</Button></p>;
 
-const CHOOSE = "Choose a recording";
+const CHOOSE = "Choose a sample";
 
 /** A recording that's a setting of its own. */
 export function Plays({ song, node, setting, act }: { song: Song; node: Node; setting: Setting; act: Act }) {
@@ -49,9 +49,9 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
   };
   return (
     <section className="recordings">
-      <Heading count={rows.length || undefined}>Recordings</Heading>
-      {!rows.length && node.state !== "No recording" && <p className="dim">No recording</p>}
-      {rows.length > 0 && <div className="control-rows"><ul aria-label="Recordings" onKeyDown={move}>
+      <Heading count={rows.length || undefined}>Samples</Heading>
+      {!rows.length && node.state !== "No sample" && <p className="dim">No sample</p>}
+      {rows.length > 0 && <div className="control-rows"><ul aria-label="Samples" onKeyDown={move}>
         {rows.map((r, i) => {
           // A slice that an agent chose isn't in the menu, so it's added for as long as it's there.
           const now = named.find((x) => x.id === r.sample)?.name ?? r.plays;
@@ -67,7 +67,7 @@ export function Recordings({ song, node, act }: { song: Song; node: Node; act: A
           );
         })}
       </ul></div>}
-      {all.length ? <Actions small button="+ Add a recording" label="Add a recording" items={named.map((r) => ({ name: r.name, onPress: () => void add(r.id) }))} />
+      {all.length ? <Actions small button="+ Add sample" label="Add sample" items={named.map((r) => ({ name: r.name, onPress: () => void add(r.id) }))} />
         : <NoRecordings act={act} />}
       {chosen && <div className="all" role="group" aria-label={`Settings of ${chosen.plays}, ${keys(chosen)}`}>
         {chosen.settings.map((s) => <Knob key={`${chosen.id} ${s.id}`} name={s.name} value={s.value} notches={s.notches} text={s.text} disabled={s.id === "loop_from" && !chosen.loops} changed={song.justSet?.get(`${chosen.id} ${s.id}`)} onTurn={(v) => act.setRecording?.(chosen.id, s.id!, v)} onType={typing(s.read, (v, exact) => act.setRecording?.(chosen.id, s.id!, v, exact))} />)}

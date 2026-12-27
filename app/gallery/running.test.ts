@@ -94,9 +94,9 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   const ramp = { does: "ramp", by: "a2", on: true, to: 90, ends: 52 } as const;
   await has(page, ramp);
   await shows("Moss: to 90\u00a0%, 3 bars left");
-  const said = ["Left at 35 %. Moss’s ramp is moving it to 90 %.", `Left at ${stored}. Moss’s ramp is moving it to 2 kHz.`];
+  const said = ["Left at 35 %. Moss’s fade is moving it to 90 %.", `Left at ${stored}. Moss’s fade is moving it to 2 kHz.`];
   assert.deepEqual(await heard(), said);
-  assert.equal(await cutoff.getAttribute("title"), `Left at ${stored}. Moss’s ramp is moving it to 2 kHz, 3 bars left.`);
+  assert.equal(await cutoff.getAttribute("title"), `Left at ${stored}. Moss’s fade is moving it to 2 kHz, 3 bars left.`);
   assert.deepEqual(await signs(), [false, true, false]);
   assert.equal(await height(), tall, "a small knob gets no new line");
   await frames(page);
@@ -106,10 +106,10 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   assert.deepEqual(await heard(), said, "the bars that are left aren't read out");
   // It has arrived, or was stopped, and nothing brings back what was stored.
   await has(page, { does: "ramp", by: "a2", on: false });
-  await shows("Held");
-  assert.deepEqual(await heard(), ["Left at 35 %. Held where Moss’s ramp left it.", `Left at ${stored}. Held where Moss’s ramp left it.`]);
+  await shows("Overridden");
+  assert.deepEqual(await heard(), ["Left at 35 %. Overridden by Moss’s fade.", `Left at ${stored}. Overridden by Moss’s fade.`]);
   await has(page, { does: "ramp", on: true, to: 90, ends: 48 });
-  await shows("Ramp: to 90\u00a0%, 2 bars left");
+  await shows("Fade: to 90\u00a0%, 2 bars left");
   assert.deepEqual(await signs(), [true, false, false], "nobody's");
   await has(page, { does: "curve" });
   await shows("Automation");
@@ -138,6 +138,6 @@ test("a level says once that automation moves it, and that a ramp has turned tha
   await bubble(/, left at −?[\d.]+ dB, Moss: to −20\u00a0dB, 3 bars left$/);
   await has(page, { does: "ramp", by: "a2", on: false });
   await bubble(/, left at −?[\d.]+ dB, automation off$/);
-  assert.equal((await level.getAttribute("aria-valuetext"))!.replace(left, ""), "Automation off since Moss’s ramp.");
+  assert.equal((await level.getAttribute("aria-valuetext"))!.replace(left, ""), "Automation off since Moss’s fade.");
   assert.deepEqual(faults, []);
 });

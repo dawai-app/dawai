@@ -41,13 +41,13 @@ export function Listens({ song, track, node, act }: { song: Song; track: Channel
   };
   return (
     <div className="listens" data-listens={node.id}>
-      <div className="node"><span>Listens to</span><Menu small label={`What ${node.name} listens to`} options={options} value={chosen} onChoose={(name) => void choose(name)} /></div>
+      <div className="node"><span>Sidechain</span><Menu small label={`Sidechain of ${node.name}`} options={options} value={chosen} onChoose={(name) => void choose(name)} /></div>
       {no && no.at === from.join() && <p ref={said} className="bad" role="alert">{no.why}</p>}
     </div>
   );
 }
 
-const TAPS: Record<Tap, string> = { raw: "Even when it’s muted", after: "After its level", before: "Before its level" };
+const TAPS: Record<Tap, string> = { raw: "Ignore mute", after: "Post-fader", before: "Pre-fader" };
 
 /** Where a track's sound is taken, and whether a muted one is heard all the same. */
 export function Taken({ song, node, act }: { song: Song; node: Node; act: Act }) {

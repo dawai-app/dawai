@@ -240,7 +240,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {rounds.filter((g) => g.to === i).map((g) => { const from = track.nodes[g.from]!; return (
         <span key={g.id} className="back-label" style={spots[g.id]} title={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
-          <span className={g.stopped ? "dim" : undefined}>Back from {from.name}</span>
+          <span className={g.stopped ? "dim" : undefined}>Return from {from.name}</span>
           <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
         </span>
       ); })}

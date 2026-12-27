@@ -14,7 +14,7 @@ const labels = (page: Page) => page.locator(".back-label");
 const down = async (page: Page) => (await page.locator('.patch [data-part="chain"]').first().boundingBox())!.y;
 
 test("in each state the screen is fine, and each cable back says where it's from", async () => {
-  for (const [state, says] of [["back", ["Back from Filter"]], ["back-two", ["Back from Drive", "Back from Filter"]], ["back-off", ["Back from Filter"]]] as const) {
+  for (const [state, says] of [["back", ["Return from Filter"]], ["back-two", ["Return from Drive", "Return from Filter"]], ["back-off", ["Return from Filter"]]] as const) {
     const { page, faults } = await gallery.open(`view=Sound&state=${state}&open=bass&tab=Sound`);
     await page.setViewportSize({ width: 1080, height: 900 });
     await settled(page);

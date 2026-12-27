@@ -19,7 +19,7 @@ function Own({ aim, act }: { aim?: number; act: Act }) {
     if (!(to >= -60 && to <= 0)) return setWrong("A number from −60 to 0.");
     setWrong((await act.setAim(to)) || undefined);
   };
-  return <div onBlur={() => void send()}><Field label="Loudness to aim for" unit="LUFS" value={text} problem={wrong} onChange={setText} onEnter={() => void send()} /></div>;
+  return <div onBlur={() => void send()}><Field label="Target loudness" unit="LUFS" value={text} problem={wrong} onChange={setText} onEnter={() => void send()} /></div>;
 }
 
 function Loudness({ song, act, measured }: { song: Song; act: Act; measured?: Done }) {
@@ -35,11 +35,11 @@ function Loudness({ song, act, measured }: { song: Song; act: Act; measured?: Do
   return (
     <section>
       <Heading>Loudness</Heading>
-      <div className="pair"><span className="dim" aria-hidden>Aim for</span><Menu label="Aim for" options={[...(aim === undefined && !other ? [UNSET] : []), ...AIMS.map((a) => a.name), OTHER]} value={own ? OTHER : preset?.name ?? UNSET} onChoose={choose} /></div>
+      <div className="pair"><span className="dim" aria-hidden>Target</span><Menu label="Target" options={[...(aim === undefined && !other ? [UNSET] : []), ...AIMS.map((a) => a.name), OTHER]} value={own ? OTHER : preset?.name ?? UNSET} onChoose={choose} /></div>
       {own && <Own key={aim} aim={aim} act={act} />}
       <div className="pair"><span className="dim">Whole song</span>{!measured ? <span className="dim">Not measured yet</span> : <span>
         <b>{loud != null ? `${fixed(loud)} LUFS` : measured.found.peak === null ? "Silent" : "Too quiet to say"}</b>
-        {(stale || off !== undefined) && <><br /><span className="dim">{stale ? "before a change" : off ? `${fixed(Math.abs(off!))} ${off! < 0 ? "below" : "above"} the aim` : "at the aim"}</span></>}
+        {(stale || off !== undefined) && <><br /><span className="dim">{stale ? "before a change" : off ? `${fixed(Math.abs(off!))} ${off! < 0 ? "below" : "above"} target` : "at target"}</span></>}
       </span>}</div>
     </section>
   );
@@ -89,7 +89,7 @@ function Limiter({ song, act }: { song: Song; act: Act }) {
         {knobs.map((i) => { const s = node.settings[i]!; return <Knob key={s.name} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} movedBy={s.movedBy} disabled={node.off} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting("main", at, i, v)} onType={typing(s.read, (v, exact) => act.setting("main", at, i, v, false, exact))} />; })}
       </div> : null}
       {node && (finding ? <Place key="finding" onGo={keep}><Progress name={`Finding Push for ${fixed(finding.aim)}`} done={finding.how === "going" ? finding.done : 0} text={finding.how === "going" ? `try ${finding.try}` : "Waiting"} onCancel={() => act.cancelMeasure?.(finding.measuring)} /></Place>
-        : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button disabled={node.off || measuring} onPress={() => void find()}>{`Set Push to reach ${fixed(song.aim)}`}</Button></Place>)}
+        : act.setPush && song.measuring && song.aim !== undefined && <Place key="set" onGo={keep}><Button disabled={node.off || measuring} onPress={() => void find()}>{`Match ${fixed(song.aim)} LUFS`}</Button></Place>)}
       {!node && <>
         <p>There’s no limiter on Master, so loud moments can clip.</p>
         {act.addNode && master.end && <span><Button disabled={adding} onPress={() => void add()}>Add a limiter</Button></span>}

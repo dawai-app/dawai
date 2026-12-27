@@ -20,7 +20,7 @@ export function stoppedSays(stopped: Stopped, { waiting, people, playback, loop,
   const { players, ramps, cancelled, song } = stopped, said: string[] = [];
   // One that isn't in the list is never heard, so there's nothing to name.
   const stays = waiting.filter((w) => stopped.stays.includes(w.number));
-  const ended = [...(players ? [some(players, "player")] : []), ...(ramps ? [some(ramps, "ramp")] : [])];
+  const ended = [...(players ? [some(players, "player")] : []), ...(ramps ? [some(ramps, "fade")] : [])];
   const did = [...(ended.length ? [`stopped ${ended.join(" and ")}`] : []), ...(cancelled ? [`cancelled ${some(cancelled, "change")}`] : [])].join(ended.length > 1 ? ", and " : " and ");
   if (did) said.push(`${did[0]!.toUpperCase()}${did.slice(1)}.`);
   if (song) said.push(`Stopped the song${did ? " too" : ""}. It was playing with the sound off.`);

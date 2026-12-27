@@ -59,7 +59,7 @@ test("a tab takes scrolling, keys and what's dropped on it, and finds its place 
   await page.locator(".clips").waitFor();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
   await says("Scrolled 1000, pressed 1, opened 0 times"); // the same in both views, and not opened again
-  await page.locator(".editor").getByRole("tab", { name: "Fills" }).click();
+  await page.locator(".editor").getByRole("tab", { name: "Stutter" }).click();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
   await says("Scrolled 1000, pressed 1");
 
@@ -147,7 +147,7 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   assert.deepEqual(await head(), closed);
   await settled(page);
   assert.ok((await page.locator(".editor .lane.notes .area canvas").getAttribute("aria-label"))!.includes(": "));
-  assert.equal(await page.getByRole("button", { name: "Whole song" }).count(), 0, "the song above doesn't zoom");
+  assert.equal(await page.getByRole("button", { name: "Show all" }).count(), 0, "the song above doesn't zoom");
   await lane.dblclick({ position: { x: 100, y: 30 } });
   await settled(page);
   assert.equal(await page.locator(".editor").count(), 1, "a double click never closes it");

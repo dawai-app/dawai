@@ -66,7 +66,7 @@ test("Start it again, from the notice and the box's menu", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=failed");
   await says(page, FILTER);
   // The song is stopped, so it's for the next Play, and this goes by itself.
-  await notice(page).getByRole("button", { name: "Start it again" }).click();
+  await notice(page).getByRole("button", { name: "Restart" }).click();
   await says(page, "Filter starts again with the next Play.");
   assert.equal(await notice(page).count(), 1, "in place of the other");
   await plays(page);
@@ -76,7 +76,7 @@ test("Start it again, from the notice and the box's menu", async () => {
   await says(page, FILTER);
   const box = page.locator(".sound-row [data-box] .node", { hasText: "Filter" });
   await box.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Start it again" }).click();
+  await page.getByRole("menuitem", { name: "Restart" }).click();
   await answered(page);
   await notice(page).waitFor({ state: "detached" });
   assert.doesNotMatch(await box.innerText(), /Failed/);

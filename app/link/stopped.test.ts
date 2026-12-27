@@ -18,8 +18,8 @@ const known = (by?: string, playing = true, waiting: Waiting[] = []): Known => (
 
 test("it counts what ended, leaves out what there was none of, and says what goes on", () => {
   const says = (more: Partial<Stopped>, k = known()) => stoppedSays({ ...NOTHING, ...more }, k);
-  assert.equal(says({ players: 2, ramps: 1, cancelled: 3 }), "Stopped 2 players and 1 ramp, and cancelled 3 changes. Clips keep playing.");
-  assert.equal(says({ ramps: 1 }), "Stopped 1 ramp. Clips keep playing.");
+  assert.equal(says({ players: 2, ramps: 1, cancelled: 3 }), "Stopped 2 players and 1 fade, and cancelled 3 changes. Clips keep playing.");
+  assert.equal(says({ ramps: 1 }), "Stopped 1 fade. Clips keep playing.");
   assert.equal(says({ cancelled: 1 }, known(undefined, false)), "Cancelled 1 change.");
   assert.equal(says({ players: 1, cancelled: 2 }, known("a2")), "Stopped 1 player and cancelled 2 changes. Clips keep playing, and bars 17–20 keep looping.");
   // A person's own loop isn't news to them.
@@ -29,7 +29,7 @@ test("it counts what ended, leaves out what there was none of, and says what goe
 
 test("a song that played with the sound off stops, and then no clips keep playing", () => {
   const says = (more: Partial<Stopped>, k: Known) => stoppedSays({ ...NOTHING, song: true, ...more }, k);
-  assert.equal(says({ players: 2, ramps: 1, cancelled: 3 }, known(undefined, false)), "Stopped 2 players and 1 ramp, and cancelled 3 changes. Stopped the song too. It was playing with the sound off.");
+  assert.equal(says({ players: 2, ramps: 1, cancelled: 3 }, known(undefined, false)), "Stopped 2 players and 1 fade, and cancelled 3 changes. Stopped the song too. It was playing with the sound off.");
   assert.equal(says({}, known(undefined, false)), "Stopped the song. It was playing with the sound off.");
   assert.equal(says({}, known("a2", false)), "Stopped the song. It was playing with the sound off. Bars 17–20 still loop.");
 });

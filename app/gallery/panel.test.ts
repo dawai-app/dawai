@@ -55,7 +55,7 @@ test("Automation and Fills keep to the bars of the song above, also zoomed and i
   await page.keyboard.press("+");
   await page.setViewportSize({ width: 1080, height: 720 });
   await lines("auto");
-  await page.locator(".editor").getByRole("tab", { name: "Fills" }).click();
+  await page.locator(".editor").getByRole("tab", { name: "Stutter" }).click();
   await lines("fills");
   assert.deepEqual(faults, []);
 });

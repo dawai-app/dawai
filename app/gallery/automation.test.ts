@@ -307,12 +307,12 @@ test("the song's lane says so where a clip's own line plays", async () => {
   await hand(page, "", false); // the lines are off, so nothing of the clip's plays
   await settled(page);
   assert.doesNotMatch((await drawing())!, /clip’s line plays/);
-  assert.equal(await lane(page).getByText("Held by").count(), 0, "the hand has let go");
+  assert.equal(await lane(page).getByText("Overridden by").count(), 0, "the hand has let go");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
-for (const [name, who, says] of [["you", "", "Held by you: 1.6 kHz"], ["an agent", "Moss", "Held by Moss: 1.6 kHz"]] as const) {
+for (const [name, who, says] of [["you", "", "Overridden by you: 1.6 kHz"], ["an agent", "Moss", "Overridden by Moss: 1.6 kHz"]] as const) {
   test(`a lane says while ${name} holds its setting`, async () => {
     const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass&tab=automation");
     await lane(page).scrollIntoViewIfNeeded();
@@ -322,7 +322,7 @@ for (const [name, who, says] of [["you", "", "Held by you: 1.6 kHz"], ["an agent
     assert.deepEqual(await problems(page), []);
     await hand(page);
     await settled(page);
-    assert.equal(await lane(page).getByText("Held by").count(), 0);
+    assert.equal(await lane(page).getByText("Overridden by").count(), 0);
     assert.deepEqual(faults, []);
   });
 }
@@ -336,7 +336,7 @@ for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an ag
     const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Turn back on: Filter: Cutoff" });
     await words.waitFor();
     assert.equal(await words.getAttribute("title"), says);
-    assert.equal(await lane(page).getByText("Held by").count(), 0);
+    assert.equal(await lane(page).getByText("Overridden by").count(), 0);
     assert.match((await lane(page).getByRole("img").getAttribute("aria-label"))!, /Automation off\./);
     assert.deepEqual(await problems(page), []);
     await words.click();
@@ -384,10 +384,10 @@ test("a lane says nothing once the hand is off a setting without a curve", async
   assert.deepEqual(faults, []);
 });
 
-/** Right-clicks a control and takes "Show its automation" from its menu. */
+/** Right-clicks a control and takes "Automation…" from its menu. */
 async function show(page: Page, control: Locator) {
   await control.click({ button: "right" });
-  await choose(page, "Show its automation");
+  await choose(page, "Automation…");
 }
 /** Whether a lane is in sight, all of it, in the editor it's in. */
 const inSight = (page: Page, name: string) => page.getByRole("application", { name: `${name} line`, exact: true }).evaluate((e) => {
@@ -441,13 +441,13 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   await page.locator("[data-item][aria-label^=Stutter]").first().click();
   await page.getByRole("slider", { name: "Slice", exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Move this with…" }).waitFor();
-  assert.equal(await page.getByRole("menuitem", { name: "Show its automation" }).count(), 0);
+  assert.equal(await page.getByRole("menuitem", { name: "Automation…" }).count(), 0);
 
   const song = await gallery.open("view=Clips&pretend=sends");
-  await song.page.getByRole("button", { name: /^To .*: Perc$/ }).click();
+  await song.page.getByRole("button", { name: /^Output of Perc: / }).click();
   await song.page.getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
-  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Move this with…", "Ramp…", "Show its automation"]);
-  await choose(song.page, "Show its automation");
+  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Move this with…", "Fade to…", "Automation…"]);
+  await choose(song.page, "Automation…");
   await song.page.getByRole("application", { name: "Echo: Level line", exact: true }).waitFor();
   assert.ok(await inSight(song.page, "Echo: Level"));
   assert.equal(await song.page.locator(".goes").isVisible(), false, "the list it was in is out of the way");

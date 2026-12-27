@@ -43,7 +43,7 @@ export function Ways({ node, act, first, onSend }: { node: Node; act: Act; first
   const removing = (id: string) => { removed.current = { id, place: ways.findIndex((w) => w.id === id) }; };
   return (
     <div ref={at} className="moves ways">
-      <h3>Its sound goes to</h3>
+      <h3>Output</h3>
       {ways.map((w) => {
         const how = `${node.name} goes to ${w.says}`;
         return w.knob
@@ -51,7 +51,7 @@ export function Ways({ node, act, first, onSend }: { node: Node; act: Act; first
           : <Plain key={w.id} way={w} how={how} act={act} onChange={() => onSend(w.id)} onRemove={() => removing(w.id)} />;
       })}
       {!ways.length && !node.sends && <p className="dim">Nowhere, so it can’t be heard.</p>}
-      <div className="buttons"><Button small onPress={() => onSend()}>+ Send it to…</Button></div>
+      <div className="buttons"><Button small onPress={() => onSend()}>+ Add send…</Button></div>
     </div>
   );
 }

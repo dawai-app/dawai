@@ -50,7 +50,7 @@ export function Slices({ sample, node, plays, act }: { sample: Sample; node: str
       </div>
       {cuts.length > 0 && <>
         <Button small onPress={() => void act.putOnKeys?.(node, sample.id)}>Put on keys</Button>
-        <p className="dim">One key each from C2. Replaces the recordings listed here.</p>
+        <p className="dim">One key each from C2. Replaces the samples listed here.</p>
       </>}
     </div>
   );

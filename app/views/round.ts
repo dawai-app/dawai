@@ -31,7 +31,7 @@ export function waySays(way: readonly Hop[], name: (id: string) => string): stri
   const [first, ...rest] = way;
   if (!first) return "";
   const at = name(first.to);
-  if (first.listens && !rest.length) return `${at} already listens to it`;
-  return rest.reduce((said, hop) => said + (hop.listens ? `, which ${name(hop.to)} listens to` : `, then ${name(hop.to)}`),
-    first.listens ? `${at} already listens to it, and it goes on` : `already goes to ${at}`);
+  if (first.listens && !rest.length) return `${at} already has it as its sidechain`;
+  return rest.reduce((said, hop) => said + (hop.listens ? `, which is ${name(hop.to)}’s sidechain` : `, then ${name(hop.to)}`),
+    first.listens ? `${at} already has it as its sidechain, and it goes on` : `already goes to ${at}`);
 }
