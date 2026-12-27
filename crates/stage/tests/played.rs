@@ -68,7 +68,7 @@ fn a_bar_counts_if_all_of_it_was_played_with_the_sound_on() {
     plays(&mut stage, false);
     goes_on(&mut stage, 1.5);
     assert_eq!(since(&stage, number), landed(&[]), "it was silent");
-    // "Hear it", in the middle of bar 2.
+    // "Unmute", in the middle of bar 2.
     stage.sound_goes(stage.now().running, true);
     goes_on(&mut stage, 1.0);
     assert_eq!(since(&stage, number), landed(&[]));
