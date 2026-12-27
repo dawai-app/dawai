@@ -736,6 +736,83 @@ fn a_rack_is_never_heard_and_asks_for_no_new_plan() {
     assert!(rendered(&open) == before, "it's rendered another way");
 }
 
+/// The same song plays twice, with a loud drive after the filter. In one of them the rack round both goes off and on again while it
+/// plays, and in the other each of them does.
+#[test]
+fn a_whole_rack_goes_off_and_on_as_its_nodes_do() {
+    let [(mut one, filter), (mut other, _)] = [(); 2].map(|()| with_a_filter(1_000.0, true));
+    let does = |open: &mut OpenSong, act: &dyn Fn(&mut song::SongDraft)| {
+        let steps = open.make_steps(|song| {
+            let mut draft = song.draft();
+            act(&mut draft);
+            draft.done().0
+        });
+        open.edit(steps, Ask::agent(by()).at(When::Now)).unwrap();
+    };
+    let both = |records: &Records| {
+        let is_drive = |id: &Id| records.name(*id) == Some("Loud");
+        let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+        [filter, nodes.find(is_drive).unwrap()]
+    };
+    let rack = |records: &Records| records.of(Kind::Rack).next().unwrap().0;
+    for open in [&mut one, &mut other] {
+        does(open, &|draft| {
+            let drive = song::AddNode {
+                place: song::Place::After(filter),
+                is: "drive".into(),
+                name: "Loud".into(),
+                box_name: "Box".into(),
+                set: vec![("amount".into(), 24.0.into())],
+            };
+            draft.add_node(drive).unwrap();
+            let both = both(draft.records());
+            draft.group(&both, "Growl").unwrap();
+        });
+    }
+    let plays_on = |one: &mut OpenSong, other: &mut OpenSong| {
+        let heard = plays(one, 24_000);
+        assert!(heard.iter().any(|both| both[0] != 0.0));
+        assert!(heard == plays(other, 24_000), "it sounds different");
+    };
+    plays_on(&mut one, &mut other);
+    let on = rendered(&one);
+    does(&mut one, &|draft| {
+        let rack = rack(draft.records());
+        draft.switch_rack(rack, false).unwrap();
+    });
+    does(&mut other, &|draft| {
+        for id in both(draft.records()) {
+            draft.step(Step::set(id, "on", false)).unwrap();
+        }
+    });
+    plays_on(&mut one, &mut other);
+    let off = rendered(&one);
+    assert!(off != on && off == rendered(&other));
+    // Ungrouping it now changes nothing that's heard either, and that's undone here.
+    let ungrouped = one.make_steps(|song| {
+        let mut draft = song.draft();
+        let rack = rack(draft.records());
+        draft.ungroup(rack).unwrap();
+        draft.done().0
+    });
+    let edit = one.edit(ungrouped, Ask::agent(by()).at(When::Now));
+    let number = edit.unwrap().unwrap().number;
+    plays_on(&mut one, &mut other);
+    one.undo(number, Ask::agent(by()).at(When::Now)).unwrap();
+    plays_on(&mut one, &mut other);
+    does(&mut one, &|draft| {
+        let rack = rack(draft.records());
+        draft.switch_rack(rack, true).unwrap();
+    });
+    does(&mut other, &|draft| {
+        for id in both(draft.records()) {
+            draft.step(Step::set(id, "on", true)).unwrap();
+        }
+    });
+    plays_on(&mut one, &mut other);
+    assert!(rendered(&one) == on);
+}
+
 /// How far apart two sounds are at most.
 fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
     let pairs = a.iter().zip(b);

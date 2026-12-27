@@ -1019,3 +1019,82 @@ fn where_a_sound_cable_comes_from_is_never_kept_as_the_same() {
     t.stage.edit(set(), agent(When::AtBar(5))).unwrap();
     assert_eq!(t.stage.edit(set(), person()).unwrap(), None);
 }
+
+/// A whole rack goes like a knob, as one node's switch does.
+#[test]
+fn a_racks_switch_is_undone_as_a_value() {
+    let mut t = tried();
+    let of = |song: &mut Song| {
+        let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+        let rack = song.new_id(Kind::Rack);
+        let fields = [("in", Value::Id(track)), ("name", "Growl".into())];
+        steps.push(Step::make(rack, fields));
+        (steps, rack)
+    };
+    let (steps, rack) = t.stage.make_steps(of);
+    t.stage.edit(steps, person()).unwrap();
+    let off = |t: &Tried| t.stage.sound().value(rack, "on") == Some(false.into());
+    let switch = vec![Step::set(rack, "on", false)];
+    let edit = t.stage.edit(switch.clone(), agent(When::AtBar(5)));
+    let waits = edit.unwrap().unwrap().number;
+    assert_eq!((off(&t), t.waiting()), (false, vec![waits]));
+    // The person sets just what waits, and is heard at once.
+    let edit = t.stage.edit(switch, person()).unwrap().unwrap();
+    assert_eq!((off(&t), t.waiting()), (true, vec![]));
+    t.undo(edit.number, person());
+    assert_eq!((off(&t), t.waiting()), (false, vec![waits]));
+    t.in_bar(4);
+    assert!(!off(&t));
+    t.in_bar(5);
+    assert!(off(&t));
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// The way round a rack goes at a later bar. A person who switches the rack off before that brings it forward.
+#[test]
+fn a_rack_goes_off_with_what_still_waits_to_make_that_possible() {
+    let mut t = tried();
+    let of = |song: &mut Song| {
+        let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+        let [tape, one, two] = [(); 3].map(|()| song.new_id(Kind::Node));
+        let [to_one, to_two, on, past] = [(); 4].map(|()| song.new_id(Kind::Cable));
+        let rack = song.new_id(Kind::Rack);
+        let fields = [("in", Value::Id(track)), ("name", "Growl".into())];
+        steps.push(Step::make(rack, fields));
+        for (id, is) in [(tape, "tape"), (one, "wobbler"), (two, "wobbler")] {
+            let fields: [(&str, Value); 4] = [
+                ("in", track.into()),
+                ("is", is.into()),
+                ("name", is.into()),
+                ("on", true.into()),
+            ];
+            steps.push(Step::make(id, fields));
+        }
+        steps.push(Step::set(one, "rack", rack));
+        let ways = [(to_one, tape, one), (to_two, one, two), (past, tape, two)];
+        for (id, from, to) in ways {
+            let fields: [(&str, Value); 3] = [
+                ("from", from.into()),
+                ("to", to.into()),
+                ("into", "sound".into()),
+            ];
+            steps.push(Step::make(id, fields));
+        }
+        let out: [(&str, Value); 2] = [("from", two.into()), ("to", Id::MAIN.into())];
+        steps.push(Step::make(on, out));
+        (steps, (rack, past))
+    };
+    let (steps, (rack, past)) = t.stage.make_steps(of);
+    t.stage.edit(steps, person()).unwrap();
+    let off = || vec![Step::set(rack, "on", false)];
+    let no = t.stage.edit(off(), person());
+    assert!(no.is_err(), "it's off with a way round it");
+    let goes = t
+        .stage
+        .edit(vec![Step::Remove(past)], agent(When::AtBar(5)));
+    goes.unwrap();
+    assert!(t.stage.sound().get(past).is_some());
+    t.stage.edit(off(), person()).unwrap();
+    assert!(t.stage.sound().get(past).is_none());
+    assert_eq!(t.stage.sound().value(rack, "on"), Some(false.into()));
+}

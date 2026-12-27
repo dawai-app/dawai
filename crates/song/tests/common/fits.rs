@@ -27,6 +27,9 @@ pub fn after(mut song: Plain, steps: &[Step]) -> Plain {
     song
 }
 
+/// Something that sound goes through, and whether it's where it leaves for another track.
+type End = (Id, bool);
+
 struct Fits<'a> {
     song: &'a Plain,
     nodes: &'a Nodes,
@@ -44,6 +47,7 @@ pub fn broken(song: &Plain, nodes: &Nodes) -> BTreeSet<(&'static str, Why)> {
     fits.inside();
     fits.own();
     fits.loops();
+    fits.racks_off();
     fits.broken
 }
 
@@ -236,6 +240,110 @@ impl Fits<'_> {
                 .any(|part| own.get(&(track, *part)) != Some(&1));
         }
         self.refuse(wrong, "a track's own nodes", Why::NotAllowed);
+    }
+
+    /// With a rack off, the sound of one thing never gets anywhere twice because of it. Here every way there is is walked, from
+    /// each source, and any two that end in the same place are compared.
+    fn racks_off(&mut self) {
+        let mut found = false;
+        for rack in self.all(Kind::Rack) {
+            if self.get(rack, "on") == Some(&false.into()) {
+                let ways = self.ways_with_it_off(rack);
+                let twice = |a: &Vec<End>, b: &Vec<End>| self.twice(rack, a, b);
+                found |= ways.iter().any(|a| ways.iter().any(|b| twice(a, b)));
+            }
+        }
+        self.refuse(found, "out twice", Why::NotAllowed);
+    }
+
+    /// Whether these go from one place to another, and the first goes through a node of the rack that the second goes past.
+    fn twice(&self, rack: Id, a: &[End], b: &[End]) -> bool {
+        if a[0] != b[0] || a.last() != b.last() {
+            return false;
+        }
+        let place = |end: &End| b.iter().position(|other| other == end);
+        (1..a.len() - 1).any(|n| {
+            let is_in = self.id(a[n].0, "rack") == Some(rack);
+            let before = a[..n].iter().rev().find_map(place);
+            let after = a[n + 1..].iter().find_map(place);
+            is_in && place(&a[n]).is_none() && before < after
+        })
+    }
+
+    /// Every way through the rack's track from where sound comes from to anywhere outside the rack, never through one thing twice.
+    fn ways_with_it_off(&self, rack: Id) -> Vec<Vec<End>> {
+        let track = self.id(rack, "in").unwrap();
+        let is_here = |id: Id| id.kind() == Kind::Node && self.id(id, "in") == Some(track);
+        let is_in = |id: Id| self.id(id, "rack") == Some(rack);
+        let passes = |id: Id| self.node(id).is_some_and(NodeInfo::takes_sound);
+        let own = |id: Id| self.get(id, "own").is_some();
+        let track_of = |id: Id| match id.kind() {
+            Kind::Track => id,
+            _ => *self.above(id).last().unwrap(),
+        };
+        let part = |track: Id, part: Part| {
+            let mut nodes = self.all(Kind::Node).into_iter();
+            nodes.find(|id| {
+                let is = self.get(*id, "is").unwrap().text().unwrap();
+                own(*id) && self.id(*id, "in") == Some(track) && self.nodes.part(is) == Some(part)
+            })
+        };
+        let mut cables: Vec<(End, End)> = vec![];
+        for cable in self.all(Kind::Cable) {
+            let trigger = self.get(cable, "into") == Some(&"trigger".into());
+            if trigger || self.get(cable, "amount").is_some() {
+                continue;
+            }
+            let [mut from, mut to] = ["from", "to"].map(|end| self.id(cable, end).unwrap());
+            if from.kind() == Kind::Track {
+                let after = self.get(cable, "tap") == Some(&"after".into());
+                from = part(from, if after { Part::Out } else { Part::Mute }).unwrap();
+            }
+            if to.kind() == Kind::Track {
+                to = part(to, Part::In).unwrap();
+            }
+            // Out of a box, or into one. What only adds up inside one isn't a way.
+            let outermost = |id: Id| {
+                let boxes = self
+                    .above(id)
+                    .into_iter()
+                    .filter(|id| id.kind() == Kind::Node);
+                boxes.last().unwrap_or(id)
+            };
+            let (from, to) = (outermost(from), outermost(to));
+            if from == to && !is_here(from) || from == to && !passes(from) {
+                continue;
+            }
+            let silent = |id: Id| is_in(id) && !passes(id);
+            if silent(from) || silent(to) || !is_here(from) && !is_here(to) {
+                continue;
+            }
+            let from = if !is_here(from) && own(from) {
+                track_of(from)
+            } else {
+                from
+            };
+            let away = !is_here(to);
+            cables.push(((from, false), (if away { track_of(to) } else { to }, away)));
+        }
+        let starts = cables.iter().map(|(from, _)| *from);
+        let starts: BTreeSet<End> = starts
+            .filter(|(id, _)| !is_here(*id) || !passes(*id))
+            .collect();
+        let mut left: Vec<Vec<End>> = starts.into_iter().map(|end| vec![end]).collect();
+        let mut all = vec![];
+        while let Some(way) = left.pop() {
+            let last = *way.last().unwrap();
+            for (_, to) in cables.iter().filter(|(from, _)| *from == last) {
+                if !way.contains(to) {
+                    left.push([&way[..], &[*to]].concat());
+                }
+            }
+            if way.len() > 1 && (last.1 || !is_in(last.0)) {
+                all.push(way);
+            }
+        }
+        all
     }
 
     /// Each box is looked at by itself, and then the song without what's in its boxes. In each, a cable

@@ -1365,3 +1365,73 @@ fn a_song_with_a_rack_is_refused_by_an_older_dawai_until_the_rack_is_gone() {
     assert_eq!(notes.len(), 1, "{notes:?}");
     assert_eq!(notes[0].trouble, Trouble::OldestLost);
 }
+
+#[test]
+fn only_a_rack_that_is_off_says_so_in_the_file() {
+    let (mut song, [track, one, _, _]) = on_a_track();
+    does(&mut song, |draft| draft.group(&[one], "Growl").map(drop));
+    let rack = song.records().of(Kind::Rack).next().unwrap().0;
+    let records = |song: &Song| lines(&mut saved(song), "song.jsonl").split_off(1);
+    let on = records(&song);
+    does(&mut song, |draft| draft.switch_rack(rack, false));
+    let off = records(&song);
+    let new: Vec<_> = off.iter().filter(|line| !on.contains(line)).collect();
+    let says = format!(
+        "{{\"id\":\"{rack}\",\"kind\":\"rack\",\"in\":\"{track}\",\"name\":\"Growl\",\"on\":false}}\n"
+    );
+    assert_eq!(new, [says.as_bytes()]);
+    assert_eq!(on.len(), off.len());
+    let (opened, _, notes) = Steps::open(saved(&song), nodes_with_a_macro()).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &opened);
+    does(&mut song, |draft| draft.switch_rack(rack, true));
+    assert_eq!(records(&song), on);
+}
+
+/// Edits can't make one. But if the rule was ever another, the song still has to open, and go on.
+#[test]
+fn a_song_where_a_rack_that_is_off_lets_sound_out_twice_still_opens() {
+    let (mut song, [track, one, two, _]) = on_a_track();
+    let mut tape = None;
+    does(&mut song, |draft| {
+        let added = draft.add_node(common::desk::node(Place::In(track), "tape", "Tape"))?;
+        tape = Some(added.node);
+        draft.group(&[one], "Growl").map(drop)
+    });
+    let tape = tape.unwrap();
+    let wire = |draft: &mut SongDraft, from: Id, to: Id| {
+        let id = draft.new_id(Kind::Cable);
+        let fields = [
+            ("from", Value::Id(from)),
+            ("to", to.into()),
+            ("into", "sound".into()),
+        ];
+        draft.step(Step::make(id, fields))
+    };
+    does(&mut song, |draft| wire(draft, tape, two));
+    let rack = song.records().of(Kind::Rack).next().unwrap().0;
+    let refused = |song: &mut Song| {
+        let off = Step::set(rack, "on", false);
+        song.edit(vec![off], by("person")).unwrap_err()
+    };
+    assert!(refused(&mut song).wrong.contains("twice"));
+
+    let mut disk = saved(&song);
+    let text = String::from_utf8(disk.file("song.jsonl").clone()).unwrap();
+    let its = "\"name\":\"Growl\"";
+    assert_eq!(text.matches(its).count(), 1);
+    *disk.file("song.jsonl") = text
+        .replace(its, &format!("{its},\"on\":false"))
+        .into_bytes();
+    let (mut opened, ..) = Steps::open(disk, nodes_with_a_macro()).unwrap();
+    assert_eq!(opened.records().value(rack, "on"), Some(false.into()));
+    // An edit of the sound there, saved and opened once more.
+    does(&mut opened, |draft| {
+        let other = draft.add_node(common::desk::node(Place::In(track), "wobbler", "Other"));
+        other.map(drop)
+    });
+    let (mut again, ..) = Steps::open(saved(&opened), nodes_with_a_macro()).unwrap();
+    is_same(&opened, &again);
+    does(&mut again, |draft| draft.switch_rack(rack, true));
+    assert!(refused(&mut again).wrong.contains("twice"));
+}

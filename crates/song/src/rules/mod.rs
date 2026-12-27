@@ -7,6 +7,7 @@
 //! - [`loops`]: nothing feeds itself.
 //! - [`own`]: the nodes every track has.
 //! - [`racks`]: which nodes can be in a rack, and what an edit may connect a rack's macro to.
+//! - [`racks_off`]: no sound comes out twice where a rack is off. Files aren't asked that.
 use crate::lookup::*;
 use crate::refusal::IN_THE_SAME_EDIT;
 use crate::sentence::{After, Before, Sides};
@@ -28,6 +29,7 @@ mod boxes;
 mod loops;
 mod own;
 mod racks;
+mod racks_off;
 
 /// What an edit has to keep to: that the song is valid after it, and what's only asked of edits.
 pub(crate) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
@@ -37,12 +39,25 @@ pub(crate) fn check_edit(records: &Records, facts: &[Fact]) -> Result<(), Refusa
 
 /// The same by looking at all of the song.
 pub(crate) fn check_edit_whole(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
-    check_all(records)?;
+    check_whole(records, facts)?;
     racks::check_edit(records, facts)
 }
 
-/// Checks what these facts touched, now that they've all been done.
+/// What undo and landing have to keep to, now that these facts have all been done.
 pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
+    check_again(records, facts)?;
+    racks_off::check(records, facts)
+}
+
+/// The same by looking at all of the song.
+pub(crate) fn check_whole(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
+    check_all(records)?;
+    racks_off::check(records, facts)
+}
+
+/// For what was done before and is done again, such as the edits in a file: only what makes a song valid at all, by looking at
+/// what these facts touched.
+pub(crate) fn check_again(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     if let [fact @ Fact::Set { id, field, .. }] = facts
         && !decides(*id, *field)
     {
@@ -534,6 +549,7 @@ fn check_value(
         }
         (Hold::Key, Value::Text(text)) => is_key(text),
         (Hold::Own, Value::Switch(on)) => *on,
+        (Hold::Off, Value::Switch(on)) => !*on,
         (Hold::NodeId, Value::Text(text)) => {
             if records.nodes().get(text).is_none() {
                 let names = records.nodes().all().iter().map(|n| n.id);

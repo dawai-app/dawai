@@ -1517,7 +1517,8 @@ impl OpenSong {
         if landed.stopped_by.is_some() {
             self.stopped_by = landed.stopped_by.clone();
         }
-        let is_heard = landed.facts.iter().any(can_be_heard);
+        let sound = self.stage.sound();
+        let is_heard = landed.facts.iter().any(|fact| can_be_heard(sound, fact));
         if is_heard || !landed.settings.is_empty() || !landed.loops.is_empty() {
             self.sounds_different(landed.at.running);
         }
@@ -1529,10 +1530,10 @@ impl OpenSong {
             return;
         }
         if let Some(heard) = &mut self.heard {
-            let song = self.stage.song();
+            let (song, sound) = (self.stage.song(), self.stage.sound());
             let audible = |number: &&u64| {
                 let facts = song.change(**number).map(|change| &change.facts);
-                facts.is_some_and(|facts| facts.iter().any(can_be_heard))
+                facts.is_some_and(|facts| facts.iter().any(|fact| can_be_heard(sound, fact)))
             };
             heard.landed.extend(landed.edits.iter().filter(audible));
         }
@@ -3192,9 +3193,24 @@ impl link::Dawai for OpenSong {
     }
 }
 
-/// Whether it can make a difference to the sound. A name, a colour or a rack can't.
-fn can_be_heard(fact: &Fact) -> bool {
-    let silent = [Kind::Song, Kind::Section, Kind::Row, Kind::Rack].contains(&fact.id().kind());
-    let words = |field: &str| ["name", "colour", "rack", "pinned"].contains(&field);
+/// Whether it can make a difference to the sound. A name or a colour can't, and a rack only if it's off. `sound` is after it.
+fn can_be_heard(sound: &Records, fact: &Fact) -> bool {
+    if fact.id().kind() == Kind::Rack {
+        return match fact {
+            Fact::Made(_, rack) | Fact::Gone(_, rack) => rack.get("on").is_some(),
+            Fact::Set { field, .. } => field.to_string() == "on",
+        };
+    }
+    if let Fact::Set {
+        field, was, now, ..
+    } = fact
+        && field.to_string() == "rack"
+    {
+        // A rack that went or was switched in the same edit says so itself.
+        let mut racks = [was, now].into_iter().flatten().filter_map(Value::id);
+        return racks.any(|rack| sound.value(rack, "on").is_some());
+    }
+    let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
+    let words = |field: &str| ["name", "colour", "pinned"].contains(&field);
     !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
 }

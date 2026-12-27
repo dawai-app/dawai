@@ -249,6 +249,7 @@ mod tests {
             json!([{"set": "n5", "field": "pinned", "now": true}]),
             json!([{"set": "k4", "field": "name", "now": "Growl"}]),
             json!([{"set": "k4", "field": "in", "now": "t3"}]),
+            json!([{"set": "k4", "field": "on", "now": false}]),
             json!([{"remove": "k4"}]),
         ] {
             let refused = read_all(&wrong).expect_err(&wrong.to_string());

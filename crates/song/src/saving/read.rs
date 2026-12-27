@@ -316,7 +316,7 @@ impl Written {
         while let Some((after, change)) = read(to)
             && *after == newest
             && change.number > newest
-            && records.apply(change.facts.clone()).is_ok()
+            && records.apply_again(change.facts.clone()).is_ok()
         {
             (to, newest) = (to + 1, change.number);
         }

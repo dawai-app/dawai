@@ -412,3 +412,208 @@ fn a_swap_keeps_the_rack_and_only_a_macro_stays_pinned() {
     assert_eq!(line.inside(rack), [one, knob]);
     assert_eq!(line.desk.song.records().value(knob, "pinned"), None);
 }
+
+/// Sound from one to the other, as well as by the way it goes already.
+fn sound(draft: &mut SongDraft, from: Id, to: Id) -> Result<Id, Refusal> {
+    let id = draft.new_id(Kind::Cable);
+    let fields = [
+        ("from", Value::Id(from)),
+        ("to", to.into()),
+        ("into", "sound".into()),
+    ];
+    draft.step(Step::make(id, fields))?;
+    Ok(id)
+}
+
+impl Line {
+    fn wire(&mut self, from: Id, to: Id) -> Id {
+        self.desk.does(|draft| sound(draft, from, to)).0
+    }
+
+    fn switch(&mut self, rack: Id, on: bool) {
+        self.desk.does(|draft| draft.switch_rack(rack, on));
+    }
+
+    fn cant_be_off(&mut self, rack: Id) -> Refusal {
+        let no = self.edit_refused(|draft| draft.switch_rack(rack, false));
+        assert_eq!((no.id, no.field.as_deref()), (Some(rack), Some("on")));
+        assert!(no.wrong.starts_with("with the rack Growl off"), "{no}");
+        no
+    }
+}
+
+#[test]
+fn a_rack_that_is_off_says_so_and_leaves_each_switch_as_it_is() {
+    let mut line = line();
+    let (one, two) = (line.one, line.two);
+    let off = |draft: &mut SongDraft| draft.step(Step::set(two, "on", false));
+    line.desk.does(off);
+    let rack = line.group(&[one, two]);
+    let before = line.desk.song.records().clone();
+    line.switch(rack, false);
+    assert_eq!(line.title(), "switched off the rack Growl on Bass");
+    let records = line.desk.song.records();
+    assert_eq!(records.value(rack, "on"), Some(false.into()));
+    let own = [one, two].map(|id| records.value(id, "on"));
+    assert_eq!(own, [Some(true.into()), Some(false.into())]);
+    // It can't say that it's on.
+    let no = line.edit_refused(|draft| draft.step(Step::set(rack, "on", true)));
+    assert!(no.fix.contains("only be off, or left out"), "{no}");
+    line.switch(rack, true);
+    assert_eq!(line.title(), "switched on the rack Growl on Bass");
+    assert!(before == *line.desk.song.records());
+}
+
+#[test]
+fn a_rack_cannot_be_off_where_sound_would_come_out_twice() {
+    // A way round all of it, and round only a part.
+    for inside in [1, 2, 3] {
+        let mut line = line();
+        let nodes = [line.one, line.two, line.three];
+        let past = line.wire(line.tape, line.two);
+        let rack = line.group(&nodes[..inside]);
+        let no = line.cant_be_off(rack);
+        let says = "the sound of Tape would get to Two twice, and be too loud: through One, and also Tape > Two";
+        assert!(no.wrong.ends_with(says), "{no}");
+        line.desk.does(|draft| draft.step(Step::Remove(past)));
+        line.switch(rack, false);
+        // Nor can such a cable come while it's off, or come back.
+        let (tape, two) = (line.tape, line.two);
+        let no = line.edit_refused(|draft| sound(draft, tape, two).map(drop));
+        assert_eq!(no.id, Some(rack), "{no}");
+        let removed = line.desk.song.since(0).nth_back(1).unwrap().number;
+        let no = line.desk.song.undo(removed, by("anna")).unwrap_err();
+        let last = line.desk.song.since(0).next_back().unwrap().number;
+        assert!(no.wrong.contains("twice"), "{no}");
+        assert!(no.causes.iter().any(|cause| cause.change == Some(last)));
+        line.switch(rack, true);
+        line.desk.song.undo(removed, by("anna")).unwrap();
+    }
+    // It splits and joins inside, or it leaves by two ways that join behind it.
+    let mut line = line();
+    let mute = line.desk.song.records().own_node(line.track, Part::Mute);
+    line.wire(line.one, line.three);
+    let rack = line.group(&[line.one, line.two, line.three]);
+    line.cant_be_off(rack);
+    line.desk.does(|draft| draft.ungroup(rack));
+    let rack = line.group(&[line.one, line.two]);
+    line.cant_be_off(rack);
+    line.desk.does(|draft| draft.ungroup(rack));
+}
+
+#[test]
+fn a_rack_can_be_off_where_only_others_split_and_join() {
+    // Before it, and in a rack with the instrument, which is silent then.
+    let mut line = line();
+    line.wire(line.tape, line.two);
+    let rack = line.group(&[line.three]);
+    line.switch(rack, false);
+    let rack = line.group(&[line.tape, line.one]);
+    line.switch(rack, false);
+
+    // On a track that others send to, while they're also heard without it.
+    let space = line.desk.track("Space");
+    let room = line.desk.adds(Place::In(space), "wobbler", "Room");
+    let send = AddSend {
+        from: line.track,
+        to: space,
+        level: Some(-6.0),
+        tap: None,
+        name: "Send".into(),
+    };
+    line.desk.does(|draft| draft.send(send));
+    let rack = line.group(&[room]);
+    line.switch(rack, false);
+    let hats = line.desk.track("Hats");
+    let send = AddSend {
+        from: hats,
+        to: space,
+        level: None,
+        tap: Some("before"),
+        name: "Send".into(),
+    };
+    line.desk.does(|draft| draft.send(send));
+}
+
+/// A loop is never refused for being loud. But a way past one is a way like any other.
+#[test]
+fn sound_that_goes_round_through_a_delay_is_not_a_way_round_a_rack() {
+    let mut line = line();
+    let (one, two, three) = (line.one, line.two, line.three);
+    let echo = line.desk.adds(Place::In(line.track), "pause", "Echo");
+    line.wire(echo, two);
+    for inside in [&[two, three, echo][..], &[one, two, three, echo]] {
+        let rack = line.group(inside);
+        line.switch(rack, false);
+        line.desk.does(|draft| draft.ungroup(rack));
+        for id in inside {
+            line.desk
+                .does(|draft| draft.step(Step::set(*id, "on", true)));
+        }
+    }
+    // With the Delay outside, it still goes round, as with the device itself off.
+    let rack = line.desk.does(|draft| {
+        let rack = draft.new_id(Kind::Rack);
+        let fields = [("in", Value::Id(line.track)), ("name", "Growl".into())];
+        draft.step(Step::make(rack, fields))?;
+        draft.step(Step::set(three, "rack", rack))?;
+        Ok(rack)
+    });
+    line.switch(rack.0, false);
+    line.desk.does(|draft| draft.ungroup(rack.0));
+    line.desk
+        .does(|draft| draft.step(Step::set(three, "on", true)));
+    // The dry sound beside all of it.
+    let mute = line.desk.song.records().own_node(line.track, Part::Mute);
+    line.wire(one, mute.unwrap());
+    let rack = line.group(&[two, three, echo]);
+    let no = line.cant_be_off(rack);
+    assert!(no.wrong.contains("the sound of One would get to"), "{no}");
+}
+
+#[test]
+fn ungrouping_a_rack_that_is_off_switches_each_of_its_devices_off() {
+    let mut line = line();
+    let (one, two) = (line.one, line.two);
+    line.desk
+        .does(|draft| draft.step(Step::set(two, "on", false)));
+    let rack = line.group(&[one, two]);
+    line.switch(rack, false);
+    let whole = line.desk.song.records().clone();
+    line.desk.does(|draft| draft.ungroup(rack));
+    assert_eq!(line.title(), "ungrouped Growl");
+    let records = line.desk.song.records();
+    let own = [one, two, line.three].map(|id| records.value(id, "on").unwrap());
+    assert_eq!(own, [false.into(), false.into(), true.into()]);
+    let ungrouped = line.desk.song.since(0).next_back().unwrap().number;
+    line.desk.song.undo(ungrouped, by("anna")).unwrap();
+    assert!(whole == *line.desk.song.records());
+}
+
+/// A copy that gets changes in another order is told what's in the way. What's only gone over again isn't asked.
+#[test]
+fn landing_is_asked_whether_sound_comes_out_twice_and_going_over_it_again_is_not() {
+    let mut line = line();
+    let rack = line.group(&[line.one]);
+    let mut sounding = line.desk.song.records().clone();
+    line.switch(rack, false);
+    let facts = |line: &Line| {
+        let last = line.desk.song.since(0).next_back().unwrap();
+        last.facts.clone()
+    };
+    let off = facts(&line);
+    line.switch(rack, true);
+    let cable = line.wire(line.tape, line.two);
+    let wired = facts(&line);
+    sounding.would_apply(&wired).unwrap();
+    sounding.apply(off).unwrap();
+    let no = sounding.would_apply(&wired).unwrap_err();
+    assert!(no.causes.iter().any(|cause| cause.id == Some(rack)), "{no}");
+    assert_eq!(sounding.apply(wired.clone()), Err(no));
+    assert!(sounding.get(cable).is_none());
+    sounding.apply_again(wired).unwrap();
+    // Then it's no reason to refuse anything else.
+    let other = line.wire(line.tape, line.three);
+    sounding.apply(facts(&line)).unwrap();
+    assert!(sounding.get(other).is_some());
+}
