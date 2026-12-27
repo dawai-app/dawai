@@ -7,7 +7,10 @@ import { Editor, ShutPanel, useEscape } from "./editor.tsx";
 import { saidLeaving } from "./leaving.tsx";
 import { MixerPanel } from "./mixer/below.tsx";
 import { lettersOf } from "./mixer/letters.ts";
-import { drawn, notYet, playedThrough, type Track } from "./model.ts";
+import { MasterRow } from "./mixer/masterrow.tsx";
+import { fitted, SongSends } from "./mixer/sends.tsx";
+import { drawn, hasBox, notYet, playedThrough, type Track } from "./model.ts";
+import { openSound, useBox } from "./tabs/sound.tsx";
 import { Head, type HeadOf } from "./head.tsx";
 import { clipAt, roomAt, type Picked } from "./picked.ts";
 import { useReorder } from "./reorder.ts";
@@ -21,6 +24,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   naming?: { id: string; group?: string }; onNaming: (naming?: { id: string }) => void }) { // the track whose name is being typed. `group`: it's new
   const page = useRef<HTMLDivElement>(null), { song } = part, tracks = drawn(song), shown = tracks.find((t) => t.id === selected);
   useScrolling(page, line, () => page.current!.querySelector(".ruler-strip")!.getBoundingClientRect().left, !!tracks.length);
+  const [{ box }] = useBox(keeping.of("sound", "main"));
   const nameOf = (track: string) => page.current?.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(track)}"]`);
   /** At the clip that starts there, in Notes, or without a beat, opens or closes the panel on that track. */
   const opens = (track: string, at?: number) => {
@@ -82,15 +86,30 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   };
   const reorder = useReorder(page, move);
   if (!tracks.length) return <NoTracks act={part.act} />;
-  const letters = lettersOf(song);
+  const letters = lettersOf(song), sends = fitted([...letters.keys()]), columns = sends.shown.length + (sends.hidden.length ? 1 : 0);
+  /** A send's letter was pressed: that track, below. Pressed again it stays. */
+  const openSend = (id: string) => { onSelect(id); onOpen(true); };
+  /** Master's name, or without a device its sound: with one, that device. The same name again shuts the panel. */
+  const openMaster = (box?: string) => {
+    if (box !== undefined) return openSound(part.open, "main", { box });
+    const isOpen = open && selected === "main";
+    onSelect("main");
+    if (!isOpen) onTab("sound");
+    onOpen(!isOpen);
+  };
   // Before anyone has chosen, it's the first track's name, and pressing it chooses it.
   // Master is chosen in the mixer: it has no row here, and the panel shows its sound.
   const below = selected === "main" ? song.master : shown;
   const named = below ?? tracks[0]!, openNamed = () => { onSelect(named.id); onOpen(true); };
   return (<>
-    <div className="song scrolls" ref={page}>
+    <div className="song scrolls" ref={page} data-sends={columns || undefined} data-mixer-view>
       <div className="pair-row ruler">
-        <Corner line={line} snap={part} />
+        <Corner line={line} snap={part}>
+          {columns > 0 && <span className="send-names">
+            {sends.shown.map((id) => { const to = song.tracks.find((t) => t.id === id)!; return <button key={id} type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letters.get(id)}: open ${to.name}`} title={to.name} onClick={() => openSend(id)}>{letters.get(id)}</button>; })}
+            {sends.hidden.length > 0 && <span />}
+          </span>}
+        </Corner>
         <Ruler song={song} now={part.now} act={part.act} line={line} picked={picked} />
       </div>
       {tracks.map((t) => {
@@ -102,11 +121,13 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
           onMove: (up) => move(t.id, up ? i - 1 : i + 2),
           onRemove: () => { next.current = ids[i + 1] ?? ids[i - 1]; void part.act.removeTrack(t.id); },
         };
-        return <SongTrack key={t.id} slots={slots} lanes={lanes} head={head} onSelect={() => { clicked.current = t.id === selected ? undefined : t.id; onSelect(t.id); }}
+        return <SongTrack key={t.id} slots={slots} lanes={lanes} head={head} sends={columns > 0 && <SongSends song={song} act={part.act} track={t} onOpen={openSend} />} onSelect={() => { clicked.current = t.id === selected ? undefined : t.id; onSelect(t.id); }}
           moved={(m?.id === t.id ? " moving" : "") + (t.leaving ? "" : there === i ? " drop-before" : there === ids.length && i === there - 1 ? " drop-after" : "")}
           part={{ ...part, track: t, line, kept: keeping.of("over", t.id) }} />;
       })}
       <div className="pair-row add-track"><Button small cannot={notYet(part.act, "addTrack")} onPress={() => void part.act.addTrack()}>Add a track</Button><span /></div>
+      {/* The mixer has a column for Master. */}
+      {song.master && !mixer?.shown && <MasterRow part={part} master={song.master} selected={selected === "main"} open={open && selected === "main"} chosen={open && selected === "main" ? box : undefined} onOpen={openMaster} />}
       <Spoken song={song} picked={picked} />
       {lanes.menu}
     </div>
@@ -117,18 +138,18 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
 }
 
 /** It has a sound that plays notes, and no clip anywhere. */
-const noClips = (t: Track) => !!t.nodes.length && !t.noNotes && !t.leaving && !t.placed.length && !t.clips.some(Boolean) && !t.lingering?.length;
+const noClips = (t: Track) => hasBox(t) && !t.noNotes && !t.leaving && !t.placed.length && !t.clips.some(Boolean) && !t.lingering?.length;
 
-function SongTrack({ slots, lanes, part: p, onSelect, head, moved }: { slots: Slots; lanes: Lanes; part: LanePart; onSelect: () => void; head: HeadOf; moved: string }) {
+function SongTrack({ slots, lanes, part: p, onSelect, head, sends, moved }: { slots: Slots; lanes: Lanes; part: LanePart; onSelect: () => void; head: HeadOf; sends: React.ReactNode; moved: string }) {
   const t = p.track;
   return (
     <section className={"song-track" + (head.selected ? " selected" : "") + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "") + moved} style={trackVars(t.colour)} aria-label={t.leaving ? `${t.name}, ${saidLeaving(t.leaving)}` : t.name} data-drop-track={t.id}
       onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }}> {/* by keyboard, the name does */}
       <div className="pair-row">
-        <Head {...head} />
+        <Head {...head}>{sends}</Head>
         <div className="lane-of">
           <ClipLane lanes={lanes} part={p} over={slots.over} />
-          {!t.nodes.length && !t.placed.length && <p className="none">{playedThrough(p.song, t) ?? "No sound yet."}</p>}
+          {!hasBox(t) && !t.placed.length && <p className="none">{playedThrough(p.song, t) ?? "No sound yet."}</p>}
           {noClips(t) && <p className="none">No clips yet. Double-click to add one.</p>}
         </div>
       </div>

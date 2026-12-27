@@ -42,9 +42,12 @@ export interface Volume { db: number | "off"; moved?: boolean; muted?: boolean; 
 /** No sound gets to its level, and no box of it sends any elsewhere. It's drawn as a muted one is. */
 export const reachesNothing = ({ unreached, nodes }: Pick<Track, "unreached" | "nodes">) => !!unreached && !nodes.some((n) => n.sends);
 
+/** It has a box of its own: the one on the way of a send, its `feed`, isn't one. */
+export const hasBox = ({ nodes }: Pick<Track, "nodes">) => nodes.some((n) => n.is !== "feed");
+
 /** What a track with no box of its own says when others play through it: "Drums and Hats play through this track." */
 export function playedThrough({ tracks }: Pick<Song, "tracks">, t: Track) {
-  if (t.nodes.length || t.unreached) return undefined;
+  if (hasBox(t) || t.unreached) return undefined;
   const [one, two, ...more] = tracks.filter((o) => o.goes?.some((g) => g.to === t.id)).map((o) => o.name);
   if (!one) return undefined;
   return `${!two ? `${one} plays` : `${one} and ${more.length ? `${more.length + 1} more` : two} play`} through this track.`;
