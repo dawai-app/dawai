@@ -22,7 +22,7 @@ const actsAs = (page: Page, id: string, does: "move" | "copy" | "remove") => pag
   pretend.acts = { did: did as never, ...(does === "copy" && { ids: { "?copy": "n950" as never } }) };
 }, { id, does });
 /** What has been asked to change: each message's kind, and what it's about. */
-const changes = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "turn" || m.is === "let_go" ? [m.set] : m.is === "edit" ? [JSON.stringify(m.steps)] : ["solo", "unsolo"].includes(m.is) ? [m.is] : [])));
+const changes = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "turn" || m.is === "let_go" ? m.all.map((s) => s.set) : m.is === "edit" ? [JSON.stringify(m.steps)] : ["solo", "unsolo"].includes(m.is) ? [m.is] : [])));
 const boxes = (page: Page, within: string) => page.locator(`${within} [data-box-id]`).evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.boxId));
 
 test("Sound has Master last, its boxes open and turn, and M and S leave it alone", async () => {

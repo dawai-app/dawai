@@ -4,7 +4,7 @@
 //! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
 //! automation is written out, with `-- keep-moved` only Keep of settings that were moved, with `-- bars` only bars put into
 //! the song and taken out, with `-- recorded` only knob moves that are recorded, with `-- tries` only an agent's private try,
-//! and with `-- guest` only a sound that a person tries.
+//! with `-- guest` only a sound that a person tries, and with `-- drag` only 64 volumes that move in one drag.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -525,7 +525,8 @@ fn says_keeps_of_knobs(song: &Song) -> Result<(), String> {
         for (i, node) in filters.iter().take(10).enumerate() {
             let to = 1_000.0 + 700.0 * (f64::from(n) / (40.0 + i as f64)).sin();
             let to = Step::set(*node, "set.cutoff", to);
-            link::Dawai::turns(&mut open, to, Ask::person(by())).map_err(|no| no.to_string())?;
+            link::Dawai::turns(&mut open, vec![to], Ask::person(by()))
+                .map_err(|no| no.to_string())?;
         }
         open.go_on(240, |_| {})?;
     }
@@ -1069,6 +1070,86 @@ fn says_turns(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A hand on 64 volumes, with the song playing and then with an edit landing before each move. The most a list of requests takes is
+/// 1,024, so what doesn't fit has to come with a plan: at the end the player has to be quiet.
+fn says_a_large_drag(what: &str, song: &Song) -> Result<(), String> {
+    let records = song.records();
+    let tracks: Vec<Id> = records.of(Kind::Track).map(|(id, _)| id).collect();
+    let level = |track: &Id| records.own_node(*track, Part::Level);
+    let levels: Vec<Id> = tracks.iter().filter_map(level).collect();
+    let to = |db: f64| {
+        levels
+            .iter()
+            .take(64)
+            .map(|id| Step::set(*id, "set.level", db))
+    };
+    let drag = || Ask::person(by()).in_group("drag");
+    let no = |no: Refused| no.to_string();
+    for (while_edits, how) in [(false, "nothing else"), (true, "an edit before each")] {
+        let (mut turns, mut lets_go, mut others) = (vec![], vec![], vec![]);
+        for _ in 0..5 {
+            let mut open = OpenSong::new(song.clone(), Moves::Steps);
+            open.play()?;
+            open.go_on(4_800, |_| {})?;
+            for n in 0..60 {
+                if while_edits {
+                    let other = levels[100 + n % 50];
+                    let step = Step::set(other, "set.pan", (n % 7) as f64);
+                    let (went, took) = took(|| open.edit(vec![step], Ask::person(by())));
+                    went.map_err(no)?;
+                    others.push(took);
+                }
+                let all = to(-(n as f64) / 2.0).collect();
+                let (went, took) = took(|| link::Dawai::turns(&mut open, all, drag()));
+                went.map_err(no)?;
+                turns.push(took);
+                open.go_on(480, |_| {})?;
+            }
+            let all = to(-30.0).collect();
+            let (went, took) = took(|| link::Dawai::lets_go(&mut open, all, drag()));
+            went.map_err(no)?.ok_or("it's an edit")?;
+            lets_go.push(took);
+        }
+        println!(
+            "{what}, 64 volumes in one drag, {how}: a turn {}",
+            of_all(turns)
+        );
+        println!("{what}, letting go of them: {}", of_all(lets_go));
+        if while_edits {
+            println!("{what}, each of those edits: {}", of_all(others));
+        }
+    }
+    // More than fits: 40 moves of 64 before the player asks for anything, and all of the song's own volumes go off.
+    let all: Vec<Vec<Id>> = levels.chunks(64).map(<[Id]>::to_vec).collect();
+    let mut open = OpenSong::new(song.clone(), Moves::Steps);
+    open.play()?;
+    open.go_on(48_000, |_| {})?;
+    let began = Instant::now();
+    for n in 1..=10 {
+        for (i, some) in all.iter().enumerate() {
+            let to = some
+                .iter()
+                .map(|id| Step::set(*id, "set.level", -6.0 * f64::from(n)));
+            let drag = Ask::person(by()).in_group(&format!("drag {i}"));
+            link::Dawai::turns(&mut open, to.collect(), drag).map_err(no)?;
+        }
+    }
+    let took = began.elapsed().as_secs_f64() * 1_000.0 / (10 * all.len()) as f64;
+    open.go_on(48_000, |_| {})?;
+    let mut loudest = 0.0f32;
+    open.go_on(48_000, |piece| {
+        let all = piece.as_flattened().iter();
+        loudest = all.fold(loudest, |most, x| x.abs().max(most));
+    })?;
+    println!(
+        "{what}, more than the player has room for: {took:.2} ms a turn, and then at most {loudest}"
+    );
+    match loudest < 0.001 {
+        true => Ok(()),
+        false => Err("a volume that was turned off is still heard".into()),
+    }
+}
+
 /// A person tries a sound that isn't in the song: the first key, the next on the same sound, and one on another.
 fn says_a_sound(what: &str, song: &Song) -> Result<(), String> {
     for playing in [false, true] {
@@ -1200,14 +1281,15 @@ fn says_recorded(what: &str, song: &Song) -> Result<(), String> {
         for n in 0..5_900 {
             let x = 1_000.0 + 700.0 * (f64::from(n) / 40.0).sin();
             to = Step::set(node, "set.cutoff", x);
-            link::Dawai::turns(&mut open, to.clone(), Ask::person(by()))
+            link::Dawai::turns(&mut open, vec![to.clone()], Ask::person(by()))
                 .map_err(|no| no.to_string())?;
             let (went, took) = took(|| open.go_on(480, |_| {}));
             went?;
             pieces[usize::from(is_on)].push(took);
         }
         if is_on {
-            let (went, took) = took(|| link::Dawai::lets_go(&mut open, to, Ask::person(by())));
+            let (went, took) =
+                took(|| link::Dawai::lets_go(&mut open, vec![to], Ask::person(by())));
             went.map_err(|no| no.to_string())?
                 .ok_or("it wrote something")?;
             writes.push(took);
@@ -1255,6 +1337,9 @@ fn main() -> Result<(), String> {
     if std::env::args().any(|word| word == "keep-curves") {
         let what = "20 tracks with sweeps";
         return says_keeps(what, &large(20)?, (32, 0), &[8, 16, 32], true);
+    }
+    if std::env::args().any(|word| word == "drag") {
+        return says_a_large_drag("200 tracks", &large(200)?);
     }
     if std::env::args().any(|word| word == "keep-moved") {
         says_keeps_elsewhere(&large(200)?)?;

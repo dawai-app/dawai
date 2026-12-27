@@ -140,13 +140,18 @@ export interface Held { node: Ref; switch: string; with?: string[] }
  *  group, or once it was undone, it's its first edit. */
 export interface Asks {
   edit: { steps: Step[] } & ({ group?: string; again?: never } | { group: string; again: true });
-  /** A hand moves a setting that's a number. It's heard at once, and is no edit yet. Each drag has a `group` of its own. If
-   *  another drag takes the setting, what still comes of this one does nothing. */
-  turn: Turned & { now: number };
-  /** The hand is off, and this is one edit. `back`: it's to be as if the hand had never been there, and there's no edit. If the
+  /** A hand moves settings that are numbers, from 1 to 64 of them, each to its own value. They're heard at once, and it's no edit
+   *  yet. Each drag has a `group` of its own, and each time `all` names all of its settings. Refused, and nothing moves, if one is
+   *  in it twice or is no number.
+   *
+   *  A drag of one takes the setting from whoever has it, each time it moves. In a drag of several, one that another hand or a
+   *  person's edit has taken since stays out until the drag is over, and so does one whose device is gone. The others go on. */
+  turn: { group: string; all: (Turned & { now: number })[] };
+  /** The hand is off, and this is one edit, without what somebody else has taken since. While recording, what goes into
+   *  automation is one, and the rest another. `back`: it's to be as if the hand had never been there, and there's no edit. If the
    *  connection breaks before this, dawai does it by itself with the last value. If the drag then goes on, one undo takes back
    *  all of it, because it's the same `group`. */
-  let_go: Turned & ({ now: number } | { back: true });
+  let_go: { group: string } & ({ all: (Turned & { now: number })[] } | { all: Turned[]; back: true });
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
   /** Everything that agents have waiting or running ends, at once. It isn't a lock: what they ask for afterwards counts as
@@ -302,7 +307,7 @@ export interface Found { is: FoundKind; id: string; name: string; about?: string
 /** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
  *  begins again. */
 export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
-export interface Turned { set: Id; field: string; group: string }
+export interface Turned { set: Id; field: string }
 export type Depth = "16-bit" | "24-bit" | "32-bit float";
 /** The numbers of the first bar and the last, which can be the same. The song begins with bar 1. */
 export interface Bars { first: number; last: number }

@@ -348,7 +348,7 @@ test("when it's heard later isn't said any more once dawai has stopped, is lost 
 
 /** A ramp or a curve has moved it, and the knob still shows what's stored. One pixel or one key mustn't be a jump. */
 test("a hand that takes a moving knob or level begins where it is, and Escape goes back there", async () => {
-  const { page } = await open(), last = () => page.evaluate(() => { const m = (window as unknown as Its).pretend.heard.findLast((m) => m.is === "turn" || m.is === "let_go"); return m && "now" in m ? (m.now as number) : undefined; });
+  const { page } = await open(), last = () => page.evaluate(() => { const m = (window as unknown as Its).pretend.heard.findLast((m) => m.is === "turn" || m.is === "let_go"); return m && !("back" in m) ? m.all[0]!.now : undefined; });
   const moves = (now: number, level: number) => page.evaluate(([now, level]) => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()] as { id: string; is?: string; in?: string; name?: string; kind: string }[], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id;
     p.place(0, 0, undefined, {}, { [all.find((x) => x.is === "macro" && x.name === "Energy")!.id]: { value: now! }, [all.find((x) => x.in === bass && x.is === "level")!.id]: { level: level! } });
@@ -579,7 +579,7 @@ test("a knob that's held in the Sound tab stays the same one when an agent takes
 
 test("a Notes box shows only the knobs that something moves in the Sound tab, and all of them in its panel", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), panel = page.locator(".box-panel");
-  const steps = () => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? [m] : m.is === "edit" ? m.steps : []).map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : []))));
+  const steps = () => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? m.all : m.is === "edit" ? m.steps : []).map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : []))));
   for (const [track, box, says, shown] of [["Bass", "Notes box", "11 settings", []], ["Drums", "Hats", "10 more", ["Decay"]], ["Drums", "Clap", "11 settings", []]] as const) {
     const row = page.getByRole("group", { name: `${track}: sound` });
     await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();

@@ -8,16 +8,20 @@ use stage::{Ask, Asked, Landed, Refused};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use translator::{node_id, number};
 
-/// The drags that are under way. Each has its own group.
+/// A node and which of its settings.
+type Which = (Id, String);
+
+/// The drags that are under way. Each has its own group, and can have many settings.
 #[derive(Default)]
 pub(super) struct Hands {
     /// The one that has each setting.
-    on: BTreeMap<(Id, String), Hand>,
-    /// Those that another one, or an edit by a person, took their setting from. They do nothing when they let go.
-    lost: HashSet<String>,
+    on: BTreeMap<Which, Hand>,
+    /// What another one, or an edit by a person, took from a drag. When that lets go it does nothing to these, and the rest of it is
+    /// an edit as ever. By setting too: by the drag alone, a wrong knob would lose its change.
+    lost: HashSet<(String, Which)>,
     /// The settings that what still rings couldn't be told of, because it hadn't kept up. While the song stands still no plan puts
     /// that right, so they're told again.
-    owed: BTreeSet<(Id, String)>,
+    owed: BTreeSet<Which>,
 }
 
 #[derive(Clone)]
@@ -76,111 +80,209 @@ impl Hands {
         set.filter(|key| self.on.contains_key(key)).collect()
     }
 
-    /// A person has set these some other way since. The hands on them have them again once they move.
+    /// A person has set these some other way since. A hand on just one of them has it again once it moves.
     pub(super) fn lose(&mut self, all: &[(Id, String)]) {
         for key in all {
-            let hand = self.on.remove(key);
-            self.lost.extend(hand.and_then(|hand| hand.ask.group));
+            let group = self.on.remove(key).and_then(|hand| hand.ask.group);
+            self.lost.extend(group.map(|group| (group, key.clone())));
         }
+    }
+
+    /// Where this drag left what it has besides these. A window names all of it each time. If it didn't, a hand would stay on.
+    fn others_of(&self, group: Option<&String>, named: &[Which]) -> Vec<Step> {
+        let its = |hand: &Hand| group.is_some() && hand.ask.group.as_ref() == group;
+        let others = self.on.iter();
+        let others = others.filter(|(which, hand)| its(hand) && !named.contains(which));
+        others.map(|(_, hand)| hand.to.clone()).collect()
+    }
+
+    /// The hand of this drag is off this setting. Says whether that was its own, or nobody's.
+    fn takes_off(&mut self, which: &Which, group: Option<&String>) -> bool {
+        let is_lost = group.is_some_and(|g| self.lost.remove(&(g.clone(), which.clone())));
+        if let Some(hand) = self.on.get(which) {
+            if hand.ask.group.as_ref() != group {
+                return false;
+            }
+            self.on.remove(which);
+        }
+        !is_lost
+    }
+
+    /// This drag is over, so nobody asks any more what it lost.
+    fn is_over(&mut self, group: Option<&String>) {
+        self.lost.retain(|(lost, _)| Some(lost) != group);
     }
 }
 
 impl OpenSong {
-    /// See [`link::Dawai::turns`].
-    pub(super) fn hand_turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
+    /// See [`link::Dawai::turns`]. In a drag of several, what someone else has taken stays out until it's over: whoever moves five
+    /// knobs isn't reaching for the one that another person holds. A drag of one takes it back.
+    pub(super) fn hand_turns(&mut self, all: Vec<Step>, ask: Ask) -> Result<(), Refused> {
         let is = |wrong: &str| Refused::Stage {
             wrong: wrong.into(),
             fix: "Move a setting of a device that's in the song".into(),
         };
-        let Step::Set {
-            id: node,
-            field,
-            to: Some(value),
-        } = &to
-        else {
-            return Err(is("a hand can only move a setting"));
-        };
-        let Some(setting) = field.strip_prefix("set.") else {
-            return Err(is("a hand can only move a setting"));
-        };
-        let there = self.with_the_node(*node).value(*node, field);
-        if !matches!(there, Some(Value::Number(_) | Value::Whole(_))) {
-            return Err(is("there's no such number to move"));
+        let (several, group) = (all.len() > 1, ask.group.as_ref());
+        let (mut moves, mut gone, mut is_taken) = (vec![], None, false);
+        // Before anything moves, so that all of it is refused or nothing.
+        for to in all {
+            let Step::Set {
+                id: node,
+                field,
+                to: Some(value),
+            } = &to
+            else {
+                return Err(is("a hand can only move a setting"));
+            };
+            let Some(setting) = field.strip_prefix("set.") else {
+                return Err(is("a hand can only move a setting"));
+            };
+            let which = (*node, setting.to_string());
+            let has_lost = |group: &String| {
+                let lost = (group.clone(), which.clone());
+                self.hands.lost.contains(&lost)
+            };
+            if several && group.is_some_and(has_lost) {
+                is_taken = true;
+                continue;
+            }
+            let hand = self.hands.on.get(&which);
+            let had = hand.is_some_and(|hand| hand.ask.group.as_ref() == group);
+            match self.with_the_node(*node).value(*node, field) {
+                Some(Value::Number(_) | Value::Whole(_)) => {
+                    let value = value.clone();
+                    moves.push((which, value, to));
+                }
+                Some(_) if !had => return Err(is("there's no such number to move")),
+                // Its device is gone, or was swapped for one without such a number.
+                _ => gone = Some("there's no such number to move"),
+            }
         }
-        let (node, setting, value) = (*node, setting.to_string(), value.clone());
-        // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
         let tempo = self.stage.tempo();
-        let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
-        if !sounds && self.stage.song().records().get(node).is_none() {
-            // A swap of it waited too, so the number is for a node that nobody will hear.
-            return Err(is("it's gone from the song"));
+        let (mut heard, mut moved) = (vec![], false);
+        for (which, value, to) in moves {
+            // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
+            let sounds = (self.stage).turns(which.0, &which.1, value.clone(), &ask.by.who);
+            if !sounds && self.stage.song().records().get(which.0).is_none() {
+                // A swap of it waited too, so the number is for a node that nobody will hear.
+                gone = Some("it's gone from the song");
+                continue;
+            }
+            moved = true;
+            let hand = Hand {
+                to,
+                ask: ask.clone(),
+                unit: unit(self.with_the_node(which.0), which.0, &which.1),
+            };
+            let before = self.hands.on.insert(which.clone(), hand);
+            let before = before.and_then(|hand| hand.ask.group);
+            if let Some(before) = before.filter(|before| Some(before) != group) {
+                self.hands.lost.insert((before, which.clone()));
+            }
+            if let Some(group) = group {
+                self.hands.lost.remove(&(group.clone(), which.clone()));
+            }
+            if sounds {
+                heard.push((which, value));
+            }
+        }
+        if !moved {
+            return match gone.filter(|_| !is_taken) {
+                Some(gone) => Err(is(gone)),
+                None => Ok(()),
+            };
         }
         self.keep_the_news();
-        let group = ask.group.clone();
-        let unit = unit(self.with_the_node(node), node, &setting);
-        let hand = Hand { to, ask, unit };
-        let before = (self.hands.on).insert((node, setting.clone()), hand);
-        let before = before.and_then(|hand| hand.ask.group);
-        if let Some(before) = before.filter(|before| Some(before) != group.as_ref()) {
-            self.hands.lost.insert(before);
-        }
-        if let Some(group) = group {
-            self.hands.lost.remove(&group);
-        }
-        if sounds {
-            self.hears_now(node, &setting, &value);
+        if !heard.is_empty() {
+            self.hears_now(&heard);
             self.hears_a_macros_tempo(tempo);
         }
         Ok(())
     }
 
-    /// See [`link::Dawai::lets_go`]. If the node was swapped under the hand for one that has the setting in another unit, what the
+    /// See [`link::Dawai::lets_go`]. If a node was swapped under the hand for one that has the setting in another unit, what the
     /// hand did before that is no edit, and the new node keeps its own value. The old one is held where the hand left it for as long
     /// as it's heard (#1335).
     ///
     /// Letting go never makes a jump by itself (#1206, #1228). So a number outside the range becomes the nearest one inside it: a
     /// node that was swapped in can have a smaller range. If the node is gone from the song, or the new one has no such setting,
     /// there's nothing to edit, and the hand keeps the setting where it left it. It does so too if the edit is refused.
+    ///
+    /// What's recorded is one edit, and the rest of the drag another.
     pub(super) fn hand_lets_go(
         &mut self,
-        mut to: Step,
+        mut all: Vec<Step>,
         ask: Ask,
     ) -> Result<Option<Asked>, Refused> {
-        let Step::Set { id, field, .. } = &to else {
-            return self.edit(vec![to], ask);
-        };
-        let setting = field.strip_prefix("set.").unwrap_or(field).to_string();
-        let node = *id;
-        let now_in = unit(self.with_the_node(node), node, &setting);
-        let hand = self.hands.on.get(&(node, setting.clone()));
-        let is_swapped = now_in.is_some() && hand.is_some_and(|hand| hand.unit != now_in);
-        if !self.takes_off(node, &setting, &ask) {
-            return Ok(None);
-        }
-        if is_swapped {
-            // Someone else's hand can still be on the node that sounds, if this one came for the new node only.
-            if let Some(who) = self.stage.hand_on(node, &setting).cloned() {
-                self.holds_still(node, &setting, &who);
+        let is_one = all.len() == 1;
+        let group = ask.group.clone();
+        all.extend((self.hands).others_of(group.as_ref(), &set_by(&all)));
+        let (mut steps, mut recorded) = (vec![], vec![]);
+        for mut to in all {
+            let Step::Set { id, field, .. } = &to else {
+                steps.push(to);
+                continue;
+            };
+            let setting = field.strip_prefix("set.").unwrap_or(field).to_string();
+            let which = (*id, setting);
+            let now_in = unit(self.with_the_node(which.0), which.0, &which.1);
+            let hand = self.hands.on.get(&which);
+            let is_swapped = now_in.is_some() && hand.is_some_and(|hand| hand.unit != now_in);
+            if !self.hands.takes_off(&which, group.as_ref()) {
+                continue;
             }
-            return Ok(None);
+            if is_swapped {
+                // Someone else's hand can still be on the node that sounds, if this one came for the new node only.
+                if let Some(who) = self.stage.hand_on(which.0, &which.1).cloned() {
+                    self.holds_still(&[which], &who);
+                }
+                continue;
+            }
+            let of = about(self.stage.song().records(), which.0, &which.1);
+            let Some(holds) = of.map(|of| of.holds) else {
+                // One that nobody can have any more doesn't keep the others from their edit.
+                if !self.stays_with(&which, &to, &ask) && is_one {
+                    steps.push(to);
+                }
+                continue;
+            };
+            if let Step::Set { to: Some(to), .. } = &mut to {
+                *to = nearest(holds, to);
+                if self.stage.records_the_hand_on(which.0, &which.1) {
+                    recorded.push((which, to.clone()));
+                    continue;
+                }
+            }
+            steps.push(to);
         }
-        let holds = about(self.stage.song().records(), node, &setting).map(|of| of.holds);
-        if holds.is_none() && self.stays_with(node, &setting, &to, &ask) {
-            return Ok(None);
-        }
-        if let (Some(holds), Step::Set { to: Some(to), .. }) = (holds, &mut to) {
-            *to = nearest(holds, to);
-            let to = to.clone();
-            if let Some(went) = self.hand_lets_go_recorded(node, &setting, &to, &ask) {
-                return went;
+        self.hands.is_over(group.as_ref());
+        let (mut asked, mut wrong) = (None, None);
+        if !recorded.is_empty() {
+            match self.hands_let_go_recorded(&recorded, &ask) {
+                Ok(went) => {
+                    recorded.retain(|(which, _)| !went.held.contains(which));
+                    let rest = recorded.into_iter();
+                    let rest = rest.map(|((id, of), to)| Step::set(id, format!("set.{of}"), to));
+                    steps.extend(rest);
+                    asked = went.asked;
+                }
+                Err(refused) => wrong = Some(refused),
             }
         }
-        let who = ask.by.who.clone();
-        let went = self.edit(vec![to], ask);
-        if went.is_err() {
-            self.holds_still(node, &setting, &who);
+        if !steps.is_empty() {
+            let (all, who) = (set_by(&steps), ask.by.who.clone());
+            match self.edit(steps, ask) {
+                Ok(edit) => asked = edit.or(asked),
+                Err(refused) => {
+                    self.holds_still(&all, &who);
+                    wrong = wrong.or(Some(refused));
+                }
+            }
         }
-        went
+        match wrong {
+            Some(wrong) => Err(wrong),
+            None => Ok(asked),
+        }
     }
 
     /// The song as it will be, if this is in it. If not, what sounds: it's still heard until its removal lands.
@@ -194,25 +296,32 @@ impl OpenSong {
 
     /// The hand lets go of something that isn't in the song any more, and holds it there. Says whether it has it, or did when that
     /// went.
-    fn stays_with(&mut self, node: Id, setting: &str, to: &Step, ask: &Ask) -> bool {
+    fn stays_with(&mut self, which: &Which, to: &Step, ask: &Ask) -> bool {
         let Step::Set {
             to: Some(value), ..
         } = to
         else {
             return false;
         };
-        if self.stage.turns(node, setting, value.clone(), &ask.by.who) {
-            self.hears_now(node, setting, value);
+        let (node, setting) = which;
+        if (self.stage).turns(*node, setting, value.clone(), &ask.by.who) {
+            self.hears_now(&[(which.clone(), value.clone())]);
         }
-        self.holds_still(node, setting, &ask.by.who)
+        self.holds_still(std::slice::from_ref(which), &ask.by.who)
     }
 
-    /// The hand is off without an edit, and what it was heard to do stays. Says whether it had the setting.
-    pub(super) fn holds_still(&mut self, node: Id, setting: &str, who: &Who) -> bool {
-        if self.stage.hand_on(node, setting) != Some(who) {
+    /// The hand is off these without an edit, and what it was heard to do stays. Says whether it had any of them.
+    pub(super) fn holds_still(&mut self, all: &[Which], who: &Who) -> bool {
+        let mut had = false;
+        for (node, setting) in all {
+            if self.stage.hand_on(*node, setting) == Some(who) {
+                self.stage.holds(*node, setting);
+                had = true;
+            }
+        }
+        if !had {
             return false;
         }
-        self.stage.holds(node, setting);
         self.keep_the_news();
         // The plans that come after this have it as well.
         self.sounds_different(self.stage.now().running);
@@ -220,38 +329,38 @@ impl OpenSong {
         true
     }
 
-    /// See [`link::Dawai::gives_up`].
-    pub(super) fn hand_gives_up(&mut self, node: Id, field: &str, ask: &Ask) {
-        let setting = field.strip_prefix("set.").unwrap_or(field);
-        let had = self.hands.on.contains_key(&(node, setting.to_string()));
-        if self.takes_off(node, setting, ask) && had {
-            self.gives_up_on(node, setting);
+    /// See [`link::Dawai::gives_up`]. What somebody else has taken since is left alone.
+    pub(super) fn hand_gives_up(&mut self, all: &[(Id, String)], ask: &Ask) {
+        let bare = |field: &String| field.strip_prefix("set.").unwrap_or(field).to_string();
+        let named = all.iter().map(|(node, field)| (*node, bare(field)));
+        let mut all: Vec<Which> = named.collect();
+        let group = ask.group.as_ref();
+        all.extend(set_by(&self.hands.others_of(group, &all)));
+        all.retain(|which| {
+            let had = self.hands.on.contains_key(which);
+            self.hands.takes_off(which, group) && had
+        });
+        self.hands.is_over(group);
+        if !all.is_empty() {
+            self.gives_up_on(&all);
         }
     }
 
-    /// Every hand lets go where it is, for when the song is about to close. One that's still down begins again.
+    /// Every hand lets go where it is, for when the song is about to close. Each drag is one edit. One that's still down begins again.
     pub(crate) fn all_let_go(&mut self) {
-        for Hand { to, ask, .. } in self.hands.on.values().cloned().collect::<Vec<_>>() {
+        let mut drags: Vec<(Ask, Vec<Step>)> = vec![];
+        for Hand { to, ask, .. } in self.hands.on.values().cloned() {
+            let same = |(of, _): &(Ask, _)| ask.group.is_some() && of.group == ask.group;
+            match drags.iter().position(same) {
+                Some(at) => drags[at].1.push(to),
+                None => drags.push((ask, vec![to])),
+            }
+        }
+        for (ask, all) in drags {
             // If it's refused there's nothing to keep.
-            let _ = self.hand_lets_go(to, ask);
+            let _ = self.hand_lets_go(all, ask);
         }
         self.records_no_more();
-    }
-
-    /// The hand of this drag is off. Says whether the setting was its own, or nobody's.
-    fn takes_off(&mut self, node: Id, setting: &str, ask: &Ask) -> bool {
-        let key = (node, setting.to_string());
-        let is_lost = ask
-            .group
-            .as_ref()
-            .is_some_and(|g| self.hands.lost.remove(g));
-        if let Some(hand) = self.hands.on.get(&key) {
-            if hand.ask.group != ask.group {
-                return false;
-            }
-            self.hands.on.remove(&key);
-        }
-        !is_lost
     }
 
     /// A turned macro can have moved the tempo from what it `was`. The player goes by that at once, and so does what rings.
@@ -260,12 +369,14 @@ impl OpenSong {
         self.what_rings_goes_by(was);
     }
 
-    fn gives_up_on(&mut self, node: Id, setting: &str) {
+    fn gives_up_on(&mut self, all: &[Which]) {
         let tempo = self.stage.tempo();
-        self.stage.gives_up(node, setting);
+        for (node, setting) in all {
+            self.stage.gives_up(*node, setting);
+        }
         self.sounds_different(self.stage.now().running);
         self.hand_over();
-        self.what_rings_hears(&[(node, setting.to_string())]);
+        self.what_rings_hears(all);
         self.what_rings_goes_by(tempo);
     }
 
@@ -343,19 +454,24 @@ impl OpenSong {
         self.what_rings_hears(&all);
     }
 
-    /// The player has it with its next block, and so do the plans that are on their way to it. If it can't, it gets another plan,
-    /// as after an edit.
-    pub(super) fn hears_now(&mut self, node: Id, setting: &str, value: &Value) {
+    /// The player has these with its next block, and so do the plans that are on their way to it. If it can't, or there's no room to
+    /// ask it for all of them, it gets another plan, as after an edit, and that has the rest.
+    pub(super) fn hears_now(&mut self, all: &[(Which, Value)]) {
         if !self.stage.is_playing() {
-            return self.what_rings_hears(&[(node, setting.to_string())]);
+            let all: Vec<Which> = all.iter().map(|(which, _)| which.clone()).collect();
+            return self.what_rings_hears(&all);
         }
-        let is = self.stage.sound().get(node).and_then(|node| node.get("is"));
-        let of = is.and_then(|is| find(is.text()?)?.setting(setting));
-        let x = of.and_then(|of| number(of, value));
-        let told = match (&mut self.heard, x) {
-            (Some(heard), Some(x)) => heard.remote.turn(node_id(node), setting, x).is_ok(),
-            _ => false,
-        };
+        let sound = self.stage.sound();
+        let mut told = true;
+        for ((node, setting), value) in all {
+            let is = sound.get(*node).and_then(|node| node.get("is"));
+            let of = is.and_then(|is| find(is.text()?)?.setting(setting));
+            let x = of.and_then(|of| number(of, value));
+            told &= match (&mut self.heard, x) {
+                (Some(heard), Some(x)) => heard.remote.turn(node_id(*node), setting, x).is_ok(),
+                _ => false,
+            };
+        }
         if !told {
             self.sounds_different(self.stage.now().running);
             self.hand_over();

@@ -1176,3 +1176,62 @@ fn a_macro_is_connected_to_the_tempo() {
         ["disconnected Energy from the tempo"; 2]
     );
 }
+
+/// What a person moves in one drag. Up to three are named, by the track, the send or the macro.
+#[test]
+fn several_numbers_of_one_sort_are_told_as_that() {
+    let mut song = Song::new(common::nodes_with_a_macro());
+    let mut draft = song.draft();
+    let mut track = |name: &str| {
+        let name = name.into();
+        let add = AddTrack {
+            name,
+            ..AddTrack::default()
+        };
+        draft.add_track(add).unwrap()
+    };
+    let tracks = ["Bass", "Drums", "Keys", "Hall"].map(&mut track);
+    let mut node = |place, is: &str, name: &str| {
+        let add = AddNode {
+            place,
+            is: is.into(),
+            name: name.into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        draft.add_node(add).unwrap().node
+    };
+    let macros = ["Energy", "Dark"].map(|name| node(Place::In(Id::SONG), "hand", name));
+    let devices = [0, 1].map(|i| node(Place::In(tracks[i]), "wobbler", "It"));
+    let steps = draft.done().0;
+    song.edit(steps, by("anna")).unwrap();
+    let levels = tracks.map(|track| song.records().own_node(track, Part::Level).unwrap());
+    let master = song.records().own_node(Id::MAIN, Part::Level).unwrap();
+    let mut says = |all: &[(Id, &'static str, f64)]| {
+        let steps = all
+            .iter()
+            .map(|(id, field, to)| Step::set(*id, *field, *to));
+        let number = song.edit(steps.collect(), by("anna")).unwrap().unwrap();
+        song.change(number).unwrap().title.clone()
+    };
+    let level = "set.level";
+    let title = says(&[
+        (levels[0], level, -3.0),
+        (levels[2], level, -4.0),
+        (master, level, -1.0),
+    ]);
+    assert_eq!(title, "changed 3 levels: Bass, Keys and Master");
+    let four = levels.map(|id| (id, level, -9.0));
+    assert_eq!(says(&four), "changed 4 levels");
+    let title = says(&macros.map(|id| (id, "set.value", 20.0)));
+    assert_eq!(title, "changed 2 macros: Energy and Dark");
+    let title = says(&devices.map(|id| (id, "set.depth", 50.0)));
+    assert_eq!(title, "changed 2 settings on Bass and Drums");
+    let title = says(&[(devices[0], "set.depth", 60.0), (levels[0], level, -5.0)]);
+    assert_eq!(title, "changed 2 settings on Bass");
+    let title = says(&[
+        (devices[0], "set.depth", 70.0),
+        (macros[0], "set.value", 30.0),
+    ]);
+    assert_eq!(title, "changed 2 settings");
+}

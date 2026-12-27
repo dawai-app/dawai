@@ -31,7 +31,8 @@ fn a_number_on_a_node_that_waits_to_be_swapped_is_named_in_its_unit() {
 
     dawai.does(r#"{"do":"play"}"#);
     goes_on(&mut dawai, 1_000);
-    let turn = json!({"is": "turn", "set": id, "field": "set.amount", "group": "drag 1", "now": 1});
+    let all = json!([{"set": id, "field": "set.amount", "now": 1}]);
+    let turn = json!({"is": "turn", "group": "drag 1", "all": all});
     let ask = window.asks(turn);
     window.until(ask);
     let ramp = json!({"ramp": "main/ramp.amount", "to": "90 %", "over": "64 bars"});
