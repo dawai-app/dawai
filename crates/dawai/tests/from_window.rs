@@ -153,8 +153,15 @@ fn names(folder: PathBuf) -> Vec<String> {
 
 /// Eight beats at 120, which take two pieces.
 fn a_break() -> Vec<u8> {
+    beats(8)
+}
+
+/// So many at 120.
+fn beats(how_many: usize) -> Vec<u8> {
     let sound = |i: usize| (i % 24_000) as f32 / 48_000.0;
-    let sound: Vec<[f32; 2]> = (0..4 * 48_000).map(|i| [sound(i), -sound(i)]).collect();
+    let sound: Vec<[f32; 2]> = (0..how_many * 24_000)
+        .map(|i| [sound(i), -sound(i)])
+        .collect();
     float_wav(&sound, 48_000).unwrap()
 }
 
@@ -225,7 +232,7 @@ fn it_becomes_the_sample_that_an_agent_gets_of_the_same_file() {
 
 #[test]
 fn a_sound_from_a_picked_folder_comes_in_like_a_dropped_one_and_never_needs_the_folder_again() {
-    let wav = a_break();
+    let wav = beats(1);
     let dropped = {
         let mut desk = Desk::new();
         let (_file, read) = desk.brings("break 120bpm.wav", &wav);
