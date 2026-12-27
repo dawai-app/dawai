@@ -124,7 +124,7 @@ fn an_agent_makes_a_drum_kit_from_its_own_files_and_one_undo_takes_it_back() {
     }
     let said = juniper.does("hear", json!({"what": ["kit"], "note": "E2 .25"}));
     assert!(
-        said.contains("silent") && said.contains("no recording for E2"),
+        said.contains("silent") && said.contains("no sample for E2"),
         "{said}"
     );
 

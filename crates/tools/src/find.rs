@@ -836,12 +836,13 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
                 text.starts_with(node.id) && text.contains(node.about),
                 "{text}"
             );
-            assert!(
-                node.settings
-                    .iter()
-                    .all(|s| text.contains(&format!("\n  {}: ", s.id))),
-                "{text}"
-            );
+            for one in &node.settings {
+                let begins = match one.shown {
+                    Some(name) => format!("\n  {} (\"{name}\" in the window): ", one.id),
+                    None => format!("\n  {}: ", one.id),
+                };
+                assert!(text.contains(&begins), "{text}");
+            }
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
