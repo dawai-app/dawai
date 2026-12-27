@@ -56,11 +56,12 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
   const knobs = [...song.macros, ...[...racks.values()].flatMap((r) => r.knobs)];
   const devices = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: knobs.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) }))
     .filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
+  // `data-holds`: the places of what's in it, so a cable or a macro that ends at one of them finds the rack.
   const rackBox = (rack: Rack) => {
     const inside = t.nodes.filter((n) => n.rack === rack.id), names = inside.filter((n) => !inside.some((x) => x.id === n.inside)).map((n) => n.name).join(", ");
     const { state, bad } = rackState(rack, inside, false), coming = inside.every((n) => t.coming?.boxes.has(n.id)) ? t.coming?.boxes.get(inside[0]!.id) : undefined;
     return (
-      <div key={rack.id} data-box data-box-id={rack.id} data-rack inert={!!why}>
+      <div key={rack.id} data-box data-box-id={rack.id} data-rack data-holds={t.nodes.flatMap((n, at) => (n.rack === rack.id ? [at] : [])).join(" ")} inert={!!why}>
         <Box selected={chosen && box === rack.id} name={rack.name} hint={`Rack: ${names}`} label={[rack.name, "rack", state, `with ${names}`].filter(Boolean).join(", ")} track={t.colour} state={state} bad={bad} coming={coming}
           moved={inside.some((n) => knobs.some((m) => m.moves.some((v) => v.track === t.id && t.nodes[v.node]?.id === n.id)))}
           menu={rackMenu(rack, () => rename(rack.id), (what) => run(rack.id, `rack ${what}`))} onPress={() => onDevice(rack.id)} onOpen={() => onDevice(rack.id)}
