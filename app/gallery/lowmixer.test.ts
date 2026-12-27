@@ -147,6 +147,9 @@ test("with more devices than fit, “+3 more” scrolls Master's list, red if on
   assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit" && JSON.stringify(m.steps).includes("add_node")).length), 1);
 
   await pretend(page, crowd);
+  // The list holds what was just added where it was, so it's back at its top first.
+  await page.waitForFunction(() => document.querySelectorAll(".mx-list > button").length === 9);
+  await devices(page).evaluate((e) => { e.scrollTop = 0; });
   const more = page.locator(".mx-more");
   await more.waitFor();
   const hidden = Number((await more.innerText()).match(/\+(\d+) more/)![1]);
