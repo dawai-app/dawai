@@ -755,6 +755,65 @@ fn what_cant_be_heard_doesnt_make_the_new_one_quiet() {
     }
 }
 
+/// A track with a quiet Tone. With `loud`, a loud Saw is beside it, in a rack that's off.
+fn quiet_tone(loud: bool) -> (OpenSong, Id) {
+    let mut open = empty();
+    let (track, _) = gives(&mut open, Of::Sound("tone"), None);
+    let tone = the(&open, track, "tone");
+    turns(&mut open, tone, "set.level", (-30.0).into());
+    if loud {
+        does(&mut open, |draft| {
+            let saw = link::add_node(draft, "saw", Where::In(track)).ok().unwrap();
+            let around = draft.records().get(saw).unwrap().owner().unwrap();
+            draft.step(Step::set(saw, "set.level", 0.0)).unwrap();
+            let rack = draft.group(&[around], "Growl").unwrap();
+            draft.switch_rack(rack, false).unwrap();
+        });
+    }
+    (open, track)
+}
+
+/// Or the new one would begin much louder than what was heard.
+#[test]
+fn a_loud_sound_in_a_rack_that_is_off_does_not_make_the_new_one_loud() {
+    for (new, pitch) in [("saw", 60), ("snare", 38)] {
+        let (mut open, track) = quiet_tone(false);
+        uses(&mut open, Of::Sound(new), track);
+        let without = levels_on(&open, track);
+        let (mut open, track) = quiet_tone(true);
+        let (was, _) = loud_and_peak(&mut open, track, 60);
+        uses(&mut open, Of::Sound(new), track);
+        assert_eq!(levels_on(&open, track), without, "{new}");
+        let (now, _) = loud_and_peak(&mut open, track, pitch);
+        println!("{new}: {now:.1} LUFS, and {was:.1} before");
+        assert!(now <= was + 3.0, "{new} is {now} LUFS, and {was} before");
+    }
+}
+
+/// The new sound goes in that rack too. So it's no louder than the old one once the rack is on again.
+#[test]
+fn a_new_sound_in_a_rack_that_is_off_is_as_quiet_as_the_old_one_was() {
+    for (new, pitch) in [("saw", 60), ("snare", 38)] {
+        let (mut open, track) = quiet_tone(false);
+        let (was, _) = loud_and_peak(&mut open, track, 60);
+        let around = the(&open, track, "notes");
+        let group = |draft: &mut SongDraft| {
+            let rack = draft.group(&[around], "Growl").unwrap();
+            draft.switch_rack(rack, false).unwrap();
+            rack
+        };
+        let (rack, _) = does(&mut open, group);
+        uses(&mut open, Of::Sound(new), track);
+        let around = the(&open, track, "notes");
+        let records = open.stage().song().records();
+        assert_eq!(records.value(around, "rack"), Some(rack.into()));
+        does(&mut open, |draft| draft.switch_rack(rack, true).unwrap());
+        let (now, _) = loud_and_peak(&mut open, track, pitch);
+        println!("{new}: {now:.1} LUFS with the rack on, and {was:.1} before");
+        assert!(now <= was + 3.0, "{new} is {now} LUFS, and {was} before");
+    }
+}
+
 /// The first change can end quieter, as a Pluck stops at its own level. After that it stays.
 #[test]
 fn changing_back_and_forth_doesnt_end_quieter_each_time() {

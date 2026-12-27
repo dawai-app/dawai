@@ -15,6 +15,13 @@ pub(crate) fn rack_round(records: &Records, id: Id) -> Option<Id> {
     up.find_map(|id| rack_of(records, id))
 }
 
+/// Whether a node is on: it, and the rack it's in. A rack that's off leaves each node's own switch as it is, and the engine never
+/// hears of racks, so whoever wants to know what's heard asks this. A box that's off isn't looked at.
+pub fn is_on(records: &Records, node: Id) -> bool {
+    let is_off = |id| records.value(id, "on") == Some(false.into());
+    !is_off(node) && !rack_of(records, node).is_some_and(is_off)
+}
+
 fn is_macro(records: &Records, id: Id) -> bool {
     node(records, id).is_some_and(|info| info.knob.is_some())
 }

@@ -191,12 +191,23 @@ impl<'a> Flow<'a> {
         })
     }
 
-    /// The sources here that are switched on and whose sound gets to the end.
+    /// The rack that all sources here are in, if it's one. What comes in their place goes in there too.
+    pub fn rack_of_all_sources(&self) -> Option<Id> {
+        let mut racks = self.sources().map(|id| self.rack_of(id));
+        let first = racks.next().flatten();
+        first.filter(|rack| racks.all(|of| of == Some(*rack)))
+    }
+
+    /// The sources here that are switched on and whose sound gets to the end. For the switch of a rack, see [`heard_sources`].
     fn heard(&self) -> impl Iterator<Item = Id> {
         let end = self.end(Part::Out);
+        let in_one_rack = self.rack_of_all_sources().is_some();
         self.sources().filter(move |id| {
-            let on = self.records.get(*id).and_then(|n| n.get("on")?.switch());
-            on != Some(false) && self.reaches(*id, end, None)
+            let is_on = match in_one_rack {
+                true => self.records.value(*id, "on") != Some(false.into()),
+                false => rules::is_on(self.records, *id),
+            };
+            is_on && self.reaches(*id, end, None)
         })
     }
 
@@ -282,6 +293,9 @@ impl<'a> Flow<'a> {
 
 /// What makes the sound that comes out of a track: the sources on it and in its boxes that are switched on, and whose sound
 /// gets to the track's end. A box itself isn't one of them. Their levels aren't looked at.
+///
+/// What's in a rack that's off isn't one of them either, unless all of the track's sources are in that rack. What comes in their
+/// place is in there too then, and is heard only once the rack is on, so it's compared with what they'd be then.
 pub fn heard_sources(records: &Records, track: Id) -> Vec<Id> {
     let flow = Flow::new(records, track);
     let mut all = vec![];

@@ -31,6 +31,7 @@ mod own;
 mod racks;
 mod racks_off;
 
+pub use racks::is_on;
 pub(crate) use racks::{cables_into, leads_out, rack_of, rack_round};
 
 /// What an edit has to keep to: that the song is valid after it, and what's only asked of edits.
