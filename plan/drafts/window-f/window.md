@@ -144,7 +144,7 @@ M1 and M2 can start side by side. M3 to M7 come after M2.
 
 ## M1. Master is a track like the others, and its limiter an effect like any other
 
-Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`, with chief-architect-1's answers on #1707.
+The window's half. The core's half is #1733 and goes first. The window's half of #1436, #1707 and #1546 is written, but was never run, on `aaw/builder-280-3234`.
 **Done when**
 - Master has "+ Add". An instrument is refused there, for agents too, in the same words everywhere.
 - The limiter is turned, switched off, removed and put back in Master's Sound tab. Added again, it lands last.
@@ -152,7 +152,6 @@ Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`
 - The Master tab has no Limiter section. "Match −14 LUFS" stays there, with the hint "Turns Push on the Limiter." Without a limiter: "No limiter on Master, so loud moments can clip."
 
 **Must stay true:** new songs start with a limiter, and what protects people's ears doesn't change.
-**Yes:** chief-architect-1 too.
 
 ## M2. Sends are small round knobs
 
@@ -162,6 +161,7 @@ Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`
 - Under each track in Clips: its sends as knobs with their letters. An unused one is out of sight until the track is pointed at, chosen or has the keyboard. Its place is kept, so a send is always at the same spot.
 - Four fit. With more tracks that receive sends, the first three stand there and "+2" opens the track's output panel, where all of them are.
 - Pointing at a knob brings out the track it goes to, and pressing a letter opens that track.
+- The first touch of an unused send makes it and turns it: silent at first, and one undo.
 - One that would make a feedback loop is a dot, and says so on pointing.
 - "→ Drum bus" stands under the track instead of "To Drum bus +1". It opens today's panel with where it goes, where a send is taken, and "Add a send".
 
@@ -197,7 +197,7 @@ Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`
 ## M6. Loudness, export and measuring open from the LUFS reading
 
 **Done when**
-- A button with the loudness stands with Master in all its places: "−9.4 LUFS": the last 3 seconds, moving while the song plays (#1385), and "– LUFS" while paused.
+- A button with the loudness stands with Master in all its places: "−9.4 LUFS": the last 3 seconds, moving while the song plays (#1385), and "– LUFS" while paused, in the first 3 seconds and in silence. It comes as `loud` in `place`.
 - It opens a panel: the whole song's loudness, with when and for which bars it was measured, and "Measure again" once the song has changed since; the aim, "Match −14 LUFS", Export WAV and stems, and Measurements, all as in the Master tab today.
 - "Clipped" stands on Master's level, and in the top bar until it's pressed. Pressing the one in the top bar opens this panel, which says what it means and has "Clear".
 - The tab "Master" is gone, and the panel at the right is only Agents (and About while it's open).
@@ -246,7 +246,7 @@ Takes in #1436, #1707 and #1546: written but never run on `aaw/builder-280-3234`
 
 From #1634. **Done when**
 - Zoom with "−" and "+", a pinch, and Cmd with the wheel. At 60 % a device is its name; letters never shrink.
-- A device is dragged by its name to another place in the order, in and out of the Notes box. A line shows where it goes, and beside the pointer it says so. Where it can't go, it says why. `Option` with the arrows does the same.
+- A device is dragged by its name to another place in the order, in and out of the Notes box. A line shows where it goes, and beside the pointer it says so. Ask dawai at the drop and say its reason if it refuses; while dragging, say only what's certain, such as "Stays on Bass". `Option` with the arrows does the same. To another track waits for C-G1 in the core's tickets.
 - "Tidy" shows once something has been put somewhere by hand.
 
 ## G6. Cables by hand
@@ -267,6 +267,7 @@ A rack: neighbours on one track, with a name, whether it's folded, and knobs of 
 
 ## K3. Making one and taking it apart
 
+**Comes after** C-R2 in the core's tickets.
 **Done when** `Shift`-click picks devices next to each other, and "Group into rack" or `Cmd G` makes a rack of them. "Ungroup" takes the frame away and nothing you hear changes: a knob that moves something stays on the track as a small device, drawn like an LFO, and one that moves nothing goes. A device dropped between two in a rack joins it, and one dragged out leaves it, with a word about knobs that lose it. Everything is one undo.
 
 ## K4. A rack's knobs
@@ -275,7 +276,7 @@ A rack: neighbours on one track, with a name, whether it's folded, and knobs of 
 
 ## K5. Pinning
 
-**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. "Show its rack" goes there.
+**Done when** "Pin" in the menu of a rack's knob puts it in the row behind "Pinned" (F3), with its track's colour, and "Unpin" takes it out. It's the same knob in both places. A pin is saved with the song, can be undone, and agents see it. "Show its rack" goes there.
 
 ## K6. The whole rack off and on
 
@@ -286,11 +287,14 @@ New work in the core, last, and only for a rack that the sound goes straight thr
 ## B1. Listening before using
 
 **Done when** pressing a sound or a recording in the browser plays it, at a safe loudness, without putting it in the song. Pressing again, or another, stops it. It isn't in History. "Add" stands on the chosen row.
-Nothing new in the core: `try_sound` plays dawai's own sounds and the song's samples. An effect can't be listened to, so pressing one only chooses it.
+Nothing new in the core: `try_sound` plays dawai's own sounds and the song's samples. An effect can't be listened to, so pressing one only chooses it. A sound ends by itself after 30 seconds. While an agent plays with the sound off, the row says "Unmute first".
 
 ## B2. Dragging out of the browser
 
-**Done when** a sound, an effect or a recording is dragged onto a track (in Song, Clips, Sound and the mixer), between two devices, onto Master, to an empty slot, or to "+ Track". The place lights up, and beside the pointer it says what will happen: "Bass: between Filter and Drive". Where it can't go, it says why. The notice has Undo. By keyboard: "Add to…" in the row's menu.
+**Done when** a sound, an effect or a recording is dragged onto a track (in Song, Clips, Sound and the mixer), between two devices, onto Master, to an empty slot, or to "+ Track". The place lights up, and beside the pointer it says what will happen: "Bass: between Filter and Drive". Where it can't go, it says why. The notice has Undo.
+- **An instrument on a track that has one** takes its place, and says so before it's dropped: "Bass: replaces Saw". Never silently. Beside it, "+ Track" lights up too.
+- **A sample on an empty slot** of a track with no sound yet gives the track that sound and makes a clip that plays it once: "New clip: Harbour rain". On a track that has an instrument it's the same as dropping it on the track.
+- By keyboard: "Add to…" in the row's menu.
 
 ## B3. Categories
 
