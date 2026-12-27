@@ -5,6 +5,7 @@
 //! The connection's own thread answers what's asked, and searches. A second one says what's new without being asked. Whoever has
 //! the folders is behind [`Browses`]. There's no room for a path in anything it gives, so none can get into a message.
 use crate::door::{Reads, next};
+use crate::files::NotTaken;
 use crate::line::Text;
 use crate::picks::CantPick;
 use crate::{Line, messages};
@@ -149,6 +150,27 @@ pub trait Browses: Send + Sync {
     fn waits(&self, seen: u64) -> u64;
     /// That window's connection is over. Whoever waits is woken.
     fn leaves(&self, line: u64);
+    /// The sound with this number, to be used in a song. Nothing if it isn't listed any more. It isn't opened yet.
+    fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>>;
+}
+
+/// A sound in a picked folder that comes into a song. Once this is gone, nobody reads it any more.
+pub trait BringsSound: Send {
+    /// Without where it is.
+    fn name(&self) -> String;
+    /// Waits for the next of it, but no longer than this. The first time it's opened.
+    fn next(&mut self, within: Duration) -> Result<Coming, NotTaken>;
+}
+
+/// What comes of such a sound, in this order.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Coming {
+    /// Nothing yet.
+    Waits,
+    /// It's open, and so long.
+    Begins(u64),
+    Piece(Vec<u8>),
+    End,
 }
 
 /// The connection is over, however its thread ends.
@@ -449,6 +471,9 @@ mod tests {
             seen
         }
         fn leaves(&self, _: u64) {}
+        fn sound(&self, _: u64) -> Option<Box<dyn BringsSound>> {
+            None
+        }
     }
 
     #[test]

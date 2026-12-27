@@ -7,11 +7,12 @@
 //!   keeps its number. Where anything is stays in the library.
 //! - A search copies the list of what there is, which takes no time, and then goes through it with nothing locked. So reading
 //!   goes on meanwhile.
+use self::brings::Brings;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Why, Within, order};
 use crate::picked::{Picked, Trouble};
 use link::{
-    Browses, CantPick, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed, ListedFolder,
-    PickFor, ROWS, WantsSounds,
+    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed,
+    ListedFolder, PickFor, ROWS, WantsSounds,
 };
 use sound_files::SoundFile;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -325,6 +326,16 @@ impl Browser {
         }
         Some((pieces, not_read))
     }
+
+    /// A sound by its number, and the number of the folder that was picked. It can go through a million rows.
+    fn sound_of(&self, number: u64) -> Option<(u64, Sound)> {
+        let (folders, _) = self.pieces(None)?;
+        folders.into_iter().find_map(|(folder, pieces)| {
+            let mut rows = pieces.iter().flat_map(|piece| piece.iter());
+            let row = rows.find(|row| row.number == number)?;
+            Some((folder, row.sound.clone()))
+        })
+    }
 }
 
 type Pieces = (u64, Vec<Arc<Vec<Row>>>);
@@ -545,6 +556,11 @@ impl Browses for Browser {
         all.screens.remove(&line);
         self.has_news(&mut all);
     }
+
+    fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>> {
+        let (folder, sound) = self.sound_of(number)?;
+        Some(Box::new(Brings::new(self.me.clone(), folder, sound)))
+    }
 }
 
 fn how(read: &Read) -> FolderIs {
@@ -572,5 +588,6 @@ fn how(read: &Read) -> FolderIs {
     }
 }
 
+mod brings;
 #[cfg(test)]
 mod tests;

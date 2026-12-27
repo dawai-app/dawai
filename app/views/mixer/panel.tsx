@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { Amount, failed, Level, Mute, Solo, trackVars, useMenu } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
-import { WhereItGoes } from "../goes.tsx";
+import { WhereItGoes } from "./goes.tsx";
 import { cancelItem, Goes, saidLeaving, useLeavingMenu } from "../leaving.tsx";
 import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Node, type Now, type Song, type Track } from "../model.ts";
 import { nameAloud, TrackName } from "../trackname.tsx";

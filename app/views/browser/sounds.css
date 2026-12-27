@@ -1,0 +1,37 @@
+/* The browser, “+ Add”, and a file held over the window. */
+/* The browser. Where a sound will go stays at the top while the list scrolls under it. */
+.sounds { min-width: 0; }
+/* The headings of these two lists are those of the other tabs, and what one belongs to stands dim beside it. */
+:is(.sounds, .modules) .day { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: var(--text-body); font-weight: var(--weight-strong); }
+:is(.sounds, .modules) .day .where { font-weight: var(--weight-normal); }
+.sounds .import { margin: 6px 0 0; }
+.sounds .line.arriving .what .name { display: block; }
+.sounds .line.arriving:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--raised); }
+/* What's said while a file is held over the window: on the track it would go on, or else at the bottom. It takes no pointer,
+   so what's under it still decides. */
+.drop-over { position: fixed; left: 50%; bottom: 64px; z-index: 30; width: 260px; transform: translateX(-50%); pointer-events: none; }
+.drop-over.on-track { bottom: auto; transform: none; }
+.drop-over.on-track .drophere { box-sizing: border-box; height: 100%; min-height: 0; padding: 2px 6px; }
+.sounds .sounds-top { position: sticky; top: -2px; z-index: 1; padding: 6px 0; background: var(--ground); }
+.sounds .finds { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; }
+.sounds .finds .field { flex: 1; min-width: 0; }
+.sounds .finds .field input { width: 100%; }
+.sounds .goes, .sounds .effects-go { width: auto; margin: 0; color: var(--dim); } /* “.goes” is also where a track goes */
+/* What a sound is stands beside its name, or under it when there's no room beside. */
+.sounds .line.flat .top .what { display: flex; flex-wrap: wrap; column-gap: 10px; align-items: baseline; white-space: normal; }
+.sounds .what .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong, 600); }
+.sounds .what .dim { max-width: 100%; }
+.sounds .what .renaming { flex: 1; min-width: 0; }
+.sounds .what .rename { margin-left: 0; } /* the panel would cut its edge off */
+/* A search's row says more, what it is too, so that goes under the name. */
+.sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
+.sounds .found .what > * { max-width: 100%; }
+/* "+ Add": rows as in the browser, with what a node does under its name, so why it can't go there is all there. */
+/* As tall as there's room for, at most 420px, and above the button when there's more room there. */
+.popover:has(> .modules) { position-try-order: most-height; width: 320px; max-width: none; max-height: min(420px, calc(100% - 12px)); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popover > p[tabindex="-1"]:focus { outline: none; } /* words that only have the keyboard so that they’re read out */
+.modules-top { position: sticky; top: 0; z-index: 1; display: grid; gap: 6px; padding-bottom: 6px; background: var(--raised); }
+.modules .field input { width: 100%; }
+.modules .goes-in { display: flex; gap: 8px; align-items: center; margin: 0; color: var(--dim); }
+.modules .line.flat .top .what { display: flex; flex-direction: column; gap: 0; align-items: flex-start; min-width: 0; }
+.modules .what .name { font-weight: var(--weight-strong, 600); }
