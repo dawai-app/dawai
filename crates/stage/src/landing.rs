@@ -1789,7 +1789,8 @@ impl Landing {
     }
 
     /// Of these fields, those that a change still waits to set to what the song has. A person who sets them to that has to be
-    /// heard at once.
+    /// heard at once. Not those of something that isn't there yet, or that a swap which waits makes another type: what's heard is
+    /// another thing then, and setting it would bring all of that forward.
     pub fn waits_for_the_same(&self, song: &Records, fields: &[(Id, &str)]) -> Vec<(Id, Field)> {
         let mut same = vec![];
         if fields.is_empty() {
@@ -1808,9 +1809,16 @@ impl Landing {
                     song.get(*id)
                         .is_some_and(|has| has.get(&name) == now.as_ref())
                 };
+                let waits =
+                    |number: Option<u64>| number.is_some_and(|n| self.pending.contains_key(&n));
+                let is_it_that_sounds = || {
+                    let node = is_for(song, fact).and_then(|node| self.is.get(&node));
+                    !waits(self.there.get(id).copied()) && !waits(node.map(|(_, by)| *by))
+                };
                 if fields.contains(&(*id, &name))
                     && gives_a_value(fact)
                     && is_the_songs()
+                    && is_it_that_sounds()
                     && !self.is_left_alone(*number, fact)
                     && !same.contains(&(*id, *field))
                 {

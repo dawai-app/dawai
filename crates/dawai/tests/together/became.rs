@@ -73,15 +73,15 @@ fn launch(agent: &Agent, name: &str, when: &str) -> String {
 }
 
 /// The filter goes off then, and more. A person who sets some of the same and undoes that can make it heard early, because they
-/// also give the track a name, and an edit is never heard in halves.
+/// also give the filter a name, and an edit is never heard in halves.
 fn off(agent: &Agent, when: &str) -> u64 {
-    let steps = json!([{"set": {"bass/filter.on": "off", "bass.level": "-9 dB"}}, {"set": {"bass.name": "Low"}}]);
+    let steps = json!([{"set": {"bass/filter.on": "off", "bass.level": "-9 dB"}}, {"set": {"bass/filter.name": "Low"}}]);
     number(&agent.does("edit", json!({"steps": steps, "when": when})))
 }
 
-/// The filter's on again, and its track has another name.
+/// The filter's on again, and has another name.
 fn on(filter: &Value) -> Value {
-    json!([{"set": filter["id"], "field": "on", "now": true}, {"set": filter["in"], "field": "name", "now": "Deep"}])
+    json!([{"set": filter["id"], "field": "on", "now": true}, {"set": filter["id"], "field": "name", "now": "Deep"}])
 }
 
 /// What the person's window asks for is done. Gives the number of the change it made.
