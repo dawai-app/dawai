@@ -1488,7 +1488,7 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
     });
     let (old, new) = (own(&open, bass, Part::Level), own(&open, pads, Part::Level));
     let mute = own(&open, bass, Part::Mute);
-    let set = |draft: &mut SongDraft, node, field: &str, to: song::Value| {
+    let set = |draft: &mut SongDraft, node, field: &'static str, to: song::Value| {
         draft.step(Step::set(node, field, to)).unwrap();
     };
     let add = |draft: &mut SongDraft, is: &str, to| {
