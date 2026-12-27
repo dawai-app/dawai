@@ -131,7 +131,7 @@ pub fn read<'a>(
             let clips = clips.filter(|clip| row_of(records, *clip) == Some(row));
             let acts: Vec<Act> = clips.map(|clip| Act::Launch { clip }).collect();
             if acts.is_empty() {
-                return Err("that row has no clips".into());
+                return Err("that scene has no clips".into());
             }
             // One that still has the name it was given, "Scene 2" or an older "Row 2", reads as "scene 2".
             let given = name(row);
@@ -237,7 +237,7 @@ pub fn read<'a>(
             let heard = [records, sound];
             let node = one_heard(field("node"), Kind::Node, heard);
             let (node, of) = node.or_else(|_| one_heard(field("node"), Kind::Track, heard))?;
-            let title = format!("Start {} again", of.name(node).unwrap_or_default());
+            let title = format!("Restart {}", of.name(node).unwrap_or_default());
             (title, vec![Act::Restart { node }])
         }
         _ => return Err("it doesn't say what to do".into()),
