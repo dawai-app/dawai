@@ -36,30 +36,33 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 - **One small module touches these folders.** It can list a folder, look at a file and open one to read, and has nothing that writes. It never gives a path to other code, only an open file. A folder picked for exports is another type, so the two can't be mixed up.
 - **iCloud:** the reading thread first tells macOS never to fetch, with `setiopolicy_np` [Apple: [TN3150](https://developer.apple.com/documentation/technotes/tn3150-getting-ready-for-data-less-files)]. Looking at the mark for "only online", as `open_named` does, isn't enough: listing a folder that's only online fetches it too [Apple, same page]. If macOS refuses the setting, nothing is read. Such files are listed as "Only online". A folder that's only online says so too, and can't be opened.
 - **What macOS does itself:** it can put a hidden mark of its own on what you pick (`com.apple.macl`) [others]. dawai can't prevent that, so the owner is told "dawai changes nothing", not "nothing changes". The time a file was last read stays as it was: a second setting of the same kind [Apple: [its manual page](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man3/getiopolicy_np.3)].
-- **Test:** a tree of files is the same before and after, by name, contents and times.
+- **Tests:** one that the module can't write: all it offers is to list, to look and to open for reading, and what it opens refuses a write. And a tree of files is the same before and after, by name, contents and times.
 
 ## 4. Choosing a folder
 
 - **The Mac app opens the dialog,** on its window, with Electron's `showOpenDialog`. It opens in Music the first time, then where the last pick was. A window that isn't in the Mac app has no "Add folder…" button.
 - **The way of the path:** the page asks the app with `POST /pick`, as it does `/start`, and says only what for: `browse` or `exports`. The app gives the path to dawai itself, over the port it already uses. dawai answers with a number, and only that goes to the page.
-- **A secret of its own:** the page knows `window_secret`, so with that alone a page could send any path. `running.json` gets a second one, `app_secret`, that `/where` never gives out. Only it may bring a path.
+- **A secret of its own:** the page knows `window_secret`, so with that alone a page could send any path. `running.json` gets a second one, `app_secret`, that `/where` never gives out. Only it may bring a path. A connection with it can bring a picked folder and do nothing else that a window or an agent can.
 - **#186 uses the same,** with `exports`. That folder may be written to, one for `browse` never.
-- **Refused, with why:** the Mac's own disk as a whole, the home folder and `Library` (but not iCloud Drive), because reading them would bring question after question. And the other app's folders, by `folders::ours`.
+- **Refused, with why:** the Mac's own disk as a whole, the home folder and `Library` (but not iCloud Drive), because reading them would bring question after question. For `exports` also the other app's folders, by `folders::ours`. For `browse` those are allowed: the owner said dawai may read sound files there (see `open_named`).
 
 ## 5. Where the list is, and what the window gets
 
 - **`folders.json` beside `person.json`,** readable only by this user: each folder's number, name and path. Never in a song. What's in a folder isn't saved: it's read again.
-- **The window gets,** for each file: a number, its name, which folder it's in (also a number), whether it's only online, and a length once known. Numbers of files last until dawai quits, and are never used twice.
+- **The window gets** the first 200 rows and how many there are, and more as you scroll. So 50,000 names never go over the connection. For each file: a number, its name, which folder it's in (also a number), whether it's only online, and a length once known. Numbers of files last until dawai quits, and are never used twice.
 - **Length:** only for rows on the screen, and only WAV, AIFF and FLAC, which say it at their start. Some MP3s must be read through, so they have none until they're played.
-- **Agents get none of this.** They'd see the names of your files. If wanted, it's a ticket and a question of its own.
+- **Agents aren't in the first step.** Whether they may look through these folders is a question for the owner (part 9). Nothing here stands in the way of a yes: `find` could ask the same search as the window.
 
 ## 6. Looking through them
 
 - **When:** when you open a folder in the browser, and at "Look again". Never at the start of dawai: after a restart or a new copy, a question from macOS would come out of nowhere, perhaps in the middle of a song.
-- **First only names,** by their endings (WAV, AIFF, FLAC, MP3, M4A), sent in pieces, so the first rows show at once. No file is opened.
+- **First only names,** by their endings (WAV, AIFF, FLAC, MP3, M4A), and the first rows show while the rest is still being read. No file is opened.
+- **Searching:** dawai does it, on the reading side, never on the song's thread or in the window. The window sends some text, and a folder if it's only about that one, and gets rows and a count as in part 5.
+- **The search covers the folders read since dawai started.** For the others it says "2 folders aren't read yet", with a button, "Read them". So the Mac's question still only follows a press of yours.
+- **Later, if wanted:** keeping the names between starts, so that the search is whole at once. It costs a file with the names of all your sounds in dawai's own folder, a few MB, and names that may be out of date until a folder is read again. It's an addition and changes nothing here.
 - **Left out:** hidden files, and folders the Mac shows as one thing, such as apps, photo libraries and `.dawai` songs.
 - **Links aren't followed,** so nothing goes round and nothing leads out of the folder you picked. It costs those who sort with links. The folder says how many were left out.
-- **Limits:** 50,000 sounds and 20 folders deep for each folder you add. Past that it says "Only the first 50,000 are shown." My estimate is under 10 MB for that many.
+- **Limits:** 50,000 sounds and 20 folders deep for each folder you add. Past that it says "Only the first 50,000 are listed." My estimate is under 10 MB for that many.
 - **A disk that hangs:** nobody waits for the reading thread, not the song, the window, saving or quitting. After 10 seconds without a sign the row says "This disk isn't answering", and another thread takes the other folders. The stuck one isn't tried again until it comes back, and there are four at most.
 - **Unplugged or gone:** "This folder isn't there now." It stays in the list, and works again once it's back.
 - **New files, the choice:** looking again when it's opened (pick), or having macOS tell us (FSEvents). Apple calls that list [advisory](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html), so we'd need to look again anyway. The pick costs this: a file added while the folder is open shows only after "Look again".
@@ -77,12 +80,12 @@ Each needs the chief architect's yes. The last needs a designer's too.
 
 | | What | Files | The Tester |
 |---|---|---|---|
-| **B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs. Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` | iCloud: nothing is fetched |
-| **B1b** | Picking: the dialog, `/pick`, `app_secret`. A reason for iCloud's question, which `build.ts` lacks (`NSFileProviderDomainUsageDescription`). Opus | `app/shell/main.ts`, `program.ts`, `build.ts`, `crates/dawai/src/main.rs`, `crates/link/src/windows.rs` | All of the list below |
-| **B1c** | The list and its messages: `folders.json`, numbers, lengths. Opus | `crates/dawai/src/library.rs`, `crates/link/src/`, `app/link/messages.ts` | 20,000 files while a song plays |
-| **B1d** | The rows in the browser, with every sentence above. Sonnet | `app/views/sounds.tsx` | One look |
+| **C-B1a** | Reading a folder: the module, the limits, never fetching, a disk that hangs. Opus | new `crates/dawai/src/library.rs`, `crates/song/src/folders.rs`, new `crates/mac/src/only_reads.rs` | iCloud: nothing is fetched |
+| **C-B1b** | Picking: the dialog, `/pick`, `app_secret`. A reason for iCloud's question, which `build.ts` lacks (`NSFileProviderDomainUsageDescription`). Opus | `app/shell/main.ts`, `program.ts`, `build.ts`, `crates/dawai/src/main.rs`, `crates/link/src/windows.rs` | All of the list below |
+| **C-B1c** | The list, the search and their messages: `folders.json`, numbers, lengths. Opus | `crates/dawai/src/library.rs`, `crates/link/src/`, `app/link/messages.ts` | 20,000 files while a song plays |
+| **B4** | The rows and the search in the browser, with every sentence above. Sonnet | `app/views/sounds.tsx` | One look |
 
-B1a and B1b can go side by side, then B1c, then B1d. C-B2 and C-B3 come after B1c.
+C-B1a and C-B1b can go side by side, then C-B1c, then B4. C-B2 and C-B3 come after C-B1c.
 
 **For the Tester,** with a try's app (it has an id of its own), made-up files and folders made for it:
 1. Pick a folder in Documents. Does macOS ask, and in whose name? And for the folders inside it?
@@ -93,7 +96,7 @@ B1a and B1b can go side by side, then B1c, then B1d. C-B2 and C-B3 come after B1
 6. Files and a folder that are only online: listed, and still only online afterwards.
 7. A folder outside the places in part 1, an external disk, and a network disk that's cut off while it's read.
 
-1 to 3 matter most, and a small throwaway app can answer them before B1b is built.
+1 to 3 matter most, and a small throwaway app can answer them before C-B1b is built.
 
 ## 9. What to tell the owner first
 
@@ -105,4 +108,4 @@ B1a and B1b can go side by side, then B1c, then B1d. C-B2 and C-B3 come after B1
 >
 > It will probably ask again after each new copy of dawai, because our copies aren't registered with Apple. That's harmless. If it gets annoying, there are ways to stop it, and one of them costs money, so you'd decide that.
 >
-> Agents don't see these folders.
+> One question for you: should agents be able to look through these folders too? They could then find sounds there for you, and they'd see the names of the files in them. Today they can already add a sound file if they're told where it is.
