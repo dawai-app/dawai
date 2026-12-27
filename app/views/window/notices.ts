@@ -31,7 +31,7 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
     // A long name would leave no room for the words beside it.
     return track ? [{ ...(track.name.length > 16 ? { name: "Show it", label: `Show it: ${track.name}` } : { name: `Show ${track.name}` }), onPress: () => { openSound(openTab, track.id); intoSight(track.id); } }] : [];
   };
-  // "Hear it" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
+  // "Play" on the notice after a Keep or "Put in the song": Song with those bars in sight, and it plays from the first.
   const hear = (from: number, to: number) => {
     setView("Song");
     line.reveal(to - 0.001); // the last of them first, so that the first is what's sure to be seen
@@ -49,7 +49,7 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
   };
   const hears = (m: Said) => {
     const at = trouble || !act.hearIt || act.cannot?.has("seek") || act.cannot?.has("play") ? undefined : heard(m);
-    return at ? [{ name: "Hear it", label: m.put ? "Hear it: what was added to Song" : "Hear it: what was captured", onPress: () => hear(at.from, at.to) }] : [];
+    return at ? [{ name: "Play", label: m.put ? "Play what was added to Song" : "Play what was captured", onPress: () => hear(at.from, at.to) }] : [];
   };
   // To what's in the way of an undo that was refused. A line is in the Agents panel, which may not be the one shown.
   const inWay = (m: Said) => {

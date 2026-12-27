@@ -154,7 +154,7 @@ test("dawai stopped while saving worked, without saying so: the last changes may
   const { page } = await open("saves");
   await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
   await pretend(page, (p) => p.restart([...p.song.values()]));
-  await says(page, "dawai stopped and started again. Your song was saved, except perhaps your last changes.");
+  await says(page, "dawai restarted. Your song was saved, except perhaps your last changes.");
 });
 
 test("after a fault nobody says how saving went, so the window doesn't either", async () => {
@@ -177,7 +177,7 @@ test("dawai stopped while saving failed: the last changes are gone, not the song
   const { page } = await open("failing");
   await says(page, "Your last changes couldn’t be saved.");
   await pretend(page, (p) => { p.saving = { saving: "yes" }; p.restart([...p.song.values()]); }); // the new one can save
-  await says(page, "dawai stopped and started again. Your last changes couldn’t be saved, and are gone.");
+  await says(page, "dawai restarted. Your last changes couldn’t be saved, and are gone.");
   const away = (await open("failing")).page;
   await says(away, "Your last changes couldn’t be saved.");
   await pretend(away, (p) => { p.say({ is: "stopping" }); p.cut(true); });

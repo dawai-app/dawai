@@ -27,7 +27,7 @@ export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, un
   }, [state]);
 
   useEffect(() => {
-    if (restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${kept(savedAs(known.before), "Your song was saved, except perhaps your last changes.", "Everything you and agents did before that wasn’t saved, and is gone.", LAST_LOST)}`.trim() });
+    if (restarted) say({ id: "restarted", stays: true, text: `dawai restarted. ${kept(savedAs(known.before), "Your song was saved, except perhaps your last changes.", "Everything you and agents did before that wasn’t saved, and is gone.", LAST_LOST)}`.trim() });
   }, [restarted]);
 
   useEffect(() => {

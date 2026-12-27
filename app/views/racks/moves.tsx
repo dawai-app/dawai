@@ -95,13 +95,13 @@ export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: 
     <div ref={at} className="moves">
       {open && <>
         {onDelete && <Heading action={<Button small label={`Remove ${source.name}`} onPress={onDelete}>Remove</Button>}>{source.name}</Heading>}
-        <h3>Moves</h3>
+        <h3>Mappings</h3>
         {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.to === "song" ? "the tempo" : l.says}`} act={act} onRemove={() => remove(l.id)} />)}
-        {!moves.length && <p className="dim">Nothing</p>}
+        {!moves.length && <p className="dim">Not mapped</p>}
         <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")?.hidePopover(); onPick(); }}>+ Map to…</Button>
-        <h3>Moved by</h3>
+        <h3>Mapped from</h3>
         {movedBy.map(({ link, other }) => <Line key={link.id} link={link} says={other.name} how={`${other.name} moves ${source.name}`} act={act} onRemove={() => remove(link.id)} />)}
-        {!movedBy.length && <p className="dim">Nothing</p>}
+        {!movedBy.length && <p className="dim">Not mapped</p>}
       </>}
     </div>
   );
