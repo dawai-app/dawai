@@ -534,6 +534,14 @@ test("two compressors on one track listen to different things, and changing one 
   assert.equal(await act.listen(one, snare.track), undefined);
   assert.deepEqual(hears(), [[[snare.track], "after"], [[snare.track], "raw"]], "it keeps the tap it had");
   assert.equal(pretend.changes.length, 1, "one change, so one undo");
+  const into = () => [...pretend.song.values()].filter((x) => x.kind === "cable" && x.into === "trigger").map((x) => x.id), [cable] = into();
+  const steps = () => { const last = pretend.heard.at(-1)!; return last.is === "edit" ? last.steps : last; };
+  assert.deepEqual(steps(), [{ set: cable, field: "from", now: snare.track }, { set: cable, field: "tap", now: "after" }], "the cable that's there stays");
+  await act.listen(one, snare.track);
+  assert.deepEqual(steps(), [{ set: cable, field: "from", now: snare.track }, { set: cable, field: "tap", now: "after" }], "the same is sent too: an agent's change to it can be waiting");
+  await act.listen(one, two); // a box has no such places
+  assert.deepEqual([steps(), into()[0]], [[{ set: cable, field: "from", now: two }, { set: cable, field: "tap" }], cable]);
+  await act.listen(one, snare.track, "after");
   await act.listen(two);
   assert.deepEqual(hears(), [[[snare.track], "after"], [[], undefined]]);
   pretend.refusal = { wrong: "That goes round in a circle: Bass > Kick > Bass" };
