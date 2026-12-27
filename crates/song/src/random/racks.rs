@@ -51,8 +51,11 @@ pub fn racks(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step
             ("pin", draft.step(step))
         }
         (13 | 14, _) => {
-            let knob = dice.pick(inside.into_iter().filter(|id| is_macro(records, *id)))?;
-            let cable = connected(&mut draft, knob, None, dice)?;
+            let macros = inside.iter().copied();
+            let knob = dice.pick(macros.filter(|id| is_macro(records, *id)))?;
+            // Mostly to something in there.
+            let to = dice.pick(inside).filter(|_| !dice.one_in(4));
+            let cable = connected(&mut draft, knob, to, dice)?;
             ("connect a rack's macro", draft.step(cable))
         }
         (15 | 16, Some(rack)) => {

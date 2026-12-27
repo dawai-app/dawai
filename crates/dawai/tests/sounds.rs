@@ -1511,6 +1511,25 @@ fn a_rack_that_comes_beside_a_source_is_no_louder_than_its_box_would_be() {
     assert!(new < was - 14.0, "{new} LUFS, and {was} before");
     open.undo(number, ask()).unwrap();
 
+    // Beside it in the rack is another box, and what holds that one back stays behind.
+    let (_, made) = does(&mut open, |draft| {
+        let other = link::add_node(draft, "saw", Where::In(bass)).ok().unwrap();
+        let its_box = draft.records().get(other).unwrap().owner().unwrap();
+        let level = link::add_node(draft, "level", Where::After(its_box)).ok();
+        let steps = [
+            Step::set(level.unwrap(), "set.level", -40.0),
+            Step::set(other, "set.level", 0.0),
+            Step::set(its_box, "rack", rack),
+        ];
+        steps.map(|step| draft.step(step).unwrap());
+    });
+    let (came, number) = does(&mut open, |draft| {
+        stage::move_rack(draft, rack, to).unwrap()
+    });
+    assert_eq!(came.lower, 15.0);
+    open.undo(number, ask()).unwrap();
+    open.undo(made, ask()).unwrap();
+
     does(&mut open, |draft| {
         let level = link::add_node(draft, "level", Where::In(rack)).ok();
         let level = level.expect("it's added");
