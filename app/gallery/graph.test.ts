@@ -30,7 +30,7 @@ test("the tracks stand at the left with Master at their foot, and the chosen one
   assert.equal(await box(page, "Filter").count(), 0);
   // The last cable runs into the level, which stands where the mixer did.
   const into = await page.evaluate(() => {
-    const level = document.querySelector(".graph-end")!.getBoundingClientRect(), ends = [...document.querySelectorAll<SVGPathElement>(".cables .sound path")].map((p) => { const at = p.getPointAtLength(p.getTotalLength()).matrixTransform(p.getScreenCTM()!); return Math.abs(at.x - level.left) < 2 && at.y > level.top && at.y < level.top + 36; });
+    const level = document.querySelector(".graph-end")!.getBoundingClientRect(), ends = [...document.querySelectorAll<SVGPathElement>(".cables path.sound")].map((p) => { const at = p.getPointAtLength(p.getTotalLength()).matrixTransform(p.getScreenCTM()!); return Math.abs(at.x - level.left) < 2 && at.y > level.top && at.y < level.top + 36; });
     return ends.filter(Boolean).length;
   });
   assert.ok(into > 0, "a cable ends at it");
@@ -95,7 +95,7 @@ test("Whole song has the rows and their cables, and from there a device or a nam
   assert.equal(await page.locator(".editor").isVisible(), false);
   await clean(page, "the whole song");
 
-  await page.locator('.sound-row .node > [data-item]', { hasText: "Filter" }).press("Enter");
+  await page.locator('.sound-row .node > [data-item]', { hasText: "Filter" }).click();
   await box(page, "Filter").and(page.locator('[aria-pressed="true"]')).waitFor();
   assert.equal(await tile(page, "Bass").getAttribute("aria-pressed"), "true");
 

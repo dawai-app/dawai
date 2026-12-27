@@ -85,7 +85,7 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
 function RailTrack({ act, track: t, chosen, onPress }: { act: ViewProps["part"]["act"]; track: Track; chosen: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} aria-pressed={chosen} aria-label={nameAloud(t)} style={trackVars(t.colour)} onClick={onPress} {...props}><TrackName track={t} /></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} aria-pressed={chosen} aria-label={nameAloud(t)} title={t.name} style={trackVars(t.colour)} onClick={onPress} {...props}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</button>
     {menu}
   </>);
 }

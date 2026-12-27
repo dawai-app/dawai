@@ -11,11 +11,11 @@ export const EndOfGraph = createContext<((pick?: "can") => ReactNode) | undefine
 
 export function GraphEnd({ song, now, act, track: channel, pick }: { song: Song; now: Now; act: Act; track: Channel; pick?: "can" }) {
   const t = channel as Track, main = channel.id === "main", connects = useConnects(); // Master has no colour, pan, mute or output
-  const name = main ? "Master level" : `${t.name} level`, title = main ? "Output" : "Level";
+  const name = main ? "Master level" : `${t.name} level`;
   return (
     <section className="graph-end" aria-label={main ? "Master: level" : `${t.name}: level, pan and output`}>
       <header data-pick={pick}>
-        {pick ? <button type="button" data-item>{title}</button> : <b>{title}</b>}
+        {pick ? <button type="button" data-item>Level</button> : <b>Level</b>}
         <span className="dim">{t.levelText}</span>
       </header>
       <Level along="right" name={name} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || (!main && reachesNothing(t))} peaks={main ? undefined : now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} menu={connects.menu({ track: t.id, setting: "level" })} {...(main && { clipped: song.master?.clipped, onSeen: act.clearClipped })} />
