@@ -1,9 +1,11 @@
 //! Where a new node goes among those that are there, and how the ends are joined when one is taken out. "How nodes are
 //! joined" in plan/tools.md has the rules.
+use super::copy::belonging;
 use super::{SongDraft, refuse};
 use crate::{
     Id, Kind, NodeInfo, Nodes, Part, Record, Records, Refusal, Step, Value, Why, lookup, rules,
 };
+use std::collections::BTreeSet;
 
 /// Where a new node goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -548,9 +550,12 @@ impl SongDraft<'_> {
         })
     }
 
-    /// Puts a node somewhere else on its track: in the sound of what it's in, or into a Notes box or out of one. The ends are
-    /// joined where it was. Its settings, its curves and its players stay, and so does what triggers and moves it. When it goes
-    /// into a box or out of one, a cable that isn't allowed any more is taken away, and is in [`crate::Outcome::cleared`].
+    /// Puts a node somewhere else: in the sound of what it's in, into a Notes box or out of one, or, if it's an effect or a Notes
+    /// box, on another track. The ends are joined where it was. Its settings, its curves and its players stay, and so does what
+    /// triggers and moves it. When it goes into a box or out of one, a cable that isn't allowed any more is taken away, and is in
+    /// [`crate::Outcome::cleared`]. So is what can't come to another track: see `leave_what_stays_behind`.
+    ///
+    /// It keeps its name and its levels. `move_node` in `stage` also looks after those, so windows and agents go through that.
     pub fn move_node(&mut self, node: Id, place: Place) -> Result<(), Refusal> {
         self.whole(|draft| {
             let records = draft.records();
@@ -568,16 +573,33 @@ impl SongDraft<'_> {
                 return Ok(());
             }
             let is = record.get("is").and_then(Value::text).unwrap_or_default();
+            let info = known(records.nodes(), is, node)?;
+            let (Place::In(on) | Place::After(on)) = place;
+            let track = records.track_of(node);
+            // What isn't there is refused below.
+            let leaves = records.get(on).is_some() && track != records.track_of(on);
+            if leaves {
+                if track.is_none() {
+                    let wrong = "it's in the song itself, and can't go on a track";
+                    return is_no(wrong, "Connect it to what it should move");
+                }
+                match role(info) {
+                    Role::Control => {
+                        let wrong = "a control can't move to another track";
+                        return is_no(wrong, "Copy it there, and take this one out");
+                    }
+                    Role::Source if !info.holds_nodes => {
+                        let wrong = "only an effect or a whole Notes box can move to another track";
+                        let fix = "Move the box it's in, or copy it there and take this one out";
+                        return is_no(wrong, fix);
+                    }
+                    Role::Source | Role::Effect => {}
+                }
+            }
             let spot = draft.spot(is, place)?;
             let from = record.owner().unwrap_or(spot.holder);
             let crosses = from != spot.holder;
             if crosses {
-                let track = records.track_of(node);
-                if track.is_none() || track != records.track_of(spot.holder) {
-                    let wrong = "a node stays on its track";
-                    return is_no(wrong, "Copy it there, and take this one out");
-                }
-                let info = known(records.nodes(), is, node)?;
                 let into_a_box = spot.holder.kind() == Kind::Node;
                 if into_a_box && info.holds_nodes {
                     let wrong = "it holds other nodes, so it can't go in a Notes box";
@@ -605,6 +627,9 @@ impl SongDraft<'_> {
             for cable in sound.collect::<Vec<_>>() {
                 draft.step(Step::Remove(cable))?;
             }
+            if let Some(track) = track.filter(|_| leaves) {
+                draft.leave_what_stays_behind(node, track)?;
+            }
             if crosses {
                 draft.put_across(node, spot.holder)?;
             }
@@ -614,6 +639,39 @@ impl SongDraft<'_> {
                 false => Ok(()),
             }
         })
+    }
+
+    /// Takes away what can't come along when a node, with what's in it, leaves this track. That's its curves in clips there, and
+    /// what triggers or moves it from there. Any other sound between it and what isn't in it goes as well: with it, one
+    /// track's sound would be heard on another. What a macro or a third track does to it stays, and so does what it triggers.
+    /// The sound it had its place in is joined up and gone already.
+    fn leave_what_stays_behind(&mut self, node: Id, track: Id) -> Result<(), Refusal> {
+        let records = self.records();
+        let all = belonging(records, node);
+        let nodes = || all.iter().filter(|id| id.kind() == Kind::Node);
+        let curves = nodes().flat_map(|id| records.naming_of(*id, Kind::Curve));
+        let in_clips = curves.filter(|id| records.get(*id).and_then(Record::owner).is_some());
+        let mut stays: BTreeSet<Id> = in_clips.collect();
+        for id in nodes().flat_map(|id| records.naming_of(*id, Kind::Cable)) {
+            let Some(cable) = records.get(id) else {
+                continue;
+            };
+            let end = |field| cable.get(field).and_then(Value::id);
+            let (Some(from), Some(to)) = (end("from"), end("to")) else {
+                continue;
+            };
+            let comes = !all.contains(&from);
+            if !comes && all.contains(&to) {
+                continue;
+            }
+            let trigger = lookup::node(records, to).and_then(NodeInfo::trigger);
+            let sets_off = trigger.is_some() && trigger == cable.get("into").and_then(Value::text);
+            let is_sound = cable.get("amount").is_none() && !sets_off;
+            if is_sound || comes && records.track_of(from) == Some(track) {
+                stays.insert(id);
+            }
+        }
+        stays.into_iter().try_for_each(|id| self.leave(id))
     }
 
     /// Only its record: it isn't joined there yet.

@@ -101,6 +101,49 @@ fn a_node_goes_out_of_its_box_and_back_and_keeps_its_settings() {
 }
 
 #[test]
+fn an_effect_goes_to_another_track_and_the_reply_says_what_couldnt_come() {
+    let mut desk = desk();
+    desk.does(json!([
+        {"add": "node", "is": "compressor", "to": "bass", "set": {"amount": "70 %"}},
+        {"connect": "bass/voice", "to": "bass/compressor.trigger"},
+        {"curve": "bass/compressor.amount", "in": "bass/answer", "are": "1|1 20 %"}
+    ]));
+    let before = desk.song.made.song().records().clone();
+    let says = no_ids(&desk.does(json!([{"move": "bass/compressor", "to": "pads"}])));
+    has(
+        &says,
+        "Moved Bass/Compressor to Pads/Compressor. It couldn't keep the curve of amount in \
+         Bass/Answer and the trigger from Bass/Voice",
+    );
+    let pads = no_ids(&desk.look("pads"));
+    assert!(pads.contains("Voice → Compressor → "), "{pads}");
+    assert!(!desk.look("bass").contains("Compressor"));
+    assert!(desk.look("pads/compressor").contains("70 %"));
+    desk.call(crate::undo, json!({})).unwrap();
+    assert!(before == *desk.song.made.song().records(), "{says}");
+
+    desk.does(json!([{"add": "node", "is": "compressor", "to": "pads"}]));
+    let no = desk.refuses(json!([{"move": "bass/compressor", "to": "pads"}]));
+    assert!(no.contains("\"name\": \"Compressor 2\""), "{no}");
+    let step = json!([{"move": "bass/compressor", "after": "pads/voice", "name": "Glue"}]);
+    let says = no_ids(&desk.does(step));
+    has(&says, "Sound: Voice → Glue → Compressor → level");
+}
+
+#[test]
+fn a_box_goes_to_another_track_and_what_is_in_it_gets_free_names() {
+    let mut desk = desk();
+    let voice = desk.song.voice;
+    let says = no_ids(&desk.does(json!([{"move": "bass/voice", "to": "pads", "name": "Low"}])));
+    assert!(says.contains("Moved Bass/Voice to Pads/Low"), "{says}");
+    assert!(says.contains("Filter is Pads/Filter 2"), "{says}");
+    assert_eq!(names_in(&desk, voice), ["Filter 2", "Saw 2"]);
+    // Energy is a macro, so it still moves the filter.
+    let says = desk.look("pads/filter 2.cutoff");
+    assert!(says.contains("Energy"), "{says}");
+}
+
+#[test]
 fn what_cant_be_copied_or_moved_says_what_to_do() {
     let mut desk = desk();
     for (step, says) in [
@@ -111,8 +154,13 @@ fn what_cant_be_copied_or_moved_says_what_to_do() {
         ),
         (
             json!({"move": "bass/filter", "to": "pads"}),
-            "Bass/Filter can't move there: a node stays on its track. Copy it there and remove this \
-             one, but what moves it, its triggers and its curves don't come along",
+            "Pads already has something called Filter. Give this one another name there, such as \
+             \"name\": \"Filter 2\"",
+        ),
+        (
+            json!({"move": "bass/saw", "to": "pads", "name": "Low"}),
+            "Bass/Saw can't move to another track: only an effect or a whole Notes box can. Copy it there \
+             with {\"copy\": \"bass/saw\", \"to\": \"pads\"}, and remove this one",
         ),
         (
             json!({"move": "energy", "to": "bass"}),

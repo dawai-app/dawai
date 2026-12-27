@@ -19,6 +19,7 @@
 //! - `players` is which players run, what they're to be run for, and what comes of it.
 //! - `find` is the one search, for agents and the window.
 //! - `levels` is how loud a source begins, also in place of another.
+//! - `moving` puts a node somewhere else, also on another track, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
@@ -37,6 +38,7 @@ mod looping;
 mod loops_in_line;
 mod moments;
 mod moved_bars;
+mod moving;
 mod performing;
 mod played;
 mod players;
@@ -67,6 +69,7 @@ pub use log::{
 };
 pub use looping::{Looping, Loops, bars_in_words};
 pub use loops_in_line::{MORE_BARS, NextBar};
+pub use moving::{CameAcross, move_node};
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };

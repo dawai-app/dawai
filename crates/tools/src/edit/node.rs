@@ -138,7 +138,7 @@ fn is_sound_order(records: &Records, kept: &Kept) -> bool {
 
 pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, Refusal> {
     only(fields, "move", &["move", "to", "after", "name"])?;
-    let (place, name, was, had) = {
+    let (place, name, was, mut had, leaves) = {
         let reading = draft.reading();
         let (song, names) = (reading.song, &reading.names);
         let was = names.name(node);
@@ -162,22 +162,46 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
             );
             return Err(Refusal::new(format!("Say where {was} goes"), fix));
         }
+        let into = target(&reading, node, fields)?;
+        let there = track_of(song, into).unwrap_or(into);
+        let leaves = there != track;
+        // The song refuses these too, but here it's known what they're called and what they'd be copied with.
+        if leaves
+            && (role(kind) == Role::Control || role(kind) == Role::Source && !kind.holds_nodes)
+        {
+            let wrong = format!(
+                "{was} can't move to another track: only an effect or a whole Notes box can"
+            );
+            let fix = format!(
+                "Copy it there with {{\"copy\": \"{}\", \"to\": \"{}\"}}, and remove this one",
+                plain(&was),
+                plain(&names.name(into))
+            );
+            return Err(Refusal::new(wrong, fix));
+        }
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(Some(node), Some(track), name)?;
+                names.can_call(Some(node), Some(there), name)?;
                 Some(name.trim().to_string())
             }
             None => None,
         };
-        let into = target(&reading, node, fields)?;
         let place = place(&reading, kind, &was, into, after)?;
         let lands = match place {
             Place::In(holder) => holder,
             Place::After(after) => owner(song, after),
         };
-        if track_of(song, lands).unwrap_or(lands) != track {
-            let wrong = format!("{was} can't move there: a node stays on its track");
-            let fix = "Copy it there and remove this one, but what moves it, its triggers and its curves don't come along";
+        let own_name = shown_name(song, node);
+        let is_own = song.value(node, "own").is_some();
+        if leaves && !is_own && name.is_none() && names.free(there, &own_name) != own_name {
+            let wrong = format!(
+                "{} already has something called {own_name}",
+                names.name(there)
+            );
+            let fix = format!(
+                "Give this one another name there, such as \"name\": \"{}\"",
+                names.free(there, &own_name)
+            );
             return Err(Refusal::new(wrong, fix));
         }
         // Into a box or out of one, some of its cables may not work any more.
@@ -185,25 +209,53 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
             true => all_it_has(&reading, node),
             false => vec![],
         };
-        had.retain(|kept| !is_sound_order(song, kept));
-        (place, name, was, had)
+        match leaves {
+            // All that has no place there is told, also of what's in it.
+            true => {
+                for inner in inside(song, node, Kind::Node) {
+                    let its = all_it_has(&reading, inner).into_iter();
+                    had.extend(its.map(|kept| kept.of(&shown_name(song, inner))));
+                }
+            }
+            false => had.retain(|kept| !is_sound_order(song, kept)),
+        }
+        (place, name, was, had, leaves)
     };
     if place == Place::After(node) && name.is_none() {
         return Ok(format!("{was} is there already"));
     }
-    let before = draft.draft.steps().len();
-    from_draft(draft, |draft| {
-        draft.move_node(node, place)?;
-        match &name {
-            Some(name) => draft.step(Step::set(node, "name", name.as_str())),
-            None => Ok(()),
-        }
+    let (before, cleared) = (draft.draft.steps().len(), draft.draft.cleared().len());
+    let came = from_draft(draft, |draft| {
+        stage::move_node(draft, node, place, name.as_deref())
     })?;
     let reading = draft.reading();
+    if leaves {
+        // Its sound cables on the old track are joined up, and nothing to tell.
+        let cleared = &draft.draft.cleared()[cleared..];
+        had.retain(|kept| cleared.iter().any(|one| one.id == kept.id));
+    }
     let gone = lost(had, &draft.draft.steps()[before..], &reading);
-    let gone = match gone.is_empty() {
-        true => String::new(),
-        false => format!(". It couldn't keep {}", few(&gone)),
+    let mut says = match leaves {
+        true => format!("Moved {was} to {}", reading.names.with_id(node)),
+        false => format!("Moved {}", reading.names.with_id(node)),
     };
-    Ok(format!("Moved {}{gone}", reading.names.with_id(node)))
+    if !gone.is_empty() {
+        says.push_str(&format!(". It couldn't keep {}", few(&gone)));
+    }
+    if !came.renamed.is_empty() {
+        let renamed = came.renamed.iter();
+        let renamed = renamed.map(|(id, was)| format!("{was} is {}", reading.names.name(*id)));
+        let renamed: Vec<String> = renamed.collect();
+        says.push_str(&format!(
+            ". Those names were taken there: {}",
+            few(&renamed)
+        ));
+    }
+    if came.lower > 0.0 {
+        says.push_str(&format!(
+            ". Its sources are {} dB lower, so it comes in no louder than a new one",
+            came.lower
+        ));
+    }
+    Ok(says)
 }

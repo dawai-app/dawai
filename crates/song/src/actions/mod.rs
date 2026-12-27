@@ -176,6 +176,11 @@ impl SongDraft<'_> {
         &self.steps
     }
 
+    /// What the actions so far took away because it had no place any more: see [`Outcome::cleared`].
+    pub fn cleared(&self) -> &[Cleared] {
+        &self.cleared
+    }
+
     pub fn new_id(&mut self, kind: Kind) -> Id {
         self.song.new_id(kind)
     }
