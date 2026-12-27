@@ -16,7 +16,7 @@ export function Low({ song, now, act, trouble, said = [], onSaid = () => {}, fir
   const [keeping] = useState(() => new Keeping()), [barEnd, setBarEnd] = useState<Element | null>(null);
   const open = useCallback<Open>((what) => { select(what.track); setOpened({ ...what }); }, []);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]);
-  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onRamp() {} });
+  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
   const tracks = drawn(song);
   const track = ((selected === "main" ? song.master : tracks.find((t) => t.id === selected)) ?? tracks[0]) as Track | undefined;
   const tab: TabPart | undefined = track && {
