@@ -359,8 +359,9 @@ impl From<Refusal> for NotAdded {
 }
 
 /// Gives a track that has none a sound: the track `to`, or without it a new one at the end. Gives that track. An effect
-/// goes last on the track `to`, before its level, and it's the new node that's given. It's only put together in the draft, so
-/// whoever refuses, nothing is added. `ready` is the sounds that have files.
+/// goes last on the track `to`, before its level (a limiter on Master goes after all that's there), and it's the new node
+/// that's given. It's only put together in the draft, so whoever refuses, nothing is added. `ready` is the sounds that have
+/// files.
 pub fn add_sound(
     draft: &mut SongDraft,
     ready: &[Ready],
@@ -394,9 +395,7 @@ pub fn use_sound(
     of: Of,
     track: Id,
 ) -> Result<Id, NotAdded> {
-    if track == Id::MAIN {
-        return Err(not_on_master(draft));
-    }
+    draft.takes_sources(track)?;
     if let Some(sound) = with_a_file(ready, of) {
         // It's asked while the old one is still there.
         let old = levels::Old::of(draft.records(), track);
@@ -475,22 +474,11 @@ fn put(
     Ok(())
 }
 
-/// No clip can be on it, so no note would ever play what it was given.
-fn not_on_master(draft: &SongDraft) -> NotAdded {
-    NotAdded::Here(Not {
-        why: Why::NotAllowed,
-        id: Some(Id::MAIN),
-        name: draft.records().name(Id::MAIN).map(String::from),
-        wrong: "the final mix plays what the tracks send to it".into(),
-        fix: "Add a new track instead",
-    })
-}
-
 /// The track `to` if it has no sound yet, or without it a new one at the end.
 fn track_for(draft: &mut SongDraft, name: &str, to: Option<Id>) -> Result<Id, NotAdded> {
     match to {
-        Some(Id::MAIN) => Err(not_on_master(draft)),
         Some(track) => {
+            draft.takes_sources(track)?;
             has_none(draft, track)?;
             Ok(track)
         }
