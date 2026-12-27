@@ -386,3 +386,4 @@ input { user-select: text; -webkit-user-select: text; }
 .foot .kn { grid-template-columns: 38px 1fr; align-items: center; justify-items: start; text-align: left; gap: 12px; width: 132px; } .foot .kn .fc { width: 38px; height: 38px; } .small .foot .kn { width: 124px; }
 .gmain::after, .gmain::before { content: ""; position: absolute; z-index: 3; pointer-events: none; opacity: 0; } .gmain::after { right: 0; top: 44px; bottom: 0; width: 34px; background: linear-gradient(90deg, transparent, #050b0a); } .gmain::before { left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, #050b0a); } .gmain.more-r::after, .gmain.more-b::before { opacity: 1; }
 .morec { position: sticky; bottom: 0; z-index: 3; flex: none; min-height: 24px; width: 100%; background: var(--lifted); font-size: 12px; font-weight: 620; text-align: center; }
+.low1 .gk .kn { width: 55px; } .low1 .rkk .gk { flex-basis: 56px; } .low1 .gk .nm { font-stretch: 80%; }

@@ -9,7 +9,9 @@ ${song.tracks.map((t, i) => `<div class="drow${S.sel === t.id ? " sel" : ""}" da
 <div class="drow dmas${S.sel === "main" ? " sel" : ""}" data-track="main" style="${tint(song.master)}">${head(song.master)}${snd ? "" : `<div class="cells2">${chips(song.master)}${addTo(song.master)}</div>`}</div>`;
 const LAYOUT = {
   name: "D", graph: true,
-  first() { S.side = "browser"; S.z = small() ? 0.6 : 1; S.low = "sound"; },
+  first() { S.side = "browser"; S.z = 1; S.low = "sound"; }, low: () => S.view !== "sound",
+  /** The chosen track's row is always in sight. */
+  after() { const row = $(`.list [data-track="${S.sel}"]`); if (row && S.seen !== S.sel + S.view + S.size) { S.seen = S.sel + S.view + S.size; row.scrollIntoView({ block: "nearest" }); } },
   onSel() { S.whole = false; S.pick = []; S.low = "sound"; S.shutD = false; }, onAdd() { S.side = "browser"; },
   room: () => (small() ? 1080 - 206 : 1440 - 256) - 14,
   window() {
