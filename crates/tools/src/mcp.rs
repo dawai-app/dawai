@@ -5,6 +5,7 @@
 //! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
+use crate::find::folders;
 use crate::hear::Halfway;
 use crate::look::{self, News};
 use crate::project;
@@ -326,9 +327,16 @@ impl Desk {
                     self.on_the_song(move |dawai| dawai.called(&who, Instant::now()))?;
                 }
                 let _until_it_returns = calling;
+                // What's in the person's folders is looked for here, so the song never waits for it.
+                let theirs = self.on_the_song(|dawai| dawai.folders())?;
+                if folders::are_asked_for(&fields) {
+                    return folders::find(theirs.as_deref(), &fields);
+                }
+                let added = theirs.map_or(0, |theirs| theirs.list().len());
                 return self.on_the_song(move |dawai| {
                     let stage = dawai.stage();
-                    run(stage.song().records(), stage.ready_sounds(), &fields)
+                    let (records, ready) = (stage.song().records(), stage.ready_sounds());
+                    run(records, ready, added, &fields)
                 })?;
             }
         };
@@ -439,7 +447,7 @@ impl Desk {
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => {
                 let stage = call.dawai.stage();
-                run(stage.song().records(), stage.ready_sounds(), call.fields)
+                run(stage.song().records(), stage.ready_sounds(), 0, call.fields)
                     .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later)
             }
             Tool::InTurns(_) | Tool::Halfway(_) | Tool::Between(_) => {
