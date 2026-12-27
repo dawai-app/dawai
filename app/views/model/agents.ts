@@ -8,8 +8,9 @@ export interface Here extends Person { oldKey?: boolean }
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
  *  `needs`: the other waiting changes that are the reason, by their ids. `undone`: who undid it already ("you" or a name); it's
- *  still here because it may be heard until its undo lands. `undo`: it's such an undo, while what it undoes still waits. */
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; about?: readonly string[]; on?: On; waits?: string; loading?: boolean; refused?: string; needs?: string[]; undone?: string; undo?: boolean }
+ *  still here because it may be heard until its undo lands. `undo`: it's such an undo, while what it undoes still waits. `cue`: it changes what's played and not the song, such as a launch, a
+ *  stop or a jump. A fade is one too, and has `long`. */
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; about?: readonly string[]; on?: On; waits?: string; loading?: boolean; refused?: string; needs?: string[]; undone?: string; undo?: boolean; cue?: boolean }
 
 /** Whether it has a mark in a lane and in the next bars. Neither a change that's undone nor its undo has, while both wait. */
 export const marked = (c: Change) => !c.undone && !c.undo;
