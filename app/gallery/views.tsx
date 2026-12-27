@@ -167,7 +167,7 @@ const LIVE: Record<string, () => Partial<Song>> = {
       later("w3", you, "Jump to Drop 2", 1),
       later("w4", you, "Stop Lead", 1, { track: "lead" }),
       later("w5", you, "Energy to 90 %, over 4 bars", 1, { long: 4 }),
-      later("w6", you, "Back to the song", 1),
+      later("w6", you, "Back to Song", 1),
       later("w7", pico, "Start Hat variations on Hats", 4, { track: "hats" }),
       later("w8", moss, "Drive: listen to Echo", 2, { track: "bass", waits: "“Remove the echo”, by Pico" }),
       later("w9", pico, "Remove the echo", 2, { track: "bass" }),
@@ -196,17 +196,17 @@ const LIVE: Record<string, () => Partial<Song>> = {
   ] }),
 };
 
-/** Keep and the ramp box. What's pressed and typed to get there, as a person would: ["Keep"] presses it, ["to", "140"] types. */
+/** Keep and the ramp box. What's pressed and typed to get there, as a person would: ["Capture"] presses it, ["to", "140"] types. */
 const DOES: Record<string, ([press: string] | [field: string, words: string])[]> = {
   "keep-box": [["Change: "]],
   "keep-elsewhere": [["Change: "], ["From a bar"], ["How many", "16"], ["From bar", "33"]],
   "keep-five": [["Change: "]],
-  "keep-jumped": [["Keep what I’m hearing"]],
-  "keep-whole": [["Change: "], ["How many", "2.5"], ["Keep"]],
-  "keep-remembered": [["Change: "], ["How many", "400"], ["Keep"]],
-  "keep-moss": [["Change: "], ["Keep"]],
-  "keep-moss-elsewhere": [["Change: "], ["Keep"], ["From a bar"]],
-  "keep-gone": [["Change: "], ["Keep"]],
+  "keep-jumped": [["Capture"]],
+  "keep-whole": [["Change: "], ["How many", "2.5"], ["Capture"]],
+  "keep-remembered": [["Change: "], ["How many", "400"], ["Capture"]],
+  "keep-moss": [["Change: "], ["Capture"]],
+  "keep-moss-elsewhere": [["Change: "], ["Capture"], ["From a bar"]],
+  "keep-gone": [["Change: "], ["Capture"]],
   "keep-all": [["Change: "]],
   "keep-newer": [["Change: "]],
   "keep-newest": [["Change: "], ["Use the newest 8 bars"]],
@@ -369,7 +369,9 @@ const MOVED: Record<string, Song["tempoMoved"]> = {
   "tempo-you": { who: you }, "tempo-agent": { who: moss }, "tempo-macro": { macro: "Energy" }, "tempo-ramp": { who: moss, ramp: { to: 96, over: () => false } }, "tempo-changes": { who: moss },
 };
 function tempoMoved(song: Song): Song {
-  const by = ask.get("soloed"), tracks = by ? song.tracks.map((t) => (t.id === by ? { ...t, soloed: true, soloedBy: moss } : { ...t, hushed: true })) : song.tracks;
+  // `&launched`: a clip goes on instead of Song, so there's "Back to Song" too.
+  const by = ask.get("soloed"), soloed = by ? song.tracks.map((t) => (t.id === by ? { ...t, soloed: true, soloedBy: moss } : { ...t, hushed: true })) : song.tracks;
+  const tracks = ask.has("launched") ? soloed.map((t, i) => (i ? t : { ...t, launched: 0 })) : soloed;
   if (!MOVED[state]) return { ...song, tracks };
   const tempos = state === "tempo-changes" ? [...song.tempos, { id: "b2", at: 128, bpm: 140, glides: false }] : song.tempos;
   return { ...song, tracks, tempos, time: timed({ tempos, signatures: song.signatures }), tempoMoved: MOVED[state] };
@@ -396,13 +398,13 @@ function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead
 }
 
 const UNDO = { name: "Undo", onPress() {} };
-const kept = (bars: number, more = ""): Said => ({ id: "kept", kept: "k1", text: `Kept the last ${bars} bars as bars ${23 - bars}–22.${more}`, actions: [UNDO] });
+const kept = (bars: number, more = ""): Said => ({ id: "kept", kept: "k1", text: `Captured the last ${bars} bars as bars ${23 - bars}–22.${more}`, actions: [UNDO] });
 const PLAYER = "Restless on Bass", SETTINGS = "3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.";
 const SAID: Record<string, Said> = {
   kept: kept(8),
   "kept-replaced": kept(8, " They replaced 3 clips. You’re still hearing Clips."),
   "kept-all": kept(8, ` They replaced 3 clips. ${PLAYER} was taken out, and its notes stay. ${SETTINGS} You’re still hearing Clips.`),
-  "kept-five": { id: "kept", kept: "k1", text: "Kept the 5 bars played so far, as bars 1–5.", actions: [UNDO] },
+  "kept-five": { id: "kept", kept: "k1", text: "Captured the 5 bars played so far, as bars 1–5.", actions: [UNDO] },
   "keep-nothing": { id: "kept", text: "Nothing to keep yet. Play at least one full bar." },
   "keep-written": { id: "kept", text: "That was the song as written, so there’s nothing new to keep." },
   late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
@@ -503,7 +505,6 @@ export function Views() {
       play: () => play((p) => !p), stayQuiet() {}, silence() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
        startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
-        if (!what && state === "keep-jumped") return { place: 8 };
         const no = what && notKept(what);
         if (no) return no;
         const bars = what?.bars ?? 8;
@@ -599,5 +600,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.get("unsaved") === "failing" ? { failing: "dawai couldn’t write to the disk." } : ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={shown} now={now} act={act} volume={volume} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Window unheard={ask.has("unheard")} slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.get("unsaved") === "failing" ? { failing: "dawai couldn’t write to the disk." } : ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={shown} now={now} act={act} volume={volume} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
 }

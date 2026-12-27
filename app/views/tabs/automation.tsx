@@ -239,7 +239,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
         {off && back && (
           <span className="lane-off">
             <span title={reads({ text: off.text, back })}>{off.again ? `Automation back ${off.again}` : "Automation off"}: {off.text}</span>
-            <Button small kind="quiet" label={`Turn back on: ${a.name}`} cannot={notYet(p.act, "giveBack")} onPress={() => { ref.current!.focus({ preventScroll: true }); back.onBack(); }}>Turn back on</Button>
+            <Button small kind="quiet" label={`Re-enable: ${a.name}`} cannot={notYet(p.act, "giveBack")} onPress={() => { ref.current!.focus({ preventScroll: true }); back.onBack(); }}>Re-enable</Button>
           </span>
         )}
       </div>

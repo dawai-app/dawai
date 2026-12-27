@@ -26,7 +26,7 @@ test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected tr
   assert.equal(await mute.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("s");
   assert.equal(await solo.getAttribute("aria-pressed"), "true");
-  await page.locator(".solo-note .words", { hasText: "Only Bass" }).waitFor();
+  await page.locator(".solo-note .words", { hasText: "Solo: Bass" }).waitFor();
   await page.getByRole("button", { name: "Clear solo" }).click();
   assert.equal(await solo.getAttribute("aria-pressed"), "false");
   assert.deepEqual(faults, []);
@@ -73,7 +73,7 @@ test("keys held down act once, and caps lock doesn't matter", async () => {
 
 test("cables stay on their knobs when the macros or the window scroll", async () => {
   const { page } = await open("view=Sound");
-  await page.setViewportSize({ width: 900, height: 620 });
+  await page.setViewportSize({ width: 900, height: 560 });
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
   const off = async () => { await settled(page); return page.evaluate(() => {
     const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
@@ -82,8 +82,8 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
-  await page.locator(".macros .bigs").evaluate((e) => e.scrollTo(0, 40));
-  assert.equal(await page.locator(".macros .bigs").evaluate((e) => e.scrollTop), 40);
+  await page.locator(".macros .bigs").evaluate((e) => e.scrollTo(0, 20));
+  assert.equal(await page.locator(".macros .bigs").evaluate((e) => e.scrollTop), 20);
   assert.ok((await off()) < 1, "after the macros scroll");
   await page.evaluate(() => scrollTo(100, 0));
   assert.equal(await page.evaluate(() => scrollX), 100);
@@ -137,6 +137,7 @@ test("turning a macro turns the macro it moves", async () => {
 
 test("a name opens a panel about that person, also from “more”, by keyboard", async () => {
   const { page } = await open("view=Song&state=full");
+  await page.setViewportSize({ width: 1700, height: 900 }); // room for four names
   await page.locator(".people").getByRole("button", { name: "You", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
@@ -177,6 +178,7 @@ test("tempo, signature and key are one button, also when only the tempo shows", 
 test("an open name panel stays open and in sight while people come, go and start working", async () => {
   const { page } = await open("view=Clips&state=full"), names = page.getByRole("group", { name: "Who’s here" });
   const working = (name: string) => page.evaluate((name) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ people: s.people.map((p) => (p.name === name ? { ...p, is: "working" } : p)) })), name);
+  await page.setViewportSize({ width: 1700, height: 900 }); // room for four names
   await names.getByRole("button", { name: "Fern" }).click();
   const fern = page.getByRole("dialog", { name: "Fern" });
   await settled(page); // the names hold their order once the browser has said the panel opened, a moment after
@@ -192,7 +194,7 @@ test("an open name panel stays open and in sight while people come, go and start
   await page.getByRole("dialog", { name: "Also here" }).getByRole("button", { name: "Otter" }).click();
   await settled(page);
   await working("Otter");
-  await page.setViewportSize({ width: 1440, height: 900 }); // now Otter would fit
+  await page.setViewportSize({ width: 1700, height: 900 }); // now Otter would fit
   await settled(page);
   assert.ok(await seen(page.getByRole("dialog", { name: "Otter" })));
   assert.deepEqual(await problems(page), []);
@@ -200,6 +202,7 @@ test("an open name panel stays open and in sight while people come, go and start
 
 test("when the person whose name panel is open leaves, the names are in order again", async () => {
   const { page } = await open("view=Clips&state=full"), names = page.getByRole("group", { name: "Who’s here" });
+  await page.setViewportSize({ width: 1700, height: 900 }); // room for four names
   await names.getByRole("button", { name: "Pico" }).click();
   await page.getByRole("dialog", { name: "Pico" }).waitFor();
   await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ people: s.people.filter((p) => p.name !== "Pico").map((p) => ({ ...p, is: p.shape === 0 || p.name === "Juniper" ? "working" as const : "here" as const })) })));

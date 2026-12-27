@@ -134,7 +134,7 @@ function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: 
         <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
         <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
         {back && <div className="off"><span className="dim">{back.held !== undefined ? "Overridden" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
-          <BackButton name={`${back.held === undefined ? "Turn back on" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Turn back on" : `Back to ${back.held}`} back={back} home=".place" /></div>}
+          <BackButton name={`${back.held === undefined ? "Re-enable" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Re-enable" : `Back to ${back.held}`} back={back} home=".place" /></div>}
         {/* A third one only for what an agent connected so. */}
         {send.tap && <Choices label={`${called}, taken`} options={[TAPS.after, TAPS.before, ...(send.tap === "raw" ? [TAPS.raw] : [])]} value={TAPS[send.tap]}
           onChoose={(v) => act.sendTap(send.cables, (Object.keys(TAPS) as Tap[]).find((x) => TAPS[x] === v)!, called)} />}

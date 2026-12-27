@@ -11,9 +11,9 @@ const open = (ask: string) => gallery.open(ask);
 
 test("every view, with what an agent, a loop or dawai itself brings", { concurrency: 5 }, (t) => everyOne(gallery, t, ["view=Clips&state=waiting", "view=Clips&state=waiting&paused", "view=Sound&state=boxes", "view=Sound&pretend=unjoined", "view=Sound&pretend=recordings", "view=Song&state=live&said=kept", "view=Song&state=starting&unsaved", ...["Song", "Clips", "Sound"].map((v) => `view=${v}&pretend`), ...["later&agents=5", "silent&called=Moss%20who%20plays%20the%20drums%20and%20the%20bass", "quiet&called=Moss%20who%20plays%20the%20drums%20and%20the%20bass", "stopped", "away", "lost", "fault", "other"].map((s) => `view=Song&pretend=${s}`), "view=Clips&state=live&said=failed", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["on", "off", "one", "waiting", "far"].map((l) => `view=Song&loop=${l}`), "view=Clips&state=clips&loop=on", "view=Song&pretend=loops", ...["bass", "kick", "perc", "chords", "lead", "voice", "hats"].flatMap((t) => [`view=Song&state=notes&open=${t}`, `view=Clips&state=notes&selected=${t}&tab=notes`]), ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)]).then(() => {}));
 
-test("the top bar with “Not saved” and “Not heard yet”: names give way, and nothing runs over", async () => {
+test("the top bar with “Not saved” and “Restart to hear”: names give way, and nothing runs over", async () => {
   const { page } = await open("view=Clips&pretend=later&agents=5");
-  await page.getByRole("button", { name: "Not heard yet" }).waitFor();
+  await page.getByRole("button", { name: "Restart to hear" }).waitFor();
   assert.ok(await page.getByRole("button", { name: "Not saved" }).isVisible());
   await fits(page, "later", 6);
 });
@@ -44,14 +44,14 @@ test("the top bar with a solo: who did it, the short words when there's no room,
     await settled(page);
     return { words: await words.innerText(), cut: await words.evaluate((e) => e.scrollWidth > e.clientWidth), name: await note.locator(".who b").isVisible() };
   };
-  assert.deepEqual(await shows(1600), { words: "Only Bass is heard", cut: false, name: true });
+  assert.deepEqual(await shows(1600), { words: "Solo: Bass", cut: false, name: true });
   // Something long in the bar, or at 1080 there's room for the whole sentence.
   await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i class="long" style="flex: none; width: 200px"></i>'));
-  assert.deepEqual(await shows(1080), { words: "Only Bass", cut: false, name: false });
-  assert.equal(await note.locator(":scope > b").getAttribute("title"), "Only Bass is heard");
-  assert.equal(await said.textContent(), "Only Bass is heard. Moss soloed it.");
+  assert.deepEqual(await shows(1080), { words: "Solo: Bass", cut: false, name: false });
+  assert.equal(await note.locator(":scope > b").getAttribute("title"), "Solo: Bass");
+  assert.equal(await said.textContent(), "Solo: Bass. Moss soloed it.");
   await page.locator(".topbar .long").evaluate((e) => e.remove());
-  assert.deepEqual(await shows(1600), { words: "Only Bass is heard", cut: false, name: true });
+  assert.deepEqual(await shows(1600), { words: "Solo: Bass", cut: false, name: true });
   await gallery.done(page);
   const two = (await open("view=Song&state=solo-two")).page;
   assert.equal(await two.locator(".solo-note .mark").count(), 2);
@@ -78,7 +78,8 @@ test("at 1080 the song’s name and tempo stay while there’s room, without daw
     const page = await at();
     await does(page);
     await answered(page);
-    assert.deepEqual(await shown(page), [true, true, true, true, true, true]);
+    // Beside a solo the button to the next section is the one thing here that gives way.
+    assert.deepEqual(await shown(page), [true, true, true, does === loop, true, true]);
     assert.equal(await over(page), false);
     const was = await places(page);
     await pretend(page, (p) => p.cut(true));

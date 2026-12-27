@@ -393,7 +393,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     };
   }, [trouble]);
 
-  // A notice about a Keep has Change for as long as that Keep's line does. One about a clip that's in the grid has Show it for
+  // A notice about a Capture has Change for as long as that Capture's line does. One about a clip that's in the grid has Show it for
   // as long as that's there.
   const shows = (m: Said) => {
     const track = trouble || m.clip === undefined ? undefined : song.tracks.find((t) => t.clips.some((c) => c?.id === m.clip));
@@ -467,7 +467,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   };
   const hears = (m: Said) => {
     const at = trouble || !act.hearIt || act.cannot?.has("seek") || act.cannot?.has("play") ? undefined : heard(m);
-    return at ? [{ name: "Hear it", label: m.put ? "Hear it: what was added to Song" : "Hear it: what was kept", onPress: () => hear(at.from, at.to) }] : [];
+    return at ? [{ name: "Hear it", label: m.put ? "Hear it: what was added to Song" : "Hear it: what was captured", onPress: () => hear(at.from, at.to) }] : [];
   };
   // To what's in the way of an undo that was refused. A line is in the Agents panel, which may not be the one shown.
   const inWay = (m: Said) => {
@@ -478,7 +478,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     const put = !trouble && m.put;
     if (put) return [{ name: "Change", label: "Change where it goes", onPress: () => { onSaid(m.id); setPutBox({ ...put, n: ++boxes.current }); } }];
     const line = !trouble && song.happened.find((e) => e.id === m.kept);
-    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest, beside: true }); } }] : [];
+    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was captured", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep!, newest: line.newest, beside: true }); } }] : [];
   };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: pick, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
@@ -491,15 +491,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   return (
     <Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
-      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} />}
-      macros={!none && <Macros song={song} playing={now.playing} act={act} volume={volume} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
+      top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={sides} onSide={onSide} clipped={!none && song.master?.clipped} onClipped={() => showPanel("Master")} />}
+      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} shows={showLink} ramping={ramping} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} />}
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: [...hears(m), ...toSound(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)] }))} />
         <span ref={putAt} className="put-at" />
-        {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
+        {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} now={now} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
         {menus}
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}

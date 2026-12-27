@@ -333,7 +333,7 @@ for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an ag
     await lane(page).scrollIntoViewIfNeeded();
     await settled(page);
     await hand(page, who, false);
-    const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Turn back on: Filter: Cutoff" });
+    const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Re-enable: Filter: Cutoff" });
     await words.waitFor();
     assert.equal(await words.getAttribute("title"), says);
     assert.equal(await lane(page).getByText("Overridden by").count(), 0);
@@ -380,7 +380,7 @@ test("a lane says nothing once the hand is off a setting without a curve", async
   await hand(page, "", false, "song");
   await settled(page);
   assert.equal(await page.getByText("Automation off").count(), 0);
-  assert.equal(await page.getByRole("button", { name: /^Turn back on/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^Re-enable: / }).count(), 0);
   assert.deepEqual(faults, []);
 });
 

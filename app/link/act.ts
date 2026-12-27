@@ -258,14 +258,14 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const nothing = () => {};
   const whose = (id: string) => { const { people, you } = dawai.known(); return id === you ? "Your" : `${people.find((p) => p.id === id)?.name ?? "Someone"}’s`; };
   const holds = (id: string) => dawai.known().people.find((p) => p.id === id)?.name ?? "Someone";
-  /** "Turn automation back on". What it ended is in the line dawai keeps of it, which comes before the answer. */
+  /** "Re-enable automation". What it ended is in the line dawai keeps of it, which comes before the answer. */
   const allOn = () => {
     const newest = dawai.known().turnedOn[0]?.id ?? 0;
     void ask("give_back", { all: true }).then((o) => {
       const { turnedOn, you } = dawai.known(), line = o.is === "done" ? turnedOn.find((t) => t.id > newest && t.who === you) : undefined;
       const text = line && backOnNotice(line.ended.map((e) => ({ ...e, whose: whose(e.by) })), line.left.map((l) => ({ ...l, who: holds(l.by) })), line.more);
       if (text) say({ id: "back on", text });
-      else tell(o, { name: "Automation", done: "turned back on", doing: "turning back on" });
+      else tell(o, { name: "Automation", done: "re-enabled", doing: "re-enabling" });
     });
   };
   /** "Turn back on" or "Back to 35 %", for one setting. What it ends is read from what dawai has said just before the press:
@@ -278,7 +278,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       // dawai refuses a setting that somebody else has hold of, and then who that is, is what there is to say.
       const text = o.is === "done" ? backOnNotice(ended) : o.is === "refused" && left.length ? backOnNotice([], left) : undefined;
       if (text) say({ id: "back on", text });
-      else tell(o, t?.back === "song" ? { name, done: "put back", doing: "putting back" } : { name: "Automation", done: "turned back on", doing: "turning back on" });
+      else tell(o, t?.back === "song" ? { name, done: "put back", doing: "putting back" } : { name: "Automation", done: "re-enabled", doing: "re-enabling" });
     });
   };
   /** When it works, the answer is the other song: what was asked in this one is gone with it. */
@@ -348,7 +348,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
     },
     backToSong: (track) => {
-      if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" }));
+      if (track === undefined) return void ask("back", { all: true }).then((o) => tell(o, { name: "Back to Song", done: "done", doing: "doing" }));
       // One that's only still heard can be given back too.
       const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? dawai.known().going.find((g) => g.track.id === track)?.track;
       if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "given back to the song", doing: "giving back to the song" }); });
@@ -360,7 +360,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const WHAT = { name: "Hear it", done: "done", doing: "doing" };
       if (dawai.known().plays.length) {
         const o = await ask("back", { all: true });
-        if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to the song" });
+        if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to Song" });
       }
       const o = await ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) });
       if (o.is !== "done") return void tell(o, WHAT);

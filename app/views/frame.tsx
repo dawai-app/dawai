@@ -18,7 +18,7 @@ import { Moves } from "./moves.tsx";
 import { type Event as Line, LAST_LOST, LOST, MAYBE, canSilence, closes, drawn, kept, landsAt, notYet, typing, wayBack, channels, type Act, type Change, type Fault, type MoveTarget, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow, type Way, marked } from "./model.ts";
 import { Volume } from "./volume.tsx";
 import { Songs } from "./songs.tsx";
-import { Times } from "./times.tsx";
+import { Shorter, Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -29,9 +29,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void }) {
-  // When the song jumped, the press keeps nothing and asks where.
-  const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true, ...(no.moment !== undefined && { moment: no.moment }) }); });
+export function TopBar({ song, last, now, view, act, goto, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, volume, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting, sides, onSide, clipped, onClipped }: { song: Song; last?: Song; now: Now; view: View; act: Act; goto?: Goto; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; volume?: VolumeNow; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void; sides: Sides; onSide: (side: keyof Sides, open: boolean) => void; clipped?: boolean; onClipped: () => void }) {
   const tracks = drawn(song), solo = tracks.filter((t) => t.soloed);
   // While dawai can't be reached nothing is drawn as launched. `last`, the song as it was, keeps the button in its place.
   const away = (last ? drawn(last) : tracks).filter((t) => t.launched !== undefined).map((t) => t.name);
@@ -40,26 +38,33 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
   useSteps(bar);
   return (<>
     <header className="topbar" ref={bar}>
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Unmute. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Unmute" : now.playing ? "Pause" : "Play"}</Button>
       {!none && goto && <GotoButtons song={song} now={now} act={act} trouble={trouble} goto={goto} />}
       {!none && <Position song={song} now={now} />}
+      {!none && !notYet(act, "record") && <Recording on={!!song.recording} playing={now.playing} off={off} onPress={() => act.record(!song.recording)} />}
+      <span ref={keepAt} className="keeps" {...switchedOff(off)}><IconButton icon="capture" label="Capture" word="Capture" hint="Capture: puts the last bars you heard into Song." cannot={notYet(act, "keep")} onPress={() => onKeeping(keeping ? undefined : { bars: CAPTURES })} /></span>
       {!none && trouble !== "fault" && act.songs && <Songs song={song} now={now} act={act} off={off} saved={saved} />}
       {!none && <Times song={song} now={now} act={act} off={off} />}
-      {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
-      <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} onPress={() => act.backToSong()}>{song.back ?? "Back to the song"}</Button></span>}
       <LoopButton song={song} now={now} act={act} off={off} />
+      {away.length > 0 && <span className="back-to-song" {...switchedOff(off)}><Button waiting={!!song.back} title={upToThree(away)} {...(!song.back && { label: "Back to Song" })} onPress={() => act.backToSong()}>{song.back ?? <Shorter whole="Back to Song" short="To Song" />}</Button></span>}
       <SoloNote soloed={solo} off={off} onClear={act.clearSolo} />
+      {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       {unheard && <span className="not-heard" {...switchedOff(off)}><NotHeard playing={now.playing} /></span>}
-      <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} add={act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
-      <span className="stop-agents" {...switchedOff(off)}><IconButton icon="stop" label="Stop agents" hint="Stop agents (⌘.)" cannot={notYet(act, "stopAgents")} onPress={act.stopAgents} /></span>
-      <span ref={keepAt} className="keeps" {...switchedOff(off)}><Button label="Keep what I’m hearing" cannot={notYet(act, "keep")} onPress={press}><span>Keep<span className="more"> what I’m hearing</span></span></Button></span>
+      <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
+      <span className="spacer" />
+      {!none && volume && <span className="listening" {...switchedOff(off)}><Volume volume={volume} act={act} /></span>}
+      <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} />
+      <span className="agent-icons">
+        {act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />}
+        {!none && <span className="autoback" {...switchedOff(off)}><AllBack off={song.off ?? []} onPress={act.allBack} /></span>}
+        <span className="stop-agents" {...switchedOff(off)}><StopAgents song={song} now={now} act={act} /></span>
+      </span>
       {!none && <span className="sides">
         {clipped && <button type="button" className="button master-clipped" aria-label="Clipped on Master. Show it" title="Master has been over 0 dB. Press to see what to do." onClick={onClipped}>Clipped</button>}
-        <IconButton icon="browser" label="Browser" hint="Browser: sounds, effects and samples" pressed={sides.browser} onPress={() => onSide("browser", !sides.browser)} />
+        <IconButton icon="browser" label="Browser" word="Browser" hint="Browser: sounds, effects and samples" pressed={sides.browser} onPress={() => onSide("browser", !sides.browser)} />
         <IconButton icon="agents" label="Agents" hint="Agents: upcoming changes, players and history" count={upcoming} counted={upcoming ? `${upcoming} upcoming ${upcoming > 1 ? "changes" : "change"}` : undefined} pressed={sides.agents} onPress={() => onSide("agents", !sides.agents)} />
       </span>}
-      {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
+      {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} now={now} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
     {/* Beside the bar, not in it: it takes no place there. */}
     <SoloSaid soloed={solo} />
@@ -67,32 +72,27 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
 }
 
 /** While the bar is too wide, and only then, it gives way a step at a time, each only if the ones before weren’t enough.
- *  Names of agents give way by themselves, before any step. `views.css` says what goes at 1 (the signature, the key and the
- *  longer words) and 2 (the parts move closer). At 3 "Keep what I’m hearing" says "Keep" and at 4 "Clear solo" says
- *  "Clear"; pointing at a short one shows all its words. At 5 On goes, at 6 the button to the start (their keys still work),
- *  at 7 the song’s name, and at 8, last of all, the tempo, unless it’s moved. */
+ *  Names give way by themselves, before any step. `views.css` says what goes at each: 1 the words beside icons, 2 the loop's
+ *  bars, an agent's name beside a solo and some of the song's name; 3 things move closer, 4 the button to the next section,
+ *  5 the song's name, 6 the button to the start (their keys still work), 7 the tempo, unless it's moved. Then, when all sorts
+ *  of things stand there at once: 8 the solo's words ("Clear solo" stays), 9 "bpm", 10 "Restart", 11 "To Song" and
+ *  "To 122", 12 the volume's level, which the speaker then opens, 13 closer still. */
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
     if (!top) return;
     let step = 0;
-    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7, 8].slice(0, ++step).join(" "); };
+    const next = () => { top.dataset.step = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].slice(0, ++step).join(" "); };
     delete top.dataset.step;
     // `scrollWidth` doesn't see what only runs into the padding at the right.
     const over = () => {
       const room = top.getBoundingClientRect().right - parseFloat(getComputedStyle(top).paddingRight);
       return top.scrollWidth > top.clientWidth || [...top.children].some((e) => !e.matches("[popover]") && e.getBoundingClientRect().right > room + 0.5);
     };
-    while (step < 8 && over()) next();
+    while (step < 13 && over()) next();
     // A button that gave way with the keyboard on it gives that to Back, which always stays.
     const at = document.activeElement;
     if (at?.closest(".topbar .goto") && !(at as HTMLElement).offsetWidth) top.querySelector<HTMLElement>(".goto-back button")!.focus();
-    [".keeps .button", ".solo-note .button"].forEach((at, i) => {
-      const button = top.querySelector<HTMLElement>(at);
-      if (!button || button.dataset.cannot !== undefined) return; // its title says why it does nothing
-      if (step > i + 2) button.title = button.getAttribute("aria-label")!;
-      else button.removeAttribute("title");
-    });
   };
   // After every draw, and after the parts in the bar have measured themselves.
   useLayoutEffect(fit);
@@ -103,9 +103,38 @@ function useSteps(bar: RefObject<HTMLElement | null>) {
   }, []);
 }
 
+/** "Record automation", there only when dawai can. Red means recording, so then the word stays beside the dot. */
+function Recording({ on, playing, off, onPress }: { on: boolean; playing: boolean; off: boolean; onPress: () => void }) {
+  const hint = on ? (playing ? "Recording. Press to stop." : "Recording. Press Play to record.") : "Records the knobs you turn.";
+  return (
+    <span className={"record" + (on ? " on" : "")} {...switchedOff(off)}>
+      <IconButton icon="record" tone="record" label={on ? "Recording" : "Record automation"} word={on ? "Recording" : "Record automation"} hint={hint} pressed={on} onPress={onPress} />
+      <span className="unseen" role="status">{on && !playing ? "Press Play to record." : ""}</span>
+    </span>
+  );
+}
+
+/** Bright, with a number, while something's automation is off. Its hint says what. */
+function AllBack({ off, onPress }: { off: readonly string[]; onPress: () => void }) {
+  const what = off.length < 3 ? off.join(" and ") : `${off[0]}, ${off[1]} and ${off.length - 2} more`;
+  return <IconButton icon={off.length ? "automationOff" : "automation"} label="Re-enable automation" tone={off.length ? "lit" : "rest"}
+    hint={off.length ? `Re-enable automation. Off for ${what}.` : "Re-enable automation"} counted={off.length ? `Off for ${what}.` : undefined} count={off.length}
+    cannot={off.length ? undefined : "Re-enable automation: nothing is off."} onPress={onPress} />;
+}
+
+/** Dim while nothing of an agent's is waiting or running. It can still be pressed, and then says that: should something run
+ *  that isn't seen here, it's stopped all the same. */
+function StopAgents({ song, now, act }: { song: Song; now: Now; act: Act }) {
+  const agent = (who?: { shape: number }) => !!who && who.shape !== 0;
+  const busy = now.silent !== undefined || !!song.playerWaits?.length || song.coming.some((c) => !c.undone && agent(c.who)) || song.players.some((p) => agent(p.who)) || (!!song.tempoMoved?.ramp && agent(song.tempoMoved.who));
+  return <IconButton icon="stop" label="Stop agents" tone={busy ? undefined : "rest"} hint={busy ? "Stop agents (⌘.)" : "Stop agents (⌘.). Nothing is waiting or running."} cannot={notYet(act, "stopAgents")} onPress={act.stopAgents} />;
+}
+/** How many bars Capture begins with. */
+const CAPTURES = 8;
+
 /** What the top bar says of a solo, and which agents did it: you're left out, since it's only worth saying when it wasn't you. */
 function soloWords(soloed: Track[]) {
-  const n = soloed.length, heard = `Only ${n > 2 ? `${n} tracks` : soloed.map((t) => t.name).join(" and ")} ${n > 1 ? "are" : "is"} heard`, short = `Only ${n > 1 ? `${n} tracks` : soloed[0]?.name}`;
+  const n = soloed.length, heard = `Solo: ${n > 2 ? `${n} tracks` : soloed.map((t) => t.name).join(" and ")}`, short = `Solo: ${n > 1 ? `${n} tracks` : soloed[0]?.name}`;
   const agents = [...new Map(soloed.flatMap((t) => (t.soloedBy && t.soloedBy.shape !== 0 ? [[t.soloedBy.name, t.soloedBy] as const] : []))).values()], [only] = agents;
   const did = agents.map((a) => `${a.name} soloed ${soloed.filter((t) => t.soloedBy?.name === a.name).map((t) => t.name).join(" and ")}`).join(", ");
   return { n, heard, short, agents, only, did };
@@ -118,7 +147,7 @@ function SoloSaid({ soloed }: { soloed: Track[] }) {
   return <span className="unseen solo-said" role="status">{said}</span>;
 }
 
-/** With no room for the whole sentence it says "Only Kick", and only a track's own long name ends in "…". */
+/** With no room for all of them it says "Solo: 2 tracks", and only a track's own long name ends in "…". */
 function SoloNote({ soloed, off, onClear }: { soloed: Track[]; off: boolean; onClear: () => void }) {
   const { n, heard, short, agents, only, did } = soloWords(soloed);
   const at = useRef<HTMLElement>(null), [tight, setTight] = useState(false);
@@ -141,7 +170,7 @@ function SoloNote({ soloed, off, onClear }: { soloed: Track[]; off: boolean; onC
       {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
       <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
       {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
-      <Button label="Clear solo" onPress={onClear}><span>Clear<span className="more"> solo</span></span></Button>
+      <Button title={only ? `${heard}, by ${agents.map((a) => a.name).join(" and ")}` : heard} onPress={onClear}>Clear solo</Button>
     </span>
   );
 }
@@ -186,7 +215,7 @@ function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" 
 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
 const NotHeard = ({ playing }: { playing: boolean }) => (
-  <Popover kind="quiet" button="Not heard yet" label="Not heard yet">
+  <Popover kind="quiet" button={<Shorter whole="Restart to hear" short="Restart" />} hint="Restart to hear" label="Restart to hear">
     <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you pause and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
   </Popover>
 );
@@ -203,7 +232,7 @@ function About({ who, onConnect }: { who: Person; onConnect?: () => void }) {
 /** A setting that "Ramp…" was chosen for. `n`: each time counts. */
 export interface AskRamp { target: MoveTarget; n: number }
 
-export function Macros({ song, playing, act, volume, knobs, added, shows, ramping }: { song: Song; playing: boolean; act: Act; volume?: VolumeNow; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
+export function Macros({ song, act, knobs, added, shows, ramping }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink; ramping?: AskRamp }) {
   const [ramp, set] = useState<{ target?: MoveTarget; to: string; over: string }>({ to: "90", over: "4" }), [renaming, rename] = useState<{ id: string; group?: string }>();
   const connects = useConnects();
   useEffect(() => { if (added) rename(added); }, [added]);
@@ -261,7 +290,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     const at = edits.current;
     void Promise.resolve(act.ramp?.(chosen!.id, ramp.to, ramp.over)).then((no) => { if (at === edits.current) refuse(no || undefined); });
   };
-  // Only the big knobs scroll. But where not even one of them would fit, the ramp and "Record moves" scroll with them.
+  // Only the big knobs scroll. But where not even one of them would fit, the ramp scrolls with them.
   const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
   // What moves is made anew, so the keyboard is put back where it was in it.
   const was = useRef(false), held = useRef(-1);
@@ -276,7 +305,7 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
     const every = end === undefined ? 0 : end - knobs[0]!.getBoundingClientRect().top - (last!.querySelector(".note")?.getBoundingClientRect().height ?? 0);
     // "+ Macro" stands closer than the rest, so it takes less.
     const add = all.querySelector(".add-macro")!, close = getComputedStyle(add);
-    const room = all.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom) - high(all.querySelector(".autoback")) - high(all.querySelector(".record")) - high(all.querySelector(".volume"));
+    const room = all.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - high(add) - parseFloat(close.marginTop) - parseFloat(close.marginBottom);
     // The box is measured also while it's folded. One that has the keyboard as the window gets short stays open.
     const full = all.querySelector(".ramp-box"), isShort = !!full && room - high(full) < every;
     if (isShort !== wasShort.current) {
@@ -324,10 +353,6 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
       <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
       <Button onPress={start}>Start</Button>
     </div>}
-    {!notYet(act, "record") && <span className="record">
-      <Button kind="alarm" on={!!song.recording} onPress={() => act.record(!song.recording)}>{song.recording ? "Recording" : "Record moves"}</Button>
-      <span className="dim" aria-live="polite">{song.recording && !playing ? "Press Play to record." : ""}</span>
-    </span>}
   </>);
   return (
     <>
@@ -351,26 +376,8 @@ export function Macros({ song, playing, act, volume, knobs, added, shows, rampin
       {tight && rest}
       </div>
       <span className="add-macro"><Button small onPress={() => void Promise.resolve(act.addMacro()).then((made) => { if (made) rename(made); })}>+ Macro</Button></span>
-      {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
       {!tight && rest}
-      {volume && <Volume volume={volume} act={act} />}
     </>
-  );
-}
-
-/** "Turn automation back on", there only while something is off. When it goes and the keyboard was on it, the keyboard
- *  goes to the first big knob. */
-function AllBack({ off, onPress }: { off: readonly string[]; onPress: () => void }) {
-  const at = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const here = at.current!, column = here.parentElement!;
-    return () => { if (here.contains(document.activeElement)) column.querySelector<HTMLElement>("[role=slider]")?.focus(); };
-  }, []);
-  const what = off.length < 3 ? off.join(" and ") : `${off[0]}, ${off[1]} and ${off.length - 2} more`;
-  return (
-    <div ref={at} className="autoback">
-      <Button title={what} label={`Turn automation back on: ${what}`} onPress={onPress}>Turn automation<br />back on</Button>
-    </div>
   );
 }
 

@@ -24,7 +24,7 @@ test("at the smallest window the box folds to a button, and it and a knob's menu
   const third = page.locator(".bigs [role=slider]").nth(2);
   const thirdSeen = () => page.locator(".bigs").evaluate((e) => { const all = e.querySelectorAll("[role=slider]"), k = all[2]!.getBoundingClientRect(), b = e.getBoundingClientRect(); return k.top >= b.top && k.bottom <= b.bottom; });
   assert.equal(await box.isVisible(), true, "a tall window has the box");
-  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.setViewportSize({ width: 1080, height: 660 });
   await fold.waitFor();
   assert.equal(await box.isVisible(), false);
   // The last one is in sight, or the keyboard brings it there.
@@ -39,7 +39,7 @@ test("at the smallest window the box folds to a button, and it and a knob's menu
   await page.locator(".bigs [role=slider]").first().focus();
   await page.setViewportSize({ width: 1440, height: 900 });
   await settled(page);
-  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.setViewportSize({ width: 1080, height: 660 });
   await fold.waitFor();
   await page.locator(".bigs [role=slider]").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Fade to…" }).click();
@@ -52,7 +52,7 @@ test("a window that gets short leaves the box open while the keyboard is in it",
   const { page } = await gallery.open("view=Song&pretend=");
   await three(page);
   await page.getByRole("textbox", { name: "to" }).focus();
-  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.setViewportSize({ width: 1080, height: 660 });
   await settled(page);
   assert.equal(await page.locator(".ramp-fold").count(), 0);
   assert.equal(await page.evaluate(() => document.activeElement === document.querySelector(".ramp-box input")), true);

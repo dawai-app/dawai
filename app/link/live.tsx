@@ -321,7 +321,7 @@ function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => 
   const name = useRef(who);
   name.current = who;
   const on = who !== undefined, there = state === "on";
-  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Hear it”.` }); else unsay("silent"); }, [on]);
+  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Unmute”.` }); else unsay("silent"); }, [on]);
   useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
 }
 

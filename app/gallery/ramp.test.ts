@@ -37,7 +37,7 @@ test("Ramp in a knob's menu fills the box, the ramp is stopped from Upcoming cha
   await knob(page).press("ArrowUp");
   await answered();
   await pretend(page, (p) => p.say({ is: "taken", taken: (p.taken = p.taken.map((t) => ({ set: t.set, field: t.field, by: "p1", back: "curve" as const, does: "hand" as const, on: false }))) }));
-  const back = page.locator(".macros").getByRole("button", { name: "Turn back on: Energy" });
+  const back = page.locator(".macros").getByRole("button", { name: "Re-enable: Energy" });
   await back.press("Enter");
   await answered();
   await back.waitFor({ state: "detached" });
