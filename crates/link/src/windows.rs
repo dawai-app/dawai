@@ -275,6 +275,8 @@ pub struct Windows {
     loading_told: Option<Instant>,
     /// Which list of saved racks they were told last.
     racks_known: u64,
+    /// The edition of the lines beside the song's history that they were told last.
+    beside_known: Option<u64>,
     /// More has loaded since then.
     owes_loading: bool,
     /// What they were last told of where it is.
@@ -416,6 +418,7 @@ impl Windows {
             loading_told: None,
             owes_loading: false,
             racks_known: 0,
+            beside_known: None,
             told: None,
             names: 0,
             wants: vec![],
@@ -820,6 +823,11 @@ impl Windows {
             now.racks = Arc::new(racks::told(&racks));
             self.racks_known = known;
         }
+        let beside = dawai.beside();
+        if self.beside_known != Some(beside.edition()) {
+            now.beside = Arc::new(messages::beside(beside));
+            self.beside_known = Some(beside.edition());
+        }
         now.saving = messages::saving(&dawai.saving());
         now.troubles = messages::troubles(&dawai.troubles());
         now.busy = messages::busy(dawai.busy().as_ref());
@@ -851,6 +859,7 @@ impl Windows {
         let recording = now.recording_since(&self.now);
         let tempo_taken = now.tempo_taken_since(&self.now);
         let turned_on = now.turned_on_since(&self.now);
+        let beside = now.beside_since(&self.now);
         let given = now.given_since(&self.now);
         let not_loaded = now.not_loaded_since(&self.now);
         let players = now.players_since(&self.now);
@@ -879,6 +888,7 @@ impl Windows {
         all.extend(recording.map(|text| (None, Text::new(text.into()))));
         all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
+        all.extend(beside.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
         all.extend(not_loaded.map(|text| (None, Text::new(text.into()))));
         all.extend(players.map(|text| (None, Text::new(text.into()))));
