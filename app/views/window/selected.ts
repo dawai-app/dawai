@@ -4,13 +4,13 @@ import { clipId, type Keeping } from "../kept.ts";
 import { drawn, type Act, type Song, type View } from "../model.ts";
 
 export function useSelected({ song, act, view, open, selected, select, keeping }: { song: Song; act: Act; view: View; open: boolean; selected?: string; select: (track: string | undefined) => void; keeping: Keeping }) {
-  // The panel below shows a track also before the person has selected one: the first, and when the selected one is removed,
-  // the one after it, or the one before. The window picks it, so agents aren't told of it. A new track that's selected
-  // before the song has it is waited for.
+  // In every view one track is marked also before the person has selected one: the first, and when the selected one is
+  // removed, the one after it, or the one before. The window picks it, so agents aren't told of it. A new track that's
+  // selected before the song has it is waited for.
   const listed = drawn(song).map((t) => t.id), [order, setOrder] = useState<string[]>([]);
   if (selected && listed.includes(selected)) {
     if (order.join() !== listed.join()) setOrder(listed);
-  } else if ((view !== "Song" || open) && listed.length && (!selected || order.includes(selected))) {
+  } else if (listed.length && (!selected || order.includes(selected))) {
     const at = order.indexOf(selected ?? ""), stays = (id: string) => listed.includes(id);
     select(order.slice(at + 1).find(stays) ?? order.slice(0, Math.max(0, at)).reverse().find(stays) ?? listed[0]);
   }

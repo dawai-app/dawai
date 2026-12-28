@@ -1075,6 +1075,47 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     two.hears("change");
 }
 
+#[test]
+fn every_window_hears_the_persons_new_name() {
+    let desk = Desk::new();
+    let (mut one, mut two) = (desk.window(), desk.window());
+    let (hello, whole) = one.greet(SECRET, None);
+    assert!(
+        hello["takes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("your_name"))
+    );
+    assert_eq!(whole["your_name"], "Sam");
+    two.greet(SECRET, None);
+    let ask = one.asks(json!({"is": "your_name"}));
+    assert_eq!(one.until(ask).remove(0)["is"], "refused");
+
+    let first = one.asks(json!({"is": "your_name", "name": "Ana"}));
+    // Two connections have no order, so the other asks once this is there.
+    let since = std::time::Instant::now();
+    let asked = loop {
+        if let Some(asked) = desk.songs().pop() {
+            break asked;
+        }
+        assert!(since.elapsed() < Duration::from_secs(20), "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    // One at a time, whichever window asks.
+    let ask = two.asks(json!({"is": "your_name", "name": "Eve"}));
+    let wrong = two.until(ask).remove(0)["wrong"].to_string();
+    assert!(wrong.contains("being changed already"), "{wrong}");
+    assert_eq!(asked.wants, link::OfSongs::YourName("Ana".into()));
+    desk.answers_with(asked, SongsWent::Done, |dawai| {
+        dawai.your_name = "Ana".into();
+    });
+    let news = json!({"is": "your_name", "your_name": "Ana"});
+    let answer = json!({"is": "answer", "ask": first});
+    assert_eq!(one.until(first), [news.clone(), answer]);
+    assert_eq!(two.hears("your_name"), news);
+    assert_eq!(desk.window().greet(SECRET, None).1["your_name"], "Ana");
+}
+
 /// Whatever a window asked for was about the last one, also if it only gets here now.
 #[test]
 fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
@@ -3197,4 +3238,114 @@ fn a_saved_rack_is_in_the_list_before_the_answer() {
     let back = asks(&mut one, "window-bring_back_rack");
     desk.answers(desk.songs().remove(0), SongsWent::Done);
     assert_eq!(one.until(back).remove(0)["is"], "answer");
+}
+
+/// Only what the windows show now is asked for, and after a pause nothing is left standing.
+#[test]
+fn the_numbers_of_watched_devices_come_with_the_levels_and_end_at_rest() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let takes = hello["takes"].as_array().unwrap();
+    assert!(takes.contains(&json!("readings")));
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    // It gets no answer, so something that does comes after it.
+    let watches = |window: &mut Window, what: Value| {
+        window.say(&what);
+        let ask = window.asks(json!({"is": "save"}));
+        window.until(ask);
+        desk.does(|dawai| dawai.watched.iter().map(Id::to_string).collect::<Vec<_>>())
+    };
+    let mut other = desk.window();
+    other.greet(SECRET, None);
+    let these = json!({"is": "watches", "nodes": ["n3", "nonsense", 4, "t10", "n40"]});
+    assert_eq!(watches(&mut other, these), ["n3", "n40"]);
+    let all = common::example("window-watches");
+    assert_eq!(watches(&mut window, all.clone()), ["n3", "n12", "n40"]);
+    let many: Vec<_> = (100..200).map(|n| format!("n{n}")).collect();
+    let many = json!({"is": "watches", "nodes": many});
+    assert_eq!(watches(&mut window, many).len(), 2 + 64);
+    let none = json!({"is": "watches", "nodes": []});
+    assert_eq!(watches(&mut window, none), ["n3", "n40"]);
+    watches(&mut window, all);
+
+    let (track, node) = (Id::new(Kind::Track, 10), Id::new(Kind::Node, 12));
+    let sounds = |loud: f32, readings: &[[f32; 2]]| {
+        let shown = |span: &[f32; 2]| (node, "turned_down", *span);
+        let readings = readings.iter().map(shown).collect();
+        desk.does(move |dawai| dawai.readings = readings);
+        desk.sounds(&[(track, [loud; 2])])
+    };
+    // It takes a moment until the second connection is known.
+    while !sounds(0.5, &[[-0.01, 2.06]]) {}
+    let mut hears = || places.hears("place")["readings"].clone();
+    let turned_down = |span: [f64; 2]| json!({"n12": {"turned_down": span}});
+    // More than one can have been told by then.
+    sounds(0.5, &[[-0.01, 7.06]]);
+    let newest = (0..10).any(|_| hears() == turned_down([0.0, 7.1]));
+    assert!(newest);
+
+    // It plays, and nobody hears the track any more. What the device does still counts.
+    desk.does(|dawai| dawai.stage.play());
+    let plays_to = |sample| desk.does(move |dawai| dawai.stage.play_to(sample).len());
+    plays_to(4_800);
+    sounds(0.5, &[[3.0, 4.0]]);
+    assert_eq!(hears(), turned_down([3.0, 4.0]));
+    // The song is further on, but nothing new was played yet. That isn't rest, unless it goes on for half a second.
+    let is_told = (2..20).any(|n| {
+        let began = Instant::now();
+        plays_to(n * 4_800);
+        sounds(0.5, &[[3.0, 4.0]]);
+        assert_eq!(hears(), turned_down([3.0, 4.0]));
+        plays_to(n * 4_800 + 2_400);
+        sounds(0.0, &[]);
+        let told = hears();
+        // On a slow computer it can have been that long.
+        let is_slow = began.elapsed().as_millis() >= 500;
+        assert!(told == Value::Null || is_slow, "{told}");
+        !is_slow
+    });
+    assert!(is_told);
+    // The last thing told was that nothing new had been played, and then the song stops. That does end at rest.
+    desk.does(|dawai| dawai.stage.pause());
+    sounds(0.0, &[]);
+    assert_eq!(hears(), json!({}));
+    desk.does(|dawai| dawai.stage.play());
+    sounds(0.5, &[[3.0, 4.0]]);
+    assert_eq!(hears(), turned_down([3.0, 4.0]));
+
+    // It's silent already as the song is paused, and the device was still letting go.
+    desk.does(|dawai| {
+        dawai.stage.pause();
+        dawai.levels.clear();
+    });
+    assert!(sounds(0.0, &[[5.0, 6.0]]));
+    assert_eq!(hears(), json!({}));
+    // At rest it isn't told again: what comes next is the next thing that sounds.
+    sounds(0.0, &[[0.0, 0.0]]);
+    sounds(0.25, &[[1.0, 1.0]]);
+    assert_eq!(hears(), turned_down([1.0, 1.0]));
+    sounds(0.0, &[]);
+    assert_eq!(hears(), json!({}));
+    // One message can take the place of another before it's read, so any that comes now says it too.
+    desk.does(|dawai| dawai.clipped += 1);
+    sounds(0.0, &[]);
+    assert_eq!(hears(), json!({}));
+    // Something comes into sight while nothing plays. It's told once that it's at rest, whatever it showed before.
+    watches(&mut window, json!({"is": "watches", "nodes": ["n12"]}));
+    assert!(sounds(0.0, &[[5.0, 6.0]]));
+    assert_eq!(hears(), json!({}));
+    sounds(0.0, &[[5.0, 6.0]]);
+    sounds(0.25, &[[2.0, 2.0]]);
+    assert_eq!(hears(), turned_down([2.0, 2.0]));
+
+    // A window that goes away counts no more.
+    drop(other);
+    drop(window);
+    let began = Instant::now();
+    while desk.does(|dawai| !dawai.watched.is_empty()) {
+        assert!(began.elapsed().as_secs() < 10, "it's still asked for");
+    }
 }

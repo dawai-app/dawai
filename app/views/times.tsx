@@ -172,7 +172,7 @@ function NowTempo({ song, now, act, leaving }: { song: Song; now: Now; act: Act;
   };
   return (
     <div onKeyDown={step} onKeyUp={(e) => e.key.startsWith("Arrow") && letGo()} onBlur={letGo}>
-      <Typed label="Now" shown unit="bpm" value={heard} read={bpmRead} leaving={leaving} onSend={(bpm) => { turn(bpm); act.letGoTempo(); }} />
+      <Typed label="Now" name="Tempo now" shown unit="bpm" value={heard} read={bpmRead} leaving={leaving} onSend={(bpm) => { turn(bpm); act.letGoTempo(); }} />
     </div>
   );
 }

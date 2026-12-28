@@ -10,7 +10,7 @@ import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
-import type { Id } from "./records.ts";
+import type { Id, Value } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
 import { byOrder, nameOf } from "./shown.ts";
@@ -43,6 +43,9 @@ export interface Window {
 
 /** A copy of the song that this window has asked for. */
 export interface Copying { name: string; hadChanges: boolean }
+
+/** As many dB as putting settings back may make a track louder. */
+const MOST_LOUDER = 6;
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -167,6 +170,31 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     for (const sort of ["level", "pan"]) if (tracks.some((t) => its(`${sort}:${t}`))) return tracks.map((t) => `${sort}:${t}`);
     for (const t of tracks) for (const g of sounds().find((c) => c.id === t)?.goes ?? []) if (g.send && its(`send:${t}:${g.to}`)) return tracks.map((from) => `send:${from}:${g.to}`);
     return [];
+  };
+  /** Why these turns, which put settings back, aren't made: a level or a knob in dB may rise by 6 dB at most, and what
+   *  rises on one track counts together. It's measured from what's heard. */
+  const tooLoud = (steps: readonly Step[]) => {
+    const rises = new Map<string, { name: string; by: number; off?: true }>();
+    let loudness = 0; // how many of them are levels or in dB
+    for (const step of steps) {
+      if (!("set" in step)) continue;
+      const node = nodeOf(step.set), s = dawai.known().nodes.find((n) => n.id === node?.is)?.settings.find((x) => `set.${x.id}` === step.field);
+      if (!node || !s || (s.unit !== "level" && s.unit !== "db")) continue;
+      loudness++;
+      const to = asNumber(s, step.now as Value)!, from = dawai.moving(node.id, s.id) ?? asNumber(s, node.set?.[s.id] ?? s.start)!;
+      // Off is as far down as a level goes, and from there any way up is a jump.
+      const off = (x: number) => s.unit === "level" && x <= (s.low ?? 0);
+      if (off(to) || to <= from) continue;
+      const going = dawai.known().going.find((g) => g.strip?.id === node.id)?.track, track = going ?? dawai.onTrack(node.id);
+      const id = track?.id ?? node.id, sum = rises.get(id) ?? { name: track?.name ?? named(node.id) ?? "It", by: 0 };
+      rises.set(id, { ...sum, by: sum.by + to - from, ...(off(from) && { off: true as const }) });
+    }
+    const no = [...rises.values()].filter((r) => r.off || r.by > MOST_LOUDER + 1e-6), [first] = no;
+    if (!first) return;
+    if (no.length > 1) return `Not reset: ${no.length} tracks ${no.every((r) => r.off) ? "are off" : `would be more than ${MOST_LOUDER} dB louder`}.`;
+    // Rounded up, so it never says "6 dB" of what's more than that.
+    const why = first.off ? `${first.name} is off` : `${first.name} would be ${Math.ceil(first.by - 1e-6)} dB louder`;
+    return `Not reset: ${why}.${loudness === 1 ? " Type a value instead." : ""}`;
   };
   /** The others that a hand on this one moves along, if it's one of several selected. */
   const movedAlong = (group: string, set: Id, field: string, to: number) => {
@@ -327,15 +355,29 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cannot,
     ...ramps,
     selects: (keys) => { chosen = keys; },
-    together: (turns) => {
-      gathered = [];
+    reset: (turns) => {
+      // First only to see what it would do.
+      const steps: Step[] = [];
+      gathered = steps;
       try {
         turns();
       } finally {
-        const steps = gathered;
         gathered = undefined;
-        if (steps.length) void edit({ name: steps.length === 1 ? "1 setting" : `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
       }
+      const no = tooLoud(steps);
+      if (no) return say({ id: "not reset", text: no });
+      // One alone goes as any turn of it does, also on a track that's only still heard. A key may still be down, and the
+      // others that are selected mustn't move along as they do under a hand: that wasn't checked.
+      if (steps.length === 1) {
+        const selected = chosen;
+        chosen = () => [];
+        try {
+          turns();
+        } finally {
+          chosen = selected;
+        }
+      }
+      else if (steps.length) void edit({ name: `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
     },
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),

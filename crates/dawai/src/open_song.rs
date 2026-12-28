@@ -10,7 +10,7 @@ use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
 use crate::memory::{Full, Memory, Still};
-use crate::racks::{RackToSave, Racks};
+use crate::racks::{Comes, RackToSave, Racks};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -33,7 +33,7 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Next, Ticks, TimeMap};
 use tools::BroughtIn;
-use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, song_id};
+use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all_but, song_id};
 
 mod another;
 mod busy;
@@ -257,6 +257,8 @@ pub struct OpenSong {
     is_seen: bool,
     /// What the person has chosen in the window that said so last, and since when. It's never written anywhere.
     pub(crate) chosen: Option<(link::Chosen, Instant)>,
+    /// The nodes whose numbers the windows show. Every player is told.
+    watched: Vec<NodeId>,
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
@@ -574,6 +576,7 @@ impl OpenSong {
             knows: HashMap::new(),
             is_seen: false,
             chosen: None,
+            watched: vec![],
             #[cfg(test)]
             refuses: None,
         }
@@ -634,6 +637,33 @@ impl OpenSong {
         RackToSave::new(self.stage.song().records(), self.samples.clone(), rack, by)
     }
 
+    /// The saved racks, for an agent.
+    pub(crate) fn saved_racks(&self) -> tools::SavedRacks {
+        let racks = self.racks.as_ref();
+        racks.map_or(tools::SavedRacks::Nowhere, Racks::for_agents)
+    }
+
+    /// Gets a saved rack ready to come in, for a window or an agent. `instead`: the track whose sound it takes the place of, once
+    /// these steps are done.
+    pub(crate) fn rack_comes(
+        &mut self,
+        saved: u64,
+        instead: Option<(Id, &[Step])>,
+    ) -> Result<Comes, link::NotTaken> {
+        let racks = self.racks.clone().ok_or_else(|| {
+            let wrong = "This dawai has no saved racks";
+            link::NotTaken::new(link::Cant::Gone, wrong, "Quit dawai and open it again")
+        })?;
+        let mut comes = racks.comes(saved)?;
+        if comes.has_files() {
+            comes.fresh = Some(self.takes_in("a rack with samples")?);
+        }
+        if let Some((track, before)) = instead {
+            comes.compares = Some(self.to_compare(saved, &comes.rack, track, before)?);
+        }
+        Ok(comes)
+    }
+
     /// From here on a person can use the racks they saved.
     pub fn has_racks(&mut self, racks: Racks) {
         self.racks = Some(racks);
@@ -660,6 +690,13 @@ impl OpenSong {
     /// Where agents connect, or why they can't, for a person who wants to connect one.
     pub fn lets_agents_in(&mut self, at: Result<(link::Address, Arc<Keys>), String>) {
         self.agents = at;
+    }
+
+    /// The person at this Mac is called this from now on, in the song too. It's on disk with dawai's own files already.
+    pub(crate) fn calls_you(&mut self, name: String) {
+        self.you.name = name;
+        let you = self.known.person(&self.you.who, &self.you.name);
+        you.expect("it's a person's id");
     }
 
     /// What makes a new key for agents, or why they can't connect.
@@ -2368,6 +2405,7 @@ impl OpenSong {
         }
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
+        remote.watch(&self.watched);
         let is_heard = stands || self.is_wanted();
         let by = match &mut self.moves {
             Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_heard)?),
@@ -2911,17 +2949,7 @@ impl link::Dawai for OpenSong {
         saved: u64,
         instead: Option<Id>,
     ) -> Result<Box<dyn link::BringsRack>, link::NotTaken> {
-        let racks = self.racks.clone().ok_or_else(|| {
-            let wrong = "This dawai has no saved racks";
-            link::NotTaken::new(link::Cant::Gone, wrong, "Quit dawai and open it again")
-        })?;
-        let mut comes = racks.comes(saved)?;
-        if comes.has_files() {
-            comes.fresh = Some(self.takes_in("a rack with samples")?);
-        }
-        if let Some(track) = instead {
-            comes.compares = Some(self.to_compare(saved, &comes.rack, track)?);
-        }
+        let comes = self.rack_comes(saved, instead.map(|track| (track, &[][..])))?;
         self.came.insert(line, comes.came.clone());
         Ok(Box::new(comes))
     }
@@ -3194,6 +3222,22 @@ impl link::Dawai for OpenSong {
         levels
     }
 
+    fn watches(&mut self, nodes: &BTreeSet<Id>) {
+        self.watched = nodes.iter().copied().map(node_id).collect();
+        if let Some(heard) = &mut self.heard {
+            heard.remote.watch(&self.watched);
+        }
+    }
+
+    fn readings(&mut self) -> Vec<link::Reading> {
+        let Some(heard) = &mut self.heard else {
+            return vec![];
+        };
+        let all = heard.remote.readings().into_iter();
+        all.filter_map(|(node, id, span)| Some((song_id(node)?, id, span)))
+            .collect()
+    }
+
     fn clipped(&self) -> u64 {
         self.clipped
     }
@@ -3255,6 +3299,10 @@ impl link::Dawai for OpenSong {
 
     fn people(&self) -> &[Someone] {
         &self.people
+    }
+
+    fn your_name(&self) -> &str {
+        &self.you.name
     }
 
     fn exports(&self) -> Vec<link::Export> {

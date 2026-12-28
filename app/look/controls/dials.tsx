@@ -155,7 +155,8 @@ function withTyping(s: Setting, items: MenuItem[] | undefined, open: () => void)
 
 /** As Delete does, for one that has somewhere it started. */
 const backToStart = (s: Setting) => {
-  if (s.start === undefined || s.value === s.start) return;
+  // One that's left there and heard elsewhere, under automation or a fade, goes back too.
+  if (s.start === undefined || (s.value === s.start && s.at?.() === undefined)) return;
   s.onTurn(s.start);
   s.onDone?.(s.start);
 };

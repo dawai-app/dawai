@@ -36,7 +36,7 @@ test("what a change that waits will make it says who, to what and when", () => {
 });
 
 test("on a choice an arrow or Page key moves one choice, and stops at the ends", () => {
-  const to = (key: string, at: number, fine = false) => keyed(key, fine, at / 3, undefined, 3)! * 3;
+  const to = (key: string, at: number, fine = false) => keyed(key, fine, at / 3, 3)! * 3;
   for (const fine of [false, true]) assert.deepEqual(["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "PageUp", "PageDown"].map((k) => to(k, 1, fine)), [2, 2, 0, 0, 2, 0]);
   assert.deepEqual([to("ArrowDown", 0), to("ArrowUp", 3), to("Home", 2), to("End", 1)], [0, 3, 0, 3]);
   // A knob with no notches moves a hundredth, as before.

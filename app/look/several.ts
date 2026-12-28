@@ -18,8 +18,9 @@ export class Several {
   off = false;
   /** Set by whoever knows the settings. */
   about: (keys: readonly string[]) => Selected = (keys) => ({ what: KINDS[sort(keys[0] ?? "")] ?? "" });
-  /** Runs what turns several so that they're one change. */
-  together: (turns: () => void) => void = (turns) => turns();
+  /** Runs what puts settings back where they started, one or several: several are one change, and whoever owns the
+   *  settings may refuse it. Set by the window. */
+  resetting: (turns: () => void) => void = (turns) => turns();
   #watching = new Set<() => void>();
   /** The controls on screen, by their key, each with what puts it back where it started. */
   #shown = new Map<string, Set<RefObject<() => void>>>();
@@ -57,7 +58,7 @@ export class Several {
   }
   /** Delete: every selected setting back to where it started. */
   reset() {
-    this.together(() => this.keys.forEach((k) => this.#shown.get(k)?.values().next().value?.current()));
+    this.resetting(() => this.keys.forEach((k) => this.#shown.get(k)?.values().next().value?.current()));
   }
 
   /** The presses and keys that select and let go, from the whole window. */

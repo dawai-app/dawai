@@ -49,6 +49,7 @@ test("rows: how many, how high, and where it opens", () => {
   assert.equal(rowHigh(keys(), 500), 12);
   assert.equal(firstTop(keys(), 216), (127 - 60) * 12 + 6 - 108, "middle C");
   assert.equal(firstTop(keys(40, 50), 216), (127 - 45) * 12 + 6 - 108);
+  assert.equal(firstTop(keys(36, 36, 38, 60), 216), (127 - 37) * 12 + 6 - 108, "where they don’t all fit, where the most are");
   assert.deepEqual([firstTop(keys(127), 216), firstTop(keys(0), 216), firstTop(with3, 60)], [0, 128 * 12 - 216, 0]);
 });
 

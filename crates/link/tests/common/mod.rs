@@ -9,6 +9,7 @@ use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, When,
 };
+use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
@@ -49,6 +50,9 @@ pub struct Program {
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
     pub clipped: u64,
+    /// What the windows watch, and what that has shown.
+    pub watched: BTreeSet<Id>,
+    pub readings: Vec<link::Reading>,
     pub moving: Vec<stage::Moving>,
     /// The notes that are held, each by its connection and the window's number for it.
     pub held: Vec<((u64, u64), link::TryNote)>,
@@ -69,6 +73,7 @@ pub struct Program {
     pub measurement: Option<link::Measurement>,
     /// The saved racks, by how often they have changed.
     pub racks: (u64, link::RacksNow),
+    pub your_name: String,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -264,6 +269,12 @@ impl Dawai for Program {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
     }
+    fn watches(&mut self, nodes: &BTreeSet<Id>) {
+        self.watched = nodes.clone();
+    }
+    fn readings(&mut self) -> Vec<link::Reading> {
+        std::mem::take(&mut self.readings)
+    }
     fn clipped(&self) -> u64 {
         self.clipped
     }
@@ -330,6 +341,9 @@ impl Dawai for Program {
         one.map(|one| one.how = link::MeasurementIs::Cancelled)
             .is_some()
     }
+    fn your_name(&self) -> &str {
+        &self.your_name
+    }
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
         (self.racks.0 != known).then(|| self.racks.clone())
     }
@@ -395,6 +409,8 @@ impl Desk {
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                watched: BTreeSet::new(),
+                readings: vec![],
                 clipped: 0,
                 moving: vec![],
                 held: vec![],
@@ -410,6 +426,7 @@ impl Desk {
                 failed: vec![],
                 measurement: None,
                 racks: (1, link::RacksNow::Reading),
+                your_name: "Sam".into(),
                 takes: None,
                 over: 0,
                 here: 0,

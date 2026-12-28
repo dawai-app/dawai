@@ -59,6 +59,7 @@ use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, Waits, When,
 };
+use std::collections::BTreeSet;
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -158,6 +159,9 @@ impl Silent {
         }
     }
 }
+
+/// A number that a node shows, by its id there: the least and the most it was for a while, in its own unit.
+pub type Reading = (Id, &'static str, [f32; 2]);
 
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
@@ -299,6 +303,13 @@ pub trait Dawai {
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
+    /// From now on [`readings`](Self::readings) is about these nodes: what all the windows together show. One that the song doesn't
+    /// have, or that shows no numbers, counts as soon as that's different.
+    fn watches(&mut self, _nodes: &BTreeSet<Id>) {}
+    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask.
+    fn readings(&mut self) -> Vec<Reading> {
+        vec![]
+    }
     /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
     /// hears any later number knows of every clip before it.
     fn clipped(&self) -> u64;
@@ -336,6 +347,10 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The name that others see for the person at this Mac, in songs they're sent. Windows are told when that changes.
+    fn your_name(&self) -> &str {
+        ""
+    }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
     fn chooses(&mut self, _what: Option<Chosen>) {}

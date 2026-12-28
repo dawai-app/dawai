@@ -23,10 +23,16 @@ pub(super) struct Read {
     pub notes: Vec<Note>,
 }
 
+const NOT_KEPT: &str = "What was there is removed, because a name you had before could be in it.";
 const KEPT: &str = "What was there is kept in the song's folder.";
 
 /// Refused if the song itself can't be read, or is from a newer dawai. If it's only the history, it opens with a note.
-pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, CantOpen> {
+/// `renamed`: nothing that can have a person's old name in it is kept.
+pub(super) fn read(
+    disk: &mut impl Disk,
+    nodes: Arc<Nodes>,
+    renamed: bool,
+) -> Result<Read, CantOpen> {
     let mut file = |name: &str| {
         let read = disk.read(name);
         read.map_err(|e| CantOpen::read(name, &e))
@@ -88,11 +94,13 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Cant
     let mut notes = fits.lost.notes(fits.after, last, &changes);
     let people_unread = people_file.filter(|_| people.is_none());
     if people_unread.is_some() {
+        let kept = if renamed { NOT_KEPT } else { KEPT };
         let says = format!(
-            "The list of who worked on this song can't be read, so it's made again from the song's history. {KEPT}"
+            "The list of who worked on this song can't be read, so it's made again from the song's history. {kept}"
         );
         notes.push(Note::new(Trouble::Other, says));
     }
+    let people_unread = people_unread.filter(|_| !renamed);
     let mut people = people.unwrap_or_default();
     let mut everyone: Vec<Who> = everyone.into_iter().collect();
     everyone.sort();

@@ -164,8 +164,9 @@ export interface TrackActs {
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures>, MixerActs, GraphActs, RackActs, BrowserActs {
   cannot?: ReadonlySet<string>;
-  /** Runs what turns several settings, so that they're one change with one Undo. */
-  together?: (turns: () => void) => void;
+  /** Runs what puts settings back where they started. Several are one change with one Undo. If it would make something
+   *  suddenly loud, nothing moves and a notice says why. */
+  reset?: (turns: () => void) => void;
   /** Says what's selected, by its keys: a hand on one of them moves them all. */
   selects?: (keys: () => readonly string[]) => void;
   /** Takes several knobs off the pinned row in one change: a macro of the song is deleted, a rack's knob only unpinned. */

@@ -1,11 +1,12 @@
 //! What the person asks for in a window about their songs: which there are, a new one, a copy, another one, or a file of
 //! this one, a new sample of some of its bars, or a sample cut into slices. The rules are in `tools`, the same as for agents. But nobody asks a person whether they really want it.
-//! And what only a person can ask for: a new key for agents, and to see in Finder where an exported file is.
+//! And what only a person can ask for: a new key for agents, another name for themselves, and to see in Finder where an exported file is.
 //!
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
 use crate::bring_in::reason;
 use crate::owner::Back;
+use crate::you::NotRenamed;
 use link::{CutInto, OfSongs, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
 use song::{Id, Who};
@@ -82,6 +83,7 @@ fn does(
         OfSongs::Cut { sample, into } => return Some(cuts(person, *sample, *into)),
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
+        OfSongs::YourName(name) => return Some(your_name(&person.back, name)),
         OfSongs::Racks(_) => {
             return Some(SongsWent::NotDone {
                 wrong: "This dawai has no saved racks".into(),
@@ -216,6 +218,25 @@ fn new_key(back: &Back) -> SongsWent {
             say(&format!("a new key for agents couldn't be saved: {why}."));
             refused(NOT_SAVED.into())
         }
+    }
+}
+
+/// Not about a song either: whichever is open gets the name, once it's saved. And it counts from then on, also if the window
+/// doesn't wait any more.
+fn your_name(back: &Back, name: &str) -> SongsWent {
+    let refused = |wrong, field| SongsWent::Refused { wrong, field };
+    let you = match back.ask(|open| open.you.clone()) {
+        Ok(you) => you,
+        Err(why) => return refused(why, None),
+    };
+    let went = you.rename(name, |name| {
+        // As with a new key, windows are told if this can't be done.
+        let _ = back.ask(move |open| open.calls_you(name));
+    });
+    match went {
+        Ok(()) => SongsWent::Done,
+        Err(NotRenamed::Wrong(why)) => refused(why, Some("name")),
+        Err(NotRenamed::Couldnt(why)) => refused(why, None),
     }
 }
 

@@ -8,7 +8,8 @@ use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
 use crate::{
-    Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume, Waveform,
+    Address, Busy, Failed, NotHeard, NotHere, Playback, Reading, Saving, Silent, VERSION, Volume,
+    Waveform,
 };
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
@@ -330,6 +331,7 @@ pub fn whole(
         ("measuring", &now.measuring),
         ("louder", &now.louder),
         ("racks", &*now.racks),
+        ("your_name", &now.your_name),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -404,6 +406,8 @@ pub struct Now {
     pub louder: Json,
     /// There can be a thousand, and this is copied each time anything is looked at.
     pub racks: Arc<Json>,
+    /// The name that goes with the songs of the person at this Mac.
+    pub your_name: Json,
 }
 
 impl Now {
@@ -496,6 +500,7 @@ impl Now {
             ("exports", &self.exports, &before.exports),
             ("measuring", &self.measuring, &before.measuring),
             ("racks", &*self.racks, &*before.racks),
+            ("your_name", &self.your_name, &before.your_name),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -1120,6 +1125,7 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 pub fn place_now(
     now: &Playback,
     levels: &Map<String, Json>,
+    readings: Option<&Map<String, Json>>,
     clipped: u64,
     loud: Option<f64>,
     settings: &SettingsNow,
@@ -1137,6 +1143,9 @@ pub fn place_now(
     });
     if let Some(loud) = loud {
         said["loud"] = ((loud * 10.0).round() / 10.0).into();
+    }
+    if let Some(readings) = readings {
+        said["readings"] = json!(readings);
     }
     text(&said)
 }
@@ -1227,6 +1236,18 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
     heard
         .map(|(id, sides)| (id.to_string(), json!(sides)))
         .collect()
+}
+
+/// `{"n12": {"turned_down": [0.4, 2.1]}}`, to a tenth.
+pub fn readings(all: &[Reading]) -> Map<String, Json> {
+    // Without the last part a number just under 0 would be "-0.0".
+    let short = |x: f32| (f64::from(x) * 10.0).round() / 10.0 + 0.0;
+    let mut said = Map::new();
+    for (node, id, span) in all {
+        let node = said.entry(node.to_string()).or_insert_with(|| json!({}));
+        node[*id] = json!(span.map(short));
+    }
+    said
 }
 
 /// The place, when the song goes back from there and to where, and a moved tempo.
@@ -1833,6 +1854,18 @@ fn about_node(node: &song::NodeInfo, def: &Def) -> Json {
             "each": settings(&list.values, def.each, false),
         });
     }
+    if !def.shows.is_empty() {
+        let shows = def.shows.iter().map(|show| {
+            json!({
+                "id": show.id,
+                "help": show.help,
+                "unit": show.unit.word(),
+                "low": show.lowest,
+                "high": show.highest,
+            })
+        });
+        about["shows"] = shows.collect();
+    }
     about
 }
 
@@ -2324,6 +2357,11 @@ mod tests {
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
+                Some(&readings(&[(
+                    Id::new(Kind::Node, 12),
+                    "turned_down",
+                    [0.4, 2.1]
+                )])),
                 2,
                 Some(-9.4),
                 &settings
@@ -2518,6 +2556,26 @@ mod tests {
             (
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
+            ),
+            (
+                "dawai-your_name",
+                now(Now {
+                    your_name: "Ana".into(),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-refused-your-name",
+                json(
+                    Answer::songs(
+                        23,
+                        &SongsWent::Refused {
+                            wrong: "dawai couldn't save it: no space left on device.".into(),
+                            field: None,
+                        },
+                    )
+                    .text(),
+                ),
             ),
             (
                 "dawai-people",
@@ -3440,6 +3498,7 @@ mod tests {
             failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
+            your_name: example["your_name"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

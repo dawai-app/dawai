@@ -94,6 +94,12 @@ test("a level, pan or send of a selected track moves those of all selected, as o
     assert.equal(new Set(since[0]!.map((s) => s.set)).size, 2, slider);
     assert.equal((await selected(page)).length, 2, `${slider}: they stay selected`);
   }
+  // Delete puts back the one that has the keyboard, and no other: like a double-click, it isn't a hand's move.
+  const before = (await edits(page)).length;
+  await page.getByRole("slider", { name: "Bass level", exact: true }).first().press("Delete");
+  await answered(page);
+  assert.deepEqual((await edits(page)).slice(before).map((e) => e.map((s) => [s.field, s.now])), [[["set.level", 0]]]);
+  assert.equal((await selected(page)).length, 2);
   assert.deepEqual(faults, []);
 });
 
