@@ -6,6 +6,7 @@
 //! - `files` takes in a sound file, on a connection of its own.
 //! - `browse` is about the folders of sounds a person picked, on a connection of its own too.
 //! - `picks` takes a folder that a person picked, from the Mac app alone.
+//! - `racks` is about the racks that are saved for every song.
 //! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
@@ -23,6 +24,7 @@ mod measuring;
 mod messages;
 mod performs;
 mod picks;
+mod racks;
 mod songs;
 mod sounds;
 mod steps;
@@ -35,13 +37,14 @@ pub use browse::{
 pub use chosen::Chosen;
 pub use door::{Beside, Door, Heard, open, open_with};
 pub use exports::{Apart, Export, ExportIs};
-pub use files::{Cant, NotTaken, TakesFile};
+pub use files::{Brought, Cant, NotTaken, TakesFile};
 pub use line::Line;
 pub use measuring::{
     Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
 };
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use picks::{App, CantPick, PickFor};
+pub use racks::{BringsRack, BroughtRack, CantUse, OfRacks, RackSaved, RacksNow, SavedRow};
 pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
@@ -49,7 +52,7 @@ pub use sounds::{
 pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 
 use song::saving::Trouble;
-use song::{AddSample, Id, Song, Step, Who};
+use song::{Id, Song, Step, Who};
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, Waits, When,
@@ -170,7 +173,7 @@ pub trait Dawai {
     /// used up.
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
-    /// The same with the recording that came over the connection `file`, which a step uses. It's heard at once, and is the
+    /// The same with the recordings that came over the connection `file`, which a step uses. They're heard at once, and are the
     /// song's from then on. If the edit is refused, everything is as it was.
     fn edit_with(
         &mut self,
@@ -190,9 +193,23 @@ pub trait Dawai {
             "Quit dawai and open it again",
         ))
     }
-    /// What a sample of the file that came over this connection would be, in the song as it is now. Nothing if none has been
-    /// read there, or it's gone.
-    fn brought(&self, _line: u64) -> Option<AddSample> {
+    /// What takes in a saved rack, over the connection with this number, in the same way. `instead`: the track whose sound it's to
+    /// take the place of.
+    fn takes_rack(
+        &mut self,
+        _line: u64,
+        _saved: u64,
+        _instead: Option<Id>,
+    ) -> Result<Box<dyn BringsRack>, NotTaken> {
+        let wrong = "This dawai has no saved racks";
+        Err(NotTaken::new(
+            Cant::Gone,
+            wrong,
+            "Quit dawai and open it again",
+        ))
+    }
+    /// What came over this connection, for the song as it is now. Nothing if none has been read there, or it's gone.
+    fn brought(&self, _line: u64) -> Option<Brought> {
         None
     }
     /// That connection is over. What it brought goes too, unless an edit used it.
@@ -320,6 +337,11 @@ pub trait Dawai {
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
     fn chooses(&mut self, _what: Option<Chosen>) {}
+    /// The racks that are saved for every song, if there's news since `known`: the number that this gave with them the last time, and
+    /// 0 at first. Windows are told all of them then. It never waits for the disk.
+    fn racks(&self, _known: u64) -> Option<(u64, RacksNow)> {
+        None
+    }
     /// The files being made, of this song or one before, and the last ones that ended.
     fn exports(&self) -> Vec<Export> {
         vec![]

@@ -43,11 +43,20 @@ pub(crate) fn begin(asked: SongsAsked, song: &OpenSong, back: Back) {
         until: Instant::now() + MOST,
         is_wanted: asked.is_wanted(),
     };
+    // As the rack is now, not as it is once the disk has time.
+    let racks = match &asked.wants {
+        OfSongs::Racks(wants) => song.does_to_racks(*wants),
+        _ => None,
+    };
     let thread = thread::Builder::new().name("songs".into());
     // Without a thread the window hears that it took too long.
     let _ = thread.spawn(move || {
         let back = person.back.clone();
-        if let Some(went) = does(&person, &asked.wants) {
+        let went = match racks {
+            Some(does) => Some(does()),
+            None => does(&person, &asked.wants),
+        };
+        if let Some(went) = went {
             back.answers(asked.went(went));
         }
     });
@@ -73,6 +82,12 @@ fn does(
         OfSongs::Cut { sample, into } => return Some(cuts(person, *sample, *into)),
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
+        OfSongs::Racks(_) => {
+            return Some(SongsWent::NotDone {
+                wrong: "This dawai has no saved racks".into(),
+                fix: "Quit dawai and open it again".into(),
+            });
+        }
     };
     went.unwrap_or_else(|no| {
         if let No::Cant(Cant { why, said: Some(_) }) = &no {

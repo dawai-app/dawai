@@ -11,19 +11,21 @@ use crate::chosen::Chosen;
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::exports;
-use crate::files::{Cant, NotTaken, TakesFile};
+use crate::files::{Brought, Cant, NotTaken};
 use crate::keeps;
 use crate::line::Text;
 use crate::measuring::{self, ToMeasure};
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
+use crate::racks;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound, Waveform};
 use serde_json::{Map, Value as Json, json};
-use song::{AddSample, By, Id, Kind, Step, Who};
+use song::{By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
@@ -262,6 +264,8 @@ pub struct Windows {
     exports_looked: Option<Instant>,
     /// When windows were last told which samples can't be heard.
     loading_told: Option<Instant>,
+    /// Which list of saved racks they were told last.
+    racks_known: u64,
     /// More has loaded since then.
     owes_loading: bool,
     /// What they were last told of where it is.
@@ -307,6 +311,8 @@ struct Window {
     /// Is there while a sample is being made for it.
     making: Weak<()>,
     cutting: Weak<()>,
+    /// Is there while a rack is saved, removed or brought back for it.
+    racks: Weak<()>,
 }
 
 /// What became of one request.
@@ -394,6 +400,7 @@ impl Windows {
             exports_looked: None,
             loading_told: None,
             owes_loading: false,
+            racks_known: 0,
             told: None,
             names: 0,
             wants: vec![],
@@ -463,17 +470,21 @@ impl Windows {
                 window,
                 name,
                 takes,
-            } => match self.may_bring(line, &window, &name, dawai) {
-                Some(Ok(takes_it)) => {
-                    self.files.push((line, to, window));
-                    let _ = takes.send(takes_it); // it says so itself if it's gone
-                }
-                Some(Err(no)) => {
-                    to.begin(Text::new(messages::no_file(&no).into()));
-                    to.end();
-                }
-                None => to.cut(),
-            },
+            } => {
+                let went = self.may_bring(&window, || dawai.takes_file(line, &name));
+                self.comes((line, to, window), went, &takes);
+            }
+            Heard::CameForRack {
+                line,
+                to,
+                window,
+                saved,
+                instead,
+                takes,
+            } => {
+                let went = self.may_bring(&window, || dawai.takes_rack(line, saved, instead));
+                self.comes((line, to, window), went, &takes);
+            }
             Heard::HasRead { line } => self.has_read(line, dawai),
             Heard::Gone { line } => {
                 if self.files.iter().any(|(number, ..)| *number == line) {
@@ -491,23 +502,40 @@ impl Windows {
         }
     }
 
-    /// Whether this window may bring a file now. Nothing if there's no such window.
-    fn may_bring(
+    /// Whether this window may bring a file or a saved rack now. Nothing if there's no such window.
+    fn may_bring<T>(
         &self,
-        line: u64,
         window: &str,
-        name: &str,
-        dawai: &mut impl Dawai,
-    ) -> Option<Result<Box<dyn TakesFile>, NotTaken>> {
+        takes: impl FnOnce() -> Result<T, NotTaken>,
+    ) -> Option<Result<T, NotTaken>> {
         if !self.windows.iter().any(|w| w.name == window) {
             return None;
         }
         if self.files.iter().any(|(_, _, its)| its == window) {
-            let wrong = "Another file from this window is still coming in";
+            let wrong = "Something else from this window is still coming in";
             let fix = "Wait for it, and then try again";
             return Some(Err(NotTaken::new(Cant::Busy, wrong, fix)));
         }
-        Some(dawai.takes_file(line, name))
+        Some(takes())
+    }
+
+    fn comes<T>(
+        &mut self,
+        (line, to, window): (u64, Line, String),
+        went: Option<Result<T, NotTaken>>,
+        takes: &Sender<T>,
+    ) {
+        match went {
+            Some(Ok(takes_it)) => {
+                self.files.push((line, to, window));
+                let _ = takes.send(takes_it); // it says so itself if it's gone
+            }
+            Some(Err(no)) => {
+                to.begin(Text::new(messages::no_file(&no).into()));
+                to.end();
+            }
+            None => to.cut(),
+        }
     }
 
     /// Says what came of a file. An edit that's asked for after this finds it.
@@ -516,11 +544,16 @@ impl Windows {
         let Some((_, to, _)) = self.files.iter().find(|(number, ..)| *number == line) else {
             return;
         };
-        let Some(AddSample { name, of, .. }) = dawai.brought(line) else {
-            return to.cut();
+        let read = match dawai.brought(line) {
+            Some(Brought::File(sample)) => {
+                let file = &sample.of.file;
+                let same = with_file(dawai.stage().song().records(), file);
+                messages::read(file, &sample.name, same)
+            }
+            Some(Brought::Rack(one)) => messages::read_rack(one.number, &one.rack.name),
+            None => return to.cut(),
         };
-        let same = with_file(dawai.stage().song().records(), &of.file);
-        to.begin(Text::new(messages::read(&of.file, &name, same).into()));
+        to.begin(Text::new(read.into()));
     }
 
     /// Whatever is coming in from a window stops.
@@ -586,7 +619,7 @@ impl Windows {
                 }
             }
             // Only after a fault, and then nothing more comes into the song.
-            Heard::CameWithFile { to, .. } => to.cut(),
+            Heard::CameWithFile { to, .. } | Heard::CameForRack { to, .. } => to.cut(),
             Heard::Came { .. } | Heard::Asked { .. } | Heard::HasRead { .. } => {}
         }
     }
@@ -627,6 +660,7 @@ impl Windows {
                 showing: Weak::new(),
                 making: Weak::new(),
                 cutting: Weak::new(),
+                racks: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -751,6 +785,10 @@ impl Windows {
         if is_new && !self.owes_loading {
             now.not_loaded = not_loaded;
             self.loading_told = Some(Instant::now());
+        }
+        if let Some((known, racks)) = dawai.racks(self.racks_known) {
+            now.racks = Arc::new(racks::told(&racks));
+            self.racks_known = known;
         }
         now.saving = messages::saving(&dawai.saving());
         now.troubles = messages::troubles(&dawai.troubles());
@@ -1090,6 +1128,10 @@ impl Windows {
                 &mut self.windows[window].cutting,
                 "dawai is still cutting what you last asked for. Try again in a moment.",
             ),
+            OfSongs::Racks(_) => (
+                &mut self.windows[window].racks,
+                "dawai is still busy with the last rack. Try again in a moment.",
+            ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,
                 "A new key is being made already. Try again in a moment.",
@@ -1287,7 +1329,8 @@ impl Windows {
                 };
                 let starts_again = again.is_some();
                 // Only looked up for an edit that wants it: it takes all the song's names.
-                let wants_file = steps.iter().any(|step| step["do"] == "add_sample");
+                let wants = |step: &Json| step["do"] == "add_sample" || step.get("saved").is_some();
+                let wants_file = steps.iter().any(wants);
                 let name = &self.windows[window].name;
                 let mut files = self.files.iter().filter(|_| wants_file);
                 let file = files.find(|(_, _, its)| its == name);

@@ -3,8 +3,10 @@
 //! which [`Stage`](stage::Stage) has, and come after these in the same list.
 //!
 //! And what a window adds by hand: any one node, to a track or a box.
-use song::saving::Sound as Ready;
-use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Swap, Value, Why};
+use song::saving::{SavedRack, Sound as Ready};
+use song::{
+    AddNode, AddTrack, Id, Kind, Place, RackSort, Refusal, SongDraft, Step, Swap, Value, Why,
+};
 use stage::{About, Added, Found, Sort as NodeSort, levels};
 use std::collections::BTreeMap;
 
@@ -419,6 +421,29 @@ pub fn use_sound(
     Ok(track)
 }
 
+/// Puts a saved rack on a track: one with an instrument as [`add_sound`] puts a sound there, and any other
+/// as an effect. Gives the new rack.
+pub fn add_saved(draft: &mut SongDraft, rack: &SavedRack, to: Option<Id>) -> Result<Id, NotAdded> {
+    let (sort, _) = rack.about(draft.records().nodes());
+    let is_instrument = sort == RackSort::Instrument;
+    let track = match to {
+        to if is_instrument => track_for(draft, &rack.name, to)?,
+        Some(track) => track,
+        None => return Err(needs_a_track()),
+    };
+    Ok(stage::put_rack(draft, rack, Place::In(track))?)
+}
+
+fn needs_a_track() -> NotAdded {
+    NotAdded::Here(Not {
+        why: Why::NotAllowed,
+        id: None,
+        name: None,
+        wrong: "An effect needs a track".into(),
+        fix: "Select one first",
+    })
+}
+
 /// The one of `ready` it is, if it isn't one of [`SOUNDS`].
 fn with_a_file<'a>(ready: &'a [Ready], of: Of) -> Option<&'a Ready> {
     let Of::Sound(wanted) = of else { return None };
@@ -491,13 +516,7 @@ fn track_for(draft: &mut SongDraft, name: &str, to: Option<Id>) -> Result<Id, No
 
 fn add_effect(draft: &mut SongDraft, what: &What, to: Option<Id>) -> Result<Id, NotAdded> {
     let Some(track) = to else {
-        return Err(NotAdded::Here(Not {
-            why: Why::NotAllowed,
-            id: None,
-            name: None,
-            wrong: "An effect needs a track".into(),
-            fix: "Select one first",
-        }));
+        return Err(needs_a_track());
     };
     let add = AddNode {
         place: Place::In(track),

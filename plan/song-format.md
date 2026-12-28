@@ -316,7 +316,7 @@ The person's name starts as the Mac account's, and they can change it. It's one 
 
 ### A saved rack
 
-A rack that's kept for every song is one more saved sound, in a file of its own. Where those files are is in [core.md](core.md). What the window shows of them comes with [#1911](https://github.com/dawai-app/dawai/issues/1911) and the tickets after it.
+A rack that's kept for every song is one more saved sound, in a file of its own. Where those files are is in [core.md](core.md). How one gets into a song is there too.
 
 ```
 {"dawai":"rack","version":1,"name":"Growl","records":6}

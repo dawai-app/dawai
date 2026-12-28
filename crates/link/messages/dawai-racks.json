@@ -1,0 +1,13 @@
+{
+  "is": "racks",
+  "racks": {
+    "how": "read",
+    "racks": [
+      {"saved": 3, "name": "Growl", "sort": "instrument", "holds": ["Saw", "Filter", "Echo"]},
+      {"saved": 4, "name": "Wide echo", "by": "Moss", "sort": "effect", "holds": ["Delay", "Width"]},
+      {"saved": 5, "name": "Wobble", "sort": "control", "holds": ["LFO", "Speed"]},
+      {"saved": 8, "name": "Choir", "wrong": "newer"},
+      {"saved": 9, "name": "", "wrong": "unreadable"}
+    ]
+  }
+}

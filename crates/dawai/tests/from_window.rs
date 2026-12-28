@@ -1,4 +1,4 @@
-//! A sound file that a window brings into a real dawai, with a song that's kept.
+//! A sound file or a saved rack that a window brings into a real dawai, with a song that's kept.
 mod common;
 
 use common::{Dawai, Place, until};
@@ -15,6 +15,9 @@ use window::Window;
 #[path = "common/agent.rs"]
 mod agent;
 use agent::Agent;
+
+#[path = "from_window/racks.rs"]
+mod racks;
 
 const PIECE: usize = 1 << 20;
 

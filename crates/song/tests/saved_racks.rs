@@ -365,3 +365,29 @@ fn a_file_from_a_newer_dawai_says_so() {
         }
     }
 }
+
+/// By what it is and what's in it, in the order of the sound, whatever their numbers are.
+#[test]
+fn a_saved_rack_says_what_it_is() {
+    let nodes = nodes_with_a_macro();
+    let about = |text: &str| {
+        let rack = right(text);
+        let (sort, holds) = rack.about(&nodes);
+        (sort, holds.join(", "))
+    };
+    // A macro is only listed if there's nothing else.
+    assert_eq!(about(GROWL), (RackSort::Effect, "One, Two".into()));
+    let turned = GROWL
+        .replace(
+            r#""from":"n1","to":"n2","into":"sound""#,
+            r#""from":"n2","to":"n1","into":"sound""#,
+        )
+        .replace(r#""from":"t1","to":"n1""#, r#""from":"t1","to":"n2""#)
+        .replace(r#""from":"n2","to":"t1""#, r#""from":"n1","to":"t1""#);
+    assert_eq!(about(&turned), (RackSort::Effect, "Two, One".into()));
+    let macros = r#"{"dawai":"rack","version":1,"name":"Turns","records":2}
+{"id":"k1","kind":"rack","in":"t1"}
+{"id":"n1","kind":"node","in":"t1","is":"hand","name":"Dirt","on":true,"rack":"k1"}
+"#;
+    assert_eq!(about(macros), (RackSort::Control, "Dirt".into()));
+}

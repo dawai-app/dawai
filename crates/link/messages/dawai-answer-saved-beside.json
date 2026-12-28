@@ -1,0 +1,8 @@
+{
+  "is": "answer",
+  "ask": 30,
+  "saved": 7,
+  "name": "Growl 2",
+  "beside": 3,
+  "without": [{"is": "sidechain", "name": "Kick"}, {"is": "control", "name": "Energy"}]
+}

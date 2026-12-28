@@ -22,6 +22,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+mod for_windows;
+
 const RACKS: &str = "racks";
 /// In each rack's own folder.
 const RACK: &str = "rack.jsonl";
@@ -31,6 +33,9 @@ const NEW: &str = ".new";
 const REMOVED: &str = "removed";
 /// The highest number there has been, once the rack that had it is gone for good.
 const LAST: &str = "last-number";
+
+const GONE: &str = "this rack isn't there any more";
+const NOT_BACK: &str = "this rack can't be brought back any more";
 
 /// The most recordings one rack takes along.
 const MOST: usize = 64;
@@ -67,6 +72,8 @@ struct List {
     here: BTreeMap<u64, Saved>,
     /// Those that can be brought back.
     removed: BTreeMap<u64, Saved>,
+    /// Goes up with every change to the two above.
+    changes: u64,
 }
 
 /// One that's in the list.
@@ -79,6 +86,8 @@ pub struct Saved {
     /// What the agent was called that saved it, if it's one.
     pub by: Option<String>,
     pub rack: Result<Arc<SavedRack>, Wrong>,
+    /// What windows are told of it.
+    row: Arc<link::SavedRow>,
 }
 
 /// Why one can't be used. Its files stay as they are.
@@ -158,13 +167,20 @@ impl fmt::Display for NotSaved {
 }
 
 impl Racks {
-    /// Reads what's there, on a thread of its own, and empties the folder of removed ones.
-    pub fn start(folder: &Folder) -> Result<Racks, String> {
+    /// Reads what's there, on a thread of its own, and empties the folder of removed ones. `is_read` is called there once the list
+    /// is there, or why it isn't.
+    pub fn start(
+        folder: &Folder,
+        is_read: impl FnOnce() + Send + 'static,
+    ) -> Result<Racks, String> {
         let racks = Racks::new(folder, mac::free_on_disk);
         let reads = racks.clone();
         let thread = thread::Builder::new().name("racks".into());
         // If it can't, the list says so, and whoever saves one tries again.
-        let thread = thread.spawn(move || drop(reads.0.disk()));
+        let thread = thread.spawn(move || {
+            drop(reads.0.disk());
+            is_read();
+        });
         thread.map_err(|e| format!("it couldn't start the thread for saved racks: {e}"))?;
         Ok(racks)
     }
@@ -220,7 +236,9 @@ impl Racks {
         self.0.make(number, &text, &recordings).map_err(couldnt)?;
         disk.last = number;
         let name = saved.name.clone();
-        self.0.list().here.insert(number, saved);
+        let mut list = self.0.list();
+        list.here.insert(number, saved);
+        list.changes += 1;
         Ok(IsSaved {
             number,
             name,
@@ -233,7 +251,7 @@ impl Racks {
     pub fn remove(&self, number: u64) -> Result<(), String> {
         let _disk = self.0.disk()?;
         if !self.0.list().here.contains_key(&number) {
-            return Err("this rack isn't there any more".into());
+            return Err(GONE.into());
         }
         let removed = self.0.at.join(REMOVED);
         make_folder(&removed).map_err(told)?;
@@ -241,6 +259,7 @@ impl Racks {
         let mut list = self.0.list();
         let saved = list.here.remove(&number);
         list.removed.extend(saved.map(|saved| (number, saved)));
+        list.changes += 1;
         Ok(())
     }
 
@@ -248,13 +267,14 @@ impl Racks {
     pub fn bring_back(&self, number: u64) -> Result<(), String> {
         let _disk = self.0.disk()?;
         if !self.0.list().removed.contains_key(&number) {
-            return Err("this rack can't be brought back any more".into());
+            return Err(NOT_BACK.into());
         }
         let from = self.0.at.join(REMOVED).join(number.to_string());
         moves(&from, &self.0.folder(number)).map_err(told)?;
         let mut list = self.0.list();
         let saved = list.removed.remove(&number);
         list.here.extend(saved.map(|saved| (number, saved)));
+        list.changes += 1;
         Ok(())
     }
 }
@@ -288,7 +308,10 @@ impl All {
         if !disk.is_read {
             let went = self.read_all(&mut disk).map_err(told);
             disk.is_read = went.is_ok();
-            self.list().went = Some(went.clone());
+            let mut list = self.list();
+            list.went = Some(went.clone());
+            list.changes += 1;
+            drop(list);
             went?;
             // Not before this, so that nobody waits for it to see the list.
             self.empty(disk.last);
@@ -357,11 +380,13 @@ impl All {
                 (says("name").unwrap_or_default(), says("by"))
             }
         };
+        let row = for_windows::row(number, &name, by.as_deref(), &rack, &self.nodes);
         Saved {
             number,
             name,
             by,
             rack,
+            row,
         }
     }
 

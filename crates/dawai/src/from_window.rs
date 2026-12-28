@@ -7,7 +7,7 @@
 use crate::bring_in::{bring_in, fills_the_disk, no_memory, reason};
 use crate::fresh::Fresh;
 use crate::render::Renders;
-use link::{Cant, NotTaken, TakesFile};
+use link::{BroughtRack, Cant, NotTaken, TakesFile};
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
 use std::fs::{self, File, OpenOptions};
@@ -27,9 +27,16 @@ const GOES: Duration = Duration::from_secs(2);
 /// What the song's thread knows of one: what came in, once it has.
 #[derive(Default)]
 pub(crate) struct Came {
-    pub one: OnceLock<Imported>,
+    pub one: OnceLock<CameIn>,
     /// The song is being closed.
     pub is_over: AtomicBool,
+}
+
+/// What's held here goes from the song's folder again with it, unless an edit used it.
+pub(crate) enum CameIn {
+    File(Imported),
+    /// A saved rack, and its recordings.
+    Rack(BroughtRack, Vec<Imported>),
 }
 
 /// Where the pieces of a file wait until all of it is here.
@@ -124,7 +131,7 @@ impl TakesFile for FromWindow {
         let one = self.passing.read(&self.source, &goes_on);
         let one = one.map_err(|why| self.no(why))?;
         // There's only ever one, so nothing is there yet.
-        let _ = self.came.one.set(one);
+        let _ = self.came.one.set(CameIn::File(one));
         Ok(())
     }
 }
@@ -171,7 +178,7 @@ fn passing(folder: &Path) -> io::Result<File> {
 }
 
 /// In the words agents get, but for what they're told to ask the person.
-fn refused(source: &str, why: NotImported) -> NotTaken {
+pub(crate) fn refused(source: &str, why: NotImported) -> NotTaken {
     let (is, fix) = match &why {
         NotImported::NotSound => (Cant::NotSound, None),
         NotImported::Unsupported(_) | NotImported::MostlyOther => (Cant::Unsupported, None),

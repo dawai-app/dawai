@@ -34,6 +34,7 @@
 
 use std::io::Write;
 use std::process::ExitCode;
+use std::sync::mpsc::channel;
 
 use dawai::browser::Browser;
 use dawai::launch::Opens;
@@ -176,8 +177,12 @@ fn run() -> Result<(), Ended> {
         say(std::io::stderr(), &said.join(" "));
     }
     let windows = dawai::windows(new_secret(6)?, &you);
-    // It reads them on a thread of its own. Nobody asks for them yet.
-    Racks::start(&folder)?;
+    // It reads them on a thread of its own, from here on. Windows are told once it has: whatever is asked of the song's thread is
+    // news. If dawai doesn't get as far as having a song, there's nobody to tell.
+    let (tells_racks, to_tell) = channel::<Owner>();
+    let racks = Racks::start(&folder, move || {
+        let _ = to_tell.recv().map(|owner| owner.ask(|_| ()));
+    })?;
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
     let most = mac::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);
@@ -263,6 +268,8 @@ fn run() -> Result<(), Ended> {
     if let Some(damaged) = damaged {
         say(std::io::stderr(), &format!("dawai: {damaged}"));
     }
+    owner.ask(move |song| song.has_racks(racks))?;
+    let _ = tells_racks.send(owner.clone());
     // It reads nothing until a person opens one of them in a window.
     let browser = Browser::new(picked, Library::start()?);
     let hears = browser.clone();

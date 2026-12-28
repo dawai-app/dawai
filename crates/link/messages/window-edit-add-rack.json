@@ -1,0 +1,8 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "add_sound", "saved": 4, "to": "t10", "as": "?rack"},
+    {"do": "move_rack", "id": "?rack", "after": "n12"}
+  ]
+}

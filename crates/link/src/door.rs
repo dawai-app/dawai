@@ -4,8 +4,10 @@ use crate::browse::{self, Browses};
 use crate::files::{self, Announced, TakesFile};
 use crate::line::Text;
 use crate::picks::App;
+use crate::racks::BringsRack;
 use crate::{Line, VERSION, messages};
 use serde_json::{Map, Value};
+use song::Id;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -56,7 +58,17 @@ pub enum Heard {
         name: String,
         takes: Sender<Box<dyn TakesFile>>,
     },
-    /// That file is in, and an edit can use it.
+    /// The same, for one that brings a saved rack, by its number.
+    CameForRack {
+        line: u64,
+        to: Line,
+        window: String,
+        saved: u64,
+        /// The track whose sound it's to take the place of.
+        instead: Option<Id>,
+        takes: Sender<Box<dyn BringsRack>>,
+    },
+    /// That file or rack is in, and an edit can use it.
     HasRead {
         line: u64,
     },
@@ -252,6 +264,9 @@ fn talk(
                 Ok(())
             }
         };
+    }
+    if hello.contains_key("saved") {
+        return files::talk_of_rack(socket, &to, line, &hello, tell);
     }
     if let Some(file) = Announced::read(&hello) {
         match file {

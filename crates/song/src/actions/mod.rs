@@ -37,7 +37,7 @@ pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place, heard_sources};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
-pub use saved_rack::{StayedBehind, StaysBehind};
+pub use saved_rack::{RackSort, StayedBehind, StaysBehind};
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went};
 pub use whole_racks::CopyRack;
 

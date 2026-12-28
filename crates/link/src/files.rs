@@ -5,12 +5,16 @@
 //! A sound in a folder that a person picked comes in the same way. Only its number is said then, and dawai reads it itself: see
 //! [`BringsSound`].
 //!
+//! So does a rack that was saved for every song, by its number: see [`BringsRack`]. Its recordings are copied by dawai too.
+//!
 //! The connection closing is what stops it, whoever closes it and wherever it is.
 use crate::browse::{BringsSound, Browses, Coming};
 use crate::door::{Heard, Reads};
 use crate::line::Text;
+use crate::racks::{BringsRack, BroughtRack};
 use crate::{Line, messages};
 use serde_json::{Map, Value};
+use song::{AddSample, Id};
 use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::io::ErrorKind;
@@ -102,6 +106,14 @@ pub trait TakesFile: Send {
     /// All of it is here. Once this is done, [`Dawai::brought`](crate::Dawai::brought) has it. It asks now and then whether
     /// it's still wanted.
     fn read(&mut self, is_wanted: &dyn Fn() -> bool) -> Result<(), NotTaken>;
+}
+
+/// What has come over such a connection, for an edit to use.
+#[derive(Clone)]
+pub enum Brought {
+    /// What a sample of the file would be.
+    File(AddSample),
+    Rack(BroughtRack),
 }
 
 /// What a window says of a file when it says hello.
@@ -225,6 +237,55 @@ pub(crate) fn talk(
         Source::Window(bytes) => take_in(&mut socket, to, bytes, &mut *takes),
         Source::Folder(sound) => take_from_folder(&mut socket, to, sound, &mut *takes),
     };
+    drop(takes);
+    stays(socket, to, line, went, tell)
+}
+
+/// The rest of a connection for a saved rack. dawai has all of it already, and copies what's to be in the song.
+pub(crate) fn talk_of_rack(
+    mut socket: WebSocket<Reads>,
+    to: &Line,
+    line: u64,
+    hello: &Map<String, Value>,
+    tell: &(dyn Fn(Heard) + Send + Sync),
+) -> Result<(), Box<dyn Error>> {
+    let window = hello.get("window").and_then(Value::as_str);
+    let saved = hello.get("saved").and_then(Value::as_u64);
+    let instead: Option<Option<Id>> = hello
+        .get("instead")
+        .map(|track| track.as_str().and_then(|id| id.parse().ok()));
+    let (Some(window), Some(saved), None | Some(Some(_))) = (window, saved, instead) else {
+        to.cut();
+        return Err("it doesn't say which rack".into());
+    };
+    let _leaves = Leaves { line, to, tell };
+    let (takes, taken) = channel::<Box<dyn BringsRack>>();
+    tell(Heard::CameForRack {
+        line,
+        to: to.clone(),
+        window: window.into(),
+        saved,
+        instead: instead.flatten(),
+        takes,
+    });
+    let Ok(mut takes) = taken.recv() else {
+        to.end(); // it has been told why
+        return Ok(());
+    };
+    let went =
+        Watches::of(&mut socket).and_then(|its| its.over(|is_there| Ok(takes.brings(is_there)?)));
+    drop(takes);
+    stays(socket, to, line, went, tell)
+}
+
+/// Says what came of it. What was read is held for as long as the connection is open.
+fn stays(
+    mut socket: WebSocket<Reads>,
+    to: &Line,
+    line: u64,
+    went: Result<(), Ended>,
+    tell: &(dyn Fn(Heard) + Send + Sync),
+) -> Result<(), Box<dyn Error>> {
     match went {
         Ok(()) => {}
         Err(Ended::No(no)) => {
@@ -237,11 +298,9 @@ pub(crate) fn talk(
             return Ok(());
         }
     }
-    drop(takes);
     // The song's thread knows what else it's to be told, such as whether the song has that recording already.
     tell(Heard::HasRead { line });
     socket.get_mut().from.set_read_timeout(None)?;
-    // What was read is held for as long as this is open.
     while let Ok(Message::Ping(_) | Message::Pong(_)) = socket.read() {}
     to.cut();
     Ok(())
