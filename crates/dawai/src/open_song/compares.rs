@@ -4,7 +4,7 @@ use super::OpenSong;
 use crate::{RATE, Render, Renders, What};
 use link::{BroughtRack, Cant, Instead, Not, NotAdded, NotTaken};
 use song::saving::SavedRack;
-use song::{Id, Records, Step};
+use song::{Id, Kind, Records, Step};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Weak};
@@ -30,6 +30,8 @@ pub(crate) struct ToCompare {
     steps: Vec<Step>,
     all: Vec<Id>,
     renders: Renders,
+    /// [`MOST`], but for tests.
+    most: Duration,
 }
 
 impl OpenSong {
@@ -76,6 +78,7 @@ impl OpenSong {
             steps,
             all,
             renders,
+            most: MOST,
         })
     }
 }
@@ -112,9 +115,10 @@ impl ToCompare {
 
     /// Nothing if the old one, or the new one, can't be measured.
     fn lower(&self, old: &Render, wanted: &Weak<AtomicBool>) -> Option<f64> {
-        let until = Instant::now() + MOST;
+        let until = Instant::now() + self.most;
         let goes_on = |_| wanted.strong_count() > 0 && Instant::now() < until;
-        let new = old.song.clone().with(self.steps.clone()).ok()?;
+        let was = without_the_others(&old.song, self.track)?;
+        let new = was.clone().with(self.steps.clone()).ok()?;
         let note = What::Note {
             track: self.track,
             pitch: 60,
@@ -123,7 +127,7 @@ impl ToCompare {
         };
         [old.what.clone(), note].into_iter().find_map(|what| {
             let render = Render {
-                song: old.song.clone(),
+                song: was.clone(),
                 recordings: old.recordings.clone(),
                 what,
                 rate: RATE,
@@ -132,13 +136,26 @@ impl ToCompare {
                 let (loud, off) = render.loudness_of(song, &goes_on).ok()??;
                 loud.filter(|_| off.is_empty())
             };
-            let was = loud(old.song.clone())?;
-            finds(was, |by| {
+            finds(loud(was.clone())?, |by| {
                 let steps = stage::levels::turned_down(&new, &self.all, by);
                 loud(new.clone().with(steps).ok()?)
             })
         })
     }
+}
+
+/// The song with everything off on the tracks that make no difference to how this one sounds. Playing them takes most of the time.
+fn without_the_others(song: &Records, track: Id) -> Option<Records> {
+    let mut steps = vec![];
+    for other in translator::idle_but(song, &[track]) {
+        let all = song.naming_of(other, Kind::Node);
+        let all = all.filter(|id| {
+            let node = song.get(*id);
+            node.is_some_and(|node| node.owner() == Some(other) && node.get("own").is_none())
+        });
+        steps.extend(all.map(|id| Step::set(id, "on", false)));
+    }
+    song.clone().with(steps).ok()
 }
 
 /// By how many dB the new one goes down, in whole tenths, for it to be as loud as `old`. `new` says how loud it is then.

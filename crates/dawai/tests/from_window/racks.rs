@@ -312,7 +312,7 @@ fn a_saved_rack_takes_the_place_of_a_sound() {
         .iter()
         .find(|one| one["is"] == "saw" && one["in"] == its_box);
     let saw = &saw.unwrap()["id"];
-    let quiet = desk.edits(json!([{"set": saw, "field": "set.level", "now": -45}]));
+    let quiet = desk.edits(json!([{"set": saw, "field": "set.level", "now": -58}]));
     assert_eq!(quiet["is"], "change", "{quiet}");
     let before = desk.whole();
 

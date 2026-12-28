@@ -4,7 +4,7 @@ use common::*;
 use engine::{CableId, Ready, Render, Start};
 use song::{Id, Kind, Part, Value};
 use time::Ticks;
-use translator::{cable_id, node_id, shut_all_but, unheard_but};
+use translator::{cable_id, idle_but, node_id, shut_all_but, unheard_but};
 
 /// A drum group with a kick and a hat in it, a bass that ducks under the whole group, and a reverb that the bass and the
 /// hat send to. All but the kick and the hat go to the final mix.
@@ -129,8 +129,11 @@ fn a_group_that_isnt_heard_still_triggers_what_is() {
         reverb,
         ..
     } = mix;
+    let idle = |mix: &Mix| sorted_ids(&idle_but(mix.desk.song.records(), &[bass]));
+    assert_eq!(idle(&mix), sorted_ids(&[kick, hat, drums]));
     let duck = mix.desk.node(bass, "compressor", &[]);
     mix.desk.join(drums, "raw", duck, "trigger", None);
+    assert!(idle(&mix).is_empty(), "all of the group plays a part");
     assert_eq!(
         mix.goes_on(&[bass]),
         sorted(vec![

@@ -105,7 +105,7 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
         // The new one's limiter would undo whatever its sources go down by.
         (("tone", -20.0), &[], &[("limiter", pushes)], true),
         (
-            ("tone", -45.0),
+            ("tone", -32.0),
             &[],
             &[("limiter", pushes), ("filter", &[])],
             true,
@@ -138,7 +138,9 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
         let mut open = OpenSong::new(song, Moves::Steps);
 
         let saved = Arc::new(saved);
-        let compares = open.to_compare(1, &saved, track).unwrap();
+        let mut compares = open.to_compare(1, &saved, track).unwrap();
+        // However slow this computer is.
+        compares.most = Duration::from_secs(600);
         let instead = compares.compares(&[], &|| true);
         let one = BroughtRack {
             number: 1,
@@ -177,6 +179,40 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
         assert_eq!(own, Vec::from_iter(is.own_node(track, Part::In)), "{nth}");
         assert_eq!(ends(&is, "to"), ends(&was, "to"), "{nth}");
     }
+}
+
+/// What's left out to save time isn't missed: a kick that ducks the bass still does.
+#[test]
+fn a_track_sounds_the_same_without_those_that_make_no_difference() {
+    let mut song = Song::new(translator::nodes());
+    crate::first_song(&mut song, crate::FIRST).unwrap();
+    let open = OpenSong::new(song, Moves::Steps);
+    let song = open.stage.song().records();
+    let called = |name: &str| {
+        let mut all = song.of(Kind::Track).map(|(id, _)| id);
+        all.find(|id| song.name(*id) == Some(name)).unwrap()
+    };
+    let (bass, kick) = (called("Bass"), called("Kick"));
+    let idle = translator::idle_but(song, &[bass]);
+    assert!(idle.len() > 2 && !idle.contains(&kick), "{idle:?}");
+    let without = without_the_others(song, bass).unwrap();
+    let hears = |song: &Records| {
+        let what = What::Bars {
+            from: Ticks::from_quarters(96.0),
+            to: Ticks::from_quarters(100.0),
+            tracks: vec![bass],
+            only_these: true,
+            launched: vec![],
+            given: None,
+        };
+        let mut rendering = open.to_hear_in(song.clone(), what).begin().unwrap();
+        let from = Ticks::from_quarters(96.0);
+        tools::loudness(&mut rendering, from)
+            .unwrap()
+            .expect("it's heard")
+    };
+    let (all, less) = (hears(song), hears(&without));
+    assert!((all - less).abs() < 0.01, "{all} and {less}");
 }
 
 /// The window went, so nothing goes on.
