@@ -1,9 +1,10 @@
-//! The numbers that nodes show, such as how far a compressor turns the sound down, for whoever draws them. Only for the nodes that
+//! The numbers that nodes show, such as how far a compressor turns the sound down, and where cables have their settings, for whoever
+//! draws them. Only for the nodes that
 //! somebody asks for. As with [`levels`](crate::levels), the audio thread writes with single steps, and the other thread takes what's
 //! there and leaves nothing, so nobody waits.
 use crate::plan::NodeId;
-use kit::describe::Setting;
-use kit::engine::SHOWS;
+use kit::describe::{Def, Setting};
+use kit::engine::{Given, SHOWS};
 use kit::{Which, Wide};
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
@@ -12,9 +13,18 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 /// Belongs to one plan. The player has it, and its [`Remote`](crate::Remote) too.
 pub(crate) type Readings = Arc<[Reading]>;
 
+/// Which number of a node it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Number {
+    /// One that it shows, by its id in `shows`.
+    Shown(&'static str),
+    /// Where the cables have this setting, with what it's set to in it.
+    Moved(&'static str),
+}
+
 /// One number of a node since it was last taken: the least and the most, over all its voices that sound. The most says how far a
 /// compressor went, and the least whether a gate was ever open.
-pub(crate) type Read = (NodeId, &'static str, [f32; 2]);
+pub(crate) type Read = (NodeId, Number, [f32; 2]);
 
 pub(crate) struct Reading {
     node: NodeId,
@@ -22,6 +32,8 @@ pub(crate) struct Reading {
     wanted: AtomicBool,
     /// Each with its id, in the order the node shows them.
     numbers: Box<[(&'static str, Span)]>,
+    /// The settings that a cable moves: which one of the node's it is, and what the node gets for it.
+    moved: Box<[(usize, &'static Setting, Span)]>,
 }
 
 /// The least and the most, as the bits of an `f32`. Neither is finite while there's nothing.
@@ -65,11 +77,13 @@ impl Span {
 }
 
 impl Reading {
-    pub fn new(node: NodeId, shows: &[Setting]) -> Reading {
+    /// `moved` are the places of the settings that a cable moves.
+    pub fn new(node: NodeId, is: &'static Def, moved: &[usize]) -> Reading {
         Reading {
             node,
             wanted: AtomicBool::new(false),
-            numbers: shows.iter().map(|show| (show.id, Span::new())).collect(),
+            numbers: (is.shows.iter().map(|show| (show.id, Span::new()))).collect(),
+            moved: (moved.iter().map(|&at| (at, &is.settings[at], Span::new()))).collect(),
         }
     }
 
@@ -82,6 +96,25 @@ impl Reading {
         }
     }
 
+    /// Takes in where cables have its settings in this block, for these of its voices. `given` is what the node gets for each.
+    pub fn sees<'a, const V: usize>(
+        &self,
+        voices: Which<V>,
+        given: impl Fn(usize) -> Given<'a, V>,
+    ) {
+        for (at, _, span) in &self.moved {
+            let given = given(*at);
+            let every = given
+                .every
+                .map_or(std::slice::from_ref(&given.to), |x| &x[..]);
+            for x in every {
+                let all = x.0.iter().zip(voices.0);
+                let sounds = all.filter(|(x, sounds)| *sounds && x.is_finite());
+                sounds.for_each(|(x, _)| span.hear(*x));
+            }
+        }
+    }
+
     /// It starts with nothing each time somebody begins to ask, so nobody gets a number from long ago.
     fn want(&self, wanted: bool) {
         if wanted && !self.wanted.load(Relaxed) {
@@ -91,8 +124,14 @@ impl Reading {
     }
 
     fn take(&self) -> impl Iterator<Item = Read> {
-        let all = self.numbers.iter();
-        all.filter_map(|(id, span)| Some((self.node, *id, span.take()?)))
+        let shown = self.numbers.iter();
+        let shown = shown.filter_map(|(id, span)| Some((Number::Shown(id), span.take()?)));
+        let moved = self.moved.iter().filter_map(|(_, of, span)| {
+            Some((Number::Moved(of.id), span.take()?.map(|x| of.from_got(x))))
+        });
+        shown
+            .chain(moved)
+            .map(|(which, span)| (self.node, which, span))
     }
 }
 

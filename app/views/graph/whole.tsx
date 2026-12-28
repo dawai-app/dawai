@@ -51,7 +51,7 @@ export function WholeSong({ part: { song, now, act, open }, keeping, tracks, sel
 }
 
 /** Marks the frame with each side that the whole song goes on beyond, for the shade there. */
-function useMore(content: RefObject<HTMLDivElement | null>) {
+export function useMore(content: RefObject<HTMLDivElement | null>) {
   const frame = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const at = content.current!.parentElement!;

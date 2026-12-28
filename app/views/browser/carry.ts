@@ -1,7 +1,7 @@
 // Where a row of the browser can be let go, and what's said meanwhile. The drag itself is the one that moves devices:
 // graph/move.tsx. Say only what's certain: whether dawai takes it is its own to say, at the drop.
 import { NEW, type Place } from "../graph/places.ts";
-import { nearestPlace, trackAt, type Aim } from "../graph/move.tsx";
+import { nearestPlace, notInNotes, trackAt, type Aim } from "../graph/move.tsx";
 import { channels, type Song, type Track } from "../model.ts";
 
 /** Where it was let go: a track, or without one a new track. `instead`: it takes the place of the track's sound. `place`:
@@ -14,7 +14,7 @@ export type Sort = "effect" | "sample" | "instrument" | `rack ${"effect" | "cont
 /** It has no sound of its own, and others play through it. */
 const playsOthers = (t: Track) => !t.free && !t.nodes.some((n) => n.holds || !n.takes);
 
-export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }, drop: (at: Drop) => void): Aim {
+export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }, drop: (at: Drop) => void, once?: string /* an effect's name, when it can't go in a Notes box */): Aim {
   const under = document.elementFromPoint(pointer.x, pointer.y);
   if (!under) return {};
   // A rack of effects, or of only controls, goes where an effect does. An instrument rack goes where an instrument does.
@@ -43,6 +43,7 @@ export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }
     // An open rack is drawn as a frame with its devices beside it, so there are places between them.
     const open = (rack: string) => !!graph!.querySelector(`[data-rack][data-box-id="${CSS.escape(rack)}"]:not([data-part])`);
     const nearest = graph && nearestPlace(graph, track, NEW, pointer, false, open);
+    if (once && nearest && nearest.place.on !== track.id) return { says: notInNotes(once), cannot: true, over: nearest.ground };
     return { says: `To ${track.name}`, ...(nearest ? { line: nearest.line, over: nearest.ground } : mark), go: () => drop({ to: track.id, place: nearest?.place }) };
   }
   if (track.id === "main" || playsOthers(track as Track)) return { says: `Only effects can go on ${track.name}`, cannot: true, ...mark };

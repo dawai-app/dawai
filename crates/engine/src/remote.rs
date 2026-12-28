@@ -5,7 +5,7 @@ use crate::notes_box::V;
 use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
 use crate::player::tries::Try;
-use crate::readings::Reader;
+use crate::readings::{Number, Reader};
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
@@ -705,9 +705,10 @@ impl Remote {
         self.readings.watch(nodes);
     }
 
-    /// The numbers that those nodes show, by their ids in `shows`: the least and the most since this was last asked, over all the
-    /// voices that sound, in the number's own unit. One that isn't there hasn't run since, or is off or has failed.
-    pub fn readings(&mut self) -> Vec<(NodeId, &'static str, [f32; 2])> {
+    /// The numbers that those nodes show, and where cables have their settings: the least and the most since this was last asked, over all the
+    /// voices that sound, in the number's own unit. One that isn't there hasn't run since, or is off or has failed. In a
+    /// Notes box where no note sounds, a setting is where a new note would begin.
+    pub fn readings(&mut self) -> Vec<(NodeId, Number, [f32; 2])> {
         self.readings.take()
     }
 

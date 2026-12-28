@@ -15,7 +15,7 @@ const answered = async (page: Page) => { await frames(page); await page.waitForF
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const headings = async (page: Page) => (await panel(page).locator(".day .where").allInnerTexts()).join(" | ");
 const added = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).filter((s) => "do" in s && s.do === "add_node"));
-const chosen = (page: Page) => page.locator("[data-box-id]:has([aria-pressed=true])").first().innerText();
+const chosen = (page: Page) => page.locator("[data-box-id]:has([data-item][aria-pressed=true])").first().innerText();
 
 test("on a track without a Notes box: where it says things go, searching, refused, and added", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
@@ -76,7 +76,7 @@ test("on a track with several Notes boxes, and one without a sound", async () =>
 
 test("an Envelope is added and given the filter's cutoff, from the keyboard alone", async () => {
   const { page, faults } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
-  const filter = page.locator(`[data-box-id="${boxed().filter}"] [aria-pressed]`);
+  const filter = page.locator(`[data-box-id="${boxed().filter}"] [data-item][aria-pressed]`);
   await filter.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");

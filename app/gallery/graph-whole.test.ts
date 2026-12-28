@@ -53,7 +53,7 @@ test("tracks that others go into stand to their right, Master last, with thick o
   // Arrows go along a track's devices.
   await title(page, "Perc").focus();
   await page.keyboard.press("Tab");
-  await page.waitForFunction(() => document.activeElement?.textContent === "Feed");
+  await page.waitForFunction(() => document.activeElement?.textContent?.startsWith("Send to "));
   assert.deepEqual(faults, []);
 });
 

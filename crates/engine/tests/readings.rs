@@ -229,3 +229,111 @@ fn a_notes_box_takes_only_the_voices_that_sound() {
     plays.on(4_800);
     assert_eq!(plays.shown(shows), None, "both are over");
 }
+
+impl Plays {
+    /// The settings of all watched nodes that cables move, each with the least and the most.
+    fn moved(&mut self) -> Vec<(NodeId, &'static str, [f32; 2])> {
+        let all = self.remote.readings().into_iter();
+        let moved = all.filter_map(|(node, which, span)| match which {
+            Number::Moved(id) => Some((node, id, span)),
+            Number::Shown(_) => None,
+        });
+        moved.collect()
+    }
+}
+
+#[test]
+fn a_level_that_cables_move_is_told_with_what_its_set_to_and_not_after_the_cable_is_gone() {
+    let mut w = Write::default();
+    let energy = w.node("macro", &[("value", Set::Still(50.0))]);
+    let wobble = w.node("lfo", &[("cycle", Set::Still(1.0))]);
+    w.track();
+    let tone = w.node("test_tone", &[]);
+    let level = w.node("level", &[("level", Set::Still(-20.0))]);
+    w.chain(&[tone, level]);
+    w.cable(energy, level, Goes::Setting("level", 10.0));
+    let sways = w.cable(wobble, level, Goes::Setting("pan", 40.0));
+    let plan = w.plan(tempo(120.0), level);
+    let mut without = plan.clone();
+    without.cables.retain(|cable| cable.id != sways);
+    let mut plays = Plays::new(&plan);
+    plays.on(4_800);
+    assert_eq!(plays.moved(), [], "nobody has asked for it");
+    plays.remote.watch(&[level]);
+    // A whole cycle.
+    plays.on(24_000);
+    let all = plays.moved();
+    let [(_, "level", [low, high]), (_, "pan", [left, right])] = all[..] else {
+        panic!("{all:?}");
+    };
+    near(low, -15.0, 0.01);
+    near(high, -15.0, 0.01);
+    let wide = right - left;
+    assert!(wide > 38.0 && right < 40.1, "{left} to {right}");
+    // A hand on the same knobs: what the cables add comes on top.
+    plays.remote.turn(level, "level", -40.0).unwrap();
+    plays.remote.turn(level, "pan", -50.0).unwrap();
+    plays.on(4_800);
+    plays.moved();
+    plays.on(24_000);
+    let all = plays.moved();
+    near(all[0].2[1], -35.0, 0.01);
+    near(all[1].2[0], left - 50.0, 0.5);
+    near(all[1].2[1], right - 50.0, 0.5);
+    // At its lowest it's silent, and that has a number too.
+    plays.remote.turn(level, "level", -60.0).unwrap();
+    plays.remote.turn(energy, "value", 0.0).unwrap();
+    plays.on(4_800);
+    plays.moved();
+    plays.on(1_200);
+    assert_eq!(plays.moved()[0].2, [-60.0; 2]);
+
+    plays.remote.change(without, When::Now, &[]).unwrap();
+    plays.on(4_800);
+    plays.moved();
+    plays.on(1_200);
+    let left: Vec<_> = plays.moved().iter().map(|one| one.1).collect();
+    assert_eq!(left, ["level"]);
+}
+
+#[test]
+fn a_setting_in_a_notes_box_is_told_over_the_notes_that_sound() {
+    let mut w = Write::default();
+    let still = Set::Still;
+    let notes = w.notes_box(&[("release", still(5.0)), ("sustain", still(100.0))]);
+    let tone = w.inside(notes, "test_shows", &[]);
+    let filter = w.inside(notes, "filter", &[("cutoff", still(200.0))]);
+    let opens = [("attack", still(1.0)), ("decay", still(1_000.0))];
+    let opens = w.inside(notes, "envelope", &opens);
+    w.cable(opens, filter, Goes::Setting("cutoff", 24.0));
+    w.chain(&[tone, filter, notes]);
+    // At half a second and at three quarters. Both end after a second and a quarter.
+    w.plays(once([note(960, 1_440, 60, 127), note(1_440, 960, 64, 127)]));
+    let mut plays = Plays::new(&w.plan(tempo(120.0), notes));
+    plays.remote.watch(&[filter]);
+    let mut now = |samples: usize| {
+        plays.on(samples);
+        plays.moved();
+        plays.on(320);
+        let all = plays.moved();
+        let [(node, "cutoff", span)] = all[..] else {
+            panic!("{all:?}");
+        };
+        assert_eq!(node, filter);
+        span
+    };
+    assert_eq!(now(12_000), [200.0; 2], "where a note would begin");
+    let [least, most] = now(11_680 + 11_520);
+    assert!(
+        least > 210.0 && most < 700.0 && most / least < 1.2,
+        "{least} to {most}"
+    );
+    // The second has just begun, and the first is further down.
+    let [least, most] = now(640);
+    assert!(
+        least > 210.0 && least < 600.0 && most > 700.0 && most < 801.0,
+        "{least} to {most}"
+    );
+    now(24_000);
+    assert_eq!(now(9_600), [200.0; 2], "both are over");
+}
