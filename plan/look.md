@@ -141,6 +141,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **A track whose sound reaches nothing** is dim in all three views as a muted one is, and its name stays readable. A launched clip on it says "Not heard".
 - **A sample under "This song"** in the browser has "Rename" and "Remove" in its menu: a right click, or Cmd Enter on its row. In the wide browser "⋯" on the row opens it too. The name is typed where it stands. Remove acts at once, and a notice has Undo. While something plays it, it stays and its row says what: "“Chop” can’t be removed while Sampler on Bass plays it."
 - **Listening in the browser:** a press on a row plays it, and "Playing" stands on it for as long as it's heard. A drum plays again at every press.
+  - **The browser's foot** shows the sound that was last listened to: a button that plays or stops it, its name, and under that its waveform, with a thin line that moves while it plays. It's the same preview as a press on the row. Before anything was listened to it says "Click to preview. Drag to a track.", and it's as high either way. "Import…" is always there.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent, their levels as when muted. The top bar says "Solo: Kick", with "Clear solo", which clears everyone's and can be pressed by anyone, like S.
   - **An agent soloed:** then its shape and name. **You soloed:** no shape and no name. **Two of them soloed different tracks:** only their shapes, and pointing at them says who did what.

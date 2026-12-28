@@ -24,13 +24,20 @@ const playing = new WeakMap<Dawai, () => void>();
 /** A pause, or "Silence it", has ended it. */
 export const quiet = (dawai: Dawai) => playing.get(dawai)?.();
 
+/** dawai's waveform of what was heard. `since`: when its sound began, by `performance.now()`. */
+export interface Wave { seconds: number; parts: number[]; since: number }
+
 /** `over` is called when it ends by anything but what this gives back, which stops it. `said`: why nothing is heard, in a
  *  few words. `wrong`: why dawai wouldn't play it. `heard`: how long it's heard, in ms, if that's shorter than it's held:
- *  `over` is then called at that time too, and the note is left to ring until something else ends it. */
+ *  `over` is then called at that time too, and the note is left to ring until something else ends it.
+ *  `shaped` is called with its waveform, which comes a moment later, also if it has been stopped by then. Once another sound
+ *  is pressed, this one's is left out. */
 export function listening(dawai: Dawai, ask: Dawai["ask"]) {
-  return (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number): (() => void) => {
+  return (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number, shaped?: (wave: Wave) => void): (() => void) => {
     quiet(dawai);
     const note = nextNote();
+    let since = performance.now();
+    dawai.waveform = (m) => { if (m.note === note) shaped?.({ seconds: m.seconds, parts: m.parts, since }); };
     let { turn, playing: was } = dawai.known().playback, done = false;
     const stop = () => {
       if (done) return;
@@ -60,6 +67,7 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
     playing.set(dawai, () => ended());
     const sound = "sound" in what ? { sound: what.sound } : "in_folder" in what ? { in_folder: what.in_folder } : { sample: what.sample as Id };
     void ask("try_sound", { ...sound, velocity: 100, note }).then((o) => {
+      if ("in_folder" in what) since = performance.now(); // it's read first, and begins about now
       if (o.is === "refused") ended(undefined, `You didn’t hear it: ${reason(o.why)}`);
       else if (o.is !== "done") ended();
       else if (o.silent) ended(UNHEARD[o.silent]);
