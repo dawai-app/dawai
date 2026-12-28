@@ -62,7 +62,7 @@ function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { s
   useEffect(() => {
     if (take && !first) (at.current!.querySelector<HTMLElement>(chooses ? ".plays select, .plays button, .recordings button" : "button") ?? at.current!.querySelector("button")!).focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   }, [node.id, take]);
-  const listens = node.hears && <div className="hears"><Listens key={node.id} song={song} track={track} node={node} act={act} /><Taken song={song} node={node} act={act} /></div>;
+  const listens = node.hears && <div className="hears"><Listens key={node.id} song={song} node={node} act={act} always /><Taken song={song} node={node} act={act} /></div>;
   return (
     <div ref={at} className="lane box-panel" data-box-id={node.id} role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
       <div className="top">

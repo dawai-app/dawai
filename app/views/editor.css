@@ -72,8 +72,8 @@
 .typed.shown input { padding: 0 6px; min-height: var(--size-small); }
 /* “Listens to”, under a box with a trigger and in its panel. */
 .listens { display: grid; justify-items: start; gap: 3px; }
-.listens > .node { grid-auto-flow: column; align-items: center; gap: 6px; padding: 4px 4px 4px 11px; white-space: nowrap; }
-.listens .menu { max-width: 190px; }
+.listens > .node { white-space: nowrap; }
+.listens > .node > .button { display: flex; align-items: center; min-height: 28px; }
 .listens .bad { position: relative; z-index: 1; background: var(--well); margin: 0; max-width: 230px; color: var(--alarm); font-size: var(--text-small); }
 .box-panel .hears { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 18px; padding-top: 12px; }
 .box-panel .hears p.dim { margin: 0; align-self: center; }

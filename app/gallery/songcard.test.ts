@@ -67,14 +67,14 @@ test("a box’s menu moves, duplicates and removes it from the keyboard, and the
     const all = await menu.getByRole("menuitem").evaluateAll((all) => all.map((e) => `${e.children[1]!.textContent}${e.hasAttribute("data-cannot") ? ` (${e.getAttribute("data-hint")})` : ""}`));
     return all.filter((x) => /Duplicate|Move|Remove/.test(x));
   };
-  assert.deepEqual(await items("Filter"), ["Duplicate", "Move earlier (It’s first already.)", "Move later", "Remove"]);
+  assert.deepEqual(await items("Filter"), ["Duplicate", "Move earlier (It’s first already.)", "Move later", "Move to…", "Remove"]);
   assert.deepEqual(await problems(page), []);
   await close();
-  assert.deepEqual(await items("Compressor"), ["Duplicate", "Move earlier", "Move later", "Remove"]);
+  assert.deepEqual(await items("Compressor"), ["Duplicate", "Move earlier", "Move later", "Move to…", "Remove"]);
   await close();
-  assert.deepEqual(await items("Stutter"), ["Duplicate", "Move earlier", "Move later (It’s last already.)", "Remove"]);
+  assert.deepEqual(await items("Stutter"), ["Duplicate", "Move earlier", "Move later (It’s last already.)", "Move to…", "Remove"]);
   await close();
-  assert.deepEqual(await items("Saw"), ["Duplicate", "Remove"], "a source has no place in the order");
+  assert.deepEqual(await items("Saw"), ["Duplicate", "Move to… (Only effects and whole Notes boxes can move to another track.)", "Remove"], "a source has no place in the order");
   await close();
   /** Chooses one in a box’s menu with the keyboard. `did`: what the pretend program then does. */
   const choose = async (name: string, item: string, did: unknown = []) => {
