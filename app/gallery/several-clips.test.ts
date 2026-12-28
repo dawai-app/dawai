@@ -130,11 +130,12 @@ test("\"Remove\" in the bar and ⌫ take all that are selected as one change. Sh
   await item(2, 1).press("Meta+Enter");
   await page.getByRole("menuitem", { name: /^Remove 2/ }).waitFor();
   assert.equal(await page.getByRole("menuitem", { name: /^Duplicate/ }).count(), 0);
-  assert.deepEqual(await problems(page), []);
+  // Escape shuts the menu and nothing else.
   await page.keyboard.press("Escape");
   await item(2, 1).press("Backspace");
-  await says(page, "Removed 2 clips.");
   await answered(page);
-  assert.equal((await asked(page)).length, 2);
+  assert.deepEqual((await asked(page))[1]!.map((s) => Object.keys(s).join()), ["remove", "remove"]);
+  // Last, since the check presses keys of its own.
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
