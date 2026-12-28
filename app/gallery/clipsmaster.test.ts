@@ -86,7 +86,7 @@ test("a send’s letter opens its track, and pressing it again leaves the panel 
 test("a change that starts waiting doesn’t bring the next 8 bars where they’d take the mixer’s room", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=mixing"), { bass } = mixing(), mixer = page.locator(".clips .strips"), next = page.locator(".road.next");
   await mixer.waitFor();
-  await sized(page, 1080, 720);
+  await sized(page, 1080, 800);
   await page.locator(`.clips [data-track-name="${bass}"]`).press("Enter");
   assert.equal(await open(page), 1);
   assert.equal(await mixer.isVisible(), true);
@@ -101,7 +101,7 @@ test("a change that starts waiting doesn’t bring the next 8 bars where they’
   // With the panel shut, or with room for both, they're there.
   await sized(page, 1440, 900);
   assert.deepEqual([await next.isVisible(), await mixer.isVisible()], [true, true]);
-  await sized(page, 1080, 720);
+  await sized(page, 1080, 800);
   await page.keyboard.press("Escape");
   assert.equal(await open(page), 0);
   assert.deepEqual([await next.isVisible(), await mixer.isVisible()], [true, true]);
