@@ -53,7 +53,7 @@ export function CableCuts({ cables, act }: { cables: readonly Drawn[]; act: Act 
   }, []);
   const take = (link: string) => void Promise.resolve(act.unlink(link)).then((no) => no && act.cableSaid?.(no));
   return (<>
-    <svg ref={lines} className="cable-cuts" aria-hidden>{cables.flatMap(({ kind, from, by, to, cut }, i) => (cut ? [<path key={i} data-cable={i} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />] : []))}</svg>
+    <svg ref={lines} className="cable-cuts" aria-hidden>{cables.flatMap(({ kind, from, by, to, cut }, i) => (cut ? [<path key={i} data-cable={i} data-kind={kind} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />] : []))}</svg>
     {asked && <ActionsAt at={asked} label={asked.cut.title} onClose={() => ask(undefined)}
       items={asked.cut.items.map(({ link, name, why }, i) => ({ name, cannot: why, ...(!i && { heading: asked.cut.title }), onPress: () => link !== undefined && take(link) }))} />}
   </>);

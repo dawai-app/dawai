@@ -80,7 +80,7 @@ test("let go on a device it asks which setting, on nothing the cable is gone, an
 
 test("a thin cable that's pressed can be taken off, and so can the knob's mapping from its menu", async () => {
   const { page, faults } = await graph();
-  const cable = page.locator(".cable-cuts path").first();
+  const cable = page.locator(".cable-cuts path[data-kind=control]").first();
   await cable.waitFor({ state: "attached" });
   // A point of the line with no device over it.
   const at = await cable.evaluate((p: SVGPathElement) => {
