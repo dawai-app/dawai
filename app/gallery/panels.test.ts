@@ -197,3 +197,13 @@ test("a long agent's name gives way in Agents, so every button stays in sight, a
     await gallery.done(page);
   }
 });
+
+test("a long agent's name stays inside Agents on the dim line for what was only performed", async () => {
+  const name = "Claude Code reviewer of the second take";
+  const { page, faults } = await gallery.open("view=Song&state=usual");
+  await page.setViewportSize(SMALL);
+  await page.evaluate((name) => (window as unknown as { agent: (f: () => object) => void }).agent(() => ({ happened: [{ id: "e9", who: { name, shape: 1 }, text: "looped bars 1–4", when: "", edit: false }] })), name);
+  await panel(page, "Agents").getByText("looped bars 1–4").waitFor();
+  await fits(page);
+  assert.deepEqual(faults, []);
+});
