@@ -64,7 +64,7 @@ test("a box’s menu moves, duplicates and removes it from the keyboard, and the
     await box(name).focus();
     await page.keyboard.press("ControlOrMeta+Enter");
     await menu.waitFor();
-    const all = await menu.getByRole("menuitem").evaluateAll((all) => all.map((e) => `${e.children[1]!.textContent}${e.hasAttribute("data-cannot") ? ` (${e.getAttribute("title")})` : ""}`));
+    const all = await menu.getByRole("menuitem").evaluateAll((all) => all.map((e) => `${e.children[1]!.textContent}${e.hasAttribute("data-cannot") ? ` (${e.getAttribute("data-hint")})` : ""}`));
     return all.filter((x) => /Duplicate|Move|Remove/.test(x));
   };
   assert.deepEqual(await items("Filter"), ["Duplicate", "Move earlier (It’s first already.)", "Move later", "Remove"]);

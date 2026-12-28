@@ -1,0 +1,20 @@
+/* What isn't in use steps back: dim words with no ground until its track is pointed at, chosen or has the keyboard. Only
+   colour and opacity change, so nothing moves and each can still be pressed. plan/look.md, "Off and quiet are two things". */
+/* A track's row in Song: Mute and Solo that are off. */
+.song-track:not(.selected, :hover, :focus-within) .two > :is(.mute, .solo)[aria-pressed="false"]:not(.waiting),
+/* Its column under the clips, and Stop where no clip plays. See `usePointed` for `data-pointed` and `data-keys`. */
+.clips .strip:not([data-chosen], [data-pointed], [data-keys], :hover, :focus-within) .two > :is(.mute, .solo)[aria-pressed="false"]:not(.waiting),
+.clips .stops > [data-idle]:not([data-chosen], [data-pointed], [data-keys], :hover, :focus-within) > .stop:not(.waiting),
+/* Master's "+ Add", in Song and beside the clips. */
+.master-row:not(.selected, :hover, :focus-within) .master-add > .button,
+.clips-master:not(:hover, :focus-within, :has(.mx-name[aria-pressed="true"])) .mx-add > .button { color: var(--dim); background: none; }
+/* Of a track's clip buttons in Song only the one that plays or waits shows, until then. The others keep their room. */
+.song-track:not(.selected, :hover, :focus-within) .launches > :is(.launch:not(.playing, .unheard, .waiting), span) { opacity: 0; }
+/* The names of scenes are plain dim words. */
+.clips .rows .row-launch .button { color: var(--dim); }
+.clips .rows .row-launch .button:not(:hover) { background: none; }
+/* Drawn in, unless less motion was asked for. */
+@media (prefers-reduced-motion: no-preference) {
+  .launches > * { transition: opacity 0.1s; }
+  :is(.song-track, .strip) .two > [aria-pressed="false"], .stops .stop, :is(.master-add, .mx-add) > .button { transition: color 0.1s, background-color 0.1s; }
+}

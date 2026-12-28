@@ -149,10 +149,10 @@ test("a send in use turns its own amount, and a fifth track sent to makes three 
   await more.waitFor();
   assert.equal(await strip(page, ids.snare).locator(".track-sends > .send-knobs > .send").count(), 3);
   // Neither of the two that have no place is used: it's dim, and names them.
-  assert.equal(await more.getAttribute("title"), "D Crushed, E Tape");
+  assert.equal(await more.getAttribute("data-hint"), "D Crushed, E Tape");
   assert.equal(await strip(page, ids.snare).locator(".send-more.idle").count(), 1);
   assert.equal(await strip(page, ids.kick).locator(".send-more.idle").count(), 0, "Kick's Tape is in use");
-  assert.equal(await strip(page, ids.kick).getByRole("button", { name: "+2 more sends of Kick" }).getAttribute("title"), "D Crushed, E Tape −12 dB");
+  assert.equal(await strip(page, ids.kick).getByRole("button", { name: "+2 more sends of Kick" }).getAttribute("data-hint"), "D Crushed, E Tape −12 dB");
   await clean(page, "five");
   await more.press("Enter");
   const all = page.getByRole("dialog", { name: "Output of Snare" }).getByRole("group", { name: "Sends of Snare" });

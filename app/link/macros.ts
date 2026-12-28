@@ -26,7 +26,7 @@ export function settingAt(dawai: Dawai, to: MoveTarget) {
   return node && s ? { node, s } : undefined;
 }
 
-export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
+export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf" | "pin"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -76,6 +76,13 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
     macro: (id, value, exact) => void turn(id, "value", value, song.is(id as Ref, "node")?.name, exact),
     renameMacro: rename,
     renameRack: rename,
+    pin: async (id, on) => {
+      const knob = song.is(id as Ref, "node");
+      if (!knob) return;
+      const o = await change([{ set: knob.id, field: "pinned", ...(on && { now: true }) }]);
+      if (o.is !== "done") return tell(o, { name: knob.name, done: on ? "pinned" : "unpinned", doing: on ? "pinning" : "unpinning" });
+      notice("pinned knob", curly(`${on ? "Pinned" : "Unpinned"} ${knob.name}.`), o.number, { name: knob.name });
+    },
     laneOf: (to) => {
       const at = settingAt(dawai, to), id = at && `${at.node.id} ${at.s.id}`;
       return id !== undefined && dawai.lane(id) ? id : undefined;

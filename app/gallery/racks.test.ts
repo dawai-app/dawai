@@ -442,3 +442,48 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     assert.deepEqual(faults, []);
   }
 });
+
+test("a rack's knob is pinned from its menu, is in the track's colour in Pinned, shows its rack and is unpinned there", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  const row = page.getByRole("region", { name: "Pinned" }), pinned = row.locator(`.macro[data-macro="${ids.dirt}"]`);
+  const choose = async (knob: ReturnType<typeof row.getByRole>, item: string) => {
+    await knob.click({ button: "right" });
+    await page.getByRole("menuitem", { name: item }).click();
+    await answered(page);
+  };
+  const dirt = rack(page, ids.growl).getByRole("slider", { name: "Dirt" });
+  await dirt.waitFor();
+  await choose(dirt, "Pin");
+  assert.deepEqual((await asked(page)).at(-1), { set: ids.dirt, field: "pinned", now: true });
+  await pinned.waitFor();
+  await says(page, "Pinned Dirt.");
+  assert.equal(await pinned.getAttribute("aria-label"), "Dirt, Growl on Bass");
+  const stroke = (at: ReturnType<typeof row.locator>) => at.locator(".face .value").evaluate((e) => getComputedStyle(e).stroke);
+  assert.notEqual(await stroke(pinned), await stroke(row.locator(`.macro[data-macro]:not([data-macro="${ids.dirt}"])`).first()), "a macro of the song has no track's colour");
+  assert.deepEqual(await problems(page), []);
+  // While another macro is mapped, a rack's knob is dim in Pinned, as on its rack, and a press on it maps nothing.
+  const other = row.locator(`.macro[data-macro]:not([data-macro="${ids.dirt}"])`).first();
+  await other.locator("[popovertarget]").click();
+  await page.getByRole("button", { name: "+ Map to…" }).click();
+  assert.equal(await pinned.locator(".knob").getAttribute("data-pick"), "cannot");
+  const before = (await asked(page)).length;
+  await pinned.getByRole("slider", { name: "Dirt" }).click();
+  await answered(page);
+  assert.equal((await asked(page)).length, before, JSON.stringify((await asked(page)).at(-1)));
+  await page.keyboard.press("Escape");
+  // It isn't removed from here, and "Show its rack" goes to the rack, from Song too: in the panel below.
+  await page.keyboard.press("1");
+  await rack(page, ids.growl).waitFor({ state: "detached" });
+  const knob = pinned.getByRole("slider", { name: "Dirt" });
+  await knob.click({ button: "right" });
+  const items = await page.getByRole("menuitem").allInnerTexts();
+  assert.ok(!items.some((i) => i.startsWith("Remove") || i.startsWith("Map to macro")), items.join());
+  await page.getByRole("menuitem", { name: "Show its rack" }).click();
+  await page.waitForFunction((id) => document.activeElement?.closest("[data-box-id]")?.getAttribute("data-box-id") === id, ids.growl);
+  // Unpinned, it's still on its rack.
+  await choose(knob, "Unpin");
+  assert.deepEqual((await asked(page)).at(-1), { set: ids.dirt, field: "pinned" });
+  await pinned.waitFor({ state: "detached" });
+  await dirt.waitFor();
+  assert.deepEqual(faults, []);
+});

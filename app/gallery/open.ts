@@ -38,7 +38,7 @@ export async function openGallery() {
   const windows = new Map<Page, { faults: string[] }>(), free: Page[] = [], own = new Set<Page>();
 
   async function newWindow() {
-    const page = await (await browser.newContext({ viewport: SIZE })).newPage(), seen = { faults: [] as string[] };
+    const page = await (await browser.newContext({ viewport: SIZE, reducedMotion: "reduce" })).newPage(), seen = { faults: [] as string[] };
     page.on("pageerror", (e) => seen.faults.push(e.message));
     page.on("console", (m) => m.type() === "error" && seen.faults.push(m.text()));
     page.on("close", () => windows.delete(page));

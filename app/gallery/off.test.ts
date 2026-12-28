@@ -35,7 +35,7 @@ test("every place at once: the words or the A, and each goes once it's given bac
 
 test("\"Re-enable automation\": no pinned knob moves, it brings everything back, and says what that ended", async () => {
   const { page, faults } = await gallery.open("view=Song&state=off"), knob = page.locator(".pinned [role=slider]").first(), was = await knob.boundingBox();
-  assert.equal(await all(page).getAttribute("title"), "Re-enable automation. Off for Kick mute, Hats pan and 7 more.");
+  assert.equal(await all(page).getAttribute("data-hint"), "Re-enable automation. Off for Kick mute, Hats pan and 7 more.");
   assert.deepEqual(await problems(page), []);
   await all(page).press("Enter");
   await page.getByText("Automation is back on. 2 fades and a player ended.").waitFor();
@@ -55,7 +55,7 @@ test("a knob somebody holds is left out, one turned back says whose ramp ended, 
   await page.getByText("Automation is back on. Moss’s fade on Space ended.").waitFor();
   await all(page).click();
   await page.getByText("Automation is back on. 2 fades and a player ended.").or(page.getByText("Ana has hold of Energy, so its automation is still off.")).first().waitFor();
-  assert.equal(await all(page).getAttribute("title"), "Re-enable automation. Off for Energy.");
+  assert.equal(await all(page).getAttribute("data-hint"), "Re-enable automation. Off for Energy.");
   await page.getByRole("slider", { name: "Energy" }).click({ button: "right" });
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { macros: { back?: unknown }[] }) => object) => void }).agent((s) => ({ macros: s.macros.map((m) => ({ ...m, back: undefined })) })));
   await settled(page);

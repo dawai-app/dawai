@@ -1,7 +1,7 @@
 // The mixer for the panel below, under Song and Sound: a column for each track and one for Master, with the names of the
 // sends once, at the left. Who holds the panel (below.tsx) says what a press on a name or on one of Master's devices opens.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Amount, Icon, Level, Mute, Solo, trackVars, useMenu } from "../../look/index.ts";
+import { Amount, hinted, Icon, Level, Mute, Solo, trackVars, useMenu } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
@@ -124,7 +124,7 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
         <div ref={list} className="mx-list" role="group" aria-label="Master’s devices" onScroll={measure}>
           {items.map((x) => (
             <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={(x.bad ? "bad" : "") + (x.coming ? " coming" : "")} aria-pressed={!!chosen && x.holds.includes(chosen)}
-              aria-label={x.label} title={x.title} onClick={() => onPress(x.id)}>
+              aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
               {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
             </button>
           ))}

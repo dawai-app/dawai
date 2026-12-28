@@ -13,7 +13,7 @@ test("the buttons and keys jump, and a field still takes a comma", async () => {
   // Where the last jump was to. Two presses close together may be sent as one.
   const jumped = async () => { await answered(page); return pretend(page, (p) => p.heard.filter((m) => m.is === "jump").map((m) => (m as { at: number }).at).at(-1)); };
   // It's paused in bar 11. The sections start in bars 1, 9 and 25.
-  assert.equal(await button("Back").getAttribute("title"), "Back to “Drop”, bar 9 (,)");
+  assert.equal(await button("Back").getAttribute("data-hint"), "Back to “Drop”, bar 9 (,)");
   await page.keyboard.press(",");
   await page.keyboard.press(",");
   assert.equal(await jumped(), 0, "twice goes two places back");
@@ -22,7 +22,7 @@ test("the buttons and keys jump, and a field still takes a comma", async () => {
   assert.equal(await jumped(), 32);
   await button("On").click();
   assert.equal(await jumped(), 96);
-  assert.equal(await button("On").getAttribute("title"), "There’s no section after this one.");
+  assert.equal(await button("On").getAttribute("data-hint"), "There’s no section after this one.");
   await page.keyboard.press("Shift+Comma");
   assert.equal(await jumped(), 0);
   await page.keyboard.press("2");

@@ -1,7 +1,7 @@
 // How loud it all is: the button that stands with Master in all its places, and the panel it opens. The panel holds what
 // there is to do about it: the whole song's number and the aim, export, and measurements.
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button, useFrame } from "../look/index.ts";
+import { Button, hinted, useFrame } from "../look/index.ts";
 import type { Now } from "./model.ts";
 import "./loudness.css";
 
@@ -22,7 +22,7 @@ export function LoudnessButton({ now }: { now: Now }) {
   useLayoutEffect(write);
   useFrame(write);
   return (
-    <button type="button" className="button small quiet lufs" popoverTarget={PANEL} aria-haspopup="dialog" title="Loudness: target, export and measurements." onClick={(e) => pressed(e.currentTarget)}>
+    <button type="button" className="button small quiet lufs" popoverTarget={PANEL} aria-haspopup="dialog" {...hinted("Loudness: target, export and measurements.")} onClick={(e) => pressed(e.currentTarget)}>
       <b ref={number} /> <span className="dim">LUFS</span>
     </button>
   );

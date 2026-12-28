@@ -616,7 +616,7 @@ test("a typed loop asks once, on Enter, and Escape asks nothing. It fits beside 
 test("Double on a drum clip: a hit that's taken out of the second half is still in the first, and it's off when the loop would be over 64 bars", async () => {
   const { page, faults, clip, notes } = await drumming(), double = page.getByRole("button", { name: "Double", exact: true });
   const loop = page.getByRole("textbox", { name: "Loop", exact: true });
-  assert.equal(await double.getAttribute("title"), "Make the loop twice as long, with a copy in the second half");
+  assert.equal(await double.getAttribute("data-hint"), "Make the loop twice as long, with a copy in the second half");
   // What dawai does with it is tried in `song`. Here it says the same: every hit again, 8 beats on.
   await page.evaluate((id) => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()].flatMap((r) => (r.kind === "note" && r.in === id ? [r] : []));
@@ -641,7 +641,7 @@ test("Double on a drum clip: a hit that's taken out of the second half is still 
   await loop.press("Enter");
   await edits(page, 3);
   await page.locator("button[data-cannot]", { hasText: "Double" }).waitFor();
-  assert.equal(await double.getAttribute("title"), "A loop can’t be longer than 64 bars.");
+  assert.equal(await double.getAttribute("data-hint"), "A loop can’t be longer than 64 bars.");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
@@ -652,7 +652,7 @@ test("the note tools are dawai's list: a new one shows up, drums have no octaves
   const { page, faults, click, id, notes } = await writing(), tool = (name: string) => page.locator(".editor").getByRole("button", { name, exact: true });
   await pretend(page, (p) => { p.noteTools = [...p.noteTools, { id: "stutter", name: "Stutter", about: "Cuts each note in four.", pitch: false, settings: [] }]; p.cut(); });
   await tool("Stutter").waitFor();
-  assert.equal(await tool("Stutter").getAttribute("title"), "Cuts each note in four.");
+  assert.equal(await tool("Stutter").getAttribute("data-hint"), "Cuts each note in four.");
   await click(0.6, 36);
   await acts(page);
   await tool("Quantize").click();
@@ -661,7 +661,7 @@ test("the note tools are dawai's list: a new one shows up, drums have no octaves
   assert.deepEqual(await problems(page), []);
   await page.getByRole("button", { name: /^Grid:/ }).click();
   await page.getByRole("menuitemcheckbox", { name: "Off" }).or(page.getByRole("menuitem", { name: "Off" })).or(page.getByRole("menuitemradio", { name: "Off" })).click();
-  assert.deepEqual([await tool("Quantize").isDisabled(), await tool("Quantize").getAttribute("title"), await tool("Reverse").isDisabled()], [true, "The grid is off", false]);
+  assert.deepEqual([await tool("Quantize").isDisabled(), await tool("Quantize").getAttribute("data-hint"), await tool("Reverse").isDisabled()], [true, "The grid is off", false]);
   await tool("Octave up").waitFor();
   await page.getByRole("button", { name: "Drums", exact: true }).click();
   await tool("Reverse").waitFor();

@@ -2,7 +2,7 @@
 // as fit, whole, and "+3 more" opens Master in the panel below, where all of them are. The line never scrolls: a swipe
 // there moves the timeline, as everywhere in Song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Icon, Level, Mute } from "../../look/index.ts";
+import { hinted, Icon, Level, Mute } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { LoudnessButton } from "../loudness.tsx";
@@ -75,7 +75,7 @@ function Line({ song, act, master: m, chosen, onPress }: { song: Part["song"]; a
       <div className="master-devices" ref={list} role="group" aria-label="Master’s devices">
         {items.map((x, i) => (
           <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={[x.bad && "bad", x.coming && "coming", i >= fit && "over"].filter(Boolean).join(" ")} aria-pressed={!!chosen && x.holds.includes(chosen)}
-            aria-label={x.label} title={x.title} onClick={() => onPress(x.id)}>
+            aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
             {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
           </button>
         ))}

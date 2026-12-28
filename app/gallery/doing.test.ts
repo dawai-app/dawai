@@ -533,8 +533,8 @@ test("Song’s launch buttons: with twelve clips the playing one has a button, a
 
 test("“Back to the song” names the tracks that go back, and a moved knob doesn’t bring it up", async () => {
   const back = async (state: string) => (await open(`view=Song&state=${state}`)).page.getByRole("button", { name: "Back to Song", exact: true });
-  assert.equal(await (await back("waiting")).getAttribute("title"), "Perc");
-  assert.equal(await (await back("away")).getAttribute("title"), "Kick, Hats, Perc and 4 more");
+  assert.equal(await (await back("waiting")).getAttribute("data-hint"), "Perc");
+  assert.equal(await (await back("away")).getAttribute("data-hint"), "Kick, Hats, Perc and 4 more");
   assert.equal(await (await back("knobs")).count(), 0, "knobs held and ramping, and no track launched");
 });
 

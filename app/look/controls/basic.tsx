@@ -2,16 +2,17 @@ import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, ty
 import { backLine, isOff, mutingLine, offWords, type Back, type Setting } from "../dial.ts";
 import { useComing } from "./dials.tsx";
 import { useArrows } from "./arrows.ts";
+import { hinted } from "../hinted.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
 export const off = (yes: boolean | undefined) => (yes ? { inert: true, "data-off": true } : {});
 
 /** For a button that does nothing for now, though it's there. It keeps its place with the keyboard, and VoiceOver then
- *  reads out `why`. Pointing at it shows it. */
-export const cannotYet = (why: string | undefined, onPress?: () => void) => (why ? { "aria-disabled": true, "data-cannot": true, title: why } : { onClick: onPress });
+ *  reads out `why`. The bar at the bottom shows it. */
+export const cannotYet = (why: string | undefined, onPress?: () => void) => (why ? { "aria-disabled": true, "data-cannot": true, ...hinted(why) } : { onClick: onPress });
 
 /** `main`: the one bright button in its area. `quiet`: no background until pointed at. `alarm`: recording. */
-export function Button({ kind = "plain", small, on, hollow, waiting, keys, disabled, cannot, label, onPress, children, ...rest }: {
+export function Button({ kind = "plain", small, on, hollow, waiting, keys, disabled, cannot, label, onPress, children, title, ...rest }: {
   kind?: "plain" | "main" | "quiet" | "alarm";
   small?: boolean;
   on?: boolean; // makes it an on/off button
@@ -29,7 +30,7 @@ export function Button({ kind = "plain", small, on, hollow, waiting, keys, disab
 }) {
   return (
     <button type="button" className={`button ${kind}${small ? " small" : ""}${hollow ? " hollow" : ""}${waiting ? " waiting" : ""}`} aria-pressed={on} aria-label={label}
-      disabled={disabled} {...rest} {...cannotYet(cannot, onPress)}>
+      disabled={disabled} {...rest} {...hinted(title, label)} {...cannotYet(cannot, onPress)}>
       {kind === "alarm" && <span className="dot" aria-hidden />}
       {children}
       {keys && <kbd>{keys}</kbd>}
@@ -43,7 +44,7 @@ export function Mute({ track, on, back, coming, cannot, onPress }: { track: stri
   const next = useComing({ coming }), later = next && mutingLine(next);
   const said = `Mute ${track}` + (isOff({ back }) ? `, ${offWords(back!)}` : "") + (later ? `. ${later}.` : "");
   const { props, menu } = useBackMenu(`Mute ${track}`, undefined, back);
-  return <><button type="button" className={"button small mute hollow" + (later ? " waiting" : "")} aria-pressed={on} aria-label={said} title={later ?? (isOff({ back }) ? said : undefined)} {...cannotYet(cannot, onPress)} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
+  return <><button type="button" className={"button small mute hollow" + (later ? " waiting" : "")} aria-pressed={on} aria-label={said} {...hinted(later ?? (isOff({ back }) ? said : undefined), said)} {...cannotYet(cannot, onPress)} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
 }
 export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
   return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;

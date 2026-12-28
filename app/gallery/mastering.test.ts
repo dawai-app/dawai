@@ -118,7 +118,7 @@ test("Match finds the Push for the aim, sets it as one edit, and says how near i
   assert.equal(await push.getAttribute("aria-valuetext"), was);
   await loudness(page);
 
-  assert.equal(await part.getByRole("button", { name: START }).getAttribute("title"), "Turns Push on the Limiter.");
+  assert.equal(await part.getByRole("button", { name: START }).getAttribute("data-hint"), "Turns Push on the Limiter.");
   await finding(page);
   await finds(page, { push: 24, loudness: -9.8, reached: false, end: "up" });
   await says(page, "With Push all the way up, the song reaches −9.8 LUFS, not −9.");
@@ -154,7 +154,7 @@ test("Push isn't set once it's cancelled, or if the song has changed meanwhile",
   await loudness(page);
   const match = page.locator(".mastering").getByRole("button", { name: START, disabled: true });
   await match.waitFor();
-  assert.equal(await match.getAttribute("title"), "The Limiter is off.");
+  assert.equal(await match.getAttribute("data-hint"), "The Limiter is off.");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
