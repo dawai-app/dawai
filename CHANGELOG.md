@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- A bar at the bottom of the window says what the pointer is on, or what the keyboard has reached: its name, value, and the hint or why it can't be pressed. ([#1939](https://github.com/dawai-app/dawai/pull/1939))
+- A rack's knob can be pinned, from its menu, so it shows in the Pinned row; Show its rack goes to the rack. Grouping one device into a rack names it. ([#1933](https://github.com/dawai-app/dawai/pull/1933))
+- What isn't in use steps back: Mute and Solo that are off, a Stop where no clip plays, and numbered clip buttons that aren't playing or waiting are quieter until pointed at or chosen. ([#1936](https://github.com/dawai-app/dawai/pull/1936))
+- The loudness button sits with Master and opens what the Master tab had, and the red "Clipped" in the top bar is gone. ([#1937](https://github.com/dawai-app/dawai/pull/1937))
 - For building dawai: racks saved for every song now have a place on disk, with their recordings; nothing shows yet. ([#1934](https://github.com/dawai-app/dawai/pull/1934))
 - A sample, or a sound from one of your folders, can be dragged onto an empty slot in Clips: the track gets the sample, and the slot gets a clip that plays it once. ([#1929](https://github.com/dawai-app/dawai/pull/1929))
 - The browser's foot shows the sound you last listened to, with its waveform and a line that moves while it plays. ([#1931](https://github.com/dawai-app/dawai/pull/1931))
