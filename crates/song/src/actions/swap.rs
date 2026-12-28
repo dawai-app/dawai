@@ -473,8 +473,8 @@ impl SongDraft<'_> {
             let mut in_racks = vec![];
             if and_racks {
                 let records = draft.records();
-                let sources = Flow::new(records, track).sources();
-                let racks = sources.filter_map(|id| rules::rack_of(records, id));
+                let flow = Flow::new(records, track);
+                let racks = flow.sources().filter_map(|id| rules::rack_of(records, id));
                 for rack in racks.collect::<BTreeSet<Id>>() {
                     in_racks.extend(in_rack(records, rack)?);
                 }
