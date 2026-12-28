@@ -68,5 +68,5 @@ export function noticeActions({ song, act, trouble, line, selected, onSaid, open
     if (trouble || saved === undefined || list?.how !== "read" || !list.racks.some((r) => r.saved === saved)) return [];
     return [{ name: "Show it", onPress: () => { onSaid(m.id); showRack(saved); } }];
   };
-  return (m: Said) => [...inBrowser(m), ...hears(m), ...toSound(m), ...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)];
+  return (m: Said) => [...hears(m), ...toSound(m), ...(m.actions ?? []), ...inBrowser(m), ...changes(m), ...shows(m), ...inSong(m), ...inLane(m), ...inWay(m)];
 }

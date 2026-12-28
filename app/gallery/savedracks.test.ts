@@ -172,3 +172,84 @@ test("a rack held over the song says where it would go, and a drop between two d
   assert.deepEqual(await steps(page), [{ do: "add_sound", saved: 4, as: "?new", to: ids.bass }, { do: "move_rack", id: "?new", after: ids.saw }]);
   assert.deepEqual(faults, []);
 });
+
+const heard = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "try_sound" ? [m.saved] : [])));
+
+test("a press on an instrument rack plays it for as long as its waveform says, and one of effects is only chosen", async () => {
+  const { page, faults } = await openRacks("Song");
+  await row(page, 4).locator(".name").click();
+  await row(page, 3).locator(".name").click();
+  await row(page, 3).locator(".says", { hasText: "Playing" }).waitFor();
+  await answered(page);
+  assert.deepEqual(await heard(page), [3]);
+  const said = (await row(page, 3).locator(".says").boundingBox())!, add = (await row(page, 3).getByRole("button", { name: "Add Growl" }).boundingBox())!;
+  assert.ok(said.x + said.width <= add.x, "“Playing” is whole, left of the buttons");
+  assert.deepEqual(await problems(page), []);
+  await pretend(page, (p) => {
+    const note = p.heard.flatMap((m) => (m.is === "try_sound" ? [m.note] : [])).at(-1)!;
+    p.say({ is: "waveform", note, seconds: 1.5, parts: Array.from({ length: 120 }, (_, i) => 1 - i / 130) });
+  });
+  await page.locator(".sounds-foot.shows", { hasText: "Growl" }).waitFor();
+  await row(page, 3).locator(".says").waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
+test("Rename in the row's menu: a taken name is refused under the row, and a free one is its name", async () => {
+  const { page, faults } = await openRacks("Song");
+  await row(page, 4).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const field = page.getByRole("textbox", { name: "Name of Wide echo" });
+  await field.fill("growl");
+  await field.press("Enter");
+  await row(page, 4).getByRole("alert").filter({ hasText: /^There’s a Growl already\.$/ }).waitFor();
+  // `problems` takes the keyboard out of the field, which closes it.
+  assert.deepEqual(await problems(page), []);
+  await field.waitFor({ state: "detached" });
+  await row(page, 4).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await field.fill("Slap");
+  await field.press("Enter");
+  await field.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.id === "sound-rack-4");
+  assert.match(await row(page, 4).innerText(), /Slap/);
+  // Not for one that can't be read.
+  await row(page, 9).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "Rename" }).count(), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("Replace in the notice puts the new one in the old one's place, and Undo gives both back their names", async () => {
+  const { page, faults } = await gallery.open(`view=Sound&pretend=savedracks`);
+  await showBrowser(page);
+  await racksTab(page).click();
+  await page.locator(`section[data-rack][data-box-id="${ids.growl}"] .rack-name`).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Save to browser" }).click();
+  await says(page, "Growl was there already.");
+  const notice = page.locator(".notice", { hasText: "Saved as Growl 2" });
+  assert.deepEqual(await notice.getByRole("button", { name: /Replace|Show it/ }).allInnerTexts(), ["Replace", "Show it"]);
+  await notice.getByRole("button", { name: "Replace" }).click();
+  await says(page, "Replaced Growl in the browser.");
+  await row(page, 3).waitFor({ state: "detached" });
+  assert.match(await row(page, 10).innerText(), /^Growl\n/);
+  // Before `problems`, which closes a notice.
+  await page.locator(".notice", { hasText: "Replaced Growl" }).getByRole("button", { name: "Undo" }).click();
+  await row(page, 3).waitFor();
+  assert.match(await row(page, 10).innerText(), /Growl 2/);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("from a dawai that can't change racks there's no Rename, and a press only chooses", async () => {
+  const { page, faults } = await openRacks("Song");
+  await pretend(page, (p) => { p.takes = p.takes.filter((t) => t !== "change_racks"); p.cut(); });
+  await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("change_racks") && (window as unknown as Its).dawai.known().state === "on");
+  await row(page, 3).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove" }).waitFor();
+  assert.equal(await page.getByRole("menuitem", { name: "Rename" }).count(), 0);
+  await page.keyboard.press("Escape");
+  await row(page, 3).locator(".name").click();
+  await row(page, 3).locator("[data-chosen]").waitFor({ state: "attached" });
+  assert.deepEqual(await heard(page), []);
+  assert.deepEqual(faults, []);
+});

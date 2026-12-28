@@ -14,7 +14,7 @@
 //! # use song::{*, saving::*};
 //! # use std::{path::Path, sync::Arc};
 //! # fn example(folder: &Path, nodes: Arc<Nodes>, by: By) -> Result<(), Box<dyn std::error::Error>> {
-//! let Opened { mut song, mut people, samples, mut saver, notes } = open(folder, nodes)?;
+//! let Opened { mut song, mut people, samples, mut saver, notes, .. } = open(folder, nodes)?;
 //! people.person(&by.who, "Anna")?;
 //! saver.save_people(&people); // before the changes they make
 //! song.edit(vec![Step::set(Id::SONG, "name", "Morning")], by)?;
@@ -37,6 +37,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+mod beside;
 mod disk;
 mod rack;
 mod read;
@@ -48,6 +49,7 @@ mod write;
 #[doc(hidden)]
 pub mod testing;
 
+pub use beside::{Beside, BesideLine, Did};
 pub use disk::Disk;
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
@@ -58,6 +60,7 @@ const SONG: &str = "song.jsonl";
 const HISTORY: &str = "history.jsonl";
 const NUMBERS: &str = "numbers.json";
 const PEOPLE: &str = "people.json";
+const BESIDE: &str = "beside.jsonl";
 const SAMPLES: &str = "samples";
 /// Whoever holds the system's lock on this is using the song. It stays behind, and there's nothing in it.
 const IN_USE: &str = "in-use";
@@ -79,6 +82,8 @@ const AGAIN: Duration = Duration::from_secs(1);
 pub struct Opened {
     pub song: Song,
     pub people: People,
+    /// The lines for History that are no change to the song.
+    pub beside: Beside,
     pub saver: Saver,
     pub samples: Samples,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
@@ -263,7 +268,7 @@ fn make_with(
             _ => couldnt(e),
         }
     })?;
-    let people = writer.people().clone();
+    let (people, beside) = (writer.people().clone(), writer.beside().clone());
     let samples = Samples::new(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
@@ -277,6 +282,7 @@ fn make_with(
     Ok(Opened {
         song,
         people,
+        beside,
         saver,
         samples,
         notes,
@@ -383,12 +389,14 @@ fn open_on<D: Disk + 'static>(
     let samples = Samples::new(there.another());
     let mut begun = begin(disk(there), nodes, renamed).map_err(|why| why.told(whole))?;
     let people = begun.writer.people().clone();
+    let beside = begun.writer.beside().clone();
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
     let saver = saver.map_err(|e| couldnt(Because::CantSave, &e.to_string()))?;
     begun.notes.extend(note);
     Ok(Opened {
         song: begun.song,
         people,
+        beside,
         saver,
         samples,
         notes: begun.notes,
@@ -424,6 +432,7 @@ fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>, renamed: bool) -> Result<Begun
     if on_disk.is_ok() {
         // If this fails, it's tried again once the song is open.
         let _ = writer.write_people();
+        let _ = writer.write_beside();
         // This isn't, before it's opened the next time. The person should know, because they may pass the song on.
         if renamed && let Err(e) = writer.remove_unread_people() {
             let says = format!(
@@ -464,6 +473,8 @@ pub struct Saver {
     /// The edition of the people that was handed over, and the last one of theirs that can't wait.
     people: u64,
     urgent: u64,
+    /// The edition of the lines beside the history that was handed over.
+    beside: u64,
 }
 
 #[derive(Debug, Default)]
@@ -485,6 +496,10 @@ struct Work {
     people_saved: u64,
     /// The people couldn't be written the last time, though the changes may have been.
     people_failed: bool,
+    /// The same three for the lines beside the history.
+    beside: Option<Beside>,
+    beside_saved: u64,
+    beside_failed: bool,
     /// Numbers have to be set aside.
     numbers: bool,
     closing: Option<Closing>,
@@ -516,11 +531,14 @@ impl Saver {
         });
         let handed = writer.last();
         let (people, urgent) = (writer.people().edition(), writer.people().urgent());
+        let beside = writer.beside().edition();
         {
             let mut work = shared.work();
             (work.state.saved, work.people_saved) = (writer.saved(), writer.people_saved());
             // They couldn't be written while it was opened, so that's tried again first.
             work.people = writer.people_cant_wait().then(|| writer.people().clone());
+            work.beside_saved = writer.beside_saved();
+            work.beside = writer.beside_is_behind().then(|| writer.beside().clone());
         }
         if let Err(e) = &on_disk {
             shared.failed(e);
@@ -541,6 +559,7 @@ impl Saver {
             opened: handed,
             people,
             urgent,
+            beside,
         })
     }
 
@@ -555,6 +574,17 @@ impl Saver {
         }
         (self.people, self.urgent) = (people.edition(), people.urgent());
         self.shared.work().people = Some(people.clone());
+        self.shared.asked.notify_one();
+    }
+
+    /// Hands over the lines beside the history, if there's a new one. It never waits either. They're written at once, after the
+    /// changes that were handed over before. If that fails, no change waits for it, and it's tried again every second.
+    pub fn save_beside(&mut self, beside: &Beside) {
+        if beside.edition() == self.beside {
+            return;
+        }
+        self.beside = beside.edition();
+        self.shared.work().beside = Some(beside.clone());
         self.shared.asked.notify_one();
     }
 
@@ -585,7 +615,10 @@ impl Saver {
     pub fn wait(&self) -> State {
         let mut work = self.shared.work();
         let people_wait = |work: &Work| work.people_saved < self.urgent && !work.people_failed;
-        while (work.state.saved < self.handed || people_wait(&work)) && !work.stuck {
+        let beside_waits = |work: &Work| work.beside_saved < self.beside && !work.beside_failed;
+        let waits =
+            |work: &Work| work.state.saved < self.handed || people_wait(work) || beside_waits(work);
+        while waits(&work) && !work.stuck {
             // It looks up now and then, in case the thread has gone.
             let waited = self.shared.done.wait_timeout(work, AGAIN);
             drop(waited.unwrap_or_else(PoisonError::into_inner));
@@ -701,15 +734,19 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
     let mut song: io::Result<()> = Ok(());
     // What was done last can't be written. If it's only something else that can't, new changes don't wait for that.
     let mut stuck = shared.work().stuck;
+    // The lines beside the history couldn't be written, and are tried again then. Nothing else is held up by that.
+    let mut beside_again: Option<Instant> = None;
     let mut again: Option<Instant> = shared.work().state.trouble.is_some().then(Instant::now);
     loop {
         let closing = {
             let mut work = shared.work();
             loop {
                 let now = Instant::now();
-                let other = work.numbers || work.people.is_some();
+                let other = work.numbers || work.people.is_some() || work.beside.is_some();
                 let new = (again.is_none() && other) || (!stuck && !work.changes.is_empty());
-                let next = again.or(behind.map(|since| since + SONG_EVERY));
+                let next = again
+                    .or(beside_again)
+                    .or(behind.map(|since| since + SONG_EVERY));
                 if work.closing.is_some() || new || next.is_some_and(|next| next <= now) {
                     break;
                 }
@@ -722,6 +759,9 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             work.numbers = false;
             if let Some(people) = work.people.take() {
                 writer.set_people(people);
+            }
+            if let Some(beside) = work.beside.take() {
+                writer.set_beside(beside);
             }
             work.closing
         };
@@ -739,6 +779,11 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
         // Changes are tried even if one of these failed: they matter more.
         let added = writer.add(&changes).map(|()| changes.clear());
         stuck = added.is_err();
+        let beside = match stuck {
+            true => Ok(()),
+            false => writer.write_beside(),
+        };
+        beside_again = beside.is_err().then(|| Instant::now() + AGAIN);
         if writer.song_is_behind() || writer.people_are_behind() {
             let since = *behind.get_or_insert_with(Instant::now);
             if added.is_ok() && (closing.is_some() || since.elapsed() >= SONG_EVERY) {
@@ -759,6 +804,8 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             let mut work = shared.work();
             (work.state.saved, work.people_saved) = (writer.saved(), writer.people_saved());
             work.people_failed = people.is_err();
+            work.beside_saved = writer.beside_saved();
+            work.beside_failed = beside.is_err();
         }
         let numbers = numbers.map_err(|e| (NUMBERS, e));
         let other = numbers.and(people.map_err(|e| (PEOPLE, e)));
@@ -777,6 +824,7 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             Err(e) => shared.failed(&e),
             Ok(()) => {
                 let other = other.as_ref().err().map(|(name, e)| (*name, e));
+                let other = other.or(beside.as_ref().err().map(|e| (BESIDE, e)));
                 let other = song.as_ref().err().map(|e| (SONG, e)).or(other);
                 let mut work = shared.work();
                 (work.stuck, work.why, work.state.trouble) = (false, None, None);
@@ -896,6 +944,8 @@ mod tests {
             mend: None,
             people: People::default(),
             people_unread: None,
+            beside: Beside::default(),
+            beside_unread: None,
         };
         let on_disk = Err(io::Error::other("the disk said no"));
         let saver = Saver::start(Writer::new(disk, start), on_disk, &mut song).unwrap();

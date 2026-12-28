@@ -2,7 +2,7 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, CantOpen, Disk, Ending, Note, Opened, begin, open_on};
+use super::{Begun, Beside, CantOpen, Disk, Ending, Note, Opened, begin, open_on};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
 use std::io;
@@ -20,6 +20,7 @@ pub struct Steps<D> {
     writer: Writer<D>,
     aside: Numbers,
     pub people: People,
+    pub beside: Beside,
 }
 
 impl<D: Disk> Steps<D> {
@@ -32,6 +33,7 @@ impl<D: Disk> Steps<D> {
             writer,
             aside,
             people: People::default(),
+            beside: Beside::default(),
         })
     }
 
@@ -53,11 +55,12 @@ impl<D: Disk> Steps<D> {
             on_disk,
         } = begin(disk, nodes, renamed)?;
         let aside = on_disk.map_err(|e| e.to_string())?;
-        let people = writer.people().clone();
+        let (people, beside) = (writer.people().clone(), writer.beside().clone());
         let steps = Steps {
             writer,
             aside,
             people,
+            beside,
         };
         Ok((song, steps, notes))
     }
@@ -86,6 +89,11 @@ impl<D: Disk> Steps<D> {
         self.writer.write_people()
     }
 
+    pub fn write_beside(&mut self) -> io::Result<()> {
+        self.writer.set_beside(self.beside.clone());
+        self.writer.write_beside()
+    }
+
     /// Puts a recording in, and gives its file's name.
     pub fn add_sample(&mut self, contents: &[u8], ending: Ending) -> io::Result<String> {
         add(&mut self.writer.disk, contents, ending).map(|(file, _)| file)
@@ -103,6 +111,7 @@ impl<D: Disk> Steps<D> {
     pub fn close(mut self, song: &Song) -> io::Result<D> {
         self.write_people()?;
         self.add(song)?;
+        self.write_beside()?;
         self.writer.write_song()?;
         self.writer.set_aside(song.given())?;
         Ok(self.writer.disk)

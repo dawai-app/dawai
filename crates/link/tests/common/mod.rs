@@ -77,6 +77,7 @@ pub struct Program {
     /// The saved racks, by how often they have changed.
     pub racks: (u64, link::RacksNow),
     pub your_name: String,
+    pub beside: song::saving::Beside,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -352,6 +353,9 @@ impl Dawai for Program {
         one.map(|one| one.how = link::MeasurementIs::Cancelled)
             .is_some()
     }
+    fn beside(&self) -> &song::saving::Beside {
+        &self.beside
+    }
     fn your_name(&self) -> &str {
         &self.your_name
     }
@@ -440,6 +444,7 @@ impl Desk {
                 measurement: None,
                 racks: (1, link::RacksNow::Reading),
                 your_name: "Sam".into(),
+                beside: song::saving::Beside::default(),
                 takes: None,
                 over: 0,
                 here: 0,
