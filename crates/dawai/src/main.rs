@@ -40,6 +40,7 @@ use dawai::launch::Opens;
 use dawai::library::Library;
 use dawai::memory::Memory;
 use dawai::picked::Picked;
+use dawai::racks::Racks;
 use dawai::recordings::{Find, Reader, find_in};
 use dawai::songs::{self, Couldnt, Found, Why};
 use dawai::{
@@ -175,6 +176,8 @@ fn run() -> Result<(), Ended> {
         say(std::io::stderr(), &said.join(" "));
     }
     let windows = dawai::windows(new_secret(6)?, &you);
+    // It reads them on a thread of its own. Nobody asks for them yet.
+    Racks::start(&folder)?;
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
     let most = mac::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);

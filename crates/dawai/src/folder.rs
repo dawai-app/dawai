@@ -28,6 +28,11 @@ impl Folder {
         Kept::new(self.path.clone(), name)
     }
 
+    /// Where something of this name is in it, there or not.
+    pub(crate) fn at(&self, name: &'static str) -> PathBuf {
+        self.path.join(name)
+    }
+
     /// Puts it in the file, for whoever comes later.
     pub fn says(&self, ready: &str) -> Result<(), String> {
         writeln!(&self.running, "{ready}").map_err(|e| format!("it couldn't write {RUNNING}: {e}"))
