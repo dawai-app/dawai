@@ -90,7 +90,7 @@ export interface FoldersActs {
   pick: () => void;
   unpickedClosed: () => void;
   refusedClosed: () => void;
-  add: (sound: number, name: string, to?: string, instead?: boolean) => Promise<{ id?: string } | void>;
+  add: (sound: number, name: string, to?: string, instead?: boolean, row?: string) => Promise<{ id?: string } | void>;
   close: (sound: number) => void;
 }
 export type FoldersHere = FoldersState & FoldersActs;
