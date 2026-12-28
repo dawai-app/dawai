@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- Picking and pulling cables is polished: a cable that can't go is drawn in red over the window, only what's pointed at has the strong edge, and a Notes box's bar says "drop on a device or a knob". ([#2034](https://github.com/dawai-app/dawai/pull/2034))
+- The Song screen is polished: "+ Track" replaces "Add a track", "Add a section" replaces "Name a section here", and a long track name is no longer cut beside empty space. ([#2026](https://github.com/dawai-app/dawai/pull/2026))
 - The mixer is polished: Mute and Solo stay dim until their track is pointed at or chosen, Master's name has a menu with Loudness… and Export…, and a rack on Master shows which devices are new. ([#2032](https://github.com/dawai-app/dawai/pull/2032))
 - History shows when an agent saves a rack to the browser, with the agent's name, in its place in time. It can't be undone, since it's not a change to the song. ([#2031](https://github.com/dawai-app/dawai/pull/2031))
 - For building dawai: History can keep a line that isn't a change to the song, in a file beside the song's log. Nothing writes one yet, and nothing shows it yet. ([#2020](https://github.com/dawai-app/dawai/pull/2020))
