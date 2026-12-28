@@ -284,7 +284,8 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     if (n === undefined) return;
     const pressed = (e: Event) => {
       const on = e.target as HTMLElement, key = e instanceof KeyboardEvent ? e : undefined;
-      if (!(on instanceof Element)) return;
+      // What the window presses by itself, such as a list it opens, picks nothing.
+      if (!(on instanceof Element) || !e.isTrusted) return;
       const take = () => { e.preventDefault(); e.stopPropagation(); };
       if (key) {
         if (key.key === "Escape" && e.type !== "keydown") return;

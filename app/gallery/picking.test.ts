@@ -102,7 +102,10 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
   await start("Tune");
   await page.getByRole("button", { name: "Add a macro", exact: true }).hover();
   await says(page, "New macro → Tune on Saw");
+  await page.mouse.move(0, 0);
   assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
   await start("Tune");
   await page.getByRole("button", { name: "Add a macro", exact: true }).click({ modifiers: ["Shift"] });
   await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
