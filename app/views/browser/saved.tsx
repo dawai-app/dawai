@@ -32,9 +32,10 @@ export function RackRow({ rack, searching, chosen, coming, refusal, actions }: {
         <Icon name="rack" />
         <span className="name" data-hint={cant ?? name}>{name}</span>
         {cant ? <span className={rack.wrong === "newer" ? "dim" : "cant"} data-hint={cant}>{cant}</span>
-          : coming ? <span className="dim holds">Adding…</span>
+          : coming ? <span className="dim coming">Adding…</span>
           : <span className="dim holds" data-hint={holds}>{searching ? `${kind} · ${holds}` : holds}</span>}
-        {rack.by !== undefined && !cant && <span className="dim by">by {rack.by}</span>}
+        {/* Left out while it comes: there's no room for both, and "by Moss" is never cut. */}
+        {rack.by !== undefined && !cant && !coming && <span className="dim by">by {rack.by}</span>}
         {chosen && <i data-chosen hidden />}
         {coming && <i data-coming hidden />}
       </>}
