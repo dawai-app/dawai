@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
+mod for_agents;
 mod for_windows;
 
 const RACKS: &str = "racks";
@@ -43,6 +44,9 @@ const SAME: &str = "a rack can't take its own place";
 const MOST: usize = 64;
 /// A window counts exactly up to here. A folder with a higher number isn't ours.
 const HIGHEST: u64 = 1 << 53;
+
+pub(crate) use for_agents::says;
+pub(crate) use for_windows::Comes;
 
 /// All of them. A clone is the same ones. Only for as long as dawai has its folder.
 #[derive(Clone)]

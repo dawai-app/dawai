@@ -334,9 +334,10 @@ impl Desk {
                 }
                 let added = theirs.map_or(0, |theirs| theirs.list().len());
                 return self.on_the_song(move |dawai| {
+                    let racks = dawai.saved_racks();
                     let stage = dawai.stage();
                     let (records, ready) = (stage.song().records(), stage.ready_sounds());
-                    run(records, ready, added, &fields)
+                    run(records, ready, &racks, added, &fields)
                 })?;
             }
         };
@@ -447,7 +448,8 @@ impl Desk {
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => {
                 let stage = call.dawai.stage();
-                run(stage.song().records(), stage.ready_sounds(), 0, call.fields)
+                let (records, ready) = (stage.song().records(), stage.ready_sounds());
+                run(records, ready, &call.dawai.saved_racks(), 0, call.fields)
                     .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later)
             }
             Tool::InTurns(_) | Tool::Halfway(_) | Tool::Between(_) => {

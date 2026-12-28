@@ -88,7 +88,7 @@ test("Master has Sound and Automation and no others, and a track's Notes is ther
 
   await name.click();
   await page.locator(".editor").getByRole("tab", { name: "Automation" }).click();
-  await page.getByText("Nothing is automated yet. Add a lane to draw how a knob moves.").waitFor();
+  await page.getByText("No automation yet.").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await page.locator(".editor").getByRole("button", { name: "Add a lane" }).press("Enter");

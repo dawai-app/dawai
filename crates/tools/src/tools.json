@@ -137,7 +137,7 @@
     },
     {
       "name": "find",
-      "description": "Look up the parts sounds are made of (nodes), note tools, which change a clip's notes, this song's recordings (samples), ready-made sounds, and how things are done (help). Kind \"folder\" has the person's own sound files. Search in any words, several at once. An exact name gives all of it: a node's settings with their ranges, or a page of help. Without \"for\" it lists everything.",
+      "description": "Look up the parts sounds are made of (nodes), note tools, which change a clip's notes, this song's recordings (samples), ready-made sounds, saved racks, and how things are done (help). Kind \"folder\" has the person's own sound files. Search in any words, several at once. An exact name gives all of it: a node's settings and ranges, or a page of help. Without \"for\" it lists all.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
