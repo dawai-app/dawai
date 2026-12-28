@@ -78,7 +78,7 @@ A rack is a name round nodes that are next to each other on one track. It's only
 - **A node that's moved anywhere else leaves its rack,** and the cables that the rack's macros have into it, or into what it holds, are taken away and told. A Notes box in the same rack isn't anywhere else.
 - **What leaves a rack that's off stays silent:** the node is switched off by itself in the same change, and so is a copy of one that lands outside. An effect goes on letting the sound through. If it goes to another rack that's off, its own switch stays as it is, as for anything that's put into one.
 - **A copy of a rack that's off is off too,** also when its track is copied. A moved one stays off.
-- **Copying a rack** copies its nodes with what they hold, and the cables between them. All else stays with the first, as when one node is copied. It goes on a track, after a node, or after a rack: right after the first one is after that rack.
+- **Copying a rack** copies its nodes with what they hold, and the cables between them. All else stays with the first, as when one node is copied. [Saving one](#a-saved-rack) takes the same along. It goes on a track, after a node, or after a rack: right after the first one is after that rack.
 - **No copy is pinned,** of a rack, a track or one macro: two of the same knobs in a row help nobody. A rack that's moved keeps its pins. A copied track has copies of its racks.
 - **Moving a rack** takes all of it to such a place, and joins the ends where it was. To another track, what can't come is what couldn't with one node.
 - **A rack with a source in it is joined as a source, and one with only effects as an effect.** One that takes different sounds at several places is refused, unless they all pass its first effect: anywhere else each place would get all of the sound, and together they'd be louder. A rack can't be put between two of another rack's own.
@@ -313,6 +313,30 @@ The person's name starts as the Mac account's, and they can change it. It's one 
 - So far a file has nodes, entries and cables. Recordings beside it, each with a line saying where it came from, come when a sound needs one.
 - **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
 - `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
+
+### A saved rack
+
+A rack that's kept for every song is one more saved sound, in a file of its own. Where those files are, and what the window shows of them, comes with [#1910](https://github.com/dawai-app/dawai/issues/1910) and the tickets after it.
+
+```
+{"dawai":"rack","version":1,"name":"Growl","records":7}
+{"id":"k1","kind":"rack","in":"t1"}
+{"id":"n1","kind":"node","in":"t1","is":"filter","name":"Filter","on":true,"rack":"k1","set":{"cutoff":800.0}}
+{"id":"n2","kind":"node","in":"t1","is":"drive","name":"Drive","on":true,"rack":"k1"}
+{"id":"w1","kind":"cable","from":"n1","to":"n2","into":"sound"}
+{"id":"w2","kind":"cable","from":"t1","to":"n1"}
+{"id":"w3","kind":"cable","from":"n2","to":"t1"}
+```
+
+- **The first line** has the name, which is nowhere else in the file, and `by`, the agent's name, if an agent saved it. `records` is how many lines come after it, as in `song.jsonl`: without its last lines a file could still be right, only silent or without its knobs.
+- **Then the rack, its samples, its nodes with all they hold, their entries and cables,** in the song's own words. Ids count from 1 in each file.
+- **`t1` stands for whichever track it goes on.** A cable from `t1` says where sound comes in, and one to `t1` where it goes out. Both have only `from` and `to`: it's always the ordinary sound input. A rack with an instrument has none from `t1`.
+- **What comes along is what a copy of a rack has,** by one function for both ([racks](#racks)): settings as they're written, macros with their cables, entries. Automation, players and all cables to or from outside stay behind. Besides, it takes each sample that it plays, with all its slices, its loop points and `source`. A rack that can't be copied can't be saved.
+- **Never in it:** pins, places in the graph, and the rack's own `on`. A rack that's off is saved on, so nobody finds a silent one. What's off inside it stays off. A file that has one of these is refused, so **a later dawai that wants one raises `version`.** Otherwise this one would call its files damaged, and not newer.
+- **Whoever saves it is told what stayed behind:** one for each thing outside, with that thing's name, whichever way the cable went. `sidechain` is a sound from outside that triggers or moves something in the rack, or that comes straight from another track. `control` is a macro or an LFO where one end is in the rack and the other isn't. Not told: a sound of the rack that triggers something outside, because the rack lacks nothing without it, and a way in or out halfway on its own track, which a copy leaves too.
+- **Reading says which line is wrong,** and whether the file is from a newer dawai or damaged. As with any saved sound, it's right if a new song takes it.
+- **Putting one in a song** joins it as a copy of a rack is, by the same function. A sample that's in the song already is used again if its file, root, beats, loop points and slices are the same, whatever it's called there. Otherwise the rack gets its own, and the song's stays as it is.
+- `crates/translator/tests/saved_racks.rs` holds random racks to that: one that's saved and put in another song sounds like a copy in its own song, sample for sample.
 
 ## What was tried
 

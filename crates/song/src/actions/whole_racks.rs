@@ -1,9 +1,10 @@
 //! Where a device goes in a rack's sound, and moving and copying a whole rack. "Racks" in plan/song-format.md has the rules.
 use super::copy::belonging;
 use super::joining::{Flow, Place, Role, Spot, Start, role, start_of};
+use super::racks::in_rack;
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, Part, Record, Refusal, Step, Value, Why};
-use std::collections::BTreeSet;
+use crate::{Id, Kind, Part, Record, Records, Refusal, Step, Value, Why};
+use std::collections::{BTreeMap, BTreeSet};
 
 type Ids = BTreeSet<Id>;
 
@@ -87,7 +88,7 @@ impl SongDraft<'_> {
     }
 
     /// The track this place is on, if a rack of this shape can go there.
-    fn place_for_a_rack(&self, place: Place, shape: &Shape) -> Result<Id, Refusal> {
+    pub(super) fn place_for_a_rack(&self, place: Place, shape: &Shape) -> Result<Id, Refusal> {
         let records = self.records();
         let (Place::In(on) | Place::After(on)) = place;
         let Some(record) = records.get(on) else {
@@ -122,7 +123,12 @@ impl SongDraft<'_> {
     }
 
     /// Joins all of a rack to the sound at this place, as one node would be.
-    fn join_rack(&mut self, shape: &Shape, place: Place, track: Id) -> Result<(), Refusal> {
+    pub(super) fn join_rack(
+        &mut self,
+        shape: &Shape,
+        place: Place,
+        track: Id,
+    ) -> Result<(), Refusal> {
         let flow = Flow::new(self.records(), track);
         let (after, rack) = match place {
             Place::After(on) if on.kind() == Kind::Rack => (None, Some(on)),
@@ -176,13 +182,13 @@ impl SongDraft<'_> {
     /// Names and levels stay as they are. `move_rack` in `stage` also looks after those.
     pub fn move_rack(&mut self, rack: Id, place: Place) -> Result<(), Refusal> {
         self.whole(|draft| {
-            let inside: Ids = draft.in_rack(rack)?.into_iter().collect();
+            let inside: Ids = in_rack(draft.records(), rack)?.into_iter().collect();
             if let Place::After(on) = place
                 && (on == rack || inside.contains(&on))
             {
                 return Ok(());
             }
-            let (from, shape) = draft.shape_of(rack, &inside)?;
+            let (from, shape) = shape_of(draft.records(), rack, &inside)?;
             let track = draft.place_for_a_rack(place, &shape)?;
             draft.cut_out(&inside, from)?;
             if track != from {
@@ -210,20 +216,8 @@ impl SongDraft<'_> {
     pub fn copy_rack(&mut self, copy: CopyRack) -> Result<Id, Refusal> {
         self.whole(|draft| {
             let CopyRack { rack, place, name } = copy;
-            let inside: Ids = draft.in_rack(rack)?.into_iter().collect();
-            let (_, shape) = draft.shape_of(rack, &inside)?;
+            let WholeRack { all, inside, shape } = WholeRack::of(draft.records(), rack)?;
             let track = draft.place_for_a_rack(place, &shape)?;
-            let records = draft.records();
-            let all = inside.iter().flat_map(|id| belonging(records, *id));
-            let mut all: Ids = all.chain([rack]).collect();
-            let nodes = all.iter().filter(|id| id.kind() == Kind::Node);
-            let cables = nodes.flat_map(|id| records.cables_from(*id));
-            let cables = cables.filter(|(_, cable)| {
-                let to = cable.get("to").and_then(Value::id);
-                to.is_some_and(|to| all.contains(&to))
-            });
-            let cables: Vec<Id> = cables.map(|(id, _)| id).collect();
-            all.extend(cables);
             let mut instead = vec![
                 (rack, "in", Some(track.into())),
                 (rack, "name", Some(name.as_str().into())),
@@ -234,25 +228,46 @@ impl SongDraft<'_> {
                 instead.extend([(*node, "x", None), (*node, "y", None)]);
             }
             let new = draft.copies(&all, &instead)?;
-            let copies = |ids: &[Id]| -> Vec<Id> { ids.iter().map(|id| new[id]).collect() };
-            let shape = Shape {
-                role: shape.role,
-                first: copies(&shape.first),
-                last: copies(&shape.last),
-            };
-            draft.join_rack(&shape, place, track)?;
+            draft.join_rack(&shape.of_these(&new), place, track)?;
             draft.copied.push((rack, new[&rack]));
             Ok(new[&rack])
         })
     }
+}
 
-    /// The track it's on, and how it's joined there.
-    fn shape_of(&self, rack: Id, inside: &Ids) -> Result<(Id, Shape), Refusal> {
-        let records = self.records();
-        let track = records.get(rack).and_then(Record::owner);
-        let track = track.unwrap_or(Id::SONG);
-        let shape = Shape::of(&Flow::new(records, track), rack, inside)?;
-        Ok((track, shape))
+/// The track it's on, and how it's joined there.
+fn shape_of(records: &Records, rack: Id, inside: &Ids) -> Result<(Id, Shape), Refusal> {
+    let track = records.get(rack).and_then(Record::owner);
+    let track = track.unwrap_or(Id::SONG);
+    let shape = Shape::of(&Flow::new(records, track), rack, inside)?;
+    Ok((track, shape))
+}
+
+/// A rack with everything that comes along, whether it's copied in its song or saved. Whatever isn't in here stays behind:
+/// curves, players, and all cables between the rack and the rest.
+pub(super) struct WholeRack {
+    /// The rack, its nodes with all they hold, and the cables between those.
+    pub all: Ids,
+    /// The nodes that are directly on the track.
+    pub inside: Ids,
+    pub shape: Shape,
+}
+
+impl WholeRack {
+    pub fn of(records: &Records, rack: Id) -> Result<WholeRack, Refusal> {
+        let inside: Ids = in_rack(records, rack)?.into_iter().collect();
+        let (_, shape) = shape_of(records, rack, &inside)?;
+        let all = inside.iter().flat_map(|id| belonging(records, *id));
+        let mut all: Ids = all.chain([rack]).collect();
+        let nodes = all.iter().filter(|id| id.kind() == Kind::Node);
+        let cables = nodes.flat_map(|id| records.cables_from(*id));
+        let cables = cables.filter(|(_, cable)| {
+            let to = cable.get("to").and_then(Value::id);
+            to.is_some_and(|to| all.contains(&to))
+        });
+        let cables: Vec<Id> = cables.map(|(id, _)| id).collect();
+        all.extend(cables);
+        Ok(WholeRack { all, inside, shape })
     }
 }
 
@@ -419,23 +434,39 @@ impl Gap {
 }
 
 /// How a rack is joined to what's round it.
-struct Shape {
+pub(super) struct Shape {
     /// With a source in it it's a source, and with only effects it's an effect.
-    role: Role,
+    pub role: Role,
     /// Where sound comes in, if it's an effect.
-    first: Vec<Id>,
+    pub first: Vec<Id>,
     /// Where sound goes out.
-    last: Vec<Id>,
+    pub last: Vec<Id>,
 }
 
 impl Shape {
+    /// The same for a copy.
+    pub fn of_these(&self, new: &BTreeMap<Id, Id>) -> Shape {
+        let copies = |ids: &[Id]| ids.iter().map(|id| new[id]).collect();
+        Shape {
+            role: self.role,
+            first: copies(&self.first),
+            last: copies(&self.last),
+        }
+    }
+
+    /// With these nodes in it.
+    pub fn role(mut roles: impl Iterator<Item = Role> + Clone) -> Role {
+        let has_a_source = roles.clone().any(|role| role == Role::Source);
+        match has_a_source {
+            true => Role::Source,
+            false if roles.any(|role| role == Role::Effect) => Role::Effect,
+            false => Role::Control,
+        }
+    }
+
     fn of(flow: &Flow, rack: Id, inside: &Ids) -> Result<Shape, Refusal> {
-        let has = |what| inside.iter().any(|id| is_a(flow, *id, what));
-        let role = match (has(Role::Source), has(Role::Effect)) {
-            (true, _) => Role::Source,
-            (false, true) => Role::Effect,
-            (false, false) => Role::Control,
-        };
+        let infos = inside.iter().filter_map(|id| flow.info(*id));
+        let role = Shape::role(infos.map(role));
         let out = ways_out(flow, inside).into_iter();
         let mut last: Ids = out.map(|(_, from, _)| from).collect();
         if last.is_empty() {
