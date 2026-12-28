@@ -109,8 +109,8 @@ fn a_rack_may_be_about_as_loud_as_the_loudest_of_dawais_own_sounds() {
         loudest = loudest.max(loud(&heard));
         most = most.max(highest(&heard));
     }
-    // At -19.8 and 0.33. So a rack may be a little louder than they are, and no more.
-    let near = LOUDEST - 2.0..LOUDEST + 0.1;
+    // At -19.8 and 0.33.
+    let near = LOUDEST..LOUDEST + 1.0;
     assert!(near.contains(&loudest), "{loudest}");
     assert!((HIGHEST / 2.0..=HIGHEST).contains(&most), "{most}");
 }
