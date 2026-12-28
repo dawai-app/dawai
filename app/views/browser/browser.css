@@ -23,7 +23,7 @@
 .browser .sounds .line .top .button { margin-right: 0; }
 
 /* The foot is always in sight, also under a short list, and nothing is scrolled to behind it. */
-.browser > .scrolls:has(> .sounds) { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: 48px; }
+.browser > .scrolls:has(> .sounds) { display: flex; flex-direction: column; padding-block: 0; scroll-padding-bottom: 48px; }
 .browser > .scrolls:has(> .sounds.auditions) { scroll-padding-bottom: 84px; }
 .browser > .scrolls > .sounds { flex: 1 0 auto; display: flex; flex-direction: column; }
 .sounds-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: auto -10px 0; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--ground); }
@@ -51,7 +51,11 @@
 /* Its margin takes back the gap before it, and what's in it brings that along. */
 .sounds li[id^="sound-rack-"] .what > .rest { flex: 1 1 0; min-width: 0; display: flex; justify-content: space-between; overflow: hidden; margin-left: -6px; }
 .sounds li[id^="sound-rack-"] .rest > span { min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sounds li[id^="sound-rack-"] .rest > .holds { flex: 1 1 0; }
+.sounds li[id^="sound-rack-"] .rest > .holds { flex: 1 1 0; container: holds / inline-size; }
+/* With room for only a letter or two of what's inside, it isn't shown at all. A search's row has a line of its own for it,
+   as wide as what it says. */
+@container holds (width < 5ch) { .holds > span { visibility: hidden; } }
+.sounds .found li[id^="sound-rack-"] .rest > .holds { container-type: normal; }
 .sounds li[id^="sound-rack-"] .rest > .by { flex: 0 1 auto; margin-left: auto; padding-left: 6px; }
 .sounds li[id^="sound-rack-"] .what > .cant { color: var(--alarm); }
 /* The buttons stand close here, so that a name of a few words is whole beside "Playing". */

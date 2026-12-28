@@ -7,9 +7,9 @@
 .clips .stops > [data-idle]:not([data-chosen], [data-pointed], [data-keys], :hover, :focus-within) > .stop:not(.waiting),
 /* The mixer below: a track's column. */
 .mx-strip:not([data-chosen], :hover, :focus-within) .mx-two > :is(.mute, .solo)[aria-pressed="false"]:not(.waiting),
-/* Master's "+ Add", in Song and beside the clips. */
+/* Master's "+ Add": in Song, beside the clips and in the mixer. */
 .master-row:not(.selected, :hover, :focus-within) .master-add > .button,
-.clips-master:not(:hover, :focus-within, :has(.mx-name[aria-pressed="true"])) .mx-add > .button { color: var(--dim); background: none; }
+.mx-master:not(:hover, :focus-within, :has(.mx-name[aria-pressed="true"])) .mx-add > .button { color: var(--dim); background: none; }
 /* Of a track's clip buttons in Song only the one that plays or waits shows, until then. The others keep their room. */
 .song-track:not(.selected, :hover, :focus-within) .launches > :is(.launch:not(.playing, .unheard, .waiting), span) { opacity: 0; }
 /* The names of scenes are plain dim words. */

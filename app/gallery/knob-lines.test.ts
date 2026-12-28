@@ -67,7 +67,7 @@ test("a smaller knob that a macro moves names who has it now, in the same room",
   await decay.waitFor();
   const tall = await height();
   const shows = async (who: string) => {
-    await page.waitForFunction((words) => [...document.querySelectorAll(".box-panel .note")].some((e) => e.textContent === words), who === "Energy" ? "Mapped: Energy" : `moved by ${who}`);
+    await page.waitForFunction((words) => [...document.querySelectorAll(".box-panel .note")].some((e) => e.textContent === words), who === "Energy" ? "Mapped: Energy" : `Moved by ${who}`);
     assert.equal(await height(), tall, who);
   };
   await shows("Energy");

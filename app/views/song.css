@@ -88,6 +88,8 @@
 .along-song h3 { font-size: var(--text-body); padding: 4px 0 6px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
+/* Below Song only a lane that shows a setting stands in from the edge: "+ Lane" and "Stutter" begin at it, as in Clips. */
+.along-song .row-head:not(:has(.lane-name)) { padding-left: 0; }
 .along-song .lane.auto { height: 96px; }
 .along-song > .pair-row:has(> .fills) { flex: 1; min-height: 80px; } /* all the height there is */
 .point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }
