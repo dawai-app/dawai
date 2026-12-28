@@ -46,6 +46,11 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
   await page.getByRole("searchbox", { name: "Search sounds" }).fill("lfo");
   await row(page, 5).filter({ hasText: "Effect rack · LFO, Speed" }).waitFor();
   assert.equal(await row(page, 3).count(), 0);
+  // Who saved it stands under the name in a search too, not under the icon.
+  await page.getByRole("searchbox", { name: "Search sounds" }).fill("wide");
+  const left = async (what: string) => (await row(page, 4).locator(what).boundingBox())!.x;
+  await row(page, 4).filter({ hasText: "Effect rack" }).waitFor();
+  assert.equal(await left(".by"), await left(".name"));
   await page.getByRole("searchbox", { name: "Search sounds" }).fill("");
   await pretend(page, (p) => p.racksSaved([]));
   await page.getByRole("heading", { name: "Right-click a rack to save it here." }).waitFor();

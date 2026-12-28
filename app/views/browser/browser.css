@@ -15,7 +15,7 @@
 .sounds.auditions .line[id^="sound-"] .what > .dim.long { flex: none; }
 /* A search's row has two lines, and the icon stands beside both. */
 .sounds .found li[id^="sound-rack-"] .what > .rest { display: contents; }
-.sounds .found li[id^="sound-rack-"] .rest > span { margin: 0; padding: 0; }
+.sounds .found li[id^="sound-rack-"] .rest > span { grid-column: 2; margin: 0; padding: 0; }
 .sounds .found .line.flat .top .what { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 7px; justify-items: start; }
 .sounds .found .what > .icon { grid-row: span 2; }
 .sounds .found .what > :not(.icon) { grid-column: 2; }
