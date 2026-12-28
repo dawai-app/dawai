@@ -264,9 +264,13 @@ fn it_says_why_one_isnt_heard_and_remembers_one_that_was() {
     press(&mut open, 4, 1, None);
     assert_eq!(Dawai::tried_in_folder(&mut open), [((1, 4), Ok(None))]);
     assert_eq!(Dawai::waveforms(&mut open).len(), 1);
+    // On another key it's another note.
+    press(&mut open, 5, 1, Some(40));
+    assert_eq!(Dawai::tried_in_folder(&mut open), []);
+    assert_eq!(answer(&mut open), ((1, 5), Ok(None)));
 
     racks.remove(1).unwrap();
-    press(&mut open, 5, 1, None);
+    press(&mut open, 6, 1, None);
     let no = answer(&mut open).1.unwrap_err();
     assert_eq!(no.wrong, "This rack isn't in the browser any more");
 }
