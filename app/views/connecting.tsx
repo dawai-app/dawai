@@ -394,7 +394,8 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       items={cutting.of.map((x) => ({ name: x.name, onPress: () => void act.unlink(x.link) }))} />}
     {box && source && <ActionsAt at={boxAt} label={`What ${source.name} should move on ${box.name}`} onClose={() => ask(undefined)}
       items={box.settings.length
-        ? box.settings.map((s, i) => ({ name: s.name, cannot: s.fixed ? FIXED : undefined, onPress: () => connect({ box: box.id, setting: i }, boxAt.more) }))
+        // One it already moves says so: choosing it takes the mapping off, as a click on its knob does.
+        ? box.settings.map((s, i) => ({ name: picking && linkOf(song, picking.from, { box: box.id, setting: i }) !== undefined ? `Disconnect ${s.name}` : s.name, cannot: s.fixed ? FIXED : undefined, onPress: () => connect({ box: box.id, setting: i }, boxAt.more) }))
         : [{ name: "Nothing to move here", disabled: true, onPress: () => {} }]} />}
   </>);
   // A box's sound is still picked with its own bar (#1860).
@@ -404,9 +405,9 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   const forward = (on: Element): Spot | undefined => {
     const { from, name } = picking!, hit = hitAt(song, from, on), knob = on.closest(".knob");
     if (!hit) {
-      // A knob that can't be picked says why. Its own knobs say nothing.
-      if (!knob || knob.closest(`[data-box-id="${CSS.escape(from)}"], [data-macro="${CSS.escape(from)}"], [data-rack-knob="${CSS.escape(from)}"]`)) return undefined;
-      return { say: "Only on its own track." };
+      // A device's knob that's out of reach says why.
+      const box = knob && !knob.closest("[data-macro], [data-rack-knob]") ? knob.closest<HTMLElement>("[data-box-id]")?.dataset.boxId : undefined;
+      return box !== undefined && nodesOf(song).some((x) => x.id === box) && !reaches(song, from, box) && box !== from ? { say: "Only on its own track." } : undefined;
     }
     if ("no" in hit) return { say: hit.no };
     if ("box" in hit) return { to: on.closest(".node") ?? on, say: `${name} → ${nodesOf(song).find((x) => x.id === hit.box)!.name}` };
