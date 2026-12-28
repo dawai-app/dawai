@@ -29,8 +29,8 @@ export type Tail = "keep" | "wrap";
 
 /** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
-/** What can be listened to: that, or a sound in a folder that a person picked, by its number. */
-export type Heard = Given | { in_folder: number };
+/** What can be listened to: that, a sound in a folder that a person picked or a saved instrument rack, by its number. */
+export type Heard = Given | { in_folder: number } | { saved: number };
 /** A sound file that dawai has just brought in from a folder: one edit puts it in the song. `same`: the recording that has it
  *  already. `name`: what it would be called. */
 export interface FromFolder { file: string; name: string; same?: string }
@@ -67,6 +67,8 @@ export interface BrowserActs {
   /** "Save to browser", and taking a saved rack out again. Only from a dawai that saves racks. */
   saveRack?: (rack: string) => void;
   removeSavedRack?: (saved: number) => Promise<{ wrong?: string; gone?: boolean } | void>;
+  /** Only from a dawai that can also replace a saved rack and play one. It answers as `renameMacro` does. */
+  renameSavedRack?: (saved: number, name: string) => Promise<Wrong>;
 }
 
 /** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that

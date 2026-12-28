@@ -1,6 +1,7 @@
 /* Clips: what scrolls, and Master at the right of it. */
-.clips-area { flex: 1; min-height: 0; display: flex; gap: 6px; }
-.clips { flex: 1; min-width: 0; scroll-padding: 38px 4px calc(var(--foot) + 34px) 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px var(--foot) / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
+.clips-area { flex: 1; min-height: 0; display: flex; gap: 6px; position: relative; }
+.clips-area > .stops-at { position: absolute; left: 0; width: 0; height: 0; anchor-name: --stops; }
+.clips { flex: 1; min-width: 0; scroll-padding: 38px 4px calc(var(--foot) + 34px) 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px var(--foot) / 58px minmax(calc(var(--tracks) * 112px), 1fr); gap: 0 6px; }
 .clips .names, .clips .stops, .clips .strips { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); gap: 6px; }
 .clips .names button { min-height: 28px; padding: 0 2px; background: none; color: var(--track); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clips .names button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--track); }
@@ -13,10 +14,18 @@
 /* Master's column is the mixer's, as high as the view: its name stands with the tracks' names, and its level under it. */
 .mx.clips-master { flex: none; padding-bottom: 4px; }
 .clips-master .mx-column.mx-master { grid-template-rows: 34px minmax(56px, 1fr) auto; min-height: 120px; }
-.clips-master .mx-master > .mx-name { align-self: start; }
+.clips-master .mx-master > .mx-name { align-self: stretch; height: auto; } /* on one line with the tracks’ names */
 .clips-master .mx-master > .mx-level { grid-area: 2 / 1 / 3 / 2; }
 .clips-master .mx-master > .mx-mute { grid-area: 3 / 1 / 4 / 2; }
+.clips-master .mx-master > .mx-mute .button { padding: 0 4px; }
 .clips-master .mx-master > .mx-devices { grid-area: 2 / 2 / 4 / 3; }
+/* A level's value stands in a box only while it's moved: the bar at the bottom says it to whoever points or has the keyboard
+   there. It stands clear of the buttons: at the foot of a track's level, and on Master's above its loudness. */
+.clips .strip .level.up:not(.turning) .bubble, .clips-master .level.up:not(.turning) .bubble { visibility: hidden; }
+.clips .strip .level.up { anchor-name: --foot; anchor-scope: --handle, --foot; }
+.clips .strip .level.up .bubble { position-anchor: --foot; position-area: inline-end span-block-start; max-width: 76px; }
+.clips-master .level.up { anchor-name: --foot; anchor-scope: --handle, --foot; }
+.clips-master .level.up .bubble { position-anchor: --foot; position-area: inline-end span-block-start; margin-bottom: 28px; }
 /* "Clipped" stands after the name, where it covers neither that nor the level's handle. */
 .clips-master .level .clipped { top: -34px; left: 76px; translate: none; }
 .clips .corner { left: 0; z-index: 3; }

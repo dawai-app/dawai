@@ -409,7 +409,7 @@ function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead
 const UNDO = { name: "Undo", onPress() {} };
 const kept = (bars: number, more = ""): Said => ({ id: "kept", kept: "k1", text: `Captured the last ${bars} bars as bars ${23 - bars}–22.${more}`, actions: [UNDO] });
 const PLAYER = "Restless on Bass", SETTINGS = "3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.";
-const SAID: Record<string, Said> = {
+const SAID: Record<string, Said | Said[]> = {
   kept: kept(8),
   "kept-replaced": kept(8, " They replaced 3 clips. You’re still hearing Clips."),
   "kept-all": kept(8, ` They replaced 3 clips. ${PLAYER} was taken out, and its notes stay. ${SETTINGS} You’re still hearing Clips.`),
@@ -418,6 +418,13 @@ const SAID: Record<string, Said> = {
   "keep-written": { id: "kept", text: "That was the song as written, so there’s nothing new to keep." },
   late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
   failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+  // Several at once: two that may fold, one about something that failed, and the newest.
+  several: [
+    { id: "ringing", stays: true, folds: true, text: "Chords is still ringing.", actions: [{ name: "Silence it", onPress: () => {} }] },
+    { id: "stopped", stays: true, folds: true, text: "Moss stopped the music. If an agent starts it again, you’ll hear it.", actions: [{ name: "Stay quiet", onPress: () => {} }] },
+    { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+    { id: "added sound", text: "Vox now plays Chant.", actions: [UNDO] },
+  ],
 };
 
 /** What the song would answer about a Keep. */
@@ -519,7 +526,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars, !!what?.newest), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, putPoints: async () => {}, takePoints() {}, pastePoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, lostMacro() {}, setAmount() {}, unlink() {}, removeMacro() {}, addMacro() {}, addKnob() {}, connectMacro() {}, findSound() {}, addSound() {},
+      }, wouldKeep, addTrack() {}, putPoints: async () => {}, takePoints() {}, pastePoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, removeTracks: (ids) => set((o) => ({ ...o, tracks: o.tracks.filter((t) => !ids.includes(t.id)) })), lostTrack() {}, lostMacro() {}, setAmount() {}, unlink() {}, removeMacro() {}, addMacro() {}, addKnob() {}, connectMacro() {}, findSound() {}, addSound() {},
       listen: (box, from, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, nodes: t.nodes.map((x) => (x.id === box && x.hears ? { ...x, hears: { sound: x.hears.sound, from: from === undefined ? [] : [from], ...(o.tracks.some((y) => y.id === from) && { tap: tap ?? x.hears.tap ?? "raw" }) } } : x)) })) })),
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
@@ -571,7 +578,7 @@ export function Views() {
       backToSong: (id) => { const back = () => ({ launched: undefined, waiting: undefined }); if (id) track(id, back); else all(back); },
       level: (id, level) => { const made = { level, levelText: (level * 36 - 30).toFixed(1) + " dB" }; if (id === "main") set((o) => ({ ...o, master: { ...o.master!, ...made } })); else track(id, () => made); },
       pan: (id, pan) => track(id, () => ({ pan, panText: side(pan) })),
-      mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
+      mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), muteTracks: (ids, muted) => ids.forEach((id) => track(id, () => ({ muted }))), soloTracks: (ids, soloed) => set((o) => { const tracks = o.tracks.map((t) => (ids.includes(t.id) ? { ...t, soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearClipped: () => set((o) => ({ ...o, master: { ...o.master!, clipped: false } })),
       unsent: () => ({ value: 0, text: "off" }),
       sendNew: () => {},
       sendLevel: (node, value) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, goes: t.goes?.map((g) => (g.send?.node === node ? { ...g, send: { ...g.send, level: { ...g.send.level, value, text: (value * 40 - 34).toFixed(1) + " dB" } } } : g)) })) })),

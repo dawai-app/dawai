@@ -37,7 +37,14 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
     quiet(dawai);
     const note = nextNote();
     let since = performance.now();
-    dawai.waveform = (m) => { if (m.note === note) shaped?.({ seconds: m.seconds, parts: m.parts, since }); };
+    // A saved rack's note ends by itself, and only its waveform says how long it's heard.
+    dawai.waveform = (m) => {
+      if (m.note !== note) return;
+      shaped?.({ seconds: m.seconds, parts: m.parts, since });
+      if ("saved" in what && !done) gone = setTimeout(() => over(), since + m.seconds * 1000 - performance.now());
+    };
+    // One from a folder or a saved rack is made ready first.
+    const readied = "in_folder" in what || "saved" in what;
     let { turn, playing: was } = dawai.known().playback, done = false;
     const stop = () => {
       if (done) return;
@@ -55,8 +62,8 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
     };
     const ends = setTimeout(() => ended(), LASTS);
     const short = heard !== undefined && heard < LASTS;
-    // One from a folder is read first, so how long it's heard counts from when it's answered.
-    let gone = short && !("in_folder" in what) ? setTimeout(() => over(), heard) : undefined;
+    // For one that's made ready first, how long it's heard counts from when it's answered.
+    let gone = short && !readied ? setTimeout(() => over(), heard) : undefined;
     const unwatch = dawai.watch(() => {
       const { state, playback: now } = dawai.known();
       // A pause ends it, and so does an agent's Play with the sound off.
@@ -65,9 +72,9 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
       if (state !== "on" || paused || (now.playing && now.silent)) ended();
     });
     playing.set(dawai, () => ended());
-    const sound = "sound" in what ? { sound: what.sound } : "in_folder" in what ? { in_folder: what.in_folder } : { sample: what.sample as Id };
+    const sound = "sound" in what ? { sound: what.sound } : "in_folder" in what ? { in_folder: what.in_folder } : "saved" in what ? { saved: what.saved } : { sample: what.sample as Id };
     void ask("try_sound", { ...sound, velocity: 100, note }).then((o) => {
-      if ("in_folder" in what) since = performance.now(); // it's read first, and begins about now
+      if (readied) since = performance.now(); // it begins about now
       if (o.is === "refused") ended(undefined, `You didn’t hear it: ${reason(o.why)}`);
       else if (o.is !== "done") ended();
       else if (o.silent) ended(UNHEARD[o.silent]);

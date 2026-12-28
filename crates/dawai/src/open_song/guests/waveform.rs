@@ -89,6 +89,11 @@ impl Picture {
         }
     }
 
+    /// It's known already.
+    pub fn is(&mut self, waveform: Option<Waveform>) {
+        self.how = How::Is(waveform);
+    }
+
     /// Gives it if it's there. Otherwise it's begun, or goes on for this press.
     fn wanted(&mut self, press: By, velocity: u8, on: &Renders) -> Option<Waveform> {
         match &mut self.how {
@@ -170,8 +175,11 @@ impl Guests {
         }
     }
 
-    /// Whether one is on its way.
+    /// Whether one is on its way, or a sound that has to be read or made first.
     pub(in crate::open_song) fn is_drawing(&self) -> bool {
+        if self.reads.is_some() {
+            return true;
+        }
         let how = self.now.as_ref().map(|now| &now.picture.how);
         matches!(how, Some(How::GoesOn { .. }))
     }
@@ -229,7 +237,7 @@ fn draw(render: Render, long: Long, goes_on: impl Fn() -> bool) -> Option<Wavefo
     let (each, seconds) = match long {
         Long::Exactly(_) => (&each[..], seconds),
         Long::UntilSilent => {
-            let heard = until_silent(&each);
+            let heard = &each[..until_silent(&each)];
             (heard, (heard.len() * EACH) as f64 / rate)
         }
     };
@@ -238,13 +246,25 @@ fn draw(render: Render, long: Long, goes_on: impl Fn() -> bool) -> Option<Wavefo
 }
 
 fn loudest(each: &[f32]) -> f32 {
-    each.iter().copied().fold(0.0, f32::max)
+    each.iter().fold(0.0, |most, x| x.abs().max(most))
 }
 
-fn until_silent(each: &[f32]) -> &[f32] {
+/// How many there are without the silence at their end.
+fn until_silent(each: &[f32]) -> usize {
     let least = loudest(each) * SILENT;
     let last = each.iter().rposition(|loud| *loud > least);
-    &each[..last.map_or(0, |last| last + 1)]
+    last.map_or(0, |last| last + 1)
+}
+
+/// Of a sound that's all there, at [`RATE`]: the sound without the silence at its end, and its waveform unless it's all silent.
+pub(super) fn drawn(mut sound: Vec<[f32; 2]>) -> (Vec<[f32; 2]>, Option<Waveform>) {
+    let each = sound.chunks(EACH).map(|part| loudest(part.as_flattened()));
+    let each: Vec<f32> = each.collect();
+    let heard = until_silent(&each);
+    sound.truncate(heard * EACH);
+    let seconds = sound.len() as f64 / f64::from(RATE);
+    let parts = fold(&each[..heard]);
+    (sound, parts.map(|parts| Waveform { seconds, parts }))
 }
 
 /// The loudest in each of so many parts, with the highest as 1.
@@ -314,7 +334,7 @@ mod tests {
     #[test]
     fn silence_at_the_end_goes_and_in_the_middle_stays() {
         let each = [0.5, 0.0, 0.01, 0.0004, 0.0];
-        assert_eq!(until_silent(&each), &each[..3]);
-        assert!(until_silent(&[0.0; 4]).is_empty());
+        assert_eq!(until_silent(&each), 3);
+        assert_eq!(until_silent(&[0.0; 4]), 0);
     }
 }

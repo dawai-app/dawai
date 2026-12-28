@@ -44,6 +44,7 @@ mod measures;
 mod presence;
 mod recording;
 mod runs;
+mod swings;
 mod tempo;
 #[cfg(test)]
 mod tests;
@@ -261,6 +262,8 @@ pub struct OpenSong {
     pub(crate) chosen: Option<(link::Chosen, Instant)>,
     /// The nodes whose numbers the windows show. Every player is told.
     watched: Vec<NodeId>,
+    /// Where cables last had the settings of those, as far as it's known: the least and the most.
+    swung: BTreeMap<(Id, &'static str), [f32; 2]>,
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
@@ -580,6 +583,7 @@ impl OpenSong {
             is_seen: false,
             chosen: None,
             watched: vec![],
+            swung: BTreeMap::new(),
             #[cfg(test)]
             refuses: None,
         }
@@ -1506,14 +1510,20 @@ impl OpenSong {
 
     /// A player keeps the recordings of its plan. Those of a sampler that has changed or gone ring out in the plan after it, so
     /// they're only free with another one, which may be long in coming, above all while the song stands still. If that's all that
-    /// keeps a spare whose room is needed, the player gets one now. Not with a device that's closed: it would take none.
+    /// keeps a spare whose room is needed, the player gets one now. A tried note of a rack goes then too. Not with a device
+    /// that's closed: it would take none.
     fn gives_up_old_plans(&mut self) {
-        if self.spares.is_empty() || self.heard.is_none() || !self.follows_at_once() {
+        if self.spares.is_empty() && !self.guests.has_a_racks()
+            || self.heard.is_none()
+            || !self.follows_at_once()
+        {
             return;
         }
         let plays = self.stage.is_playing();
         let (since, waits) = match plays {
             true => (self.gave_up, AGAIN),
+            // Whoever needs the room doesn't wait that long, and only the note is cut.
+            false if self.guests.has_a_racks() => (None, RINGS),
             false => (self.paused, RINGS),
         };
         let is_wanted = |reader: &Reader| reader.memory().was_wanted();
@@ -1523,6 +1533,9 @@ impl OpenSong {
             return;
         }
         self.gave_up = Some(Instant::now());
+        if self.guests.makes_way() {
+            self.held.lets_go_of_guests();
+        }
         if let Some(heard) = &mut self.heard {
             heard.behind = true;
         }
@@ -3127,6 +3140,10 @@ impl link::Dawai for OpenSong {
         self.tries_in_folder(by, sound)
     }
 
+    fn try_rack(&mut self, by: (u64, u64), rack: link::TryInFolder) -> Result<(), String> {
+        self.tries_a_rack(by, rack)
+    }
+
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
         self.what_came_from_folders()
     }
@@ -3265,18 +3282,14 @@ impl link::Dawai for OpenSong {
 
     fn watches(&mut self, nodes: &BTreeSet<Id>) {
         self.watched = nodes.iter().copied().map(node_id).collect();
+        self.swung.retain(|(node, _), _| nodes.contains(node));
         if let Some(heard) = &mut self.heard {
             heard.remote.watch(&self.watched);
         }
     }
 
-    fn readings(&mut self) -> Vec<link::Reading> {
-        let Some(heard) = &mut self.heard else {
-            return vec![];
-        };
-        let all = heard.remote.readings().into_iter();
-        all.filter_map(|(node, id, span)| Some((song_id(node)?, id, span)))
-            .collect()
+    fn readings(&mut self) -> link::Readings {
+        self.read_the_watched()
     }
 
     fn clipped(&self) -> u64 {

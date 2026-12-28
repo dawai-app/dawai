@@ -2,12 +2,13 @@
 //! same steps that would add it, in a small song that nobody sees. The stage isn't told, so it's in no log, no undo and no export.
 //!
 //! It's in the plans from the first press on, and for a while after the last key is up: a track that goes from a plan fades in
-//! 5 ms, so another plan would cut what still rings. No plan is made only to take it out, but for a sound from a folder: that one
-//! has its memory only for this.
+//! 5 ms, so another plan would cut what still rings. No plan is made only to take it out, but for a sound from a folder or a
+//! saved rack: those have their memory only for this.
 //!
 //! A sound from a folder is read first, by [`Browser::hears`]. Here it's only looked whether it has come, and then it's a guest
-//! like any other. If its key is up by then, or another was pressed, it isn't played.
+//! like any other. If its key is up by then, or another was pressed, it isn't played. The same goes for a saved rack: see [`racks`].
 use super::OpenSong;
+use crate::RATE;
 use crate::browser::{Beginning, Browser, CantHear, Reading};
 use crate::render::Renders;
 use engine::NodeId;
@@ -19,11 +20,12 @@ use std::sync::{Arc, Weak};
 use translator::{Guest, Recordings, is_guests};
 use waveform::Picture;
 
+mod racks;
 mod waveform;
 
 /// So many seconds after the last key is up it goes with the next plan.
 const STAYS: i64 = 30;
-/// And one from a folder, which has megabytes of its own. Only a hit rings on for long, and that's a short file.
+/// And one from a folder or a note of a rack, which has megabytes of its own. Only a hit rings on for long, and that's a short file.
 const STAYS_READ: i64 = 10;
 /// So many seconds after it went from the plans, no plan plays the end of it any more.
 const RINGS_OUT: i64 = 1;
@@ -49,12 +51,34 @@ pub(super) struct Guests {
     draws: Option<Renders>,
     /// The waveforms that are there and that no window has been told of, each with the press it's for.
     drawn: Vec<((u64, u64), Waveform)>,
+    racks: racks::Remembered,
 }
 
 struct Pressed {
     by: (u64, u64),
     sound: TryInFolder,
-    reading: Reading,
+    reading: Reads,
+}
+
+enum Reads {
+    Folder(Reading),
+    Rack(racks::Making),
+}
+
+/// What came of one of those.
+enum Came {
+    Folder(Result<Beginning, CantHear>),
+    Rack(Result<racks::MadeRack, NotHeard>),
+}
+
+impl Reads {
+    /// Once. It never waits.
+    fn came(&self) -> Option<Came> {
+        match self {
+            Reads::Folder(reading) => reading.came().map(Came::Folder),
+            Reads::Rack(making) => making.came().map(Came::Rack),
+        }
+    }
 }
 
 struct Now {
@@ -71,12 +95,14 @@ struct Now {
     picture: Picture,
 }
 
-/// Which sound: from the list, or a recording that's in the song, or a slice of one, or one from a folder, with what was read.
+/// Which sound: from the list, or a recording that's in the song, or a slice of one, or one from a folder, with what was read, or
+/// a note of a saved rack.
 #[derive(Clone)]
 pub(super) enum TriedSound {
     Listed(String),
     Recording(Id),
     InFolder(Arc<Beginning>),
+    Rack(Arc<racks::HeardRack>, Arc<[[f32; 2]]>),
 }
 
 impl TriedSound {
@@ -85,6 +111,7 @@ impl TriedSound {
             (TriedSound::Listed(a), TriedSound::Listed(b)) => a == b,
             (TriedSound::Recording(a), TriedSound::Recording(b)) => a == b,
             (TriedSound::InFolder(a), TriedSound::InFolder(b)) => Arc::ptr_eq(a, b),
+            (TriedSound::Rack(a, _), TriedSound::Rack(b, _)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -123,15 +150,29 @@ impl Guests {
         let Some(now) = self.now.take() else {
             return false;
         };
-        if let TriedSound::InFolder(read) = &now.of {
-            self.gone.push((Arc::downgrade(&read.sound.sound()), None));
-        }
+        let sound = match &now.of {
+            TriedSound::InFolder(read) => read.sound.sound(),
+            TriedSound::Rack(_, sound) => sound.clone(),
+            _ => return true,
+        };
+        self.gone.push((Arc::downgrade(&sound), None));
         true
+    }
+
+    /// A note of a rack makes way for a recording of the song, also while its key is down. Says whether there was one.
+    pub(super) fn makes_way(&mut self) -> bool {
+        self.has_a_racks() && self.goes()
+    }
+
+    pub(super) fn has_a_racks(&self) -> bool {
+        let is_a_racks = |now: &Now| matches!(now.of, TriedSound::Rack(..));
+        self.now.as_ref().is_some_and(is_a_racks)
     }
 
     /// Whether one that went is still in a plan, long after its end was heard. `rate`: of the player.
     fn is_one_still_kept(&mut self, given: i64, rate: u32) -> bool {
-        self.gone.retain(|(sound, _)| sound.strong_count() > 0);
+        // Whatever will free it has it too, until nothing else does.
+        self.gone.retain(|(sound, _)| sound.strong_count() > 1);
         let mut is_kept = false;
         for (_, since) in &mut self.gone {
             let from = *since.get_or_insert(given);
@@ -180,12 +221,7 @@ impl OpenSong {
         by: (u64, u64),
         sound: TrySound,
     ) -> Result<Option<Silent>, String> {
-        self.wake();
-        self.can_play()?;
-        self.lets_go_of_a_note(by);
-        self.guests.reads_no_more(|_| true);
-        self.guests.nobody_waits_for_a_waveform();
-        self.may_be_tried()?;
+        self.gets_ready_to_try(by)?;
         let of = match sound.of {
             Of::Sound(id) => TriedSound::Listed(id.into()),
             Of::Recording(id) => TriedSound::Recording(id),
@@ -206,12 +242,7 @@ impl OpenSong {
         by: (u64, u64),
         sound: TryInFolder,
     ) -> Result<(), String> {
-        self.wake();
-        self.can_play()?;
-        self.lets_go_of_a_note(by);
-        self.guests.reads_no_more(|_| true);
-        self.guests.nobody_waits_for_a_waveform();
-        self.may_be_tried()?;
+        self.gets_ready_to_try(by)?;
         if let Some(read) = self.guests.has_read(sound.sound) {
             let went = self.plays_what_was_read(by, sound, read);
             self.guests.tried.push((by, went));
@@ -221,8 +252,19 @@ impl OpenSong {
         let folders = folders.ok_or("this dawai has no folders of sounds")?;
         let memory = self.reader.as_ref().map(|reader| reader.memory().clone());
         let reading = folders.hears(sound.sound, memory);
+        let reading = Reads::Folder(reading);
         self.guests.reads = Some(Pressed { by, sound, reading });
         Ok(())
+    }
+
+    /// Whatever was pressed before makes way.
+    fn gets_ready_to_try(&mut self, by: (u64, u64)) -> Result<(), String> {
+        self.wake();
+        self.can_play()?;
+        self.lets_go_of_a_note(by);
+        self.guests.reads_no_more(|_| true);
+        self.guests.nobody_waits_for_a_waveform();
+        self.may_be_tried()
     }
 
     /// See [`link::Dawai::tried_in_folder`]. What has been read since is played from here.
@@ -232,8 +274,10 @@ impl OpenSong {
             && let Some(Pressed { by, sound, .. }) = self.guests.reads.take()
         {
             let went = match came {
-                Ok(read) => self.plays_what_was_read(by, sound, Arc::new(read)),
-                Err(why) => Err(cant_hear(why)),
+                Came::Folder(Ok(read)) => self.plays_what_was_read(by, sound, Arc::new(read)),
+                Came::Folder(Err(why)) => Err(cant_hear(why)),
+                Came::Rack(Ok(one)) => self.plays_a_new_rack(by, one),
+                Came::Rack(Err(why)) => Err(why),
             };
             self.guests.tried.push((by, went));
         }
@@ -246,11 +290,20 @@ impl OpenSong {
         sound: TryInFolder,
         read: Arc<Beginning>,
     ) -> Result<Option<Silent>, NotHeard> {
+        let how = (sound.pitch, sound.velocity);
+        self.plays_what_came(by, TriedSound::InFolder(read), how)
+    }
+
+    fn plays_what_came(
+        &mut self,
+        by: (u64, u64),
+        of: TriedSound,
+        how: (Option<u8>, u8),
+    ) -> Result<Option<Silent>, NotHeard> {
         self.wake();
         // It can have changed since the key was pressed.
         let may = self.can_play().and_then(|()| self.may_be_tried());
-        let how = (sound.pitch, sound.velocity);
-        let went = may.and_then(|()| self.plays_it(by, TriedSound::InFolder(read), how));
+        let went = may.and_then(|()| self.plays_it(by, of, how));
         went.map_err(|wrong| NotHeard { wrong, fix: None })
     }
 
@@ -338,7 +391,7 @@ impl OpenSong {
         let records = self.stage.song().records();
         let recording = match &of {
             TriedSound::Recording(id) => recording_of(records, *id),
-            TriedSound::Listed(_) | TriedSound::InFolder(_) => None,
+            TriedSound::Listed(_) | TriedSound::InFolder(_) | TriedSound::Rack(..) => None,
         };
         let recording =
             recording.and_then(|(sample, cuts)| Some((records.get(sample)?.clone(), cuts)));
@@ -355,13 +408,20 @@ impl OpenSong {
                 read.add(READ, one.rate, one.sound.sound());
                 &read
             }
+            TriedSound::Rack(_, sound) => {
+                read.add(READ, RATE, sound.clone());
+                &read
+            }
             _ => &self.recordings,
         };
         let is = Guest::new(small.records(), track, recordings, self.guests.count)
             .map_err(|_| "that sound can't be played by itself")?;
         let key = its_key(small.records()).unwrap_or(MIDDLE_C);
         let cuts = recording.as_ref().map_or(&[][..], |(_, cuts)| cuts);
-        let picture = Picture::new(small.records().clone(), recordings, track, key, cuts);
+        let mut picture = Picture::new(small.records().clone(), recordings, track, key, cuts);
+        if let TriedSound::Rack(one, _) = &of {
+            picture.is(one.waveform.clone());
+        }
         self.guests.goes();
         self.guests.now = Some(Now {
             key,
@@ -394,15 +454,19 @@ impl OpenSong {
         let mut draft = small.draft();
         let add = match of {
             TriedSound::InFolder(read) => Some(sample_of(read)),
+            TriedSound::Rack(_, sound) => Some(sample_of_a_rack(sound)),
             _ => recording.map(|(sample, _)| copy_of(sample)),
         };
         let copy = add.map(|add| draft.add_sample(add)).transpose();
         let copy = copy.map_err(|refusal| refusal.to_string())?;
+        let is_a_rack = matches!(of, TriedSound::Rack(..));
         let of = match (of, copy) {
             (TriedSound::Listed(id), _) => Of::Sound(id),
             (_, Some(id)) => Of::Recording(id),
             (TriedSound::Recording(id), None) => Of::Recording(*id),
-            (TriedSound::InFolder(_), None) => return Err("it couldn't be played".into()),
+            (TriedSound::InFolder(_) | TriedSound::Rack(..), None) => {
+                return Err("it couldn't be played".into());
+            }
         };
         let track = link::add_sound(&mut draft, self.stage.ready_sounds(), of, None);
         let track = track.map_err(|not| match not {
@@ -411,6 +475,14 @@ impl OpenSong {
         })?;
         if let Some((copy, (_, cuts))) = copy.zip(recording) {
             let done = plays_the_slice(&mut draft, copy, cuts);
+            done.map_err(|refusal| refusal.to_string())?;
+        }
+        if is_a_rack {
+            // How loud it is, is in it already.
+            let is_it = |(_, node): &(Id, &Record)| node.get("is") == Some(&"sampler".into());
+            let plays = draft.records().of(Kind::Node).find(is_it);
+            let plays = plays.map(|(id, _)| id).ok_or("it couldn't be played")?;
+            let done = draft.step(Step::set(plays, "set.level", 0.0));
             done.map_err(|refusal| refusal.to_string())?;
         }
         let (steps, _) = draft.done();
@@ -443,7 +515,7 @@ impl OpenSong {
             return false;
         };
         let stays = match now.of {
-            TriedSound::InFolder(_) => STAYS_READ,
+            TriedSound::InFolder(_) | TriedSound::Rack(..) => STAYS_READ,
             _ => STAYS,
         };
         let is_over =
@@ -456,7 +528,8 @@ impl OpenSong {
     /// device that's closed: it would take none.
     pub(crate) fn lets_go_of_what_was_read(&mut self) {
         let now = self.guests.now.as_ref();
-        let read = now.filter(|now| matches!(now.of, TriedSound::InFolder(_)));
+        let read =
+            now.filter(|now| matches!(now.of, TriedSound::InFolder(_) | TriedSound::Rack(..)));
         let is_in = read.is_some_and(|now| now.is_in);
         let is_over = read.is_some() && self.guest_is_over();
         if is_over && (!is_in || self.heard.is_none()) {
@@ -485,7 +558,7 @@ fn cant_hear(why: CantHear) -> NotHeard {
     let (wrong, fix) = why.says();
     NotHeard {
         wrong: wrong.into(),
-        fix: Some(fix),
+        fix: Some(fix.into()),
     }
 }
 
@@ -508,6 +581,23 @@ fn sample_of(read: &Beginning) -> AddSample {
         root: read.note.map(|note| note.min(127.0)),
         beats: read.beats,
         loops: read.loops.and_then(|(from, to)| whole(from).zip(whole(to))),
+    }
+}
+
+/// The note that was made of it, on [`MIDDLE_C`].
+fn sample_of_a_rack(sound: &[[f32; 2]]) -> AddSample {
+    AddSample {
+        name: "Sound".into(),
+        of: Recording {
+            file: READ.into(),
+            source: None,
+            rate: RATE.into(),
+            frames: sound.len() as i64,
+            channels: 2,
+        },
+        root: Some(MIDDLE_C.into()),
+        beats: None,
+        loops: None,
     }
 }
 

@@ -234,7 +234,7 @@ impl BringsRack for Comes {
         let mut all = vec![];
         if let Some(fresh) = &self.fresh {
             // Each once, also if several samples have it.
-            for (file, name) in files(&self.rack).collect::<BTreeMap<_, _>>() {
+            for (file, name) in self.files() {
                 all.push(self.one(file, name, fresh, &goes_on)?);
             }
         }
@@ -265,6 +265,24 @@ impl Comes {
         fresh: &Fresh,
         goes_on: &dyn Fn() -> bool,
     ) -> Result<Imported, NotTaken> {
+        let open = self.opens(file, name)?;
+        let one = bring_in(open, name, fresh, goes_on).map_err(|why| refused(name, why))?;
+        // The file is called by what's in it, in every song.
+        match one.new.file == file {
+            true => Ok(one),
+            false => Err(damaged(format!(
+                "The file of its sample {name} is damaged or another one"
+            ))),
+        }
+    }
+
+    /// Its recordings, each once, with the name of a sample that has it.
+    pub fn files(&self) -> BTreeMap<&str, &str> {
+        files(&self.rack).collect()
+    }
+
+    /// One of those. It waits for the disk.
+    pub fn opens(&self, file: &str, name: &str) -> Result<File, NotTaken> {
         let samples = self.at.join(SAMPLES);
         let path = samples.join(file);
         let is_there = is_folder(&samples).and_then(|there| {
@@ -277,7 +295,7 @@ impl Comes {
             Ok(false) => Err(ErrorKind::NotFound.into()),
             Err(e) => Err(e),
         };
-        let open = open.map_err(|e| match e.kind() {
+        open.map_err(|e| match e.kind() {
             // Another window can have removed it just now.
             ErrorKind::NotFound if !is_folder(&self.at).unwrap_or(false) => gone(),
             ErrorKind::NotFound => damaged(format!("{of} is missing")),
@@ -286,12 +304,6 @@ impl Comes {
                 format!("{of} can't be read: {}", told(e)),
                 TRY_AGAIN,
             ),
-        })?;
-        let one = bring_in(open, name, fresh, goes_on).map_err(|why| refused(name, why))?;
-        // The file is called by what's in it, in every song.
-        match one.new.file == file {
-            true => Ok(one),
-            false => Err(damaged(format!("{of} is damaged or another one"))),
-        }
+        })
     }
 }
