@@ -58,19 +58,25 @@ export class Several {
 
   /** The presses and keys that select and let go, from the whole window. */
   listen(): () => void {
-    let down: { key: string; x: number; y: number; pointer: number } | undefined;
+    let down: { key: string; x: number; y: number; pointer: number; dragged: boolean } | undefined;
     const press = (e: globalThis.PointerEvent) => {
       down = undefined;
       // A right-click, also with Control, opens a menu and lets nothing go.
       if (this.off || e.button !== 0 || e.ctrlKey) return;
       const on = e.target as Element, key = on.closest<HTMLElement>("[data-select]")?.dataset.select;
-      if (key !== undefined && e.shiftKey) down = { key, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+      if (key !== undefined && e.shiftKey) down = { key, x: e.clientX, y: e.clientY, pointer: e.pointerId, dragged: false };
       else if (this.keys.length && !on.closest("[data-selected], .about-bar, [role=menu]")) this.clear();
+    };
+    const move = (e: globalThis.PointerEvent) => {
+      if (down?.pointer === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK) down.dragged = true;
     };
     const release = (e: globalThis.PointerEvent) => {
       const d = down;
       down = undefined;
-      if (d && d.pointer === e.pointerId && !this.off && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK) this.toggle(d.key);
+      if (!d || d.pointer !== e.pointerId || this.off) return;
+      if (!d.dragged) this.toggle(d.key);
+      // A fine turn of one that isn't selected is a press on it like any other.
+      else if (!this.has(d.key)) this.clear();
     };
     const escape = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || this.off || !this.keys.length || e.defaultPrevented) return;
@@ -81,10 +87,12 @@ export class Several {
       this.clear();
     };
     addEventListener("pointerdown", press, true);
+    addEventListener("pointermove", move, true);
     addEventListener("pointerup", release, true);
     addEventListener("keydown", escape, true);
     return () => {
       removeEventListener("pointerdown", press, true);
+      removeEventListener("pointermove", move, true);
       removeEventListener("pointerup", release, true);
       removeEventListener("keydown", escape, true);
     };

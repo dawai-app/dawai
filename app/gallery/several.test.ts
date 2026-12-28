@@ -135,6 +135,8 @@ test("by keyboard, with \"Select\" in the menu, and \"Remove 2\" there deletes a
   assert.equal(await page.locator(`[data-selected] [data-select="knob:${ids.dirt} value"]`).count(), 2);
   await choose(energy, "Select");
   await bar(page).getByText("2 knobs selected").waitFor();
+  // Off the macro that had the keyboard: what it moves would be lit, and the rest dim.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.mouse.move(700, 500);
   assert.deepEqual(await problems(page), []);
   const before = (await asked(page)).length;
@@ -149,11 +151,11 @@ test("by keyboard, with \"Select\" in the menu, and \"Remove 2\" there deletes a
 });
 
 test("levels, pans and sends each select their own sort only, and Master's level is a level", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend");
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   const slider = (name: string | RegExp) => page.getByRole("slider", { name, exact: typeof name === "string" }).first();
   await slider("Bass level").waitFor();
   await shift(slider("Bass level"));
-  await shift(slider("Drums level"));
+  await shift(slider("Perc level"));
   await shift(slider("Master level"));
   await bar(page).getByText("3 levels selected").waitFor();
   assert.equal(await bar(page).getByRole("button", { name: "Remove" }).count(), 0);
@@ -161,11 +163,11 @@ test("levels, pans and sends each select their own sort only, and Master's level
   assert.deepEqual(await problems(page), []);
   await shift(slider("Bass pan"));
   assert.deepEqual(await selected(page), ["Bass pan"]);
-  await shift(slider("Drums pan"));
+  await shift(slider("Perc pan"));
   await bar(page).getByText("2 pans selected").waitFor();
-  await shift(slider(/^Bass to /));
+  await shift(slider("Bass to Room"));
   assert.equal((await selected(page)).length, 1);
-  await shift(slider(/^Drums to /));
+  await shift(slider("Perc to Room"));
   await bar(page).getByText("2 sends selected").waitFor();
   await page.mouse.move(700, 100);
   assert.deepEqual(await problems(page), []);
