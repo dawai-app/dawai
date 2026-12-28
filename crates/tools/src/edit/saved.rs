@@ -8,7 +8,7 @@ use super::node::came_says;
 use super::rack::{members, place};
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by, in_step, too_late};
-use crate::about::{capital, few, info, track_of};
+use crate::about::{capital, few, from_outside, info, track_of};
 use crate::find::folders::in_quotes;
 use crate::look::values::Reading;
 use crate::places::plain;
@@ -37,6 +37,8 @@ pub(crate) struct ToBring {
 pub(crate) struct Brought {
     step: usize,
     pub name: String,
+    /// The track whose sound it was measured against.
+    instead: Option<Id>,
     here: RackHere,
 }
 
@@ -139,16 +141,27 @@ pub(crate) fn bring_in(
         let fix = "Ask for a later bar, or leave `when` out";
         return Err(too_late(&found, bar).unwrap_or_else(|| Refusal::new(wrong, fix)));
     }
+    let track = instead.as_ref().map(|its| its.track);
     let brings = call.dawai.brings_rack(number, instead);
-    let brings = brings.map_err(|no| in_step(step, all, no))?;
+    let brings = brings.map_err(|no| in_step(step, all, on_one_line(no)))?;
     let busy = Refusal::new(
         capital(&format!("{} wasn't ready within 50 seconds", called(&name))),
         "Try again when the Mac is less busy",
     );
     slow::read_files(call, found, busy, move |is_wanted| {
-        let here = brings(is_wanted).map_err(|no| in_step(step, all, no))?;
-        Ok(Found::Rack(Brought { step, name, here }))
+        let here = brings(is_wanted).map_err(|no| in_step(step, all, on_one_line(no)))?;
+        Ok(Found::Rack(Brought {
+            step,
+            name,
+            instead: track,
+            here,
+        }))
     })
+}
+
+/// Names in it are as they stand in the rack's file, and can hold anything.
+fn on_one_line(no: Refusal) -> Refusal {
+    Refusal::new(from_outside(&no.wrong), from_outside(&no.fix))
 }
 
 impl<'a> Making<'a> {
@@ -210,11 +223,18 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     Ok(says)
 }
 
-/// The rack that takes the place of a track's sound, what it's called, and by how many dB it goes down if that was measured.
-pub fn to_swap(making: &Making) -> Result<(Arc<SavedRack>, String, Option<f64>), Refusal> {
+/// The rack that takes the place of this track's sound, what it's called, and by how many dB it goes down if that was measured.
+pub fn to_swap(
+    making: &Making,
+    track: Id,
+) -> Result<(Arc<SavedRack>, String, Option<f64>), Refusal> {
     // Without that nobody knows how loud it would be.
     let one = making.brought();
     let one = one.ok_or_else(|| Refusal::new("The rack isn't here", "Try again"))?;
+    if one.instead != Some(track) {
+        let wrong = "The song's tracks changed while the rack was being measured";
+        return Err(Refusal::new(wrong, "Look at the tracks, and try again"));
+    }
     Ok((one.here.rack.clone(), one.name.clone(), one.here.lower))
 }
 

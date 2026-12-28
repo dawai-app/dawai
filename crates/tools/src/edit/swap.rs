@@ -538,7 +538,7 @@ fn with_saved(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         let fix = format!("Leave \"{other}\" out, and change what's in the rack afterwards");
         return Err(Refusal::new(wrong, fix));
     }
-    let (rack, name, measured) = saved::to_swap(draft)?;
+    let (rack, name, measured) = saved::to_swap(draft, track)?;
     from_draft(draft, |draft| draft.takes_sources(track))?;
     let (on, before) = {
         let reading = draft.reading();
