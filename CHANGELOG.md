@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- Agents can use racks: group devices into one, add macros to it, put devices in or out, and switch the whole rack off and on. ([#1800](https://github.com/dawai-app/dawai/pull/1800))
+- A rack can be made from devices picked together with Shift-click, with Group into rack or Cmd G, and taken apart with Ungroup. ([#1899](https://github.com/dawai-app/dawai/pull/1899))
 - The next 8 bars don't come or go while the pointer is over what they'd move, so a button doesn't slide away from a resting pointer. ([#1901](https://github.com/dawai-app/dawai/pull/1901))
 - In Clips, Master stands at the right, with its name, its level and its devices, and "+ Add" to add one. ([#1898](https://github.com/dawai-app/dawai/pull/1898))
 - A whole rack can be switched off and on with a button at its top, or with Switch off and Switch on in its menu. ([#1894](https://github.com/dawai-app/dawai/pull/1894))
