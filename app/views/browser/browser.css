@@ -27,6 +27,8 @@
 .sounds-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: auto -10px 0; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--ground); }
 .sounds-foot p { margin: 0; font-size: var(--text-small); }
 .sounds-foot:not(.shows) p { flex: 1 1 0; min-width: 0; }
+/* A sentence wraps as a whole. Two lines of one text over a list that scrolls can't be checked for contrast. */
+.sounds .goes .wide > span, .sounds-foot p > span { display: inline-block; }
 .sounds-foot .import { margin-left: auto; }
 /* Where a sound can be listened to, it's as high before anything was as after, so the list never jumps. */
 .sounds.auditions .sounds-foot { flex: none; height: 75px; box-sizing: border-box; align-content: center; }

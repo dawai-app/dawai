@@ -17,7 +17,7 @@ export function Foot({ hint, listened, cannot, onPreview, onStop, children }: {
   onStop: () => void;
   children: ReactNode;
 }) {
-  if (!listened) return <div className="sounds-foot">{hint && <p className="dim">Click to preview. Drag to a track.</p>}{children}</div>;
+  if (!listened) return <div className="sounds-foot">{hint && <p className="dim"><span>Click to preview.</span> <span>Drag to a track.</span></p>}{children}</div>;
   const { name, plays, wave } = listened;
   return (
     <div className="sounds-foot shows" role="group" aria-label="Preview">
