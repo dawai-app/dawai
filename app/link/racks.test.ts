@@ -93,6 +93,8 @@ test("devices are grouped into a rack, a Notes box's as the whole box", async ()
   assert.equal(await act.group!([ids.saw, ids.filter]), "k900");
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "group", as: "?rack", nodes: [ids.saw, ids.filter] }] });
   assert.equal(said.at(-1)!.text, "2 devices grouped into a rack.");
+  await act.group!([ids.filter]);
+  assert.equal(said.at(-1)!.text, "Filter grouped into a rack.");
   const before = asked().length;
   await act.group!([]);
   assert.equal(asked().length, before);
