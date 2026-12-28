@@ -525,7 +525,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     if (!source) return undefined;
     const f = CSS.escape(from);
     if (picking.track) {
-      return { ...shared, words: `${picking.track === "move" ? "Move" : "Sidechain of"} ${name}: click a track.`, at: tracked, tracks: "all", cable: "sound",
+      return { ...shared, words: `${picking.track === "move" ? "Move" : "Sidechain of"} ${name}: click a track.`, at: tracked, tracks: "all", cable: "track",
         from: () => document.querySelector(`[data-box-id="${f}"] > .node`) };
     }
     if (picking.sound) {

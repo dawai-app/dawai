@@ -13,7 +13,7 @@ export interface Asking {
   key: string; // another picking
   from: () => Element | null | undefined; // the source, which has a solid edge and where the cable starts
   up?: boolean; // the cable leaves from the top of the source, not the bottom
-  cable?: "sound"; // it's sound that goes: the cable leaves from the source's right side
+  cable?: "sound" | "track"; // it's sound that goes: the cable leaves from the source's right side. A track: from its left
   words: string; // what to do
   more?: string; // and how to pick several
   done?: boolean; // something was picked, and it stays on
@@ -65,6 +65,8 @@ function unmark() {
 /** What can be picked that the keyboard can stand on, as they come on the screen. */
 const reachable = () => [...document.querySelectorAll<HTMLElement>("[data-can]")].flatMap((e) => (e.matches(PRESSABLE) ? [e] : [e.querySelector<HTMLElement>("[role=slider], [data-item], button")].flatMap((x) => (x && !x.inert ? [x] : []))));
 
+/** A cable that leaves to the left and comes in from the right. */
+const leftward = (a: { x: number; y: number }, b: { x: number; y: number }) => { const by = Math.max(14, Math.abs(b.x - a.x) / 2); return `M${a.x} ${a.y}C${a.x - by} ${a.y} ${b.x + by} ${b.y} ${b.x} ${b.y}`; };
 /** The bar while picking, and the cable. */
 export function AskBar({ asking }: { asking: Asking }) {
   const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), jumping = useRef(false), line = useRef<SVGPathElement>(null);
@@ -108,10 +110,11 @@ export function AskBar({ asking }: { asking: Asking }) {
       frame = requestAnimationFrame(draw);
       const from = latest.current.from()?.getBoundingClientRect(), to = at?.isConnected ? (at.closest("[data-can]") ?? at).getBoundingClientRect() : undefined;
       // Sound goes from side to side, anything else from the top or the bottom.
-      const across = latest.current.cable === "sound";
-      const end = to ? { x: across ? to.left : to.left + to.width / 2, y: to.top + Math.min(14, to.height / 2) } : pointer;
-      const start = from && (across ? { x: from.right, y: from.top + 14 } : { x: from.left + from.width / 2, y: latest.current.up ? from.top : from.bottom });
-      const d = from?.width && start && end ? cablePath(start, end, !across) : "";
+      // A track's name stands to the left.
+      const across = latest.current.cable === "sound", back = latest.current.cable === "track";
+      const end = to ? { x: back ? to.right : across ? to.left : to.left + to.width / 2, y: to.top + Math.min(14, to.height / 2) } : pointer;
+      const start = from && (back ? { x: from.left, y: from.top + 30 } : across ? { x: from.right, y: from.top + 14 } : { x: from.left + from.width / 2, y: latest.current.up ? from.top : from.bottom });
+      const d = from?.width && start && end ? (back ? leftward(start, end) : cablePath(start, end, !across)) : "";
       if (line.current && line.current.getAttribute("d") !== d) line.current.setAttribute("d", d);
     };
     addEventListener("pointermove", moved, true);
