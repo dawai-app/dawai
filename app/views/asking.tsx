@@ -26,7 +26,7 @@ export interface Asking {
 /** Everything that could ever be picked. Each is asked about. */
 const CANDIDATES = ".knob, .node > [data-item], .graph-end > header > [data-item], .tempo > .button, .add-macro button, .track-name";
 /** What stays bright and can be pressed, beside what can be picked: the ways to get somewhere else, and what's on top. */
-const STAYS = ".about-bar, .hand, .notices, [popover], dialog, [role=menu], .topbar [role=tablist], .rack-fold, .box-panel .back";
+const STAYS = ".about-bar, .pick-cable, .notices, [popover], dialog, [role=menu], .topbar [role=tablist], .rack-fold, .box-panel .back";
 const PRESSABLE = "button, input, select, textarea, a[href], summary, [tabindex], [role=slider]";
 
 /** Marks the window. Only what was marked here is taken back. */
@@ -110,7 +110,7 @@ export function AskBar({ asking }: { asking: Asking }) {
     addEventListener("focusin", reached, true);
     addEventListener("keydown", arrows, true);
     // Started by keyboard, it starts where the keyboard is.
-    if (document.activeElement?.matches(":focus-visible")) at = document.activeElement;
+    if (document.activeElement?.matches(":focus-visible")) { at = document.activeElement; set(at); }
     draw();
     return () => {
       changed.disconnect();
@@ -125,7 +125,7 @@ export function AskBar({ asking }: { asking: Asking }) {
   // What's said is asked anew at each draw: what a click does changes once it's been done.
   const spot = on?.isConnected ? asking.at(on) : undefined;
   return (<>
-    <svg className="hand" aria-hidden><path ref={line} className="cable control drawing" /></svg>
+    <svg className="pick-cable" aria-hidden><path ref={line} className="cable control drawing" /></svg>
     <footer className="about-bar ask">
       <Button small keys="Esc" onPress={asking.onStop}>{asking.done ? "Done" : "Cancel"}</Button>
       <p role="status"><b>{spot?.say ?? asking.refused ?? asking.words}</b>{!spot && !asking.refused && asking.more && <span>{asking.more}</span>}</p>

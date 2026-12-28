@@ -47,7 +47,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   // To pick a knob, the knobs have to be there.
   const far = useFar() && connects.picking === undefined && !connects.sending, lane = useRef<HTMLDivElement>(null);
   useWheelZoom(lane);
-  usePointed(lane, song, track, connects.picking !== undefined || !!connects.sending);
+  usePointed(lane, song, track, connects.picking !== undefined || !!connects.sending || !!connects.onto);
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>(), [grounds, setGrounds] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;

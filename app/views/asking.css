@@ -5,8 +5,8 @@
 .about-bar.ask .button kbd { color: var(--dim); }
 
 /* Over the whole window, and nothing is pressed on it. */
-.hand { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; z-index: 20; }
-.hand path { fill: none; stroke-width: 2; }
+.pick-cable { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; z-index: 20; }
+.pick-cable path { fill: none; stroke-width: 2; }
 
 /* It's dim, and can't be pressed meanwhile. A filter, so that the words keep their colours. */
 [data-dim] { filter: opacity(0.35); }

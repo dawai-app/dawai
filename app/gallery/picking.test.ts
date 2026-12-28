@@ -13,7 +13,7 @@ const says = (page: Page, text: string) => bar(page).locator("b", { hasText: tex
 const links = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).length);
 const patch = (page: Page) => page.locator(".graph-main .patch");
 const slider = (page: Page, name: string) => patch(page).getByRole("slider", { name, exact: true }).first();
-const cable = (page: Page) => page.locator("svg.hand path").getAttribute("d");
+const cable = (page: Page) => page.locator("svg.pick-cable path").getAttribute("d");
 /** Nothing moves the Saw's Tune yet. */
 const fromEnergy = async (page: Page) => {
   await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).click();

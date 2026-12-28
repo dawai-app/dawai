@@ -15,6 +15,7 @@ export interface ShowLink { macro: string; link: string; n: number }
 export interface Connecting {
   picking?: string; // the macro, control or box that something is being picked for
   sending?: true; // it's a box's sound that's being sent
+  onto?: true; // a macro is being picked for a knob
   takes: (box: string) => boolean; // whether that could be picked: something of this box to move, or the box to send sound into
   knob: (box: string, name: string) => Picked;
   mixer: (track: string) => "can" | undefined;
@@ -355,6 +356,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     picking: picking?.onto ? undefined : picking?.from,
     tempo: source && { can: !!macro && !rack, hint: rack ? ONLY_RACK : macro ? `Have ${macro.name} move the tempo` : "Only a macro can move the tempo." },
     ...(to && { sending: true as const }),
+    ...(picking?.onto && { onto: true as const }),
     takes,
     knob,
     mixer: (track) => (to?.mixer && to.track?.id === track ? "can" : undefined),
