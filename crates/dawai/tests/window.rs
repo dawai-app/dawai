@@ -327,7 +327,6 @@ fn a_window_sees_where_cables_have_a_knob_while_it_plays_and_while_it_stands_sti
     let points: Vec<f64> = made
         .filter_map(|fact| fact["made"]["value"].as_f64())
         .collect();
-    println!("recorded: {points:?} of {said:?}");
     assert!(points.contains(&-30.0) && points.iter().all(|x| *x == -30.0 || *x == -20.0));
     let ask = window.asks(json!({"is": "record", "set": "off"}));
     window.until(ask);
