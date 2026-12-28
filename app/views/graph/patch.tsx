@@ -8,7 +8,7 @@ import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
 import { useTaking } from "../taking.tsx";
 import type { Kept } from "../kept.ts";
 import { useChangeTo } from "../changeto.tsx";
-import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
+import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, withWhat, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
@@ -246,7 +246,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
   /** The On switch at a device's top. Zoomed out there's none, as on a rack, and a failed one is restarted, not switched. */
   const switches = (n: Node) => (far || failed(n.state) ? {} : { on: !n.off, onSwitch: () => run(n.id, "switch") });
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}>{!far && <Ring from={k.id} />}<Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)} {...switches(k)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}>{!far && <Ring from={k.id} />}<Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} what={k.what} hint={far ? withWhat(k) : undefined} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)} {...switches(k)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} node={k} act={act} />}</Fragment>;
   /** The labels of the cables that go back into one of the nodes, but for those from its own folded rack. */
   const returns = (n: Node, i: number) => rounds.filter((g) => g.to === i && (foldedIn(n) === undefined || foldedIn(track.nodes[g.from]) !== foldedIn(n))).map((g) => { const from = track.nodes[g.from]!; return (
     <span key={g.id} className="back-label" style={spots[g.id]} data-hint={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
@@ -264,11 +264,11 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const outOf = (n: Node) => (n.loose && track.nodes.some((o) => o.rack === n.rack && !o.loose) ? racks.get(n.rack!)?.name : undefined);
   const row: Item[] = track.nodes.map((n, i) => {
     // One of a rack that isn't joined up says which rack: the bar at the bottom has its name, then this.
-    const here = knobs(i, false), out = outOf(n), loose = out && !n.lack && !failed(n.state) ? `In ${out}. ${whyLoose(n)}` : undefined, short = far && renaming !== n.id ? n.short : undefined;
+    const here = knobs(i, false), out = outOf(n), loose = out && !n.lack && !failed(n.state) ? `In ${out}. ${whyLoose(n)}` : undefined, short = far && renaming !== n.id ? n.short : undefined, why = n.lack?.why ?? loose ?? whyLoose(n);
     return { id: n.id, rack: n.rack, aside: !!n.loose, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {returns(n, i)}
-      <div data-part="chain" data-box-id={n.id}>{!far && n.ways && act.sendSound && <Ring from={n.id} sound />}<Box {...does(n, { open: () => onBox(n.id, true) })} name={short ?? n.name} within={boxName(n.inside)} hint={n.lack?.why ?? loose ?? whyLoose(n)} label={n.lack ? `${n.name}, ${n.state}. ${n.lack.why}` : loose ? `${n.name}, ${loose}` : short && [n.name, n.state].filter(Boolean).join(", ")} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)} {...switches(n)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}>{!far && n.ways && act.sendSound && <Ring from={n.id} sound />}<Box {...does(n, { open: () => onBox(n.id, true) })} name={short ?? n.name} what={n.what} within={boxName(n.inside)} hint={far ? [withWhat(n), why].filter(Boolean).join(". ") : why || undefined} label={n.lack ? `${withWhat(n)}, ${n.state}. ${n.lack.why}` : loose ? `${withWhat(n)}, ${loose}` : short && [withWhat(n), n.state].filter(Boolean).join(", ")} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)} {...switches(n)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && !outside(k) && control(k, c))}
       {listens(n)}
     </div>

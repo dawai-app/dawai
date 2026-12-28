@@ -45,7 +45,7 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { /** What it's called where there's little room. */ short?: string; /** Its type, such as "filter". */ is?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order; /** The rack it's in, also by way of its Notes box. */ rack?: string }
+export interface Node { /** What it's called where there's little room. */ short?: string; /** Its type, such as "filter". */ is?: string; /** What it is, in the browser's names: "Compressor". */ what?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order; /** The rack it's in, also by way of its Notes box. */ rack?: string }
 
 /** The boxes it can change places with. `past`: on Master, for a step past the level, what it goes after. */
 export interface Order { earlier?: string | null; later?: string | null; past?: { earlier?: string; later?: string } }
@@ -107,6 +107,9 @@ export function heardAt({ tracks }: Pick<Song, "tracks">, id: string): { name: s
   }
   return { name: "Something else" };
 }
+
+/** Its name and then what it is, as it's read aloud and as the bar at the bottom says it where only names are drawn. */
+export const withWhat = ({ name, what }: Pick<Node, "name" | "what">) => (what ? `${name}, ${what}` : name);
 
 /** What's wrong with a box that isn't joined up. */
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");

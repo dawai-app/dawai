@@ -6,7 +6,7 @@ import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
 import { cancelItem, Goes, saidLeaving } from "../leaving.tsx";
-import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Now, type Song, type Track } from "../model.ts";
+import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Now, type Song, type Track, withWhat } from "../model.ts";
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { useNameMenu } from "../trackselect.ts";
 import { lettersOf } from "./letters.ts";
@@ -147,5 +147,5 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
 /** A device that's removed and still heard: looked at, and cancelled. */
 export function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
   const why = whyLeaving({ name: node.name, leaving })!, { props, menu } = useMenu(node.name, [cancelItem(act, leaving)]);
-  return (<><button type="button" className="going" data-hint={why} aria-label={`${node.name}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
+  return (<><button type="button" className="going" data-hint={`${withWhat(node)}. ${why}`} aria-label={`${withWhat(node)}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
 }
