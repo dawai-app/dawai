@@ -54,7 +54,8 @@ function movers(song: Song, target: MoveTarget) {
   const to = "box" in target ? target.box : target.track;
   const setting = typeof target.setting === "number" ? nodesOf(song).find((n) => n.id === to)?.settings[target.setting]?.id : target.setting;
   const sounds = nodesOf(song).map((n) => ({ id: n.id, name: n.name, links: n.ways?.flatMap((w) => w.knob ?? []) }));
-  return [...song.macros, ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id }] : [])));
+  // A rack's knob, pinned or not, has "Disconnect" instead.
+  return [...song.macros.filter((m) => !rackOfKnob(song, m.id)), ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id }] : [])));
 }
 
 const ONLY_SLOW = "Only an LFO or envelope can move this.";
@@ -170,7 +171,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   };
   /** A macro's list, or the panel of a control or a box, at that connection. */
   const toList = (by: string, link: string) => {
-    if (rackOfKnob(song, by) && !song.macros.some((m) => m.id === by)) return; // its cable shows it
+    if (rackOfKnob(song, by)) return; // its cable shows it, also when it's pinned
     if (song.macros.some((m) => m.id === by)) return onList(by, link);
     const track = channels(song).find((t) => [...t.controls, ...t.nodes].some((k) => k.id === by));
     if (track) openSound(open, track.id, { box: by, panel: true, link });

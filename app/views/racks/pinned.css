@@ -5,6 +5,8 @@
 .pins > .none { margin: 0; padding: 0; line-height: 54px; color: var(--dim); }
 .pinned > .add-macro { display: flex; align-items: center; height: 54px; }
 .macro { width: 144px; height: 54px; }
+/* A rack's knob that's pinned has its track's colour. */
+.macro.racked .knob .face .value { stroke: var(--track, var(--ink)); }
 /* The face at the left, and beside it the name, the number and one line for what has it, which keeps its place while empty. */
 .macro .knob.row { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 24px 15px 15px; column-gap: 12px; width: 100%; height: 54px; text-align: left; justify-items: start; }
 .macro .knob.row > * { grid-column: 2; min-width: 0; max-width: 100%; line-height: 15px; }
