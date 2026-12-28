@@ -50,6 +50,7 @@ export interface Known {
   noteTools: readonly NoteTool[];
   sounds: readonly SoundInfo[]; // that a track can be given, as `add_sound` takes them
   you: string;
+  yourName?: string; // the name others see in songs they're sent
   there: boolean; // something that is dawai answered the last time it was tried
   takes: ReadonlySet<string>;
   people: readonly Someone[];
@@ -658,6 +659,7 @@ export class Dawai {
       case "busy": return this.#tell({ busy: m.busy ?? undefined });
       case "troubles": return this.#tell({ troubles: m.troubles });
       case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
+      case "your_name": return this.#tell({ yourName: m.your_name });
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.answer({ ask: this.#keyOf(m.ask), ids: m.ids }); // it was already as asked
@@ -750,7 +752,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
+    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     if (this.isAttended()) this.here();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });

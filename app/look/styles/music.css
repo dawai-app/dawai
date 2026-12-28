@@ -17,6 +17,9 @@
 .name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }
 .name-list .button.quiet:hover, .name-list .button.quiet:focus-visible { background: var(--lifted); }
 .about { display: grid; gap: 6px; justify-items: start; max-width: 250px; }
+.about .your-name { justify-self: stretch; display: grid; gap: 6px; }
+.about .field .box { width: 100%; }
+.about .field input { width: 100%; }
 
 /* clips */
 .tile { position: relative; display: grid; grid-template-rows: 22px minmax(0, 1fr) auto; width: 100%; height: 100%; min-height: 58px; padding: 3px 7px 6px; background: var(--rest); text-align: left; overflow: hidden; }
