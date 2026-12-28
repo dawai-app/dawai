@@ -20,13 +20,15 @@ test("in Clips they stand above the Stop buttons and left of Master, and the old
     assert.ok(at.bottom <= stops.y && at.right <= master.x, `${size.width}: ${JSON.stringify({ at, stops: stops.y, master: master.x })}`);
   }
   assert.deepEqual(await says(page), ["“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."], "what failed is never folded");
-  assert.deepEqual(await problems(page), []);
   await page.getByRole("button", { name: "2 more: show" }).focus();
   await page.keyboard.press("Enter");
   await page.getByText("Chords is still ringing.").waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent === "Silence it");
   assert.deepEqual(await says(page), ["Chords is still ringing.", "Moss stopped the music. If an agent starts it again, you’ll hear it.", "“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."]);
-  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(await problems(page), []); // last: it presses Escape, which takes the newest away
+  const { page: folded } = await gallery.open("layout=first&view=Clips&said=several");
+  await folded.locator(".notices .folded").waitFor();
+  assert.deepEqual(await problems(folded), [], "with the older ones folded");
   assert.deepEqual(faults, []);
 });
 
