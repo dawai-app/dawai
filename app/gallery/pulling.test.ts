@@ -80,7 +80,7 @@ test("let go on a device it asks which setting, on nothing the cable is gone, an
 
 test("a thin cable that's pressed can be taken off, and so can the knob's mapping from its menu", async () => {
   const { page, faults } = await graph();
-  const cable = page.locator(".cable-cuts path").first();
+  const cable = page.locator(".cable-cuts path[data-kind=control]").first();
   await cable.waitFor({ state: "attached" });
   // A point of the line with no device over it.
   const at = await cable.evaluate((p: SVGPathElement) => {
@@ -136,4 +136,96 @@ test("under a rack's knob too: pulled to a device in its rack it connects, and o
   assert.ok((await asked(page)).length > before);
   assert.equal(await marked(page), 0);
   assert.deepEqual(faults, []);
+});
+
+const racksGraph = async () => {
+  const at = await gallery.open("view=Sound&pretend=racks");
+  await at.page.locator(`[data-pull="${inRack.saw}"]`).waitFor({ state: "attached" });
+  return at;
+};
+const soundRing = (page: Page) => page.locator(`[data-pull="${inRack.saw}"]`);
+const device = (page: Page, id: string) => box(page, id).locator(".node > [data-item]");
+/** A point of a cable with nothing over it that takes the press. */
+const onCable = (cable: Locator) => cable.evaluate((p: SVGPathElement) => {
+  for (let i = 1; i < 40; i++) {
+    const m = p.getPointAtLength((p.getTotalLength() * i) / 40).matrixTransform(p.getScreenCTM()!);
+    if (!document.elementFromPoint(m.x, m.y)?.closest(".node, button, .pull-ring, .graph-end")) return { x: m.x, y: m.y };
+  }
+  return undefined;
+});
+
+test("a device's sound pulled to a device becomes its output, and pulled to a knob it's added", async () => {
+  const { page, faults } = await racksGraph();
+  const before = (await asked(page)).length;
+  await pull(page, soundRing(page), device(page, inRack.filter));
+  await barSays(page, "Already connected.");
+  await page.mouse.up();
+  await says(page, "Already connected.");
+  await answered(page);
+  assert.equal((await asked(page)).length, before, "nothing changed");
+  await pull(page, soundRing(page), knob(page, inRack.filter, "Cutoff"));
+  await barSays(page, "Send: Saw → Cutoff on Filter");
+  await page.mouse.up();
+  await answered(page);
+  const added = (await asked(page)).slice(before);
+  assert.ok(added.some((s) => "make" in s) && !added.some((s) => "remove" in s), "the output stays");
+  await pull(page, soundRing(page), device(page, inRack.duck));
+  await barSays(page, "Saw → Duck");
+  assert.equal(await bar(page).locator("p > span").count(), 0);
+  await page.mouse.up();
+  await answered(page);
+  const changed = (await asked(page)).slice(before + added.length);
+  assert.ok(changed.some((s) => "remove" in s) && changed.some((s) => "make" in s), "the output moved");
+  assert.equal(await marked(page), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("with two outputs a menu asks which it's instead of", async () => {
+  const { page, faults } = await racksGraph();
+  await page.evaluate(({ saw, duck }) => (window as unknown as Its).pretend.by("a2", { make: { id: "n950", kind: "cable", from: saw, to: duck, into: "sound" } } as never), inRack);
+  await answered(page);
+  const before = (await asked(page)).length;
+  // The stand-in gives the new cable an id of its own.
+  const toDuck = await page.evaluate(({ saw, duck }) => [...(window as unknown as Its).pretend.song.values()].find((t) => t.kind === "cable" && t.from === saw && t.to === duck)!.id, inRack);
+  await pull(page, soundRing(page), page.locator("[data-mixer]"));
+  await page.mouse.up();
+  const menu = page.getByRole("menu").filter({ hasText: "Add send" });
+  await menu.waitFor();
+  assert.deepEqual((await menu.getByRole("menuitem").allInnerTexts()).map((x) => x.trim()), ["Instead of Filter", "Instead of Duck", "Add send"]);
+  await page.mouse.move(0, 0);
+  assert.deepEqual(await problems(page), []);
+  await menu.getByRole("menuitem", { name: "Instead of Duck" }).press("Enter");
+  await answered(page);
+  const steps = (await asked(page)).slice(before);
+  assert.ok(steps.some((s) => (s as { remove?: string }).remove === toDuck));
+  assert.deepEqual(faults, []);
+});
+
+test("a sound cable that's pressed can be taken off, but not Master's last", async () => {
+  const { page, faults } = await racksGraph();
+  const before = (await asked(page)).length;
+  const first = (await onCable(page.locator(".cable-cuts path").first()))!;
+  await page.mouse.click(first.x, first.y);
+  await page.getByRole("menuitem", { name: "Disconnect" }).press("Enter");
+  await answered(page);
+  assert.equal((await asked(page)).length, before + 1);
+  const master = await gallery.open("view=Sound&pretend=master");
+  await master.page.getByRole("button", { name: "Master", exact: true }).first().click();
+  const cables = master.page.locator(".cable-cuts path");
+  await cables.first().waitFor({ state: "attached" });
+  const at = (await onCable(cables.first()))!;
+  await master.page.mouse.click(at.x, at.y);
+  const off = master.page.getByRole("menuitem", { name: "Disconnect" });
+  await off.waitFor();
+  assert.equal(await off.getAttribute("aria-disabled"), "true");
+  assert.equal(await off.getAttribute("data-hint"), "It would silence everything.");
+  // Nor from the panel of what's before Master's level.
+  await master.page.keyboard.press("Escape");
+  await master.page.locator('[data-part="chain"]').first().locator(".node > [data-item]").dblclick();
+  const remove = master.page.getByRole("button", { name: /^Remove: / });
+  await remove.waitFor();
+  assert.equal(await remove.getAttribute("data-hint"), "It would silence everything.");
+  assert.equal(await remove.getAttribute("aria-disabled"), "true");
+  assert.deepEqual(faults, []);
+  assert.deepEqual(master.faults, []);
 });
