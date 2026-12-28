@@ -36,8 +36,8 @@ test("a mapped knob's hand goes where the macro has it, its number stays, and a 
   await hint(page, "Mapped: Energy, now 800 Hz");
   assert.notEqual(await hand(page, "Cutoff"), set);
   assert.equal(await cutoff(page).getAttribute("data-value"), "420 Hz");
-  assert.equal(await cutoff(page).getAttribute("aria-valuetext"), "420 Hz, mapped: Energy");
-  assert.equal((await cutoff(page).getAttribute("aria-description"))?.includes("now") ?? false, false);
+  // A screen reader hears what moves it, and never where it is, which changes all the time.
+  assert.equal(await cutoff(page).getAttribute("aria-description"), "Mapped: Energy");
 
   await says(page, { [ids.filter]: { cutoff: [800, 2100] } });
   await hint(page, "Mapped: Energy, now 800 Hz to 2.1 kHz");

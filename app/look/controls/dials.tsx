@@ -71,7 +71,9 @@ function useNow(s: Setting, turning: boolean) {
     if (!now) was.current = null;
     else if (!last || time - last.since >= 500) was.current = { words: now, since: time };
     else now = last.words;
-    return now && [also ?? by, now].filter((x) => x).join(", ");
+    const before = also ?? by;
+    if (!now || !before) return now;
+    return before.endsWith(".") ? `${before} Now${now.slice(3)}` : `${before}, ${now}`;
   };
 }
 /** Who a ramp is by, and how long it still takes. The window gives it, because the controls know neither people nor bars. */
@@ -329,7 +331,7 @@ function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolea
     const stands = (words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words) + later;
     // Pointing adds where a cable has it now, in the bubble and in the bar at the bottom.
     const now = nowOf(swing);
-    rewrite(bubble.current, now === undefined ? stands : `${stands}, ${now.slice(now.indexOf("now "))}`);
+    rewrite(bubble.current, now === undefined ? stands : `${stands}, now ${now.slice(Math.max(now.lastIndexOf("now "), now.lastIndexOf("Now ")) + 4)}`);
     // An amount with its words under it has no bubble.
     const hint = !bubble.current && later ? reads(s) + later : undefined;
     pointed(e, hint, now);
