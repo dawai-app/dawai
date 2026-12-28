@@ -359,8 +359,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       }
       const no = tooLoud(steps);
       if (no) return say({ id: "not reset", text: no });
-      // One alone goes as any turn of it does, also on a track that's only still heard.
-      if (steps.length === 1) turns();
+      // One alone goes as any turn of it does, also on a track that's only still heard. A key may still be down, and the
+      // others that are selected mustn't move along as they do under a hand: that wasn't checked.
+      if (steps.length === 1) {
+        const selected = chosen;
+        chosen = () => [];
+        try {
+          turns();
+        } finally {
+          chosen = selected;
+        }
+      }
       else if (steps.length) void edit({ name: `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
     },
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),

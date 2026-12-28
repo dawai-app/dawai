@@ -15,7 +15,8 @@ const at = (db: number) => (db + 60) / 66;
 const settled = () => new Promise((r) => setTimeout(r));
 
 /** Three tracks with an EQ each, and their levels and EQ gains as given, in dB. */
-async function start(levels: number[] = [0, 0, 0], gains: number[] = [0, 0, 0]) {
+/** `down`: a key or the mouse is held. */
+async function start(levels: number[] = [0, 0, 0], gains: number[] = [0, 0, 0], down?: Promise<undefined>) {
   const w = new Writing();
   w.track("Master", 0, "main");
   const tracks = ["Bass", "Drums", "Voice"].map((name, i) => {
@@ -27,10 +28,10 @@ async function start(levels: number[] = [0, 0, 0], gains: number[] = [0, 0, 0]) 
   const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [];
-  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => down, elsewhere: () => false, before: () => false });
   dawai.known();
   /** What's asked for, each change as its values. */
-  const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").flatMap((m) => (m.is === "edit" ? [m.steps.map((s) => ("set" in s ? s.now : s))] : []));
+  const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").flatMap((m): unknown[] => (m.is === "edit" ? [m.steps.map((s) => ("set" in s ? s.now : s))] : m.is === "turn" ? [m.all.map((s) => ("now" in s ? s.now : s))] : []));
   const reset = (turns: (act: Act) => void) => act.reset!(() => turns(act));
   return { pretend, dawai, act, tracks, asked, reset, said: () => said.map((m) => m.text) };
 }
@@ -64,6 +65,14 @@ test("several levels go back together or not at all", async () => {
   assert.deepEqual(await several([-4, -60, -4]), { asked: [], said: ["Not reset: Drums is off."] });
   assert.deepEqual(await several([-10, -20, -30]), { asked: [], said: ["Not reset: 3 tracks would be more than 6 dB louder."] });
   assert.deepEqual(await several([-60, -60, 0]), { asked: [], said: ["Not reset: 2 tracks are off."] });
+});
+
+test("with several selected and only one to put back, no other moves along", async () => {
+  // Delete is still held down, as under a hand.
+  const { tracks: [bass, drums], act, reset, asked, said } = await start([0, -6, 0], undefined, new Promise(() => {}));
+  act.selects!(() => [`level:${bass.track}`, `level:${drums.track}`]);
+  reset((act) => levelBack(act, drums));
+  assert.deepEqual([asked(), said()], [[[0]], []]);
 });
 
 test("device knobs in dB: rises on one track count together, and on two tracks each by itself", async () => {
