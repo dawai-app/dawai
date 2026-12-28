@@ -20,7 +20,7 @@ const line = (at: (id: EqId) => number): Point[] => {
   return Array.from({ length: 241 }, (_, i) => ({ x: i / 240, y: up(eqDb(v, 20 * 1000 ** (i / 240))) }));
 };
 
-export default function Eq({ colour, node, turn, together }: PanelPart) {
+export default function Eq({ colour, node, turn, together, reset }: PanelPart) {
   const sent = useRef(new Map<number, number>()); // what this drag has turned, by the setting's place
   const place = (id: EqId) => node.settings.findIndex((s) => s.id === id), setting = (id: EqId) => node.settings[place(id)];
   if (!(Object.keys(EQ) as EqId[]).every(setting)) return null;
@@ -49,14 +49,19 @@ export default function Eq({ colour, node, turn, together }: PanelPart) {
       if ("wrong" in is) return is.wrong;
       turns.push([place(key), is.at, is.exact]);
     }
-    together(() => turns.forEach(([i, at, exact]) => turn(i, at, exact)), false);
+    together(() => turns.forEach(([i, at, exact]) => turn(i, at, exact)));
+  }
+  /** Delete and double-click: the point's settings back to where they started. */
+  function back(id: string) {
+    const p = POINTS.find((o) => o.at === id)!;
+    reset(() => [p.at, ...(p.db ? [p.db] : [])].forEach((key) => { const s = setting(key)!; if (s.start !== undefined && (s.value !== s.start || s.at?.() !== undefined)) turn(place(key), s.start); }));
   }
 
   return (
     <div className="eq-panel" data-off={node.off || undefined}>
       <Shape label={node.name} track={colour} level={0.5} marks={MARKS} points={points}
         line={() => line(now)} left={() => (moved() ? line(left) : undefined)} moves={() => (Object.keys(EQ) as EqId[]).flatMap((id) => [now(id), left(id)])}
-        onMove={move} onDone={() => sent.current.clear()} onType={type} />
+        onMove={move} onDone={() => sent.current.clear()} onType={type} onReset={back} />
     </div>
   );
 }
