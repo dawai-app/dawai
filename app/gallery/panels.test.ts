@@ -163,3 +163,13 @@ test("with Agents shut a notice floats above the editor's panel, and with it ope
     assert.deepEqual(faults, []);
   }
 });
+
+test("a long word on when a change lands leaves every button in Agents in sight", async () => {
+  // "bar 57, not while looping", the longest there is.
+  const { page, faults } = await gallery.open("view=Song&loop=waiting");
+  await page.setViewportSize(SMALL);
+  await panel(page, "Agents").getByText("bar 57, not while looping").waitFor();
+  await settled(page);
+  assert.ok(await panel(page, "Agents").locator(".scrolls").evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is pushed past the panel's edge");
+  assert.deepEqual(faults, []);
+});
