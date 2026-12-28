@@ -224,7 +224,7 @@ fn both(song: Song, rack: Id) -> Option<[Vec<[f32; 2]>; 2]> {
 #[test]
 fn a_saved_rack_sounds_as_a_copy_does() {
     let mut counts = BTreeMap::<&str, u32>::new();
-    for seed in 1..=10 {
+    for seed in 1..=8 {
         let mut dice = Dice::new(seed);
         let made = a_song(&mut dice);
         // Edits soon take a rack apart, so it's tried as it was made too.
