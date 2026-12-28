@@ -398,5 +398,15 @@ fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
         (quiet - 6.0..=quiet + 1.05).contains(&new),
         "{quiet} and then {new}"
     );
+    // Beside another sound nobody measures it, and it goes down as far as a new one begins.
+    let says = asks(
+        &mut open,
+        tools::edit,
+        json!({"steps": [{"add": "rack", "saved": "Loud", "to": "old"}]}),
+    );
+    assert!(
+        says.contains("dB lower, so it comes in no louder"),
+        "{says}"
+    );
     let _ = std::fs::remove_dir_all(&at);
 }

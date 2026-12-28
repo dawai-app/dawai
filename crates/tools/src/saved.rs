@@ -3,7 +3,7 @@
 //!
 //! **A name can hold anything,** and so can those of the devices in a rack. They stand in quotes or go through [`from_outside`],
 //! and are cut to a length.
-use crate::about::{from_outside, listed, shortened};
+use crate::about::{few, from_outside, shortened};
 use crate::find::folders::in_quotes;
 use crate::places::plain;
 use crate::{Imported, Refusal};
@@ -112,7 +112,7 @@ impl Saved {
         };
         let holds = holds.into_iter();
         let holds = holds.map(|name| shortened(&from_outside(name), DEVICE));
-        format!("{sort}, with {} in it", listed(&holds.collect::<Vec<_>>()))
+        format!("{sort}, with {} in it", few(&holds.collect::<Vec<_>>()))
     }
 
     fn id(&self) -> String {
