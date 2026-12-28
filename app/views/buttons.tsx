@@ -1,7 +1,7 @@
 // The buttons beside the note tools, and the small forms they open.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import { Actions, Button, Popover } from "../look/index.ts";
+import { Actions, Button, Popover, hinted } from "../look/index.ts";
 import type { Picked } from "./picked.ts";
 import { Guard } from "./row.tsx";
 import { forTrack, type Slots, type ToolButton, type ToolPart } from "./slot.ts";
@@ -27,7 +27,7 @@ const Buttons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) =>
 
 const Some = ({ p, buttons }: { p: ToolPart; buttons: Slots["tools"][number]["buttons"] }) => buttons(p).map((b) => (b.Form
   ? <Guard key={b.id} small name={b.name}><Opens p={p} name={b.name} off={b.off} Form={b.Form} /></Guard>
-  : b.items && !b.off && !b.cannot ? <span key={b.id} title={b.about}><Actions small says={b.name} label={b.name} items={b.items} button={`${b.name} ▾`} /></span>
+  : b.items && !b.off && !b.cannot ? <span key={b.id} {...hinted(b.about)}><Actions small says={b.name} label={b.name} items={b.items} button={`${b.name} ▾`} /></span>
   : <Button key={b.id} small disabled={!!b.off} title={b.off ?? b.about} cannot={b.cannot} onPress={b.press}>{b.name}</Button>));
 
 /** `buttons` is asked again whenever the song changes, and may answer with a new function each time. To React that would be

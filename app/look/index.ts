@@ -1,7 +1,6 @@
 // dawai's look and shared controls. Import from here. See ../AGENTS.md.
 import "@fontsource-variable/archivo/wdth.css";
 import "./look.css";
-import { hints } from "./hint.ts";
 import { cssVariables } from "./tokens.ts";
 
 if (!document.getElementById("look")) {
@@ -9,7 +8,6 @@ if (!document.getElementById("look")) {
   style.id = "look";
   style.textContent = cssVariables();
   document.head.prepend(style);
-  hints();
 }
 
 export { AboutBar } from "./bar.tsx";
@@ -30,7 +28,7 @@ export * from "./controls/wire.tsx";
 export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./grid.ts";
-export { hinted } from "./hinted.ts";
+export { hinted, hintOn } from "./hinted.ts";
 export * from "./keys.ts";
 export { heard } from "./heard.ts";
 export { type Run } from "./many.ts";

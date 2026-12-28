@@ -81,7 +81,7 @@ function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGr
       style={t.colour === undefined ? undefined : trackVars(t.colour)} aria-label={main ? "Master" : t.name} data-track={t.id} data-drop-track={main ? undefined : t.id}>
       <div className="song-head">
         {/* "track-name": it's where a press still goes while something is being picked. */}
-        <button ref={name} type="button" className={"track-name" + (playing !== undefined ? " playing" : "")} aria-pressed={chosen} aria-label={said} title={t.name}
+        <button ref={name} type="button" className={"track-name" + (playing !== undefined ? " playing" : "")} aria-pressed={chosen} aria-label={said}
           onClick={() => { choose({}); onGraph(); }} {...(!main && leaving.props)}>
           <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
           {main && song.master?.clipped ? <span className="clipped-word">clipped</span> : null}
@@ -91,7 +91,7 @@ function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGr
         {why && <Goes track={t} act={act} />}
         {!main && !why && t.goes?.length === 0 && <span className="dim">No output</span>}
       </div>
-      <div className="song-devices" role="group" aria-label={`${t.name}: sound`} {...arrows} title={why}>
+      <div className="song-devices" role="group" aria-label={`${t.name}: sound`} {...arrows} data-hint={why}>
         {withGone(devices.flatMap(({ node: n, at, state, moved }, i) => {
           const rack = n.rack === undefined ? undefined : racks.get(n.rack);
           if (rack) return devices.findIndex((d) => d.node.rack === rack.id) === i ? [{ id: n.id, is: rackBox(rack) }] : [];

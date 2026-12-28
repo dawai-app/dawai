@@ -70,6 +70,9 @@ const moves = (m: Named | undefined, left: boolean) => (!m ? "Something else is 
   : m.curved ? `Automation off since ${whose(m)}.` : `Overridden by ${whose(m)}.`);
 /** What a person reads and hears of it while something else has it. Without `left` it says nothing that changes from one step to the next. */
 export const heardReads = (s: Setting, m?: Named, left = false) => `Left at ${leftReads(s, m)}. ${moves(m, left)}`;
+/** Of a knob that something is moving while a change waits, only what's moving it and until when: "Moss’s fade: to 90 %,
+ *  3 bars left." What waits stands in Upcoming changes. */
+export const untilLine = (s: Setting, m?: Named) => (m?.on && m.does !== "curve" && m.to !== undefined ? `${first(whose(m))}: to ${m.to.replaceAll(" ", "\u00a0")}${m.left ? `, ${m.left}` : ""}.` : heardReads(s, m, true));
 /** The same beside the number that's heard, in a bubble: ", left at -8 dB, Moss: to -20 dB, 3 bars left". */
 export const heardBeside = (s: Setting, m?: Named) => `, left at ${leftReads(s, m)}${!m ? "" : `, ${m.does !== "curve" && m.on ? moverLine(m) : moverLine(m).toLowerCase()}`}`;
 

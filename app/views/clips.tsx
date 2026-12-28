@@ -4,7 +4,7 @@
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer: the window doesn't show an action before that, so the clip would jump back for a moment.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type ReactNode, type RefObject } from "react";
-import { ActionsAt, keyName, Rename, type MenuItem } from "../look/index.ts";
+import { ActionsAt, hintOn, keyName, Rename, type MenuItem } from "../look/index.ts";
 import { barAt, position, startOf } from "./bars.ts";
 import { clipMenu } from "./clipmenu.ts";
 import { follow } from "./drag.ts";
@@ -392,7 +392,7 @@ function NameField({ line, from, name, onDone }: { line: Timeline; from: number;
 export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; over: Slots["over"] }) {
   const { track: t, line } = part, why = whyLeaving(t);
   // One that's only still heard is to be looked at: nothing on it is selected, dragged or typed.
-  if (why) return <div className="timeline" role="group" aria-label={`${t.name}, clips. ${why}`} title={why}><Lane part={part} over={over} picked={lanes.picked} /></div>;
+  if (why) return <div className="timeline" role="group" aria-label={`${t.name}, clips. ${why}`} data-hint={why}><Lane part={part} over={over} picked={lanes.picked} /></div>;
   return (
     <div className="timeline" data-lane={t.id} role="group" tabIndex={0} aria-label={`${t.name}, clips. The arrows move the place`}
       onPointerDown={(e) => lanes.press(e, t.id)} onDoubleClick={(e) => lanes.twice(e, t.id)} onContextMenu={(e) => lanes.opens(e, t.id)} onKeyDown={(e) => lanes.key(e, t.id)}
@@ -400,7 +400,7 @@ export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; 
         lanes.point(e, t.id);
         const on = lanes.dragging() ? undefined : clipAt(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && t.lack?.why;
         const goes = lanes.goesAt(t.id, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left));
-        e.currentTarget.title = goes ? whyLeaving({ name: goes.clip.name, leaving: goes.leaving })! : words ? `${on.name}: ${words}` : "";
+        hintOn(e.currentTarget, goes ? whyLeaving({ name: goes.clip.name, leaving: goes.leaving })! : words ? `${on.name}: ${words}` : undefined);
       }}>
       <Lane part={part} over={over} picked={lanes.picked} />
       {lanes.naming(t.id)}

@@ -1,6 +1,6 @@
 // A clip's notes in the note editor: a piano roll, or steps on drums. The tab in tabs/notes.tsx shows it.
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as Press } from "react";
-import { Drawing, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
+import { Drawing, hintOn, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
 import { boxOf, stepOf } from "./grid.tsx";
 import { barFoot, barHigh, barsOf, chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
 import { position } from "./bars.ts";
@@ -119,8 +119,8 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
     const beat = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left);
     const never = !!played && beat >= from && beat < until && !played.some(([a, b]) => beat >= a && beat < b);
     // On drums the pencil has its own words there, so only these are ever taken away.
-    if (never) e.currentTarget.title = NEVER;
-    else if (e.currentTarget.title === NEVER) e.currentTarget.title = "";
+    if (never) hintOn(e.currentTarget, NEVER);
+    else if (e.currentTarget.dataset.hint === NEVER) hintOn(e.currentTarget, undefined);
   };
   const lane = (
     <>
@@ -128,7 +128,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
       <div ref={box} className="rows" role="group" tabIndex={0} aria-label={`${clip.name}, ${names ? "steps" : "notes"}`} onKeyDown={pencil.key} onScroll={(e) => { top.current = e.currentTarget.scrollTop; kept.put(place, top.current); }}>
         <div className="stays">
           <div className="strip-rows" onPointerDown={pressKey}>
-            {names ? <div ref={list}>{names.map((name, i) => <div key={i} className={down !== undefined && track.rows![i]?.note === down ? "down" : undefined} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
+            {names ? <div ref={list}>{names.map((name, i) => <div key={i} className={down !== undefined && track.rows![i]?.note === down ? "down" : undefined} style={{ height: row }}><span data-hint={name}>{name}</span></div>)}</div>
               : <Drawing moves={() => [top.current, down]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row, down)} />}
           </div>
           <div ref={area} className="area" onPointerDown={pencil.press} onDoubleClick={pencil.twice} onPointerMove={(e) => { pencil.point(e); says(e); }}>
@@ -176,7 +176,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
         <div style={{ height: Math.max(0, all - tall), visibility: "hidden" }} />
       </div>
       <div className="velocity">
-        {rowName && <span title={rowName}>{rowName}</span>}
+        {rowName && <span data-hint={rowName}>{rowName}</span>}
         <div className="bars" role="slider" tabIndex={0} aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"} aria-valuemin={1} aria-valuemax={127} aria-valuenow={loud || 1} aria-valuetext={loud ? String(loud) : "No note selected"} onPointerDown={pencil.louder} onPointerMove={says} onKeyDown={pencil.loudKey}>
           <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, waiting, played?.join(), paint.editor.note, ...line.moves()]} draw={drawVelocities} />
         </div>

@@ -85,7 +85,7 @@ export function useScrolling(ref: RefObject<HTMLElement | null>, line: Zooming |
 /** Zooms or follows if that's what the key is for, and says so. Not when a menu is open. */
 export function zoomKey(key: string, line: Zooming) {
   const does = ({ "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() } as Record<string, () => void>)[key.toLowerCase()]; // caps lock may be on
-  if (!does || document.querySelector(":popover-open:not(.key-hint)")) return false;
+  if (!does || document.querySelector(":popover-open")) return false;
   does();
   return true;
 }

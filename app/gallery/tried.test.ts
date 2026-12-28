@@ -135,7 +135,7 @@ test("painting on drums plays the row's note once, however far it goes, clearing
     return { name: t.name, note: t.rows![0]!.note, row: t.rows![0]!.name };
   });
   await page.getByRole("button", { name: drums.name, exact: true }).first().click();
-  const name = page.locator(".notes .strip-rows").getByTitle(drums.row, { exact: true });
+  const name = page.locator(".notes .strip-rows").getByText(drums.row, { exact: true });
   await name.waitFor();
   await settled(page);
   await name.hover();

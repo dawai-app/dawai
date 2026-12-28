@@ -74,14 +74,14 @@ function Line({ song, act, master: m, chosen, onPress }: { song: Part["song"]; a
       <div className="master-devices" ref={list} role="group" aria-label="Master’s devices">
         {devices.map((n, i) => (
           <button key={n.id} type="button" data-device={n.id} className={[bad(n) && "bad", m.coming?.boxes.has(n.id) && "coming", i >= fit && "over"].filter(Boolean).join(" ")} aria-pressed={chosen === n.id}
-            aria-label={[n.name, n.state, n.lack?.why].filter(Boolean).join(", ")} title={n.lack?.why ?? (n.state ? `${n.name}, ${n.state}` : n.name)} onClick={() => onPress(n.id)}>
+            aria-label={[n.name, n.state, n.lack?.why].filter(Boolean).join(", ")} data-hint={n.lack?.why} onClick={() => onPress(n.id)}>
             <b>{n.name}</b>{n.state && <span>{n.state}</span>}
           </button>
         ))}
         {going.map((b, i) => <span key={b.node.id} className={devices.length + i >= fit ? "gone over" : "gone"}><Gone act={act} box={b} /></span>)}
       </div>
       {/* It's always there to be measured. */}
-      <button ref={more} type="button" className={"master-more" + (wrong ? " bad" : "") + (hidden.length ? "" : " over")} title={hidden.join(", ")}
+      <button ref={more} type="button" className={"master-more" + (wrong ? " bad" : "") + (hidden.length ? "" : " over")} data-hint={hidden.join(", ")}
         aria-label={`+${hidden.length} more on Master${wrong ? ", not all working" : ""}: ${hidden.join(", ")}`} onClick={() => onPress()}>+{hidden.length} more</button>
       {!!act.addNode && !!song.modules?.length && <span ref={plus} className="master-add"><button type="button" className="button small quiet" aria-label="+ Add to Master" onClick={() => setAdding(plus.current!.querySelector("button")!)}>+ Add</button></span>}
       {adding && <AddPanel under={adding} song={song} track={m} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id) => { setAdding(undefined); setAdded(id); }} />}

@@ -1,7 +1,7 @@
-import { hinted } from "../hinted.ts";
+import { hinted, hintOn } from "../hinted.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
+import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, untilLine, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
 import { BackButton, Rename, useBackMenu, type MenuItem } from "./basic.tsx";
@@ -125,12 +125,6 @@ function Has({ m }: { m?: Named }) {
   if (!m.on && m.curved) return <span className="off-mark now" aria-hidden>A</span>;
   return m.who ? <span className="by"><Mark who={m.who} /></span> : <Wave />;
 }
-/** As `hinted`, on something that's written to on every frame. */
-const hint = (e: Element | null, words: string | undefined) => {
-  if (words === undefined) { e?.removeAttribute("data-hint"); e?.removeAttribute("aria-description"); return; }
-  put(e, "data-hint", words);
-  put(e, "aria-description", words);
-};
 /** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
 const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
 /** The words for where it is, as they're shown: at most 10 new ones a second, so they can be read, and once they've stood
@@ -183,14 +177,14 @@ export function Knob(given: KnobProps) {
     // By another attribute, as the label is also how a knob is found.
     if (fresh) put(face.current, "aria-labelledby", said);
     else face.current?.removeAttribute("aria-labelledby");
-    const away = at !== undefined && !dial.turning, title = away ? heardReads(p, has, true) + (coming ? ` ${comingLine(coming)}.` : "") : coming ? `${reads(p)}, ${comingLine(coming)}` : off ? reads(p) : undefined;
+    const away = at !== undefined && !dial.turning, title = away ? (coming ? untilLine(p, has) : heardReads(p, has, true)) : coming ? `${reads(p)}, ${comingLine(coming)}` : off ? reads(p) : undefined;
     const stands = running(at) ?? p.text;
     rewrite(number.current, stands);
     put(face.current, "data-value", stands);
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
     put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
-    hint(face.current, title);
+    hintOn(face.current!, title);
   });
   return (
     <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
@@ -293,7 +287,7 @@ function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolea
     const later = coming ? `, ${comingLine(coming)}` : "";
     rewrite(bubble.current, (words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words) + later);
     // An amount with its words under it has no bubble.
-    hint(e, !bubble.current && later ? reads(s) + later : undefined);
+    hintOn(e, !bubble.current && later ? reads(s) + later : undefined);
     put(e, "data-value", words ?? s.text);
     put(e, "aria-valuetext", spoken(away ? heardReads(aloud(s), has) : reads(aloud(s)), coming));
     const to = coming && at === undefined ? arrivesAt(s, coming) : undefined, from = live ?? s.value;

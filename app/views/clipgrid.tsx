@@ -41,7 +41,7 @@ export function RowHeads({ song, act }: { song: Song; act: Act }) {
         const row = song.rows?.[r];
         return <RowHead key={row?.id ?? r} r={r} row={row} rows={song.rows ?? []} empty={!song.tracks.some((t) => t.clips[r])} act={act} naming={!!row && naming === row.id} onNaming={(on) => setNaming(on ? row?.id : undefined)} />;
       })}
-      <div className="add-row"><Button small label="Add a scene" title="Add a scene" onPress={() => void add()}>+ Scene</Button></div>
+      <div className="add-row"><Button small label="Add a scene" onPress={() => void add()}>+ Scene</Button></div>
     </div>
   );
 }
@@ -65,7 +65,7 @@ function RowHead({ r, row, rows, empty, act, naming, onNaming }: { r: number; ro
   return (
     <div className="row-launch" data-row={row?.id}>
       {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
-      <div {...props}><Button label={name ? `${name}: launch scene ${r + 1}` : `Launch scene ${r + 1}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
+      <div {...props}><Button label={name ? `${name}: launch scene ${r + 1}` : `Launch scene ${r + 1}`} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
       {menu}
       {asks}
       {naming && row && (

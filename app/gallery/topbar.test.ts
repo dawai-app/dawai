@@ -43,7 +43,7 @@ test("Re-enable automation and Stop agents are dim with nothing to do, and brigh
   assert.equal(await enable(page).getAttribute("aria-disabled"), null);
   assert.match((await enable(page).getAttribute("data-hint"))!, /^Re-enable automation\. Off for .+\.$/);
   assert.match(await enable(page).innerText(), /^[1-9]\d*$/, "how many are off");
-  assert.equal((await stop(page).getAttribute("data-hint"))!, "Stop agents (⌘.)");
+  assert.equal((await stop(page).getAttribute("data-hint"))!, "(⌘.)");
   assert.deepEqual(await problems(page), []);
   await gallery.done(page);
 });

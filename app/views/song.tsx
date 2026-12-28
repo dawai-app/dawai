@@ -109,7 +109,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
       <div className="pair-row ruler">
         <Corner line={line} snap={part}>
           {columns > 0 && <span className="send-names">
-            {sends.shown.map((id) => { const to = song.tracks.find((t) => t.id === id)!; return <button key={id} type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letters.get(id)}: open ${to.name}`} title={to.name} onClick={() => openSend(id)}>{letters.get(id)}</button>; })}
+            {sends.shown.map((id) => { const to = song.tracks.find((t) => t.id === id)!; return <button key={id} type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letters.get(id)}: open ${to.name}`} onClick={() => openSend(id)}>{letters.get(id)}</button>; })}
             {sends.hidden.length > 0 && <span />}
           </span>}
         </Corner>

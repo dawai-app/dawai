@@ -43,7 +43,7 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picke
       <Strip {...p} strip={strip} covers={covers} />
       {(p.song.tempos.length > 1 || p.song.signatures.length > 1) && <Marks {...p} />}
       {away !== 0 && <div ref={back} className={"way-back" + (away < 0 ? " left" : "")}>
-        <Button small label={`Bar ${bar}, follow the playhead`} title="Follow the playhead (F)" onPress={() => { line.follow(); ruler().focus({ preventScroll: true }); }}>Bar {bar}</Button>
+        <Button small label={`Bar ${bar}, follow the playhead`} title="(F)" onPress={() => { line.follow(); ruler().focus({ preventScroll: true }); }}>Bar {bar}</Button>
       </div>}
     </div>
   );

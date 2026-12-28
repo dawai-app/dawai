@@ -4,8 +4,7 @@
 const CONTROL = "button, input, select, textarea, summary, a[href], [role=slider], [role=tab], [role=radio], [role=switch], [role=option], [role^=menuitem]";
 /** What stands around a slider and is about it too, such as a knob's name and number. */
 const AROUND = ".knob, .level, .amount, .drag-number, .round-knob";
-/** `title`: parts of the window that don't have their hints in the bar yet (#1867). */
-const HINTED = "[data-hint], [title]:not([title=''])";
+const HINTED = "[data-hint]";
 
 const plain = (words: string | null | undefined) => words?.replace(/\s+/g, " ").trim() ?? "";
 
@@ -34,10 +33,10 @@ export function about(at: Element): About {
   const subject = at.closest(CONTROL) ?? at.closest(AROUND)?.querySelector("[role=slider]") ?? at.closest(HINTED);
   if (!subject) return NOTHING;
   const hinted = at.closest(HINTED) ?? subject.closest(HINTED);
-  let name = nameOf(subject), hint = plain(hinted?.getAttribute("data-hint") ?? hinted?.getAttribute("title"));
+  let name = nameOf(subject), hint = plain(hinted?.getAttribute("data-hint"));
   const value = valueOf(subject);
   // Each thing once.
-  if (hint && name.endsWith(`: ${hint}`)) name = name.slice(0, -hint.length - 2);
+  if (hint && [":", ",", "."].some((then) => name.endsWith(`${then} ${hint}`))) name = name.slice(0, -hint.length - 2);
   if (value && hint.startsWith(value)) hint = hint.slice(value.length).replace(/^[,.:]?\s*/, "");
   if (name && hint.startsWith(`${name}: `)) hint = hint.charAt(name.length + 2).toUpperCase() + hint.slice(name.length + 3);
   if (hint === name || hint === value) hint = "";

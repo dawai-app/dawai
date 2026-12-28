@@ -22,6 +22,8 @@ const group = (kind: string, tab: number) => `<ul data-arrows="${kind}"><li data
 test("a page with nothing wrong passes, wherever focus was", async () => {
   const fine = `<button>First</button><button id="mid" autofocus>Second</button>${group("list", 0)}`;
   assert.equal(await says(fine), "");
+  assert.match(await says(`${fine}<p title="More">Words</p>`), /title opens a hint box.*More/);
+  await says(fine);
   await page.focus("#mid");
   assert.deepEqual(await problems(page), []);
 });

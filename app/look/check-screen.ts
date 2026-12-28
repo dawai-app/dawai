@@ -9,8 +9,11 @@ const PRESSABLE = ["button", "input", "select", "textarea", "a[href]", "summary"
 
 /** Everything wrong with the page as it stands, in words. Empty when it's fine. */
 export async function problems(page: Page): Promise<string[]> {
-  return [...(await readable(page)), ...(await pressable(page)), ...(await reachable(page)), ...(await keyed(page))];
+  return [...(await readable(page)), ...(await pressable(page)), ...(await reachable(page)), ...(await keyed(page)), ...(await boxed(page))];
 }
+
+/** Nothing has a `title`, which would open a hint box: hints are shown in the bar at the bottom. See titles.test.ts. */
+const boxed = (page: Page) => page.evaluate(() => [...document.querySelectorAll("body [title]")].map((e) => `A title opens a hint box: ${e.outerHTML.slice(0, 140)}`));
 
 /** Contrast, names for screen readers, and lettering of at least 12 px. */
 async function readable(page: Page) {

@@ -23,7 +23,7 @@ export function Foot({ hint, listened, cannot, onPreview, onStop, children }: {
     <div className="sounds-foot shows" role="group" aria-label="Preview">
       <div className="first">
         <IconButton icon={plays ? "halt" : "play"} label={plays ? "Stop preview" : `Preview ${name}`} hint={plays ? "Stop preview" : "Preview"} cannot={plays ? undefined : cannot} onPress={plays ? onStop : onPreview} />
-        <b title={name}>{name}</b>
+        <b data-hint={name}>{name}</b>
         {children}
       </div>
       <div className="heard-wave">{wave && <Shape wave={wave} plays={plays} />}</div>
