@@ -34,7 +34,7 @@ html { overscroll-behavior: none; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 
 /* With Agents open the notices are at the foot of that panel, and take their room from it: nothing in it is ever under one. */
-.frame > .notices { grid-area: notices; max-height: calc(100vh - 228px); overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.frame > .notices { grid-area: notices; max-height: calc(50vh - 60px); /* or the panel above has no room to be read in */ overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .frame > .notices:not(:empty) { padding: 6px 12px 12px; }
 /* What a notice's "Change" opens stands beside where it was, left of that panel. */
 .put-at { position: fixed; right: var(--side-wide); bottom: 44px; }
@@ -42,6 +42,12 @@ html { overscroll-behavior: none; }
 .view :is(.editor, .panel-shut) { anchor-name: --editor; }
 .frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 36px) + 8px); width: 284px; border: 0; padding: 0; }
 .frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 36px) + 8px); }
+/* In Clips the mixer is there, which can't be scrolled out from under anything: they stand over the clips, above the Stop
+   buttons and left of Master. */
+.clips .stops { anchor-name: --stops; }
+.clips-master { anchor-name: --master; }
+.frame:not(.has-side):has(> .view > .clips-area) > :is(.notices, .put-at) { right: calc(anchor(--master left, 14px) + 8px); bottom: calc(anchor(--stops top, 36px) + 8px); }
+.frame:not(.has-side):has(> .view > .clips-area) > .notices { max-height: 40vh; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
 
 .no-song { height: 100vh; display: grid; place-content: center; }

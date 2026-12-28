@@ -52,6 +52,9 @@
 .refusal li .button { flex: none; }
 .refusal .button:not(.quiet) { background: var(--lifted); }
 .notice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 36px; padding: 5px 6px 5px 14px; background: var(--ink); color: var(--dark); border-radius: var(--size-radius); box-shadow: 0 6px 20px #0008; }
+/* The line the older ones fold into. */
+.notices .folded { justify-self: end; min-height: 26px; padding: 0 14px; background: var(--ink); color: var(--dark); box-shadow: 0 6px 20px #0008; }
+.notices .folded:focus-visible { outline-color: var(--ink); }
 .notice > .says { flex: 1 1 auto; min-width: 0; padding: 2px 6px 2px 0; overflow-wrap: anywhere; }
 .notice > .does { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; } /* under the words when there's no room beside them */
 .notice .failed { color: color-mix(in srgb, var(--alarm) 55%, var(--dark)); } /* a notice is bright */

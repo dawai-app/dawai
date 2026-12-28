@@ -16,12 +16,12 @@ const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, 
 
 export const removed = (name: string, inside: number, lostTrigger: readonly string[], still: readonly string[]) =>
   `Removed ${name}${inside ? ` and the ${inside === 1 ? "device" : `${inside} devices`} in it` : ""}.`
-  + (lostTrigger.length ? ` ${and(lostTrigger)} lost ${lostTrigger.length === 1 ? "its" : "their"} trigger.` : "")
+  + (lostTrigger.length ? ` ${and(lostTrigger)} lost ${lostTrigger.length === 1 ? "its" : "their"} sidechain.` : "")
   + (still.length ? ` ${and(still)} now ${still.length === 1 ? "moves" : "move"} nothing.` : "");
 
 /** A cable that's gone because a box went into a Notes box or out of one, in words: `who` sent something to `what`. */
 export const lostWay = (who: string, what: string, into: string, setting: string | undefined) => {
-  return into === "trigger" ? `${who} no longer triggers ${what}.` : setting ? `${who} no longer moves ${what} ${setting.toLowerCase()}.` : `${who} no longer goes into ${what}.`;
+  return into === "trigger" ? `${what} lost its sidechain.` : setting ? `${who} no longer moves ${what} ${setting.toLowerCase()}.` : `${who} no longer goes into ${what}.`;
 };
 
 /** What's said of a device that's on another track now, or nothing: only what couldn't have been expected. `by`: how many dB
@@ -165,7 +165,7 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     if (o.is !== "done") return tell(o, { name, done: "moved", doing: "moving" }), false;
     const by = o.outcome?.turned_down?.find((x) => x.id === n.id)?.by ?? 0, now = named(n.id) ?? name, cleared = o.outcome?.cleared ?? [];
     const lost = lostOf(ways, cleared), gone = new Set(cleared.flatMap((c) => clips.get(c.id) ?? [])).size;
-    if (gone) lost.push(`Its automation in ${gone} ${gone === 1 ? "clip" : "clips"} was removed.`);
+    if (gone) lost.unshift(`Its automation in ${gone} ${gone === 1 ? "clip" : "clips"} was removed.`); // its own first, then what no longer moves it
     const says = arrived(name, now, named(track) ?? "the other track", by, lost);
     if (says) notice("moved box", curly(says), o.number, { name: now });
     return true;

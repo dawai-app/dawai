@@ -25,7 +25,7 @@ export function useBusy({ busy: told, state, fault, music }: Known, setSaid: Dis
     if (!busy) return setSaid((all) => (all.some((m) => m.id === ID) ? all.filter((m) => m.id !== ID) : all));
     const there = [...(music?.tracks ?? []), ...(music?.master ? [music.master] : [])];
     const tracks = busy.tracks.flatMap((id) => there.find((t) => t.id === id) ?? []);
-    const said: Said = { id: ID, text: inWords(busy, tracks.map((t) => t.name)), stays: true, ...(busy.how !== "nearly" && { urgent: true }), ...(tracks[0] && { track: tracks[0].id }) };
+    const said: Said = { id: ID, text: inWords(busy, tracks.map((t) => t.name)), stays: true, ...(busy.how !== "nearly" ? { urgent: true } : { folds: true }), ...(tracks[0] && { track: tracks[0].id }) };
     setSaid((all) => (all.some((m) => m.id === ID) ? all.map((m) => (m.id === ID ? said : m)) : isWorse ? [...all, said] : all));
   }, [busy]);
 }

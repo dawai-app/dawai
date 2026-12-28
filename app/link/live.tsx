@@ -357,7 +357,7 @@ function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>
   by.current = who.get(playback.stopped_by ?? "")?.name;
   useEffect(() => {
     if (!on || !there) return unsay("stopped"); // while the connection is broken nobody would hear of "Stay quiet"
-    say({ id: "stopped", stays: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
+    say({ id: "stopped", stays: true, folds: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
   }, [on, there]);
 }
 

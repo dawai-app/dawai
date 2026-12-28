@@ -409,7 +409,7 @@ function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead
 const UNDO = { name: "Undo", onPress() {} };
 const kept = (bars: number, more = ""): Said => ({ id: "kept", kept: "k1", text: `Captured the last ${bars} bars as bars ${23 - bars}–22.${more}`, actions: [UNDO] });
 const PLAYER = "Restless on Bass", SETTINGS = "3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.";
-const SAID: Record<string, Said> = {
+const SAID: Record<string, Said | Said[]> = {
   kept: kept(8),
   "kept-replaced": kept(8, " They replaced 3 clips. You’re still hearing Clips."),
   "kept-all": kept(8, ` They replaced 3 clips. ${PLAYER} was taken out, and its notes stay. ${SETTINGS} You’re still hearing Clips.`),
@@ -418,6 +418,13 @@ const SAID: Record<string, Said> = {
   "keep-written": { id: "kept", text: "That was the song as written, so there’s nothing new to keep." },
   late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
   failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+  // Several at once: two that may fold, one about something that failed, and the newest.
+  several: [
+    { id: "ringing", stays: true, folds: true, text: "Chords is still ringing.", actions: [{ name: "Silence it", onPress: () => {} }] },
+    { id: "stopped", stays: true, folds: true, text: "Moss stopped the music. If an agent starts it again, you’ll hear it.", actions: [{ name: "Stay quiet", onPress: () => {} }] },
+    { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+    { id: "added sound", text: "Vox now plays Chant.", actions: [UNDO] },
+  ],
 };
 
 /** What the song would answer about a Keep. */

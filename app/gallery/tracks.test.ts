@@ -71,7 +71,7 @@ test("delete says who lost their trigger, the keyboard goes to the next name, an
   }, [drums, bass]);
   await name(page, "Drums").focus();
   await page.keyboard.press("Backspace");
-  await says(page, "Removed Drums and its 2 clips. Bass lost its trigger. Bass now goes nowhere, so it’s silent.");
+  await says(page, "Removed Drums and its 2 clips. Bass lost its sidechain. Bass now goes nowhere, so it’s silent.");
   await answered(page);
   assert.equal(await focused(page), "Bass");
   await page.keyboard.press("Enter"); // opens it

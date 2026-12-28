@@ -158,7 +158,7 @@ export function Refusal({ failed, text, causes = [], actions = [], onClose }: Re
   );
 }
 
-export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void; urgent?: boolean } // `urgent`: read aloud at once. `onPress`: anywhere but on its buttons. Whoever gives it lets Escape do the same
+export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void; urgent?: boolean; id?: string } // `urgent`: read aloud at once. `onPress`: anywhere but on its buttons. Whoever gives it lets Escape do the same
 
 /** The rest of a press that has done its work: what's under it isn't clicked too, and the keyboard stays where it is. */
 const only = (press: ReactPointerEvent) => {
@@ -170,16 +170,16 @@ const only = (press: ReactPointerEvent) => {
 };
 
 /** A short message, with room for one or two buttons. */
-export function Notice({ children, actions = [], onPress, urgent }: NoticeProps) {
+export function Notice({ children, actions = [], onPress, urgent, id }: NoticeProps) {
   return (
-    <div className="notice" role={urgent ? "alert" : "status"} data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) { only(e); onPress(); } })}>
+    <div className="notice" data-notice={id} role={urgent ? "alert" : "status"} data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) { only(e); onPress(); } })}>
       <span className="says">{children}</span>
       {actions.length > 0 && <span className="does">{actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}</span>}
     </div>
   );
 }
 
-export interface Message { id: string; failed?: string; text: string; actions?: Action[]; stays?: boolean; urgent?: boolean } // `failed`: what failed, in red before the rest. `urgent`: it's read aloud at once, and not at the next pause. `stays`: something failed or is wrong, so it waits to be closed, or taken away
+export interface Message { id: string; failed?: string; text: string; actions?: Action[]; stays?: boolean; urgent?: boolean; folds?: boolean } // `failed`: what failed, in red before the rest. `urgent`: it's read aloud at once, and not at the next pause. `stays`: something failed or is wrong, so it waits to be closed, or taken away. `folds`: whether it may go into "2 more" under a newer one. Never one about something failed or lost. Unsaid, one that goes by itself may, and one that stays may not
 
 /** Something dawai is doing that takes a while, above the notices: it goes by itself, and nothing closes it. It's read aloud
  *  once, as `aloud`, when it comes, and not at every step. */
@@ -189,11 +189,19 @@ export interface Busy { name: string; done: number; aloud: string }
  *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
  *  keyboard, and never takes the keyboard's place. Pressed, it goes at once, so it's never in the way of what's under it.
  *  So does it with Escape, when nothing else uses that: a field, a menu, a panel, a drag or a mode.
- *  Those that stay do, with the newest under them. */
+ *  Those that stay do, with the newest under them. Only the newest is sure to be whole: the others that may are one line,
+ *  "2 more", which opens them. */
 export function Notices({ messages, onGone, busy: work }: { messages: Message[]; onGone: (id: string) => void; busy?: Busy }) {
   const [busy, setBusy] = useState(false), gone = useRef(onGone), place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
   gone.current = onGone;
   const passing = messages.filter((m) => !m.stays), newest = passing.at(-1), shown = [...messages.filter((m) => m.stays).slice(-3), ...(newest ? [newest] : [])];
+  const newestOfAll = messages.findLast((m) => shown.includes(m)), [openedAt, open] = useState<string>(); // the newest when "2 more" was pressed
+  const folded = openedAt !== undefined && openedAt === newestOfAll?.id ? [] : shown.filter((m) => m !== newestOfAll && (m.folds ?? !m.stays));
+  const show = () => {
+    const first = folded[0]!.id;
+    open(newestOfAll?.id);
+    requestAnimationFrame(() => place.current?.querySelector<HTMLElement>(`[data-notice="${CSS.escape(first)}"] button`)?.focus()); // the line is gone
+  };
   const inside = () => !!place.current && (place.current.matches(":hover") || place.current.contains(document.activeElement));
   useEffect(() => passing.slice(0, -1).forEach((m) => gone.current(m.id)), [newest?.id]);
   useEffect(() => {
@@ -218,13 +226,15 @@ export function Notices({ messages, onGone, busy: work }: { messages: Message[];
     }
     setBusy(inside());
   }, [shown.map((m) => m.id).join()]);
+  useEffect(() => { if (shown.length < 2) open(undefined); }, [shown.length]);
   return (
     <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
       onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }}
       onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
       {/* The words that are read stay as they are, and what counts up beside them says nothing. */}
       {work && <><span className="aloud">{work.aloud}</span><div className="notice" aria-live="off"><Progress name={work.name} done={work.done} /></div></>}
-      {shown.map((m) => <Notice key={m.id} urgent={m.urgent} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.failed && <b className="failed">{m.failed} </b>}{m.text}</Notice>)}
+      {folded.length > 0 && <button type="button" className="folded" aria-label={`${folded.length} more: show`} onClick={show}>{folded.length} more</button>}
+      {shown.filter((m) => !folded.includes(m)).map((m) => <Notice key={m.id} id={m.id} urgent={m.urgent} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.failed && <b className="failed">{m.failed} </b>}{m.text}</Notice>)}
     </div>
   );
 }
