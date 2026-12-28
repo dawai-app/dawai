@@ -278,7 +278,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       <div key={id} className="rack-stack">
         <RackFrame far={far} rack={rack} open={open} onFold={(to) => opens.fold(id, to)} selected={chosen === id} {...rackState(rack, inside, open)} coming={isNew} waits={waits} track={track.colour}
           names={inside.filter((n) => !track.nodes.some((box) => box.id === n.inside)).map((n) => n.name)}
-          menu={rackMenu(rack, () => renameRack(id), (what) => run(id, `rack ${what}`), { open, to: (to) => opens.fold(id, to), addKnob: () => addKnob(id) })} onPress={() => onBox(id)}
+          menu={rackMenu(rack, () => renameRack(id), (what) => run(id, `rack ${what}`), { open, to: (to) => opens.fold(id, to), addKnob: () => addKnob(id) }, act.saveRack && (() => act.saveRack!(id)))} onPress={() => onBox(id)}
           onSwitch={() => run(id, "rack switch")} onAddKnob={() => addKnob(id)}
           renaming={renamingRack === id} onRename={(name) => closes(name && name !== rack.name ? act.renameRack?.(id, name) : undefined, () => renameRack(undefined))}
           knobs={<RackKnobs rack={rack} song={song} act={act} />}>
