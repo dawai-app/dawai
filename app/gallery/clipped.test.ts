@@ -65,7 +65,7 @@ test("Sound says Master clipped by its name, and Clear in the Loudness panel tak
   await page.keyboard.press("Escape");
   await clips(2);
   await onLevel.waitFor();
-  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  await page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Sound" }).click();
   await named.waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);

@@ -41,9 +41,9 @@ test("the button stands with Master everywhere, and its number moves only while 
   await page.locator(".mx-panel .mx-master").waitFor();
   await where("Song's mixer", ".mx-panel .mx-master");
   await page.keyboard.press("x");
-  await page.getByRole("tab", { name: "Clips", exact: true }).click();
+  await page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Clips" }).click();
   await where("Clips", ".clips-master");
-  await page.getByRole("tab", { name: "Sound", exact: true }).click();
+  await page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Sound" }).click();
   await page.locator(".graph-rail [data-track-name=main]").click();
   await where("the end of Master's graph", ".graph-end");
   await page.getByRole("radio", { name: "Whole song" }).click();

@@ -147,7 +147,7 @@ test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide o
   await side.waitFor({ state: "detached" });
   await about(page);
   await keyboard(page, "Hide");
-  assert.equal(await page.getByRole("list", { name: "History" }).count(), 0, "only About is in it");
+  assert.equal(await page.locator("aside.side").getByText("Upcoming changes").count(), 0, "only About is in it");
   assert.equal(await agents(page).getAttribute("aria-pressed"), "false");
   assert.deepEqual(await problems(page), []);
   // The panel was shut, so it's shut again.
@@ -159,11 +159,11 @@ test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide o
   await box.click();
   await page.keyboard.press("Escape");
   await keyboard(page, was);
-  await page.getByRole("list", { name: "History" }).waitFor();
+  await page.locator("aside.side").getByText("Upcoming changes").waitFor();
   // Agents, pressed while it shows, is Agents.
   await about(page);
   await agents(page).click();
-  await page.getByRole("list", { name: "History" }).waitFor();
+  await page.locator("aside.side").getByText("Upcoming changes").waitFor();
   assert.deepEqual(faults, []);
 });
 

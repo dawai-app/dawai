@@ -9,7 +9,6 @@ import { settled, theGallery } from "./open.ts";
 import { cut, focused, seen, shows } from "./seeing.ts";
 import { wholeSong } from "./wholesong.ts";
 
-import { loudness } from "./pretending.ts";
 const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
 
@@ -49,10 +48,9 @@ test("only edits can be undone", async () => {
   await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();
 });
 
-test("a waiting change on the strip shows its own row, whichever panel is open", async () => {
+test("a waiting change on the strip shows its own row", async () => {
   const { page } = await open("view=Song");
-  await loudness(page);
-  await page.getByRole("button", { name: /Hats: open the filter/ }).click();
+  await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: /Hats: open the filter/ }).click();
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;

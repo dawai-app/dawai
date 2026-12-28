@@ -47,16 +47,23 @@ export function LoudnessPanel({ at, from, to, children }: { at: RefObject<HTMLDi
   const [open, setOpen] = useState(false);
   useLayoutEffect(() => {
     if (!open) return;
-    const panel = at.current!;
-    if (from.current?.isConnected) place(panel, from.current);
+    const panel = at.current!, stand = () => { if (from.current?.isConnected) place(panel, from.current); };
+    stand();
+    addEventListener("resize", stand);
     const found = to.current ? panel.querySelector<HTMLElement>(to.current) : null;
     to.current = undefined;
     (found ?? panel.querySelector<HTMLElement>(FIRST))?.focus({ preventScroll: !found });
     found?.scrollIntoView({ block: "nearest" });
+    return () => removeEventListener("resize", stand);
   }, [open]);
   return (
     <div ref={at} id={PANEL} className="popover loudness-panel" popover="auto" role="dialog" aria-label="Loudness"
-      onToggle={(e) => e.target === e.currentTarget && setOpen(e.newState === "open")}>
+      onToggle={(e) => {
+        if (e.target !== e.currentTarget) return;
+        setOpen(e.newState === "open");
+        // The browser gives the keyboard back only if it's still in the panel: a button that was switched off has lost it.
+        if (e.newState === "closed" && document.activeElement === document.body) from.current?.focus();
+      }}>
       {open && children()}
     </div>
   );

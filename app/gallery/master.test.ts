@@ -33,7 +33,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   const patch = await graphOf(page, "Master"), end = page.locator(".graph-end");
   await end.waitFor();
   assert.deepEqual(await boxes(page, ".graph-main .patch"), [eq, limiter]);
-  assert.equal(await end.getByRole("button").count(), 0, "it goes nowhere else");
+  assert.deepEqual(await end.getByRole("button").allInnerTexts(), ["– LUFS"], "it goes nowhere else: there's only its loudness");
   await end.getByRole("slider", { name: "Master level" }).waitFor();
   // Its level comes between the two: the mixer stands there.
   const left = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
@@ -296,9 +296,10 @@ test("on Master a device steps past the level and back, and the Loudness panel s
   assert.deepEqual(await problems(page), []);
   await move("Limiter", "later", limiter, own("level"));
   await page.evaluate((box) => (window as unknown as Its).pretend.louderIs({ set: box as never, field: "set.push" }), limiter);
+  await page.waitForFunction((id) => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId === id, limiter);
+  assert.equal(await holds(page), limiter);
   await loudness(page);
   await match.and(page.locator(":not([disabled])")).waitFor();
-  assert.equal(await holds(page), limiter);
   assert.ok(await across(patch, "EQ", "Level", "Limiter"));
   assert.deepEqual(faults, []);
 });

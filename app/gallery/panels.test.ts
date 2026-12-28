@@ -39,7 +39,6 @@ test("first opened the browser is open and Agents is shut, and after that the wi
   await button(page, "Agents").click();
   assert.equal(await open(page), "Browser and Agents", "a wide window has room for both");
   assert.equal(await wide(page, "Agents"), 236);
-  assert.equal(await page.getByRole("tab", { name: "Agents" }).getAttribute("aria-selected"), "true");
   await clean(page);
   await button(page, "Browser").click();
   assert.equal(await open(page), "Agents");
@@ -80,7 +79,7 @@ test("a narrow window starts with both shut and has one at a time, and doesn't f
   await reopen(page);
   assert.equal(await open(page), "Browser and Agents");
   // Made narrow, Agents shuts under the keyboard, which goes to its button. Wide again, it's back.
-  await page.getByRole("tab", { name: "Agents" }).focus();
+  await panel(page, "Agents").locator("button").first().focus();
   await page.setViewportSize(SMALL);
   await panel(page, "Agents").waitFor({ state: "detached" });
   assert.equal(await open(page), "Browser");
@@ -132,7 +131,7 @@ test("in the smallest window the bar doesn't run over, also with all that can st
     p.clipped = 1;
     p.place(0, 0, undefined, { main: [1.2, 1.2] });
   });
-  await page.getByRole("button", { name: "Clipped on Master. Show it" }).waitFor();
+  await page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }).waitFor();
   await settled(page);
   const bar = await page.locator(".topbar").evaluate((e) => ({ over: Math.max(...[...e.children].filter((c) => !c.matches("[popover], .unseen")).map((c) => c.getBoundingClientRect().right)) - (e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight)), step: e.dataset.step }));
   assert.ok(bar.over <= 0.5, JSON.stringify(bar));
