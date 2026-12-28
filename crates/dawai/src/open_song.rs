@@ -33,7 +33,7 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Next, Ticks, TimeMap};
 use tools::BroughtIn;
-use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, song_id};
+use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all_but, song_id};
 
 mod another;
 mod busy;
@@ -257,6 +257,8 @@ pub struct OpenSong {
     is_seen: bool,
     /// What the person has chosen in the window that said so last, and since when. It's never written anywhere.
     pub(crate) chosen: Option<(link::Chosen, Instant)>,
+    /// The nodes whose numbers the windows show. Every player is told.
+    watched: Vec<NodeId>,
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
@@ -574,6 +576,7 @@ impl OpenSong {
             knows: HashMap::new(),
             is_seen: false,
             chosen: None,
+            watched: vec![],
             #[cfg(test)]
             refuses: None,
         }
@@ -2377,6 +2380,7 @@ impl OpenSong {
         }
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
+        remote.watch(&self.watched);
         let is_heard = stands || self.is_wanted();
         let by = match &mut self.moves {
             Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_heard)?),
@@ -3205,6 +3209,22 @@ impl link::Dawai for OpenSong {
             |(id, sides): &(Id, [f32; 2])| *id == Id::MAIN && sides.iter().any(|x| *x > 1.0);
         self.clipped += u64::from(levels.iter().any(clips));
         levels
+    }
+
+    fn watches(&mut self, nodes: &BTreeSet<Id>) {
+        self.watched = nodes.iter().copied().map(node_id).collect();
+        if let Some(heard) = &mut self.heard {
+            heard.remote.watch(&self.watched);
+        }
+    }
+
+    fn readings(&mut self) -> Vec<link::Reading> {
+        let Some(heard) = &mut self.heard else {
+            return vec![];
+        };
+        let all = heard.remote.readings().into_iter();
+        all.filter_map(|(node, id, span)| Some((song_id(node)?, id, span)))
+            .collect()
     }
 
     fn clipped(&self) -> u64 {

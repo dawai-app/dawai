@@ -59,6 +59,7 @@ use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, Waits, When,
 };
+use std::collections::BTreeSet;
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -158,6 +159,9 @@ impl Silent {
         }
     }
 }
+
+/// A number that a node shows, by its id there: the least and the most it was for a while, in its own unit.
+pub type Reading = (Id, &'static str, [f32; 2]);
 
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
@@ -304,6 +308,13 @@ pub trait Dawai {
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
+    /// From now on [`readings`](Self::readings) is about these nodes: what all the windows together show. One that the song doesn't
+    /// have, or that shows no numbers, counts as soon as that's different.
+    fn watches(&mut self, _nodes: &BTreeSet<Id>) {}
+    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask.
+    fn readings(&mut self) -> Vec<Reading> {
+        vec![]
+    }
     /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
     /// hears any later number knows of every clip before it.
     fn clipped(&self) -> u64;

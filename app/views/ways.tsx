@@ -5,14 +5,14 @@ import { Line } from "./racks/moves.tsx";
 import type { Act, Node, SoundWay } from "./model.ts";
 
 /** A way that moves no setting, so there's no amount. Why it couldn't be removed stands under it. */
-function Plain({ way, how, act, onRemove, onChange }: { way: SoundWay; how: string; act: Act; onRemove: () => void; onChange: () => void }) {
+function Plain({ way, how, act, onRemove, onChange, cannot }: { cannot?: string; way: SoundWay; how: string; act: Act; onRemove: () => void; onChange: () => void }) {
   const [wrong, refuse] = useState<string>();
   return (
     <div className="move" data-link={way.id}>
       <span className="what">{way.says}</span>
       {!way.stays && <span className="does">
         <Button small kind="quiet" label={`Change: ${how}`} onPress={onChange}>Change…</Button>
-        <Button small kind="quiet" label={`Remove: ${how}`} onPress={() => { refuse(undefined); onRemove(); void Promise.resolve(act.unlink(way.id)).then((no) => refuse(no || undefined)); }}>Remove</Button>
+        <Button small kind="quiet" label={`Remove: ${how}`} cannot={cannot} onPress={() => { refuse(undefined); onRemove(); void Promise.resolve(act.unlink(way.id)).then((no) => refuse(no || undefined)); }}>Remove</Button>
       </span>}
       {wrong && <p className="problem" role="alert">{wrong}</p>}
     </div>
@@ -20,8 +20,8 @@ function Plain({ way, how, act, onRemove, onChange }: { way: SoundWay; how: stri
 }
 
 /** `first`: the row the keyboard goes to, and `n` another number each time it's asked for. `onSend`: picks where the sound
- *  should go, or with a way's cable, where that way should go instead. */
-export function Ways({ node, act, first, onSend }: { node: Node; act: Act; first?: { link: string; n: number }; onSend: (was?: string) => void }) {
+ *  should go, or with a way's cable, where that way should go instead. `kept`: why a way can't be removed. */
+export function Ways({ node, act, first, onSend, kept }: { kept: (way: SoundWay) => string | undefined; node: Node; act: Act; first?: { link: string; n: number }; onSend: (was?: string) => void }) {
   const at = useRef<HTMLDivElement>(null), went = useRef(0), removed = useRef<{ id: string; place: number }>(undefined);
   const ways = node.ways!;
   // Only at a row that was asked for, once that's in the song.
@@ -48,7 +48,7 @@ export function Ways({ node, act, first, onSend }: { node: Node; act: Act; first
         const how = `${node.name} goes to ${w.says}`;
         return w.knob
           ? <Line key={w.id} link={w.knob} says={w.says} how={how} act={act} onChange={() => onSend(w.id)} onRemove={() => { removing(w.id); void act.unlink(w.id); }} />
-          : <Plain key={w.id} way={w} how={how} act={act} onChange={() => onSend(w.id)} onRemove={() => removing(w.id)} />;
+          : <Plain key={w.id} way={w} how={how} cannot={kept(w)} act={act} onChange={() => onSend(w.id)} onRemove={() => removing(w.id)} />;
       })}
       {!ways.length && !node.sends && <p className="dim">Nowhere, so it can’t be heard.</p>}
       <div className="buttons"><Button small onPress={() => onSend()}>+ Add send…</Button></div>
