@@ -319,7 +319,7 @@ The person's name starts as the Mac account's, and they can change it. It's one 
 A rack that's kept for every song is one more saved sound, in a file of its own. Where those files are, and what the window shows of them, comes with [#1910](https://github.com/dawai-app/dawai/issues/1910) and the tickets after it.
 
 ```
-{"dawai":"rack","version":1,"name":"Growl","records":7}
+{"dawai":"rack","version":1,"name":"Growl","records":6}
 {"id":"k1","kind":"rack","in":"t1"}
 {"id":"n1","kind":"node","in":"t1","is":"filter","name":"Filter","on":true,"rack":"k1","set":{"cutoff":800.0}}
 {"id":"n2","kind":"node","in":"t1","is":"drive","name":"Drive","on":true,"rack":"k1"}
