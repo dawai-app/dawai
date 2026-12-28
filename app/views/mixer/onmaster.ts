@@ -20,7 +20,7 @@ export function onMaster(song: Pick<Song, "racks">, m: Master): OnMaster[] {
     // It says of itself what it says folded in a graph.
     const inside = [...m.nodes, ...m.controls].filter((x) => x.rack === rack.id), { state, bad: wrong } = rackState(rack, inside, false);
     const names = inside.map((x) => x.name).join(", "), why = inside.find((x) => x.lack?.wrong)?.lack?.why;
-    return [{ id: rack.id, holds: [rack.id, ...inside.map((x) => x.id)], rack: true, name: rack.name, state, bad: !!wrong, coming: inside.every(coming),
+    return [{ id: rack.id, holds: [rack.id, ...inside.map((x) => x.id)], rack: true, name: rack.name, state, bad: !!wrong, coming: inside.some(coming),
       label: [rack.name, "rack", state, why, `with ${names}`].filter(Boolean).join(", "), title: why ?? `Rack: ${names}` }];
   });
 }
