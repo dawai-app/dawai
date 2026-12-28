@@ -61,7 +61,7 @@ export function Pinned({ song, act, knobs, added, onAdded, shows, onShown, onRac
             <div key={m.id} className={rack ? "macro racked" : "macro"} data-macro={m.id} ref={(e) => knobs(m.id, e)}
               {...(rack && { role: "group", "aria-label": `${m.name}, ${rack.name} on ${track!.name}` })}
               style={track?.colour === undefined ? undefined : trackVars(track.colour)}>
-              <Knob select={`knob:${m.id} value`} name={m.name} size="row" value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
+              <Knob select={`knob:${m.id} value`} name={m.name} size="row" value={m.value} round={m.round} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
                 back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (!rack && connects.takes(m.id) ? "can" : "cannot") : undefined}
                 onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
                 menu={menu}

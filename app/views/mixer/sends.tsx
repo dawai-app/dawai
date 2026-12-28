@@ -132,10 +132,10 @@ export function Send({ song, act, track: t, to, letter, amount, named, bare, onO
     <span className={"send" + (why || !inUse(level) ? " empty" : "")} data-to={to.id} onPointerEnter={(e) => brings(e.currentTarget, true)} onPointerLeave={(e) => brings(e.currentTarget, false)}
       onFocus={(e) => brings(e.currentTarget, true)} onBlur={(e) => brings(e.currentTarget, false)} onPointerDownCapture={begins} onKeyDownCapture={(e) => { if (!e.repeat) begins(); }}>
       {why ? <NoKnob name={name} why={why} /> : level ? (
-        <RoundKnob select={`send:${t.id}:${to.id}`} colour={to.colour} unused={!inUse(level)} name={name} value={level.value} start={level.start} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy}
+        <RoundKnob select={`send:${t.id}:${to.id}`} colour={to.colour} unused={!inUse(level)} name={name} value={level.value} start={level.start} round={level.round} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy}
           back={wayBack(act, level.back)} menu={connects.menu({ box: send!.node, setting: "level" })} onTurn={(v) => turn(v)} onType={typing(level.read, (v, exact) => turn(v, exact))} />
       ) : (
-        <RoundKnob select={`send:${t.id}:${to.id}`} colour={to.colour} unused name={name} value={unsent.value} text={unsent.text} onTurn={(v) => turn(v)} onType={typing(unsent.read, (v, exact) => turn(v, exact))} />
+        <RoundKnob select={`send:${t.id}:${to.id}`} colour={to.colour} unused name={name} value={unsent.value} round={unsent.round} text={unsent.text} onTurn={(v) => turn(v)} onType={typing(unsent.read, (v, exact) => turn(v, exact))} />
       )}
       {bare ? null : amount ? <span className="send-amount" aria-hidden>{!why && level?.text}</span>
         : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} onClick={() => onOpen(to.id)}>{letter}{named && <span>{to.name}</span>}</button>}

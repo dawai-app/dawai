@@ -7,7 +7,7 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, panWords, place, readStanding, written } from "./units.ts";
+import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, panWords, place, readStanding, roundOf, written } from "./units.ts";
 
 /** What a change that waits will set: a number, or a switch's or a choice's own value. */
 export interface WillSet { change: number; to?: number | boolean | string }
@@ -324,8 +324,8 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.round && { levelRound: level.round }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.round && { panRound: pan.round }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
       mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: main ? [] : this.#curves.fills(t.id),
     };
@@ -706,7 +706,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "start"> {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "start" | "round"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
@@ -717,8 +717,8 @@ export class Shown {
     // A choice or a switch has nothing to type, and a key moves it from one to the next.
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
     const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
-    const start = asNumber(s, s.start);
-    return { value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(read && { read }) };
+    const start = asNumber(s, s.start), round = roundOf(s);
+    return { ...(round && { round }), value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
@@ -727,7 +727,7 @@ export class Shown {
   /** The level and pan of a strip that isn't in the song any more, such as after a hand has turned it. */
   turned(strip: Of<"node">) {
     const [level, pan] = ["level", "pan"].map((id) => { const s = this.#nodes.get(strip.is)?.settings.find((x) => x.id === id); return s && this.#reads(s, strip.set); });
-    return { level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
+    return { level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.round && { levelRound: level.round }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.round && { panRound: pan.round }) };
   }
 
   /** Asked for on every frame, to draw it, and when a hand takes it. */

@@ -49,6 +49,8 @@ export interface Track {
   levelStart?: number; // where 0 dB is
   levelText: string;
   levelRead?: Reads; // what typed words stand for
+  levelRound?: Setting["round"]; // where Shift takes it
+  panRound?: Setting["round"];
   levelAt?: Setting["at"];
   levelSays?: Setting["says"];
   levelMover?: Setting["mover"];

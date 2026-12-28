@@ -16,6 +16,7 @@ export interface Setting {
   mover?: () => Mover | undefined; // what has it where `at` says. Nothing when that isn't known: then nobody guesses
   coming?: () => Coming | undefined; // what a change that waits will set it to. It's marked, and what's heard stays as it is
   start?: number; // where Delete and double-click put it back
+  round?: Round; // its round values, which Shift goes to. One that only has steps has none
   notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
   movedBy?: string; // "Energy", or "3 things"
   mapped?: boolean; // `movedBy` is a macro, so it's said as "Mapped: Energy"
@@ -26,6 +27,8 @@ export interface Setting {
   onType?: (text: string, stands: string) => string | undefined | void; // typed after Enter. `stands`: what stood in the field. Return what's wrong, if anything
 }
 
+/** The round value nearest to `at`, or with `way` the next one up (1) or down (-1). All from 0 to 1. */
+export type Round = (at: number, way?: 1 | -1) => number;
 /** `to`: 0 to 1, as `value`, and `text` how that reads. `change`: by its number in About to land. */
 export interface Coming { change: number; to: number; text: string }
 /** The same with what can be read: whose change it is, and when it lands, such as "at bar 20" or "once you press Play". */
@@ -152,13 +155,14 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       const d = drag.current;
       if (!d) return;
       const at = along === "right" ? e.clientX : e.clientY;
-      const moved = ((along === "right" ? at - d.at : d.at - at) / d.long) * (e.shiftKey ? 0.1 : 1);
+      // Cmd is the fine turn, and with Shift too it wins.
+      const moved = ((along === "right" ? at - d.at : d.at - at) / d.long) * (e.metaKey ? 0.1 : 1);
       d.at = at;
       // Only now, because it moves on while the button is down and the hand still.
       if (d.begins) d.value = d.from = s.at?.() ?? d.value;
       d.begins = false;
       d.value += moved; // kept unclamped, so the hand and the knob stay together past the ends
-      turn(d.value);
+      turn(e.shiftKey && !e.metaKey && s.round ? s.round(clamp(d.value)) : d.value);
     },
     onPointerUp: letGo,
     onPointerCancel: letGo, // the Mac took the mouse away
@@ -169,7 +173,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     onKeyUp: keyUp,
     onBlur: keyUp,
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
-      if (s.disabled || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (s.disabled || (e.metaKey && !e.key.startsWith("Arrow")) || e.ctrlKey || e.altKey) return;
       const d = drag.current;
       if (e.key === "Escape" && d) {
         e.preventDefault(); // nothing round it takes it too
@@ -182,7 +186,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       }
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.shiftKey, from, s.notches);
+        const v = keyed(e.key, e.metaKey ? "fine" : e.shiftKey ? "round" : undefined, from, s.notches, s.round);
         if (v === undefined) return;
         // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
         if (!s.notches || v !== from || !STEPS.test(e.key)) {
@@ -201,8 +205,9 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
 const STEPS = /^(Arrow|Page)/;
 
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
-export function keyed(key: string, fine: boolean, value: number, notches?: number) {
-  const step = fine ? 0.001 : 0.01;
+export function keyed(key: string, how: "round" | "fine" | undefined, value: number, notches?: number, round?: Round) {
+  if (how === "round" && !notches && round && key.startsWith("Arrow")) return round(value, key === "ArrowUp" || key === "ArrowRight" ? 1 : -1);
+  const step = how === "fine" ? 0.001 : 0.01;
   // Where `by` steps of this size from here are, or on a choice the next one that way.
   const on = (by: number) => (notches ? (Math.round(value * notches) + Math.sign(by)) / notches : value + by);
   const to = ({

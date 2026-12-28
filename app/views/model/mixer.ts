@@ -75,7 +75,7 @@ export interface MixerActs {
   clearClipped: () => void; // Master's
   sendLevel: (feed: string, value: number, called: string, exact?: number) => void; // `called`: "Bass to Room"
   /** How a send that isn't there reads: nothing is sent. */
-  unsent: () => Pick<Setting, "value" | "text"> & { read?: Reads };
+  unsent: () => Pick<Setting, "value" | "text"> & { read?: Reads; round?: Setting["round"] };
   /** Turns the knob of a send that isn't there, which makes it. All that one hand does, the making too, is one undo. */
   sendNew: (track: string, to: string, value: number, called: string, exact?: number) => void;
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;

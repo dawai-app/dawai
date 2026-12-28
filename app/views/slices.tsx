@@ -2,6 +2,7 @@
 // The cuts are the recording's, so they're the same wherever it's used.
 import { useState } from "react";
 import { Actions, Button, DragNumber, Heading } from "../look/index.ts";
+import { roundEvery } from "../link/units.ts";
 import type { Act, Sample } from "./model.ts";
 import { useHeldSlice } from "./tried.ts";
 
@@ -33,7 +34,7 @@ export function Slices({ sample, node, plays, act }: { sample: Sample; node: str
         <div className="control-rows"><ul aria-label="Slices">
           {cuts.map((c, i) => (
             <li key={c.id} className="control-row" onPointerDown={() => look(c.id)} onFocus={() => look(c.id)}>
-              <div className="what"><span aria-hidden>Slice {i + 1}</span><DragNumber name={`Slice ${i + 1}`} value={c.at / long} text={c.text} onTurn={(to) => act.moveCut?.(sample.id, c.id, to)} onType={(text) => type(c.id, text)} /></div>
+              <div className="what"><span aria-hidden>Slice {i + 1}</span><DragNumber name={`Slice ${i + 1}`} value={c.at / long} round={sample.seconds ? roundEvery(0.01 / sample.seconds) : undefined} text={c.text} onTurn={(to) => act.moveCut?.(sample.id, c.id, to)} onType={(text) => type(c.id, text)} /></div>
               <button type="button" className="button small" aria-label={`Play slice ${i + 1}`} aria-pressed={held.down === i}
                 onPointerDown={(e) => { if (e.button === 0) held.press(e.pointerId, i, 100); }}
                 // A key on the keyboard comes as a click that no pointer made.
