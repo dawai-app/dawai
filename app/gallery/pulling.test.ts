@@ -16,6 +16,7 @@ const marked = (page: Page) => page.locator("[data-can], [data-dim], [data-sourc
 const middle = async (on: Locator) => { const r = (await on.boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 /** Presses the ring and takes it to the middle of `to`, without letting go. */
 const pull = async (page: Page, ring: Locator, to: Locator) => {
+  await ring.locator("..").hover();
   const from = await middle(ring);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();

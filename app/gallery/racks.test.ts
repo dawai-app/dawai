@@ -274,6 +274,9 @@ test("+ Knob makes a knob, and knobs inside the rack are then mapped to it, by k
   assert.equal(await cables(page), was + 1);
   // And from the device's side.
   await menu(page, device(page, ids.filter).getByRole("slider", { name: "Cutoff" }), "Disconnect");
+  // Energy moves it too, so it asks which.
+  await page.getByRole("menu", { name: "Disconnect" }).getByRole("menuitem", { name: "Cutoff" }).press("Enter");
+  await answered(page);
   assert.equal(await cables(page), was);
   await menu(page, knob, "Rename");
   await page.keyboard.type("Bite");
