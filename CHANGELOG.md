@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: the plan says agents may only add new racks to the browser, never change or remove saved ones. Plan only. ([#1956](https://github.com/dawai-app/dawai/pull/1956))
 - A saved rack can take the place of a track's sound, and comes in no louder than the sound it replaces. ([#1947](https://github.com/dawai-app/dawai/pull/1947))
 - History says which macros were removed and which knobs were unpinned when several go at once, such as "removed 2 macros, unpinned 3". ([#1951](https://github.com/dawai-app/dawai/pull/1951))
 - The last hints show in the bar at the bottom, not in a box beside the pointer. ([#1944](https://github.com/dawai-app/dawai/pull/1944))
