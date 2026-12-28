@@ -1346,7 +1346,7 @@ impl Answer {
 
     /// A sound from a folder that couldn't be read.
     pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
-        Answer::no(ask, plain(ask, &why.wrong, why.fix))
+        Answer::no(ask, plain(ask, &why.wrong, why.fix.as_deref()))
     }
 
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
@@ -3277,7 +3277,9 @@ mod tests {
         // And of a sound in a folder.
         let gone = NotHeard {
             wrong: "That sound isn't there now".into(),
-            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+            fix: Some(
+                "Look whether its disk is connected, and then look again in its folder".into(),
+            ),
         };
         let written = Answer::not_heard(36, &gone).by_itself;
         assert_eq!(written, self::example("dawai-refused-in-folder"));

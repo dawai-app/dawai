@@ -116,11 +116,11 @@ pub struct TryInFolder {
     pub velocity: u8,
 }
 
-/// Why a sound from a folder can't be heard, for a person. It never says where that is.
+/// Why a sound from a folder or a saved rack can't be heard, for a person. It never says where that is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotHeard {
     pub wrong: String,
-    pub fix: Option<&'static str>,
+    pub fix: Option<String>,
 }
 
 /// What came of one: the number of the window's connection with the window's own for the note, and whether it's heard.
@@ -255,6 +255,11 @@ pub trait Dawai {
     /// it is in [`tried_in_folder`](Self::tried_in_folder), once for each that isn't refused here.
     fn try_in_folder(&mut self, _by: (u64, u64), _sound: TryInFolder) -> Result<(), String> {
         Err("this dawai can't play sounds from folders".into())
+    }
+    /// The same with a rack that's saved for every song, `sound` being its number. It isn't louder than dawai's own sounds, whatever
+    /// is in it.
+    fn try_rack(&mut self, _by: (u64, u64), _rack: TryInFolder) -> Result<(), String> {
+        Err("this dawai can't play saved racks".into())
     }
     /// What came of those since this was last asked, each with its `by`. If its key was up or another sound was pressed before it
     /// was read, nobody hears it, and it's [`Silent::NotLoaded`].

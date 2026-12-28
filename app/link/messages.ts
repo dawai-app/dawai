@@ -221,13 +221,16 @@ export interface Asks {
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
    *  the song's, or one slice of it, which plays up to the next cut, or `in_folder` a sound in a folder that a person picked, by the
-   *  number its row has. One of the three. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
+   *  number its row has, or `saved` a rack that's saved for every song, by its number in `racks`. One of the four. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
    *  such as a drum's, and else on middle C. `silent` is "not loaded" for a recording that dawai is still reading: that press isn't heard,
    *  and a later one is. One from a folder has to be read first, 30 seconds of it at most, so its answer can come later than
    *  others asked after it: once it's heard, or a `refused` that says why it can't be, never where it is. If it's let go or another
    *  is pressed before it's read, it isn't heard, and `silent` is "not loaded" too. Only for a dawai that has `folders` in
-   *  `takes`. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
-  try_sound: { sound?: string; sample?: Id; in_folder?: number; pitch?: number; velocity: number; note: number };
+   *  `takes`. A saved rack goes the same way, and what it is now is played, softer than it would be once it's added if it's louder than
+   *  dawai's own sounds. That note is held for 8 seconds and then rings out, for 10 more at most, so it can end while the key is still
+   *  down. One of effects or with only controls is refused, and so is one that's `newer` or `unreadable`. Only for a
+   *  dawai that has `change_racks` in `takes`. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
+  try_sound: { sound?: string; sample?: Id; in_folder?: number; saved?: number; pitch?: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
   let_go_note: { note: number };
   /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the

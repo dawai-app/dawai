@@ -432,3 +432,50 @@ fn a_saved_rack_gets_another_name_or_the_place_of_one_and_songs_dont_change() {
     assert_eq!(read["name"], "Low", "{read}");
     drop(comes);
 }
+
+#[test]
+fn a_saved_rack_is_heard_and_leaves_nothing() {
+    let mut desk = Desk::new();
+    let (_, rack, _) = desk.has_a_rack();
+    let saved = desk.saves(&rack);
+    let song = desk.whole();
+    let mut nodes = of(&song, "node").into_iter();
+    let after = nodes.find(|one| one["is"] == "compressor" && one["rack"] == rack);
+    let after = after.unwrap()["id"].clone();
+    let effect = desk.edits(json!([
+        {"do": "ungroup", "id": rack},
+        {"do": "group", "as": "?rack", "nodes": [after], "name": "Squeeze"}
+    ]));
+    let effect = desk.saves(&effect["answer"]["ids"]["?rack"]);
+
+    // In a song that has nothing of it, first while it stands still and then while it plays.
+    let new = desk.has_a_new_song("Another");
+    let half_a_second = |desk: &mut Desk| {
+        let went = desk.dawai.does(r#"{"do":"go on","samples":24000}"#);
+        went["loudest"].as_f64().expect("a number")
+    };
+    let presses = |saved: &Value, note: u64| json!({"is": "try_sound", "saved": saved, "velocity": 100, "note": note});
+    assert_eq!(half_a_second(&mut desk), 0.0);
+    for note in [1, 2] {
+        let answer = desk.asks(presses(&saved, note)).pop().unwrap();
+        assert_eq!(answer["is"], "answer", "{answer}");
+        assert!(answer["silent"].is_null(), "{answer}");
+        let loudest = half_a_second(&mut desk);
+        assert!((0.05..=0.51).contains(&loudest), "{loudest}");
+        if note == 1 {
+            let waveform = desk.window.hears("waveform");
+            assert_eq!(waveform["note"], 1, "{waveform}");
+        }
+        desk.asks(json!({"is": "let_go_note", "note": note}));
+        half_a_second(&mut desk);
+        assert_eq!(half_a_second(&mut desk), 0.0, "its key is up");
+        desk.asks(json!({"is": "play"}));
+    }
+    let no = desk.asks(presses(&effect, 3)).pop().unwrap();
+    assert_eq!(no["is"], "refused");
+    assert_eq!(no["wrong"], "This rack makes no sound by itself");
+    let no = desk.asks(presses(&json!(99), 4)).pop().unwrap();
+    assert_eq!(no["is"], "refused", "{no}");
+    assert_eq!(desk.whole(), desk.song);
+    assert!(names(new.join("samples")).is_empty());
+}
