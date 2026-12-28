@@ -9,6 +9,7 @@ import type {
   AskOfFolders,
   HelloFolders,
   HelloSound,
+  HelloRack,
   OfFolders,
   OnScreen,
   PickedFolder,
@@ -233,7 +234,8 @@ export class Pretend {
         if (!it.open) return;
         if (typeof what !== "string") { it.pieces.push(what); says({ is: "took", bytes: size() }); return reads(); }
         it.hello = JSON.parse(what) as HelloFile;
-        const there = JSON.parse(what) as HelloFile | HelloSound;
+        const there = JSON.parse(what) as HelloFile | HelloSound | HelloRack;
+        if ("saved" in there) return this.#bringsRack(it, there, says, end);
         if ("sound" in there) { this.files.splice(this.files.indexOf(it), 1); return this.#bringsSound(there, says, end); }
         if (this.files.some((f) => f !== it && f.open && f.hello)) { says({ is: "no", version: this.version, why: "busy", wrong: "Another file from this window is still coming in", fix: "Wait for it, and then try again" }); return end(); }
         says({ is: "ready" });
@@ -242,8 +244,16 @@ export class Pretend {
     },
     folders: (to) => this.folders(to),
   };
+  /** The saved racks that windows asked for. */
+  readonly broughtRacks: HelloRack[] = [];
   /** The sounds from folders that windows asked for. */
   readonly broughtSounds: HelloSound[] = [];
+  #bringsRack(it: Pretend["files"][number], hello: HelloRack, says: (...all: AboutFile[]) => void, end: () => void) {
+    this.files.splice(this.files.indexOf(it), 1);
+    this.broughtRacks.push(hello);
+    if (this.aboutFile) { says(this.aboutFile); return end(); }
+    if (!this.keepsFiles) says({ is: "read", saved: hello.saved, name: "Rack" } as unknown as AboutFile);
+  }
   #bringsSound(hello: HelloSound, says: (...all: AboutFile[]) => void, end: () => void) {
     this.broughtSounds.push(hello);
     this.#named = this.inFolders.find((s) => s.sound === hello.sound)?.name.replace(/\.[^.]*$/, "") ?? "Sound";
@@ -544,11 +554,12 @@ export class Pretend {
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
     if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
-    else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
+    else if (sound && !("saved" in sound)) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const clip = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "put_clip");
     if (clip && !this.acts) this.#clip(clip as unknown as { name: string; loop: number; from: number; to: { in: Id; row: string }; notes: { at: number; pitch: number; len: number; vel: number }[] });
     const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
     if (node && !this.acts) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
+    if (sound && "saved" in sound && !this.acts) return this.say(done({ is: "answer", ask: m.ask }));
     // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
     if (m.is === "edit" && !this.acts && m.steps.some((s) => "do" in s && RACKS.includes(s.do))) return this.say(done({ is: "answer", ask: m.ask }));
     if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
