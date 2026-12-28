@@ -889,11 +889,13 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
 /** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
- *  `readings`: what the nodes in `watches` have shown since the message before, by the id in their `shows`: the least and the most, in
- *  the number's own unit. All windows get what any of them watches. A node that isn't in it is at rest: a compressor and a
- *  limiter then turn nothing down, and a gate is shut. After a pause the last message has none, so nothing is left standing.
- *  Without the field nothing has been played since the message before, so leave what's drawn as it is.
- *  A node that has just begun to be watched is at rest until a message has it. They never make a message come by themselves.
+ *  `readings`: what the nodes in `watches` show, by the id in their `shows`, in the number's own unit. There are three cases:
+ *  - Without the field, nothing new has been played since the message before: leave what's drawn as it is.
+ *  - The field without a node: that node is at rest. A compressor and a limiter then turn nothing down, and a gate is shut.
+ *  - The field with it: the least and the most since the message before.
+ *  While the song stands still every message has the field, so nothing is left standing if one is lost. A node that has just come
+ *  into `watches` is at rest until a message has it, and while nothing plays one message comes to say so. Else readings never make a
+ *  message come by themselves. All windows get what any of them watches.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
  *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`.
  *  `loud`: how loud the mix has been over the last 3 seconds, in LUFS, after everything on Master and whatever Volume is at.

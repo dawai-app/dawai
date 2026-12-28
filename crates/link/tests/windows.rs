@@ -3261,6 +3261,13 @@ fn the_numbers_of_watched_devices_come_with_the_levels_and_end_at_rest() {
         !is_slow
     });
     assert!(is_told);
+    // The last thing told was that nothing new had been played, and then the song stops. That does end at rest.
+    desk.does(|dawai| dawai.stage.pause());
+    sounds(0.0, &[]);
+    assert_eq!(hears(), json!({}));
+    desk.does(|dawai| dawai.stage.play());
+    sounds(0.5, &[[3.0, 4.0]]);
+    assert_eq!(hears(), turned_down([3.0, 4.0]));
 
     // It's silent already as the song is paused, and the device was still letting go.
     desk.does(|dawai| {
@@ -3273,6 +3280,19 @@ fn the_numbers_of_watched_devices_come_with_the_levels_and_end_at_rest() {
     sounds(0.0, &[[0.0, 0.0]]);
     sounds(0.25, &[[1.0, 1.0]]);
     assert_eq!(hears(), turned_down([1.0, 1.0]));
+    sounds(0.0, &[]);
+    assert_eq!(hears(), json!({}));
+    // One message can take the place of another before it's read, so any that comes now says it too.
+    desk.does(|dawai| dawai.clipped += 1);
+    sounds(0.0, &[]);
+    assert_eq!(hears(), json!({}));
+    // Something comes into sight while nothing plays. It's told once that it's at rest, whatever it showed before.
+    watches(&mut window, json!({"is": "watches", "nodes": ["n12"]}));
+    assert!(sounds(0.0, &[[5.0, 6.0]]));
+    assert_eq!(hears(), json!({}));
+    sounds(0.0, &[[5.0, 6.0]]);
+    sounds(0.25, &[[2.0, 2.0]]);
+    assert_eq!(hears(), turned_down([2.0, 2.0]));
 
     // A window that goes away counts no more.
     drop(other);

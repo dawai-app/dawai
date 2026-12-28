@@ -153,6 +153,77 @@ fn while_it_plays_a_window_is_told_where() {
     dawai.stops("TERM");
 }
 
+/// A short kick on every other beat turns a sound down that goes on all the time.
+#[test]
+fn a_window_sees_a_compressor_work_with_the_kick_and_at_rest_once_the_song_stops() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let agent = Agent::joins(&place, &dawai);
+    let saw = json!([{"is": "saw"}]);
+    let steps = json!([
+        {"add": "track", "name": "Thump"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "thump", "inside": saw},
+        {"add": "clip", "to": "thump", "name": "Beat", "at": "1|1", "loop": "1 bar", "for": "8 bars",
+            "notes": "1|1 C2 0.25\n1|3 C2 0.25"},
+        {"add": "track", "name": "Pad"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "pad", "inside": saw},
+        {"add": "node", "is": "compressor", "to": "pad", "set": {"threshold": "-50 dB", "ratio": "20:1", "attack": "1 ms",
+            "release": "30 ms"}},
+        {"add": "clip", "to": "pad", "name": "Long", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C3 4"},
+        {"connect": "thump", "to": "pad/compressor.trigger"},
+    ]);
+    agent.does("edit", json!({"steps": steps}));
+
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, whole) = window.greet(&secret, None);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let mut all = whole["song"].as_array().unwrap().iter();
+    let node = all.find(|one| one["is"] == "compressor").expect("made");
+    let node = node["id"].as_str().unwrap();
+    // One that isn't there and one that shows nothing are passed over.
+    window.say(&json!({"is": "watches", "nodes": ["n99999", node]}));
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+
+    let at = |told: &Value| told["place"]["at"].as_f64().unwrap();
+    let most = |told: &Value| told["readings"][node]["turned_down"][1].as_f64();
+    let (mut on, mut between) = (0.0f64, 0.0f64);
+    let mut last = 0.0;
+    while last < 9.4 {
+        // About a fortieth of a beat. Each is awaited, because a window only gets the newest.
+        dawai.does(r#"{"do":"go on","samples":800}"#);
+        let told = std::iter::repeat_with(|| places.hears("place")).find(|told| at(told) > last);
+        let told = told.unwrap();
+        last = at(&told);
+        // The kick is on 0, 2, 4 and so on.
+        match (last % 2.0, most(&told)) {
+            (0.1..0.2, Some(down)) => on = on.max(down),
+            (1.2..1.9, Some(down)) => between = between.max(down),
+            (_, None) => assert!(last < 0.1, "nothing at {last}: {told}"),
+            _ => {}
+        }
+    }
+    println!("{on} dB on the kick, {between} dB between two");
+    assert!(on > 10.0 && between < 0.5, "{on}, {between}");
+
+    // It's paused right on a kick.
+    while last < 10.1 {
+        dawai.does(r#"{"do":"go on","samples":800}"#);
+        let told = std::iter::repeat_with(|| places.hears("place")).find(|told| at(told) > last);
+        last = at(&told.unwrap());
+    }
+    let ask = window.asks(json!({"is": "pause"}));
+    window.until(ask);
+    dawai.does(r#"{"do":"go on","samples":96000}"#);
+    let silent = |told: &Value| told["levels"].as_object().unwrap().is_empty();
+    let told = std::iter::repeat_with(|| places.hears("place")).find(silent);
+    assert_eq!(told.unwrap()["readings"], json!({}));
+    dawai.stops("TERM");
+}
+
 /// Paused, nothing sounds and nothing moves. A window still has to know where a curve has a knob, or a hand would begin elsewhere.
 #[test]
 fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {

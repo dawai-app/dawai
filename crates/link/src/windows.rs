@@ -260,7 +260,7 @@ pub struct Windows {
     listening: bool,
     /// What all of them watch, as dawai knows it.
     watched: BTreeSet<Id>,
-    /// They were last told of a number that a watched node shows.
+    /// What they draw of those may not be at rest: they were last told of a number, or watch other nodes since.
     reads: bool,
     /// Something was still sounding when they were last told.
     sounds: bool,
@@ -595,6 +595,8 @@ impl Windows {
         let all: BTreeSet<Id> = each.copied().collect();
         if all != self.watched {
             dawai.watches(&all);
+            // So while nothing plays, one message says that what has come into sight is at rest.
+            self.reads |= !all.is_empty();
             self.watched = all;
         }
     }
