@@ -54,7 +54,7 @@ for (const [view, parts] of [["Song", [".head", ".mx"]], ["Clips", [".clips .nam
     }
     // The chosen track, the first, has a mark of its own, which gives way to the selected edge.
     for (const part of parts) {
-      const first = name("Drums", part);
+      const first = name("Bass", part);
       await shift(first);
       assert.match(await first.evaluate((e) => getComputedStyle(e).boxShadow), / 0px 0px 0px 2px inset$/, `${part}: the chosen one, selected`);
       await page.keyboard.press("Escape");
