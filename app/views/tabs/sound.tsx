@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button, Heading, Holds, Knob, PickIn, failed } from "../../look/index.ts";
 import { Moves } from "../racks/moves.tsx";
+import { SILENCE, silences } from "../graph/soundcuts.ts";
 import { Ways } from "../ways.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
@@ -73,7 +74,7 @@ function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { s
       {node.drums && act.addDrum && track.id !== "main" && <Drums key={`drums ${node.id}`} song={song} track={track as Track} node={node} act={act} />}
       {node.recordings && <Recordings key={`recordings ${node.id}`} song={song} node={node} act={act} />}
       {listens}
-      {node.ways && act.sendSound && <Ways key={node.id} node={node} act={act} first={first} onSend={(was) => connects.send(node.id, was)} />}
+      {node.ways && act.sendSound && <Ways key={node.id} node={node} act={act} kept={(w) => (silences(track, w) ? SILENCE : undefined)} first={first} onSend={(was) => connects.send(node.id, was)} />}
       {control && <Moves key={node.id} source={node as Control} movers={[...song.macros, ...channels(song).flatMap((x) => x.controls)]} act={act} first={first} onPick={() => { onClose(); connects.start(node.id); }} />}
     </div>
   );

@@ -2,7 +2,11 @@
 import type { Channel, Node, SoundWay } from "../model.ts";
 import type { Cut } from "./cuts.tsx";
 
-const SILENCE = "It would silence everything.";
+export const SILENCE = "It would silence everything.";
+
+/** Whether this way is the only one into Master's level, with nothing else mixing in: the last cable into its end. */
+export const silences = (track: Channel, way: SoundWay) =>
+  track.id === "main" && !way.knob && way.to === track.id && !track.alsoMixes?.length && track.nodes.flatMap((n) => n.ways ?? []).filter((w) => !w.knob && w.to === track.id && !w.stays).length === 1;
 
 /** The cable drawn from one device to another, or to or from the level (nothing). `moving`: it's drawn to a device whose
  *  knobs the sound moves. */
@@ -18,12 +22,10 @@ export function soundCut(track: Channel, from: Node | undefined, to: Node | unde
   const box = from.inside !== undefined && to?.id !== from.inside && to?.inside !== from.inside ? track.nodes.find((n) => n.id === from.inside) : undefined;
   if (box && !moving) all.push(...ways(from, box.id), ...ways(box, dest));
   if (!all.length) return undefined;
-  // Master's level with nothing else going into it: that's the last cable into its end.
-  const last = master && !to && !track.alsoMixes?.length;
   return {
     title: `${from.name} → ${named(dest)}`,
     items: all.map(({ way, node }) => {
-      const off = way.stays || (last && all.length === 1);
+      const off = way.stays || silences(track, way);
       const name = moving ? `Disconnect ${way.knob!.says}` : all.length === 1 ? "Disconnect" : `Disconnect ${node.name} from ${named(way.to)}`;
       return off ? { name, why: SILENCE } : { link: way.id, name: moving && all.length === 1 ? "Disconnect" : name };
     }),

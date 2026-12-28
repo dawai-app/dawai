@@ -219,6 +219,13 @@ test("a sound cable that's pressed can be taken off, but not Master's last", asy
   await off.waitFor();
   assert.equal(await off.getAttribute("aria-disabled"), "true");
   assert.equal(await off.getAttribute("data-hint"), "It would silence everything.");
+  // Nor from the panel of what's before Master's level.
+  await master.page.keyboard.press("Escape");
+  await master.page.locator('[data-part="chain"]').first().locator(".node > [data-item]").dblclick();
+  const remove = master.page.getByRole("button", { name: /^Remove: / });
+  await remove.waitFor();
+  assert.equal(await remove.getAttribute("data-hint"), "It would silence everything.");
+  assert.equal(await remove.getAttribute("aria-disabled"), "true");
   assert.deepEqual(faults, []);
   assert.deepEqual(master.faults, []);
 });
