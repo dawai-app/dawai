@@ -16,7 +16,8 @@ const nameOf = (song: Pick<Song, "tracks">, to: string) => (to === "main" ? "Mas
 
 /** `arrow`: the button names only where its output goes, as "→ Drum bus", for where the sends stand under it. `children`: what
  *  else the panel says. */
-export function WhereItGoes({ song, act, track: t, arrow, children }: { song: Song; act: Act; track: Track; arrow?: boolean; children?: ReactNode }) {
+export function WhereItGoes({ song, act, track: t, arrow, more: other, children }: { song: Song; act: Act; track: Track; arrow?: boolean; children?: ReactNode;
+  more?: { button: string; label: string; hint: string } }) { // the same panel behind a button that says something else, such as "+2"
   // The panel is only there while it's open, so it starts afresh each time, and costs nothing until then.
   const [open, set] = useState(false), at = useRef<HTMLSpanElement>(null), id = useId();
   useEffect(() => {
@@ -39,7 +40,7 @@ export function WhereItGoes({ song, act, track: t, arrow, children }: { song: So
   const says = to ? `${nameOf(song, to.to)}${rest.length ? ` +${rest.length}` : ""}` : "No output";
   return (
     <span ref={at} className="where" data-where={id}>
-      <Popover kind="quiet" small button={arrow && to ? `→ ${says}` : says} hint={`Output of ${t.name}: ${says}`} label={`Output of ${t.name}`}>
+      <Popover kind="quiet" small button={other ? other.button : arrow && to ? `→ ${says}` : says} hint={other ? `${other.label}: ${other.hint}` : `Output of ${t.name}: ${says}`} label={`Output of ${t.name}`}>
         {open && <Panel song={song} act={act} track={t}>{children}</Panel>}
       </Popover>
     </span>

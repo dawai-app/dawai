@@ -1,4 +1,6 @@
 /* The browser's categories under the search, its rows with an icon each, and what stands at its foot. */
+/* A press on a row may carry it into the song, so it selects no words. */
+.sounds li[id^="sound-"] { user-select: none; touch-action: none; }
 
 /* Each on a ground of its own, and in the narrow browser on two lines. */
 .sounds .choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 0 6px; background: none; }

@@ -22,7 +22,7 @@ export interface HeadOf {
   onRemove: () => void;
 }
 
-export function Head(p: HeadOf) {
+export function Head({ children, ...p }: HeadOf & { children?: React.ReactNode }) { // `children`: its sends, at the right
   const connects = useConnects();
   const { track: t, now, act } = p, playing = typeof t.launched === "number" ? t.launched : -1;
   const why = whyLeaving(t), cannot = why; // one that's only still heard can't be changed
@@ -53,6 +53,7 @@ export function Head(p: HeadOf) {
           : <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />}
         <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
       </div>
+      {children}
       {menu}
     </div>
   );

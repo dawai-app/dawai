@@ -80,7 +80,7 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
 export function MasterStrip({ song, now, act, master: m, selected, open, device, onPress }: Given & { master: Master; selected: boolean; open?: boolean; device?: string }) {
   const connects = useConnects();
   return (
-    <div className="mx-column mx-master">
+    <div className="mx-column mx-master" data-drop-track="main">
       <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
       <div className="mx-level"><Level name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
@@ -89,7 +89,7 @@ export function MasterStrip({ song, now, act, master: m, selected, open, device,
   );
 }
 
-const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
+export const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
 
 /** Master's devices as a list. With more than fit, "+3 more" scrolls it, red if one of those isn't working. */
 function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: Act; master: Master; chosen?: string; onPress: (device: string) => void }) {
@@ -140,7 +140,7 @@ function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: A
 }
 
 /** A device that's removed and still heard: looked at, and cancelled. */
-function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
+export function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
   const why = whyLeaving({ name: node.name, leaving })!, { props, menu } = useMenu(node.name, [cancelItem(act, leaving)]);
   return (<><button type="button" className="going" title={why} aria-label={`${node.name}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
 }

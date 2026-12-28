@@ -11,7 +11,7 @@ const panel = (page: Page) => page.locator(".box-panel");
 const menu = (page: Page) => panel(page).getByRole("combobox", { name: "Plays" });
 const clean = async (page: Page) => assert.deepEqual(await problems(page), []);
 const add = async (page: Page, name: string) => {
-  await page.getByRole("button", { name: /^\+ Add/ }).click();
+  await page.getByRole("button", { name: /^\+ Add(?! to Master)/ }).click();
   await page.getByRole("dialog", { name: "Add to the sound" }).getByRole("button", { name: `Add ${name}` }).click();
   await answered(page);
   await panel(page).waitFor();

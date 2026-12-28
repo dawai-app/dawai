@@ -5,15 +5,18 @@
 // Pressing a row chooses it and plays it, without putting it in the song. Pressing again, or another row, stops it. A
 // row's buttons stand on the chosen one and on the one that has the keyboard. "Playing" stands on it for as long as it's
 // heard, and a drum plays again at every press.
+// A row is also dragged into the song: see carry.ts.
 // dawai does the searching: the window only drops what can’t be added here, and what another category has. One or two
 // letters it looks for itself: see short.ts.
 // The sounds in the folders that a person picked are rows like these, once their folder is open or a search finds them. The
 // folders themselves are in folders.tsx.
-import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
 import { ActionsAt, Blank, Button, Choices, Day, Field, Icon, keyName, List, Progress, Refusal, Rename, Row, type MenuItem } from "../../look/index.ts";
 import "./browser.css";
 import "./listen.css";
 import "./folders.css";
+import { useCarry } from "../graph/move.tsx";
+import { aimFor, type Drop } from "./carry.ts";
 import { counted, FolderEnd, FolderList, FolderTop, NotRead, useScreen } from "./folders.tsx";
 import { begins, isShort } from "../short.ts";
 import type { SoundInFolder } from "../../link/messages.ts";
@@ -65,21 +68,41 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     }, i.heard) || undefined;
     if (!stops.current) setChosen({ id: i.id });
   };
-  const add = async (i: Item, instead = false) => {
+  /** Add, or Use with `instead`, on the chosen track. `drop`: it was dragged there, and what it's on is chosen. */
+  const add = async (i: Item, instead = false, drop?: Drop) => {
     hush();
     setRefused(undefined);
-    const effect = i.group === "Effects", row = i.id, at = effect ? on : instead ? has : to;
+    const effect = i.group === "Effects", row = i.id, at = drop ? drop.to : (effect ? on : instead ? has : to)?.id;
+    const landed = (made: string) => {
+      if (!at) return onAdded(made);
+      if (drop) onAdded(at);
+      if (effect) onEffect(at, made);
+    };
     if (i.file) {
       // It's read first. Why it didn't come stands under its row, and the folders keep that.
-      const got = await folders!.add(i.file.sound, i.name, at?.id, instead);
-      if (got?.id && !at) onAdded(got.id);
+      const got = await folders!.add(i.file.sound, i.name, at, instead);
+      if (got?.id) landed(got.id);
       return;
     }
-    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at?.id, instead);
+    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at, instead, drop?.place);
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
-    else if (!made?.id) return;
-    else if (effect) onEffect(at!.id, made.id);
-    else if (!at) onAdded(made.id);
+    else if (made?.id) landed(made.id);
+  };
+  // The drag sees the song and the window as they are at each moment, not as they were at the press.
+  const now = useRef({ song, add, hush });
+  now.current = { song, add, hush };
+  const { drawn: dragged, carry, pressed, onClickCapture } = useCarry();
+  const takes = (e: PointerEvent) => {
+    pressed();
+    const at = e.target as Element, row = at.closest("li[id^='sound-']");
+    if (e.button !== 0 || e.ctrlKey || e.shiftKey || !row || at.closest("button, input, .refusal")) return;
+    const i = items.find((i) => `sound-${i.id}` === row.id);
+    // One that's only online can't come in, and one that's on its way is coming already.
+    if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
+    carry(e, {
+      name: i.name, begin: () => now.current.hush(),
+      aim: (pointer) => aimFor(now.current.song, i.group === "Effects", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
+    });
   };
   const asked = act.find && text.trim() ? text : undefined;
   // The last answer to what was typed at the time. Its rows stay while the next is on its way.
@@ -304,7 +327,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     <NotRead folders={folders} count={rows.notRead} />
   </> : <FolderList folders={folders} />;
   return (
-    <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} ref={here} onClick={items.length || folders ? (e) => {
+    <div className={act.audition ? "sounds auditions" : "sounds"} onKeyDown={keys} ref={here} onPointerDown={takes} onClickCapture={onClickCapture} onClick={items.length || folders ? (e) => {
       // On the row itself: not on a button, the name's field or what's said under it.
       const at = e.target as Element, row = at.closest("li[id^='sound-']"), folder = at.closest("li[id^='folder-']");
       if (at.closest("button, input, .refusal")) return;
@@ -369,6 +392,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
           }} />
         </>}
       </div>}
+      {dragged}
       {menued && <ActionsAt at={menu!} label={menued.name} items={lines(menued)} onClose={() => setMenu(undefined)} />}
       {folderMenu && folders && <ActionsAt at={folderMenu} label={folderMenu.name} items={[
         { name: "Look again", onPress: () => folders.lookAgain(folderMenu.folder) },

@@ -6,7 +6,7 @@ import { GridMenu, inWords } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
 import { useKept } from "../kept.ts";
 import { NAME, NOTHING, reached, spanOf, type Chosen } from "../notes.ts";
-import { playedThrough } from "../model.ts";
+import { hasBox, playedThrough } from "../model.ts";
 import { tab, type TabPart } from "../slot.ts";
 
 export default tab({
@@ -31,7 +31,7 @@ export function CopyToClips({ track, inClip, act }: TabPart) {
   return <Button small disabled={id === undefined} cannot={id !== undefined && !inSong ? "This clip is in Clips already." : undefined} onPress={() => void act.copyToClips([id!])}>Copy to Clips</Button>;
 }
 
-const says = (song: TabPart["song"], t: TabPart["track"]) => (t.nodes.length ? "This track has nothing that plays notes." : playedThrough(song, t) ?? "No sound yet.");
+const says = (song: TabPart["song"], t: TabPart["track"]) => (hasBox(t) ? "This track has nothing that plays notes." : playedThrough(song, t) ?? "No sound yet.");
 /** In place of the notes: nothing plays them, or there's no clip. */
 function None({ song, track, addClip }: Pick<TabPart, "song" | "track" | "addClip">) {
   return <div className="lane none-here"><Blank title={track.noNotes ? says(song, track) : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", onPress: addClip }} /></div>;
