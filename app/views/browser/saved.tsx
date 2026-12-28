@@ -23,7 +23,7 @@ export function headings(all: readonly SavedRack[]): [string, SavedRack[]][] {
 }
 
 /** `coming`: it's on its way into the song. `says`: "Playing", or why a press wasn't heard, which stands where what's in it
- *  did. `naming`: the field its new name is typed in. */
+ *  did. `naming`: the field its new name is typed in, which has the row to itself. */
 export function RackRow({ rack, searching, chosen, coming, says, plays, naming, refusal, actions }: { rack: SavedRack; searching: boolean; chosen: boolean; coming: boolean; says?: string; plays?: boolean; naming?: ReactNode; refusal?: RefusalProps; actions: Action[] }) {
   const name = rackName(rack), holds = rack.holds?.join(", "), kind = rack.sort === "instrument" ? "Instrument rack" : "Effect rack";
   // Why it can't be used may be cut short in the row, so the bar at the bottom says it whole.
@@ -33,12 +33,12 @@ export function RackRow({ rack, searching, chosen, coming, says, plays, naming, 
       what={<>
         <Icon name="rack" />
         {naming ?? <span className="name" data-hint={cant ?? name}>{name}</span>}
-        {cant ? <span className={rack.wrong === "newer" ? "dim" : "cant"} data-hint={cant}>{cant}</span>
+        {naming ? null : cant ? <span className={rack.wrong === "newer" ? "dim" : "cant"} data-hint={cant}>{cant}</span>
           : coming ? <span className="dim coming">Adding…</span>
           : says ? <span className={plays ? "says" : "says dim"}>{says}</span>
           : <span className="dim holds" data-hint={holds}>{searching ? `${kind} · ${holds}` : holds}</span>}
         {/* Left out while it comes: there's no room for both, and "by Moss" is never cut. */}
-        {rack.by !== undefined && !cant && !coming && <span className="dim by">by {rack.by}</span>}
+        {rack.by !== undefined && !cant && !coming && !naming && <span className="dim by">by {rack.by}</span>}
         {chosen && <i data-chosen hidden />}
         {coming && <i data-coming hidden />}
       </>}
