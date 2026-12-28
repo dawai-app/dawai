@@ -8,7 +8,7 @@ export function useSelecting({ song, act, picking, off }: { song: Song; act: Act
   useListening(store);
   // Presses are the picking's, and Escape too.
   store.off = picking;
-  store.together = act.together ?? ((turns) => turns());
+  store.resetting = act.reset ?? ((turns) => turns());
   // A drag of one of them moves them all.
   act.selects?.(() => store.keys);
   /** The pinned knobs that all of them are, or nothing if one is elsewhere. */

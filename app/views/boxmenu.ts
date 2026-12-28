@@ -13,7 +13,7 @@ export function boxMenu(act: Act, n: Node, { control, open, connect, send, chang
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
     ...(racks ? [{ name: racks.picked ? "Deselect" : "Select", onPress: racks.pick }] : []),
-    ...(connect ? [{ name: n.is === "macro" ? "Map to…" : "Connect…", onPress: connect }] : []),
+    ...(connect ? [{ name: "Map to…", onPress: connect }] : []),
     ...(send ? [{ name: "Add send…", onPress: send }] : []),
     ...(failed(n.state) ? [{ name: "Restart", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
     ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
