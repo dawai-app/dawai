@@ -108,7 +108,7 @@ test("+ Add on Master offers no source or Notes box, and puts an effect after th
   await panel(page).getByRole("searchbox").waitFor();
   assert.deepEqual(await panel(page).locator(".where").allTextContents(), ["At the end of Master, before the limiter"]);
   const groups = await panel(page).locator(".day").allTextContents();
-  assert.deepEqual(groups.map((g) => g.replace(/At the end.*/, "")), ["Changes sound", "Moves settings"]);
+  assert.deepEqual(groups.map((g) => g.replace(/At the end.*/, "")), ["Effects", "Modulation"]);
   assert.equal(await panel(page).getByRole("button", { name: "Add Notes box", exact: true }).count(), 0);
   await panel(page).getByText("Goes last, after Master’s level").waitFor();
   assert.equal(await panel(page).locator(".goes-in").count(), 0);
