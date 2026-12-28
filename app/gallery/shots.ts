@@ -26,11 +26,7 @@ const shift = (css: string, n: number): Do => async (p) => { for (let i = 0; i <
 
 const said: string[] = [];
 const names = (n: string, css: string): Do => async (p) => { said.push(`${n}: NAMES ` + (await p.locator(css).evaluateAll((es) => es.map((e) => `${e.tagName}.${e.className}|${e.getAttribute("role") ?? ""}|${(e.getAttribute("aria-label") ?? e.textContent ?? "").slice(0, 30)}`))).slice(0, 40).join(" ; ")); };
-const sel = (css: string, o: object = {}): Do => (p) => p.locator(css).first().click({ timeout: 4000, ...o });
-const top = (n: RegExp): Do => (p) => p.locator(".topbar").getByRole("button", { name: n }).first().click({ timeout: 4000 });
-const item = (n: string | RegExp): Do => (p) => p.getByRole("menuitem", { name: n }).first().click({ timeout: 4000 });
 const any = (n: RegExp): Do => (p) => p.locator("button, [role=tab], [role=radio], label").filter({ hasText: n }).first().click({ timeout: 4000 });
-const shift = (css: string, n: number): Do => async (p) => { for (let i = 0; i < n; i++) await p.locator(css).nth(i).click({ modifiers: ["Shift"], timeout: 4000 }); };
 each("whole", "view=Sound&pretend=racks", any(/^Whole song$/)); each("whole-mixing", "view=Sound&pretend=mixing", any(/^Whole song$/)); each("whole-full", "view=Sound&state=full", any(/^Whole song$/));
 each("folders", "view=Song&pretend=folders", all(top(/^Browser/), any(/^Folders$/))); each("folder-open", "view=Song&pretend=folders", all(top(/^Browser/), any(/^Folders$/), names("folder-open", "main button, aside button")));
 each("add-track", "view=Song&pretend", all(names("add-track", ".song button"), any(/Track$/)));
