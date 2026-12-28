@@ -13,4 +13,6 @@ Or one of the ready-made sounds that `add track` takes, as "Use" does for the pe
 
 {"swap": "bass", "sound": "Clap"}
 
+A rack that the person saved takes its place the same way, with "saved": see `rack`. It comes in no louder than what was there.
+
 A name that dawai chose changes too. The reply has the new one.

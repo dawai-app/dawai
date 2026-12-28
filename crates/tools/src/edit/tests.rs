@@ -22,6 +22,7 @@ mod marks;
 mod move_clip;
 mod node;
 mod racks;
+mod saved;
 mod sections;
 mod shape;
 mod tempo;
@@ -33,6 +34,9 @@ struct Pretend {
     tries: crate::Tries,
     /// Without one no file can come in.
     reads: Option<files::Reads>,
+    racks: crate::SavedRacks,
+    /// The numbers of those that were asked for.
+    brought: Vec<u64>,
 }
 
 impl Dawai for Pretend {
@@ -89,6 +93,19 @@ impl Dawai for Pretend {
         Some(Box::new(self.reads.clone()?))
     }
 
+    fn saved_racks(&self) -> crate::SavedRacks {
+        self.racks.clone()
+    }
+
+    fn brings_rack(
+        &mut self,
+        number: u64,
+        instead: Option<crate::InPlaceOf>,
+    ) -> Result<crate::BringsRack, Refusal> {
+        self.brought.push(number);
+        saved::brings(&self.racks, number, instead)
+    }
+
     fn render(
         &mut self,
         _: song::Records,
@@ -123,6 +140,8 @@ fn desk() -> Pretend {
         seen,
         tries: crate::Tries::default(),
         reads: None,
+        racks: crate::SavedRacks::Nowhere,
+        brought: vec![],
     }
 }
 
@@ -626,7 +645,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, add a saved rack, double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "cable"}), format!("dawai can't add a cable yet. {there_is}")),
         (
@@ -757,7 +776,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     };
     let steps = std::slice::from_ref(step);
     match in_song(&mut call, |song| {
-        put_together(song, steps, &[], &[], ("Juniper", false))
+        put_together(song, steps, &[], &Shelf::default(), ("Juniper", false))
     })
     .unwrap()
     {
