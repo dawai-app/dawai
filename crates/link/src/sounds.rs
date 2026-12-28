@@ -422,12 +422,8 @@ pub fn use_sound(
 }
 
 /// Puts a saved rack on a track: one with an instrument as [`add_sound`] puts a sound there, and any other
-/// as an effect. Gives the new rack, and by how many dB it was turned down.
-pub fn add_saved(
-    draft: &mut SongDraft,
-    rack: &SavedRack,
-    to: Option<Id>,
-) -> Result<(Id, f64), NotAdded> {
+/// as an effect. Gives the new rack.
+pub fn add_saved(draft: &mut SongDraft, rack: &SavedRack, to: Option<Id>) -> Result<Id, NotAdded> {
     let (sort, _) = rack.about(draft.records().nodes());
     let is_instrument = sort == RackSort::Instrument;
     let track = match to {
@@ -435,8 +431,7 @@ pub fn add_saved(
         Some(track) => track,
         None => return Err(needs_a_track()),
     };
-    let (new, came) = stage::put_rack(draft, rack, Place::In(track))?;
-    Ok((new, came.lower))
+    Ok(stage::put_rack(draft, rack, Place::In(track))?)
 }
 
 fn needs_a_track() -> NotAdded {

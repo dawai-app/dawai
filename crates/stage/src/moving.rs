@@ -118,27 +118,17 @@ pub fn copy_rack(
     Ok((copy, came))
 }
 
-/// Puts a saved rack there, by the same rules as a copy that comes from another track.
-pub fn put_rack(
-    draft: &mut SongDraft,
-    rack: &SavedRack,
-    place: Place,
-) -> Result<(Id, CameAcross), Refusal> {
+/// Puts a saved rack there. Its name and the names of its devices are free ones, as with a copy that comes from another track. How
+/// loud it is stays as it was saved, so it's not for one with an instrument beside another sound.
+pub fn put_rack(draft: &mut SongDraft, rack: &SavedRack, place: Place) -> Result<Id, Refusal> {
     let (Place::In(on) | Place::After(on)) = place;
-    let records = draft.records();
-    let track = records.track_of(on);
-    let comes_beside = track.is_some_and(|track| has_a_source(records, track));
-    let name = records.free_name(on, &rack.name);
+    let name = draft.records().free_name(on, &rack.name);
     let new = draft.put_rack(rack, place, &name)?;
-    let all = with_what_is_in_it(draft.records(), new);
-    let mut came = CameAcross::default();
-    if let Some(track) = track {
-        came.renamed = with_free_names(draft, track, &all)?;
+    if let Some(track) = draft.records().track_of(on) {
+        let all = with_what_is_in_it(draft.records(), new);
+        with_free_names(draft, track, &all)?;
     }
-    if comes_beside {
-        came.lower = levels::comes_beside(draft, &all, None)?;
-    }
-    Ok((new, came))
+    Ok(new)
 }
 
 /// Gives each of these that shares its name with something else on the track the next free one. Gives those, and what each was

@@ -595,8 +595,7 @@ fn add_saved(doing: &mut Doing, saved: u64, to: Option<Id>, instead: bool) -> Re
         }
     };
     doing.uses_file = true;
-    let (rack, lower) = sounds::add_saved(&mut doing.draft, &brought, to).map_err(not_added)?;
-    turned_down(doing, rack, lower);
+    let rack = sounds::add_saved(&mut doing.draft, &brought, to).map_err(not_added)?;
     Ok(Made::One(rack))
 }
 

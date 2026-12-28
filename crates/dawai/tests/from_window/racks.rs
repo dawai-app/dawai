@@ -225,7 +225,7 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
         .filter(|one| one["in"] == own_track);
     let plays = on_it.filter(|one| one["is"] == "notes").next().unwrap()["id"].clone();
     let made = desk.edits(json!([
-        {"do": "add_sound", "sound": "echo", "to": own_track},
+        {"do": "add_sound", "sound": "compressor", "to": own_track},
         adds(json!({"saved": effect, "to": own_track})),
         {"do": "move_rack", "id": "?rack", "after": plays}
     ]));
@@ -238,27 +238,33 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
         .find(|one| one["rack"] == *rack)
         .unwrap();
     let from_it = |one: &&Value| one["from"] == plays && one["to"] == inside["id"];
+    assert_eq!(inside["name"], "Compressor 2");
     assert!(
         of(&song, "cable").iter().any(from_it),
         "it's right after it"
     );
 
-    // What's gone, and one whose recording is gone.
+    // What's gone, and one whose recording is another one or gone.
     let no = |desk: &Desk, saved: &Value| {
         let (mut comes, no) = desk.uses_rack(saved);
         assert_eq!((&no["is"], comes.hear()), (&json!("no"), None), "{no}");
-        assert_eq!(kept(), Vec::<String>::new());
+        until("nothing of it is left", || kept().is_empty());
         no["why"].clone()
     };
     assert_eq!(no(&desk, &json!(99)), "gone");
     let its = desk.place.at("data/racks").join(saved.to_string());
-    fs::remove_file(its.join("samples").join(file)).unwrap();
+    let its = its.join("samples").join(file);
+    fs::remove_file(&its).unwrap();
     assert_eq!(no(&desk, &saved), "damaged");
-    assert_eq!(
-        desk.asks(json!({"is": "remove_rack", "saved": saved}))
-            .pop()
-            .unwrap()["is"],
-        "answer"
-    );
+    fs::write(&its, beats(1)).unwrap();
+    assert_eq!(no(&desk, &saved), "damaged");
+    // Whoever removes it is told of the list without it first.
+    let said = desk.asks(json!({"is": "remove_rack", "saved": saved}));
+    let [.., list, answer] = &said[..] else {
+        panic!("{said:?}")
+    };
+    let left = list["racks"]["racks"].as_array().expect("the list");
+    assert_eq!((left.len(), &left[0]["saved"]), (1, &effect));
+    assert_eq!(answer["is"], "answer");
     assert_eq!(no(&desk, &saved), "gone");
 }
