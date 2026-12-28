@@ -1,15 +1,15 @@
-// Several knobs, levels, pans or sends selected at once. A control that can be has a `select` of its own, such as
+// Several knobs, levels, pans, sends, clips or tracks selected at once. A control that can be has a `select` of its own, such as
 // "level:t3": the word before the colon is its sort, and only one sort is selected at a time. The same setting in two
 // places has the same one, so it's selected in both. Shift-click selects and lets go. A drag with Shift stays a fine turn.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import type { MenuItem } from "./controls/basic.tsx";
 
-/** What the bar says is selected, and what takes it away, where something can. */
-export interface Selected { what: string; remove?: () => void }
+/** What the bar says is selected, what else can be done with all of them, and what takes them away, where something can. */
+export interface Selected { what: string; also?: { name: string; cannot?: string; onPress: () => void }[]; remove?: () => void }
 
 /** As far as a press with Shift moves and is still a click. */
 const CLICK = 4;
-const KINDS: Record<string, string> = { knob: "knobs", level: "levels", pan: "pans", send: "sends", clip: "clips" };
+const KINDS: Record<string, string> = { knob: "knobs", level: "levels", pan: "pans", send: "sends", clip: "clips", track: "tracks" };
 const sort = (key: string) => key.slice(0, key.indexOf(":"));
 
 export class Several {
@@ -33,6 +33,8 @@ export class Several {
     this.#watching.forEach((look) => look());
   }
   clear = () => { if (this.keys.length) this.#set([]); };
+  /** A selected track's own level, pan or send: a hand on it moves those of all of them, so they stay selected. */
+  #ofSelected = (key: string) => /^(level|pan|send):/.test(key) && this.has(`track:${key.split(":")[1]}`);
   /** These and nothing else, such as the copies of what was selected. */
   choose(keys: readonly string[]) { this.#set([...new Set(keys)]); }
   toggle(key: string) {
@@ -68,7 +70,7 @@ export class Several {
       if (this.off || e.button !== 0 || e.ctrlKey) return;
       const on = e.target as Element, key = on.closest<HTMLElement>("[data-select]")?.dataset.select;
       if (key !== undefined && e.shiftKey) down = { key, x: e.clientX, y: e.clientY, pointer: e.pointerId, dragged: false };
-      else if (this.keys.length && !on.closest("[data-selected], .about-bar, [role=menu]")) this.clear();
+      else if (this.keys.length && !(key !== undefined && this.#ofSelected(key)) && !on.closest("[data-selected], [data-keeps], .about-bar, [role=menu]")) this.clear();
     };
     const move = (e: globalThis.PointerEvent) => {
       if (down?.pointer === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK) down.dragged = true;
@@ -79,7 +81,7 @@ export class Several {
       if (!d || d.pointer !== e.pointerId || this.off) return;
       if (!d.dragged) this.toggle(d.key);
       // A fine turn of one that isn't selected is a press on it like any other.
-      else if (!this.has(d.key)) this.clear();
+      else if (!this.has(d.key) && !this.#ofSelected(d.key)) this.clear();
     };
     const escape = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || this.off || !this.keys.length || e.defaultPrevented) return;
@@ -168,7 +170,8 @@ export function useListening(store: Several) {
 }
 
 const NO_RESET = { current: () => {} };
-/** Something that isn't a control is on screen and can be selected, such as a clip. It's let go once it's nowhere. */
+/** Something that isn't a control is on screen and can be selected, such as a clip or a track's name. It's let go once it's
+ *  nowhere. */
 export function useSelectable(key: string | undefined) {
   const store = useContext(SeveralIn);
   useLayoutEffect(() => (key === undefined ? undefined : store?.add(key, NO_RESET)), [store, key]);

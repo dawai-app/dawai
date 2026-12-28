@@ -20,7 +20,7 @@ const limit = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Lies over a drawing. One Tab stop: arrows go from one to the next, Option arrows move it. The nearest to the pointer is
  *  the one that's taken, so they can be as close together as they like. */
-export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd, onRemove, onType, onPoint, take }: {
+export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd, onRemove, onReset, onType, onPoint, take }: {
   label: string;
   spots: Spot[];
   take?: { current: (e: PointerEvent<HTMLElement>, unless?: number) => boolean }; // for what lies over it: takes the nearest, unless something is nearer still, in pixels
@@ -30,6 +30,7 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   onDone?: (id: string) => void; // once for each drag or held key: one step to undo
   onAdd?: (x: number) => void; // double-click, or Enter: halfway to the next
   onRemove?: (id: string) => void;
+  onReset?: (id: string) => void; // Delete, or a double-click on it: back to where it started
   onType?: (id: string) => void; // Enter
   onPoint?: (id?: string) => void; // under the pointer, held, or with the keyboard
 }) {
@@ -121,6 +122,8 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
     else if (key === "⌫" && onRemove) {
       button((all[i + 1] ?? all[i - 1])?.id)?.focus();
       onRemove(s.id);
+    } else if (key === "⌫" && onReset) {
+      if (!e.repeat) onReset(s.id);
     } else {
       const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
       if (to === undefined) return;
@@ -132,7 +135,7 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   return (
     <div ref={box} className="spots" role="group" data-arrows="row" data-nearest aria-label={label} style={{ cursor: over ? (of(over)?.y === undefined || of(over)?.only === "across" ? "ew-resize" : of(over)?.only === "up" ? "ns-resize" : "move") : undefined }}
       onPointerDown={(e) => down(e)} onPointerMove={moves} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onPointerLeave={() => { if (over !== undefined && !drag.current) setOver(undefined), onPoint?.(focused()); }} onKeyDown={keyDown} onKeyUp={keyUp} onBlur={(e) => { keyUp(); if (!e.currentTarget.contains(e.relatedTarget)) used.current = undefined; }}
-      onDoubleClick={(e: MouseEvent<HTMLElement>) => { if (!onAdd || disabled || nearest(e)) return; const r = box.current!.getBoundingClientRect(); add(limit((e.clientX - r.left) / r.width)); }}>
+      onDoubleClick={(e: MouseEvent<HTMLElement>) => { const on = disabled ? undefined : nearest(e); if (on && onReset) return onReset(on.id); if (!onAdd || disabled || on) return; const r = box.current!.getBoundingClientRect(); add(limit((e.clientX - r.left) / r.width)); }}>
       {all.map((s) => <button key={s.id} type="button" data-item data-spot={s.id} className={"spot" + (s.y === undefined ? " cut" : "") + (over === s.id ? " over" : "")} tabIndex={s === stop ? 0 : -1} disabled={disabled}
         aria-label={`${s.name}, ${s.text}`} aria-description="Option and an arrow moves it" style={{ left: `${s.x * 100}%`, top: s.y === undefined ? undefined : `${(1 - s.y) * 100}%` }}
         onFocus={() => { used.current = s.id; setHere(s.id); say(false); onPoint?.(s.id); }} onBlur={() => onPoint?.(undefined)}><i /></button>)}
@@ -143,11 +146,12 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
 
 /** A curve with a point for each part of it that can be moved, and what each says under it. The points are the sound's own,
  *  so none can be added or removed. Everything is from 0 to 1, and up is more. */
-export function Shape({ label, track, line, left, points, marks = [], level = 0, disabled, onMove, onDone, onType }: {
+export function Shape({ label, track, line, left, moves, points, marks = [], level = 0, disabled, onMove, onDone, onType, onReset }: {
   label: string; // "Loudness of each note"
   track: number;
-  line: Point[]; // as it is now
-  left?: Point[]; // as it was left, when something else has moved it since
+  line: Point[] | (() => Point[]); // as it is now
+  left?: Point[] | (() => Point[] | undefined); // as it was left, when something else has moved it since
+  moves?: () => readonly unknown[]; // with `line` or `left` as functions: what they read that changes by itself, as for a `Drawing`
   points: Spot[];
   marks?: { x?: number; y?: number; text: string }[]; // "1 kHz", "0 dB"
   level?: number; // where the colour under it ends: 0.5 for an EQ
@@ -155,6 +159,7 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
   onMove: (id: string, x: number, y: number) => void;
   onDone?: (id: string) => void;
   onType?: (id: string, text: string) => string | undefined | void; // "80 ms" or "60 %". Return what's wrong, if anything
+  onReset?: (id: string) => void; // Delete and double-click
 }) {
   const strip = useRef<HTMLDivElement>(null), spots = useRef<HTMLDivElement>(null), [on, point] = useState<string>(), [typing, type] = useState<string>();
   const order = [...points].sort((a, b) => a.x - b.x), words = order.map((p) => p.name + p.text).join();
@@ -184,7 +189,7 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
   return (
     <div className="shape" style={trackVars(track)}>
       <div className="picture" ref={spots}>
-        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={() => []} draw={(c, w, h) => {
+        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={moves ?? (() => [])} draw={(c, w, h) => {
           const x = (v: number) => 10 + v * (w - 20), y = (v: number) => 10 + (1 - v) * (h - 20), px = (l: Point[]) => l.map((p) => ({ x: x(p.x), y: y(p.y) }));
           c.font = `${letters.normal} 11px ${letters.font}`;
           for (const m of marks) {
@@ -192,15 +197,16 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
             if (m.x !== undefined) c.fillRect(Math.round(x(m.x)), 0, 1, h);
             else c.fillRect(0, Math.round(y(m.y ?? 0)), w, 1);
           }
-          if (left) drawLine(c, px(left), { faint: true, paint });
-          drawLine(c, px(line), { floor: y(level), paint });
+          const was = typeof left === "function" ? left() : left;
+          if (was) drawLine(c, px(was), { faint: true, paint });
+          drawLine(c, px(typeof line === "function" ? line() : line), { floor: y(level), paint });
           c.fillStyle = colours.dim;
           for (const m of marks) {
             if (m.x !== undefined) c.fillText(m.text, x(m.x) + 4, 12);
             else c.fillText(m.text, w - c.measureText(m.text).width - 5, y(m.y ?? 0) - 4);
           }
         }} />
-        <Spots label={label} spots={points} disabled={disabled} onMove={onMove} onDone={onDone} onType={onType && type} onPoint={point} />
+        <Spots label={label} spots={points} disabled={disabled} onMove={onMove} onDone={onDone} onReset={onReset} onType={onType && type} onPoint={point} />
       </div>
       <div className="says" ref={strip}>{order.map((p) => <span key={p.id} data-for={p.id} className={on === p.id || typing === p.id ? "on" : ""} aria-hidden={typing !== p.id}>
         {p.name}{" "}{typing === p.id ? <Type setting={{ name: p.name, value: 0, text: p.text, onTurn() {}, onType: (t) => onType!(p.id, t) }} close={() => type(undefined)} back={() => spots.current?.querySelector<HTMLElement>(`[data-spot="${CSS.escape(p.id)}"]`)?.focus()} /> : <b>{p.text}</b>}

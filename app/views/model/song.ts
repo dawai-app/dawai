@@ -158,6 +158,8 @@ export interface TrackActs {
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
   removeTrack: (id: string) => Promise<void> | void;
+  /** All of them, as one change. */
+  removeTracks: (ids: readonly string[]) => Promise<void> | void;
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
@@ -166,6 +168,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** Runs what puts settings back where they started. Several are one change with one Undo. If it would make something
    *  suddenly loud, nothing moves and a notice says why. */
   reset?: (turns: () => void) => void;
+  /** Runs what turns several settings under one hand, or typed together, so that they're one change. */
+  held?: (hand: string, turns: () => void) => void;
   /** Says what's selected, by its keys: a hand on one of them moves them all. */
   selects?: (keys: () => readonly string[]) => void;
   /** Takes several knobs off the pinned row in one change: a macro of the song is deleted, a rack's knob only unpinned. */

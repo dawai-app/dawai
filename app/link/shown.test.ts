@@ -444,3 +444,11 @@ test("on Master an effect steps past the level, and not where two sounds join be
   did({ made: { id: "w951" as Id, kind: "cable", from: inside as Id, to: "n950" as Id, into: "sound" } as Thing });
   assert.deepEqual([order("n950").later, order(limiter).earlier], [null, null]);
 });
+
+test("a send's device says where it goes, unless a person named it", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), room = w.track("Room", 2);
+  const sends = ["Feed", "Room", "Room 2", "Wash"].map((name) => { const n = w.node(bass.track, "feed", { name }); w.cable(n, room.track); return n; });
+  const { now } = shown(w.song, [...NODES, { ...NODES.find((n) => n.id === "level")!, id: "feed", name: "Feed" }]);
+  const names = now().tracks[0]!.nodes.filter((n) => sends.includes(n.id as Id)).map((n) => [n.name, n.short]);
+  assert.deepEqual(names.sort(), [["Send to Room", "Send"], ["Send to Room", "Send"], ["Send to Room", "Send"], ["Wash", undefined]]);
+});

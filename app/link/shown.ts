@@ -440,7 +440,7 @@ export class Shown {
     const heard = rest.toSpliced(cut < 0 ? rest.length : cut, 0, ...audible.filter(isLate));
     const first = heard.findIndex(isLate), late = first < 0 ? undefined : first, boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
     // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
-    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
+    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return this.#sendName(first || n) ?? nameOf(first || n, info(first || n)); };
     const up = (n?: Of<"node">) => n && heard.find((x) => x.id === n.in), within = (n: Of<"node"> | undefined, box: Of<"node">): boolean => !!n && (n === box || within(up(n), box));
     const looseAt = (n?: Of<"node">): Of<"node"> | undefined => n && (loose.has(n.id) ? n : looseAt(up(n)));
     const at = new Map(heard.map((n, i) => [n.id as Ref, i])), parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
@@ -627,10 +627,20 @@ export class Shown {
     return out;
   }
 
+  /** A send that's drawn as a device says where it goes, unless a person named it. dawai names one after its track, and a
+   *  plain "Feed" has no name of its own. Only what's shown: songs and agents have it as it is. */
+  #sendName(n: Of<"node">) {
+    if (n.is !== "feed") return undefined;
+    const to = this.#held.naming(n.id, "cable").find((w) => w.from === n.id), track = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
+    const own = n.name.replace(/ \d+$/, "").toLowerCase(); // a second one of the same name has a number
+    if (!["", "feed", track?.toLowerCase()].includes(own) && n.name !== track) return undefined;
+    return track ? `Send to ${track}` : "Send";
+  }
+
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, is: n.is, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, is: n.is, name: this.#sendName(n) ?? nameOf(n, this.#nodes.get(n.is)), ...(this.#sendName(n) && { short: "Send" }), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);

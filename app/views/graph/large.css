@@ -4,6 +4,8 @@
 .graph-rail .track-name { flex: none; display: flex; align-items: center; min-height: 28px; padding: 0 8px 0 12px; border-radius: 0; background: none; color: var(--track); font-size: 12px; text-align: left; white-space: nowrap; }
 .graph-rail .track-name .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .graph-rail .track-name:hover { background: var(--raised); }
+/* It scrolls, so a ring outside a name would be cut off at the sides. */
+.graph-rail button:focus-visible { outline-offset: -2px; }
 .graph-rail .add:hover { color: var(--ink); }
 .graph-rail .track-name[aria-pressed="true"] { background: var(--raised); box-shadow: inset 3px 0 var(--ink); }
 .graph-rail .add { color: var(--dim); }
@@ -15,5 +17,5 @@
 /* The whole song has no track list, but its line starts where a track's does, so the choices don't move. */
 .graph-bar.whole { padding-left: 148px; }
 .graph-bar .bar-end { display: contents; }
-.graph-main > .lane, .graph-main > div[style*="contents"] > .lane { border-radius: 0; }
+.graph-main > .lane, .graph-main > div[style*="contents"] > .lane, .graph-main .patch-frame > .lane { border-radius: 0; }
 .graph-main > .blank { margin: auto; }
