@@ -75,8 +75,11 @@ const leftward = (a: { x: number; y: number }, b: { x: number; y: number }) => {
 function over(source: Element, a: Point, b: Point): string | undefined {
   const graph = source.closest(".patch .inner");
   if (!graph || b.x >= source.getBoundingClientRect().left) return undefined;
-  const between = [...graph.querySelectorAll(".node, .rack, .notes-ground")].map((e) => e.getBoundingClientRect()).filter((r) => r.right > b.x && r.left < a.x);
-  const top = Math.min(b.y, a.y, ...between.map((r) => r.top)) - 8, aside = 12;
+  // Over a device that can be picked, it comes in at its left side, as a cable to it will.
+  const target = [...graph.querySelectorAll(".node[data-can]")].map((e) => e.getBoundingClientRect()).find((r) => b.x > r.left && b.x < r.right && b.y > r.top && b.y < r.bottom);
+  if (target && !graph.querySelector(".knob[data-can]:hover")) b = { x: target.left, y: target.top + 14 };
+  const tops = [...graph.querySelectorAll(".node, .rack, .notes-ground")].flatMap((e) => { const r = e.getBoundingClientRect(); return r.right > b.x && r.left < a.x ? [r.top - (e.matches(".notes-ground") ? 4 : 8)] : []; });
+  const top = Math.min(b.y - 8, a.y - 8, ...tops), aside = 12;
   return cableRoute([a, { x: a.x + aside, y: a.y }, { x: a.x + aside, y: top }, { x: b.x - aside, y: top }, { x: b.x - aside, y: b.y }, b]);
 }
 /** The bar while picking, and the cable. */

@@ -88,7 +88,7 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
       {tracks.map((t) => <RailTrack key={t.id} act={act} track={t} letter={letters.get(t.id)} chosen={chosen === t.id} onPress={() => onChoose(t.id)} />)}
       {/* "track-name": it's where a press still goes while something is being picked. */}
       <button type="button" className="track-name add" data-item {...cannotYet(notYet(act, "addTrack"), () => void add())}>+ Track</button>
-      {song.master && <button type="button" className="track-name master" data-item data-track-name="main" data-chosen={chosen === "main"} aria-pressed={chosen === "main"} onClick={() => onChoose("main")}>Master{song.master.clipped ? <> <span className="clipped-word">clipped</span></> : null}</button>}
+      {song.master && <button type="button" className="track-name master" data-item data-track-name="main" data-chosen={chosen === "main"} aria-pressed={chosen === "main"} onClick={() => onChoose("main")}><span>Master{song.master.clipped ? <> <span className="clipped-word">clipped</span></> : null}</span></button>}
     </nav>
   );
 }

@@ -14,8 +14,6 @@
 /* What stays put while others scroll under it keeps its ground, or they'd show through: only what's on it steps back. */
 :is(.ruler, .master-row, .graph-rail .master, .sounds-top, .sounds-foot, .clips :is(.names, .stops, .strips, .corner))[data-dim] { filter: none; }
 :is(.ruler, .master-row, .graph-rail .master, .sounds-top, .sounds-foot, .clips :is(.names, .stops, .strips, .corner))[data-dim] > * { filter: opacity(0.35); }
-/* Master's name in the list of tracks is such a one, with nothing on it but its words. */
-.graph-rail button.master[data-dim] { color: color-mix(in srgb, var(--ink) 35%, var(--ground)); }
 /* And the selected track's side mark is drawn on this box, to stand by the row's edge: a filter would hold it here. */
 .head .launches[data-dim] { filter: none; }
 .head .launches[data-dim] > * { filter: opacity(0.35); }
@@ -25,7 +23,8 @@
 [data-can] { cursor: pointer; }
 [data-can], [data-can] * { cursor: pointer !important; }
 .frame [data-can] { outline: 1.5px solid var(--ink); outline-offset: 1px; border-radius: var(--size-radius); }
-.frame [data-can]:is(:hover, :focus-visible) { outline-width: 4px; }
+/* On a knob that can be picked in a device that can, only the knob is what's pointed at. */
+.frame [data-can]:is(:hover, :focus-visible):not(:has([data-can]:hover)) { outline-width: 4px; }
 .frame [data-can].knob { outline: none; opacity: 1; }
 .frame [data-can].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
 .frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
@@ -42,7 +41,7 @@
 .frame[data-pointing] [data-can]:focus-visible:not(:hover) { outline-width: 1.5px; outline-offset: 1px; }
 .frame[data-pointing] :is(.graph-rail, .clips .names) [data-can]:focus-visible:not(:hover) { outline-offset: -2px; }
 .frame[data-pointing] [data-can].knob:not(:hover) .face { outline-width: 1.5px; outline-offset: 0; }
-.frame[data-pointing] [data-can]:not(:hover) > [data-item]:focus-visible { outline: none; }
+.frame[data-pointing] [data-can] > [data-item]:focus-visible:not(:hover) { outline: none; }
 .frame [data-source] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
 .frame .face[data-source] { border-radius: 50%; }
 
