@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright";
 import { mixing } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, type Its } from "./pretending.ts";
+import { type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = mixing();
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
