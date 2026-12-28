@@ -25,7 +25,7 @@ test("drag along the bar numbers, drag an end, and one press stops it and starts
   await drag(17.5, 20.5);
   await reads(page, "Looping 17–20");
   assert.equal(await position.textContent(), was, "the end of a drag isn't a click");
-  assert.deepEqual([await button(page).getAttribute("aria-label"), await button(page).getAttribute("aria-pressed"), await button(page).getAttribute("title")], ["Loop bars 17 to 20", "true", "Looping bars 17–20. Stop looping (L)"]);
+  assert.deepEqual([await button(page).getAttribute("aria-label"), await button(page).getAttribute("aria-pressed"), await button(page).getAttribute("data-hint")], ["Loop bars 17 to 20", "true", "Looping bars 17–20. Stop looping (L)"]);
   await drag(21.1, 25.1); // its end, taken from outside
   await reads(page, "Looping 17–24");
   await drag(16.9, 19); // its beginning
@@ -96,7 +96,7 @@ test("the ruler's keys and its menu", async () => {
 test("one that waits to start is cancelled with a press, and the old one goes on", async () => {
   const { page } = await open("&loop=waiting");
   await reads(page, "Loop 33–40");
-  assert.deepEqual([await button(page).getAttribute("aria-label"), await button(page).getAttribute("title")], ["Loop bars 33 to 40, waiting. Cancel", "Moss is about to loop bars 33–40. Cancel (L)"]);
+  assert.deepEqual([await button(page).getAttribute("aria-label"), await button(page).getAttribute("data-hint")], ["Loop bars 33 to 40, waiting. Cancel", "Moss is about to loop bars 33–40. Cancel (L)"]);
   const rows = page.locator(".side section").first().getByRole("listitem");
   assert.match((await rows.last().textContent())!, /bar 57, not while looping/);
   assert.equal(await page.locator(".landing").count(), 1, "what the song doesn't get to has no place on the strip");
@@ -116,7 +116,7 @@ test("an agent loops some bars: the window says so, the playhead stays in them, 
   const { page, faults } = await gallery.open("view=Song&pretend=loops");
   await says(page, "Moss is looping bars 3–4.");
   await reads(page, "Looping 3–4");
-  assert.equal(await button(page).getAttribute("title"), "Moss is looping bars 3–4. Stop looping (L)");
+  assert.equal(await button(page).getAttribute("data-hint"), "Moss is looping bars 3–4. Stop looping (L)");
   // From beat 9 to its end takes under 4 seconds, and nothing more is said about the place meanwhile.
   const seen = await page.evaluate(() => new Promise<number[]>((done) => { const all: number[] = [], { dawai } = window as unknown as Its, look = () => { all.push(dawai.beat()); if (dawai.running() > 50) done(all); else requestAnimationFrame(look); }; look(); }));
   assert.ok(seen.every((b) => b >= 8 && b < 16) && seen.some((b) => b > 15) && seen.at(-1)! < 11, `${Math.min(...seen)} to ${Math.max(...seen)}`);

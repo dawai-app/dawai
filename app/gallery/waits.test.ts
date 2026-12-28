@@ -92,7 +92,7 @@ test("a pinned knob has it as its line and a small one says it on pointing, and 
     await waits(page, [{ name: "Energy", setting: "value", heard, to }]);
     await page.waitForFunction((words) => document.querySelector(".knob.row .note")?.textContent === words, `${to}\u00a0% at bar 20`); // who is in the hint
     assert.equal(await energy.getAttribute("aria-valuetext"), `${heard} %. Moss changes it to ${to} % at bar 20.`);
-    assert.equal(await energy.getAttribute("title"), `${heard} %, Moss: ${to}\u00a0% at bar 20`);
+    assert.equal(await energy.getAttribute("data-hint"), `${heard} %, Moss: ${to}\u00a0% at bar 20`);
     assert.deepEqual(await below.boundingBox(), was);
     assert.ok(await energy.locator(".dashes").getAttribute("d"));
     await shot(page, `big-${name}`);

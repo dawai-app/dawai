@@ -40,7 +40,7 @@ test("7/8 from bar 9 moves the bar lines, counts the clips left off them, and re
   await signature.getByRole("combobox", { name: "Length of a beat" }).selectOption("8");
   await answered(page);
   assert.equal(await bars(), 42.5);
-  await page.waitForFunction(() => document.querySelector(".topbar .facts")!.closest("button")!.title.includes("7/8"));
+  await page.waitForFunction(() => document.querySelector(".topbar .facts")!.closest("button")!.dataset.hint!.includes("7/8"));
   assert.deepEqual(await problems(page), []);
   // The check tries the notice's Escape, which the panel takes first and closes on.
   await button(page).click();
@@ -61,7 +61,7 @@ test("the notice's Undo takes back that change, and the notice goes", async () =
   await panel(page).getByRole("textbox", { name: "Beats in a bar" }).press("Enter");
   await notice.getByRole("button", { name: "Undo" }).click();
   await notice.waitFor({ state: "detached" });
-  await button(page).and(page.locator('[title*=" 4/4 "]')).waitFor();
+  await button(page).and(page.locator('[data-hint*=" 4/4 "]')).waitFor();
   assert.deepEqual(faults, []);
 });
 
@@ -93,7 +93,7 @@ test("a typed tempo is one edit, on Enter or a click elsewhere, and Escape puts 
   await panel(page).waitFor({ state: "hidden" });
   await answered(page);
   assert.deepEqual((await changes(page)).map((s) => s.map((x) => "set" in x && [x.field, x.now])), [[["bpm", 200]], [["bpm", 90]]]);
-  await button(page).and(page.locator('[title*="90 bpm"]')).waitFor();
+  await button(page).and(page.locator('[data-hint*="90 bpm"]')).waitFor();
   assert.deepEqual(faults, []);
 });
 

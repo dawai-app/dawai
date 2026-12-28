@@ -341,7 +341,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
   const draw = ({ id, x: _x, y: _y, in: _in, refuses: _r, frame, gives, children, more, ...box }: BoardBox) => {
     const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "", pick = wires.picks(id);
     // Where a cable would leave it. By keyboard, connecting is in its menu.
-    const out = connect && gives && !box.coming && !drag && !band && <i data-out aria-hidden title="Drag to connect it" className={"edge-out" + (gives === "control" ? " up" : "") + (wire?.from === id ? " on" : "")} style={gives === "sound" ? { left: r.w, top: (frame === undefined ? r.y + LINE : leaves(id)) - r.y } : { left: r.w / 2, top: 0 }} />;
+    const out = connect && gives && !box.coming && !drag && !band && <i data-out aria-hidden data-hint="Drag to connect it" className={"edge-out" + (gives === "control" ? " up" : "") + (wire?.from === id ? " on" : "")} style={gives === "sound" ? { left: r.w, top: (frame === undefined ? r.y + LINE : leaves(id)) - r.y } : { left: r.w / 2, top: 0 }} />;
     const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children && <PickIn value={pick.knob}>{children}</PickIn>}</Box>;
     if (frame === undefined) return <div key={id} data-place={id} data-pick={pick.box} className={"at" + lifted} style={{ left: r.x, top: r.y, ...(small && { width: r.w, height: r.h }) }}>{part}{out}</div>;
     const takes = moving.size > 0 && drag!.over === id && drag!.home !== id && !drag!.ids.every((d) => byId.get(d)?.in === id);

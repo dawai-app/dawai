@@ -32,7 +32,8 @@ export function OneRow({ children, end }: { children: ReactNode; end: ReactNode 
     const now = may.filter((e) => over.has(e)).flatMap((e): Over[] => {
       const b = buttonOf(e);
       // Why it can't be used is in what it says on pointing.
-      return b ? [{ name: (b.getAttribute("aria-label") ?? b.textContent!).replace(/ ▾$/, ""), disabled: b.disabled, ...(b.disabled ? b.title && { cannot: b.title } : b.dataset.cannot !== undefined && { cannot: b.title }) }] : [];
+      const why = b && (b.dataset.hint ?? b.title); // `title`: what isn't one of look's buttons
+      return b ? [{ name: (b.getAttribute("aria-label") ?? b.textContent!).replace(/ ▾$/, ""), disabled: b.disabled, ...((b.disabled || b.dataset.cannot !== undefined) && why && { cannot: why }) }] : [];
     });
     set((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));
   };

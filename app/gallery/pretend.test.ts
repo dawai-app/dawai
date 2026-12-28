@@ -72,13 +72,13 @@ test("an agent stopped the music, and can start it again with sound: a notice sa
   const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "stopped the music" }), quiet = notice.getByRole("button", { name: "Stay quiet" }), play = page.getByRole("button", { name: "Play", exact: true });
   const stops = (by?: string) => page.evaluate((by) => { const { pretend: p } = window as unknown as Its; p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, would_be_heard: true, stopped_by: by }; p.say({ is: "playback", playback: p.playback }); }, by);
   assert.equal(await notice.count(), 0, "not when dawai opens");
-  assert.equal(await play.getAttribute("title"), null);
+  assert.equal(await play.getAttribute("data-hint"), null);
   await stops("a2");
   await says(page, "Moss stopped the music. If an agent starts it again, you’ll hear it.");
-  assert.equal(await play.getAttribute("title"), "Agents can start it too, and you’ll hear it.");
+  assert.equal(await play.getAttribute("data-hint"), "Agents can start it too, and you’ll hear it.");
   await notice.getByRole("button", { name: "Close" }).click();
   await notice.waitFor({ state: "detached" });
-  assert.notEqual(await play.getAttribute("title"), null, "it's still so");
+  assert.notEqual(await play.getAttribute("data-hint"), null, "it's still so");
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   await stops();
@@ -89,7 +89,7 @@ test("an agent stopped the music, and can start it again with sound: a notice sa
   await quiet.focus();
   await page.keyboard.press("Enter");
   await notice.waitFor({ state: "detached" });
-  await page.waitForFunction(() => !document.querySelector(".topbar .button.main")!.hasAttribute("title"));
+  await page.waitForFunction(() => !document.querySelector(".topbar .button.main")!.hasAttribute("data-hint"));
   assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "play", "pause"]);
   assert.deepEqual(faults, []);
 });
@@ -270,7 +270,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     await settled(page);
     for (const name of ["Solo Bass", "Capture", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch scene 1"] : ["Launch Reply"])]) {
       const button = page.getByRole("button", { name, exact: true });
-      assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("title")], [name, "true", "dawai can’t do this yet."]);
+      assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("data-hint")], [name, "true", "dawai can’t do this yet."]);
       await button.focus();
       assert.ok(await button.evaluate((e) => e === document.activeElement), `${name} can be reached by keyboard`);
       await page.keyboard.press("Enter");
@@ -282,7 +282,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const moved = await page.locator("[data-cannot]").evaluateAll((all) => { const at = () => all.map((e) => JSON.stringify(e.getBoundingClientRect())).join(); const was = at(); all.forEach((e) => e.removeAttribute("data-cannot")); const now = at(); all.forEach((e) => e.setAttribute("data-cannot", "true")); return was !== now; });
     assert.equal(moved, false);
     for (const gone of [page.locator(".fade"), page.getByRole("button", { name: "Record automation" })]) assert.equal(await gone.count(), 0);
-    if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
+    if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("data-hint"), "dawai can’t launch clips yet. This opens it below.");
     // Their keys name them, since nobody points at a button then. Twice is still one notice.
     const notice = page.locator(".notice");
     await page.locator("body").press("s");
@@ -309,7 +309,7 @@ test("\"Fade to…\" in a knob's menu is off, and without macros the pinned row 
   await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("ramp") && (window as unknown as Its).dawai.known().state === "on");
   await settled(page);
   await knob(page).press("ControlOrMeta+Enter");
-  assert.equal(await page.getByRole("menuitem", { name: "Fade to…" }).getAttribute("title"), "dawai can’t do this yet.");
+  assert.equal(await page.getByRole("menuitem", { name: "Fade to…" }).getAttribute("data-hint"), "dawai can’t do this yet.");
   await page.keyboard.press("Escape");
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "macro" ? [{ remove: x.id }] : []))));
   await page.locator(".pinned").getByText("Nothing pinned.").waitFor();
@@ -608,7 +608,7 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
     return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
   });
   assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Level"]);
-  assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("title"), "Its sound doesn’t reach the mixer.");
+  assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("data-hint"), "Its sound doesn’t reach the mixer.");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
   const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();

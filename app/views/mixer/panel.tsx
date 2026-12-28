@@ -1,14 +1,15 @@
 // The mixer for the panel below, under Song and Sound: a column for each track and one for Master, with the names of the
 // sends once, at the left. Who holds the panel (below.tsx) says what a press on a name or on one of Master's devices opens.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { Amount, failed, Level, Mute, Solo, trackVars, useMenu } from "../../look/index.ts";
+import { Amount, hinted, Icon, Level, Mute, Solo, trackVars, useMenu } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
 import { cancelItem, Goes, saidLeaving, useLeavingMenu } from "../leaving.tsx";
-import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Node, type Now, type Song, type Track } from "../model.ts";
+import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Now, type Song, type Track } from "../model.ts";
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { lettersOf } from "./letters.ts";
+import { onMaster } from "./onmaster.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
 import { LoudnessButton } from "../loudness.tsx";
 import "./panel.css";
@@ -90,18 +91,16 @@ export function MasterStrip({ song, now, act, master: m, selected, open, device,
   );
 }
 
-export const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
-
-/** Master's devices as a list. With more than fit, "+3 more" scrolls it, red if one of those isn't working. */
+/** Master's devices and racks as a list. With more than fit, "+3 more" scrolls it, red if one of those isn't working. */
 function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; now: Now; act: Act; master: Master; chosen?: string; onPress: (device: string) => void }) {
   const list = useRef<HTMLDivElement>(null), room = useRef<HTMLDivElement>(null), plus = useRef<HTMLSpanElement>(null);
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<string>(), [under, setUnder] = useState({ over: false, more: 0, bad: false });
-  const devices = m.nodes.filter((n) => !n.inside);
+  const items = onMaster(song, m);
   const measure = () => {
     const e = list.current!, rows = [...e.querySelectorAll<HTMLElement>(":scope > button")], foot = e.scrollTop + e.clientHeight;
     const hidden = rows.flatMap((r, i) => (r.offsetTop + r.offsetHeight > foot + 1 ? [i] : []));
     // Against the box they're both in, so showing "+3 more" doesn't change the answer.
-    const next = { over: e.scrollHeight > room.current!.clientHeight + 1, more: hidden.length, bad: hidden.some((i) => devices[i] && bad(devices[i])) };
+    const next = { over: e.scrollHeight > room.current!.clientHeight + 1, more: hidden.length, bad: hidden.some((i) => items[i]?.bad) };
     setUnder((was) => (was.over === next.over && was.more === next.more && was.bad === next.bad ? was : next));
   };
   const latest = useRef(measure);
@@ -114,7 +113,7 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
   }, []);
   // The keyboard goes to what was just added, once it's drawn, and after the panel has given it back to "+ Add".
   useEffect(() => {
-    const e = added === undefined ? undefined : list.current!.querySelector<HTMLElement>(`[data-device="${CSS.escape(added)}"]`);
+    const e = added === undefined ? undefined : list.current!.querySelector<HTMLElement>(`[data-holds~="${CSS.escape(added)}"]`);
     if (!e) return;
     e.focus();
     setAdded(undefined);
@@ -123,10 +122,10 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
     <div className="mx-devices">
       <div ref={room} className="mx-room">
         <div ref={list} className="mx-list" role="group" aria-label="Master’s devices" onScroll={measure}>
-          {devices.map((n) => (
-            <button key={n.id} type="button" data-device={n.id} className={(bad(n) ? "bad" : "") + (m.coming?.boxes.has(n.id) ? " coming" : "")} aria-pressed={chosen === n.id}
-              aria-label={[n.name, n.state, n.lack?.why].filter(Boolean).join(", ")} title={n.lack?.why ?? (n.state ? `${n.name}, ${n.state}` : n.name)} onClick={() => onPress(n.id)}>
-              <b>{n.name}</b>{n.state && <span>{n.state}</span>}
+          {items.map((x) => (
+            <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={(x.bad ? "bad" : "") + (x.coming ? " coming" : "")} aria-pressed={!!chosen && x.holds.includes(chosen)}
+              aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
+              {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
             </button>
           ))}
           {m.lingeringBoxes?.map((b) => <Gone key={b.node.id} act={act} box={b} />)}

@@ -1,4 +1,5 @@
 import { cannotYet } from "./basic.tsx";
+import { hinted } from "../hinted.ts";
 
 /** Each icon's lines, on a 16 px square, as drawn in the design. */
 const ICONS = {
@@ -26,13 +27,13 @@ export type IconName = keyof typeof ICONS;
 
 export const Icon = ({ name }: { name: IconName }) => <svg className="icon" viewBox="0 0 16 16" aria-hidden>{ICONS[name]}</svg>;
 
-/** A button with an icon. `label`: its name, read aloud. `hint`: what pointing at it says, and what the keyboard shows.
+/** A button with an icon. `label`: its name, read aloud. `hint`: what the bar at the bottom says of it.
  *  `word`: beside the icon while there's room. `count`: a number beside it, and `counted`: what a screen reader says of it.
  *  `pressed`: makes it an on/off button, which looks pressed rather than bright. `tone`: `lit` asks to be pressed, `rest` has
  *  nothing to do just now but still answers, and `record` is red while it's on. */
 export function IconButton({ icon, label, hint, word, count, counted, pressed, tone, cannot, onPress }: { icon: IconName; label: string; hint: string; word?: string; count?: number; counted?: string; pressed?: boolean; tone?: "lit" | "rest" | "record"; cannot?: string; onPress: () => void }) {
   return (
-    <button type="button" className={"button icon-button" + (tone ? ` ${tone}` : "")} aria-label={label} aria-description={counted} aria-pressed={pressed} title={hint} {...cannotYet(cannot, onPress)}>
+    <button type="button" className={"button icon-button" + (tone ? ` ${tone}` : "")} aria-label={label} aria-pressed={pressed} {...hinted(hint, label)} {...(counted && { "aria-description": counted })} {...cannotYet(cannot, onPress)}>
       <Icon name={icon} />
       {word && <span className="word">{word}</span>}
       {!!count && <span className="count" aria-hidden>{count}</span>}

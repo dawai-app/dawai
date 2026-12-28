@@ -1,4 +1,5 @@
 // What makes a patch's cables pressable: something to press halfway along each, which the keyboard reaches too.
+import { hinted } from "../hinted.ts";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { useArrows } from "./arrows.ts";
 import { useMenu, type MenuItem } from "./basic.tsx";
@@ -38,7 +39,7 @@ function Row({ at, children }: { at: RefObject<HTMLDivElement | null>; children:
 function Grip({ cable: c, at, chosen, onHover, onPress }: { cable: BoardCable; at: Point; chosen: boolean; onHover: (id?: string) => void; onPress: (e: HTMLElement) => void }) {
   const { props, menu } = useMenu(c.says, c.menu);
   return <>
-    <button type="button" className="grip" data-item data-grip={c.id} aria-pressed={chosen} aria-label={c.says} title={c.says} style={{ left: at.x, top: at.y }} {...props}
+    <button type="button" className="grip" data-item data-grip={c.id} aria-pressed={chosen} aria-label={c.says} {...hinted(c.says, c.says)} style={{ left: at.x, top: at.y }} {...props}
       onClick={(e) => onPress(e.currentTarget)} onFocus={() => onHover(c.id)} onBlur={() => onHover(undefined)} />
     {menu}
   </>;

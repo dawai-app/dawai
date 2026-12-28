@@ -29,7 +29,7 @@ test("the number follows what's heard, keeps its width, and says where it was le
   await shows("60 %");
   assert.equal(await big.locator(".wave").isVisible(), true);
   assert.equal(await said(), "Left at 35 %. Something else is moving it.");
-  assert.equal(await knob(page).getAttribute("title"), await said());
+  assert.equal(await knob(page).getAttribute("data-hint"), await said());
   await moves(page, { energy: 72, level: -12.4, cutoff: 820 });
   await shows("72 %");
   assert.equal(await said(), "Left at 35 %. Something else is moving it.", "a step isn't read out");
@@ -42,7 +42,7 @@ test("the number follows what's heard, keeps its width, and says where it was le
   await moves(page);
   await shows("35 %");
   assert.equal(await big.locator(".wave").isVisible(), false);
-  assert.equal(await knob(page).getAttribute("title"), null);
+  assert.equal(await knob(page).getAttribute("data-hint"), null);
   assert.equal(await said(), "35 %");
   assert.deepEqual(faults, []);
 });
@@ -99,7 +99,7 @@ test("what moves a setting is named once dawai says it, and never otherwise", as
   await shows("to 90\u00a0%, 3 bars");
   const said = ["Left at 35 %. Moss’s fade is moving it to 90 %.", `Left at ${stored}. Moss’s fade is moving it to 2 kHz.`];
   assert.deepEqual(await heard(), said);
-  assert.equal(await cutoff.getAttribute("title"), `Left at ${stored}. Moss’s fade is moving it to 2 kHz, 3 bars left.`);
+  assert.equal(await cutoff.getAttribute("data-hint"), `Left at ${stored}. Moss’s fade is moving it to 2 kHz, 3 bars left.`);
   assert.deepEqual(await signs(), [false, true, false]);
   assert.equal(await height(), tall, "a small knob gets no new line");
   await frames(page);
