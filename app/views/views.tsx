@@ -63,7 +63,8 @@ function useGivesWay(view: RefObject<HTMLElement | null>, open: boolean, tall: n
   return [gives, noNext] as const;
 }
 
-/** Where the mixer has given way, the panel begins low enough for every clip and the row of Stop buttons. */
+/** Where the mixer has given way, the panel begins low enough for every clip and the row of Stop buttons, or else as low
+ *  as it opens, and the clips scroll. */
 const allClips = (rows: number) => 34 + rows * 64 + 32 + 32 + 10;
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {

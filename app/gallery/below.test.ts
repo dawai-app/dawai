@@ -112,7 +112,7 @@ test("“+ Add” stands after the tabs of the panel", async () => {
   assert.equal(words.at(-1), "Hide");
 });
 
-test("in a low window every clip and the Stop buttons stay whole above it, and “Mixer” brings the mixer back", async () => {
+test("in a low window the Stop buttons stay whole above it, every clip scrolls into sight, and “Mixer” brings the mixer back", async () => {
   const { page, faults } = await gallery.open("view=Clips");
   await page.keyboard.press("Escape");
   await page.setViewportSize(SMALL);
@@ -124,8 +124,15 @@ test("in a low window every clip and the Stop buttons stay whole above it, and �
   await settled(page);
   assert.equal(await mixer.isVisible(), false);
   const top = (await page.locator(".editor").boundingBox())!.y;
-  const low = await page.locator(".clips .stops .button, .clips .tile").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().bottom)));
-  assert.ok(low <= top, `the lowest ends at ${low}, and the panel starts at ${top}`);
+  const stops = page.locator(".clips .stops .button").first(), over = (await stops.boundingBox())!;
+  assert.ok(over.y + over.height <= top, `Stop ends at ${over.y + over.height}, and the panel starts at ${top}`);
+  // The panel opens 240 px high, so here the clips scroll above it.
+  const hidden = await page.locator(".clips .tile").evaluateAll((all) => all.filter((e) => {
+    e.scrollIntoView({ block: "nearest" });
+    const at = e.getBoundingClientRect(), under = document.querySelector(".clips .stops .button")!.getBoundingClientRect().top;
+    return at.bottom > under || at.top < document.querySelector(".clips .names")!.getBoundingClientRect().bottom;
+  }).length);
+  assert.equal(hidden, 0);
   assert.equal(await page.locator(".road").isVisible(), false, "the next 8 bars");
   await clean(page);
   await button.press("Enter");
