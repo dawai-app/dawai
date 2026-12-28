@@ -99,7 +99,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
     // In a low window the mixer has gone, with the letter that had the keyboard.
     if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
   };
-  /** Master's name does as a track's does. It opens on its sound, as Master has no notes. */
+  /** Master's name does as a track's does. It opens on its sound, as its button says. */
   const pressMaster = (device?: string) => {
     if (device !== undefined) return openSound(p.part.open, "main", { box: device });
     // Notes and Stutter it hasn't got, so those stay chosen for the next track.
