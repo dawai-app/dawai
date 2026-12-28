@@ -62,15 +62,16 @@ test("a level and the tempo each have their steps, and several selected keep the
   const { page, faults } = await gallery.open("view=Song&pretend");
   const level = (name: string) => page.getByRole("slider", { name: `${name} level`, exact: true }).first();
   await level("Bass").waitFor();
-  // Low is left between two whole dB, so it shows that it moved by the same amount and didn't go to a step of its own.
-  await drag(page, level("Low"), "Meta", [-37, 0]);
-  for (const name of ["Bass", "Low"]) await level(name).click({ modifiers: ["Shift"] });
-  const before = [await number(level("Bass")), await number(level("Low"))] as const;
+  // Drums is left between two whole dB, so it shows that it moved by the same amount and didn't go to a step of its own.
+  await drag(page, level("Drums"), "Meta", [-37, 0]);
+  assert.ok(!Number.isInteger(await number(level("Drums"))), await shown(level("Drums")));
+  for (const name of ["Bass", "Drums"]) await level(name).click({ modifiers: ["Shift"] });
+  const before = [await number(level("Bass")), await number(level("Drums"))] as const;
   await drag(page, level("Bass"), "Shift", [-25, 0]);
   await whole(level("Bass"));
   const by = (await number(level("Bass"))) - before[0];
   assert.ok(by !== 0, "it moved");
-  assert.ok(Math.abs((await number(level("Low"))) - before[1] - by) < 0.051, `by ${by}: ${before[1]} to ${await shown(level("Low"))}`);
+  assert.ok(Math.abs((await number(level("Drums"))) - before[1] - by) < 0.051, `by ${by}: ${before[1]} to ${await shown(level("Drums"))}`);
 
   const tempo = page.locator(".topbar button .facts").first(), box = (await tempo.boundingBox())!;
   await page.keyboard.down("Shift");
