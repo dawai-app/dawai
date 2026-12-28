@@ -47,6 +47,15 @@ export function mixerActs({ dawai, ask, change, tell, notice, say, window: { ges
       if (muted && track === "main") return; // Master is never muted from here, only let be heard again
       void edit(changed(`${song.is(track as Ref, "track")?.name} mute`), [{ set: n.id, field: "set.mute", now: muted }]);
     },
+    muteTracks: (tracks, muted) => {
+      const steps = tracks.flatMap((track): Step[] => { const n = own(track, "mute"); return n && (n.set?.mute === true) !== muted ? [{ set: n.id, field: "set.mute", now: muted }] : []; });
+      if (steps.length) void edit({ name: steps.length === 1 ? "1 track" : `${steps.length} tracks`, done: muted ? "muted" : "unmuted", doing: muted ? "muting" : "unmuting" }, steps);
+    },
+    // Solo isn't a change to the song, so each is asked for on its own.
+    soloTracks(tracks, soloed) {
+      const now = dawai.known().solo?.tracks;
+      for (const track of tracks) if (!!now?.some((s) => s.track === track) !== soloed) this.solo(track);
+    },
     solo: (track) => {
       if (cannot.has("solo")) return say({ id: "no solo", text: "dawai can’t solo tracks yet." });
       const name = song.is(track as Ref, "track")?.name ?? dawai.known().going.find((g) => g.track.id === track)?.track.name, on = dawai.known().solo?.tracks.some((s) => s.track === track);

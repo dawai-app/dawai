@@ -5,9 +5,10 @@ import { Amount, hinted, Icon, Level, Mute, Solo, trackVars, useMenu } from "../
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
-import { cancelItem, Goes, saidLeaving, useLeavingMenu } from "../leaving.tsx";
+import { cancelItem, Goes, saidLeaving } from "../leaving.tsx";
 import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Master, type Now, type Song, type Track } from "../model.ts";
 import { nameAloud, TrackName } from "../trackname.tsx";
+import { useNameMenu } from "../trackselect.ts";
 import { lettersOf } from "./letters.ts";
 import { onMaster } from "./onmaster.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
@@ -43,9 +44,9 @@ export function Mixer({ song, now, act, selected, device, onPress }: Given & { s
 
 /** A column's name, which opens the track. One that goes can be cancelled from it. */
 function Name({ act, track: t, letter, selected, onPress }: { act: Act; track: Track; letter?: string; selected: boolean; onPress: () => void }) {
-  const { props, menu } = useLeavingMenu(act, t);
+  const { props, menu, press } = useNameMenu(act, t);
   return (<>
-    <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={onPress} {...props}>
+    <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={(e) => press(e, onPress)} {...props}>
       <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
     </button>
     {menu}

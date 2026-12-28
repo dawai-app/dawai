@@ -48,6 +48,7 @@ export function AboutBar() {
       {many && (
         <div className="several" role="group" aria-label="Selected">
           <b>{keys.length} {many.what} selected</b>
+          {many.also?.map((a) => <Button key={a.name} small cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}
           {many.remove && <Button small onPress={many.remove}>Remove</Button>}
           <Button small onPress={store!.clear}>Deselect</Button>
         </div>

@@ -161,11 +161,18 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const stood = dawai.moving(node.id, s.id) ?? asNumber(s, node.set?.[s.id] ?? s.start);
     return stood === undefined ? undefined : { set: node.id as Id, field: `set.${s.id}`, s, stood };
   };
+  /** The same setting of each selected track, where the one in the hand is a selected track's level, pan or send. */
+  const ofTracks = (tracks: string[], set: Id, field: string): string[] => {
+    const its = (key: string) => { const s = selectedAs(key); return s?.set === set && s.field === field; };
+    for (const sort of ["level", "pan"]) if (tracks.some((t) => its(`${sort}:${t}`))) return tracks.map((t) => `${sort}:${t}`);
+    for (const t of tracks) for (const g of sounds().find((c) => c.id === t)?.goes ?? []) if (g.send && its(`send:${t}:${g.to}`)) return tracks.map((from) => `send:${from}:${g.to}`);
+    return [];
+  };
   /** The others that a hand on this one moves along, if it's one of several selected. */
   const movedAlong = (group: string, set: Id, field: string, to: number) => {
     if (held?.group !== group) {
       held = undefined;
-      const keys = chosen(), all = keys.length < 2 ? [] : keys.flatMap((k) => selectedAs(k) ?? []), lead = all.find((o) => o.set === set && o.field === field);
+      const picked = chosen(), keys = picked[0]?.startsWith("track:") ? ofTracks(picked.map((k) => k.slice("track:".length)), set, field) : picked, all = keys.length < 2 ? [] : keys.flatMap((k) => selectedAs(k) ?? []), lead = all.find((o) => o.set === set && o.field === field);
       if (lead) held = { group, lead, others: all.filter((o) => o !== lead), byDb: /^(level|send):/.test(keys[0]!) };
     }
     return held ? alongWith(held.lead, held.others, to, held.byDb) : [];
