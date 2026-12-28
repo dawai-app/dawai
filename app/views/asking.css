@@ -20,6 +20,9 @@
 .frame [data-can].knob { outline: none; opacity: 1; }
 .frame [data-can].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
 .frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
+/* The keyboard's ring stands off, so it isn't taken for the pointer's. */
+.frame [data-can]:focus-visible { outline-offset: 3px; }
+.frame [data-can].knob .face:focus-visible { outline-offset: 2px; }
 .frame [data-source] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
 .frame .face[data-source] { border-radius: 50%; }
 

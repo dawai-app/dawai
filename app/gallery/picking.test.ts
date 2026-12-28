@@ -37,6 +37,8 @@ test("by mouse: a cable to the pointer, the rest dim, and the bar says what a cl
   // The pointer goes, or the check couldn't tell the focus from it.
   await page.mouse.move(0, 0);
   assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
   // Shift connects and goes on, and the same knob then takes it off again.
   await fromEnergy(page);
   const before = await links(page);

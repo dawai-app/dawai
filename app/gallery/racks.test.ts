@@ -281,6 +281,7 @@ test("+ Knob makes a knob, and knobs inside the rack are then mapped to it, by k
   await answered(page);
   assert.deepEqual((await asked(page)).at(-1), { set: "n902", field: "name", now: "Bite" });
   await menu(page, knob, "Map to…");
+  await page.mouse.move(0, 0); // over a knob the bar says what a click does
   await bar(page).getByText("Map Bite: click a knob.").waitFor();
   // One pick ends it.
   await device(page, ids.eq).getByRole("slider", { name: "Bass" }).click();
