@@ -32,6 +32,7 @@
 .clips .cell .renaming { position: absolute; inset: 0 0 auto 0; z-index: 1; }
 .clips .cell.lifted .tile { background: var(--well); color: var(--ink); }
 .clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
+.clips .cell[data-moving-over="can"] { outline: 2px solid var(--ink); outline-offset: 1px; } /* a sample is held over it, and a clip is made there */
 .clips .cell .replaces { position: absolute; inset: auto 3px 4px 3px; padding: 1px 5px; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .clips .corner .button { width: 100%; padding: 0; }
 /* Where there isn't room for the mixer and the open panel, all of the mixer but the Stop buttons gives way. */
