@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- The mixer is polished: Mute and Solo stay dim until their track is pointed at or chosen, Master's name has a menu with Loudness… and Export…, and a rack on Master shows which devices are new. ([#2032](https://github.com/dawai-app/dawai/pull/2032))
 - History shows when an agent saves a rack to the browser, with the agent's name, in its place in time. It can't be undone, since it's not a change to the song. ([#2031](https://github.com/dawai-app/dawai/pull/2031))
 - For building dawai: History can keep a line that isn't a change to the song, in a file beside the song's log. Nothing writes one yet, and nothing shows it yet. ([#2020](https://github.com/dawai-app/dawai/pull/2020))
 - You can change the name that goes with your songs, under "You" in the top bar. ([#2025](https://github.com/dawai-app/dawai/pull/2025))
