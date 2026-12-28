@@ -1,10 +1,12 @@
 //! `add: "sample"` with `file`: a sound file from the Mac becomes a recording of the song's own. All files of an edit are read
 //! in one go, before any of it is done, and away from the song. Which file may be opened isn't decided here: see
-//! [`Importer`](crate::Importer).
+//! [`Importer`](crate::Importer). `file` can also be the number that `find` gave a sound in one of the person's folders.
 //!
 //! `from_file` is what a file's name says, and why one can't come in.
 use super::act::Act;
-use super::from_file::{beats_at, in_no_folder, name_from, refused, tempo_in, took_too_long};
+use super::from_file::{
+    beats_at, called, in_no_folder, name_from, refused, refused_found, tempo_in, took_too_long,
+};
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by, in_step, too_late};
 use crate::about::{from_outside, nothing_plays, seconds};
@@ -51,10 +53,32 @@ pub fn asks_for_one(step: &Json) -> Option<&Fields> {
 }
 
 /// What such a step has: its file and its name.
-fn read(fields: &Fields) -> Result<(&str, Option<&str>), Refusal> {
+fn read(fields: &Fields) -> Result<(Which, Option<&str>), Refusal> {
     only(fields, "add", &FIELDS)?;
+    Ok((which(fields)?, maybe(fields, "name")?))
+}
+
+/// Which file a step means.
+enum Which {
+    /// Its whole path, as the agent wrote it.
+    At(String),
+    /// One in the person's folders, by the number `find` gave it.
+    Found(u64),
+}
+
+/// The number can stand in quotes too: no whole path looks like one.
+fn which(fields: &Fields) -> Result<Which, Refusal> {
+    if let Some(Json::Number(number)) = fields.get("file") {
+        let found = number.as_u64().map(Which::Found);
+        return found.ok_or_else(|| {
+            let wrong = format!("No file has the number {number}");
+            Refusal::new(wrong, "Use one that `find` gave you")
+        });
+    }
     let file = maybe(fields, "file")?.unwrap_or_default();
-    Ok((file, maybe(fields, "name")?))
+    let is_number = file.bytes().all(|c| c.is_ascii_digit());
+    let number = file.parse().ok().filter(|_| is_number);
+    Ok(number.map_or_else(|| Which::At(file.into()), Which::Found))
 }
 
 /// Its name is looked at before its file is asked for.
@@ -83,11 +107,11 @@ pub(crate) fn bring_in(
     let importer = call.dawai.importer();
     let importer = importer.ok_or_else(|| no(in_no_folder()))?;
     wanted.right.map_err(no)?;
-    let mut files: Vec<(usize, String, Option<String>)> = vec![];
+    let mut files: Vec<(usize, Which, Option<String>)> = vec![];
     for (n, step) in steps.iter().enumerate() {
         if let Some(fields) = asks_for_one(step) {
             let (file, name) = read(fields).map_err(|no| in_step(n, all, no))?;
-            files.push((n, file.into(), name.map(|name| name.trim().into())));
+            files.push((n, file, name.map(|name| name.trim().into())));
         }
     }
     if files.len() > MOST {
@@ -100,13 +124,25 @@ pub(crate) fn bring_in(
         let fix = "Ask for a later bar, or leave `when` out";
         return Err(too_late(&found, bar).unwrap_or_else(|| Refusal::new(wrong, fix)));
     }
-    let named: Vec<&str> = files.iter().map(|(_, file, _)| &**file).collect();
-    let busy = took_too_long(&named);
+    let named = files.iter().map(|(_, file, _)| match file {
+        Which::At(path) => called(path),
+        Which::Found(number) => format!("Sound {number}"),
+    });
+    let busy = took_too_long(&named.collect::<Vec<_>>());
     slow::read_files(call, found, busy, move |is_wanted| {
         let each = files.into_iter().map(|(n, file, name)| {
-            let one = importer.bring_in(&file, is_wanted);
-            let one = one.map_err(|why| in_step(n, all, refused(&file, name.as_deref(), why)))?;
-            Ok((n, one))
+            let name = name.as_deref();
+            let one = match file {
+                Which::At(path) => {
+                    let one = importer.bring_in(&path, is_wanted);
+                    one.map_err(|why| refused(&path, name, why))
+                }
+                Which::Found(number) => {
+                    let one = importer.bring_found(number, is_wanted);
+                    one.map_err(|(its, why)| refused_found(number, its.as_deref(), name, why))
+                }
+            };
+            Ok((n, one.map_err(|no| in_step(n, all, no))?))
         });
         // What came in before one that can't goes again with this.
         Ok(Found::Files(Files(each.collect::<Result<_, _>>()?)))
@@ -139,7 +175,7 @@ pub fn add(making: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
         (name, same.map(|(id, _)| id))
     };
     let (seconds, tempo) = (seconds_of(imported), tempo_of(imported));
-    let add = called(imported, name);
+    let add = as_sample(imported, name);
     let sample = from_draft(making, |draft| draft.add_sample(add))?;
     Ok(Act::Imported(Done {
         sample,
@@ -161,7 +197,7 @@ fn tempo_of(one: &Imported) -> Option<(f64, f64)> {
     Some((bpm, beats_at(bpm, seconds_of(one))?))
 }
 
-fn called(one: &Imported, name: String) -> AddSample {
+fn as_sample(one: &Imported, name: String) -> AddSample {
     let Recording { rate, sound } = &one.new.recording;
     AddSample {
         name,
@@ -181,7 +217,7 @@ fn called(one: &Imported, name: String) -> AddSample {
 /// The sample an agent would get of this file if it gave no name.
 pub fn sample_of(one: &Imported, song: &Records) -> AddSample {
     let name = Names::new(song).free_alone(&name_from(&one.source));
-    called(one, name)
+    as_sample(one, name)
 }
 
 /// How many beats long the sample would be, from the tempo in its file's name.

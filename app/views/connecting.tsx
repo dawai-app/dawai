@@ -54,7 +54,7 @@ function places(song: Song, from: string) {
 
 const FIXED = "This can be set, but not moved.";
 /** What a press still does while picking: it goes somewhere else to look, or answers the pick itself. */
-const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .box-panel .back";
+const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .box-panel .back, .rack-fold";
 const nodesOf = (song: Song) => channels(song).flatMap((t) => [...t.nodes, ...t.controls]);
 
 /** The track a setting is on. A macro and Master are on none, and every track shows their lanes: the selected one, or the first. */

@@ -838,7 +838,17 @@ impl OpenSong {
     pub(crate) fn importer(&mut self) -> Option<Importer> {
         let fresh = self.fresh().ok()?;
         let home = self.home.clone();
-        Some(Importer { fresh, home })
+        let folders = self.guests.folders.clone();
+        Some(Importer {
+            fresh,
+            home,
+            folders,
+        })
+    }
+
+    /// The folders that a person picked, for agents.
+    pub(crate) fn folders(&self) -> Option<Arc<Browser>> {
+        self.guests.folders.clone()
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

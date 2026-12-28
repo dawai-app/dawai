@@ -795,7 +795,7 @@ fn each_refusal_says_what_to_do_instead() {
         ),
         (
             json!({"add": "sample", "name": "A", "file": "a.wav"}),
-            "\"a.wav\" doesn't say where the file is. Use its whole path, from / or ~/".into(),
+            "\"a.wav\" doesn't say where the file is. Use its whole path, from / or ~/, or the number that `find` gave it".into(),
         ),
         (
             json!({"add": "sample", "name": "A", "render": "bass"}),

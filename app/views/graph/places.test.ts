@@ -25,3 +25,11 @@ test("on Master a device can stand either side of the level", () => {
   assert.deepEqual(said(master, "eq"), ["main:drive", "main:end", "late main:limiter", "late main:end"]);
   assert.deepEqual(placeOf(master, "limiter"), { on: "main", before: undefined, late: true });
 });
+
+test("there's no place inside a folded rack, and there is inside an open one", () => {
+  const track = { id: "t", name: "Bass", nodes: [source("saw"), node("eq", { rack: "r" }), node("echo", { rack: "r" }), node("duck")] } as unknown as Channel;
+  assert.deepEqual(said(track, "duck"), ["t:eq", "t:end"]);
+  assert.deepEqual(places(track, "duck", () => true).map((p) => p.before ?? "end"), ["eq", "echo", "end"]);
+  // One in an open rack can be moved in it and out of it.
+  assert.deepEqual(places(track, "eq", () => true).map((p) => p.before ?? "end"), ["echo", "duck", "end"]);
+});

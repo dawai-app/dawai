@@ -32,13 +32,64 @@ pub(crate) struct Came {
     pub is_over: AtomicBool,
 }
 
+/// Where the pieces of a file wait until all of it is here.
+pub(crate) struct Passing {
+    fresh: Fresh,
+    folder: PathBuf,
+    pieces: Option<File>,
+}
+
+impl Passing {
+    pub fn new(fresh: Fresh) -> Passing {
+        Passing {
+            fresh,
+            folder: std::env::temp_dir(),
+            pieces: None,
+        }
+    }
+
+    /// Looks whether there's room for so many bytes.
+    pub fn begins(&mut self, bytes: u64) -> Result<(), NotImported> {
+        // For this one and the copy in the song. Both folders are asked for room for both, because on a Mac two volumes can
+        // share one disk.
+        let both = bytes.saturating_mul(2);
+        let free = [mac::free_on_disk(&self.folder), self.fresh.free_on_disk()];
+        if free.into_iter().any(|free| fills_the_disk(both, free)) {
+            let why = "the disk would be almost full";
+            return Err(NotImported::NotCopied(why.into()));
+        }
+        self.pieces = Some(passing(&self.folder).map_err(not_written)?);
+        Ok(())
+    }
+
+    pub fn piece(&mut self, piece: &[u8]) -> Result<(), NotImported> {
+        let went = match &mut self.pieces {
+            Some(pieces) => pieces.write_all(piece),
+            None => Err(ErrorKind::NotFound.into()),
+        };
+        went.map_err(not_written)
+    }
+
+    /// All of it is here, so it comes in. `source` is the name it had, without a folder.
+    pub fn read(
+        &mut self,
+        source: &str,
+        is_wanted: &dyn Fn() -> bool,
+    ) -> Result<Imported, NotImported> {
+        let gone = || not_written(ErrorKind::NotFound.into());
+        let pieces = self.pieces.take().ok_or_else(gone)?;
+        bring_in(pieces, source, &self.fresh, is_wanted)
+    }
+}
+
+fn not_written(e: io::Error) -> NotImported {
+    NotImported::NotCopied(reason(&e))
+}
+
 pub(crate) struct FromWindow {
     /// The name it had, without a folder.
     source: String,
-    fresh: Fresh,
-    /// Where the pieces wait.
-    passing: PathBuf,
-    pieces: Option<File>,
+    passing: Passing,
     came: Arc<Came>,
 }
 
@@ -47,9 +98,7 @@ impl FromWindow {
         FromWindow {
             // As with an agent's path. What's left of it is cleaned where it's used.
             source: name.rsplit('/').next().unwrap_or_default().into(),
-            fresh,
-            passing: std::env::temp_dir(),
-            pieces: None,
+            passing: Passing::new(fresh),
             came,
         }
     }
@@ -57,41 +106,22 @@ impl FromWindow {
     fn no(&self, why: NotImported) -> NotTaken {
         refused(&self.source, why)
     }
-
-    fn not_written(&self, e: &io::Error) -> NotTaken {
-        self.no(NotImported::NotCopied(reason(e)))
-    }
 }
 
 impl TakesFile for FromWindow {
     fn begins(&mut self, bytes: u64) -> Result<(), NotTaken> {
-        // For this one and the copy in the song. Both folders are asked for room for both, because on a Mac two volumes can
-        // share one disk.
-        let both = bytes.saturating_mul(2);
-        let free = [mac::free_on_disk(&self.passing), self.fresh.free_on_disk()];
-        if free.into_iter().any(|free| fills_the_disk(both, free)) {
-            let why = "the disk would be almost full";
-            return Err(self.no(NotImported::NotCopied(why.into())));
-        }
-        let pieces = passing(&self.passing).map_err(|e| self.not_written(&e))?;
-        self.pieces = Some(pieces);
-        Ok(())
+        let went = self.passing.begins(bytes);
+        went.map_err(|why| self.no(why))
     }
 
     fn piece(&mut self, piece: &[u8]) -> Result<(), NotTaken> {
-        let went = match &mut self.pieces {
-            Some(pieces) => pieces.write_all(piece),
-            None => Err(ErrorKind::NotFound.into()),
-        };
-        went.map_err(|e| self.not_written(&e))
+        let went = self.passing.piece(piece);
+        went.map_err(|why| self.no(why))
     }
 
     fn read(&mut self, is_wanted: &dyn Fn() -> bool) -> Result<(), NotTaken> {
-        let gone = || io::Error::from(ErrorKind::NotFound);
-        let pieces = self.pieces.take().ok_or_else(gone);
-        let pieces = pieces.map_err(|e| self.not_written(&e))?;
         let goes_on = || !self.came.is_over.load(Ordering::Relaxed) && is_wanted();
-        let one = bring_in(pieces, &self.source, &self.fresh, &goes_on);
+        let one = self.passing.read(&self.source, &goes_on);
         let one = one.map_err(|why| self.no(why))?;
         // There's only ever one, so nothing is there yet.
         let _ = self.came.one.set(one);
@@ -156,7 +186,12 @@ fn refused(source: &str, why: NotImported) -> NotTaken {
         | NotImported::NotWhole
         | NotImported::NotThere
         | NotImported::NotAFile
-        | NotImported::OnlyOnline => (
+        | NotImported::OnlyOnline
+        // Whoever reads a sound in a picked folder for a window has said these already.
+        | NotImported::NotListed
+        | NotImported::Gone
+        | NotImported::NotAnswering
+        | NotImported::Changed => (
             Cant::Disk,
             Some("Look whether the disk has room, and then try again"),
         ),
