@@ -12,7 +12,20 @@ test("a name has the room of the buttons that are out of sight, and they're ther
   await name.waitFor();
   await settled(page);
   assert.equal(await cut(), false);
+  const start = (await name.boundingBox())!.x;
   const clips = page.getByRole("group", { name: "Closed hats clips" });
+  await name.hover();
+  await settled(page);
+  // Cut again, the bar at the bottom says all of it, on pointing and by keyboard, and it starts where it did.
+  const said = page.locator(".about-bar p b"), says = () => page.waitForFunction(() => document.querySelector(".about-bar p b")!.textContent === "Closed hats");
+  assert.equal(await cut(), true);
+  assert.equal((await name.boundingBox())!.x, start);
+  await says();
+  await page.mouse.move(-1, -1);
+  await said.filter({ hasText: "Closed hats" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Snare", exact: true }).focus();
+  for (let i = 0; i < 12 && !(await name.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await says();
   await name.hover();
   await settled(page);
   const last = clips.getByRole("button").last();
