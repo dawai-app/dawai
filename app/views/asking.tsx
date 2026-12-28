@@ -33,9 +33,10 @@ const PRESSABLE = "button, input, select, textarea, a[href], summary, [tabindex]
 function mark(asking: Asking) {
   const root = document.querySelector(".frame") ?? document.body;
   unmark();
-  for (const e of root.querySelectorAll(CANDIDATES)) asking.at(e)?.to?.setAttribute("data-to", "");
-  asking.from()?.setAttribute("data-from", "");
-  const stays = `[data-to], [data-from], ${STAYS}${asking.tracks ? ", .track-name" : ""}`;
+  for (const e of root.querySelectorAll(CANDIDATES)) asking.at(e)?.to?.setAttribute("data-can", "");
+  asking.from()?.setAttribute("data-source", "");
+  // The source stays bright too, but it isn't picked, so Tab passes it.
+  const pressed = `[data-can], ${STAYS}${asking.tracks ? ", .track-name" : ""}`, stays = `${pressed}, [data-source]`;
   const dim = (e: Element) => {
     for (const child of e.children) {
       if (child.matches(stays) || child.matches("style, script")) continue;
@@ -46,18 +47,18 @@ function mark(asking: Asking) {
   dim(root);
   for (const e of root.querySelectorAll<HTMLElement>(PRESSABLE)) {
     // A field that's being typed in keeps the keyboard.
-    if (e.closest(stays) || e.querySelector(stays) || e.inert || (e === document.activeElement && e.matches("input, textarea"))) continue;
+    if (e.closest(pressed) || e.querySelector(pressed) || e.inert || (e === document.activeElement && e.matches("input, textarea"))) continue;
     e.inert = true;
     e.setAttribute("data-shut", "");
   }
 }
 function unmark() {
-  for (const is of ["data-to", "data-from", "data-dim"]) document.querySelectorAll(`[${is}]`).forEach((e) => e.removeAttribute(is));
+  for (const is of ["data-can", "data-source", "data-dim"]) document.querySelectorAll(`[${is}]`).forEach((e) => e.removeAttribute(is));
   document.querySelectorAll<HTMLElement>("[data-shut]").forEach((e) => { e.inert = false; e.removeAttribute("data-shut"); });
 }
 
 /** What can be picked that the keyboard can stand on, as they come on the screen. */
-const reachable = () => [...document.querySelectorAll<HTMLElement>("[data-to]")].flatMap((e) => (e.matches(PRESSABLE) ? [e] : [e.querySelector<HTMLElement>("[role=slider], [data-item], button")].flatMap((x) => (x && !x.inert ? [x] : []))));
+const reachable = () => [...document.querySelectorAll<HTMLElement>("[data-can]")].flatMap((e) => (e.matches(PRESSABLE) ? [e] : [e.querySelector<HTMLElement>("[role=slider], [data-item], button")].flatMap((x) => (x && !x.inert ? [x] : []))));
 
 /** The bar while picking, and the cable. */
 export function AskBar({ asking }: { asking: Asking }) {
@@ -99,7 +100,7 @@ export function AskBar({ asking }: { asking: Asking }) {
     };
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const from = latest.current.from()?.getBoundingClientRect(), to = at?.isConnected ? (at.closest("[data-to]") ?? at).getBoundingClientRect() : undefined;
+      const from = latest.current.from()?.getBoundingClientRect(), to = at?.isConnected ? (at.closest("[data-can]") ?? at).getBoundingClientRect() : undefined;
       const end = to ? { x: to.left + to.width / 2, y: to.top + Math.min(14, to.height / 2) } : pointer;
       const d = from?.width && end ? cablePath({ x: from.left + from.width / 2, y: latest.current.up ? from.top : from.bottom }, end, true) : "";
       if (line.current && line.current.getAttribute("d") !== d) line.current.setAttribute("d", d);

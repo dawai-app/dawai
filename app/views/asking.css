@@ -12,15 +12,16 @@
 [data-dim] { filter: opacity(0.35); }
 
 /* The marks the knobs and boxes have by themselves give way to these. */
-.frame [data-to][data-pick], .frame [data-to] [data-pick] { outline: none; }
-[data-to] { cursor: pointer; }
-[data-to], [data-to] * { cursor: pointer !important; }
-.frame [data-to] { outline: 1.5px solid var(--ink); outline-offset: 1px; border-radius: var(--size-radius); }
-.frame [data-to]:is(:hover, :focus-visible) { outline-width: 4px; }
-.frame [data-to].knob { outline: none; opacity: 1; }
-.frame [data-to].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
-.frame [data-to].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
-.frame [data-from] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
+.frame [data-can][data-pick], .frame [data-can] [data-pick] { outline: none; }
+[data-can] { cursor: pointer; }
+[data-can], [data-can] * { cursor: pointer !important; }
+.frame [data-can] { outline: 1.5px solid var(--ink); outline-offset: 1px; border-radius: var(--size-radius); }
+.frame [data-can]:is(:hover, :focus-visible) { outline-width: 4px; }
+.frame [data-can].knob { outline: none; opacity: 1; }
+.frame [data-can].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
+.frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
+.frame [data-source] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
+.frame .face[data-source] { border-radius: 50%; }
 
 /* The dimming is done once, by asking.css. */
 .frame:has(> .about-bar.ask) [data-pick="cannot"] { opacity: 1; }
