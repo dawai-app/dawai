@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
+import type { Id } from "../link/records.ts";
 import { racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
@@ -91,6 +92,60 @@ test("in the whole song a rack is one device, and pressing it goes to its track"
   assert.deepEqual(faults, []);
 });
 
+/** What the pretend dawai answers the next action with: it knows no music, so it's told what the switch comes to. */
+const comesTo = (page: Page, id: Id, on: boolean) => page.evaluate(({ id, on }) => {
+  (window as unknown as Its).pretend.acts = { did: [{ set: id, field: "on", was: on ? false : undefined, now: on ? undefined : false }] };
+}, { id, on });
+
+test("the whole rack is switched off and on, folded, open and from its menu in the whole song", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  const growl = rack(page, ids.growl), button = growl.getByRole("button", { name: "Growl on" });
+  await button.waitFor();
+  assert.deepEqual([await button.innerText(), await button.getAttribute("aria-pressed")], ["On", "true"]);
+  await comesTo(page, ids.growl, false);
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { do: "switch_rack", id: ids.growl, on: false });
+  assert.deepEqual([await button.innerText(), await button.getAttribute("aria-pressed")], ["Off", "false"]);
+  assert.match((await growl.locator(".rack-name").getAttribute("aria-label"))!, /, rack, Off,/);
+  assert.deepEqual(await problems(page), []);
+  await growl.getByRole("button", { name: "Open Growl" }).click();
+  await settled(page);
+  assert.equal(await growl.locator('[data-part="chain"] .node.idle').count(), 0, "what's inside keeps its own switch");
+  assert.deepEqual(await problems(page), []);
+  await comesTo(page, ids.growl, true);
+  await button.click();
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { do: "switch_rack", id: ids.growl, on: true });
+  assert.equal(await button.innerText(), "On");
+
+  await page.getByRole("tab", { name: "Whole song" }).click();
+  const card = page.locator(`.song-card [data-box-id="${ids.glue}"]`);
+  await card.waitFor();
+  await comesTo(page, ids.glue, false);
+  await card.locator("[data-item]").focus();
+  await page.keyboard.press("0");
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { do: "switch_rack", id: ids.glue, on: false });
+  await card.getByText("Off").waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("in the low graph the rack's switch says why dawai refuses", async () => {
+  const { page, faults } = await gallery.open(`view=Clips&pretend=racks&selected=${ids.bass}&tab=sound`);
+  const button = rack(page, ids.growl).getByRole("button", { name: "Growl on" });
+  await button.waitFor();
+  await page.evaluate(() => { (window as unknown as Its).pretend.refusal = { wrong: "what comes into Growl would be heard twice, and louder", fix: "Take out the split first" }; });
+  await button.click();
+  await answered(page);
+  await says(page, "“Growl” wasn’t switched off. what comes into Growl would be heard twice, and louder. Take out the split first.");
+  assert.equal(await button.innerText(), "On");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 /** Takes hold of a device by its name and holds it over a spot, `side` of the way along another thing. */
 const hold = async (page: Page, what: ReturnType<typeof device>, over: ReturnType<typeof device>, side: number) => {
   const from = (await what.locator(".node > [data-item]").boundingBox())!, to = (await over.boundingBox())!;
@@ -146,7 +201,7 @@ test("at 60 % a folded rack is only its name, and an open one's devices are", as
   await page.getByRole("button", { name: "Zoom out" }).click();
   await page.locator(".patch[data-far]").waitFor();
   await settled(page);
-  assert.equal(await growl.locator(".knob, .rack-inside").count(), 0);
+  assert.equal(await growl.locator(".knob, .rack-inside, .rack-switch").count(), 0);
   assert.deepEqual(await problems(page), []);
   await growl.getByRole("button", { name: "Open Growl" }).click();
   await settled(page);

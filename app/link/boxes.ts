@@ -279,6 +279,10 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         notice("ungrouped", curly(`Ungrouped ${name}.${lost}`), o.number, { name });
         return first;
       }
+      if (does === "switch") {
+        const on = r.on === false, o = await change([{ do: "switch_rack", id, on }]);
+        return void tell(o, { name, done: on ? "switched on" : "switched off", doing: "switching" });
+      }
       if (does === "remove") {
         const held = in_.reduce((sum, n) => sum + 1 + inside(n.id), 0), o = await change([{ do: "take_out_rack", id }]);
         if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });

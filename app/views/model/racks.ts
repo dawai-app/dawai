@@ -25,11 +25,13 @@ export type Connected = { refused: string } | { macro: string; link: string; gro
  *  nobody said how far it can go. The tempo is `to` "song", and the id is made up, as it's no cable. `note`: what stands under it. */
 export interface MacroLink { note?: string; id: string; says: string; to?: string; setting?: string; macro?: string; value: number; text: string; scale?: AmountScale; coming?: () => Later | undefined }
 
+export type RackDoes = "duplicate" | "remove" | "switch" | "ungroup";
+
 /** What a person does to macros. */
 export interface RackActs {
   /** `remove` takes out the rack with all that's in it. `duplicate` answers with the copy's id, and `ungroup`, which takes
-   *  only the rack away, with the id of what was first in it. */
-  rack?: (rack: string, does: "duplicate" | "remove" | "ungroup") => Promise<string | undefined | void>;
+   *  only the rack away, with the id of what was first in it. `switch` turns all of it off, or on again. */
+  rack?: (rack: string, does: RackDoes) => Promise<string | undefined | void>;
   /** A new rack of these devices of one track. It answers with its id. */
   group?: (devices: readonly string[]) => Promise<string | undefined | void>;
   renameRack?: (rack: string, name: string) => Wrong | Promise<Wrong>;
