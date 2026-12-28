@@ -15,6 +15,13 @@ const KNOB = /^Knob \d+$/; // a rack's knob that still has the name it was made 
 
 export const deletedMacro = (name: string, moves: number) => `Removed ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
+/** "Removed Energy, unpinned Dirt.", or with more of either "Removed 2 macros, unpinned 3 knobs." */
+export function removedWords(removed: string[], unpinned: string[]) {
+  const one = removed.length < 2 && unpinned.length < 2, of = (all: string[], noun: string) => (one ? all[0]! : all.length === 1 ? `1 ${noun}` : `${all.length} ${noun}s`);
+  const words = [removed.length && `removed ${of(removed, "macro")}`, unpinned.length && `unpinned ${of(unpinned, "knob")}`].filter(Boolean).join(", ");
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
+}
+
 export const ONLY_MACROS = "Only a macro can move the tempo.";
 
 /** The box and the setting that a `MoveTarget` stands for, if the song has them. */
@@ -26,7 +33,7 @@ export function settingAt(dawai: Dawai, to: MoveTarget) {
   return node && s ? { node, s } : undefined;
 }
 
-export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf" | "pin"> {
+export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "removeSeveral" | "lostMacro" | "alreadyConnected" | "laneOf" | "pin"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -128,6 +135,16 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
       const o = await change([{ remove: id as Ref }]);
       if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
       notice("deleted macro", curly(deletedMacro(name, moves)), o.number, { name });
+    },
+    alreadyConnected: () => notice("connected macro", "Already connected."),
+    removeSeveral: async (knobs) => {
+      // What someone else has taken meanwhile is left out.
+      const there = knobs.filter((k) => song.is(k.id as Ref, "node")), gone = there.filter((k) => !k.rack), unpinned = there.filter((k) => k.rack);
+      if (!there.length) return;
+      const o = await change(there.map((k): Step => (k.rack ? { set: k.id as Ref, field: "pinned" } : { remove: k.id as Ref })));
+      const name = `${there.length} knobs`;
+      if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
+      notice(gone.length ? "deleted macro" : "pinned knob", curly(removedWords(gone.map((k) => k.name), unpinned.map((k) => k.name))), o.number, { name });
     },
     lostMacro: (id, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id);

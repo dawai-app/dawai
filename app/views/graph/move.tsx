@@ -171,9 +171,9 @@ export function trackAt(under: Element) {
 }
 
 /** The place in a graph that's nearest the pointer, the line that shows it, and the Notes box's ground it's on. */
-export function nearestPlace(within: HTMLElement, track: Channel, id: string, pointer: Point, column = false, open?: (rack: string) => boolean) {
+export function nearestPlace(within: HTMLElement, track: Channel, id: string, pointer: Point, column = false, open?: (rack: string) => boolean, outside = false) {
   const box = (of: string) => within.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(of)}"][data-part="chain"] > .node, [data-box][data-box-id="${CSS.escape(of)}"] > .node`)?.getBoundingClientRect();
-  const all = places(track, id, open), ground = [...within.querySelectorAll<HTMLElement>("[data-ground]")].find((g) => { const r = g.getBoundingClientRect(); return pointer.x > r.left && pointer.x < r.right && pointer.y > r.top && pointer.y < r.bottom; });
+  const all = places(track, id, open), ground = outside ? undefined : [...within.querySelectorAll<HTMLElement>("[data-ground]")].find((g) => { const r = g.getBoundingClientRect(); return pointer.x > r.left && pointer.x < r.right && pointer.y > r.top && pointer.y < r.bottom; });
   const here = all.filter((p) => (ground ? p.on === ground.dataset.ground : p.on === track.id));
   // Where each place's line would stand: before what comes there, or else after all that's before it.
   const lines = here.flatMap((p) => {

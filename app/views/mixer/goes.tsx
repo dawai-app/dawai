@@ -110,7 +110,7 @@ function Panel({ song, act, track: t, children }: { song: Song; act: Act; track:
       {gone && !song.tracks.some((o) => o.id === gone.to) && <Refusal text={`${gone.who} removed ${gone.name}, so ${t.name} doesn’t go there any more.`}
         actions={gone.undo ? [{ name: "Undo", onPress: gone.undo }] : []} onClose={() => set(undefined)} />}
       {!places.length && <p>No output, so nobody hears it. Other tracks can still use it as a sidechain.</p>}
-      {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p}
+      {places.map((p) => <Place key={p.id} act={act} track={t.id} from={t.name} to={nameOf(song, p.to)} goes={p}
         onRemove={() => panel.current!.querySelector<HTMLElement>(":scope > [popovertarget]")?.focus()} />)}
       {no && <Refusal text={no} onClose={() => setNo(undefined)} />}
       {children}
@@ -127,7 +127,7 @@ function Panel({ song, act, track: t, children }: { song: Song; act: Act; track:
 const heardOnly = () => {};
 const TAPS: Record<Tap, string> = { after: "Post-fader", before: "Pre-fader", raw: "Ignore mute" };
 
-function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: string; goes: Goes; onRemove: () => void }) {
+function Place({ act, track, from, to, goes, onRemove }: { act: Act; track: string; from: string; to: string; goes: Goes; onRemove: () => void }) {
   const { send } = goes, called = `${from} to ${to}`, level = send?.level, back = level && wayBack(act, level.back), connects = useConnects();
   return (
     <div className="place" data-to={goes.to}>
@@ -138,7 +138,7 @@ function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: 
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}
-        <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
+        <Level along="right" noMark select={`send:${track}:${goes.to}`} name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
         <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
         {back && <div className="off"><span className="dim">{back.held !== undefined ? "Overridden" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
           <BackButton name={`${back.held === undefined ? "Re-enable" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Re-enable" : `Back to ${back.held}`} back={back} home=".place" /></div>}

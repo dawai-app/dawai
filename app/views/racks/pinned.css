@@ -9,6 +9,8 @@
 .macro.racked .knob .face .value { stroke: var(--track, var(--ink)); }
 /* The face at the left, and beside it the name, the number and one line for what has it, which keeps its place while empty. */
 .macro .knob.row { display: grid; grid-template-columns: 32px minmax(0, 1fr); grid-template-rows: 24px 15px 15px; column-gap: 12px; width: 100%; height: 54px; text-align: left; justify-items: start; }
+/* Room inside its pale edge, and the dial stays where it was. */
+.macro .knob.row[data-selected] { width: calc(100% + 6px); margin-left: -6px; padding-left: 6px; }
 .macro .knob.row > * { grid-column: 2; min-width: 0; max-width: 100%; line-height: 15px; }
 .macro .knob.row > .face { grid-column: 1; grid-row: 1 / 4; align-self: center; margin: 0; --d: 32px; }
 .macro .knob.row > .name, .macro .knob.row > .rename { grid-row: 1; align-self: center; line-height: 24px; }

@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import { SHOWN } from "../link/saved-racks.ts";
 import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
@@ -112,7 +111,6 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
   const [dawai] = useState(() => {
     const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "racks" || scene === "savedracks" ? racked().song : scene === "onerack" ? oneRack().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : song, scene === "pictures" ? WITH_DEVICES : NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
-    if (scene === "savedracks") SHOWN.racks = true; // nothing shows in the app until saving racks works whole
     if (scene === "master") p.louder = { set: mastered().limiter, field: "set.push" };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;

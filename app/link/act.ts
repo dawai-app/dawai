@@ -26,7 +26,8 @@ import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
 import { quiet } from "./listen.ts";
 import { trackActs } from "./tracks.ts";
-import { atPlace, signs, asValue } from "./units.ts";
+import { alongWith, MOST_TURNED, slides, type Stood } from "./several.ts";
+import { atPlace, signs, asValue, asNumber } from "./units.ts";
 import { rampActs } from "./ramps.ts";
 import { recordActs } from "./record.ts";
 import { sampleActs } from "./samples.ts";
@@ -142,16 +143,48 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   /** What a box is called on screen. */
   const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
+  let gathered: Step[] | undefined; // the turns of several at once, which are one change
+  let chosen: () => readonly string[] = () => []; // what's selected in the window
+  let held: { group: string; lead: Stood; others: Stood[]; byDb: boolean } | undefined; // the last drag of several, as it began
+  /** The setting that a key of what's selected stands for: see `look/several.ts`. */
+  const selectedAs = (key: string): Stood | undefined => {
+    const at = key.indexOf(":"), sort = key.slice(0, at), rest = key.slice(at + 1);
+    let id: string | undefined, setting: string | undefined;
+    if (sort === "level" || sort === "pan") [id, setting] = [own(rest, "level")?.id, sort];
+    else if (sort === "send") {
+      const [from, to] = rest.split(":");
+      [id, setting] = [sounds().find((t) => t.id === from)?.goes?.find((g) => g.to === to && g.send)?.send?.node, "level"];
+    } else [id, setting] = rest.split(" ");
+    const node = id === undefined ? undefined : song.is(id as Ref, "node"), s = dawai.known().nodes.find((n) => n.id === node?.is)?.settings.find((x) => x.id === setting);
+    if (!node || !s || !slides(s)) return;
+    // Where it's heard, as a hand on it would begin.
+    const stood = dawai.moving(node.id, s.id) ?? asNumber(s, node.set?.[s.id] ?? s.start);
+    return stood === undefined ? undefined : { set: node.id as Id, field: `set.${s.id}`, s, stood };
+  };
+  /** The others that a hand on this one moves along, if it's one of several selected. */
+  const movedAlong = (group: string, set: Id, field: string, to: number) => {
+    if (held?.group !== group) {
+      held = undefined;
+      const keys = chosen(), all = keys.length < 2 ? [] : keys.flatMap((k) => selectedAs(k) ?? []), lead = all.find((o) => o.set === set && o.field === field);
+      if (lead) held = { group, lead, others: all.filter((o) => o !== lead), byDb: /^(level|send):/.test(keys[0]!) };
+    }
+    return held ? alongWith(held.lead, held.others, to, held.byDb) : [];
+  };
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string, exact?: number): Promise<Outcome> | undefined => {
     const node = nodeOf(id), isGone = !!node && !song.is(node.id, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
     if (!node || !s || s.unit === "sample" || s.unit === "text") return;
     const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: exact === undefined ? atPlace(s, at) : asValue(s, exact) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo() ?? (isGone ? Promise.resolve(undefined) : undefined), { now } = step; // what's gone takes a hand and no edit, also from a double-click
-    if (typeof now !== "number" || !until || !takes.has("turn") || !here()) return edit(what, [step], group);
+    if (gathered) return void gathered.push(step);
+    // Only a hand moves the others: what's typed, and a double-click, set this one alone.
+    const more = typeof now === "number" && exact === undefined && letGo() && !isGone ? movedAlong(group, step.set, step.field, now) : [];
+    const set = { set: step.set, field: step.field }, every = typeof now === "number" ? [{ ...set, now }, ...more] : [], of = more.length ? { name: `${every.length} settings`, done: "changed", doing: "changing" } : what;
+    // More than one turn takes is an edit all the way, and one undo like any drag.
+    if (typeof now !== "number" || !until || !takes.has("turn") || !here() || every.length > MOST_TURNED) return edit(of, more.length ? every : [step], group);
     // Every move gives the same end, which is told once.
-    const made = dawai.turn([{ ...step, now }], group, until);
+    const made = dawai.turn(every, group, until);
     const going = isGone && dawai.known().going.find((g) => g.strip?.id === id)?.track.id;
-    if (group !== turning) void made.then((o) => { if (!going || !left(going, o)) tell(o, what); });
+    if (group !== turning) void made.then((o) => { if (!going || !left(going, o)) tell(o, of); });
     turning = group;
     return made;
   };
@@ -286,6 +319,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     setAbout: (text, group) => change([{ set: "song", field: "about", ...(text && { now: text }) }], group).then((o) => (tell(o, { name: "The text about this song", done: "changed", doing: "changing", bare: true }), o)),
     cannot,
     ...ramps,
+    selects: (keys) => { chosen = keys; },
+    together: (turns) => {
+      gathered = [];
+      try {
+        turns();
+      } finally {
+        const steps = gathered;
+        gathered = undefined;
+        if (steps.length) void edit({ name: steps.length === 1 ? "1 setting" : `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
+      }
+    },
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
     ...browserActs({ dawai, ask, change, tell, notice, rename }),
