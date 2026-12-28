@@ -52,13 +52,14 @@ test("a level goes back to 0 dB on Delete or a double-click, one or several, and
   await says(page, `Not reset: ${two} would be 20 dB louder.`);
   await answered(page);
   assert.equal((await asked(page)).length, before);
-  assert.deepEqual(await problems(page), []);
 
   await levels(page, { [two]: -3 });
   await level(one).press("Delete");
   await answered(page);
-  assert.deepEqual((await asked(page)).slice(before + 1), [[0, 0]]);
+  assert.deepEqual((await asked(page)).slice(before), [[0, 0]]);
   assert.deepEqual([await reads(one), await reads(two)], ["0 dB", "0 dB"]);
+  // Last, because it presses Escape, which lets the selection go.
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
