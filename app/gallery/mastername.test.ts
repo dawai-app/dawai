@@ -44,7 +44,8 @@ test("Mute and Solo in the mixer below step back until their track is pointed at
   const { page, faults } = await gallery.open(`view=Song&pretend=mixing&selected=${ids.bass}`);
   await button(page, "Mixer").click();
   const mute = (track: string) => page.locator(`.mx-strip[data-drop-track="${track}"] .mx-two > .mute`);
-  const quiet = (track: string) => mute(track).evaluate((e) => getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)");
+  /** It's in the dim colour that the rows' names at the left have. */
+  const quiet = async (track: string) => (await mute(track).evaluate((e) => getComputedStyle(e).color)) === (await page.locator(".mx-names .dim").first().evaluate((e) => getComputedStyle(e).color));
   const until = async (track: string, is: boolean) => { await settled(page); assert.equal(await quiet(track), is, track); };
   await mute(ids.kick).waitFor();
   await page.mouse.move(0, 0);
