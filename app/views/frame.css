@@ -1,8 +1,8 @@
 /* The frame the parts stand in, and what every part uses. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px auto 80px minmax(0, 1fr) auto / var(--browser-wide) minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top" "pinned pinned pinned" "browser road side" "browser view side" "browser view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
-.frame:has(> .road.grows) { grid-template-rows: 54px auto minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px auto 80px minmax(0, 1fr) auto 28px / var(--browser-wide) minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top" "pinned pinned pinned" "browser road side" "browser view side" "browser view notices" "foot foot foot"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame:has(> .road.grows) { grid-template-rows: 54px auto minmax(80px, auto) minmax(0, 1fr) auto 28px; } /* a long message, with nothing below it */
 /* What each panel takes, while it's open. The small window's browser is narrower. */
 .frame { --browser-wide: 0px; --side-wide: 0px; }
 .frame.has-browser { --browser-wide: 256px; }
@@ -15,18 +15,26 @@ html { overscroll-behavior: none; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
 .scrolls, .pins, .box-panel { position: relative; }
+/* The bar at the bottom. One line about what's pointed at, in the left half: the right one is kept for system controls. */
+.about-bar { grid-area: foot; display: flex; align-items: center; min-width: 0; padding: 0 12px; border-top: 1px solid var(--line); font-size: var(--text-small); }
+.about-bar p { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
+.about-bar p > * { margin-right: 10px; }
+.about-bar p > :empty { display: none; }
+.about-bar b { color: var(--ink); font-weight: var(--weight-strong); }
+.about-bar span { color: var(--ink); font-variant-numeric: tabular-nums; }
+.about-bar i { font-style: normal; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 
 /* With Agents open the notices are at the foot of that panel, and take their room from it: nothing in it is ever under one. */
-.frame > .notices { grid-area: notices; max-height: calc(100vh - 200px); overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.frame > .notices { grid-area: notices; max-height: calc(100vh - 228px); overflow: auto; border-left: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .frame > .notices:not(:empty) { padding: 6px 12px 12px; }
 /* What a notice's "Change" opens stands beside where it was, left of that panel. */
-.put-at { position: fixed; right: var(--side-wide); bottom: 16px; }
+.put-at { position: fixed; right: var(--side-wide); bottom: 44px; }
 /* With it shut they float at the bottom right of the view, above the editor's panel, so they never cover its knobs. */
 .view :is(.editor, .panel-shut) { anchor-name: --editor; }
-.frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 8px) + 8px); width: 284px; border: 0; padding: 0; }
-.frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 8px) + 8px); }
+.frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 36px) + 8px); width: 284px; border: 0; padding: 0; }
+.frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 36px) + 8px); }
 .put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
 
 .no-song { height: 100vh; display: grid; place-content: center; }

@@ -1,3 +1,4 @@
+import { hinted } from "../hinted.ts";
 import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import { trackVars } from "../tokens.ts";
 import { Who, type Person } from "../who.tsx";
@@ -82,7 +83,7 @@ export function Row({ id, who, on, title, what, when, actions = [], past, flat, 
   useEffect(() => { if (open) line.current!.scrollIntoView({ block: "nearest" }); }, [open]);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} title={a.hint} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li ref={line} id={id} title={[on && `${who ? `${who.name}, on ` : ""}${on.all ?? on.name}`, hint].filter(Boolean).join(". ") || undefined} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (details ? " opens" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li ref={line} id={id} {...hinted([on && `${who ? `${who.name}, on ` : ""}${on.all ?? on.name}`, hint].filter(Boolean).join(". "))} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (details ? " opens" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">

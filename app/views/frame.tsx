@@ -1,7 +1,7 @@
 // What stays in place while the views change: it puts the top bar, the pinned row, the next 8 bars, the browser at the
 // left and the panel on the right in their places.
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Button, Choices, off as switchedOff } from "../look/index.ts";
+import { AboutBar, Button, Choices, off as switchedOff } from "../look/index.ts";
 
 /** What the Master tab says while Master is marked. The same mark as "Clipped" on its level in Clips. */
 function Clipped({ onSeen }: { onSeen?: () => void }) {
@@ -48,6 +48,7 @@ export function Frame({ top, browser, pinned, road, side, open, master, measurem
         <div className={"scrolls" + (panel === "About" ? " about-panel" : "")} {...switchedOff(off)}>{panel === "Agents" ? side : panel === "About" ? about : <>{clipped ? <Clipped onSeen={onSeen} /> : null}{master}{measurements}</>}</div>
       </SidePanel>}
       {notices}
+      <AboutBar />
     </div>
   );
 }

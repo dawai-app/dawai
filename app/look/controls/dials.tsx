@@ -1,3 +1,4 @@
+import { hinted } from "../hinted.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
@@ -44,7 +45,7 @@ export interface KnobProps extends Setting {
 }
 
 /** "A": its automation is off, where there's no room for the words. */
-const OffMark = ({ setting }: { setting: Setting }) => <span className="off-mark" aria-hidden title={reads(setting)}>A</span>;
+const OffMark = ({ setting }: { setting: Setting }) => <span className="off-mark" aria-hidden data-hint={reads(setting)}>A</span>;
 /** Something else has this setting. It stands where the "A" does, and in its place while it's so. */
 /** What a macro moves. */
 export const Wave = () => <span className="wave" aria-hidden><svg viewBox="0 0 16 16"><path d="M2.5 8C4 4 6.5 4 8 8s4 4 5.5 0" /></svg></span>;
@@ -124,6 +125,12 @@ function Has({ m }: { m?: Named }) {
   if (!m.on && m.curved) return <span className="off-mark now" aria-hidden>A</span>;
   return m.who ? <span className="by"><Mark who={m.who} /></span> : <Wave />;
 }
+/** As `hinted`, on something that's written to on every frame. */
+const hint = (e: Element | null, words: string | undefined) => {
+  if (words === undefined) { e?.removeAttribute("data-hint"); e?.removeAttribute("aria-description"); return; }
+  put(e, "data-hint", words);
+  put(e, "aria-description", words);
+};
 /** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
 const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
 /** The words for where it is, as they're shown: at most 10 new ones a second, so they can be read, and once they've stood
@@ -177,12 +184,13 @@ export function Knob(given: KnobProps) {
     if (fresh) put(face.current, "aria-labelledby", said);
     else face.current?.removeAttribute("aria-labelledby");
     const away = at !== undefined && !dial.turning, title = away ? heardReads(p, has, true) + (coming ? ` ${comingLine(coming)}.` : "") : coming ? `${reads(p)}, ${comingLine(coming)}` : off ? reads(p) : undefined;
-    rewrite(number.current, running(at) ?? p.text);
+    const stands = running(at) ?? p.text;
+    rewrite(number.current, stands);
+    put(face.current, "data-value", stands);
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
     put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
-    if (title !== undefined) put(face.current, "title", title);
-    else face.current?.removeAttribute("title");
+    hint(face.current, title);
   });
   return (
     <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
@@ -198,14 +206,14 @@ export function Knob(given: KnobProps) {
           <path ref={hand} className="hand" />
           {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
         </svg>
-        {p.changed && <span className="by changed" title={p.changed.what} aria-hidden><Mark who={p.changed.by} /></span>}
+        {p.changed && <span className="by changed" data-hint={p.changed.what} aria-hidden><Mark who={p.changed.by} /></span>}
         {(small || row) && off && <OffMark setting={p} />}
         {p.at && <Has m={has} />}
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : p.naming ? <div className="name">{p.naming}</div> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
       {/* "moved by" has room for who has it, so nothing below shifts. Under a large knob the macro keeps the room. */}
-      {(note || row) && <span className={p.movedBy ? "note moved" : "note"} title={full}>{note}</span>}
+      {(note || row) && <span className={p.movedBy ? "note moved" : "note"} data-hint={full}>{note}</span>}
       {p.back && !small && !row && <Way setting={p} back={p.back} home=".knob" />}
       {p.changed && <span id={said} hidden>{`${p.name}, just changed by ${p.changed.by.name}`}</span>}
       {menu}
@@ -285,8 +293,8 @@ function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolea
     const later = coming ? `, ${comingLine(coming)}` : "";
     rewrite(bubble.current, (words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words) + later);
     // An amount with its words under it has no bubble.
-    if (!bubble.current && later) put(e, "title", reads(s) + later);
-    else e.removeAttribute("title");
+    hint(e, !bubble.current && later ? reads(s) + later : undefined);
+    put(e, "data-value", words ?? s.text);
     put(e, "aria-valuetext", spoken(away ? heardReads(aloud(s), has) : reads(aloud(s)), coming));
     const to = coming && at === undefined ? arrivesAt(s, coming) : undefined, from = live ?? s.value;
     if (to === undefined) e.removeAttribute("data-coming");
@@ -424,5 +432,5 @@ export function DragNumber(s: Setting) {
 /** The top edge of a part of the window that can be made taller. Put it first in that part. */
 export function Edge(s: Omit<Setting, "live" | "movedBy" | "onType"> & { reach: number }) { // `reach`: pixels from the lowest to the tallest
   const dial = useDial(s, { along: "up", reach: s.reach });
-  return <div className={"edge" + (dial.turning ? " turning" : "")} title="Drag to make it taller. Double-click puts it back" {...dial.props}><i /></div>;
+  return <div className={"edge" + (dial.turning ? " turning" : "")} {...dial.props} data-value={undefined} {...hinted("Drag to make it taller. Double-click puts it back")}><i /></div>;
 }

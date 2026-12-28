@@ -127,6 +127,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     "aria-valuemax": 100,
     "aria-valuenow": Math.round(s.value * 100),
     "aria-valuetext": reads(aloud(s)),
+    "data-value": s.text, // what the bar at the bottom says of it
     "aria-disabled": s.disabled || undefined,
     "aria-orientation": along === "right" ? ("horizontal" as const) : ("vertical" as const),
     onPointerDown(e: PointerEvent<HTMLElement>) {

@@ -12,6 +12,7 @@ if (!document.getElementById("look")) {
   hints();
 }
 
+export { AboutBar } from "./bar.tsx";
 export * from "./clock.ts";
 export * from "./controls/arrows.ts";
 export * from "./controls/basic.tsx";
