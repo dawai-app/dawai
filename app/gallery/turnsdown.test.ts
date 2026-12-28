@@ -87,7 +87,7 @@ test("a gate is open or closed, a limiter shows the most, and one that's off say
   await meter(page, "Closed");
   await settled(page);
   assert.deepEqual(await problems(page), []);
-  await page.keyboard.press("Escape");
+  await page.locator(".box-panel .back button").click(); // the check took the keyboard, so Escape would go nowhere
 
   await pretend(page, `(p) => p.by("a2", { set: "${limiter}", field: "on", now: false })` as never);
   await device(page, "Limiter").locator(".device-picture[data-off]").waitFor();
