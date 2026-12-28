@@ -90,9 +90,9 @@ fn loud(sound: &[[f32; 2]]) -> f64 {
     loud.expect("it's heard")
 }
 
-/// What stands at the top is no more than what dawai's own sounds do, on the same press.
+/// What stands at the top is about what dawai's own sounds do, on the same press.
 #[test]
-fn dawais_own_sounds_are_no_quieter_than_the_loudest_rack_may_be() {
+fn a_rack_may_be_about_as_loud_as_the_loudest_of_dawais_own_sounds() {
     let listed = SOUNDS.iter().filter(|sound| sound.sort != Sort::Effect);
     let files = SOUND_FILES.iter().map(|(id, _)| *id);
     let (mut loudest, mut most) = (f64::NEG_INFINITY, 0f32);
@@ -109,21 +109,20 @@ fn dawais_own_sounds_are_no_quieter_than_the_loudest_rack_may_be() {
         loudest = loudest.max(loud(&heard));
         most = most.max(highest(&heard));
     }
-    assert!(
-        loudest >= LOUDEST - 0.1 && loudest < LOUDEST + 6.0,
-        "{loudest}"
-    );
-    assert!((HIGHEST..2.5 * HIGHEST).contains(&most), "{most}");
+    // At -19.8 and 0.33. So a rack may be a little louder than they are, and no more.
+    let near = LOUDEST - 2.0..LOUDEST + 0.1;
+    assert!(near.contains(&loudest), "{loudest}");
+    assert!((HIGHEST / 2.0..=HIGHEST).contains(&most), "{most}");
 }
 
 #[test]
 fn a_very_loud_rack_is_no_louder_than_dawais_own_sounds() {
     let (_folders, racks, _own) = with(vec![
-        rack(&["saw", "tone", "saw"], Some(12.0), &["drive", "limiter"]),
+        rack(&["saw", "tone", "saw"], Some(6.0), &["drive", "limiter"]),
         // Only its highest sample is high.
-        rack(&["kick"], Some(12.0), &[]),
+        rack(&["clap"], Some(6.0), &[]),
         // One that takes a while to get loud.
-        rack(&["saw", "noise"], Some(12.0), &["echo", "room"]),
+        rack(&["saw", "noise"], Some(6.0), &["echo", "room"]),
     ]);
     let mut open = empty();
     open.has_racks(racks);

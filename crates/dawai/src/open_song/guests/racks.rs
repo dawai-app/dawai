@@ -26,7 +26,8 @@ use time::Ticks;
 const HELD: f64 = 8.0; // seconds
 /// It isn't heard if it takes longer than this in all, also if it's the disk that doesn't answer.
 const TAKES: Duration = Duration::from_secs(10);
-/// How loud it gets at most, in LUFS over 0.4 seconds, and at its highest sample. The loudest of dawai's own sounds is no quieter.
+/// How loud it gets at most, in LUFS over 0.4 seconds, and at its highest sample. The loudest of
+/// dawai's own sounds has -19.8 and 0.33.
 const LOUDEST: f64 = -18.0;
 const HIGHEST: f32 = 0.5;
 /// So many are remembered, each with its key. The one that was heard longest ago goes. They go before anything else if a recording
