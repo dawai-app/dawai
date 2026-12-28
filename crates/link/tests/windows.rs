@@ -3231,14 +3231,10 @@ fn the_numbers_of_watched_devices_come_with_the_levels_and_end_at_rest() {
     while !sounds(0.5, &[[-0.01, 2.06]]) {}
     let mut hears = || places.hears("place")["readings"].clone();
     let turned_down = |span: [f64; 2]| json!({"n12": {"turned_down": span}});
-    // The first doesn't count: nobody has listened before, so it can be from long ago.
-    let first = hears();
-    if first == json!({}) {
-        sounds(0.5, &[[-0.01, 2.06]]);
-        assert_eq!(hears(), turned_down([0.0, 2.1]));
-    } else {
-        assert_eq!(first, turned_down([0.0, 2.1]));
-    }
+    // More than one can have been told by then.
+    sounds(0.5, &[[-0.01, 7.06]]);
+    let newest = (0..10).any(|_| hears() == turned_down([0.0, 7.1]));
+    assert!(newest);
 
     // It plays, and nobody hears the track any more. What the device does still counts.
     desk.does(|dawai| dawai.stage.play());

@@ -595,8 +595,6 @@ impl Windows {
         let all: BTreeSet<Id> = each.copied().collect();
         if all != self.watched {
             dawai.watches(&all);
-            // So while nothing plays, one message says that what has come into sight is at rest.
-            self.reads |= !all.is_empty();
             self.watched = all;
         }
     }
@@ -1098,6 +1096,8 @@ impl Windows {
                 let nodes = ids.filter_map(|id| id.parse::<Id>().ok());
                 let nodes = nodes.filter(|id| id.kind() == Kind::Node);
                 self.windows[window].watches = nodes.take(MOST_WATCHED).collect();
+                // So while nothing plays, one message says that what has come into sight is at rest.
+                self.reads |= !self.windows[window].watches.is_empty();
                 return self.watch(dawai);
             }
             _ => {}
