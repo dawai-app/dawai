@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Id } from "../link/records.ts";
-import { racked } from "../link/songs.ts";
+import { mastered, racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
@@ -398,6 +398,49 @@ test("on a rack wider than the window, Fold and On/Off stand beside its name", a
   assert.ok(name.width < 230, "a long name gives way");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
+});
+
+test("on Master a rack is one button with its name, in Song's row and in Clips, and pressing it opens it below", async () => {
+  const { eq } = mastered();
+  for (const view of ["Song", "Clips"]) {
+    const { page, faults } = await gallery.open(`view=${view}&pretend=master`), list = page.getByRole("group", { name: "Master’s devices" });
+    await list.getByRole("button", { name: "EQ", exact: true }).waitFor();
+    // A second effect after the EQ, and both in a rack. The program gives what's made its own ids.
+    const [glue, filter] = await page.evaluate((eq) => {
+      const p = (window as unknown as Its).pretend, all = () => [...p.song.values()], out = all().find((t) => t.kind === "cable" && t.from === eq)! as unknown as { id: Id; to: Id };
+      p.by("a2", { make: { id: "?r", kind: "rack", in: "main" as Id, name: "Warm glue" } });
+      const glue = all().find((t) => t.kind === "rack" && t.name === "Warm glue")!.id as Id;
+      p.by("a2", { set: eq, field: "rack", now: glue }, { make: { id: "?f", kind: "node", in: "main" as Id, is: "filter", name: "Filter", on: true, x: 0, y: 0, rack: glue } });
+      const filter = all().find((t) => t.kind === "node" && t.is === "filter" && t.in === "main")!.id as Id;
+      p.by("a2", { set: out.id, field: "to", now: filter }, { make: { id: "?c", kind: "cable", from: filter, to: out.to, into: "sound" } });
+      return [glue, filter] as const;
+    }, eq);
+    const rack = list.getByRole("button", { name: "Warm glue, rack, with EQ, Filter", exact: true });
+    await rack.waitFor();
+    assert.deepEqual(await list.getByRole("button").allTextContents(), ["Warm glue", "Limiter"]);
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+
+    await page.evaluate((glue) => (window as unknown as Its).pretend.by("a2", { set: glue, field: "on", now: false }), glue);
+    await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
+    await page.evaluate((filter) => (window as unknown as Its).pretend.fails(filter), filter);
+    const broke = list.getByRole("button", { name: "Warm glue, rack, Failed, switched off, with EQ, Filter", exact: true });
+    await broke.waitFor();
+    assert.equal(await broke.getAttribute("class"), "bad");
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+
+    await broke.click();
+    const below = page.locator(`.editor section[data-rack][data-box-id="${glue}"]`);
+    await below.waitFor();
+    await below.locator('.rack-name[aria-pressed="true"]').waitFor();
+    assert.equal(await broke.getAttribute("aria-pressed"), "true");
+    // The graph goes away with the rack chosen in it, and the window stays.
+    await page.getByRole("tab", { name: view === "Song" ? "Clips" : "Song", exact: true }).click();
+    await settled(page);
+    await list.waitFor();
+    assert.deepEqual(faults, []);
+  }
 });
 
 test("a rack's knob is pinned from its menu, is in the track's colour in Pinned, shows its rack and is unpinned there", async () => {
