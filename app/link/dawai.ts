@@ -135,6 +135,7 @@ export class Dawai {
   #line: Line | undefined;
   #places: Line | undefined;
   #levels: PlaceNow["levels"] = {};
+  #lufs?: number;
   #moving: PlaceNow["moving"] = {};
   #movers: PlaceNow["movers"] = {};
   #waits: NonNullable<PlaceNow["waits"]> = {};
@@ -388,6 +389,8 @@ export class Dawai {
 
   /** How far from 0 a track's sound is on its louder side: 1 is the most a sound device can play. It changes without `watch`. */
   loud = (track: string) => Math.max(...(this.#levels[track] ?? [0]));
+  /** The mix's loudness over the last 3 seconds, in LUFS, if dawai can say it. It changes without `watch`. */
+  loudness = () => (this.#known.playback.playing ? this.#lufs : undefined);
 
   /** Whether a note is being tried, and how many have been let go: what they leave behind can go on by itself. */
   keys = () => ({ down: this.#keysDown.size > 0, up: this.#keysUp });
@@ -640,7 +643,7 @@ export class Dawai {
       case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
       case "bars": return this.#tell({ bars: m.bars });
       case "solo": return this.#tell({ solo: m.solo, ...this.#soloWent(m.solo, this.#known.waiting) });
-      case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
+      case "playback": if (!m.playback.playing) this.#lufs = undefined; this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "volume": return this.#tell({ volume: m.volume });
       case "saving": return this.#tell({ saving: m.saving });
       case "busy": return this.#tell({ busy: m.busy ?? undefined });
@@ -761,6 +764,7 @@ export class Dawai {
 
   /** Nobody says any more where it is and what's heard. */
   #noPlace() {
+    this.#lufs = undefined;
     this.#levels = this.#moving = this.#movers = this.#waits = {};
     if (this.#held.waits([])) this.#tell({});
   }
@@ -771,6 +775,7 @@ export class Dawai {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
         if (this.#places !== line || m.is !== "place") return;
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
+        this.#lufs = m.loud;
         this.#moving = m.moving;
         this.#movers = m.movers;
         this.#waits = m.waits ?? {};

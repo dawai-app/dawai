@@ -1,4 +1,4 @@
-// Measurements, at the end of the Master tab: loudness, balance and clashes in numbers, with what they were before. The numbers
+// Measurements, at the end of the Loudness panel: loudness, balance and clashes in numbers, with what they were before. The numbers
 // are dawai's, as `hear` has them. Nothing here changes the song.
 import { useState } from "react";
 import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";

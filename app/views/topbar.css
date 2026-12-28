@@ -7,7 +7,6 @@
 /* Late among the steps the icons stand as close as can still be pressed. */
 .topbar[data-step~="6"] .icon-button { min-width: 24px; padding: 0 4px; }
 .topbar[data-step~="6"] :is(.sides, .agent-icons) { gap: 2px; }
-.button.master-clipped, .button.master-clipped:hover { background: var(--alarm); color: var(--dark); padding: 0 8px; }
 .topbar { grid-area: top; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .topbar .button.main { min-width: 92px; margin-right: 6px; } /* as wide as "Unmute" */
 .topbar .goto { display: flex; gap: 2px; }

@@ -1,4 +1,4 @@
-// The Master tab: exporting and measuring.
+// The Loudness panel: exporting and measuring.
 import type { Asks, FindingPush, Measuring } from "../../link/messages.ts";
 
 /** Which tracks get a file in a set of stems, and why the others don't. `into`: the tracks it's heard through. */

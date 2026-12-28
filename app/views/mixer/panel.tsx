@@ -10,6 +10,7 @@ import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, t
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { lettersOf } from "./letters.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
+import { LoudnessButton } from "../loudness.tsx";
 import "./panel.css";
 
 interface Given { song: Song; now: Now; act: Act; /** A track was pressed, or with `device` one of its devices. */ onPress: (track: string, device?: string) => void }
@@ -84,7 +85,7 @@ export function MasterStrip({ song, now, act, master: m, selected, open, device,
       <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
       <div className="mx-level"><Level name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
-      <Devices song={song} act={act} master={m} chosen={device} onPress={(id) => onPress("main", id)} />
+      <Devices song={song} now={now} act={act} master={m} chosen={device} onPress={(id) => onPress("main", id)} />
     </div>
   );
 }
@@ -92,7 +93,7 @@ export function MasterStrip({ song, now, act, master: m, selected, open, device,
 export const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
 
 /** Master's devices as a list. With more than fit, "+3 more" scrolls it, red if one of those isn't working. */
-function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: Act; master: Master; chosen?: string; onPress: (device: string) => void }) {
+function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; now: Now; act: Act; master: Master; chosen?: string; onPress: (device: string) => void }) {
   const list = useRef<HTMLDivElement>(null), room = useRef<HTMLDivElement>(null), plus = useRef<HTMLSpanElement>(null);
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<string>(), [under, setUnder] = useState({ over: false, more: 0, bad: false });
   const devices = m.nodes.filter((n) => !n.inside);
@@ -134,6 +135,8 @@ function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: A
           aria-label={`+${under.more} more on Master${under.bad ? ", not all working" : ""}. Scroll to them`} onClick={() => { list.current!.scrollTop += list.current!.clientHeight - 8; }}>+{under.more} more</button>}
       </div>
       {!!act.addNode && !!song.modules?.length && <span ref={plus} className="mx-add"><button type="button" className="button small quiet" aria-label="+ Add to Master" onClick={() => setAdding(plus.current!.querySelector("button")!)}>+ Add</button></span>}
+      {/* At the foot, so that the column is no taller for it. */}
+      <span className="mx-read"><LoudnessButton now={now} /></span>
       {adding && <AddPanel under={adding} song={song} track={m} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id) => { setAdding(undefined); setAdded(id); }} />}
     </div>
   );

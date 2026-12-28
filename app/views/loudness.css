@@ -1,0 +1,10 @@
+/* The loudness button with Master. */
+.button.lufs { min-width: 80px; justify-content: center; gap: 4px; padding: 0 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lufs .dim { font-weight: normal; }
+
+/* Its panel. */
+.popover.loudness-panel { position: fixed; position-area: none; position-try-fallbacks: none; margin: 0; width: 300px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.loudness-panel:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; }
+
+/* "clipped" after Master's name, where its level isn't there to say it. As on its level: red letters are too faint. */
+.clipped-word { margin-left: 4px; padding: 1px 3px; border-radius: var(--size-radius); background: var(--alarm); color: var(--dark); }
