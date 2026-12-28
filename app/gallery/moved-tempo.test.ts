@@ -94,6 +94,12 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
     await button(page).and(page.locator(`[data-hint*="${hint}. The song’s tempo is 122."]`)).waitFor();
     // The number and the way back never give way, and nothing is pushed off the bar.
     assert.equal(await page.locator(".topbar .facts .bpm").isVisible(), true, state);
+    // Nothing but their own gap between the shape of who moved it and the number.
+    const gap = await page.locator(".topbar .facts .bpm-part").evaluate((e) => {
+      const who = e.querySelector(":scope > .mark, :scope > .wave"), number = e.querySelector(".number")!;
+      return who ? number.getBoundingClientRect().left - who.getBoundingClientRect().right : 0;
+    });
+    assert.ok(gap <= 5, `${state}: ${gap} px before the number`);
     assert.equal(await page.getByRole("button", { name: way, exact: true }).isVisible(), true, state);
     assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
     assert.deepEqual(await problems(page), [], state);

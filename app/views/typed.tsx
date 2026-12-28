@@ -14,9 +14,10 @@ export type Leaving = RefObject<Set<() => void>>;
 export type Read = (text: string) => { value: number } | { wrong: string };
 
 /** A value that's sent on Enter or on leaving the field, never on each key: typing 200 would first play at 20. `shown`: its
- *  label is in sight, beside it. `as`: how it's written, if not as the bare number. `done`: it's in a panel of its own, which
+ *  label is in sight, beside it. `name`: what's read, and said by the bar at the bottom, if the label alone isn't
+ *  enough. `as`: how it's written, if not as the bare number. `done`: it's in a panel of its own, which
  *  Enter closes, and what's there is ready to be typed over. */
-export function Typed({ label, shown, unit, value, as, read, leaving, done, onSend }: { label: string; shown?: boolean; unit?: string; value: number; as?: string; read: Read; leaving?: Leaving; done?: () => void; onSend: (value: number) => Promise<string | void> | string | void }) {
+export function Typed({ label, name, shown, unit, value, as, read, leaving, done, onSend }: { label: string; name?: string; shown?: boolean; unit?: string; value: number; as?: string; read: Read; leaving?: Leaving; done?: () => void; onSend: (value: number) => Promise<string | void> | string | void }) {
   const [text, setText] = useState<string>(), [problem, setProblem] = useState<string>(), typed = useRef<string>(undefined);
   const type = (to?: string) => { typed.current = to; setText(to); setProblem(undefined); };
   const send = (byEnter?: boolean) => {
@@ -46,7 +47,7 @@ export function Typed({ label, shown, unit, value, as, read, leaving, done, onSe
   };
   return (
     <div className={shown ? "typed shown" : "typed"} onKeyDown={back} onBlur={() => send()} onFocus={done && ((e) => (e.target as HTMLInputElement).select?.())}>
-      <Field label={label} hideLabel={!shown} unit={unit} value={text ?? as ?? String(value)} problem={problem} onChange={type} onEnter={() => send(true)} />
+      <Field label={label} name={name} hideLabel={!shown} unit={unit} value={text ?? as ?? String(value)} problem={problem} onChange={type} onEnter={() => send(true)} />
     </div>
   );
 }
