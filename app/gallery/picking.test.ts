@@ -137,7 +137,7 @@ test("a device’s sound: “Change…” takes one click, “+ Add send…” s
   assert.equal(await page.locator(".node[data-source]").count(), 1, "the source has a solid edge");
   // Dimmed by itself or by what it's in, and not only by what has no box of its own.
   assert.ok(await page.evaluate(() => [...document.querySelectorAll(".bar-end > *")].every((e) => { for (let at: Element | null = e; at; at = at.parentElement) if (getComputedStyle(at).filter !== "none" && getComputedStyle(at).display !== "contents") return true; return false; })), "the graph’s own buttons are dim too");
-  await filter.hover();
+  await filter.locator("[data-item]").hover();
   await says(page, "Saw → Filter");
   await page.keyboard.press("Escape");
   await bar(page).waitFor({ state: "detached" });

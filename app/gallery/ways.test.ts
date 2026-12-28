@@ -54,8 +54,10 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   await focused(page, "Change: Saw goes to The mixer");
   await answered(page);
   await send(page);
-  await page.getByRole("slider", { name: "Depth" }).press("Enter");
-  await bar(page).getByText("Only an LFO or envelope can move this.").waitFor();
+  // The LFO takes no sound, so it's passed by. A knob of a box that does says why it can't be picked.
+  assert.equal(await page.locator('[data-part="control"] [data-shut]').count() > 0, true);
+  await page.getByRole("slider", { name: "Kind" }).press("Enter");
+  await bar(page).getByText("This can be set, but not moved.").waitFor();
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Filter" }).press("Enter");
   await bar(page).getByText("That goes round in a circle.").waitFor();
