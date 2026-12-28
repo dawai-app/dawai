@@ -93,13 +93,16 @@ impl OpenSong {
             tracks: vec![],
             only: vec![track],
         };
+        let times = TIMES;
+        #[cfg(test)]
+        let times = self.times_to_compare.unwrap_or(times);
         Ok(ToCompare {
             track,
             old: is_whole.then(|| self.to_hear_in(song, what)),
             steps,
             all,
             renders,
-            times: TIMES,
+            times,
         })
     }
 }
