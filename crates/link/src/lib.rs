@@ -44,10 +44,12 @@ pub use measuring::{
 };
 pub use messages::{Fault, Is, Opened, Someone, node_list};
 pub use picks::{App, CantPick, PickFor};
-pub use racks::{BringsRack, BroughtRack, CantUse, OfRacks, RackSaved, RacksNow, SavedRow};
+pub use racks::{
+    BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,
+};
 pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExport};
 pub use sounds::{
-    Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_sound, swap_node, use_sound,
+    Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_saved, add_sound, swap_node, use_sound,
 };
 pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Windows};
 

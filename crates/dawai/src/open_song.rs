@@ -37,6 +37,7 @@ use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, son
 
 mod another;
 mod busy;
+mod compares;
 mod guests;
 mod hands;
 mod measures;
@@ -48,6 +49,8 @@ mod tempo;
 mod tests;
 mod tried_notes;
 pub(crate) mod tries;
+
+pub(crate) use compares::ToCompare;
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
@@ -2908,19 +2911,19 @@ impl link::Dawai for OpenSong {
         saved: u64,
         instead: Option<Id>,
     ) -> Result<Box<dyn link::BringsRack>, link::NotTaken> {
-        if instead.is_some() {
-            let wrong = "A saved rack can't take the place of a sound yet";
-            let fix = "Take the old sound out first";
-            return Err(link::NotTaken::new(link::Cant::Gone, wrong, fix));
-        }
         let racks = self.racks.clone().ok_or_else(|| {
             let wrong = "This dawai has no saved racks";
             link::NotTaken::new(link::Cant::Gone, wrong, "Quit dawai and open it again")
         })?;
-        let came = Arc::<Came>::default();
-        let comes = racks.comes(saved, || self.takes_in("a rack with samples"), came.clone())?;
-        self.came.insert(line, came);
-        Ok(comes)
+        let mut comes = racks.comes(saved)?;
+        if comes.has_files() {
+            comes.fresh = Some(self.takes_in("a rack with samples")?);
+        }
+        if let Some(track) = instead {
+            comes.compares = Some(self.to_compare(saved, &comes.rack, track)?);
+        }
+        self.came.insert(line, comes.came.clone());
+        Ok(Box::new(comes))
     }
 
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
