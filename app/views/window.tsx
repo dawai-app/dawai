@@ -168,7 +168,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const macroNames = useMemo(() => new Set(live.song.macros.map((m) => m.name)), [live.song.macros]);
 
   const { song, now, busy } = useAtRest({ live, trouble, none, line });
-  const road = useSteady(hasRoad(song));
+  const road = useSteady(hasRoad(song), view !== "Sound");
   const { addTrack, addClip } = useAdding({ act: live.act, view, select, setSlot, setNaming });
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
