@@ -1,5 +1,6 @@
 //! Another node in a node's place, and another instrument on a track. "Swapping" in plan/song-format.md has the rules.
 use super::joining::{AddNode, Added, Flow, Place, Role, known, role};
+use super::racks::in_rack;
 use super::{SongDraft, refuse};
 use crate::value::Field;
 use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, rules};
@@ -101,7 +102,8 @@ struct Instrument {
 }
 
 impl Instrument {
-    fn of(records: &Records, track: Id) -> Instrument {
+    /// `with`: what else goes, whatever it's for.
+    fn of(records: &Records, track: Id, with: &[Id]) -> Instrument {
         let flow = Flow::new(records, track);
         let end = flow.end(Part::Mute);
         let record = |id: Id| records.get(id);
@@ -142,7 +144,8 @@ impl Instrument {
                     .any(|from| from == id || flow.reaches(*from, *id, None))
         };
         let effects: Vec<Id> = flow.nodes().filter(goes_too).collect();
-        let mut gone: BTreeSet<Id> = sources.iter().chain(&effects).copied().collect();
+        let gone = sources.iter().chain(&effects).chain(with);
+        let mut gone: BTreeSet<Id> = gone.copied().collect();
         let mut into = vec![];
         for from in &gone {
             for (_, to) in flow.next(*from) {
@@ -447,21 +450,61 @@ impl SongDraft<'_> {
         track: Id,
         add: impl FnOnce(&mut Self) -> Result<T, E>,
     ) -> Result<(T, Went), E> {
+        self.replaces(track, false, add)
+    }
+
+    /// The same, and every rack with some of the old sound in it goes with all that's in it. So `add` can bring a rack of its own.
+    pub fn replace_sound_and_racks<T, E: From<Refusal>>(
+        &mut self,
+        track: Id,
+        add: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<(T, Went), E> {
+        self.replaces(track, true, add)
+    }
+
+    fn replaces<T, E: From<Refusal>>(
+        &mut self,
+        track: Id,
+        and_racks: bool,
+        add: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<(T, Went), E> {
         self.whole_or(|draft| {
             draft.is_a_track(track)?;
+            let mut in_racks = vec![];
+            if and_racks {
+                let records = draft.records();
+                let flow = Flow::new(records, track);
+                let racks = flow.sources().filter_map(|id| rules::rack_of(records, id));
+                for rack in racks.collect::<BTreeSet<Id>>() {
+                    in_racks.extend(in_rack(records, rack)?);
+                }
+            }
             let Instrument {
                 sources,
                 effects,
                 controls,
                 into,
-            } = Instrument::of(draft.records(), track);
+            } = Instrument::of(draft.records(), track, &in_racks);
             let rack_of = |id: &Id| rules::rack_of(draft.records(), *id);
             let went = sources.iter().chain(&effects).chain(&controls);
-            let racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
+            let mut racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
             // The new sound goes in the rack that all of the old one was in.
             let rack = Flow::new(draft.records(), track).rack_of_all_sources();
+            let rack = rack.filter(|_| !and_racks);
             for id in went {
                 draft.step(Step::Remove(*id))?;
+            }
+            if and_racks {
+                // Sound from other tracks can go through the rest of a rack, and still has to get on.
+                for id in in_racks {
+                    if draft.records().get(id).is_some() {
+                        draft.take_out(id)?;
+                    }
+                }
+                // Before the new one comes, which can then have the same name.
+                for rack in std::mem::take(&mut racks) {
+                    draft.goes_if_empty(rack)?;
+                }
             }
             let stayed: BTreeSet<Id> = Flow::new(draft.records(), track).nodes().collect();
             let made = add(draft)?;

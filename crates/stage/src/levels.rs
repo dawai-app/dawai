@@ -2,8 +2,10 @@
 //! And what it becomes when another source comes in its place, or when it comes to another track in its box.
 //! A ready-made sound of several sources keeps their balance, and is turned down as a whole: see [`Old::turns_down`].
 mod heard;
+mod rack;
 
 pub(crate) use heard::Heard;
+pub use rack::{room, turned_down};
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
 
 pub const SAW: f64 = -14.5;
@@ -335,9 +337,9 @@ pub(crate) fn comes_beside(
         let Some(is) = is(records, *id) else {
             continue;
         };
-        if let Some((start, low, high)) = level_of(records, &is) {
+        if let Some((start, ..)) = level_of(records, &is) {
             let most = by_hand(&is).unwrap_or(start);
-            sources.push((*id, start, low, high, highest(records, *id, start) - most));
+            sources.push((*id, highest(records, *id, start) - most));
             continue;
         }
         let level = records.nodes().get(&is).and_then(|n| n.setting("level"));
@@ -352,8 +354,18 @@ pub(crate) fn comes_beside(
     if by <= 0.0 {
         return Ok(0.0);
     }
+    let steps = lowered(records, sources.into_iter().map(|(id, _)| id), by);
+    steps.into_iter().try_for_each(|step| draft.step(step))?;
+    Ok(by)
+}
+
+/// The steps that turn each of these sources down by so many dB, with its curves and with what lifts it.
+fn lowered(records: &Records, sources: impl Iterator<Item = Id>, by: f64) -> Vec<Step> {
     let mut steps = vec![];
-    for (id, start, low, high, _) in sources {
+    for id in sources {
+        let Some((start, low, high)) = is(records, id).and_then(|is| level_of(records, &is)) else {
+            continue;
+        };
         let set = records.value(id, "set.level");
         let set = set.and_then(|level| level.number()).unwrap_or(start);
         let lower = |level: f64| (level - by).clamp(low, high);
@@ -373,8 +385,7 @@ pub(crate) fn comes_beside(
             }
         }
     }
-    steps.into_iter().try_for_each(|step| draft.step(step))?;
-    Ok(by)
+    steps
 }
 
 /// The cables that move this source's level, and by how much.

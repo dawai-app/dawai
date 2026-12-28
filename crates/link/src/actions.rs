@@ -580,12 +580,17 @@ fn add_saved(doing: &mut Doing, saved: u64, to: Option<Id>, instead: bool) -> Re
             fix,
         }))
     };
-    if instead {
-        let wrong = "a saved rack can't take the place of a sound yet";
-        return no(Why::NotAllowed, wrong, "Take the old sound out first");
+    if instead && to.is_none() {
+        return Err(wrong_field("`instead` is for a track, in `to`").into());
     }
+    // What it was measured against is the sound of one track.
+    let its = to.filter(|_| instead);
     let brought = match &doing.brought {
-        Some(Brought::Rack(one)) if one.number == saved => one.rack.clone(),
+        Some(Brought::Rack(one))
+            if one.number == saved && one.instead.map(|its| its.track) == its =>
+        {
+            one.clone()
+        }
         _ => {
             return no(
                 Why::NotThere,
@@ -595,7 +600,8 @@ fn add_saved(doing: &mut Doing, saved: u64, to: Option<Id>, instead: bool) -> Re
         }
     };
     doing.uses_file = true;
-    let rack = sounds::add_saved(&mut doing.draft, &brought, to).map_err(not_added)?;
+    let (rack, lower) = sounds::add_saved(&mut doing.draft, &brought, to).map_err(not_added)?;
+    turned_down(doing, rack, lower);
     Ok(Made::One(rack))
 }
 

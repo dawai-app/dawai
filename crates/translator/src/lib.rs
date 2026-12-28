@@ -42,7 +42,7 @@ mod translate;
 mod values;
 
 pub use about::{About, AboutList, AboutSetting, Added, Sort, about_nodes};
-pub use alone::{shut_all_but, unheard_but};
+pub use alone::{idle_but, shut_all_but, unheard_but};
 pub use clips::{Plays, notes, notes_between};
 pub use engine::{Note, Then};
 pub use guest::Guest;

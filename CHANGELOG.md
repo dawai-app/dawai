@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- A saved rack can take the place of a track's sound, and comes in no louder than the sound it replaces. ([#1947](https://github.com/dawai-app/dawai/pull/1947))
+- History says which macros were removed and which knobs were unpinned when several go at once, such as "removed 2 macros, unpinned 3". ([#1951](https://github.com/dawai-app/dawai/pull/1951))
 - The last hints show in the bar at the bottom, not in a box beside the pointer. ([#1944](https://github.com/dawai-app/dawai/pull/1944))
 - For building dawai: a screen test covers leaving a graph with a rack chosen, so the blank window can't come back. Tests only. ([#1945](https://github.com/dawai-app/dawai/pull/1945))
 - A rack can be saved from a window, is listed for every window, and can be added to any song. ([#1943](https://github.com/dawai-app/dawai/pull/1943))
