@@ -28,6 +28,7 @@
 .frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
 /* A list of names that scrolls would cut off what stands outside them. */
 .frame .graph-rail [data-can] { outline-offset: -2px; }
+.frame .graph-rail [data-can]:focus-visible { outline-offset: -4px; }
 /* The keyboard's ring stands off, so it isn't taken for the pointer's. */
 .frame [data-can]:focus-visible { outline-offset: 3px; }
 .frame [data-can].knob .face:focus-visible { outline-offset: 2px; }
