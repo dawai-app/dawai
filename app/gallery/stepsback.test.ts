@@ -15,7 +15,8 @@ const looks = (it: Locator) => it.evaluate((e, dim) => {
   for (let x: Element | null = e; x; x = x.parentElement) if (getComputedStyle(x).opacity === "0") return "unseen";
   return s.color === dim && s.backgroundColor === "rgba(0, 0, 0, 0)" ? "quiet" : "bright";
 }, rgb(colours.dim));
-const rooms = (page: Page, what: string) => page.locator(what).evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); }));
+/** Where the buttons stand in what they're in, however far that has scrolled. */
+const rooms = (inside: Locator) => inside.evaluate((box) => { const at = box.getBoundingClientRect(); return [...box.querySelectorAll(".two button, .launches button, .stop")].map((e) => { const r = e.getBoundingClientRect(); return [r.x - at.x, r.y - at.y, r.width, r.height].map(Math.round).join(); }); });
 
 test("in Song a row's Mute, Solo and clip buttons step back until it's pointed at, chosen or has the keyboard", async () => {
   const { page, faults } = await gallery.open("view=Song&state=live");
@@ -24,7 +25,7 @@ test("in Song a row's Mute, Solo and clip buttons step back until it's pointed a
   await rows.first().waitFor();
   await page.mouse.move(0, 0);
   await settled(page);
-  const before = await rooms(page, ".song-track .head button");
+  const before = await rooms(other);
   assert.deepEqual(await of(other), ["quiet", "quiet", "unseen", "bright"]);
   assert.equal(await looks(chosen.locator(".solo")), "bright");
   assert.deepEqual(await problems(page), []);
@@ -34,7 +35,7 @@ test("in Song a row's Mute, Solo and clip buttons step back until it's pointed a
   await settled(page);
   assert.deepEqual((await of(other)).slice(0, 2), ["bright", "bright"]);
   assert.notEqual(await looks(other.locator(".launch:not(.playing, .waiting)").first()), "unseen");
-  assert.deepEqual(await rooms(page, ".song-track .head button"), before);
+  assert.deepEqual(await rooms(other), before);
   // The keyboard.
   await page.mouse.move(0, 0);
   await other.locator(".solo").focus();
@@ -53,12 +54,11 @@ test("under the clips a column steps back until its name, a clip or its mixer is
   const i = chosen === 1 ? 2 : 1;
   await page.mouse.move(0, 0);
   await settled(page);
-  const before = await rooms(page, ".clips .strip button, .clips .stops button");
+  const clips = page.locator(".clips"), before = await rooms(clips);
   assert.deepEqual(await of(i), ["quiet", "quiet", "quiet"]);
   assert.deepEqual((await of(chosen)).slice(0, 2), ["bright", "bright"]);
   const scene = page.locator(".clips .rows .row-launch .button").first();
   assert.equal(await looks(scene), "quiet");
-  assert.equal(await looks(page.locator(".mx-add .button")), "quiet");
   assert.deepEqual(await problems(page), []);
   for (const at of [names.nth(i), page.locator(`.clips .cell[data-slot="${i}:0"]`), strips.nth(i)]) {
     await page.mouse.move(0, 0);
@@ -66,7 +66,7 @@ test("under the clips a column steps back until its name, a clip or its mixer is
     await settled(page);
     assert.deepEqual(await of(i), ["bright", "bright", "bright"]);
   }
-  assert.deepEqual(await rooms(page, ".clips .strip button, .clips .stops button"), before);
+  assert.deepEqual(await rooms(clips), before);
   await page.mouse.move(0, 0);
   await names.nth(i).focus();
   await settled(page);
@@ -74,8 +74,26 @@ test("under the clips a column steps back until its name, a clip or its mixer is
   await scene.focus();
   await settled(page);
   assert.deepEqual(await of(i), ["quiet", "quiet", "quiet"]);
-  await page.locator(".clips-master").hover();
-  await settled(page);
-  assert.equal(await looks(page.locator(".mx-add .button")), "bright");
   assert.deepEqual(faults, []);
+});
+
+test("Master's \"+ Add\" steps back until Master is pointed at, chosen or has the keyboard", async () => {
+  for (const [view, master] of [["Song", ".master-row"], ["Clips", ".clips-master"]] as const) {
+    const { page, faults } = await gallery.open(`view=${view}&pretend=master`), add = page.getByRole("button", { name: "+ Add to Master" });
+    await add.waitFor();
+    await page.mouse.move(0, 0);
+    await settled(page);
+    assert.equal(await looks(add), "quiet", view);
+    assert.deepEqual(await problems(page), []);
+    await page.mouse.move(0, 0);
+    await page.locator(master).hover();
+    await settled(page);
+    assert.equal(await looks(add), "bright", view);
+    await page.mouse.move(0, 0);
+    await add.focus();
+    await settled(page);
+    assert.equal(await looks(add), "bright", view);
+    assert.deepEqual(faults, []);
+    await gallery.done(page);
+  }
 });
