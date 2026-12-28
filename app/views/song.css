@@ -45,8 +45,9 @@
 .head > :first-child { grid-area: 1 / 1; }
 .head > .more-button { grid-area: 1 / 2; }
 .head > .launches { grid-area: 1 / 3; }
-/* While the ⋯ and the clips' buttons are out of sight (quiet.css), a long name has their room too. */
-.song-track:not(.selected, :hover, :focus-within) .head:not(:has(.more-button :popover-open, .launches > :is(.playing, .unheard, .waiting))) > .track-name { grid-column: 1 / 4; }
+/* While the ⋯ and the clips' buttons are out of sight (quiet.css), a long name has their room too. It's only as wide as its
+   words, so a click in its middle isn't on the hidden ⋯, which is there once it's pointed at. 78: the least a name ever has. */
+.song-track:not(.selected, :hover, :focus-within) .head:not(:has(.more-button :popover-open, .launches > :is(.playing, .unheard, .waiting))) > .track-name:not([data-selected]) { grid-column: 1 / 4; justify-self: start; min-width: 78px; max-width: 100%; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .launches { display: flex; gap: 3px; }
 .head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
