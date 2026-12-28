@@ -23,6 +23,18 @@ interface Held { name: string; colour?: number; x: number; y: number; aim: Aim }
 export interface Carried { name: string; colour?: number; aim: (pointer: Point) => Aim | undefined; begin?: () => void }
 
 const EDGE = 36, STEP = 14; // near an edge of what scrolls, it goes on
+/** Takes what scrolls under the pointer on, if the pointer is near its edge. Says whether anything moved. */
+export function scrollAt(pointer: Point) {
+  let moved = false;
+  for (let e = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null; e; e = e.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
+    const r = e.getBoundingClientRect(), left = e.scrollLeft, top = e.scrollTop;
+    e.scrollLeft += pointer.x > r.right - EDGE ? STEP : pointer.x < r.left + EDGE ? -STEP : 0;
+    e.scrollTop += pointer.y > r.bottom - EDGE ? STEP : pointer.y < r.top + EDGE ? -STEP : 0;
+    moved ||= left !== e.scrollLeft || top !== e.scrollTop;
+  }
+  return moved;
+}
 
 /** `onMoved`: it's on another track now. `place`: puts an LFO or envelope that far from where it stands. */
 export interface Moves {
@@ -56,15 +68,7 @@ export function useCarry() {
       hold({ name, colour, ...pointer, aim });
     };
     const scroll = () => {
-      let moved = false;
-      for (let e = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null; e; e = e.parentElement) {
-        if (!/auto|scroll/.test(getComputedStyle(e).overflow)) continue;
-        const r = e.getBoundingClientRect(), left = e.scrollLeft, top = e.scrollTop;
-        e.scrollLeft += pointer.x > r.right - EDGE ? STEP : pointer.x < r.left + EDGE ? -STEP : 0;
-        e.scrollTop += pointer.y > r.bottom - EDGE ? STEP : pointer.y < r.top + EDGE ? -STEP : 0;
-        moved ||= left !== e.scrollLeft || top !== e.scrollTop;
-      }
-      if (moved) look();
+      if (scrollAt(pointer)) look();
       frame = requestAnimationFrame(scroll);
     };
     stop.current = follow(e, {
