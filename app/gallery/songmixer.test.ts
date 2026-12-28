@@ -86,6 +86,9 @@ test("with more than four sends a row has three and then the rest behind a butto
   assert.equal(await row(page, ids.kick).locator(".song-sends > .send").count(), 3);
   const more = page.getByRole("button", { name: /^\+3 more sends of Keys: / });
   assert.equal(await more.innerText(), "+3");
+  // Dim on a track that uses none of those behind it, bright on one that does.
+  const colour = (track: string) => page.getByRole("button", { name: new RegExp(`^\\+3 more sends of ${track}: `) }).evaluate((e) => getComputedStyle(e).color);
+  assert.notEqual(await colour("Kick"), await colour("Keys"));
   await more.click();
   const all = page.getByRole("group", { name: "All sends of Keys" });
   await all.waitFor();

@@ -54,6 +54,7 @@
 .song-sends { grid-area: 1 / 4 / span 2; display: flex; gap: 2px; align-items: center; justify-content: start; }
 .song-sends > * { flex: none; width: 24px; }
 .song-sends .send-more > .where > .button { min-width: 24px; min-height: 24px; padding: 0; }
+.song-sends .send-more.idle > .where > .button { color: var(--dim); } /* none of those is used */
 /* One with nothing in it is out of sight until its track is pointed at, chosen or has the keyboard. It's still reached. */
 .song-sends > .send.empty { opacity: 0; }
 .song-track:is(.selected, :hover, :focus-within) .song-sends > .send.empty { opacity: 1; }
