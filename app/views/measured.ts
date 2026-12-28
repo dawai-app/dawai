@@ -8,10 +8,11 @@ type ByWhat = Partial<Record<What, Done>>;
 
 /** `what`: chosen in the menu. `latest`: the newest of each that has ended well, `before`: the one before that, and
  *  `pinned`: the one kept with "Compare with this". `last`: the newest of either. All of one song, `of`. */
-export interface MeasureState { what: What; of?: string; last?: Done; latest: ByWhat; before: ByWhat; pinned: ByWhat; closed?: number }
+export interface MeasureState { what: What; of?: string; songAt?: { measuring: number; at: number }; last?: Done; latest: ByWhat; before: ByWhat; pinned: ByWhat; closed?: number }
 export const NOTHING_MEASURED: MeasureState = { what: "song", latest: {}, before: {}, pinned: {} };
 
-/** With what dawai says now. The same object if that's nothing new. */
+/** With what dawai says now. The same object if that's nothing new. `songAt`: when this window got the newest of the whole
+ *  song. dawai sends no time, so one that was there when the window first heard of the song has none. */
 export function kept(was: MeasureState, says: Measurements | undefined): MeasureState {
   if (!says) return was;
   const state = was.of === says.of ? was : { ...NOTHING_MEASURED, what: was.what, of: says.of };
@@ -20,7 +21,7 @@ export function kept(was: MeasureState, says: Measurements | undefined): Measure
   const had = state.latest[now.what];
   // The same one again, such as after the connection was away.
   if (had?.measuring === now.measuring) return state.last?.measuring === now.measuring ? state : { ...state, last: had };
-  return { ...state, last: now, latest: { ...state.latest, [now.what]: now }, before: had ? { ...state.before, [now.what]: had } : state.before };
+  return { ...state, ...(now.what === "song" && was.of === says.of && { songAt: { measuring: now.measuring, at: Date.now() } }), last: now, latest: { ...state.latest, [now.what]: now }, before: had ? { ...state.before, [now.what]: had } : state.before };
 }
 
 /** What "was" comes from, beside these numbers: never a measurement of the other length. */

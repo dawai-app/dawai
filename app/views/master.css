@@ -1,7 +1,4 @@
-/* The Master tab. */
-/* Loudness and the limiter, in the Master tab. */
-/* Every heading in the tab has as much above it and under it as those of the Agents tab. */
-.side > .scrolls:has(> .mastering) { grid-template-columns: minmax(0, 1fr); }
+/* Loudness and the limiter, in the Loudness panel. */
 .mastering, .mastering > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .mastering { gap: 14px; }
 .mastering .heading, .export > .heading, .measurements > .heading { margin-bottom: -4px; }
@@ -13,7 +10,7 @@
 .mastering .menu, .measurements .menu { min-width: 0; }
 .mastering .menu select, .measurements .menu select { width: 100%; min-width: 0; }
 
-/* Export, in the Master tab. */
+/* Export, in the Loudness panel. */
 .export, .export-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .export .refusal { margin: 0; }
 .export .pair { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
