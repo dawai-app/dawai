@@ -108,7 +108,7 @@ test("Master is the last row, stays in sight, and opens below from its name or a
   const { page, faults } = await open();
   await page.setViewportSize({ width: 1080, height: 600 });
   await answered(page);
-  const row_ = page.locator(".master-row"), name = button(page, "Master: show its sound"), panel = page.locator(".editor");
+  const row_ = page.locator(".master-row"), name = button(page, "Master: open its panel"), panel = page.locator(".editor");
   const inSight = () => row_.evaluate((e) => { const a = e.getBoundingClientRect(), b = e.closest(".song")!.getBoundingClientRect(); return Math.round(b.bottom - a.bottom); });
   assert.equal(await inSight(), 0);
   assert.equal(await row_.evaluate((e) => e.getBoundingClientRect().height), 57, "a line high, under its edge");
@@ -182,7 +182,7 @@ test("a track has its tab again after a visit to Master's row", async () => {
   const bass = row(page, ids.bass).locator(".track-name");
   await bass.click();
   await tab("Notes");
-  await button(page, "Master: show its sound").click();
+  await button(page, "Master: open its panel").click();
   await tab("Sound");
   await bass.click();
   await tab("Notes");

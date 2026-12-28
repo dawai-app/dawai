@@ -101,11 +101,9 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
     // In a low window the mixer has gone, with the letter that had the keyboard.
     if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
   };
-  /** Master's name does as a track's does. It opens on its sound, as its button says. */
+  /** Master's name does as a track's does: the tab that's open stays. Where Master hasn't got it, it shows its sound. */
   const pressMaster = (device?: string) => {
     if (device !== undefined) return openSound(p.part.open, "main", { box: device });
-    // Notes and Stutter it hasn't got, so those stay chosen for the next track.
-    if (!(open && selected === "main") && p.tab === "automation") p.onTab("sound");
     openOn("main");
   };
   /** A clip that's opened: its notes, if the panel was shut. */
