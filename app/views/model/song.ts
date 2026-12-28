@@ -140,8 +140,9 @@ export interface TrackActs {
   find?: (text: string, kind?: "node") => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
   /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `instead`: `to` has
    *  a sound, and this takes its place. `wrong`: why nothing was added. */
-  /** `place`: an effect goes exactly there on the track, and not to the end. */
-  addSound: (what: Given | FromFolder, to?: string, instead?: boolean, place?: Place) => Promise<{ id?: string; wrong?: string } | void> | void;
+  /** `place`: an effect goes exactly there on the track, and not to the end. `row`: `what` is a sample, and `to` also gets a
+   *  clip there that plays it once: a row's id, or "new" for a row that's to be made. */
+  addSound: (what: Given | FromFolder, to?: string, instead?: boolean, place?: Place, row?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   /** One node, by what it is, into a track or a box or after a node. `name` and `where` are what's said of it. `id`: the new
    *  node. `wrong`: why nothing was added. */

@@ -521,6 +521,8 @@ export class Pretend {
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
     if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
     else if (sound) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
+    const clip = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "put_clip");
+    if (clip && !this.acts) this.#clip(clip as unknown as { name: string; loop: number; from: number; to: { in: Id; row: string }; notes: { at: number; pitch: number; len: number; vel: number }[] });
     const node = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_node");
     if (node && !this.acts) this.#node(node as unknown as { is: string; in?: Id; after?: Id });
     // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
@@ -713,6 +715,18 @@ export class Pretend {
     const only = sound === "clap" ? { lowest: 39, highest: 39 } : undefined;
     const made: Thing[] = [...new_, { id: box, kind: "node", in: track, is: "notes", name, on: true, x: 0, y: 0, ...(only && { set: only }) }, ...(into.length ? into : mute ? [mute.id] : []).map((to) => wire(box, to))];
     this.acts = { did: [...all.filter((t) => old.has(t.id)).reverse().map((gone) => ({ gone })), ...made.map((thing) => ({ made: thing }))], ids: { "?new": track } };
+  }
+
+  /** A clip in a track's row, with its notes. "new": in a row that's made for it. */
+  #clip({ name, loop, from, to, notes }: { name: string; loop: number; from: number; to: { in: Id; row: string }; notes: { at: number; pitch: number; len: number; vel: number }[] }) {
+    const rows = [...this.song.values()].filter((t) => t.kind === "row").length;
+    const row = (to.row === "new" ? `r${this.#ids++}` : to.row) as Id, clip = `c${this.#ids++}` as Id;
+    const made: Thing[] = [
+      ...(to.row === "new" ? [{ id: row, kind: "row", name: "", order: rows + 1 } as Thing] : []),
+      { id: clip, kind: "clip", in: to.in, name, loop, from, row } as Thing,
+      ...notes.map((n) => ({ id: `x${this.#ids++}` as Id, kind: "note", in: clip, ...n }) as Thing),
+    ];
+    this.acts = { did: made.map((thing) => ({ made: thing })), ids: { "?clip": clip } };
   }
 
   /** One node where it was asked for: before what holds it ends, or right after a node. A source on a track gets a box. */
