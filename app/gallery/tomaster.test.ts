@@ -95,8 +95,8 @@ test("Escape shuts what's open on top first, and in a text box Shift M writes an
   await has(page, name(page, "bass"));
 
   await page.keyboard.press("/");
-  const search = page.getByRole("searchbox").or(page.getByRole("textbox", { name: "Search sounds" })).first();
-  await has(page, search);
+  const search = page.locator("input:focus"); // the browser's search
+  await search.waitFor();
   await page.keyboard.press("Shift+M");
   assert.equal(await search.inputValue(), "M");
   assert.equal(await panel(page).count(), 0);
