@@ -12,6 +12,7 @@ use std::thread;
 mod bars;
 mod copies;
 mod landings;
+mod racks;
 mod saving;
 mod slices;
 mod slow;
@@ -37,6 +38,10 @@ struct Stand {
     unsaved: Option<String>,
     /// Each call that began or ended, in order: `true` for one that began.
     calls: Vec<bool>,
+    /// How saving a rack goes. Without it this dawai has none.
+    saves_racks: Option<racks::Saves>,
+    /// The racks that got a line in History.
+    lines: Vec<String>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -162,6 +167,16 @@ impl Dawai for Stand {
         Ok(songs())
     }
 
+    fn saves_rack(&self, _: Id, name: &str) -> Result<crate::SavesRack, Refusal> {
+        let no = || Refusal::new("This dawai has no saved racks", "Do without");
+        let (saves, name) = (self.saves_racks.clone().ok_or_else(no)?, name.to_string());
+        Ok(Box::new(move || saves(&name)))
+    }
+
+    fn a_rack_was_saved(&mut self, _: &Who, rack: &str) {
+        self.lines.push(rack.into());
+    }
+
     fn cant_save(&self) -> Option<String> {
         self.unsaved.clone()
     }
@@ -191,6 +206,8 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         saves: VecDeque::new(),
         unsaved: None,
         calls: vec![],
+        saves_racks: None,
+        lines: vec![],
     }));
     let song = stand.clone();
     let bell = Bell::default();

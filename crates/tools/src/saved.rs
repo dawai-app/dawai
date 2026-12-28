@@ -1,5 +1,6 @@
 //! The racks that are saved for every song, as agents find them. Whoever has them hands over the list that's in memory, so
-//! nothing here waits for a disk. An agent can only add one to the song: saving, renaming and removing are a person's, in a window.
+//! nothing here waits for a disk. An agent can add one to the song, and save a new one ([`project`](crate::project)). Renaming,
+//! replacing and removing are a person's, in a window.
 //!
 //! **A name can hold anything,** and so can those of the devices in a rack. They stand in quotes or go through [`from_outside`],
 //! and are cut to a length.
@@ -201,8 +202,7 @@ impl SavedRacks {
     fn names(&self) -> String {
         let mut names: Vec<String> = self.all().iter().map(|one| called(&one.name)).collect();
         match names.pop() {
-            None => "There are none. Only the person can save one, with \"Save to browser\" on a rack in dawai's window"
-                .into(),
+            None => "There are none yet".into(),
             Some(_) if names.len() >= NAMES => {
                 "`find` with \"kind\": \"sound\" lists them all".into()
             }
