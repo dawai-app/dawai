@@ -157,7 +157,7 @@ test("what of Master's devices doesn't fit is behind “+N more”, red if one o
   const seen = await devices(page).locator(":scope > button:visible").count(), hidden = await all.count() - seen;
   assert.ok(seen > 0 && hidden > 0);
   assert.equal(await more.innerText(), `+${hidden} more`);
-  assert.match((await more.getAttribute("title"))!, /Long filter 8/);
+  assert.match((await more.getAttribute("data-hint"))!, /Long filter 8/);
   // Whole ones only, and both buttons inside the row.
   const line = (await page.locator(".master-line").boundingBox())!;
   for (const e of [...await devices(page).locator(":scope > button:visible").all(), more, add]) {

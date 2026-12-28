@@ -26,7 +26,7 @@ export function Mixer({ song, now, act, selected, device, onPress }: Given & { s
         <span />
         <span className="dim">Output</span>
         {sends.map((t) => (
-          <button key={t.id} type="button" className="mx-to" data-drop-track={t.id} title={t.name} aria-label={`${letters.get(t.id)}: ${t.name}`} style={trackVars(t.colour)} onClick={() => onPress(t.id)}>
+          <button key={t.id} type="button" className="mx-to" data-drop-track={t.id} aria-label={`${letters.get(t.id)}: ${t.name}`} style={trackVars(t.colour)} onClick={() => onPress(t.id)}>
             <b className="send-letter">{letters.get(t.id)}</b> <span>{t.name}</span>
           </button>
         ))}
@@ -45,7 +45,7 @@ export function Mixer({ song, now, act, selected, device, onPress }: Given & { s
 function Name({ act, track: t, letter, selected, onPress }: { act: Act; track: Track; letter?: string; selected: boolean; onPress: () => void }) {
   const { props, menu } = useLeavingMenu(act, t);
   return (<>
-    <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} title={t.name} onClick={onPress} {...props}>
+    <button type="button" className="mx-name" data-drop-track={t.id} aria-pressed={selected} aria-label={`${letter ? `${letter}, ` : ""}${nameAloud(t)}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={onPress} {...props}>
       <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
     </button>
     {menu}
@@ -57,7 +57,7 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
   /** Why one of them can't be turned. */
   const still = (stays: boolean | undefined, what: "level" | "pan") => {
     const says = stays ? `Something else had this ${what}, so it can’t be turned before ${t.name} goes.` : undefined;
-    return says ? { title: says, role: "group", "aria-label": says } : {};
+    return says ? { "data-hint": says, role: "group", "aria-label": says } : {};
   };
   return (
     <div className={"mx-column mx-strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
@@ -144,5 +144,5 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
 /** A device that's removed and still heard: looked at, and cancelled. */
 export function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
   const why = whyLeaving({ name: node.name, leaving })!, { props, menu } = useMenu(node.name, [cancelItem(act, leaving)]);
-  return (<><button type="button" className="going" title={why} aria-label={`${node.name}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
+  return (<><button type="button" className="going" data-hint={why} aria-label={`${node.name}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
 }

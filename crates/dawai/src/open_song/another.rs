@@ -160,6 +160,7 @@ impl OpenSong {
         self.works = old.works.take();
         self.reads_files = old.reads_files.take();
         self.guests.folders = old.guests.folders.take();
+        self.racks = old.racks.take();
         self.keeping = old.keeping.take();
         self.exports = old.exports.take();
         self.measurements = old.measurements.take();

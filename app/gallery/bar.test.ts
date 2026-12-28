@@ -30,6 +30,16 @@ test("it says what's pointed at or reached, and why it can't be pressed", async 
   assert.deepEqual(faults, []);
 });
 
+test("a track's name reached by the keyboard is in the bar, and no box comes however long it rests", async () => {
+  const { page, faults } = await gallery.own("view=Sound", (page) => page.clock.install()), name = page.locator(".graph-rail .track-name").first();
+  await name.focus();
+  await page.clock.runFor(2000);
+  await says(page, (await name.getAttribute("aria-label"))!);
+  assert.equal(await page.locator(":popover-open, [title]").count(), 0);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("a button that's switched off says why too", async () => {
   const { page, faults } = await gallery.open("view=Song&open=bass&tab=notes"), quantize = page.getByRole("button", { name: "Quantize", exact: true });
   await page.getByRole("button", { name: /^Grid: / }).first().waitFor();

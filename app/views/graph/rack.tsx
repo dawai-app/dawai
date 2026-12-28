@@ -132,14 +132,14 @@ export function RackFrame({ far, rack, open, onFold, onSwitch, selected, state, 
         {renaming ? <Rename label={`Name of ${rack.name}`} name={rack.name} onDone={onRename} /> : (
           <button type="button" className="rack-name" data-item aria-pressed={selected} onClick={onPress} onDoubleClick={() => onFold(!open)} {...props}
             aria-label={[rack.name, "rack", state, !open && `with ${inside}`].filter(Boolean).join(", ")}>
-            <Icon name="rack" /><b title={rack.name}>{rack.name}</b>
+            <Icon name="rack" /><b>{rack.name}</b>
           </button>
         )}
         {(bad || far) && state && <span className="state">{state}</span>}
-        <button type="button" className="rack-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Open"} ${rack.name}`} title={open ? "Fold" : "Open"} onClick={() => onFold(!open)}><Icon name={open ? "down" : "right"} /></button>
+        <button type="button" className="rack-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Open"} ${rack.name}`} onClick={() => onFold(!open)}><Icon name={open ? "down" : "right"} /></button>
         {!far && <button type="button" className="rack-switch" aria-pressed={!rack.off} aria-label={`${rack.name} on`} onClick={onSwitch}>{rack.off ? "Off" : "On"}</button>}
       </header>
-      {!far && (open || rack.knobs.length > 0) && <div className="knobs">{knobs}{open && <span className="add-knob"><Button small label="Add a knob" title="Add a knob to this rack." onPress={onAddKnob}>+ Knob</Button></span>}</div>}
+      {!far && (open || rack.knobs.length > 0) && <div className="knobs">{knobs}{open && <span className="add-knob"><Button small label="Add a knob" onPress={onAddKnob}>+ Knob</Button></span>}</div>}
       {!far && !open && <p className="rack-inside">{inside}</p>}
       {waits.map((w) => <p key={w.id} className="rack-waits"><Mark who={w.who.who} />{`${w.name}: ${w.who.text}`}</p>)}
       {open && <div className="rack-row">{children}</div>}

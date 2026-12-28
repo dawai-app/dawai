@@ -338,7 +338,7 @@ for (const [name, who, says] of [["you", "", "1.6 kHz, automation off"], ["an ag
     await hand(page, who, false);
     const words = page.getByText("Automation off: 1.6 kHz"), button = page.getByRole("button", { name: "Re-enable: Filter: Cutoff" });
     await words.waitFor();
-    assert.equal(await words.getAttribute("title"), says);
+    assert.equal(await words.getAttribute("data-hint"), says);
     assert.equal(await lane(page).getByText("Overridden by").count(), 0);
     assert.match((await lane(page).getByRole("img").getAttribute("aria-label"))!, /Automation off\./);
     assert.deepEqual(await problems(page), []);

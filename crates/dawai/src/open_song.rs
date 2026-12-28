@@ -5,12 +5,12 @@ use crate::bring_in::Importer;
 use crate::browser::Browser;
 use crate::exports::STOPS;
 use crate::fresh::Fresh;
-use crate::from_window::{Came, FromWindow, no_more_files};
+use crate::from_window::{Came, CameIn, FromWindow, no_more_files};
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
 use crate::memory::{Full, Memory, Still};
-use crate::racks::RackToSave;
+use crate::racks::{RackToSave, Racks};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -20,7 +20,7 @@ use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use measure::LatelyMeter;
 use song::saving::{Note, Opened, Samples, Saver, Trouble};
-use song::{AddSample, By, Fact, Id, Kind, People, Records, Refusal, Song, Step, Value, Who};
+use song::{By, Fact, Id, Kind, People, Records, Refusal, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press,
@@ -148,6 +148,8 @@ pub struct OpenSong {
     fresh: Option<Fresh>,
     /// The files that windows bring, each by the number of its connection, for as long as that's open.
     came: BTreeMap<u64, Arc<Came>>,
+    /// Those that are kept for every song.
+    racks: Option<Racks>,
     /// Reads the files that agents bring in. The Mac can ask the person first, and then this waits until they answer.
     reads_files: Option<Renders>,
     /// The person's home folder, for a file that begins with `~/`.
@@ -516,6 +518,7 @@ impl OpenSong {
             samples: None,
             fresh: None,
             came: BTreeMap::new(),
+            racks: None,
             reads_files: None,
             home: std::env::home_dir(),
             reader: None,
@@ -626,6 +629,29 @@ impl OpenSong {
     /// called that saves it, if it's one. The song isn't changed.
     pub fn rack_to_save(&self, rack: Id, by: Option<&str>) -> Result<RackToSave, Refusal> {
         RackToSave::new(self.stage.song().records(), self.samples.clone(), rack, by)
+    }
+
+    /// From here on a person can use the racks they saved.
+    pub fn has_racks(&mut self, racks: Racks) {
+        self.racks = Some(racks);
+    }
+
+    /// The rest of it is for another thread.
+    pub(crate) fn does_to_racks(
+        &self,
+        wants: link::OfRacks,
+    ) -> Option<Box<dyn FnOnce() -> link::SongsWent + Send>> {
+        let racks = self.racks.as_ref()?;
+        Some(racks.does(wants, |rack| self.rack_to_save(rack, None)))
+    }
+
+    /// Where a window's files go.
+    fn takes_in(&mut self, what: &str) -> Result<Fresh, link::NotTaken> {
+        self.fresh().map_err(|_| {
+            let wrong = format!("This song isn't saved in a folder, so it can't take in {what}");
+            let fix = "Open a song that is, or make a new one";
+            link::NotTaken::new(link::Cant::NoFolder, wrong, fix)
+        })
     }
 
     /// Where agents connect, or why they can't, for a person who wants to connect one.
@@ -2870,19 +2896,44 @@ impl link::Dawai for OpenSong {
         line: u64,
         name: &str,
     ) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
-        let fresh = self.fresh().map_err(|_| {
-            let wrong = "This song isn't saved in a folder, so it can't take in files";
-            let fix = "Open a song that is, or make a new one";
-            link::NotTaken::new(link::Cant::NoFolder, wrong, fix)
-        })?;
+        let fresh = self.takes_in("files")?;
         let came = Arc::<Came>::default();
         self.came.insert(line, came.clone());
         Ok(Box::new(FromWindow::new(name, fresh, came)))
     }
 
-    fn brought(&self, line: u64) -> Option<AddSample> {
-        let one = self.came.get(&line)?.one.get()?;
-        Some(tools::sample_of(one, self.stage.song().records()))
+    fn takes_rack(
+        &mut self,
+        line: u64,
+        saved: u64,
+        instead: Option<Id>,
+    ) -> Result<Box<dyn link::BringsRack>, link::NotTaken> {
+        if instead.is_some() {
+            let wrong = "A saved rack can't take the place of a sound yet";
+            let fix = "Take the old sound out first";
+            return Err(link::NotTaken::new(link::Cant::Gone, wrong, fix));
+        }
+        let racks = self.racks.clone().ok_or_else(|| {
+            let wrong = "This dawai has no saved racks";
+            link::NotTaken::new(link::Cant::Gone, wrong, "Quit dawai and open it again")
+        })?;
+        let came = Arc::<Came>::default();
+        let comes = racks.comes(saved, || self.takes_in("a rack with samples"), came.clone())?;
+        self.came.insert(line, came);
+        Ok(comes)
+    }
+
+    fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
+        self.racks.as_ref()?.now(known)
+    }
+
+    fn brought(&self, line: u64) -> Option<link::Brought> {
+        Some(match self.came.get(&line)?.one.get()? {
+            CameIn::File(one) => {
+                link::Brought::File(tools::sample_of(one, self.stage.song().records()))
+            }
+            CameIn::Rack(rack, _) => link::Brought::Rack(rack.clone()),
+        })
     }
 
     fn file_goes(&mut self, line: u64) {
@@ -2900,8 +2951,12 @@ impl link::Dawai for OpenSong {
         file: u64,
     ) -> Result<Option<Asked>, Refused> {
         let came = self.came.get(&file).cloned();
-        let one = came.as_ref().and_then(|came| came.one.get());
-        let new: Vec<&BroughtIn> = one.map(|one| &one.new).into_iter().collect();
+        let all = match came.as_ref().and_then(|came| came.one.get()) {
+            Some(CameIn::File(one)) => std::slice::from_ref(one),
+            Some(CameIn::Rack(_, all)) => all,
+            None => &[],
+        };
+        let new: Vec<&BroughtIn> = all.iter().map(|one| &one.new).collect();
         self.edit_with(steps, ask, &new)
     }
 

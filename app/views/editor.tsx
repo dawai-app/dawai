@@ -222,7 +222,7 @@ function ClipName({ name }: { name: string }) {
     look();
     return () => watch.disconnect();
   }, [name]);
-  return <span ref={ref} className="clip-name" title={name}>{name}</span>;
+  return <span ref={ref} className="clip-name" data-hint={name}>{name}</span>;
 }
 
 /** What runs along the song, below Song: as wide as the lanes above, and scrolled and zoomed with them. */

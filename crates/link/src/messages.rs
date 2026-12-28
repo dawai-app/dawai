@@ -3,6 +3,7 @@
 use crate::edits::Told;
 use crate::files::NotTaken;
 use crate::picks::CantPick;
+use crate::racks;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
@@ -23,6 +24,7 @@ use stage::{
     TrackPlays, TurnedOn, Waiting, Waits, note_tools,
 };
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use time::Ticks;
 
 /// Someone who works on the song. `id` is permanent, and is who a change is by.
@@ -101,6 +103,11 @@ pub fn read(file: &str, name: &str, same: Option<Id>) -> Vec<u8> {
         read["same"] = same.to_string().into();
     }
     text(&read)
+}
+
+/// The same of a saved rack.
+pub fn read_rack(saved: u64, name: &str) -> Vec<u8> {
+    text(&json!({"is": "read", "saved": saved, "name": name}))
 }
 
 /// The shape of a sound that a window tried. `note`: that window's own number for the press.
@@ -322,6 +329,7 @@ pub fn whole(
         ("failed", &now.failed),
         ("measuring", &now.measuring),
         ("louder", &now.louder),
+        ("racks", &*now.racks),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -394,6 +402,8 @@ pub struct Now {
     pub failed: Json,
     pub measuring: Json,
     pub louder: Json,
+    /// There can be a thousand, and this is copied each time anything is looked at.
+    pub racks: Arc<Json>,
 }
 
 impl Now {
@@ -485,6 +495,7 @@ impl Now {
             ("next", &self.next, &before.next),
             ("exports", &self.exports, &before.exports),
             ("measuring", &self.measuring, &before.measuring),
+            ("racks", &*self.racks, &*before.racks),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -1412,7 +1423,9 @@ impl Answer {
                 }
                 made
             }
-            SongsWent::Shown => json!({"is": "answer", "ask": ask}),
+            SongsWent::Saved(went) => racks::saved(ask, went),
+            SongsWent::NotDone { wrong, fix } => plain(ask, wrong, Some(fix)),
+            SongsWent::Shown | SongsWent::Done => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
                 let mut refused = json!({"is": "refused", "ask": ask, "wrong": wrong});
@@ -1901,7 +1914,6 @@ mod tests {
         Ask, EndedByIt, Place, Recorded, Stage, Things, ToKeep, UndoneBy, When, WhichBars, Writing,
     };
     use std::collections::BTreeSet;
-    use std::sync::Arc;
 
     fn example(name: &str) -> Json {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
@@ -3385,6 +3397,7 @@ mod tests {
     fn a_whole_song_has_what_the_example_has() {
         let example = example("dawai-whole-back");
         let now = Now {
+            racks: Arc::new(example["racks"].clone()),
             people: example["people"].clone(),
             waiting: example["waiting"].clone(),
             plays: example["plays"].clone(),
@@ -3717,6 +3730,10 @@ mod tests {
         let fix = "Look whether it's connected, and then try again";
         let no = NotTaken::new(crate::Cant::NotAnswering, wrong, fix);
         assert_eq!(json(no_file(&no)), example("dawai-no-sound"));
+        assert_eq!(json(read_rack(3, "Growl")), example("dawai-read-rack"));
+        let wrong = "This rack isn't in the browser any more";
+        let no = NotTaken::new(crate::Cant::Gone, wrong, "Choose another one");
+        assert_eq!(json(no_file(&no)), example("dawai-no-rack"));
     }
 
     #[test]
@@ -3741,7 +3758,12 @@ mod tests {
     #[test]
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
-        let source = [include_str!("messages.rs"), include_str!("browse.rs")].concat();
+        let source = [
+            include_str!("messages.rs"),
+            include_str!("browse.rs"),
+            include_str!("racks.rs"),
+        ]
+        .concat();
         let elsewhere = ["dawai-nodes", "dawai-taken-player"]; // the second is in tests/players.rs
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();

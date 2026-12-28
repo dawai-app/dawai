@@ -17,7 +17,7 @@ test("each state says what it is, in every view", async () => {
   for (const [ask, text, quiet] of [["view=Song", "−24 dB", true], ["view=Clips&volume=moved", "−10 dB", false], ["view=Sound&volume=full", "Full", false], ["view=Song&volume=off", "Off", false], ["view=Song&volume=muted", "Muted", false], ["view=Song&volume=none", "No sound", false]] as const) {
     const { page, faults } = await gallery.open(ask);
     assert.equal(await reads(page), text);
-    assert.equal((await page.locator(".volume").getAttribute("title"))!.includes("Starts quiet each time"), quiet, ask);
+    assert.equal((await page.locator(".volume").getAttribute("data-hint"))!.includes("quiet at each start"), quiet, ask);
     assert.deepEqual(await problems(page), [], ask);
     assert.deepEqual(faults, []);
     await gallery.done(page);
@@ -81,7 +81,7 @@ test("a hand moves it: dawai is asked, it isn't an edit, and a double click goes
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
   await slider(page).dblclick();
   await until(page, "−24 dB");
-  assert.equal((await page.locator(".volume").getAttribute("title"))!.includes("Starts quiet each time"), false);
+  assert.equal((await page.locator(".volume").getAttribute("data-hint"))!.includes("quiet at each start"), false);
   // The slider shows that at once, and dawai's answer comes later. Until then the other window's move isn't the last one.
   await page.waitForFunction(() => { const p = (window as unknown as Its).pretend; return p.volume.db === -24 && !p.unanswered; });
   // With no hand on it, it goes where another window puts it, and asks for nothing.

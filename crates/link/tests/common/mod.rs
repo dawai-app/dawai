@@ -67,6 +67,8 @@ pub struct Program {
     pub not_loaded: Vec<(Id, link::NotHere)>,
     pub failed: Vec<link::Failed>,
     pub measurement: Option<link::Measurement>,
+    /// The saved racks, by how often they have changed.
+    pub racks: (u64, link::RacksNow),
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -328,6 +330,9 @@ impl Dawai for Program {
         one.map(|one| one.how = link::MeasurementIs::Cancelled)
             .is_some()
     }
+    fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
+        (self.racks.0 != known).then(|| self.racks.clone())
+    }
     fn takes_file(&mut self, _: u64, _: &str) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
         let no = || link::NotTaken::new(link::Cant::NoFolder, "It can't", "Don't");
         self.takes.take().ok_or_else(no)
@@ -348,7 +353,7 @@ type Job = Box<dyn FnOnce(&mut Program) + Send>;
 enum Work {
     Heard(Heard),
     Job(Job),
-    Songs(SongsAnswer),
+    Songs(SongsAnswer, Job),
     /// Tells windows where it is and how loud, and then whether it goes on asking.
     Place(Sender<bool>),
     Fault,
@@ -404,6 +409,7 @@ impl Desk {
                 not_loaded: vec![],
                 failed: vec![],
                 measurement: None,
+                racks: (1, link::RacksNow::Reading),
                 takes: None,
                 over: 0,
                 here: 0,
@@ -426,7 +432,10 @@ impl Desk {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
                     Work::Heard(heard) => windows.heard_after_fault(heard, &FAULT),
                     Work::Job(job) => job(&mut program),
-                    Work::Songs(answer) => windows.answers(&answer, &program),
+                    Work::Songs(answer, first) => {
+                        first(&mut program);
+                        windows.answers(&answer, &program);
+                    }
                     Work::Place(told) => {
                         windows.tell_place(&mut program);
                         told.send(windows.may_ring()).unwrap();
@@ -473,8 +482,18 @@ impl Desk {
     }
 
     pub fn answers(&self, asked: SongsAsked, went: SongsWent) {
-        let answer = asked.went(went);
-        assert!(self.work.send(Work::Songs(answer)).is_ok());
+        self.answers_with(asked, went, |_| {});
+    }
+
+    /// The same, right after something else has become different that windows are told of.
+    pub fn answers_with(
+        &self,
+        asked: SongsAsked,
+        went: SongsWent,
+        first: impl FnOnce(&mut Program) + Send + 'static,
+    ) {
+        let answer = Work::Songs(asked.went(went), Box::new(first));
+        assert!(self.work.send(answer).is_ok());
     }
 
     /// This is how loud it has been, and the windows are told.

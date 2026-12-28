@@ -1,7 +1,8 @@
 //! Who's let in, coming back after a break, and how a connection ends.
 use common::{Desk, FAULT, PAGE, SECRET, Window, example};
 use link::{
-    App, Beside, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken, PickFor, TakesFile,
+    App, Beside, BringsRack, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken,
+    PickFor, TakesFile,
 };
 use link::{FoundSounds, Listed, WantsSounds};
 use serde_json::{Value, json};
@@ -371,6 +372,62 @@ fn a_sound_from_a_folder_is_only_used_if_all_of_it_came() {
         }
         assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Gone { .. })));
         assert_eq!(was_read.try_iter().count(), usize::from(is_whole));
+    }
+}
+
+/// Goes on until nobody wants it any more.
+struct Endless;
+
+impl BringsRack for Endless {
+    fn brings(&mut self, is_wanted: &dyn Fn() -> bool) -> Result<(), NotTaken> {
+        while is_wanted() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn a_window_that_goes_cancels_the_rack_it_wanted() {
+    let (port, _brought, told) = with_app();
+    let says = |hello: &Value| {
+        let mut window = Window::at(port, Some(PAGE)).unwrap();
+        window.say(hello);
+        window
+    };
+    let mut hello = example("window-hello-rack-instead");
+    hello["secret"] = SECRET.into();
+    let mut window = says(&hello);
+    match told.recv_timeout(LONG) {
+        Ok(Heard::CameForRack {
+            window,
+            saved,
+            instead,
+            takes,
+            ..
+        }) => {
+            let its = (
+                window.as_str(),
+                saved,
+                instead.map(|track| track.to_string()),
+            );
+            let asked = hello["instead"].as_str().map(String::from);
+            assert_eq!(Some(its.0), hello["window"].as_str());
+            assert_eq!((Some(its.1), its.2), (hello["saved"].as_u64(), asked));
+            takes.send(Box::new(Endless)).unwrap();
+        }
+        _ => panic!("the song isn't asked"),
+    }
+    window.close();
+    while window.hear().is_some() {}
+    // It isn't said to be read.
+    assert!(matches!(told.recv_timeout(LONG), Ok(Heard::Gone { .. })));
+
+    for wrong in ["saved", "instead"] {
+        let mut hello = hello.clone();
+        hello[wrong] = "x".into();
+        assert_eq!(says(&hello).hear(), None);
+        assert!(told.try_recv().is_err(), "the song hears nothing of it");
     }
 }
 

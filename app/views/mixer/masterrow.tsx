@@ -82,7 +82,7 @@ function Line({ song, act, master: m, chosen, onPress }: { song: Part["song"]; a
         {going.map((b, i) => <span key={b.node.id} className={items.length + i >= fit ? "gone over" : "gone"}><Gone act={act} box={b} /></span>)}
       </div>
       {/* It's always there to be measured. */}
-      <button ref={more} type="button" className={"master-more" + (wrong ? " bad" : "") + (hidden.length ? "" : " over")} title={hidden.join(", ")}
+      <button ref={more} type="button" className={"master-more" + (wrong ? " bad" : "") + (hidden.length ? "" : " over")} data-hint={hidden.join(", ")}
         aria-label={`+${hidden.length} more on Master${wrong ? ", not all working" : ""}: ${hidden.join(", ")}`} onClick={() => onPress()}>+{hidden.length} more</button>
       {!!act.addNode && !!song.modules?.length && <span ref={plus} className="master-add"><button type="button" className="button small quiet" aria-label="+ Add to Master" onClick={() => setAdding(plus.current!.querySelector("button")!)}>+ Add</button></span>}
       {adding && <AddPanel under={adding} song={song} track={m} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id) => { setAdding(undefined); setAdded(id); }} />}

@@ -488,3 +488,96 @@ test("a rack's knob is pinned from its menu, is in the track's colour in Pinned,
   await dirt.waitFor();
   assert.deepEqual(faults, []);
 });
+
+// A graph that was asked to show a rack has to be able to go, however it goes: the window once went blank.
+test("with a rack or a device in one chosen, the views change and the rack goes, and the window stays", async () => {
+  type Ids = typeof ids;
+  const goes = (page: Page, view: string) => page.locator(".topbar").getByRole("tab", { name: view, exact: true }).click().then(() => settled(page));
+  /** A newer browser answers this with a promise. Here it does in any. */
+  const promises = (page: Page) => page.evaluate(() => {
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how?: boolean | ScrollIntoViewOptions) { was.call(this, how); return Promise.resolve(); } as typeof was;
+  });
+  /** A view with the rack asked for by "Show its rack", which chooses it below or in the graph. */
+  const shown = async (view: string) => {
+    const opened = await gallery.open(`view=${view}&pretend=racks&selected=${ids.bass}`), { page } = opened;
+    await promises(page);
+    const knob = page.getByRole("region", { name: "Pinned" }).locator(`.macro[data-macro="${ids.dirt}"]`).getByRole("slider");
+    await page.evaluate((dirt) => (window as unknown as Its).pretend.by("a2", { set: dirt, field: "pinned", now: true }), ids.dirt);
+    await knob.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Show its rack" }).click();
+    await page.waitForFunction((id) => document.activeElement?.closest("[data-box-id]")?.getAttribute("data-box-id") === id, ids.growl);
+    return opened;
+  };
+  const stays = async ({ page, faults }: Awaited<ReturnType<typeof shown>>, after: string) => {
+    await settled(page);
+    assert.deepEqual(faults, [], after);
+    assert.equal(await page.locator(".topbar").count(), 1, after);
+  };
+  const views = ["Song", "Clips", "Sound"];
+  for (const from of views) {
+    for (const to of views.filter((v) => v !== from)) {
+      const at = await shown(from);
+      await goes(at.page, to);
+      await stays(at, `from ${from} to ${to}`);
+    }
+  }
+  // A device inside it, chosen after that, through all the views and round again.
+  for (const from of views) {
+    const at = await shown(from), { page } = at;
+    await rack(page, ids.growl).getByRole("button", { name: "Open Growl" }).click();
+    await name(page, ids.eq).click();
+    for (const to of [...views, ...views].filter((v) => v !== from)) await goes(page, to);
+    await stays(at, `a device inside, from ${from}`);
+  }
+  // From its card in "Whole song", and away three ways.
+  for (const [how, leaves] of [
+    ["to Clips", (page: Page) => goes(page, "Clips")],
+    ["to Song", (page: Page) => goes(page, "Song")],
+    ["to another track", (page: Page) => page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name: /^Bass(,|$)/ }).click()],
+  ] as const) {
+    const at = await gallery.open("view=Sound&pretend=racks"), { page } = at;
+    await promises(page);
+    await page.getByRole("tab", { name: "Whole song" }).click();
+    await page.locator(`.song-card [data-box-id="${ids.glue}"] [data-item]`).click();
+    await rack(page, ids.glue).waitFor();
+    await leaves(page);
+    // The graph that was asked for the rack is gone: the large one, or with another track that rack.
+    await (how === "to another track" ? rack(page, ids.glue) : page.locator(".graph-main")).waitFor({ state: "detached" });
+    await stays(at, `from its card, ${how}`);
+  }
+  const takenApart = ({ eq, echo, dirt, space, growl }: Ids) => {
+    const p = (window as unknown as Its).pretend, free = [eq, echo, dirt, space].map((id) => ({ set: id, field: "rack", was: growl, now: undefined }));
+    p.by("a2", ...free, { remove: growl });
+  };
+  const removed = ({ filter, eq, echo, duck, dirt, space, growl }: Ids) => {
+    const p = (window as unknown as Its).pretend, gone = [eq, echo, dirt, space, growl];
+    const cables = [...p.song.values()].filter((t) => t.kind === "cable" && gone.some((id) => t.from === id || t.to === id));
+    p.by("a2", ...[...cables.map((c) => c.id), ...gone].map((id) => ({ remove: id as Id })), { make: { id: "?c", kind: "cable", from: filter, to: duck, into: "sound" } });
+  };
+  for (const [how, does] of [
+    ["ungrouped from its menu", async (page: Page) => {
+      // The stand-in knows no music, so it's told what "Ungroup" comes to.
+      await page.evaluate(({ eq, echo, dirt, space, growl }) => {
+        const p = (window as unknown as Its).pretend;
+        p.acts = { did: [...[eq, echo, dirt, space].map((id) => ({ set: id, field: "rack", was: growl, now: undefined })), { gone: p.song.get(growl)! }] as never };
+      }, ids);
+      await key(page, ids.growl, "Meta+Enter");
+      await page.getByRole("menuitem", { name: "Ungroup" }).press("Enter");
+      await answered(page);
+    }],
+    ["grouping undone", async (page: Page) => { await page.evaluate(takenApart, ids); }],
+    ["removed by an agent", async (page: Page) => { await page.evaluate(removed, ids); }],
+    ["another track chosen", async (page: Page) => { await page.getByRole("button", { name: /^Drums(:|$)/ }).first().click(); }],
+  ] as const) {
+    for (const view of views) {
+      const at = await shown(view), { page } = at;
+      await does(page);
+      // It did happen: otherwise there'd be nothing to see.
+      await rack(page, ids.growl).waitFor({ state: "detached" });
+      await stays(at, `${how} in ${view}`);
+      for (const to of views.filter((v) => v !== view)) await goes(page, to);
+      await stays(at, `${how} in ${view}, and then the other views`);
+    }
+  }
+});

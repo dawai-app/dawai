@@ -76,7 +76,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
       <section>
         <LiveList heading="Upcoming changes" count={song.coming.filter((c) => !c.undone).length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => {
-            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="It stays here until its undo lands too. You may hear it before that." />;
+            if (c.undone) return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} when={`undone by ${c.undone}`} past hint="Stays here until its undo lands. You may hear it before that." />;
             const does = running(c) ? "Stop" : "Cancel";
             return <Row key={c.id} id={changeRow(c.id)} who={c.who} on={c.on} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
               {c.waits && <span className="waits">Waits for {c.waits}</span>}
@@ -94,7 +94,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
             {p.note && <span className={p.failed ? "problem" : "dim"}>{p.note}</span>}
             {p.unheard && <span className="dim">{p.unheard}</span>}
             {/* At the end of its own line, next to what it puts right, so that Stop never moves. */}
-            {p.still && <span className="dim" title={p.still.names}>{p.still.text}{p.still.names && <span className="spoken"> {p.still.names}</span>}
+            {p.still && <span className="dim" data-hint={p.still.names}>{p.still.text}{p.still.names && <span className="spoken"> {p.still.names}</span>}
               {p.still.again && <> <Button label={`Restart: ${p.text}`} cannot={notYet(act, "player")} onPress={() => act.startPlayer(p.id)}>Restart</Button></>}</span>}
             {p.onClip && <Button small label={`Convert to notes: ${p.text}`} cannot={notYet(act, "keepNotes")} onPress={() => act.keepNotes(p.id)}>Convert to notes</Button>}
           </Row>)}

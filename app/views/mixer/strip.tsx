@@ -13,7 +13,7 @@ export function Strip({ song, now, act, track: t, chosen, onOpen, onListens }: {
   /** Why one of them can't be turned. It's said to whoever points at it, and to a screen reader. */
   const stays = (still: boolean | undefined, what: "level" | "pan") => {
     const says = still ? `Something else had this ${what}, so it can’t be turned before ${t.name} goes.` : undefined;
-    return says ? { className: "still", title: says, role: "group", "aria-label": says } : { className: "stands" };
+    return says ? { className: "still", "data-hint": says, role: "group", "aria-label": says } : { className: "stands" };
   };
   return (
     <div className={"strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} ref={at} data-drop-track={t.id} data-chosen={chosen || undefined} style={trackVars(t.colour)}>
