@@ -199,7 +199,8 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot,
             const there = tracks[next[0]]!.leaving ? undefined : tracks[next[0]]!.clips[next[1]]?.id;
             const more = [...(can ? [id] : []), ...(there === undefined ? [] : [there])];
             if (more.length) select([...chosen, ...more]);
-            return void toSlot(next);
+            // At once, not once it's drawn: it's there already, and the next arrow goes on from it.
+            return void document.querySelector<HTMLElement>(`.clips [data-slot="${slotName(next)}"] [data-item]`)?.focus();
           }
           if (why || id === undefined) return;
           mine();
