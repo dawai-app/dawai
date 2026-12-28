@@ -271,9 +271,9 @@ fn a_dropped_sound_is_named_with_its_track() {
     let ask = desk.window.asks(undo);
     let undone = desk.window.until(ask).pop().unwrap();
     assert_eq!(undone["change"]["title"], format!("undid: {whole}"));
-    // Without a track to go on, it makes one.
+    // Without a track to go on, it makes one. The sample has the name already, so the track gets a number.
     let made = desk.edits(steps(Value::Null));
-    assert_eq!(made["change"]["title"], "added the track Chop", "{made}");
+    assert_eq!(made["change"]["title"], "added the track Chop 2", "{made}");
 }
 
 #[test]
