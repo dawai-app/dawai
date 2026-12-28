@@ -296,7 +296,7 @@ export function Type({ setting, close, back, first }: { setting: Setting; close:
 }
 
 /** Moves a bar and its peak without React. `ref` goes on the element holding `.fill` and `.peak`. */
-function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) {
+export function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) {
   const shown = useRef(EMPTY);
   // Only when it reads differently from what's there, which a render may have put there. So one that stands still changes nothing.
   const write = (name: string, v: number) => { const { style } = ref.current!, text = v.toFixed(4); if (style.getPropertyValue(name) !== text) style.setProperty(name, text); };
@@ -424,24 +424,29 @@ export function Amount({ ends, showText = true, menu: items, select, ...given }:
 }
 
 /** Something to read, not to move: how far a limiter turns down, a node's own reading, loudness against its aim. */
-export function Reading({ name, text, meter, value, was, from = "left" }: {
+export function Reading({ name, text, says, meter, value, was, from = "left", bare }: {
   name: string;
   text?: string;
+  says?: () => string; // instead of `text`, for words that change by themselves
+  bare?: boolean; // there's nothing to measure, so no bar
   meter?: Meter; // moves by itself
   value?: number; // or stands still
   was?: { at: number; text: string }; // the earlier value, as a mark
   from?: "left" | "right";
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null), words = useRef<HTMLElement>(null);
   useMeter(ref, meter);
+  const write = () => { const now = says?.(); if (now !== undefined && words.current && words.current.textContent !== now) words.current.textContent = now; };
+  useFrame(write);
+  useLayoutEffect(write);
   return (
     <div className="reading">
-      <span className="words"><span>{name}</span>{text && <b>{text}</b>}{was && <span className="dim">was {was.text}</span>}</span>
-      <div ref={ref} className={"well " + from} style={{ "--now": value ?? 0, "--was": was?.at } as CSSProperties} aria-hidden>
+      <span className="words"><span>{name}</span>{says ? <b ref={words} /> : text && <b>{text}</b>}{was && <span className="dim">was {was.text}</span>}</span>
+      {!bare && <div ref={ref} className={"well " + from} style={{ "--now": value ?? 0, "--was": was?.at } as CSSProperties} aria-hidden>
         <i className="fill" />
         {meter && <i className="peak" />}
         {was && <i className="was" />}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import type { Kept } from "../kept.ts";
 import { useChangeTo } from "../changeto.tsx";
 import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
+import { boxReading } from "../turnsdown.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
 import { Picture, Pictured } from "./picture.tsx";
@@ -268,7 +269,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     return { id: n.id, rack: n.rack, aside: !!n.loose, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {returns(n, i)}
-      <div data-part="chain" data-box-id={n.id}>{!far && n.ways && act.sendSound && <Ring from={n.id} sound />}<Box {...does(n, { open: () => onBox(n.id, true) })} name={short ?? n.name} within={boxName(n.inside)} hint={n.lack?.why ?? loose ?? whyLoose(n)} label={n.lack ? `${n.name}, ${n.state}. ${n.lack.why}` : loose ? `${n.name}, ${loose}` : short && [n.name, n.state].filter(Boolean).join(", ")} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)} {...switches(n)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}>{!far && n.ways && act.sendSound && <Ring from={n.id} sound />}<Box {...does(n, { open: () => onBox(n.id, true) })} {...boxReading(n)} name={short ?? n.name} within={boxName(n.inside)} hint={n.lack?.why ?? loose ?? whyLoose(n)} label={n.lack ? `${n.name}, ${n.state}. ${n.lack.why}` : loose ? `${n.name}, ${loose}` : short && [n.name, n.state].filter(Boolean).join(", ")} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)} {...switches(n)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && !outside(k) && control(k, c))}
       {listens(n)}
     </div>

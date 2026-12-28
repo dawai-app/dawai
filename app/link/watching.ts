@@ -28,7 +28,7 @@ export function watching(dawai: { watches(nodes: readonly string[]): void }): ()
     for (const e of now) if (!inSight.has(e)) { inSight.set(e, undefined); sight.observe(e); }
     const seen: Seen[] = [];
     for (const [e, at] of inSight) if (at) seen.push({ device: e.getAttribute("data-watch")!, rank: rank(e), left: at.left, top: at.top });
-    dawai.watches(wanted(seen));
+    dawai.watches(document.hidden ? [] : wanted(seen));
   };
   const often = setInterval(look, OFTEN);
   return () => { clearInterval(often); sight.disconnect(); };

@@ -148,6 +148,8 @@ export class Dawai {
   /** Where cables have the watched settings. The hand goes there from where it was, over the time since the message before. */
   #swings = new Map<string, Swing>();
   #swungAt = 0;
+  /** What the watched devices show, by `shows`: the least and the most. */
+  #readings: NonNullable<PlaceNow["readings"]> = {};
   /** The devices whose controls are in sight, and what this connection was told. */
   #watched: readonly string[] = [];
   #toldWatched = "[]";
@@ -459,6 +461,10 @@ export class Dawai {
     return t === 1 ? s.to : [s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t];
   };
 
+  /** The least and the most that a watched device has shown of one of its numbers, since the message before. Nothing while
+   *  it's at rest. Asked on every frame, to draw it. */
+  reading = (node: Ref, id: string): readonly [number, number] | undefined => this.#readings[node]?.[id];
+
   /** A `place` with the field has every setting that swings. */
   #swung(swings: NonNullable<PlaceNow["swings"]>) {
     const now = this.#clock.now(), long = Math.min(STEP, now - this.#swungAt), next = new Map<string, Swing>();
@@ -653,7 +659,7 @@ export class Dawai {
       case "waveform": return this.waveform?.(m); // it changes nothing that's drawn from `known`
       case "nodes":
         if (this.#shown && JSON.stringify([m.nodes, m.note_tools, m.sounds]) === JSON.stringify([this.#known.nodes, this.#known.noteTools, this.#known.sounds])) return; // so nothing is drawn again
-        this.#shown = new Shown(this.#held, m.nodes, this.moving, this.mover, this.next, this.swing);
+        this.#shown = new Shown(this.#held, m.nodes, this.moving, this.mover, this.next, this.swing, this.reading);
         this.#takes();
         return this.#tell({ nodes: m.nodes, noteTools: m.note_tools, sounds: m.sounds ?? [] });
       case "whole": return this.#whole(m);
@@ -828,6 +834,7 @@ export class Dawai {
     this.#lufs = undefined;
     this.#levels = this.#moving = this.#movers = this.#waits = {};
     this.#swings.clear();
+    this.#readings = {};
     if (this.#held.waits([])) this.#tell({});
   }
   #watchPlace() {
@@ -842,6 +849,7 @@ export class Dawai {
         this.#movers = m.movers;
         this.#waits = m.waits ?? {};
         if (m.swings) this.#swung(m.swings); // without the field it all stays as it's drawn
+        if (m.readings) this.#readings = m.readings; // the same here
         if (this.#held.waits(stillHeard(m, (id) => !!this.#held.is(id, "cable")))) this.#tell({});
         if (m.turn === turn) {
           if (playing) this.#at(m.place, true);
