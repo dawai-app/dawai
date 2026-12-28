@@ -44,9 +44,8 @@ html { overscroll-behavior: none; }
 .frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 36px) + 8px); }
 /* In Clips the mixer is there, which can't be scrolled out from under anything: they stand over the clips, above the Stop
    buttons and left of Master. */
-.clips .stops { anchor-name: --stops; }
 .clips-master { anchor-name: --master; }
-.frame:not(.has-side):has(> .view > .clips-area) > :is(.notices, .put-at) { right: calc(anchor(--master left, 14px) + 8px); bottom: calc(anchor(--stops top, 36px) + 8px); }
+.frame:not(.has-side):has(> .view > .clips-area) > :is(.notices, .put-at) { right: calc(anchor(--master left, 14px) + 8px); bottom: calc(anchor(--stops top, 36px) + 10px); } /* 10: what scrolls sideways has its bar under the mixer */
 .frame:not(.has-side):has(> .view > .clips-area) > .notices { max-height: 40vh; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .put-at + .popover { position-area: block-start inline-start; margin: 0 8px 0 0; }
 

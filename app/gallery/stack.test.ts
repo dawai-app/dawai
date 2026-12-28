@@ -12,7 +12,7 @@ const says = (page: Page) => page.locator(".notices .says").allInnerTexts();
 const edges = (page: Page) => page.locator(".notices > *").evaluateAll((all) => ({ right: Math.max(...all.map((e) => e.getBoundingClientRect().right)), bottom: Math.max(...all.map((e) => e.getBoundingClientRect().bottom)) }));
 
 test("in Clips they stand above the Stop buttons and left of Master, and the older ones are one line, which opens them", async () => {
-  const { page, faults } = await gallery.open("view=Clips&said=several");
+  const { page, faults } = await gallery.open("layout=first&view=Clips&said=several");
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await settled(page);
@@ -31,7 +31,7 @@ test("in Clips they stand above the Stop buttons and left of Master, and the old
 });
 
 test("with Agents open at 1080 × 600 the panel can still be scrolled to its last line, which no notice covers", async () => {
-  const { page, faults } = await gallery.open("view=Song&said=several");
+  const { page, faults } = await gallery.open("layout=first&view=Song&said=several");
   await page.setViewportSize(SIZES[1]!);
   await page.getByRole("button", { name: "Agents", exact: true }).click();
   await page.getByRole("button", { name: "2 more: show" }).click();
