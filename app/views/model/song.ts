@@ -1,6 +1,6 @@
 // The whole song, what moves on every frame, what a person can do, and how it’s going.
 import type { Message, Meter, Person } from "../../look/index.ts";
-import type { Exporting, Found, SongName } from "../../link/messages.ts";
+import type { Exporting, Found, Racks, SongName } from "../../link/messages.ts";
 import type { TimeMap } from "../../time/map.ts";
 import type { NoteActs } from "../notes.ts";
 import type { ClipActs, Put } from "../picked.ts";
@@ -83,6 +83,7 @@ export interface Song {
   sounds?: readonly Sound[]; // the same, that a track can be given
   modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
   recordings?: readonly Sample[]; // in the order they came in
+  savedRacks?: Racks; // those saved for every song, from a dawai that saves them
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
@@ -96,7 +97,7 @@ export interface Song {
  *  song, which can be changed. `show`: a clip in the song that it can show. `track`: one whose sound it can show,
  *  and `box`: this box in it, in Sound.
  *  `lane`: a setting's automation that it can show, on `lane.track` if it's on one. */
-export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; box?: string; lane?: { id: string; track?: string }; change?: number; way?: Way }
+export interface Said extends Message { kept?: string; bars?: { from: number; to: number }; clip?: string; put?: Put; show?: string; track?: string; box?: string; lane?: { id: string; track?: string }; rack?: number; change?: number; way?: Way }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {

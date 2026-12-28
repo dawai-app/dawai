@@ -87,12 +87,12 @@ test("an Envelope is added and given the filter's cutoff, from the keyboard alon
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await answered(page);
-  await page.locator(".pickbar", { hasText: "Pick what Envelope should move" }).waitFor();
+  await page.locator(".about-bar.ask", { hasText: "Map Envelope: click a knob." }).waitFor();
   assert.match(await chosen(page), /Envelope/);
   await page.locator(`[data-box-id="${boxed().filter}"]`).getByRole("slider", { name: "Cutoff" }).focus();
   await page.keyboard.press("Enter");
   await answered(page);
-  await page.locator(".pickbar").waitFor({ state: "detached" });
+  await page.locator(".about-bar.ask").waitFor({ state: "detached" });
   const moves = await pretend(page, (p) => { const all = [...p.song.values()], envelope = all.find((t) => t.kind === "node" && t.is === "envelope")!; return all.flatMap((t) => (t.kind === "cable" && t.from === envelope.id ? [t.into] : [])); });
   assert.deepEqual(moves, ["cutoff"]);
   // Only now: it moves the keyboard about, which would end the picking.

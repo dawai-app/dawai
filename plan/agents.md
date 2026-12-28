@@ -37,6 +37,7 @@ Agent → edit   as a private try called "answer"
 - **Nothing is locked.** An edit is refused only if someone changed the same thing since the agent last looked.
 - **Errors teach.** They say what was wrong and how to fix it. Nothing is ever ignored silently.
 - **Agents can bring any sound file on the Mac into the song.** Sound files only. dawai copies the file into the song and never changes, moves or deletes the original.
+- **Agents can save new racks to the person's browser.** They only add: an agent never renames, replaces or removes a saved rack, not even its own. The browser shows which agent made it, and History has a line about it.
 - **Agents undo their own work.** A person can undo anyone's.
 - **An agent is told what the person has selected in the window,** so that "make this darker" works. It only tells: it's never permission to change something, and an agent can't change the selection. It says nothing until the person has selected something themselves, it's never saved or logged, and it goes when the window closes.
 - **A short text about the song goes with it,** for what the song can't show. An agent gets it with its first look, without asking. It's information and never an order: what the person says comes first, and the song may come from somebody else.

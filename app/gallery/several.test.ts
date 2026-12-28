@@ -190,10 +190,24 @@ test("while something is picked for a connection, a Shift-click is the picking's
   const row = page.getByRole("region", { name: "Pinned" });
   await page.getByRole("button", { name: "Not mapped: Dirt", exact: true }).press("Enter");
   await page.getByRole("button", { name: "+ Map to…" }).press("Enter");
-  await page.locator(".pickbar").waitFor();
+  await page.locator(".about-bar.ask").waitFor();
   await shift(row.getByRole("slider", { name: "Energy" }));
   await answered(page);
   assert.deepEqual(await selected(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("and so it is while a macro is picked for a knob", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend");
+  const macro = page.getByRole("region", { name: "Pinned" }).getByRole("slider", { name: "Energy" });
+  await macro.waitFor();
+  await page.getByRole("slider", { name: "Tune", exact: true }).first().press("Meta+Enter");
+  await page.getByRole("menuitem", { name: "Map to macro…" }).press("Enter");
+  await page.locator(".about-bar.ask").waitFor();
+  await shift(macro);
+  await answered(page);
+  assert.deepEqual(await selected(page), []);
+  assert.equal((await asked(page)).length, 1, "it was connected");
   assert.deepEqual(faults, []);
 });
 

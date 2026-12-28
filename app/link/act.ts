@@ -16,6 +16,7 @@ import { lineOf, linesWith, sayable, waysTo } from "./refused.ts";
 import { byOrder, nameOf } from "./shown.ts";
 import { boxActs } from "./boxes.ts";
 import { browserActs } from "./browser.ts";
+import { savedRackActs, savesRacks } from "./saved-racks.ts";
 import { graphActs } from "./graph.ts";
 import { mixerActs } from "./mixer.ts";
 import { drumActs } from "./drums.ts";
@@ -332,6 +333,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
     ...browserActs({ dawai, ask, change, tell, notice, rename }),
+    ...(savesRacks(takes) && savedRackActs({ dawai, ask, tell, say, unsay })),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
