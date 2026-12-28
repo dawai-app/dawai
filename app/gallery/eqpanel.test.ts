@@ -62,7 +62,9 @@ test("a point is dragged, moved by key, typed, and put back, and the knobs follo
   assert.deepEqual([await reads(page, "Low mid"), await reads(page, "Low mid at")], ["0 dB", "400 Hz"]);
   assert.deepEqual(await changes(page, from), [2]);
 
-  await point(page, "High").dblclick();
+  // The drawing lies over its points and takes the nearest, so it's pressed where the point is.
+  const high = (await point(page, "High").boundingBox())!;
+  await page.mouse.dblclick(high.x + 12, high.y + 12);
   await answered(page);
   assert.equal(await reads(page, "High"), "0 dB");
   assert.deepEqual(faults, []);
