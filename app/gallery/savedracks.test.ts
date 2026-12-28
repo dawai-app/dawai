@@ -200,7 +200,11 @@ test("Rename in the row's menu: a taken name is refused under the row, and a fre
   await field.fill("growl");
   await field.press("Enter");
   await row(page, 4).getByRole("alert").filter({ hasText: /^There’s a Growl already\.$/ }).waitFor();
+  // `problems` takes the keyboard out of the field, which closes it.
   assert.deepEqual(await problems(page), []);
+  await field.waitFor({ state: "detached" });
+  await row(page, 4).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   await field.fill("Slap");
   await field.press("Enter");
   await field.waitFor({ state: "detached" });
