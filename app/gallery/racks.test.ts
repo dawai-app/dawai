@@ -381,10 +381,10 @@ test("on a rack wider than the window, Fold and On/Off stand beside its name", a
   await page.setViewportSize({ width: 1280, height: 800 });
   const growl = rack(page, ids.growl);
   await growl.waitFor();
-  // Eight more devices in it, after Echo, and it's off, with a long name.
+  // Twelve more devices in it, after Echo, and it's off, with a long name.
   await page.evaluate(({ bass, echo, duck, growl }) => {
     const p = (window as unknown as Its).pretend, cable = [...p.song.values()].find((t) => t.kind === "cable" && t.from === echo && t.to === duck)!;
-    const more = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `?${n}` as const), row = [echo, ...more, duck];
+    const more = Array.from({ length: 12 }, (_, n) => `?${n}` as const), row = [echo, ...more, duck];
     p.by("a2", { remove: cable.id }, ...more.map((id, n) => ({ make: { id, kind: "node" as const, in: bass, is: "eq", name: `EQ ${n + 2}`, on: true, rack: growl } })),
       ...row.slice(1).map((to, n) => ({ make: { id: `?c${n}` as const, kind: "cable" as const, from: row[n]!, to } })), { set: growl, field: "on", now: false }, { set: growl, field: "name", now: "Growl with a very long name that goes on and on" });
   }, ids);
