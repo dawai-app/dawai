@@ -69,12 +69,12 @@ test("a sidechain's track is picked in another view too, and one that would go r
   await page.locator(".song-track [data-track-name]", { hasText: "Chords" }).hover();
   await bar(page).getByText("Bass: Chords already has it as its sidechain, and sound can’t go in a circle.").waitFor();
   assert.deepEqual(await problems(page), []);
-  await page.getByRole("tab", { name: "Clips" }).click();
+  await page.getByRole("tab", { name: "Clips", exact: true }).click();
   assert.ok((await outlined(page)).includes("Drums"));
   assert.deepEqual(await problems(page), []);
   await page.locator(".names .track-name", { hasText: "Drums" }).click();
   await page.locator(".about-bar.ask").waitFor({ state: "detached" });
-  await page.getByRole("tab", { name: "Sound" }).click();
+  await page.getByRole("tab", { name: "Sound", exact: true }).click();
   await page.getByRole("button", { name: "Sidechain: Drums, Duck" }).waitFor();
   assert.deepEqual(faults, []);
 });

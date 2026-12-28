@@ -37,7 +37,8 @@ export function Listens({ song, node, act, always }: { song: Song; node: Node; a
   };
   return (
     <div ref={at} className="listens" data-listens={node.id}>
-      <Button small label={from.length ? `Sidechain: ${name}, ${node.name}` : `Sidechain… for ${node.name}`} onPress={press}>{from.length ? `Sidechain: ${name}` : "Sidechain…"}</Button>
+      {/* On a plate like a device's, above the cables that end at it. */}
+      <div className="node"><Button small label={from.length ? `Sidechain: ${name}, ${node.name}` : `Sidechain… for ${node.name}`} onPress={press}>{from.length ? `Sidechain: ${name}` : "Sidechain…"}</Button></div>
       {menu && <ActionsAt at={menu} label={`Sidechain: ${name}`} onClose={() => showMenu(undefined)}
         items={[{ name: "Change…", onPress: () => connects.pickTrack(node.id, "sidechain") }, { name: "Remove", onPress: () => void remove() }]} />}
       {no && no.at === from.join() && <p ref={said} className="bad" role="alert">{no.why}</p>}
