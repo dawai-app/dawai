@@ -141,6 +141,20 @@ impl<D: Disk> Writer<D> {
         Ok(())
     }
 
+    /// Removes every list of the people that couldn't be read and was kept beside, also one that's only half written. A
+    /// person's old name can be in it.
+    pub fn remove_unread_people(&mut self) -> io::Result<()> {
+        for name in self.disk.names("")? {
+            let its = name.strip_suffix(".new").unwrap_or(&name);
+            let its = its.strip_prefix("people-unread-");
+            let number = its.and_then(|its| its.strip_suffix(".json"));
+            if number.is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())) {
+                self.disk.remove(&name)?;
+            }
+        }
+        self.disk.sync_names("")
+    }
+
     pub fn song_is_behind(&self) -> bool {
         self.now.in_song < self.now.last
     }

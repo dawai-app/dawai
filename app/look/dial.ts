@@ -1,6 +1,7 @@
 // What every knob, level and amount does with the mouse and the keyboard. Values go from 0 to 1: whoever owns the
 // setting turns them into Hz, dB or semitones, and gives back the words to show.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { SeveralIn } from "./several.ts";
 import type { Person } from "./who.tsx";
 
 export interface Setting {
@@ -96,6 +97,12 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
   const keying = useRef<number | null>(null); // the value before a key went down
   const last = useRef(s.value);
   last.current = s.value;
+  const several = useContext(SeveralIn);
+  /** Back to where it started. `last` is left alone, because this may be refused, and then a key mustn't step from there. */
+  const putBack = () => {
+    const turns = () => { s.onTurn(s.start!); s.onDone?.(s.start!); };
+    several ? several.resetting(turns) : turns();
+  };
 
   // When boxes change places, the browser takes the pointer from what was moved. The hand is still on it, so it's taken back.
   useLayoutEffect(() => {
@@ -157,10 +164,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     onPointerCancel: letGo, // the Mac took the mouse away
     onLostPointerCapture: (e: PointerEvent<HTMLElement>) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) letGo(); },
     onDoubleClick() {
-      const from = last.current;
-      if (s.disabled || s.start === undefined) return;
-      turn(s.start);
-      finish(from);
+      if (!s.disabled && s.start !== undefined) putBack();
     },
     onKeyUp: keyUp,
     onBlur: keyUp,
@@ -173,9 +177,12 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
         setTurning(false);
         if (!d.begins) turn(d.from); // nothing was turned yet, and what's stored can be far from what's heard
       } else if (e.key === "Enter" && s.onType) setTyping(true);
+      else if ((e.key === "Delete" || e.key === "Backspace") && s.start !== undefined) {
+        if (!e.repeat) putBack();
+      }
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.shiftKey, from, s.start, s.notches);
+        const v = keyed(e.key, e.shiftKey, from, s.notches);
         if (v === undefined) return;
         // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
         if (!s.notches || v !== from || !STEPS.test(e.key)) {
@@ -194,13 +201,13 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
 const STEPS = /^(Arrow|Page)/;
 
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
-export function keyed(key: string, fine: boolean, value: number, start?: number, notches?: number) {
+export function keyed(key: string, fine: boolean, value: number, notches?: number) {
   const step = fine ? 0.001 : 0.01;
   // Where `by` steps of this size from here are, or on a choice the next one that way.
   const on = (by: number) => (notches ? (Math.round(value * notches) + Math.sign(by)) / notches : value + by);
   const to = ({
     ArrowUp: on(step), ArrowRight: on(step), ArrowDown: on(-step), ArrowLeft: on(-step),
-    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1, Delete: start, Backspace: start,
+    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1,
   } as Record<string, number | undefined>)[key];
   return to === undefined ? undefined : clamp(to);
 }

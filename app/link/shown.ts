@@ -175,6 +175,13 @@ export class Shown {
     return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
   }
 
+  /** The track a device is on, also from inside a Notes box, and what it's called. */
+  onTrack(node: Ref): { id: Ref; name: string } | undefined {
+    const n = this.#held.is(node, "node"), id = n && this.#trackOf(n);
+    const name = id === "main" ? "Master" : id && this.#held.is(id, "track")?.name;
+    return name ? { id: id!, name } : undefined;
+  }
+
   /** A setting as a sentence about several calls it: "Hats: Level", or a macro's name. A box's setting has a second, longer
    *  name, with the box, for when two in one sentence would read the same: "Bass: Filter cutoff". */
   called(node: Ref, setting: string): [string, string?] {
@@ -317,7 +324,7 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
+      level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
       mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: main ? [] : this.#curves.fills(t.id),
@@ -674,7 +681,7 @@ export class Shown {
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
     const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by; }).map((w) => w.into));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }) })).map((s) => this.#back(n.id, s));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }), ...(n.is === "feed" && { start: 0 }) })).map((s) => this.#back(n.id, s));
   }
 
   held(node: Ref, setting: string): string | undefined {
@@ -689,7 +696,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches"> {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "start"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
@@ -700,7 +707,8 @@ export class Shown {
     // A choice or a switch has nothing to type, and a key moves it from one to the next.
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
     const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
-    return { value: place(s, x), text: written(s, x, this.#names), ...(notches && { notches }), ...(read && { read }) };
+    const start = asNumber(s, s.start);
+    return { value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
@@ -709,7 +717,7 @@ export class Shown {
   /** The level and pan of a strip that isn't in the song any more, such as after a hand has turned it. */
   turned(strip: Of<"node">) {
     const [level, pan] = ["level", "pan"].map((id) => { const s = this.#nodes.get(strip.is)?.settings.find((x) => x.id === id); return s && this.#reads(s, strip.set); });
-    return { level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
+    return { level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
   }
 
   /** Asked for on every frame, to draw it, and when a hand takes it. */
