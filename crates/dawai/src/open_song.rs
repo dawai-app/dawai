@@ -10,6 +10,7 @@ use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
 use crate::memory::{Full, Memory, Still};
+use crate::racks::RackToSave;
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -19,7 +20,7 @@ use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use measure::LatelyMeter;
 use song::saving::{Note, Opened, Samples, Saver, Trouble};
-use song::{AddSample, By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
+use song::{AddSample, By, Fact, Id, Kind, People, Records, Refusal, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press,
@@ -619,6 +620,12 @@ impl OpenSong {
     /// From here on a person can hear what's in the folders they picked.
     pub fn has_folders(&mut self, folders: Arc<Browser>) {
         self.guests.folders = Some(folders);
+    }
+
+    /// This rack as it is now, for [`Racks::save`](crate::racks::Racks::save) on another thread. `by` is what the agent is
+    /// called that saves it, if it's one. The song isn't changed.
+    pub fn rack_to_save(&self, rack: Id, by: Option<&str>) -> Result<RackToSave, Refusal> {
+        RackToSave::new(self.stage.song().records(), self.samples.clone(), rack, by)
     }
 
     /// Where agents connect, or why they can't, for a person who wants to connect one.

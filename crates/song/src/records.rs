@@ -186,6 +186,11 @@ pub fn numbered(name: &str) -> impl Iterator<Item = String> {
     std::iter::once(name.to_string()).chain(more)
 }
 
+/// Two names are the same to a person if this is: `growl` is Growl.
+pub fn plain_name(name: &str) -> String {
+    name.replace('\u{a0}', " ").trim().to_lowercase()
+}
+
 impl Records {
     /// A new song: itself, the final mix, 120 beats a minute and 4/4, and what a new final mix is given
     /// besides its own nodes.
@@ -738,7 +743,6 @@ impl Records {
     /// `on` is anything on that track, or the song.
     pub fn free_name(&self, on: Id, name: &str) -> String {
         let on = self.track_of(on);
-        let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
         let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
         let kinds = alone
             .into_iter()
@@ -749,9 +753,9 @@ impl Records {
             its == on
         });
         let taken: HashSet<String> = there
-            .filter_map(|(id, _)| Some(plain(self.name(id)?)))
+            .filter_map(|(id, _)| Some(plain_name(self.name(id)?)))
             .collect();
-        let free = numbered(name).find(|name| !taken.contains(&plain(name)));
+        let free = numbered(name).find(|name| !taken.contains(&plain_name(name)));
         free.expect("the numbers never run out")
     }
 
