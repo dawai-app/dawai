@@ -24,7 +24,8 @@ async function open(view: string) {
 }
 /** Takes hold of a row and holds it over another thing. `side`: how far along that, 0 to 1. */
 async function hold(page: Page, what: Locator, over: Locator, side = 0.5) {
-  await what.scrollIntoViewIfNeeded();
+  // In the middle of its list: at the top, what stays there stands over it.
+  await what.evaluate((e) => e.scrollIntoView({ block: "center" }));
   const from = (await what.boundingBox())!;
   await page.mouse.move(from.x + 30, from.y + from.height / 2);
   await page.mouse.down();
