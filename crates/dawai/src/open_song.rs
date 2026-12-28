@@ -682,6 +682,21 @@ impl OpenSong {
         Some(racks.does(wants, |rack| self.rack_to_save(rack, None)))
     }
 
+    /// The same for an agent that's called `by`, and it can only save a new one.
+    pub(crate) fn saves_rack(
+        &self,
+        rack: Id,
+        by: &str,
+    ) -> Result<tools::SavesRack, tools::Refusal> {
+        let racks = self.racks.clone().ok_or_else(|| {
+            let fix = "Ask the person to quit dawai and open it again";
+            tools::Refusal::new("This dawai has no saved racks", fix)
+        })?;
+        let to_save = self.rack_to_save(rack, Some(by));
+        let to_save = to_save.map_err(|no| tools::Refusal::new(no.wrong, no.fix))?;
+        Ok(Box::new(move || racks.saves_for_an_agent(to_save)))
+    }
+
     /// Where a window's files go.
     fn takes_in(&mut self, what: &str) -> Result<Fresh, link::NotTaken> {
         self.fresh().map_err(|_| {

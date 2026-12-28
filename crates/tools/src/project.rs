@@ -1,4 +1,4 @@
-//! `project`: which songs there are, and opening, making or copying one.
+//! `project`: which songs there are, and opening, making or copying one. Also exporting it, and saving a rack of it.
 //!
 //! The rules are in `songs`, because they're the person's too. Here is when an agent may do it, and what it's told.
 use crate::mcp::Turns;
@@ -9,11 +9,13 @@ use song::Who;
 use std::time::Instant;
 
 mod export;
+mod save_rack;
 mod stems;
 #[cfg(test)]
 mod tests;
 
 pub use export::{NoExport, WantsExport, begin_export};
+pub use save_rack::{RackSaved, SavesRack};
 
 /// How many characters of songs `list` names, so that what comes after them fits in a reply too.
 const MOST_LISTED: usize = 6_000;
@@ -90,6 +92,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "export" => return export::export(turns, false),
         "stems" => return export::export(turns, true),
         "cancel" => return export::cancel(turns),
+        "save rack" => return save_rack::save_rack(turns),
         _ => return list(turns),
     };
     let name = turns.fields.get("name").and_then(Value::as_str);

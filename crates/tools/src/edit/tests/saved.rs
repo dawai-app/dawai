@@ -194,10 +194,7 @@ fn every_refusal_says_what_to_do_next() {
             SavedRacks::Cant("no".into()),
             "The saved racks can't be read: no. Ask the person to look at the disk",
         ),
-        (
-            SavedRacks::Read(vec![]),
-            "There are none. Only the person can save one",
-        ),
+        (SavedRacks::Read(vec![]), "There are none yet"),
     ] {
         desk.racks = racks;
         let no = desk.refuses(add(json!("Growl")));
