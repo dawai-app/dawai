@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: when a sound is listened to in the browser, the window also gets its waveform; nothing shows it yet. ([#1900](https://github.com/dawai-app/dawai/pull/1900))
 - Agents can use racks: group devices into one, add macros to it, put devices in or out, and switch the whole rack off and on. ([#1800](https://github.com/dawai-app/dawai/pull/1800))
 - A rack can be made from devices picked together with Shift-click, with Group into rack or Cmd G, and taken apart with Ungroup. ([#1899](https://github.com/dawai-app/dawai/pull/1899))
 - The next 8 bars don't come or go while the pointer is over what they'd move, so a button doesn't slide away from a resting pointer. ([#1901](https://github.com/dawai-app/dawai/pull/1901))
