@@ -204,6 +204,7 @@ export function Notices({ messages, onGone, busy: work }: { messages: Message[];
   };
   const inside = () => !!place.current && (place.current.matches(":hover") || place.current.contains(document.activeElement));
   useEffect(() => passing.slice(0, -1).forEach((m) => gone.current(m.id)), [newest?.id]);
+  useLayoutEffect(() => { if (place.current) place.current.scrollTop = place.current.scrollHeight; }, [messages.at(-1)?.id]); // where there's no room for all, the newest is in sight
   useEffect(() => {
     if (!newest || busy) return;
     const t = setTimeout(() => gone.current(newest.id), 10_000);
