@@ -12,7 +12,7 @@ const answered = async (page: Page) => { await frames(page); await page.waitForF
 const steps = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])));
 const focused = (page: Page) => page.evaluate(() => document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent);
 const press = async (page: Page, name: string, keys = "Enter") => { await page.getByRole("button", { name, exact: true }).focus(); await page.keyboard.press(keys); };
-const bar = (page: Page) => page.locator(".pickbar");
+const bar = (page: Page) => page.locator(".about-bar.ask");
 
 test("from the keyboard alone: a macro is added, named, connected to a knob, and undone", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend");
@@ -23,7 +23,7 @@ test("from the keyboard alone: a macro is added, named, connected to a knob, and
   await page.keyboard.press("Enter");
   await press(page, "Not mapped: Dirt");
   await press(page, "+ Map to…");
-  await bar(page).getByText("Pick what Dirt should move").waitFor();
+  await bar(page).getByText("Map Dirt: click a knob.").waitFor();
   // A box in Sound asks which of its settings.
   await graphOf(page, "Bass");
   await page.locator(".graph-main .patch").getByRole("button", { name: /^Filter/ }).first().focus();
@@ -113,11 +113,12 @@ test("picking: in the Sound view, the Sound tab and a full panel, refused, and w
   // A knob's own menu, and a level's.
   await page.locator(".patch .knob .face").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Map to macro…" }).click();
-  await page.getByRole("menuitem", { name: "A new macro" }).waitFor();
+  await bar(page).getByText(/: click a macro\.$/).waitFor();
   await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
   await page.locator(".graph-end .level .slot").first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Map to macro…" }).click();
-  await page.getByRole("menuitem", { name: "A new macro" }).click();
+  await page.getByRole("button", { name: "Add a macro", exact: true }).click();
   await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
   await answered(page);
   const made = (await steps(page)).at(-1)!.map((s) => ("make" in s ? [s.make.kind, "amount" in s.make && s.make.amount] : []));

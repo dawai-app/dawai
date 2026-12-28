@@ -33,8 +33,10 @@ export function Pinned({ song, act, knobs, added, onAdded, shows, onShown, onRac
   };
   const rackOf = (id: string) => song.racks?.find((r) => r.knobs.some((k) => k.id === id));
   // The list opens once the new row is in the song. It's asked for once.
+  const showed = useRef(0);
   useEffect(() => {
-    if (!shows || !song.macros.find((m) => m.id === shows.macro)?.links.some((l) => l.id === shows.link)) return;
+    if (!shows || showed.current === shows.n || !song.macros.find((m) => m.id === shows.macro)?.links.some((l) => l.id === shows.link)) return;
+    showed.current = shows.n;
     const button = one(shows.macro, "[popovertarget]");
     if (button && !document.getElementById(button.getAttribute("popovertarget")!)?.matches(":popover-open")) button.click();
   }, [shows, song.macros]);
