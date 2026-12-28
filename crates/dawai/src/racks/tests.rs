@@ -531,7 +531,13 @@ fn a_crash_while_one_is_replaced_leaves_two_and_never_none() {
     assert_eq!(names(&racks), [right(1, "Growl"), right(2, "Growl 2")]);
     assert_eq!(place.says("2"), GROWL.replace("Growl", "Growl 2"));
     fs::remove_file(&removed).unwrap();
-    // The same, and a crash right there.
+    // The newer one can't get the name, so the older one stays.
+    let its = place.racks().join("2").join(RACK);
+    fs::rename(&its, place.racks().join("away")).unwrap();
+    assert!(matches!(racks.replace(2, 1), Err(NotDone::Couldnt(_))));
+    fs::rename(place.racks().join("away"), &its).unwrap();
+    assert_eq!(names(&racks), [right(1, "Growl"), right(2, "Growl 2")]);
+    // The same as at first, and a crash once it has the name.
     racks.0.renames(2, "Growl").unwrap();
     drop((racks, own));
     assert_eq!(both(&place), [right(1, "Growl"), right(2, "Growl")]);

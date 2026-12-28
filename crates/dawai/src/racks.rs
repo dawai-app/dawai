@@ -5,8 +5,9 @@
 //! disk, so it's for other threads.
 //!
 //! Nothing here writes over a rack, but for its name, and only in one that this dawai can read. A new one is made whole in
-//! `racks/.new` and then gets its number in one go. One that's removed or replaced moves to `racks/removed`, which is emptied when dawai next starts. No link is followed on the way to what's written
-//! or deleted, and every name there is one of ours: a word from here, a number, or a fingerprint.
+//! `racks/.new` and then gets its number in one go. One that's removed or replaced moves to `racks/removed`, which is emptied when
+//! dawai next starts. No link is followed on the way to what's written or deleted, and every name there is one of ours: a word
+//! from here, a number, or a fingerprint.
 use crate::bring_in::{fills_the_disk, reason};
 use crate::folder::Folder;
 use crate::kept::Kept;
