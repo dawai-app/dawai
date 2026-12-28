@@ -9,7 +9,7 @@ import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = racked();
 const row = (page: Page, saved: number) => page.locator(`#sound-rack-${saved}`);
-const racksTab = (page: Page) => page.locator(".sounds").getByRole("button", { name: "Racks", exact: true });
+const racksTab = (page: Page) => page.locator(".sounds").getByRole("radio", { name: "Racks", exact: true });
 /** It may be shut, as in a window that someone has used. */
 const showBrowser = async (page: Page) => { if (!(await page.locator(".sounds").count())) await page.getByRole("button", { name: "Browser", exact: true }).click(); };
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is));
@@ -26,7 +26,7 @@ test("Save to browser in a rack's menu says what was saved, and Show it opens th
   await page.locator(".notice").getByRole("button", { name: "Show it" }).click();
   await row(page, 10).waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "sound-rack-10");
-  assert.equal(await racksTab(page).getAttribute("aria-pressed"), "true");
+  assert.equal(await racksTab(page).getAttribute("aria-checked"), "true");
   assert.equal(await row(page, 10).locator("[data-chosen]").count(), 1);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
