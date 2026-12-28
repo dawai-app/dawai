@@ -36,7 +36,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   assert.deepEqual(await end.getByRole("button").allTextContents(), ["– LUFS"], "it goes nowhere else: there's only its loudness");
   await end.getByRole("slider", { name: "Master level" }).waitFor();
   // Its level comes between the two: the mixer stands there.
-  const left = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
+  const left = async (name: string) => (await patch.locator(".node").filter({ has: page.locator(`b:text-is("${name}")`) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
   assert.ok(await left("EQ") < await level() && await level() < await left("Limiter"));
   assert.equal(await patch.locator(".cable.sound").count(), 2);
   await settled(page);
@@ -193,7 +193,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   await box("Filter").waitFor();
   await answered(page);
   assert.match((await changes(page)).at(-1)!, /"do":"add_sound".*"to":"main"/);
-  const x = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x;
+  const x = async (name: string) => (await patch.locator(".node").filter({ has: page.locator(`b:text-is("${name}")`) }).boundingBox())!.x;
   const level = (await page.locator(".graph-end").boundingBox())!.x;
   assert.ok(await x("EQ") < await x("Filter") && await x("Filter") < level && level < await x("Limiter"), "before Master's level");
 
@@ -246,7 +246,7 @@ const movesAfter = (page: Page, id: string, after: string) => page.evaluate(({ i
 }, { id, after });
 const own = (is: string) => mastered().song.find((t) => t.kind === "node" && t.in === "main" && t.is === is)!.id;
 /** Master's boxes and its level, from the left. */
-const across = (patch: Locator, ...names: string[]) => Promise.all(names.map(async (name) => (await (name === "Level" ? patch.locator(".graph-end") : patch.locator(".node").filter({ has: patch.page().getByText(name, { exact: true }) })).boundingBox())!.x)).then((x) => x.every((at, i) => !i || x[i - 1]! < at));
+const across = (patch: Locator, ...names: string[]) => Promise.all(names.map(async (name) => (await (name === "Level" ? patch.locator(".graph-end") : patch.locator(".node").filter({ has: patch.page().locator(`b:text-is("${name}")`) })).boundingBox())!.x)).then((x) => x.every((at, i) => !i || x[i - 1]! < at));
 const holds = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId);
 const lastStep = async (page: Page) => (await changes(page)).at(-1);
 

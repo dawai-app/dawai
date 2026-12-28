@@ -9,7 +9,7 @@
 .patch[data-far] .stack { gap: 16px; }
 .patch[data-far] .stack.beside { margin-left: 18px; }
 .patch[data-far] .node { min-width: 88px; }
-.patch[data-far] .node .what { display: none; } /* only names: the bar at the bottom says what it is */
+.patch[data-far] .node .is-a { display: none; } /* only names: the bar at the bottom says what it is */
 .patch[data-far] .graph-end { width: 150px; }
 .patch[data-far] .graph-end :is(.pan, .two, .where) { display: none; }
 .song-devices .node > [data-item], .patch [data-part] > .node > [data-item] { cursor: grab; touch-action: none; }

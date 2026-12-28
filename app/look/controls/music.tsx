@@ -145,7 +145,7 @@ export function Box({ on, onSwitch, name, what, within, hint, label, track, sele
         aria-label={[...(label ? [label] : [name, what, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
-        {what && <span className="what">{what}</span>}
+        {what && <span className="is-a">{what}</span>}
         {state && !(onSwitch && state === "Off") && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}

@@ -4,8 +4,8 @@
 .rack > header > .state { font-size: var(--text-small); color: var(--dim); }
 .rack.failed > header > .state { color: var(--alarm); }
 .rack-name { display: grid; grid-template-columns: auto auto; justify-content: start; align-content: center; align-items: center; column-gap: 6px; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
-.rack-name .what { grid-column: 2; font-size: var(--text-small); color: var(--dim); }
-.patch[data-far] .rack-name .what { display: none; }
+.rack-name .is-a { grid-column: 2; font-size: var(--text-small); color: var(--dim); }
+.patch[data-far] .rack-name .is-a { display: none; }
 /* A long name gives way, never Fold and On/Off beside it. */
 .rack-name b { max-width: 180px; overflow: hidden; font-weight: 560; white-space: nowrap; text-overflow: ellipsis; }
 .rack-name .icon { width: 15px; height: 15px; }

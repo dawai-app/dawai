@@ -35,7 +35,7 @@
 .song-devices .node b { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .song-devices .node .state { white-space: nowrap; }
 .song-devices .node .wait { margin: 0; }
-.song-devices .node .what { display: none; } /* only names: the bar at the bottom says what it is */
+.song-devices .node .is-a { display: none; } /* only names: the bar at the bottom says what it is */
 .song-devices .node:has(.renaming) { min-width: 160px; }
 /* What the macro that's pointed at moves. */
 .song-devices > [data-moved] > .node { outline: 2px solid var(--ink); outline-offset: 0; }

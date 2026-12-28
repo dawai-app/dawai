@@ -15,7 +15,7 @@ const rename = (page: Page) => page.evaluate((now) => {
   p.by("a2", { set: bass.nodes.find((n) => n.is === "compressor")!.id as never, field: "name", now });
 }, LONG);
 /** The lines of what devices are that are on screen, and whether any of them is cut off. */
-const lines = (page: Page) => page.locator(".what:visible").evaluateAll((all) => all.map((e) => (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.parentElement!.getBoundingClientRect().right + 1 ? `cut: ${e.textContent}` : e.textContent)));
+const lines = (page: Page) => page.locator(".is-a:visible").evaluateAll((all) => all.map((e) => (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.parentElement!.getBoundingClientRect().right + 1 ? `cut: ${e.textContent}` : e.textContent)));
 const SIZES = [{ width: 1440, height: 900 }, { width: 1080, height: 600 }];
 
 test("in a track's graph each says what it is, and where only names are drawn the bar does", async () => {
@@ -48,7 +48,7 @@ test("a rack says it's a rack, folded and open", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=racks"), patch = await graphOf(page, "Bass"), rack = patch.locator("section.rack");
   for (const open of ["false", "true"]) {
     await rack.locator(`.rack-fold[aria-expanded="${open}"]`).waitFor();
-    assert.equal(await rack.locator(".rack-name .what").innerText(), "Rack");
+    assert.equal(await rack.locator(".rack-name .is-a").innerText(), "Rack");
     await settled(page);
     assert.deepEqual(await problems(page), []);
     await rack.locator(".rack-fold").click();
