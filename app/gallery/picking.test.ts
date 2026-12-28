@@ -81,8 +81,23 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
     await slider(page, knob).focus();
     await page.keyboard.press("Meta+Enter");
     await page.getByRole("menuitem", { name: "Map to macro…" }).press("Enter");
-    await bar(page).waitFor();
+    // It has failed once here, with all the screen tests at once, and not when run again. So a failure says what it saw.
+    await bar(page).waitFor().catch(async (e) => {
+      console.log("Picking didn't start:", knob, await page.evaluate(() => JSON.stringify({
+        seen: (window as unknown as { seen: string[] }).seen.slice(-50), on: document.activeElement?.outerHTML.slice(0, 200),
+        menus: [...document.querySelectorAll("[role=menu]")].map((m) => `${m.getAttribute("aria-label")}, open: ${m.matches(":popover-open")}`), pinned: !!document.querySelector(".pinned"),
+      })));
+      throw e;
+    });
   };
+  // What's pressed, where the keyboard goes, and what comes and goes.
+  await page.evaluate(() => {
+    const seen: string[] = [], of = (e: EventTarget | null) => (e instanceof Element ? `${e.tagName}.${e.getAttribute("class")} ${e.getAttribute("aria-label") ?? e.textContent?.slice(0, 30)}` : "");
+    const note = (what: string) => seen.push(`${Math.round(performance.now())} ${what}`);
+    for (const is of ["keydown", "keyup", "click", "focusin", "focusout", "beforetoggle"]) addEventListener(is, (e) => note(`${is} ${(e as KeyboardEvent).key ?? (e as ToggleEvent).newState ?? ""} ${of(e.target)}`), true);
+    new MutationObserver((all) => all.forEach((m) => [...m.addedNodes, ...m.removedNodes].forEach((n) => n instanceof Element && n.matches(".about-bar, [role=menu], .pinned") && note(`${[...m.addedNodes].includes(n) ? "came" : "went"} ${of(n)}`)))).observe(document.body, { childList: true, subtree: true });
+    Object.assign(window, { seen });
+  });
   await page.getByRole("button", { name: /^Pinned/ }).click();
   await page.locator(".pinned").waitFor({ state: "detached" });
   await start("Tune");

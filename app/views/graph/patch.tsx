@@ -238,11 +238,14 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   // One that moves nothing has a place of its own: after its Notes box's boxes, or else at the end of the row.
   // A control under a node of a rack that it isn't in stands under the rack.
   const outside = (k: Control) => { const under = k.moves && track.nodes[k.moves.node]; return !!under && under.rack !== undefined && racks.has(under.rack) && k.rack !== under.rack; };
-  type Item = { id: string; rack?: string; el: ReactNode };
-  const row: Item[] = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, rack: n.rack, el: (
+  /** `aside`: it isn't joined up, so no rack's frame reaches to it. */
+  type Item = { id: string; rack?: string; aside?: boolean; el: ReactNode };
+  /** The rack of one that isn't joined up, if others of the rack are: it stands outside the frame, after the level. */
+  const outOf = (n: Node) => (n.loose && track.nodes.some((o) => o.rack === n.rack && !o.loose) ? racks.get(n.rack!)?.name : undefined);
+  const row: Item[] = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, rack: n.rack, aside: !!n.loose, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {returns(n, i)}
-      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} within={boxName(n.inside)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} within={boxName(n.inside) ?? outOf(n)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && !outside(k) && control(k, c))}
       {listens(n)}
     </div>
@@ -253,9 +256,9 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     const last = row.findLastIndex((x) => x.id === k.inside || track.nodes.some((n) => n.id === x.id && n.inside === k.inside));
     let at = k.inside && last >= 0 ? last + 1 : row.length;
     while (at < row.length && track.controls.some((o) => o.id === row[at]!.id)) at++;
-    row.splice(at, 0, { id: k.id, rack: k.rack, el: <div key={k.id} data-in={k.inside} className="stack alone">{control(k, c)}</div> });
+    row.splice(at, 0, { id: k.id, rack: k.rack, aside: !k.inside, el: <div key={k.id} data-in={k.inside} className="stack alone">{control(k, c)}</div> });
   });
-  const all = withGone(row.map((x) => ({ id: x.id, is: x })), track.lingeringBoxes ?? [], (b): Item => ({ id: b.node.id, rack: b.node.rack, el: <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div> }));
+  const all = withGone(row.map((x) => ({ id: x.id, is: x })), track.lingeringBoxes ?? [], (b): Item => ({ id: b.node.id, rack: b.node.rack, aside: !!b.node.loose, el: <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div> }));
   /** A rack with what's in it: `items` are its places in the row, which show while it's open. */
   const rackStack = (id: string, items: Item[]) => {
     const rack = racks.get(id)!, open = opens.open(id), coming = track.coming?.boxes;
@@ -284,8 +287,11 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   all.forEach((x, i) => {
     if (done.has(x)) return;
     if (x.rack === undefined || !racks.has(x.rack)) return void boxes.push(x.el);
-    // All from its first place to its last, but for what's in another rack.
-    const items = all.slice(i, all.findLastIndex((y) => y.rack === x.rack) + 1).filter((y) => y.rack === x.rack || y.rack === undefined);
+    // What isn't joined up, past the frame: drawn by itself while the rack is open.
+    if (seen.has(x.rack)) return void (opens.open(x.rack) && boxes.push(x.el));
+    // All from its first place to its last that's joined up, if any is, but for what's in another rack.
+    const joined = all.findLastIndex((y) => y.rack === x.rack && !y.aside), end = joined < 0 ? all.findLastIndex((y) => y.rack === x.rack) : joined;
+    const items = all.slice(i, end + 1).filter((y) => y.rack === x.rack || y.rack === undefined);
     items.forEach((y) => done.add(y));
     seen.add(x.rack);
     boxes.push(rackStack(x.rack, items));
