@@ -53,6 +53,8 @@ pub struct Program {
     /// What the windows watch, and what that has shown.
     pub watched: BTreeSet<Id>,
     pub readings: Vec<link::Reading>,
+    /// Where cables have settings of those. It stays, as while the song stands still.
+    pub swings: Vec<link::Reading>,
     pub moving: Vec<stage::Moving>,
     /// The notes that are held, each by its connection and the window's number for it.
     pub held: Vec<((u64, u64), link::TryNote)>,
@@ -271,8 +273,11 @@ impl Dawai for Program {
     fn watches(&mut self, nodes: &BTreeSet<Id>) {
         self.watched = nodes.clone();
     }
-    fn readings(&mut self) -> Vec<link::Reading> {
-        std::mem::take(&mut self.readings)
+    fn readings(&mut self) -> link::Readings {
+        link::Readings {
+            shown: std::mem::take(&mut self.readings),
+            swings: self.swings.clone(),
+        }
     }
     fn clipped(&self) -> u64 {
         self.clipped
@@ -407,6 +412,7 @@ impl Desk {
                 levels: vec![],
                 watched: BTreeSet::new(),
                 readings: vec![],
+                swings: vec![],
                 clipped: 0,
                 moving: vec![],
                 held: vec![],

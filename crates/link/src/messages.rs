@@ -1121,7 +1121,7 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 pub fn place_now(
     now: &Playback,
     levels: &Map<String, Json>,
-    readings: Option<&Map<String, Json>>,
+    readings: Option<[&Map<String, Json>; 2]>,
     clipped: u64,
     loud: Option<f64>,
     settings: &SettingsNow,
@@ -1140,8 +1140,8 @@ pub fn place_now(
     if let Some(loud) = loud {
         said["loud"] = ((loud * 10.0).round() / 10.0).into();
     }
-    if let Some(readings) = readings {
-        said["readings"] = json!(readings);
+    if let Some([readings, swings]) = readings {
+        (said["readings"], said["swings"]) = (json!(readings), json!(swings));
     }
     text(&said)
 }
@@ -1237,11 +1237,23 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
 /// `{"n12": {"turned_down": [0.4, 2.1]}}`, to a tenth.
 pub fn readings(all: &[Reading]) -> Map<String, Json> {
     // Without the last part a number just under 0 would be "-0.0".
-    let short = |x: f32| (f64::from(x) * 10.0).round() / 10.0 + 0.0;
+    by_node(all, |x| (x * 10.0).round() / 10.0 + 0.0)
+}
+
+/// `{"n5": {"cutoff": [640.2, 2210]}}`, to four digits: a cutoff has thousands, and a length in beats can be 0.06.
+pub fn swings(all: &[Reading]) -> Map<String, Json> {
+    by_node(all, |x| {
+        let digits = x.abs().max(0.001).log10().floor() as i32;
+        let each = 10f64.powi(3 - digits);
+        (x * each).round() / each + 0.0
+    })
+}
+
+fn by_node(all: &[Reading], short: impl Fn(f64) -> f64) -> Map<String, Json> {
     let mut said = Map::new();
     for (node, id, span) in all {
         let node = said.entry(node.to_string()).or_insert_with(|| json!({}));
-        node[*id] = json!(span.map(short));
+        node[*id] = json!(span.map(|x| short(x.into())));
     }
     said
 }
@@ -2353,11 +2365,10 @@ mod tests {
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
-                Some(&readings(&[(
-                    Id::new(Kind::Node, 12),
-                    "turned_down",
-                    [0.4, 2.1]
-                )])),
+                Some([
+                    &readings(&[(Id::new(Kind::Node, 12), "turned_down", [0.4, 2.1])]),
+                    &swings(&[(Id::new(Kind::Node, 5), "cutoff", [640.2, 2_210.0])]),
+                ]),
                 2,
                 Some(-9.4),
                 &settings

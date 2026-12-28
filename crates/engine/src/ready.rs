@@ -106,7 +106,7 @@ pub(crate) struct Playing {
     pub triggers: Vec<Comes>,
     pub settings: Vec<Moving>,
     pub list: Vec<Entry>,
-    /// Where the numbers it shows go, if it has any.
+    /// Where the numbers it shows go, and those that cables move, if it has any.
     pub reads: Option<usize>,
     /// The note it hears, if it takes notes.
     pub newest: Option<Newest>,
@@ -468,12 +468,13 @@ impl Make {
         self.outs.push(Out::new(node.is.gives, wait));
     }
 
-    /// A place for the numbers it shows. What only rings has none: its id can be another one's by now.
-    fn reads(&mut self, node: &Node, at: usize) -> Option<usize> {
-        if node.is.shows.is_empty() || self.known[at].leaves {
+    /// A place for the numbers it shows, and for the settings that a cable moves. What only rings has none: its id can be another
+    /// one's by now.
+    fn reads(&mut self, node: &Node, at: usize, moved: &[usize]) -> Option<usize> {
+        if node.is.shows.is_empty() && moved.is_empty() || self.known[at].leaves {
             return None;
         }
-        self.readings.push(Reading::new(node.id, node.is.shows));
+        self.readings.push(Reading::new(node.id, node.is, moved));
         Some(self.readings.len() - 1)
     }
 
@@ -528,7 +529,9 @@ impl Make {
             newest = node.is.takes(Input::Notes).then(Newest::default);
             Does::Runs((node.is.one)(self.rate))
         };
-        let reads = self.reads(&node, at);
+        let moved = settings.iter().enumerate();
+        let moved = moved.filter_map(|(i, moving)| moving.has_movers().then_some(i));
+        let reads = self.reads(&node, at, &moved.collect::<Vec<_>>());
         Ok(Playing {
             does,
             was,
@@ -565,10 +568,14 @@ impl Make {
                 parts.leaves.push(i);
                 self.out(&node, inside);
             }
-            let reads = self.reads(&node, inside);
             let wires = &self.wiring.wires[inside];
             let mut shared = settings(&node, wires, self.rate)?;
             compare(&mut shared, &node, &self.sets[inside]);
+            let moved = shared.iter().enumerate().filter_map(|(i, (moving, by))| {
+                (moving.has_movers() || !by.is_empty()).then_some(i)
+            });
+            let moved: Vec<_> = moved.collect();
+            let reads = self.reads(&node, inside, &moved);
             let shared = shared.into_iter();
             let (own, back) = split(comes(wires, Goes::Sound, true));
             parts.inside.push(Inside {

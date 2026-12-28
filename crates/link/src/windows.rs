@@ -96,6 +96,7 @@ const TAKES: &[&str] = &[
     "here",
     "racks",
     "readings",
+    "swings",
 ];
 /// Settings in one drag.
 const MOST_TURNED: usize = 64;
@@ -262,6 +263,8 @@ pub struct Windows {
     watched: BTreeSet<Id>,
     /// What they draw of those may not be at rest: they were last told of a number, or watch other nodes since.
     reads: bool,
+    /// Where they were last told that cables have the settings of those.
+    swings: Map<String, Json>,
     /// Something was still sounding when they were last told.
     sounds: bool,
     /// When something was last heard.
@@ -401,6 +404,7 @@ impl Windows {
             listening: false,
             watched: BTreeSet::new(),
             reads: false,
+            swings: Map::new(),
             sounds: false,
             moving: SettingsNow::default(),
             clipped: 0,
@@ -986,6 +990,12 @@ impl Windows {
         self.want_places() && (self.sounds || self.reads || self.heard.is_some_and(lately))
     }
 
+    /// Whether cables have settings of what's in sight, which can move while the song stands still: with a macro, or an LFO that's
+    /// free. Then [`Windows::tell_place`] looks as often as while it plays, and only says something if one has.
+    pub fn may_swing(&self) -> bool {
+        self.want_places() && !self.swings.is_empty()
+    }
+
     /// Whether [`Windows::tell_place`] may have something to tell although nothing plays.
     pub fn owes_places(&self) -> bool {
         self.want_places() && self.owes
@@ -998,7 +1008,7 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
+    /// silent, if a cable moves a setting of what's in sight, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
     /// clipped since, or a window has come that doesn't know it did.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
@@ -1031,15 +1041,22 @@ impl Windows {
             return;
         }
         // Only taken now: what isn't told above is still there the next time.
-        let mut readings = messages::readings(&dawai.readings());
+        let read = dawai.readings();
+        let mut readings = messages::readings(&read.shown);
+        let mut swings = messages::swings(&read.swings);
         if !listened || !(now.is_playing || sounds) {
             readings.clear(); // no more messages may come, so this one says that everything is at rest
         }
+        if !listened && now.is_playing {
+            swings.clear(); // from long ago too
+        }
         // As with the levels above: nothing has been played since, so what they were told still holds.
-        let holds = now.is_playing && !sounds && is_between && readings.is_empty();
+        let holds =
+            now.is_playing && !sounds && is_between && readings.is_empty() && swings.is_empty();
         let comes_to_rest = !holds && self.reads && readings.is_empty();
         self.reads = holds && self.reads || !readings.is_empty();
-        let readings = (!holds).then_some(&readings);
+        let has_swung = !holds && self.swings != swings;
+        let readings = (!holds).then_some([&readings, &swings]);
         self.told = Some(now.clone());
         if sounds {
             self.heard = Some(Instant::now());
@@ -1054,6 +1071,7 @@ impl Windows {
         let is_news = sounds
             || before
             || comes_to_rest
+            || has_swung
             || is_new
             || has_moved
             || has_clipped
@@ -1064,6 +1082,9 @@ impl Windows {
         let text =
             Text::new(messages::place_now(&now, &levels, readings, clipped, loud, &moving).into());
         (self.moving, self.clipped) = (moving, clipped);
+        if !holds {
+            self.swings = swings;
+        }
         for (_, to) in &self.places {
             to.newest(text.clone());
         }

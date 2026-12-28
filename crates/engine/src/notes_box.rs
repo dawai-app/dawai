@@ -4,7 +4,7 @@ use crate::loudness::Shape;
 use crate::out::Out;
 use crate::place::{Coming, Place, Times};
 use crate::plan::{Entry, NodeId};
-use crate::readings::Reading;
+use crate::readings::{Reading, wanted};
 use crate::remote::Failed;
 use crate::score::cut::Cutting;
 use crate::score::{Event, Scores};
@@ -17,7 +17,7 @@ use chokes::{Chokes, Groups};
 use eight::{Eight, Group, Leave};
 use kit::describe::{Choices, Def};
 use kit::notes::{Play, Until};
-use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
+use kit::{BLOCK, SampleRate, Sound, Stereo, Which, Wide};
 use leaving::Leaving;
 use time::Ticks;
 
@@ -126,7 +126,7 @@ pub(crate) struct Inside {
     pub triggers: [Vec<Comes>; 2],
     pub settings: Vec<Shared>,
     pub list: Vec<Entry>,
-    /// Where the numbers it shows go, if it has any.
+    /// Where the numbers it shows go, and those that cables move, if it has any.
     pub reads: Option<usize>,
     /// How long the others wait for what it gives, at the longest.
     pub longest_wait: usize,
@@ -212,10 +212,17 @@ impl NotesBox {
     ) {
         let place = &around.places[self.place][0];
         self.find_notes(settings, place, around);
+        let is_empty = !self.voices.all.iter().any(|v| v.on);
         for node in &mut self.inside {
             let places = &around.places[node.place];
             for setting in &mut node.settings {
                 setting.next(places, around);
+            }
+            if is_empty && node.on {
+                // Where a new note would begin.
+                if let Some(reading) = wanted(around.readings, node.reads) {
+                    reading.sees(Which::ALL, |i| node.settings[i].moving.given());
+                }
             }
         }
 

@@ -163,6 +163,13 @@ impl Silent {
 /// A number that a node shows, by its id there: the least and the most it was for a while, in its own unit.
 pub type Reading = (Id, &'static str, [f32; 2]);
 
+/// What the watched nodes have shown, and where cables have had their settings, each by its id and with what it's set to in it.
+#[derive(Default)]
+pub struct Readings {
+    pub shown: Vec<Reading>,
+    pub swings: Vec<Reading>,
+}
+
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
     fn stage(&self) -> &Stage;
@@ -306,9 +313,10 @@ pub trait Dawai {
     /// From now on [`readings`](Self::readings) is about these nodes: what all the windows together show. One that the song doesn't
     /// have, or that shows no numbers, counts as soon as that's different.
     fn watches(&mut self, _nodes: &BTreeSet<Id>) {}
-    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask.
-    fn readings(&mut self) -> Vec<Reading> {
-        vec![]
+    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask. While the song stands
+    /// still, `swings` is all that's known of them, also if nothing is new.
+    fn readings(&mut self) -> Readings {
+        Readings::default()
     }
     /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
     /// hears any later number knows of every clip before it.
