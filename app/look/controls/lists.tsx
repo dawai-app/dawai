@@ -204,7 +204,7 @@ export function Notices({ messages, onGone, busy: work }: { messages: Message[];
   useEffect(() => {
     if (!newest) return;
     const press = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches?.("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches?.("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .about-bar.ask")) return;
       e.preventDefault();
       gone.current(newest.id);
     };
@@ -260,18 +260,6 @@ export function SettingRow({ name, help, control, movedBy }: { name: string; hel
       <div><b>{name}</b><p className="dim">{help}</p>{movedBy}</div>
     </div>
   );
-}
-
-/** Says what to do while everything that can be picked is outlined and the rest fades. Escape stops it. */
-export function PickBar({ children, done, onStop }: { children: ReactNode; done?: boolean; onStop: () => void }) { // `done`: something was picked, and it stays on
-  const stop = useRef(onStop);
-  stop.current = onStop;
-  useEffect(() => {
-    const press = (e: KeyboardEvent) => { if (e.key !== "Escape" || e.defaultPrevented) return; e.preventDefault(); stop.current(); };
-    addEventListener("keydown", press);
-    return () => removeEventListener("keydown", press);
-  }, []);
-  return <div className="pickbar" role="status"><span>{children}</span><Button small keys="Esc" onPress={onStop}>{done ? "Done" : "Stop"}</Button></div>;
 }
 
 /** Covers a place while a file is dragged over it. */

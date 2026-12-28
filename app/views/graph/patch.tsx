@@ -177,8 +177,6 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     at?.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (added.control) connects.start(added.id);
   }, [added, track]);
-  // While sound is being sent, the keyboard starts at the first place it can go.
-  useEffect(() => { if (connects.sending) box.current!.querySelector<HTMLElement>('[data-pick="can"] > [data-item], [data-pick="can"] [role=slider]')?.focus(); }, [connects.sending]);
   const plusKey = (e: KeyboardEvent) => {
     if (!adds || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "a" || (e.target as Element).matches("input, textarea, select")) return;
     e.preventDefault();
@@ -228,7 +226,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   });
   /** The name of the Notes box that a box is in. */
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.takes(k.id) ? "can" : undefined} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
   /** The labels of the cables that go back into one of the nodes, but for those from its own folded rack. */
   const returns = (n: Node, i: number) => rounds.filter((g) => g.to === i && (foldedIn(n) === undefined || foldedIn(track.nodes[g.from]) !== foldedIn(n))).map((g) => { const from = track.nodes[g.from]!; return (
     <span key={g.id} className="back-label" style={spots[g.id]} data-hint={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
@@ -244,7 +242,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const row: Item[] = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, rack: n.rack, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {returns(n, i)}
-      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} within={boxName(n.inside)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} within={boxName(n.inside)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && !outside(k) && control(k, c))}
       {listens(n)}
     </div>
@@ -295,7 +293,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   // One with no device left may still have knobs.
   for (const id of racks.keys()) if (!seen.has(id)) boxes.push(rackStack(id, []));
   return (
-    <div ref={lane} className={"lane patch" + (connects.sending ? " sending" : "")} data-far={far || undefined} onKeyDown={plusKey}>
+    <div ref={lane} className="lane patch" data-far={far || undefined} onKeyDown={plusKey}>
       {track.free && <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Search sounds</Button> {plusButton}</p>}
       {barEnd && createPortal(<>
         {!track.free && plusButton}
