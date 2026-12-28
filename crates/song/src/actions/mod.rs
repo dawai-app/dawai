@@ -17,6 +17,7 @@ mod notes;
 mod outcome;
 mod racks;
 mod rounds;
+mod saved_rack;
 mod sound;
 mod swap;
 mod whole_racks;
@@ -36,6 +37,7 @@ pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place, heard_sources};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
+pub use saved_rack::{StayedBehind, StaysBehind};
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went};
 pub use whole_racks::CopyRack;
 

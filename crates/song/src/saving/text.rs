@@ -576,6 +576,11 @@ impl Line {
         there.ok_or_else(|| format!("there's no {name:?}"))
     }
 
+    /// What's there only when it's needed.
+    pub fn may_have(&mut self, name: &str) -> Option<Json> {
+        self.0.remove(name)
+    }
+
     pub fn number(&mut self, name: &str) -> Result<u64, String> {
         let n = self.take(name)?;
         let fits = n.as_u64().filter(|n| *n <= Id::LAST_NUMBER);
