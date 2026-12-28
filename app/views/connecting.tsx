@@ -115,7 +115,7 @@ function hitAt(song: Song, picking: string, on: Element): Hit | undefined {
   if (rack) return rackAt(song, rack.id, picking, on);
   if (onTempo(on)) return { target: { tempo: true } };
   const knob = on.closest(".knob"), macro = on.closest<HTMLElement>("[data-macro]")?.dataset.macro;
-  if (macro) return knob && macro !== picking && reaches(song, picking, macro) ? { target: { box: macro, setting: "value" } } : undefined;
+  if (macro) return knob && macro !== picking && !rackOfKnob(song, macro) && reaches(song, picking, macro) ? { target: { box: macro, setting: "value" } } : undefined;
   const box = on.closest<HTMLElement>("[data-box-id]")?.dataset.boxId, node = nodesOf(song).find((n) => n.id === box);
   if (!node || !reaches(song, picking, node.id)) return undefined;
   if (!knob) return on.closest(".node > [data-item]") ? { box: node.id } : undefined;
