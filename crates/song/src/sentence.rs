@@ -639,6 +639,9 @@ impl Items<'_> {
         if let Some(title) = self.loop_and_length(items) {
             return title;
         }
+        if let Some(title) = self.macros_gone(items) {
+            return title;
+        }
         let sides = &self.sides;
         let sorts: Vec<_> = items.iter().map(|item| self.sort(item)).collect();
         let (did, noun) = sorts[0];
@@ -697,6 +700,41 @@ impl Items<'_> {
         }
         let names = tracks.iter().map(|t| sides.name(sides.there(*t), *t));
         format!("{verb} {count}: {}", listed(names.collect()))
+    }
+
+    /// The song's macros that were removed and the racks' knobs that were unpinned, as people take several from the window's
+    /// Pinned together: `removed Energy, unpinned Dirt`, or `removed 2 macros, unpinned 3 knobs`. Nothing if it did anything else too.
+    fn macros_gone(&self, items: &[Item]) -> Option<String> {
+        let sides = &self.sides;
+        let (mut removed, mut unpinned) = (vec![], vec![]);
+        for item in items {
+            match *item {
+                Item::Gone(id)
+                    if sides.owner(Before, id) == Some(Id::SONG)
+                        && sides.node(Before, id).is_some_and(|n| n.knob.is_some()) =>
+                {
+                    removed.push(sides.name(Before, id));
+                }
+                Item::Field(id, field)
+                    if field.is("pinned") && self.value(After, id, field).is_none() =>
+                {
+                    unpinned.push(sides.name(After, id));
+                }
+                _ => return None,
+            }
+        }
+        let told = [
+            ("removed", removed, "macro"),
+            ("unpinned", unpinned, "knob"),
+        ];
+        let told = told.into_iter().filter_map(|(did, names, noun)| {
+            Some(match &names[..] {
+                [] => return None,
+                [name] => format!("{did} {name}"),
+                _ => format!("{did} {}", counted(names.len(), noun)),
+            })
+        });
+        Some(told.collect::<Vec<_>>().join(", "))
     }
 
     /// Several numbers on several devices, such as volumes that a person moved together: `changed 3 levels: Bass, Drums and Keys`, or
