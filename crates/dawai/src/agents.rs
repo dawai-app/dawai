@@ -252,6 +252,10 @@ impl tools::Dawai for OpenSong {
         Some(Box::new(self.importer()?))
     }
 
+    fn folders(&self) -> Option<Arc<dyn tools::Folders>> {
+        Some(self.folders()?)
+    }
+
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.reads_files()?.ask(job);
         Ok(())

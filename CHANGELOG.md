@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-27
 
+- The song's name opens a Songs menu with Export and About this song, and the top bar shows the time under the bars and beats. ([#1887](https://github.com/dawai-app/dawai/pull/1887))
+- Agents can look through the folders you added in the browser, and copy a sound from one into the song. They can't add or remove folders. ([#1888](https://github.com/dawai-app/dawai/pull/1888))
+- The graph zooms, devices can be dragged by name to another place or track, and pointing at a pinned macro marks the knobs it moves. ([#1886](https://github.com/dawai-app/dawai/pull/1886))
+- The mixer shows the sends, and pressing Master or one of its devices in the mixer shows Master in the panel. ([#1881](https://github.com/dawai-app/dawai/pull/1881))
+- For building dawai: the core can move several knobs or volumes in one drag; nothing new shows in the window yet. ([#1880](https://github.com/dawai-app/dawai/pull/1880))
 - The browser has Folders: on the Mac app you can add a folder of your own, read it, search it, hear a sound and add it to the song. Adding a folder needs the Mac app. ([#1878](https://github.com/dawai-app/dawai/pull/1878))
 - The strip with the next 8 bars shows only while a change waits, a fade runs, or a loop is about to go round, so it takes no room otherwise. ([#1876](https://github.com/dawai-app/dawai/pull/1876))
 - The last old words in the window are now the new words, such as "restart that app". ([#1877](https://github.com/dawai-app/dawai/pull/1877))
