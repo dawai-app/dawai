@@ -9,6 +9,8 @@ export function useSelecting({ song, act, picking, off }: { song: Song; act: Act
   // Presses are the picking's, and Escape too.
   store.off = picking;
   store.together = act.together ?? ((turns) => turns());
+  // A drag of one of them moves them all.
+  act.selects?.(() => store.keys);
   /** The pinned knobs that all of them are, or nothing if one is elsewhere. */
   const pinned = (keys: readonly string[]) => {
     const all = keys.map((key) => song.macros.find((m) => key === `knob:${m.id} value`));

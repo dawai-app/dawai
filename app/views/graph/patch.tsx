@@ -15,6 +15,8 @@ import { EndOfGraph } from "./end.tsx";
 import { Picture, Pictured } from "./picture.tsx";
 import { RackFrame, RackKnobs, knobCables, rackMenu, rackState, useAddKnob, useOpenRacks, usePickingRack, type Waits } from "./rack.tsx";
 import { useGrouping } from "./group.ts";
+import { Ring } from "../pulling.tsx";
+import { CableCuts, type Cut } from "./cuts.tsx";
 import { useMoves, type Placed } from "./move.tsx";
 import { useFar, useWheelZoom, Zoom } from "./zoom.tsx";
 import { usePointed } from "./pointed.ts";
@@ -23,7 +25,7 @@ import "./patch.css";
 /** A cable back has a line of its own above the boxes, this high. */
 const LINE = 28;
 /** `back`: the cable's id, for one that goes back. */
-interface Wire { kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number; back?: string }
+interface Wire { kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number; back?: string; cut?: Cut }
 
 /** The cables that go back, but as they were while a knob in `.current` is held: the boxes move down for a new one only once
  *  it's let go. `hold` goes on whatever has the knobs. */
@@ -119,7 +121,10 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       }
       for (const k of track.controls) {
         const own = k.moves && under.find((x) => x.id === k.id)?.rect;
-        if (own) for (const n of [k.moves!.node, ...(k.also ?? [])]) out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(n)]!, 0.4, 1) });
+        if (own) for (const n of [k.moves!.node, ...(k.also ?? [])]) {
+          const node = track.nodes[n]!, links = (k.links ?? []).filter((l) => l.to === node.id).map((l) => ({ link: l.id, setting: node.settings.find((s) => s.id === l.setting)?.name ?? node.name }));
+          out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(n)]!, 0.4, 1), ...(links.length && { cut: { by: k.name, on: node.name, links } }) });
+        }
       }
       // One that moves nothing stands in line with the highest of those that move something. With none of those, it's as low as
       // one under the tallest box would be, so it isn't read as a box in the row.
@@ -226,7 +231,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   });
   /** The name of the Notes box that a box is in. */
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}>{!far && <Ring from={k.id} />}<Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
   /** The labels of the cables that go back into one of the nodes, but for those from its own folded rack. */
   const returns = (n: Node, i: number) => rounds.filter((g) => g.to === i && (foldedIn(n) === undefined || foldedIn(track.nodes[g.from]) !== foldedIn(n))).map((g) => { const from = track.nodes[g.from]!; return (
     <span key={g.id} className="back-label" style={spots[g.id]} data-hint={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
@@ -312,7 +317,8 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       {adding && <AddPanel under={adding} song={song} track={track} act={act} chosen={chosen} onClose={() => setAdding(undefined)} onAdded={(id, control) => { setAdding(undefined); setAdded({ id, control }); }} />}
       <div className="inner" ref={box} data-graph={track.id} {...moves.on} onClickCapture={(e) => { moves.on.onClickCapture(e); if (!e.isPropagationStopped()) grouping.click(e); }} onPointerDownCapture={(e) => { hold(e); moves.on.onPointerDownCapture(e); }} style={rounds.length ? { paddingTop: 16 + LINE * rounds.length } : undefined}>
         {grounds.map(({ id, ...at }) => <i key={id} className="notes-ground" data-ground={id} style={at} aria-hidden />)}
-        <svg className="cables" aria-hidden>{cables.map(({ back: id, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
+        <svg className="cables" aria-hidden>{cables.map(({ back: id, cut: _, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
+        <CableCuts cables={cables} act={act} />
         <div className="chain">
           {boxes}
         </div>
