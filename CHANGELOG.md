@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- An agent can save a rack of the song to the browser, where every song can use it. It only adds a new one; it can't rename, replace or remove one. ([#2027](https://github.com/dawai-app/dawai/pull/2027))
+- For building dawai: a saved-rack loudness test no longer depends on how fast the computer is. Tests only. ([#2041](https://github.com/dawai-app/dawai/pull/2041))
+- Where a macro, an LFO, an envelope or a cable moves a knob, a level, a pan or a send, the window shows where it is, while the number stays what you set. ([#2042](https://github.com/dawai-app/dawai/pull/2042))
 - Picking and pulling cables is polished: a cable that can't go is drawn in red over the window, only what's pointed at has the strong edge, and a Notes box's bar says "drop on a device or a knob". ([#2034](https://github.com/dawai-app/dawai/pull/2034))
 - The Song screen is polished: "+ Track" replaces "Add a track", "Add a section" replaces "Name a section here", and a long track name is no longer cut beside empty space. ([#2026](https://github.com/dawai-app/dawai/pull/2026))
 - The mixer is polished: Mute and Solo stay dim until their track is pointed at or chosen, Master's name has a menu with Loudness… and Export…, and a rack on Master shows which devices are new. ([#2032](https://github.com/dawai-app/dawai/pull/2032))

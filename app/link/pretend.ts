@@ -117,6 +117,7 @@ const TAKES = [
   "chosen",
   "here",
   "your_name",
+  "swings",
 ];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
@@ -124,6 +125,7 @@ export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
   here = 0; // how often it was told that the person is there, which needs no answer
   readonly chosen: Chose[] = []; // what the person has chosen, which needs no answer
+  watched: readonly string[] = []; // the devices the window has in sight, which needs no answer
   readonly again: HelloAgain[] = []; // on the second
   song: Map<string, Thing>;
   version = 1;
@@ -332,7 +334,7 @@ export class Pretend {
   /** The mix's loudness, for the next `place`. */
   loud?: number;
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }) } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"], swings?: PlaceNow["swings"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }), ...(swings && { swings }) } satisfies PlaceNow)); }
 
   /** What has the tempo, and what's heard of it. */
   #tempo(taken: TempoTaken | null, heard?: number) {
@@ -401,7 +403,7 @@ export class Pretend {
   #hear(m: FromWindow) {
     if (m.is === "here") return void this.here++;
     if (m.is === "chosen") return void this.chosen.push(m);
-    if (m.is === "watches") return; // it shows no numbers
+    if (m.is === "watches") return void (this.watched = m.nodes); // it says where cables swing only when `place` is given it
     this.heard.push(m);
     if (m.is === "hello") return this.#greet(m);
     this.#until = m.ask;

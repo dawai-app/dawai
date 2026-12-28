@@ -371,6 +371,8 @@ fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
     done(&mut song, steps);
     let mut open = OpenSong::new(song, Moves::Steps);
     open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
     asks(&mut open, tools::look, json!({}));
     asks(
         &mut open,

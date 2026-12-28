@@ -267,6 +267,9 @@ pub struct OpenSong {
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
+    /// For a test of what comes of comparing how loud a saved rack is, so it doesn't go by how fast the computer is.
+    #[cfg(test)]
+    times_to_compare: Option<[Duration; 2]>,
 }
 
 struct OpenedBy {
@@ -586,6 +589,8 @@ impl OpenSong {
             swung: BTreeMap::new(),
             #[cfg(test)]
             refuses: None,
+            #[cfg(test)]
+            times_to_compare: None,
         }
         .with(People::default())
     }
