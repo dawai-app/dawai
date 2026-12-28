@@ -65,7 +65,8 @@ test("the panel says which bars were measured and when, and offers to measure ag
   assert.equal(await again.count(), 0);
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
-  assert.equal(await buttons(page).evaluate((e) => e === document.activeElement), true, "the keyboard is back on the button");
+  // The panel can be gone a moment before the keyboard is back.
+  await page.waitForFunction(() => !!document.activeElement?.matches(".button.lufs"), undefined, { timeout: 5000 });
   await page.getByRole("button", { name: "Mute Bass" }).click();
   await answered(page);
   await buttons(page).press("Enter");
