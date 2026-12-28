@@ -1075,6 +1075,47 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     two.hears("change");
 }
 
+#[test]
+fn every_window_hears_the_persons_new_name() {
+    let desk = Desk::new();
+    let (mut one, mut two) = (desk.window(), desk.window());
+    let (hello, whole) = one.greet(SECRET, None);
+    assert!(
+        hello["takes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("your_name"))
+    );
+    assert_eq!(whole["your_name"], "Sam");
+    two.greet(SECRET, None);
+    let ask = one.asks(json!({"is": "your_name"}));
+    assert_eq!(one.until(ask).remove(0)["is"], "refused");
+
+    let first = one.asks(json!({"is": "your_name", "name": "Ana"}));
+    // Two connections have no order, so the other asks once this is there.
+    let since = std::time::Instant::now();
+    let asked = loop {
+        if let Some(asked) = desk.songs().pop() {
+            break asked;
+        }
+        assert!(since.elapsed() < Duration::from_secs(20), "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    // One at a time, whichever window asks.
+    let ask = two.asks(json!({"is": "your_name", "name": "Eve"}));
+    let wrong = two.until(ask).remove(0)["wrong"].to_string();
+    assert!(wrong.contains("being changed already"), "{wrong}");
+    assert_eq!(asked.wants, link::OfSongs::YourName("Ana".into()));
+    desk.answers_with(asked, SongsWent::Done, |dawai| {
+        dawai.your_name = "Ana".into();
+    });
+    let news = json!({"is": "your_name", "your_name": "Ana"});
+    let answer = json!({"is": "answer", "ask": first});
+    assert_eq!(one.until(first), [news.clone(), answer]);
+    assert_eq!(two.hears("your_name"), news);
+    assert_eq!(desk.window().greet(SECRET, None).1["your_name"], "Ana");
+}
+
 /// Whatever a window asked for was about the last one, also if it only gets here now.
 #[test]
 fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
