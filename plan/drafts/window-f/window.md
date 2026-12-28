@@ -373,6 +373,7 @@ By keyboard: the arrows only move from row to row, Enter plays and stops, and �
 - A row: the rack's icon, its name, and what's inside in the order of the sound: "Saw, Filter, Echo". It ends in "…" where there's no room. A search finds a rack by its name and by what's inside, and its row there says "Instrument rack" or "Effect rack", as other rows say what they are.
 - One an agent saved ends in "by Moss", which is never cut: "Saw, Filt… by Moss". No shape, because a shape is somebody who's here now. The person's own say nothing.
 - **Needs a newer dawai:** the row is dim and says so in place of what's inside. **Can't be read:** "Can't be read", in red. Neither can be dragged, added, played, renamed or replaced, only removed. dawai never removes one by itself.
+- Those two have no sort, so they stand last, under a heading of their own: "Can't be used".
 - None yet: "Right-click a rack to save it here."
 
 **3. Listening**
@@ -406,7 +407,7 @@ By keyboard: Add and Use, as for the other rows.
 - This is the first thing agents may write outside the song. plan/agents.md doesn't have it, and that file is the owner's.
 
 **7. What the window needs from dawai**
-- **The list,** sent whole when a window comes and again when anything in it changes, by anyone, whatever song is open. For each: `saved` (a number that stays the same while dawai runs, also when it's renamed), `name`, `holds` (the devices' names in the order of the sound), `plays` if something in it makes sound by itself, whether it has only controls in it, `by` if an agent saved it, and `wrong` (`newer` or `unreadable`) in place of `holds`.
+- **The list,** sent whole when a window comes and again when anything in it changes, by anyone, whatever song is open. For each: `saved` (a number that stays the same while dawai runs, also when it's renamed), `name`, `holds` (the devices' names in the order of the sound), `sort` ("instrument" if something in it makes sound by itself, "effect", or "control" if it has only controls), `by` if an agent saved it, and `wrong` (`newer` or `unreadable`) in place of `holds` and `sort`.
 - **Save:** the rack's id. The answer has `saved`, `name`, `beside` if the name was taken (the `saved` of the one that has it), and `without`, what stayed behind, each with a kind and a name: `{"is": "sidechain", "name": "Kick"}` or `{"is": "control", "name": "Energy"}`, where the name is of what's outside the rack.
 - **Replace:** `saved` and `beside` from that answer. **Rename:** `saved` and the name. **Remove:** `saved`. Replace and Remove answer with something that **Bring back** takes.
 - **`add_sound`** takes `saved` as it takes `sound`, with `to` and `instead`, and in the same edit the new rack can be put in an exact place, as an effect is. Its answer has the new rack's id. While dragging, the window has to know that a track's sound is in a rack: it does already.
