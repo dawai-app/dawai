@@ -10,6 +10,8 @@ import { answered, pretend, says, type Its } from "./pretending.ts";
 const gallery = theGallery(), ids = racked();
 const row = (page: Page, saved: number) => page.locator(`#sound-rack-${saved}`);
 const racksTab = (page: Page) => page.locator(".sounds").getByRole("button", { name: "Racks", exact: true });
+/** It may be shut, as in a window that someone has used. */
+const showBrowser = async (page: Page) => { if (!(await page.locator(".sounds").count())) await page.getByRole("button", { name: "Browser", exact: true }).click(); };
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is));
 const headings = (page: Page) => page.locator(".sounds .list > .day").allInnerTexts();
 
@@ -32,6 +34,7 @@ test("Save to browser in a rack's menu says what was saved, and Show it opens th
 
 test("under Racks each is under its kind, by name, and a search finds one by what's inside", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=savedracks");
+  await showBrowser(page);
   await racksTab(page).click();
   await row(page, 3).waitFor();
   assert.deepEqual(await headings(page), ["Instruments", "Effects", "Can’t be used"]);
@@ -52,6 +55,7 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
 
 test("Remove takes it out at once, and Undo in the notice puts it back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=savedracks");
+  await showBrowser(page);
   await racksTab(page).click();
   await row(page, 4).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove" }).click();
