@@ -348,6 +348,22 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cannot,
     ...ramps,
     selects: (keys) => { chosen = keys; },
+    held: (hand, turns) => {
+      // A hand on a drawing moves two settings at once: heard as they move, and one change.
+      const steps: Step[] = [];
+      gathered = steps;
+      try {
+        turns();
+      } finally {
+        gathered = undefined;
+      }
+      const until = letGo(), group = `turn ${gesture()} ${hand}`, what = { name: steps.length === 1 ? "1 setting" : `${steps.length} settings`, done: "changed", doing: "changing" };
+      const all = steps.flatMap((s) => ("set" in s && typeof s.now === "number" ? [{ set: s.set as Id, field: s.field, now: s.now }] : []));
+      if (!until || all.length !== steps.length || !takes.has("turn") || !here()) return void (steps.length && edit(what, steps, group));
+      const made = dawai.turn(all, group, until);
+      if (group !== turning) void made.then((o) => tell(o, what));
+      turning = group;
+    },
     reset: (turns) => {
       // First only to see what it would do.
       const steps: Step[] = [];
