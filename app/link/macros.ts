@@ -26,7 +26,7 @@ export function settingAt(dawai: Dawai, to: MoveTarget) {
   return node && s ? { node, s } : undefined;
 }
 
-export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf" | "pin"> {
+export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "alreadyConnected" | "laneOf" | "pin"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -129,6 +129,7 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
       if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
       notice("deleted macro", curly(deletedMacro(name, moves)), o.number, { name });
     },
+    alreadyConnected: () => notice("connected macro", "Already connected."),
     lostMacro: (id, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id);
       // Your own, or nobody knows: nothing to say.

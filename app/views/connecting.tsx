@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
 import { AskBar, type Asking, type Spot } from "./asking.tsx";
 import type { AskFade } from "./fade.tsx";
+import { followPull } from "./pulling.tsx";
 import { channels, everyMacro, notYet, type Act, type MoveTarget, type MacroLink, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
@@ -24,8 +25,9 @@ export interface Connecting {
   menu: (target: MoveTarget, fixed?: boolean, at?: () => { x: number; y: number }) => MenuItem[]; // `at`: where a menu it opens stands, if it isn't at the press
   start: (from: string, stays?: boolean) => void; // `stays`: it goes on for more, without Shift
   disconnect: (of: readonly { link: string; name: string }[], at?: () => { x: number; y: number }) => MenuItem[];
+  pull: (from: string, at: { x: number; y: number }) => void; // a cable is pulled from its ring, by the press that's at `at`
 }
-const NOT_HERE: Connecting = { takes: () => false, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {}, disconnect: () => [] };
+const NOT_HERE: Connecting = { takes: () => false, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {}, disconnect: () => [], pull: () => {} };
 export const Connects = createContext<Connecting>(NOT_HERE);
 export const useConnects = () => useContext(Connects);
 
@@ -53,12 +55,12 @@ function rackMovers(song: Song, target: MoveTarget) {
 
 /** The macros and controls that move a setting, each with its connection. */
 function movers(song: Song, target: MoveTarget) {
-  if ("tempo" in target) return song.macros.flatMap((by) => by.links.flatMap((l) => (l.to === "song" ? [{ id: by.id, name: by.name, link: l.id }] : [])));
+  if ("tempo" in target) return song.macros.flatMap((by) => by.links.flatMap((l) => (l.to === "song" ? [{ id: by.id, name: by.name, link: l.id, sound: false }] : [])));
   const to = "box" in target ? target.box : target.track;
   const setting = typeof target.setting === "number" ? nodesOf(song).find((n) => n.id === to)?.settings[target.setting]?.id : target.setting;
   const sounds = nodesOf(song).map((n) => ({ id: n.id, name: n.name, links: n.ways?.flatMap((w) => w.knob ?? []) }));
   // A rack's knob, pinned or not, has "Disconnect" instead.
-  return [...song.macros.filter((m) => !rackOfKnob(song, m.id)), ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id }] : [])));
+  return [...song.macros.filter((m) => !rackOfKnob(song, m.id)), ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id, sound: sounds.some((s) => s.id === by.id) }] : [])));
 }
 
 const ONLY_SLOW = "Only an LFO or envelope can move this.";
@@ -171,6 +173,7 @@ interface Asked { x: number; y: number; target: MoveTarget }
  *  `on` is that knob, `opened`: Pinned was opened for this. */
 interface Picking {
   n: number; keys: boolean; from: string; name: string; sound?: { was?: string }; stays?: boolean; done?: boolean;
+  pulled?: { x: number; y: number }; // where the press was that pulls the cable
   onto?: { target: MoveTarget; on?: HTMLElement; opened: boolean; connected?: boolean };
 }
 /** `onList`: show what was connected. `onNamed`: a new macro's name is to be typed. `over`: nothing can be changed. */
@@ -230,7 +233,8 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   /** One pick. It ends picking, unless Shift was held or it stays on by itself. */
   const connect = (target: MoveTarget, more: boolean) => {
     const from = picking!.from, mine = ++asks.current, link = linkOf(song, from, target);
-    if (link !== undefined) return unmap(link, more);
+    // A cable pulled to where one is already takes nothing off.
+    if (link !== undefined) return picking!.pulled ? (act.alreadyConnected?.(), stop()) : unmap(link, more);
     refuse(undefined);
     void Promise.resolve(act.connectMacro(from, target, true)).then((is) => {
       if (!is || mine !== asks.current) return;
@@ -277,8 +281,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   }, []);
 
   // While picking, no press turns, opens or launches anything. These come before whatever was pressed hears of it.
-  const latest = useRef({ song, connect, send, mapTo, unmap, stop, picking });
-  latest.current = { song, connect, send, mapTo, unmap, stop, picking };
+  const spotting = useRef<(on: Element) => Spot | undefined>(() => undefined);
+  const spot = (on: Element) => spotting.current(on);
+  const latest = useRef({ song, connect, send, mapTo, unmap, stop, picking, spot });
+  latest.current = { song, connect, send, mapTo, unmap, stop, picking, spot };
   const n = picking?.n;
   useEffect(() => {
     if (n === undefined) return;
@@ -309,7 +315,11 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
         take();
         if (e.type !== "click") return;
       }
-      const { song, picking } = latest.current, more = (e as MouseEvent).shiftKey;
+      picks(on, (e as MouseEvent).shiftKey);
+    };
+    /** What a press on this picks, or letting a cable go there. */
+    const picks = (on: Element, more: boolean) => {
+      const { song, picking } = latest.current;
       if (!picking) return;
       if (picking.onto) {
         const { target } = picking.onto;
@@ -327,9 +337,19 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       if (hit.fixed) return refuse(FIXED);
       latest.current.connect(hit.target, more);
     };
+    const pulled = latest.current.picking?.pulled;
+    const unpull = pulled && followPull(pulled, {
+      spot: (on) => latest.current.spot(on),
+      drop: (on) => {
+        const spot = on && latest.current.spot(on);
+        // Let go on nothing that could be picked: the cable is gone.
+        if (!spot?.to) return latest.current.stop();
+        picks(on!.closest(".knob") ? on! : (on!.closest(".node")?.querySelector(":scope > [data-item]") ?? on!), false);
+      },
+    });
     const all = ["pointerdown", "mousedown", "click", "dblclick", "contextmenu", "keydown", "keyup"];
     all.forEach((is) => addEventListener(is, pressed, true));
-    return () => all.forEach((is) => removeEventListener(is, pressed, true));
+    return () => { all.forEach((is) => removeEventListener(is, pressed, true)); unpull?.(); };
   }, [n]);
 
   const show = (track: string, lane: string) => {
@@ -375,7 +395,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       if (!pinned) onPinned?.(true);
       pick({ n: ++times.current, keys: keys.current, from: "", name: namesOf(song, target).setting, onto: { target, on: on ?? undefined, opened: !pinned } });
     } },
-      ...(movers(song, target).length ? [{ name: "Mappings", onPress: () => listMovers({ ...at(), target }) }] : []), ...connecting.disconnect(rackMovers(song, target), at), ...ramps(target), ...shows(target)],
+      ...(movers(song, target).length ? [{ name: "Mappings", onPress: () => listMovers({ ...at(), target }) }] : []), ...connecting.disconnect([...movers(song, target).filter((by) => !by.sound), ...rackMovers(song, target)], at), ...ramps(target), ...shows(target)],
     start: (id, stays) => {
       stop();
       const of = rackOfKnob(song, id), is = of?.knobs.find((k) => k.id === id) ?? song.macros.find((m) => m.id === id) ?? nodesOf(song).find((n) => n.id === id);
@@ -383,6 +403,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       pick({ n: ++times.current, keys: keys.current, from: id, name: is.name, stays });
       // A pinned knob's rack may be out of sight: its track's graph is shown, where the rack then opens.
       if (of && !document.querySelector(`section[data-rack][data-box-id="${CSS.escape(of.id)}"]`)) openSound(open, of.track, { box: of.id });
+    },
+    pull: (id, at) => {
+      connecting.start(id);
+      pick((p) => p && { ...p, pulled: at });
     },
     disconnect: (of, at = () => where.current) => (of.length ? [{ name: "Disconnect", onPress: () => (of.length === 1 ? void act.unlink(of[0]!.link) : listCuts({ ...at(), of })) }] : []),
   };
@@ -403,7 +427,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
 
   /** What to outline for one who's picking, and what a click on it does. */
   const forward = (on: Element): Spot | undefined => {
-    const { from, name } = picking!, hit = hitAt(song, from, on), knob = on.closest(".knob");
+    // A cable let go anywhere on a device asks which setting, as a press on its name does.
+    const { from, name, pulled } = picking!, knob = on.closest(".knob");
+    if (pulled && !knob) on = on.closest(".node")?.querySelector(":scope > [data-item]") ?? on;
+    const hit = hitAt(song, from, on);
     if (!hit) {
       // A device's knob that's out of reach says why.
       const box = knob && !knob.closest("[data-macro], [data-rack-knob]") ? knob.closest<HTMLElement>("[data-box-id]")?.dataset.boxId : undefined;
@@ -415,8 +442,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     if (hit.fixed) return { say: FIXED };
     const to = knob ?? on.closest(".tempo > .button") ?? on;
     if ("tempo" in hit.target && !(macro && !rack)) return { say: connecting.tempo!.hint };
-    return { to, say: linkOf(song, from, hit.target) === undefined ? `${name} → ${named(song, hit.target)}` : `Disconnect ${name} from ${named(song, hit.target)}` };
+    if (linkOf(song, from, hit.target) === undefined) return { to, say: `${name} → ${named(song, hit.target)}` };
+    return { to, say: pulled ? "Already connected." : `Disconnect ${name} from ${named(song, hit.target)}` };
   };
+  spotting.current = (on) => (picking?.pulled && source ? forward(on) : undefined);
   const backward = (on: Element): Spot | undefined => {
     const { target } = picking!.onto!, plus = on.closest(".add-macro button");
     if (plus) return { to: plus, say: `New macro → ${named(song, target)}` };

@@ -1,0 +1,44 @@
+// Pulling a cable by the pointer: the small ring it leaves from, and what happens until it's let go. It's the same picking
+// as "Map to…", begun another way (connecting.tsx), with the same cable and bar (asking.tsx).
+import type { PointerEvent } from "react";
+import type { Spot } from "./asking.tsx";
+import { useConnects } from "./connecting.tsx";
+import "./pulling.css";
+
+/** The ring on top of an LFO or envelope, or `below` a rack's knob. The keyboard has "Map to…" instead. */
+export function Ring({ from, below }: { from: string; below?: boolean }) {
+  const connects = useConnects();
+  const press = (e: PointerEvent) => {
+    if (e.button !== 0 || e.ctrlKey) return;
+    e.preventDefault(); // or the pointer marks words as it goes
+    e.stopPropagation();
+    connects.pull(from, { x: e.clientX, y: e.clientY });
+  };
+  return <span className={"pull-ring" + (below ? " below" : "")} data-pull={from} aria-hidden onPointerDown={press} />;
+}
+
+/** Until the pointer is let go: what it's over that can't be picked is red, and `drop` hears where it was let go, or
+ *  nothing for a press that never moved. Gives back how to stop listening. */
+export function followPull(from: { x: number; y: number }, { spot, drop }: { spot: (on: Element) => Spot | undefined; drop: (on?: Element) => void }) {
+  let moved = false;
+  const clear = () => document.querySelectorAll("[data-cannot]").forEach((e) => e.removeAttribute("data-cannot"));
+  const under = (e: globalThis.PointerEvent) => document.elementFromPoint(e.clientX, e.clientY) ?? undefined;
+  const move = (e: globalThis.PointerEvent) => {
+    if (!(e.buttons & 1)) return drop(); // it was let go where that couldn't be seen
+    moved ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4;
+    const on = under(e), here = on && spot(on);
+    clear();
+    if (here && !here.to) (on!.closest(".knob, .tempo > .button") ?? on!.closest(".node"))?.setAttribute("data-cannot", "");
+  };
+  const up = (e: globalThis.PointerEvent) => drop(moved ? under(e) : undefined);
+  const gone = () => drop();
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", gone, true);
+  return () => {
+    clear();
+    removeEventListener("pointermove", move, true);
+    removeEventListener("pointerup", up, true);
+    removeEventListener("pointercancel", gone, true);
+  };
+}
