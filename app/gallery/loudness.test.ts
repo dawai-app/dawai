@@ -46,7 +46,7 @@ test("the button stands with Master everywhere, and its number moves only while 
   await page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Sound" }).click();
   await page.locator(".graph-rail [data-track-name=main]").click();
   await where("the end of Master's graph", ".graph-end");
-  await page.getByRole("radio", { name: "Whole song" }).click();
+  await page.getByRole("tab", { name: "Whole song" }).click();
   await where("Master's card in the whole song", ".song-card.master");
   // It's never read out as it changes.
   assert.equal(await page.evaluate(() => !!document.querySelector(".button.lufs")!.closest("[aria-live], [role=status], [role=timer]")), false);

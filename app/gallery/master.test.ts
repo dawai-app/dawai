@@ -33,7 +33,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   const patch = await graphOf(page, "Master"), end = page.locator(".graph-end");
   await end.waitFor();
   assert.deepEqual(await boxes(page, ".graph-main .patch"), [eq, limiter]);
-  assert.deepEqual(await end.getByRole("button").allInnerTexts(), ["– LUFS"], "it goes nowhere else: there's only its loudness");
+  assert.deepEqual(await end.getByRole("button").allTextContents(), ["– LUFS"], "it goes nowhere else: there's only its loudness");
   await end.getByRole("slider", { name: "Master level" }).waitFor();
   // Its level comes between the two: the mixer stands there.
   const left = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
