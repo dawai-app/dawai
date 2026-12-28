@@ -349,10 +349,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     onFade({ target, on, at: r?.width ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: x, top: y, width: 1, height: 1 } });
   } }]);
   const to = picking?.sound ? places(song, picking.from) : undefined;
-  const takes = (box: string) => !!picking && (to ? to.into(box) : rack ? nodesOf(song).find((n) => n.id === box)?.rack === rack.id : reaches(song, picking.from, box));
+  const takes = (box: string) => !!picking && (to ? box !== picking.from && to.into(box) : rack ? nodesOf(song).find((n) => n.id === box)?.rack === rack.id : reaches(song, picking.from, box));
   const knob = (box: string, name: string): Picked => {
     const setting = nodesOf(song).find((n) => n.id === box)?.settings.find((s) => s.name === name);
-    return (to ? to.near(box) && setting?.fast : takes(box) && !setting?.fixed) ? "can" : "cannot";
+    return (to ? box !== picking!.from && to.near(box) && setting?.fast : takes(box) && !setting?.fixed) ? "can" : "cannot";
   };
   const connecting: Connecting = {
     picking: picking?.onto ? undefined : picking?.from,

@@ -157,6 +157,14 @@ test("a device’s sound: “Change…” takes one click, “+ Add send…” s
   await page.keyboard.press("Escape");
   await bar(page).waitFor({ state: "detached" });
 
+  // Its own knobs aren't offered, though another device could send to one.
+  await filter.locator("[data-item]").press("Enter");
+  await page.getByRole("button", { name: "+ Add send…" }).click();
+  await says(page, "Send from Filter: click a device or Level.");
+  assert.equal(await page.locator(".node[data-source] :is([data-can], [data-pick=can])").count(), 0);
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
+
   await start("+ Add send…");
   await says(page, "Send from Saw: click a device or Level.");
   assert.equal(await bar(page).locator("p > span").textContent(), "⇧-click for several.");
