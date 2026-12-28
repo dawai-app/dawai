@@ -56,9 +56,12 @@ test("Mute and Solo in the mixer below step back until their track is pointed at
   await until(ids.kick, true);
   await mute(ids.snare).focus();
   await until(ids.snare, false);
-  await page.evaluate(() => { (window as unknown as Its).pretend.acts = true; });
-  await mute(ids.snare).press("Enter");
-  await answered(page);
+  // Muted, as by an agent.
+  await page.evaluate((snare) => {
+    const p = (window as unknown as Its).pretend, own = [...p.song.values()].find((t) => t.kind === "node" && t.in === snare && t.is === "mute")!;
+    p.by("a2", { set: own.id, field: "set.mute", now: true });
+  }, ids.snare);
+  await page.locator(`.mx-strip[data-drop-track="${ids.snare}"] .mx-two > .mute[aria-pressed="true"]`).waitFor();
   await mute(ids.bass).focus();
   await until(ids.snare, false); // one that's on never steps back
   await clean(page);
