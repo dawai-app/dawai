@@ -106,6 +106,8 @@ export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Perso
 
 /** A node. With `children` (its knobs) in a patch, without in the Sound view. In a patch, `Board` draws them. */
 export interface BoxProps {
+  /** An On switch at its top, right of the name. Without `onSwitch` it has none. */
+  on?: boolean; onSwitch?: () => void;
   name: string;
   hint?: string; // on hover
   label?: string; // what's read aloud, when that says more than the name and the state
@@ -130,21 +132,22 @@ export interface BoxProps {
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
+export function Box({ on, onSwitch, name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   return (<>
-    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
+    <div className={"node" + (selected ? " selected" : "") + (onSwitch ? " switched" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
       {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
         aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
-        {state && <span className="state">{state}</span>}
+        {state && !(onSwitch && state === "Off") && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
       </button>}
+      {onSwitch && <button type="button" className="node-switch" aria-pressed={on} aria-label={`${name} on`} disabled={pick === "cannot"} onClick={onSwitch}>{on ? "On" : "Off"}</button>}
       {children && <div className="knobs">{children}</div>}
       {!!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
     </div>

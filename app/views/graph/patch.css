@@ -11,3 +11,12 @@
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 .patch .stack.alone { padding-top: var(--row, 0px); } /* a control that moves nothing: in the controls' row */
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
+/* The keyboard's ring stays inside the name's own place, off the picture or knob under it. */
+.patch .node > [data-item]:focus-visible, .patch .node > .node-switch:focus-visible { outline-offset: -2px; }
+/* Room under a knob's value for the edge it gets when selected. */
+.patch .knob.small, .box-panel .knob { padding-bottom: 3px; }
+/* The graph's frame, for the shade at a side that has more (see whole.css). */
+.patch-frame { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.patch-frame[data-more-left] > .song-shade.left, .patch-frame[data-more-right] > .song-shade.right { display: block; }
+.patch-frame > .song-shade.left { background: linear-gradient(to left, transparent, var(--well)); }
+.patch-frame > .song-shade.right { background: linear-gradient(to right, transparent, var(--well)); }
