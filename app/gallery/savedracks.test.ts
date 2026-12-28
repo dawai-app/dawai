@@ -52,6 +52,14 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
   assert.deepEqual(faults, []);
 });
 
+test("while dawai doesn't show saved racks, the browser has no Racks", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await showBrowser(page);
+  await page.locator(".sounds").getByRole("radio", { name: "Effects", exact: true }).waitFor();
+  assert.equal(await racksTab(page).count(), 0);
+  assert.deepEqual(faults, []);
+});
+
 test("Remove takes it out at once, and Undo in the notice puts it back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=savedracks");
   await showBrowser(page);

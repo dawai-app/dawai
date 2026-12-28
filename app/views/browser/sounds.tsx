@@ -394,7 +394,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         {act.find && <div className="finds">
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
-        <Choices label="Show" options={folders ? CATEGORIES : CATEGORIES.slice(0, -1)} value={only} onChoose={show} />
+        <Choices label="Show" options={CATEGORIES.filter((c) => (c !== "Folders" || folders) && (c !== "Racks" || song.savedRacks))} value={only} onChoose={show} />
         {only !== "Effects" && only !== "Racks" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
