@@ -139,3 +139,16 @@ test("in a low window, and with no tracks", async () => {
   await clean(page, "no tracks");
   assert.deepEqual(faults, []);
 });
+
+test("a device's On switch at its top turns it off and on, and its menu is in order", async () => {
+  const { page, faults } = await open();
+  const device = page.locator('[data-part="chain"] .node', { has: page.locator("[data-item]", { hasText: "Filter" }) });
+  await device.getByRole("button", { name: "Filter on", pressed: true }).click();
+  await device.getByRole("button", { name: "Filter on", pressed: false }).waitFor();
+  await clean(page, "a device off");
+  await box(page, "Filter").click({ button: "right" });
+  const all = (await page.getByRole("menuitem").allInnerTexts()).map((x) => x.split("\n")[0]!);
+  const order = ["Open", "Rename", "Replace…", "Switch on", "Duplicate", "Group into rack", "Add send…", "Move to…", "Bounce to sample…", "Select", "Remove"];
+  assert.deepEqual(all.filter((x) => order.includes(x)), order.filter((x) => all.includes(x)), all.join());
+  assert.deepEqual(faults, []);
+});
