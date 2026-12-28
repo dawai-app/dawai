@@ -357,6 +357,8 @@ By keyboard: the arrows only move from row to row, Enter plays and stops, and â†
 **Done when** "Save to browser" on a rack puts it under Racks, for every song. One dragged out is a copy. A rack with recordings brings them along.
 **Core first.** Core and window go in as one, recordings too.
 
+**On GitHub: #1915 (saving, the list, adding, removing) and #1916 (rename, replace, listening), and the core's part #1909 to #1914. Those hold, not this draft.**
+
 **The window's part** (28 December, asked for by epic-lead-1). The core's part is chief-architect-1's. The core's tickets are #1909 to #1914. Nothing of it shows until all of it works: no "Racks" in the browser, and no "Save to browser" in a menu.
 
 **1. Saving**
