@@ -580,6 +580,9 @@ fn add_saved(doing: &mut Doing, saved: u64, to: Option<Id>, instead: bool) -> Re
             fix,
         }))
     };
+    if instead && to.is_none() {
+        return Err(wrong_field("`instead` is for a track, in `to`").into());
+    }
     // What it was measured against is the sound of one track.
     let its = to.filter(|_| instead);
     let brought = match &doing.brought {

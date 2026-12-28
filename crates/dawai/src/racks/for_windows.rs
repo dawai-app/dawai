@@ -183,7 +183,10 @@ impl BringsRack for Comes {
                 all.push(self.one(file, name, fresh, &goes_on)?);
             }
         }
-        let instead = self.compares.take().map(|one| one.compares(&all, &goes_on));
+        let compares = self.compares.take();
+        let instead = compares
+            .map(|one| one.compares(&all, &goes_on))
+            .transpose()?;
         // It may have stopped halfway.
         if !goes_on() {
             return Err(refused(&self.rack.name, NotImported::Stopped));

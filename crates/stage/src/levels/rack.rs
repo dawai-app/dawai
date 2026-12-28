@@ -27,11 +27,10 @@ pub fn turned_down(records: &Records, all: &[Id], by: f64) -> Vec<Step> {
     steps
 }
 
-/// How far a limiter's ceiling can go down, if that's what [`turned_down`] turns down. After that its sources may have to go down by
-/// a lot before anything is quieter.
-pub fn room_of_ceiling(records: &Records, all: &[Id]) -> Option<f64> {
-    let (_, setting, now, low) = last(records, all)?;
-    (setting == "ceiling").then_some(now - low)
+/// How far down the Drive's level or the limiter's ceiling can go, if [`turned_down`] turns one down. After that the sources may have
+/// to go down by a lot before anything is quieter.
+pub fn room(records: &Records, all: &[Id]) -> Option<f64> {
+    last(records, all).map(|(_, _, now, low)| now - low)
 }
 
 /// The one that's nearest to where the sound leaves the rack: its setting, what that is now, and the lowest it can be.

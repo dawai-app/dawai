@@ -16,10 +16,14 @@ use tools::Imported;
 const NEAR: f64 = 1.0;
 /// How often the new one is played at most.
 const RENDERS: usize = 4;
-/// How long all of it takes at most, once it's its turn. After that the quietest that was tried counts.
-const MOST: Duration = Duration::from_secs(2);
+/// After so long, from when it's its turn, no more of those begin, unless it's only the second. And after so long nothing comes in.
+const TIMES: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(10)];
+/// How much further it goes down where nothing was quiet enough and nobody could try on.
+const TO_BE_SURE: f64 = 3.0;
 /// How far sources can go down under a limiter and nothing is quieter: 24 dB of push and a ceiling at -24 dB.
 const MOST_LOST: f64 = 48.0;
+/// What's quieter than this, in LUFS, isn't measured.
+const SILENT: f64 = -70.0;
 /// How often it looks whether the window still wants it.
 const LOOKS: Duration = Duration::from_millis(50);
 
@@ -32,9 +36,20 @@ pub(crate) struct ToCompare {
     steps: Vec<Step>,
     all: Vec<Id>,
     renders: Renders,
-    /// [`MOST`], but for tests.
-    most: Duration,
+    /// [`TIMES`], but for tests.
+    times: [Duration; 2],
 }
+
+/// Why it can't be told how loud something is: what's wrong, and what to do.
+type Unknown = (&'static str, &'static str);
+const TOO_LONG: Unknown = (
+    "It took too long to compare how loud this rack is",
+    "Try again",
+);
+const FAILS: Unknown = (
+    "A device in this rack failed, so nobody can tell how loud it is",
+    "Add it to a new track",
+);
 
 impl OpenSong {
     /// An error is why it can't be put there.
@@ -80,18 +95,22 @@ impl OpenSong {
             steps,
             all,
             renders,
-            most: MOST,
+            times: TIMES,
         })
     }
 }
 
 impl ToCompare {
-    /// Waits for it. `new`: the rack's recordings.
-    pub fn compares(mut self, new: &[Imported], is_wanted: &dyn Fn() -> bool) -> Instead {
+    /// Waits for it. `new`: the rack's recordings. An error is why nothing can come in.
+    pub fn compares(
+        mut self,
+        new: &[Imported],
+        is_wanted: &dyn Fn() -> bool,
+    ) -> Result<Instead, NotTaken> {
         let track = self.track;
         let renders = self.renders.clone();
         let Some(mut old) = self.old.take() else {
-            return Instead { track, lower: None };
+            return Ok(Instead { track, lower: None });
         };
         for one in new {
             let (file, its) = (&one.new.file, &one.new.recording);
@@ -108,27 +127,30 @@ impl ToCompare {
                 Ok(lower) => break lower,
                 Err(RecvTimeoutError::Timeout) if is_wanted() => {}
                 // Without this it stops within a moment.
-                Err(_) => break None,
+                Err(RecvTimeoutError::Timeout) => break Ok(None),
+                Err(RecvTimeoutError::Disconnected) => break Err(FAILS),
             }
         };
         drop(wanted);
-        Instead { track, lower }
+        let lower = lower.map_err(|(wrong, fix)| NotTaken::new(Cant::Failed, wrong, fix))?;
+        Ok(Instead { track, lower })
     }
 
-    /// Nothing if the old one, or the new one, can't be measured.
-    fn lower(&self, old: &Render, wanted: &Weak<AtomicBool>) -> Option<f64> {
-        let until = Instant::now() + self.most;
+    /// Nothing if the old one, or the new one, is silent.
+    fn lower(&self, old: &Render, wanted: &Weak<AtomicBool>) -> Result<Option<f64>, Unknown> {
+        let [begins, until] = self.times.map(|time| Instant::now() + time);
         let goes_on = |_| wanted.strong_count() > 0 && Instant::now() < until;
-        let was = without_the_others(&old.song, self.track)?;
-        let new = was.clone().with(self.steps.clone()).ok()?;
+        let was = without_the_others(&old.song, self.track).ok_or(FAILS)?;
+        let new = was.clone().with(self.steps.clone());
+        let new = new.map_err(|_| FAILS)?;
         let note = What::Note {
             track: self.track,
             pitch: 60,
             velocity: 100,
             long: Ticks::from_quarters(2.0),
         };
-        let room = stage::levels::room_of_ceiling(&new, &self.all);
-        [old.what.clone(), note].into_iter().find_map(|what| {
+        let room = stage::levels::room(&new, &self.all);
+        for what in [old.what.clone(), note] {
             let render = Render {
                 song: was.clone(),
                 recordings: old.recordings.clone(),
@@ -136,14 +158,30 @@ impl ToCompare {
                 rate: RATE,
             };
             let loud = |song: Records| {
-                let (loud, off) = render.loudness_of(song, &goes_on).ok()??;
-                loud.filter(|_| off.is_empty())
+                let measured = render.loudness_of(song, &goes_on).map_err(|_| FAILS)?;
+                let (loud, off) = measured.ok_or(TOO_LONG)?;
+                off.is_empty().then_some(loud).ok_or(FAILS)
             };
-            finds(loud(was.clone())?, room, |by| {
-                let steps = stage::levels::turned_down(&new, &self.all, by);
-                loud(new.clone().with(steps).ok()?)
-            })
-        })
+            // What fails in the old one goes with it.
+            let was = match loud(was.clone()) {
+                Err(FAILS) | Ok(None) => continue,
+                was => was?,
+            };
+            let Some(was) = was else { continue };
+            let found = finds(
+                was,
+                room,
+                || Instant::now() < begins,
+                |by| {
+                    let steps = stage::levels::turned_down(&new, &self.all, by);
+                    loud(new.clone().with(steps).map_err(|_| FAILS)?)
+                },
+            )?;
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        Ok(None)
     }
 }
 
@@ -161,25 +199,37 @@ fn without_the_others(song: &Records, track: Id) -> Option<Records> {
     song.clone().with(steps).ok()
 }
 
-/// By how many dB the new one goes down, in whole tenths, for it to be as loud as `old`. `new` says how loud it is then, and `room` how
-/// far down a limiter's ceiling can go, if it has one that hides what its sources do.
-fn finds(old: f64, room: Option<f64>, mut new: impl FnMut(f64) -> Option<f64>) -> Option<f64> {
-    let first = new(0.0)?;
+/// By how many dB the new one goes down, in whole tenths, for it to be as loud as `old`. `new` says how loud it is then, or nothing
+/// if it's too quiet to be measured. `room` is how far down the level or the ceiling at its end can go: after that its sources do.
+/// Nothing if it's silent as it is.
+fn finds(
+    old: f64,
+    room: Option<f64>,
+    has_time: impl Fn() -> bool,
+    mut new: impl FnMut(f64) -> Result<Option<f64>, Unknown>,
+) -> Result<Option<f64>, Unknown> {
+    let Some(first) = new(0.0)? else {
+        return Ok(None);
+    };
     if first <= old + NEAR {
-        return Some(0.0);
+        return Ok(Some(0.0));
     }
-    // The furthest down that's still too loud, with how loud it is, and the least far down that isn't.
-    let (mut loud, mut fine) = ((0.0, first), None);
+    let tenths = |by: f64| (by * 10.0 - 1e-6).ceil() / 10.0;
+    // The furthest down that's still too loud, with how loud it is, and the least far down that isn't, or that nobody can measure.
+    let (mut loud, mut fine, mut silent) = ((0.0, first), None, None);
     let mut by: f64 = first - old;
-    for _ in 1..RENDERS {
-        by = (by * 10.0 - 1e-6).ceil() / 10.0;
-        let Some(heard) = new(by) else {
-            // Too quiet to be measured, unless it was stopped.
-            by = (loud.0 + by) / 2.0;
-            continue;
-        };
-        if heard <= old + NEAR {
-            fine = Some(by);
+    for tried in 1..RENDERS {
+        if tried > 1 && !has_time() {
+            break;
+        }
+        by = tenths(by);
+        let measured = new(by)?;
+        let heard = measured.unwrap_or(SILENT);
+        if measured.is_none() || heard <= old + NEAR {
+            match measured {
+                Some(_) => fine = Some(by),
+                None => silent = Some(by),
+            }
             if heard >= old - NEAR {
                 break;
             }
@@ -196,13 +246,22 @@ fn finds(old: f64, room: Option<f64>, mut new: impl FnMut(f64) -> Option<f64>) -
         let is_held =
             slope < 0.5 || lost > 0.4 * by || (lost > 0.5 && room.is_some_and(|room| by > room));
         loud = (by, heard);
-        by = match fine {
+        by = match fine.or(silent) {
             Some(fine) => (by + fine) / 2.0,
-            None if is_held => by + (heard - old) + (MOST_LOST - lost).max(0.0),
+            None if is_held => {
+                let left = heard - old;
+                by + (left / slope.max(0.5)).max(left + MOST_LOST - lost)
+            }
             None => by + (heard - old) / slope,
         };
     }
-    Some(fine.unwrap_or(loud.0))
+    let guess = || {
+        let by = by + TO_BE_SURE;
+        // Nobody knows yet what's hidden down there.
+        let is_new = room.is_some_and(|room| by > room && loud.0 <= room);
+        tenths(if is_new { by + MOST_LOST } else { by })
+    };
+    Ok(Some(fine.or(silent).unwrap_or_else(guess)))
 }
 
 #[cfg(test)]

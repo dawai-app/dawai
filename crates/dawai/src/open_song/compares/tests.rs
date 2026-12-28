@@ -140,8 +140,8 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
         let saved = Arc::new(saved);
         let mut compares = open.to_compare(1, &saved, track).unwrap();
         // However slow this computer is.
-        compares.most = Duration::from_secs(600);
-        let instead = compares.compares(&[], &|| true);
+        compares.times = [Duration::from_secs(600); 2];
+        let instead = compares.compares(&[], &|| true).unwrap();
         let one = BroughtRack {
             number: 1,
             rack: saved,
@@ -225,49 +225,106 @@ fn it_stops_once_nobody_wants_it() {
     let steps = draft.done().0;
     done(&mut song, steps);
     let mut open = OpenSong::new(song, Moves::Steps);
-    let compares = open.to_compare(1, &Arc::new(saved), track).unwrap();
+    let saved = Arc::new(saved);
+    let compares = open.to_compare(1, &saved, track).unwrap();
     // Something else is rendered first, for as long as this test likes.
     let (goes, waits) = channel::<()>();
     open.renders().unwrap().ask(move || {
         let _ = waits.recv();
     });
     let went = compares.compares(&[], &|| false);
-    assert_eq!(went, Instead { track, lower: None });
+    assert_eq!(went.unwrap(), Instead { track, lower: None });
     drop(goes);
+
+    // If the time is over before it's measured, nothing comes in, and it says so.
+    let mut compares = open.to_compare(1, &saved, track).unwrap();
+    compares.times = [Duration::ZERO; 2];
+    let no = compares.compares(&[], &|| true).unwrap_err();
+    assert!(no.wrong.contains("too long"), "{}", no.wrong);
+}
+
+/// What it comes to, and how often it was tried. What's under -70 LUFS can't be measured.
+fn tries(old: f64, room: Option<f64>, has_time: bool, new: &dyn Fn(f64) -> f64) -> (f64, usize) {
+    let mut times = 0;
+    let by = finds(
+        old,
+        room,
+        || has_time,
+        |by| {
+            times += 1;
+            Ok(Some(new(by)).filter(|loud| *loud > SILENT))
+        },
+    );
+    (by.unwrap().unwrap(), times)
 }
 
 #[test]
 fn it_goes_down_until_its_no_louder() {
-    let tries = |old: f64, room: Option<f64>, new: &dyn Fn(f64) -> f64| {
-        let mut times = 0;
-        let by = finds(old, room, |by| {
-            times += 1;
-            Some(new(by))
-        });
-        (by.unwrap(), times)
-    };
     // It's quiet enough, or each dB does as much as it says.
-    assert_eq!(tries(-20.0, None, &|by| -19.5 - by), (0.0, 1));
-    assert_eq!(tries(-20.0, None, &|by| -12.0 - by), (8.0, 2));
+    assert_eq!(tries(-20.0, None, true, &|by| -19.5 - by), (0.0, 1));
+    assert_eq!(tries(-20.0, None, true, &|by| -12.0 - by), (8.0, 2));
     // A ceiling that's 6 dB over what comes.
-    let (by, times) = tries(-20.0, None, &|by| -12.0 - (by - 6.0).max(0.0));
-    assert!(times <= RENDERS);
-    assert!(-12.0 - (by - 6.0).max(0.0) <= -19.0, "{by}");
+    let over = |by: f64| -12.0 - (by - 6.0).max(0.0);
+    let (by, times) = tries(-20.0, None, true, &over);
+    assert!(times <= RENDERS && over(by) <= -19.0, "{by}");
     // The limiter at the end of the song held it back for the first dB.
-    let (by, _) = tries(-25.5, None, &|by| (1.7 - by).min(0.5));
+    let (by, _) = tries(-25.5, None, true, &|by| (1.7 - by).min(0.5));
     assert!((26.2..28.2).contains(&by), "{by}");
+    // Near what can't be measured it can end up to 12 dB too quiet.
     // The ceiling goes down by 23 dB. Then its sources have to go down by so many more before anything happens.
     for held in [0.0, 12.0, 24.0, 36.0, 48.0] {
         let under = |by: f64| -5.0 - by.min(23.0) - (by - 23.0 - held).max(0.0);
         for old in [-24.0, -28.5, -29.5, -33.0, -37.5, -45.0] {
-            let (by, times) = tries(old, Some(23.0), &under);
+            let (by, times) = tries(old, Some(23.0), true, &under);
             assert!(
-                times <= RENDERS && (under(by) - old).abs() <= 1.01,
+                times <= RENDERS && (old - 12.5..=old + 1.01).contains(&under(by)),
                 "{held}, {old}: {by}"
             );
         }
     }
-    // Whatever it does, nothing happens: then it's the furthest that was tried.
-    assert!(tries(-20.0, None, &|_| -10.0).0 > 10.0);
-    assert_eq!(finds(-20.0, None, |_| None), None);
+    // One that was too quiet to be measured is better than one that's too loud.
+    let under = |by: f64| -5.0 - by.min(23.0) - (by - 31.0).max(0.0);
+    let (by, _) = tries(-65.0, Some(23.0), true, &under);
+    assert!(under(by) <= -64.0, "{by}");
+    // Whatever it does, nothing happens: then it's further down than any that was tried.
+    assert!(tries(-20.0, None, true, &|_| -10.0).0 > 58.0);
+}
+
+/// Then it's rather too quiet than too loud.
+#[test]
+fn it_guesses_only_once_time_is_up_and_never_too_loud() {
+    let check = |old: f64, room, new: &dyn Fn(f64) -> f64| {
+        let (by, times) = tries(old, room, false, new);
+        // The second always comes.
+        assert_eq!(times, if new(0.0) <= old + NEAR { 1 } else { 2 });
+        assert!(new(by) <= old + NEAR, "{old}, {room:?}: {by}, {}", new(by));
+    };
+    for old in [-12.0, -20.0, -27.5, -28.5, -29.5, -33.0, -45.0, -60.0] {
+        for each in [0.5, 0.7, 1.0] {
+            check(old, None, &|by| -5.0 - by * each);
+        }
+        for held in [0.0, 3.0, 6.0, 24.0, 48.0] {
+            // What a limiter hides at first, and what one hides once its ceiling is as low as it goes.
+            check(old, None, &|by| -5.0 - (by - held).max(0.0));
+            let under = |by: f64| -5.0 - by.min(23.0) - (by - 23.0 - held).max(0.0);
+            check(old, Some(23.0), &under);
+        }
+    }
+    // Nothing was measured, so nothing can come in.
+    let mut times = 0;
+    let stops = finds(
+        -20.0,
+        None,
+        || true,
+        |_| {
+            times += 1;
+            if times < 3 {
+                Ok(Some(-5.0))
+            } else {
+                Err(TOO_LONG)
+            }
+        },
+    );
+    assert_eq!((stops, times), (Err(TOO_LONG), 3));
+    assert_eq!(finds(-20.0, None, || true, |_| Ok(None)), Ok(None));
 }

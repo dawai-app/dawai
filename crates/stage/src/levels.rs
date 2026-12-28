@@ -5,7 +5,7 @@ mod heard;
 mod rack;
 
 pub(crate) use heard::Heard;
-pub use rack::{room_of_ceiling, turned_down};
+pub use rack::{room, turned_down};
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
 
 pub const SAW: f64 = -14.5;

@@ -217,6 +217,7 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
         adds(json!({"saved": saved, "to": own_track})),
         adds(json!({"saved": saved, "to": "t1"})),
         adds(json!({"saved": effect})),
+        adds(json!({"saved": saved, "instead": true})),
     ] {
         let no = desk.edits(json!([wrong]));
         assert_eq!(no["is"], "refused", "{no}");
