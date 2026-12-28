@@ -10,6 +10,7 @@
 //! - [`Shelf`] is for opening another one while it runs.
 //! - [`picked`] is the folders that a person picked in the Mac's own dialog.
 //! - [`browser`] is what's in those that are to be looked through, for a window to show and search.
+//! - [`racks`] has the racks that are kept for every song.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -37,6 +38,7 @@ pub mod outside;
 mod owner;
 pub mod picked;
 pub mod ports;
+pub mod racks;
 pub mod recordings;
 mod render;
 mod shelf;

@@ -206,7 +206,7 @@ function useImports(dawai: Dawai, known: Known, say: (m: Said) => void, unsay: (
 function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void, unsay: (id: string) => void, pick?: () => Promise<Picking>): FoldersHere | undefined {
   const land = useRef(act.addSound);
   land.current = act.addSound;
-  const [folders] = useState(() => new Folders(dawai, REAL, { pick, land: (...what) => land.current(...what), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
+  const [folders] = useState(() => new Folders(dawai, REAL, { pick, land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
   const state = useSyncExternalStore(folders.watch, folders.state), takes = known.takes.has("folders");
   useEffect(() => { if (known.songs) folders.moved(); }, [known.songs]);
   return useMemo(() => (takes ? { ...folders.acts(), ...state } : undefined), [folders, state, takes]);

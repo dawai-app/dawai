@@ -5,15 +5,19 @@ import { nearestPlace, trackAt, type Aim } from "../graph/move.tsx";
 import { channels, type Song, type Track } from "../model.ts";
 
 /** Where it was let go: a track, or without one a new track. `instead`: it takes the place of the track's sound. `place`:
- *  an effect goes exactly there, and not to the end. */
-export interface Drop { to?: string; instead?: boolean; place?: Place }
+ *  an effect goes exactly there, and not to the end. `row`: the sample also gets a clip in that row of the track's, "new"
+ *  for one that's to be made. */
+export interface Drop { to?: string; instead?: boolean; place?: Place; row?: string }
+
+export type Sort = "effect" | "sample" | "instrument";
 
 /** It has no sound of its own, and others play through it. */
 const playsOthers = (t: Track) => !t.free && !t.nodes.some((n) => n.holds || !n.takes);
 
-export function aimFor(song: Song, effect: boolean, pointer: { x: number; y: number }, drop: (at: Drop) => void): Aim {
+export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }, drop: (at: Drop) => void): Aim {
   const under = document.elementFromPoint(pointer.x, pointer.y);
   if (!under) return {};
+  const effect = sort === "effect";
   const button = under.closest("button");
   if (button && ["+ Track", "Add a track"].includes(button.textContent!)) {
     return effect ? { says: "Effects need a track", cannot: true, over: button } : { says: "New track", over: button, go: () => drop({}) };
@@ -34,7 +38,10 @@ export function aimFor(song: Song, effect: boolean, pointer: { x: number; y: num
     return { says: `To ${track.name}`, ...(nearest ? { line: nearest.line, over: nearest.ground } : mark), go: () => drop({ to: track.id, place: nearest?.place }) };
   }
   if (track.id === "main" || playsOthers(track as Track)) return { says: `Only effects can go on ${track.name}`, cannot: true, ...mark };
-  const { free } = track as Track;
+  const { free, clips, lingering } = track as Track;
+  // An empty slot gets the sample and a clip that plays it.
+  const slot = sort === "sample" && free ? under.closest<HTMLElement>(".clips [data-slot]") : null, r = Number(slot?.dataset.slot!.split(":")[1]);
+  if (slot && !clips[r] && !lingering?.some((l) => l.slot === r)) return { says: `New clip on ${track.name}`, over: slot, go: () => drop({ to: track.id, row: song.rows?.[r]?.id ?? "new" }) };
   return { says: free ? `To ${track.name}` : `Replaces the sound on ${track.name}`, ...mark, go: () => drop({ to: track.id, instead: !free }) };
 }
 

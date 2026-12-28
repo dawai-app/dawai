@@ -1,4 +1,5 @@
 // What can be given to a track, and recordings: those in the song and those on their way in.
+import type { Wave } from "../../link/listen.ts";
 import type { Setting } from "./graph.ts";
 import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
@@ -44,8 +45,8 @@ export interface Importing { rows: readonly Arriving[]; add: (files: readonly { 
 /** What a person does with sounds and recordings. */
 export interface BrowserActs {
   /** Plays a sound or a recording without putting it in the song, and gives back what stops it. `over` is called if it ends
-   *  otherwise, with why nothing is heard, or why dawai wouldn't. */
-  audition?: (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number) => (() => void) | void;
+   *  otherwise, with why nothing is heard, or why dawai wouldn't. `shaped`: its waveform, a moment later. */
+  audition?: (what: Heard, over: (said?: string, wrong?: string) => void, heard?: number, shaped?: (wave: Wave) => void) => (() => void) | void;
   findSound: () => void;
   /** Gives a recording of the song another name. It answers as `renameMacro` does. */
   renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
@@ -89,7 +90,7 @@ export interface FoldersActs {
   pick: () => void;
   unpickedClosed: () => void;
   refusedClosed: () => void;
-  add: (sound: number, name: string, to?: string, instead?: boolean) => Promise<{ id?: string } | void>;
+  add: (sound: number, name: string, to?: string, instead?: boolean, row?: string) => Promise<{ id?: string } | void>;
   close: (sound: number) => void;
 }
 export type FoldersHere = FoldersState & FoldersActs;
