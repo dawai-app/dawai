@@ -57,7 +57,8 @@ test("in a small window a line too long runs to the edge: the name gives way fir
   });
   const short = await widths();
   assert.deepEqual([short.height, short.top], [28, 572]);
-  await face.evaluate((e) => e.setAttribute("data-hint", "A very long reason. ".repeat(30)));
+  // On what's round the knob: what's on the knob itself is written by the knob.
+  await face.evaluate((e) => e.parentElement!.setAttribute("data-hint", "A very long reason. ".repeat(30)));
   await page.waitForFunction(() => document.querySelector(".about-bar i")!.textContent!.includes("very long"));
   const long = await widths();
   assert.ok(long.name < 2 && long.cut && long.right > 1040 && long.right <= 1068, JSON.stringify(long));
