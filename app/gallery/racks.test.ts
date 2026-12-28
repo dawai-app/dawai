@@ -157,3 +157,84 @@ test("at 60 % a folded rack is only its name, and an open one's devices are", as
   await growl.getByRole("slider", { name: "Dirt" }).waitFor();
   assert.deepEqual(faults, []);
 });
+
+const bar = (page: Page) => page.locator(".pickbar");
+const cables = (page: Page) => page.locator(".patch .cables path.control").count();
+/** What dawai comes to when it's asked for a knob. */
+const makesKnob = (page: Page, knob: string) => page.evaluate(({ knob, bass, growl }) => {
+  (window as unknown as Its).pretend.acts = { did: [{ made: { id: knob, kind: "node", in: bass, is: "macro", name: "Knob 1", on: true, rack: growl } }], ids: { "?knob": knob } };
+}, { knob, bass: ids.bass, growl: ids.growl });
+const menu = async (page: Page, on: ReturnType<typeof device>, item: string) => {
+  await on.click({ button: "right" });
+  await page.getByRole("menuitem", { name: item }).click();
+  await answered(page);
+};
+
+test("+ Knob makes a knob, and knobs inside the rack are then mapped to it, by keyboard", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  const growl = rack(page, ids.growl);
+  await growl.waitFor();
+  // Filter is put in the rack too, so there are two things to map.
+  await page.evaluate(({ filter, growl }) => (window as unknown as Its).pretend.by("a2", { set: filter, field: "rack", now: growl }), ids);
+  // "Add a knob" in a folded rack's menu opens it.
+  await makesKnob(page, "n901");
+  await menu(page, growl.locator(".rack-name"), "Add a knob");
+  await bar(page).getByText("Pick what Knob 1 should move").waitFor();
+  assert.equal(await growl.getByRole("button", { name: "Fold Growl" }).count(), 1);
+  await bar(page).getByRole("button", { name: "Stop" }).click();
+  assert.equal(await bar(page).count(), 0);
+  const was = await cables(page);
+  await page.evaluate(() => (window as unknown as Its).pretend.by("a2", { remove: "n901" }));
+  // By keyboard, from "+ Knob": the keyboard goes to a knob that can be picked.
+  await makesKnob(page, "n902");
+  await growl.getByRole("button", { name: "Add a knob" }).press("Enter");
+  await bar(page).getByText("Pick what Knob 1 should move").waitFor();
+  await answered(page);
+  assert.equal(await focused(page), ids.filter);
+  assert.equal(await device(page, ids.duck).locator(".knob[data-pick=can]").count(), 0);
+  assert.equal(await growl.locator(`[data-rack-knob="${ids.dirt}"] .knob`).getAttribute("data-pick"), "cannot");
+  assert.deepEqual(await problems(page), []);
+  // Outside the rack, it says why not.
+  await page.locator(".graph-end [role=slider]").first().click({ force: true });
+  await bar(page).getByText("Only knobs in this rack.").waitFor();
+  // The first one mapped names the knob, and picking goes on.
+  await page.keyboard.press("Enter");
+  await answered(page);
+  await bar(page).getByText("Pick what Cutoff should move").waitFor();
+  await growl.getByRole("slider", { name: "Cutoff" }).first().waitFor();
+  await device(page, ids.eq).getByRole("slider", { name: "Bass" }).press("Enter");
+  await answered(page);
+  await bar(page).getByRole("button", { name: "Done" }).waitFor();
+  assert.equal(await cables(page), was + 2);
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  await answered(page);
+  assert.equal(await bar(page).count(), 0);
+
+  // What it moves is taken off again from its menu, which asks which when there are several.
+  const knob = growl.locator('[data-rack-knob="n902"] [role=slider]');
+  await menu(page, knob, "Disconnect");
+  await page.getByRole("menuitem", { name: /EQ bass/i }).click();
+  await answered(page);
+  assert.equal(await cables(page), was + 1);
+  // And from the device's side.
+  await menu(page, device(page, ids.filter).getByRole("slider", { name: "Cutoff" }), "Disconnect");
+  assert.equal(await cables(page), was);
+  await menu(page, knob, "Rename");
+  await page.keyboard.type("Bite");
+  await page.keyboard.press("Enter");
+  await answered(page);
+  assert.deepEqual((await asked(page)).at(-1), { set: "n902", field: "name", now: "Bite" });
+  await menu(page, knob, "Map to…");
+  await bar(page).getByText("Pick what Bite should move").waitFor();
+  // One pick ends it.
+  await device(page, ids.eq).getByRole("slider", { name: "Bass" }).click();
+  await answered(page);
+  assert.equal(await bar(page).count(), 0);
+  assert.equal(await cables(page), was + 1);
+  await menu(page, knob, "Remove");
+  assert.equal(await knob.count(), 0);
+  assert.equal(await cables(page), was);
+  assert.equal(await growl.locator(".rack-knob [role=slider]:focus").count(), 1, "the keyboard goes to the knob before");
+  assert.deepEqual(faults, []);
+});

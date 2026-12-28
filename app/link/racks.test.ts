@@ -63,3 +63,26 @@ test("a device that's moved out of its rack says which knob lost it", async () =
   await act.box(ids.bass, ids.eq, "earlier");
   assert.equal(said.at(-1)!.text, "Moved EQ. Dirt no longer moves EQ bass.");
 });
+
+test("a rack's new knob takes its name from the first thing it's mapped to", async () => {
+  const { pretend, act, asked, said, music, ids } = await start(), knob = "n901" as Id;
+  pretend.acts = { did: [{ made: { id: knob, kind: "node", in: ids.bass, is: "macro", name: "Knob 1", on: true, rack: ids.growl } }], ids: { "?knob": knob } };
+  assert.equal(await act.addKnob(ids.growl), knob);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "add_macro", as: "?knob", in: ids.growl, name: "Knob 1" }] });
+  await act.connectMacro(knob, { box: ids.filter, setting: "cutoff" });
+  assert.deepEqual((asked().at(-1) as { steps: object[] }).steps.at(-1), { set: knob, field: "name", now: "Cutoff" });
+  assert.match(said.at(-1)!.text, /^Cutoff moves /);
+  // It has its name now: the next thing doesn't change it.
+  await act.connectMacro(knob, { box: ids.eq, setting: "bass" });
+  assert.equal((asked().at(-1) as { steps: object[] }).steps.length, 1);
+  assert.equal(music().racks!.find((r) => r.id === ids.growl)!.knobs.find((k) => k.id === knob)!.name, "Cutoff");
+});
+
+test("a name that's taken on the track gets a number", async () => {
+  const { pretend, act, asked, ids } = await start(), knob = "n901" as Id;
+  await act.renameRack!(ids.growl, "cutoff");
+  pretend.acts = { did: [{ made: { id: knob, kind: "node", in: ids.bass, is: "macro", name: "Knob 2", on: true, rack: ids.growl } }], ids: { "?knob": knob } };
+  await act.addKnob(ids.growl);
+  await act.connectMacro(knob, { box: ids.filter, setting: "cutoff" });
+  assert.deepEqual((asked().at(-1) as { steps: object[] }).steps.at(-1), { set: knob, field: "name", now: "Cutoff 2" });
+});

@@ -10,6 +10,8 @@
 .rack-fold:hover, .rack-name:hover { background: var(--lifted); }
 .rack-fold .icon { width: 15px; height: 15px; }
 .rack > .knobs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 6px; }
+.rack-knob { display: flex; }
+.add-knob { display: flex; align-self: center; padding: 0 4px; }
 .rack-inside { max-width: 210px; margin: 0; padding: 0 11px 8px; font-size: var(--text-small); color: var(--dim); }
 .rack-waits { display: flex; align-items: center; gap: 5px; margin: 0; padding: 0 11px 6px; font-size: var(--text-small); white-space: nowrap; }
 .rack-waits .mark { width: 10px; height: 10px; }

@@ -13,7 +13,7 @@ import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
 import { Picture, Pictured } from "./picture.tsx";
-import { RackFrame, RackKnobs, rackMenu, rackState, useOpenRacks, type Waits } from "./rack.tsx";
+import { RackFrame, RackKnobs, knobCables, rackMenu, rackState, useAddKnob, useOpenRacks, usePickingRack, type Waits } from "./rack.tsx";
 import { useMoves, type Placed } from "./move.tsx";
 import { useFar, useWheelZoom, Zoom } from "./zoom.tsx";
 import { usePointed } from "./pointed.ts";
@@ -52,7 +52,8 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
   // The track's racks. A device in one that's folded isn't drawn by itself: the rack stands where it would.
   const racks = new Map((song.racks ?? []).filter((r) => r.track === track.id).map((r) => [r.id, r])), opens = useOpenRacks(kept);
-  const [renamingRack, renameRack] = useState<string>();
+  const [renamingRack, renameRack] = useState<string>(), addKnob = useAddKnob(song, act, (id) => opens.fold(id, true));
+  usePickingRack([...racks.values()], opens.open, opens.fold);
   const foldedIn = (n?: Node) => (n?.rack !== undefined && racks.has(n.rack) && !opens.open(n.rack) ? n.rack : undefined);
   const folds = [...racks.keys()].map((id) => `${id} ${opens.open(id)}`).join();
   // Each cable back, the shortest nearest the boxes. `stopped`: why nothing goes round just now.
@@ -127,6 +128,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
         out.push({ kind: "sound", from, to: into, track: track.colour, back: g.id, by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: line }, { x: into.x - aside, y: line }, { x: into.x - aside, y: into.y }] });
         to[g.id] = { left: into.x - 4, top: line };
       });
+      for (const rack of racks.values()) out.push(...knobCables(e, rack, [...track.nodes, ...track.controls]));
       setSpots(to);
       setCables(out);
       // Behind each Notes box and all that's in it.
@@ -249,7 +251,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       <div key={id} className="rack-stack">
         <RackFrame far={far} rack={rack} open={open} onFold={(to) => opens.fold(id, to)} selected={chosen === id} {...rackState(rack, inside, open)} coming={isNew} waits={waits} track={track.colour}
           names={inside.filter((n) => !track.nodes.some((box) => box.id === n.inside)).map((n) => n.name)}
-          menu={rackMenu(() => renameRack(id), (what) => run(id, `rack ${what}`), { open, to: (to) => opens.fold(id, to) })} onPress={() => onBox(id)}
+          menu={rackMenu(() => renameRack(id), (what) => run(id, `rack ${what}`), { open, to: (to) => opens.fold(id, to), addKnob: () => addKnob(id) })} onPress={() => onBox(id)} onAddKnob={() => addKnob(id)}
           renaming={renamingRack === id} onRename={(name) => closes(name && name !== rack.name ? act.renameRack?.(id, name) : undefined, () => renameRack(undefined))}
           knobs={<RackKnobs rack={rack} song={song} act={act} />}>
           {items.map((x) => x.el)}
