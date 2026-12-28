@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Id } from "../link/records.ts";
-import { mastered, racked } from "../link/songs.ts";
+import { mastered, racked, unjoined } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
@@ -422,6 +422,15 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     assert.deepEqual(await list.getByRole("button").allTextContents(), ["Warm glue", "Limiter"]);
     await settled(page);
     assert.deepEqual(await problems(page), []);
+    // A change that waits and only adds a device to the rack marks its button, until it lands.
+    assert.equal(await rack.getAttribute("class"), "");
+    await page.evaluate((filter) => {
+      const p = (window as unknown as Its).pretend, lands = { at: 76, running: p.playback.place.running + 35.5 };
+      p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Filter to Master", tracks: ["main"], makes: [filter], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+    }, filter);
+    await list.locator("button.coming", { hasText: "Warm glue" }).waitFor();
+    await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "waiting", waiting: (p.waiting = []) }); });
+    await list.locator("button:not(.coming)", { hasText: "Warm glue" }).waitFor();
 
     await page.evaluate((glue) => (window as unknown as Its).pretend.by("a2", { set: glue, field: "on", now: false }), glue);
     await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
@@ -443,6 +452,36 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     await list.waitFor();
     assert.deepEqual(faults, []);
   }
+});
+
+test("a rack with a device that isn't joined up stops its frame before the track's level, folded and open", async () => {
+  const { bass, duck, added } = unjoined();
+  const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), level = page.locator(".patch [data-mixer]");
+  await device(page, added).waitFor();
+  const made = await page.evaluate(({ bass, duck, added }) => {
+    const p = (window as unknown as Its).pretend;
+    p.by("a2", { make: { id: "?r", kind: "rack", in: bass, name: "Glue" } });
+    const glue = [...p.song.values()].find((t) => t.kind === "rack" && t.name === "Glue")!.id as Id;
+    p.by("a2", { set: duck, field: "rack", now: glue }, { set: added, field: "rack", now: glue });
+    return glue;
+  }, { bass, duck, added });
+  const frame = rack(page, made);
+  await frame.getByRole("button", { name: "Glue, rack, with Duck, New filter", exact: true }).waitFor();
+  await settled(page);
+  assert.equal(await level.count(), 1, "folded, the level is still there");
+  assert.equal(await device(page, added).count(), 0, "folded, it's inside");
+  assert.deepEqual(await problems(page), []);
+  await frame.getByRole("button", { name: "Open Glue" }).click();
+  await device(page, added).waitFor();
+  await settled(page);
+  assert.equal(await frame.locator('[data-part="chain"]').count(), 1, "only what's joined up is in the frame");
+  const box = async (of: ReturnType<typeof frame.locator>) => (await of.boundingBox())!;
+  const [around, mixer, aside] = [await box(frame), await box(level), await box(device(page, added))];
+  assert.ok(around.x + around.width <= mixer.x, "the frame ends before the level");
+  assert.ok(aside.x > mixer.x, "the other stands after the level, outside the frame");
+  await device(page, added).getByRole("button", { name: /^New filter, Not connected, in Glue/ }).waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
 });
 
 test("a rack's knob is pinned from its menu, is in the track's colour in Pinned, shows its rack and is unpinned there", async () => {
