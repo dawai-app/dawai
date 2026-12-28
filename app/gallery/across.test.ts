@@ -57,7 +57,7 @@ test("a box goes into a Notes box and out again from its menu, and what stops wo
   const gone = await page.evaluate((id) => (window as unknown as Its).pretend.song.get(id as never), ids.trigger);
   const did = [{ set: ids.filter, field: "in", was: ids.track, now: ids.voice }, { gone }];
   assert.deepEqual(await choose("Move into Voice", did, { cleared: [{ id: ids.trigger }] }), { do: "move_node", id: ids.filter, in: ids.voice });
-  await page.locator(".notice", { hasText: "Moved Filter into Voice. Only Voice goes through it now. Filter no longer triggers Compressor." }).waitFor();
+  await page.locator(".notice", { hasText: "Moved Filter into Voice. Only Voice goes through it now. Compressor lost its sidechain." }).waitFor();
   // The Sound tab has the same menu, also for what's in a box.
   await row.getByRole("button", { name: /^Voice(,|$)/ }).click();
   await page.keyboard.press("Enter");
