@@ -4,6 +4,7 @@ use crate::loudness::Shape;
 use crate::out::Out;
 use crate::place::{Coming, Place, Times};
 use crate::plan::{Entry, NodeId};
+use crate::readings::Reading;
 use crate::remote::Failed;
 use crate::score::cut::Cutting;
 use crate::score::{Event, Scores};
@@ -125,6 +126,8 @@ pub(crate) struct Inside {
     pub triggers: [Vec<Comes>; 2],
     pub settings: Vec<Shared>,
     pub list: Vec<Entry>,
+    /// Where the numbers it shows go, if it has any.
+    pub reads: Option<usize>,
     /// How long the others wait for what it gives, at the longest.
     pub longest_wait: usize,
 }
@@ -152,6 +155,8 @@ pub(crate) struct Around<'a> {
     pub scores: Scores<'a>,
     /// Every box with choke groups.
     pub chokes: &'a [Chokes],
+    /// Where the numbers that nodes show go.
+    pub readings: &'a [Reading],
 }
 
 /// This Delay has failed and lets everything through, so nothing may lead from it back to it.
@@ -284,7 +289,7 @@ impl NotesBox {
         std::mem::swap(&mut self.beside, &mut parts.beside);
         std::mem::swap(&mut self.ticks, &mut parts.ticks);
         for (node, next) in self.inside.iter_mut().zip(&mut parts.inside) {
-            node.place = next.place;
+            (node.place, node.reads) = (next.place, next.reads);
             // Only what comes from outside. The rest is the patch, which is the same.
             std::mem::swap(&mut node.sounds[0], &mut next.sounds[0]);
             std::mem::swap(&mut node.triggers[0], &mut next.triggers[0]);

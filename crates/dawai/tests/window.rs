@@ -440,6 +440,7 @@ fn every_node_is_told() {
         for (ours, theirs) in [
             (&ours["settings"], &node["settings"]),
             (&ours["list"]["each"], &node["list"]["each"]),
+            (&ours["shows"], &node["shows"]),
         ] {
             for setting in theirs.as_array().into_iter().flatten() {
                 let ours = named(ours, &setting["id"]);

@@ -344,6 +344,12 @@ export interface Chose { is: "chosen"; ids: Id[]; from?: number; to?: number }
  *  press, and lets nothing be heard. It has no `ask`, as nothing is answered. Only for a dawai that has `here` in `takes`. */
 export interface Here { is: "here" }
 
+/** The nodes whose numbers this window shows now, by their `shows`: only those in sight, and none while the window is hidden. It holds
+ *  until the next one or until the connection ends, so say it again after every `hello`. What they show then comes in `readings`,
+ *  beside the levels. At most 64: what's over that is left out. An id that isn't there, or shows nothing, is passed over, and counts
+ *  once it does. It has no `ask`, as nothing is answered. Only for a dawai that has `readings` in `takes`. */
+export interface Watches { is: "watches"; nodes: Id[] }
+
 // dawai to the window.
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
@@ -386,6 +392,7 @@ export interface NodeInfo {
   holds: boolean; // others go in it
   settings: SettingInfo[];
   list?: { id: string; help: string; each: SettingInfo[] };
+  shows?: { id: string; help: string; unit: Unit; low: number; high: number }[]; // see `watches`. A number outside the range is drawn at its end
   add?: string; // `add_node` takes it, and these are the words for its row
 }
 /** What `shape` can use. A setting starts at its `start` each time a panel opens. */
@@ -873,6 +880,7 @@ export type FromWindow =
   | Ask
   | Chose
   | Here
+  | Watches
   ;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
@@ -881,6 +889,11 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
 /** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
+ *  `readings`: what the nodes in `watches` have shown since the message before, by the id in their `shows`: the least and the most, in
+ *  the number's own unit. All windows get what any of them watches. A node that isn't in it is at rest: a compressor and a
+ *  limiter then turn nothing down, and a gate is shut. After a pause the last message has none, so nothing is left standing.
+ *  Without the field nothing has been played since the message before, so leave what's drawn as it is.
+ *  A node that has just begun to be watched is at rest until a message has it. They never make a message come by themselves.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
  *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`.
  *  `loud`: how loud the mix has been over the last 3 seconds, in LUFS, after everything on Master and whatever Volume is at.
@@ -896,7 +909,7 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  also while something else has the tempo, and a node's `tempo`, for how far a macro moves it. The song has the new value already. A setting that a hand, a
  *  ramp or a player has, or that has a curve anywhere, isn't there. Whoever sets it to the value the song has already makes a change
  *  all the same: that's heard at once, and undoing it lets the other one wait again. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; loud?: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; readings?: Record<string, Record<string, [number, number]>>; clipped: number; loud?: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
 /** `is`: what's heard. `next`: the first change that sets it to something else, by its number in `waiting`, and to what. */
 export interface WaitsFor { is: boolean | string | number; next: { change: number; to: boolean | string | number } }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that

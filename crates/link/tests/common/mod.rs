@@ -9,6 +9,7 @@ use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, When,
 };
+use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
@@ -49,6 +50,9 @@ pub struct Program {
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
     pub clipped: u64,
+    /// What the windows watch, and what that has shown.
+    pub watched: BTreeSet<Id>,
+    pub readings: Vec<link::Reading>,
     pub moving: Vec<stage::Moving>,
     /// The notes that are held, each by its connection and the window's number for it.
     pub held: Vec<((u64, u64), link::TryNote)>,
@@ -264,6 +268,12 @@ impl Dawai for Program {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
     }
+    fn watches(&mut self, nodes: &BTreeSet<Id>) {
+        self.watched = nodes.clone();
+    }
+    fn readings(&mut self) -> Vec<link::Reading> {
+        std::mem::take(&mut self.readings)
+    }
     fn clipped(&self) -> u64 {
         self.clipped
     }
@@ -395,6 +405,8 @@ impl Desk {
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                watched: BTreeSet::new(),
+                readings: vec![],
                 clipped: 0,
                 moving: vec![],
                 held: vec![],

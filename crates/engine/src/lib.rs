@@ -56,6 +56,7 @@ mod out;
 mod place;
 pub mod plan;
 mod player;
+mod readings;
 mod ready;
 mod remote;
 mod round;
