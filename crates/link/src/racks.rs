@@ -36,12 +36,19 @@ pub enum CantUse {
 }
 
 /// What a window wants done to them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OfRacks {
     /// This one of the song that's open, as it is when it's asked.
     Save(Id),
     Remove(u64),
+    /// One that was removed or replaced.
     BringBack(u64),
+    Rename(u64, String),
+    /// `new` gets the name of `old`, which goes.
+    Replace {
+        new: u64,
+        old: u64,
+    },
 }
 
 /// What came of saving one.
@@ -201,13 +208,20 @@ mod tests {
             ("window-save_rack", OfRacks::Save(rack)),
             ("window-remove_rack", OfRacks::Remove(3)),
             ("window-bring_back_rack", OfRacks::BringBack(3)),
+            ("window-rename_rack", OfRacks::Rename(7, "Growl low".into())),
+            ("window-replace_rack", OfRacks::Replace { new: 7, old: 3 }),
         ] {
             let ask = example(name);
             let read = OfSongs::read(ask.as_object().unwrap());
             assert_eq!(read, Some(Ok(OfSongs::Racks(wants))), "{name}");
         }
-        let track = json!({"is": "save_rack", "ask": 1, "id": "t1"});
-        let read = OfSongs::read(track.as_object().unwrap());
-        assert!(matches!(read, Some(Err(_))), "{read:?}");
+        for wrong in [
+            json!({"is": "save_rack", "ask": 1, "id": "t1"}),
+            json!({"is": "rename_rack", "ask": 1, "saved": 3}),
+            json!({"is": "replace_rack", "ask": 1, "saved": 3}),
+        ] {
+            let read = OfSongs::read(wrong.as_object().unwrap());
+            assert!(matches!(read, Some(Err(_))), "{read:?}");
+        }
     }
 }
