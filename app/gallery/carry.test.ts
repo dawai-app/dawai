@@ -146,6 +146,9 @@ test("the outline round a track in Clips stays round what's seen of its column",
   await page.mouse.up();
   // The last one that's seen at all, scrolled so that only part of it is.
   const clips = page.locator(".clips"), seen = await box(clips);
+  // The check of the screen scrolls what scrolls, and leaves it there.
+  await clips.evaluate((e) => { e.scrollLeft = 0; });
+  await settled(page);
   const cut = await page.evaluate((edge) => [...document.querySelectorAll(".clips .names [data-track-name]")].findIndex((e) => e.getBoundingClientRect().right > edge) + 1, seen.x + seen.width);
   await clips.evaluate((e, by) => { e.scrollLeft += by; }, (await box(name(cut))).x - (seen.x + seen.width - 80));
   await settled(page);
