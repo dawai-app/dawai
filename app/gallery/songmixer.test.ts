@@ -96,6 +96,11 @@ test("with more than four sends a row has three and then the rest behind a butto
   await clean(page, "all of them");
   await page.keyboard.press("Escape");
   await all.waitFor({ state: "detached" });
+  // A letter in there opens its track below, and the panel over Song goes.
+  await more.click();
+  await all.getByRole("button", { name: /: open Crushed$/ }).click();
+  await all.waitFor({ state: "detached" });
+  await row(page, ids.crush).locator(`.track-name[aria-expanded="true"]`).waitFor();
   assert.deepEqual(faults, []);
 });
 

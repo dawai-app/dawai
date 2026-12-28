@@ -88,7 +88,11 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   if (!tracks.length) return <NoTracks act={part.act} />;
   const letters = lettersOf(song), sends = fitted([...letters.keys()]), columns = sends.shown.length + (sends.hidden.length ? 1 : 0);
   /** A send's letter was pressed: that track, below. Pressed again it stays. */
-  const openSend = (id: string) => { onSelect(id); onOpen(true); };
+  const openSend = (id: string) => {
+    document.querySelector<HTMLElement>(".song-sends .popover:popover-open")?.hidePopover(); // a letter in "+2" is pressed in one
+    onSelect(id);
+    onOpen(true);
+  };
   /** Master's name, or without a device its sound: with one, that device. The same name again shuts the panel. */
   const openMaster = (box?: string) => {
     if (box !== undefined) return openSound(part.open, "main", { box });
