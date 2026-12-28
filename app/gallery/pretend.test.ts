@@ -608,7 +608,7 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
     return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
   });
   assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Level"]);
-  assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("data-hint"), "Its sound doesn’t reach the mixer.");
+  assert.equal(await patch.getByRole("button", { name: /^New filter(?! on$)/ }).getAttribute("data-hint"), "Its sound doesn’t reach the mixer.");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
   const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();

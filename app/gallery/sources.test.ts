@@ -17,7 +17,7 @@ const on = (page: Page, name: string) => page.waitForFunction((name) => document
 
 test("a second thing is connected, typed, removed and undone from the keyboard, and each knob says what moves it", async () => {
   const { page, faults } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
-  const lfo = page.locator(`[data-box-id="${boxed().lfo}"] [aria-pressed]`), panel = page.locator(".box-panel"), rows = panel.locator(".move .what");
+  const lfo = page.locator(`[data-box-id="${boxed().lfo}"] [data-item][aria-pressed]`), panel = page.locator(".box-panel"), rows = panel.locator(".move .what");
   const threshold = page.locator(`[data-box-id="${boxed().duck}"]`).getByRole("slider", { name: "Threshold" });
   // The screen check presses Escape to take a notice away, and Escape shuts the panel first.
   const reopen = async () => { const show = page.locator("[data-panel=toggle] button", { hasText: "Show" }); if (await show.count()) await show.click(); };
@@ -83,7 +83,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
 
 test("an agent removes the LFO while its panel is open", async () => {
   const { page, faults } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
-  await page.locator(`[data-box-id="${boxed().lfo}"] [aria-pressed]`).focus();
+  await page.locator(`[data-box-id="${boxed().lfo}"] [data-item][aria-pressed]`).focus();
   await page.keyboard.press("Enter");
   await page.locator(".box-panel .move").waitFor();
   await page.locator(".box-panel").getByRole("button", { name: "+ Map to…" }).focus();

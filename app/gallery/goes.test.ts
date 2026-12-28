@@ -149,7 +149,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
 
 test("in Sound's rows a plain send has no box, unless it's off or a macro moves it", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=sends");
-  const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Feed" });
+  const feeds = (track: string) => page.getByRole("group", { name: `${track}: sound` }).locator("[data-box]", { hasText: "Send to " });
   await wholeSong(page);
   await feeds("Perc").first().waitFor();
   assert.equal(await feeds("Perc").count(), 1, "Energy moves the one to Room");

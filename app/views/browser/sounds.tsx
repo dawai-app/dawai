@@ -122,7 +122,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
     carry(e, {
       name: i.name, begin: () => now.current.hush(),
-      aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
+      aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop),
+        now.current.song.modules?.some((m) => m.id === i.id && m.once) ? i.name : undefined),
     });
   };
   const asked = act.find && text.trim() ? text : undefined;
