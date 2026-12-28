@@ -33,6 +33,8 @@ test("Shift-click selects and lets go, a drag with Shift turns finely, and Escap
   await shift(space);
   await bar(page).getByText("3 macros selected").waitFor();
   await shift(space);
+  // The pointer is still on the one that was let go, so the bar is about that until it moves.
+  await page.mouse.move(700, 500);
   await bar(page).getByText("2 macros selected").waitFor();
   assert.deepEqual(await selected(page), ["Dirt", "Energy"]);
   assert.deepEqual(await asked(page), [], "selecting turns nothing");
@@ -116,7 +118,7 @@ test("\"Remove\" in the bar takes the selected macros in one change, without tho
 
 test("by keyboard, with \"Select\" in the menu, and \"Remove 2\" there deletes a macro and only unpins a rack's knob", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=racks");
-  const row = page.getByRole("region", { name: "Pinned" }), energy = row.getByRole("slider").first();
+  const row = page.getByRole("region", { name: "Pinned" }), energy = row.locator(`.macro:not([data-macro="${ids.dirt}"]) [role=slider]`).first();
   await energy.waitFor();
   const choose = async (knob: Locator, item: string) => {
     await knob.press("Meta+Enter");
@@ -178,8 +180,8 @@ test("while something is picked for a connection, a Shift-click is the picking's
   const { page, faults } = await gallery.open("view=Song&pretend");
   await macros(page);
   const row = page.getByRole("region", { name: "Pinned" });
-  await row.getByRole("slider", { name: "Dirt" }).press("Meta+Enter");
-  await page.getByRole("menuitem", { name: "Map to…" }).press("Enter");
+  await page.getByRole("button", { name: "Not mapped: Dirt", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "+ Map to…" }).press("Enter");
   await page.locator(".pickbar").waitFor();
   await shift(row.getByRole("slider", { name: "Energy" }));
   await answered(page);

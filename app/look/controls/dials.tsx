@@ -194,7 +194,7 @@ export function Knob(given: KnobProps) {
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
     put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
-    hintOn(face.current!, title);
+    if (face.current) hintOn(face.current, title);
   });
   return (
     <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined} {...several.attrs}>
