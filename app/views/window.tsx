@@ -7,7 +7,7 @@ import { AboutText } from "./about-text.ts";
 import { AgentsPanel, changeRow, toHappened } from "./agents.tsx";
 import { SoundsPanel } from "./browser/sounds.tsx";
 import type { Listened } from "./browser/foot.tsx";
-import { DropHere, MappedNames, Notices } from "../look/index.ts";
+import { DropHere, MappedNames, Notices, SELECTED_SAID, SeveralIn } from "../look/index.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { FadeBox } from "./fade.tsx";
 import { Frame, type Panel } from "./frame.tsx";
@@ -46,6 +46,7 @@ import { useBoxes } from "./window/boxes.ts";
 import { useDrop } from "./window/drop.ts";
 import { useKeptFocus } from "./window/focus.ts";
 import { useKeys } from "./window/keys.ts";
+import { useSelecting } from "./window/several.ts";
 import { noticeActions } from "./window/notices.ts";
 import { useSearch } from "./window/search.ts";
 import { useSelected } from "./window/selected.ts";
@@ -231,6 +232,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     addEventListener("dawai-master", asked);
     return () => removeEventListener("dawai-master", asked);
   }, []);
+  const several = useSelecting({ song, act, picking: connects.picking !== undefined, off: !!trouble || none });
   useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer, master: () => toMaster.current() });
   const held = useDrop({ song, importing, onDrop, trouble, setSide });
 
@@ -265,7 +267,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // What's typed in About is never dropped without a word.
   const { unsaid, closed } = aboutNotices(about, panel === "About" && sides.agents, showAbout, onSaid);
   return (
-    <PressedLoudness value={pressedLoudness}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
+    <PressedLoudness value={pressedLoudness}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><SeveralIn value={several}><span id={SELECTED_SAID} hidden>Selected</span><Frame
       bar={bar}
       top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={{ ...sides, agents: sides.agents && panel !== "About" }} onSide={onSide} onExport={showExport} onAbout={showAbout} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
@@ -297,6 +299,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       </>}</LoudnessPanel>
       {listing && <Shortcuts view={view} soundTab={view === "Sound" || (showsTab === "sound" && open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
-    </Connects></Tools></Selected></MappedNames></PressedLoudness>
+    </SeveralIn></Connects></Tools></Selected></MappedNames></PressedLoudness>
   );
 }

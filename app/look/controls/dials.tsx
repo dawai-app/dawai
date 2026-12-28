@@ -3,6 +3,7 @@ import { createContext, useContext, useId, useLayoutEffect, useRef, useState, ty
 import { useFrame } from "../clock.ts";
 import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, untilLine, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
+import { useSelect } from "../several.ts";
 import { Mark, type Person } from "../who.tsx";
 import { BackButton, Rename, useBackMenu, type MenuItem } from "./basic.tsx";
 
@@ -42,6 +43,7 @@ export interface KnobProps extends Setting {
   pick?: Picked; // while choosing what to connect
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
+  select?: string; // what it's selected by, with others: see several.ts
 }
 
 /** "A": its automation is off, where there's no room for the words. */
@@ -151,12 +153,20 @@ function withTyping(s: Setting, items: MenuItem[] | undefined, open: () => void)
   return [...all.slice(0, at), { name: "Type a value…", keys: "↩", onPress: open }, ...all.slice(at)];
 }
 
+/** As Delete does, for one that has somewhere it started. */
+const backToStart = (s: Setting) => {
+  if (s.start === undefined || s.value === s.start) return;
+  s.onTurn(s.start);
+  s.onDone?.(s.start);
+};
+
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(given: KnobProps) {
   const p = useMapped(given), { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
   const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), coming = useComing(p, dial.turning), said = useId();
   const dashes = useRef<SVGPathElement>(null), tick = useRef<SVGPathElement>(null), whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
-  const { props: opens, menu } = useBackMenu(p.name, withTyping(p, p.disabled ? undefined : p.menu, dial.startTyping), p.back);
+  const several = useSelect(p.select, dial.props, () => backToStart(p), withTyping(p, p.disabled ? undefined : p.menu, dial.startTyping), p.disabled);
+  const { props: opens, menu } = useBackMenu(p.name, several.items, p.back);
   const small = size === "small", row = size === "row", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
   const roomy = size === "large" || row, mapped = p.movedBy && (movedNow(has) || !p.mapped ? `moved by ${movedNow(has) ?? p.movedBy}` : `Mapped: ${p.movedBy}`);
@@ -187,8 +197,8 @@ export function Knob(given: KnobProps) {
     hintOn(face.current!, title);
   });
   return (
-    <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
-      <div ref={face} className="face" {...dial.props} {...opens}>
+    <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined} {...several.attrs}>
+      <div ref={face} className="face" {...several.props} {...opens}>
         <svg viewBox="0 0 100 100" aria-hidden>
           <path className="track" d={arc(44, 0, 1)} />
           <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
@@ -307,7 +317,8 @@ const hollow = (s: Setting) => (s.movedBy ? " hollow" : "");
 
 /** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. Without a `meter`
  *  nobody knows what's sounding, so it's a line and not an empty well, which would say that nothing is. */
-export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items, noMark, ...given }: Setting & {
+export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items, noMark, select, ...given }: Setting & {
+  select?: string; // see several.ts
   along?: "up" | "right";
   menu?: MenuItem[];
   noMark?: boolean; // what's round it says it's off, such as a strip in Clips with its button
@@ -317,7 +328,9 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   onSeen?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null), s = useMapped<Setting>(given);
-  const dial = useDial(s, { along, reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, withTyping(s, items, dial.startTyping), s.back);
+  const dial = useDial(s, { along, reach: "itself" });
+  const several = useSelect(select, dial.props, () => backToStart(s), withTyping(s, items, dial.startTyping), s.disabled);
+  const { props: opens, menu } = useBackMenu(s.name, several.items, s.back);
   useMeter(ref, muted ? undefined : meter);
   const ramping = useRamping(s, dial.turning);
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);
@@ -325,9 +338,9 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   const mark = !noMark && isOff(s) && (along === "up" || (!dial.turning && !ramping));
   useMark(ref, s, dial.turning, bubble, running);
   return (
-    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${hollow(s)}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`}>
+    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${hollow(s)}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`} {...several.attrs}>
       {mark && <OffMark setting={s} />}
-      <div ref={ref} className="slot" style={{ "--at": s.value } as CSSProperties} {...dial.props} {...opens}>
+      <div ref={ref} className="slot" style={{ "--at": s.value } as CSSProperties} {...several.props} {...opens}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
         <i className="dashes" />
         <i className="tick" />
@@ -343,17 +356,19 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
 }
 
 /** A signed amount with zero in the middle: pan, or how far one thing moves another. `text` such as "+7 semitones". */
-export function Amount({ ends, showText = true, menu: items, ...given }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
+export function Amount({ ends, showText = true, menu: items, select, ...given }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[]; select?: string }) {
   const s = useMapped<Setting>(given);
-  const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, withTyping(s, items, dial.startTyping), s.back);
+  const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" });
+  const several = useSelect(select, dial.props, () => backToStart({ start: 0.5, ...s }), withTyping(s, items, dial.startTyping), s.disabled);
+  const { props: opens, menu } = useBackMenu(s.name, several.items, s.back);
   // With its words under it, as a send, they say it. A pan has no room, and gets the "A" as a level does.
   const ramping = useRamping(s, dial.turning), mark = !showText && isOff(s) && !dial.turning && !ramping;
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);
   useMark(ref, s, dial.turning, bubble, running);
   return (
-    <div className={"amount" + hollow(s) + (dial.turning ? " turning" : "") + (mark ? " marked" : "")}>
+    <div className={"amount" + hollow(s) + (dial.turning ? " turning" : "") + (mark ? " marked" : "")} {...several.attrs}>
       {mark && <OffMark setting={s} />}
-      <div ref={ref} className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props} {...opens}>
+      <div ref={ref} className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...several.props} {...opens}>
         <span className="well"><i className="fill" /><i className="zero" /></span>
         <i className="dashes" />
         <i className="tick" />

@@ -22,6 +22,10 @@ html { overscroll-behavior: none; }
 .about-bar p { display: flex; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); }
 .about-bar p > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .about-bar p > :empty { display: none; }
+.about-bar .several { display: flex; align-items: center; gap: 8px; margin-right: 12px; white-space: nowrap; }
+.about-bar .several ~ p { display: none; }
+.about-bar[data-other] .several { display: none; }
+.about-bar[data-other] .several ~ p { display: flex; }
 .about-bar b { flex-shrink: 100000; color: var(--ink); font-weight: var(--weight-strong); }
 .about-bar span { flex: none; color: var(--ink); font-variant-numeric: tabular-nums; }
 .about-bar i { font-style: normal; }

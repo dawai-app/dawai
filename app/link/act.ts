@@ -141,11 +141,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   /** What a box is called on screen. */
   const named = (id: string) => { const n = song.is(id as Ref, "node"), t = sounds().flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n ? nameOf(n, dawai.known().nodes.find((x) => x.id === n.is)) : song.is(id as Ref, "track")?.name); };
   let turning: string | undefined; // the last drag
+  let gathered: Step[] | undefined; // the turns of several at once, which are one change
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string, exact?: number): Promise<Outcome> | undefined => {
     const node = nodeOf(id), isGone = !!node && !song.is(node.id, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
     if (!node || !s || s.unit === "sample" || s.unit === "text") return;
     const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: exact === undefined ? atPlace(s, at) : asValue(s, exact) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo() ?? (isGone ? Promise.resolve(undefined) : undefined), { now } = step; // what's gone takes a hand and no edit, also from a double-click
+    if (gathered) return void gathered.push(step);
     if (typeof now !== "number" || !until || !takes.has("turn") || !here()) return edit(what, [step], group);
     // Every move gives the same end, which is told once.
     const made = dawai.turn([{ ...step, now }], group, until);
@@ -285,6 +287,16 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     setAbout: (text, group) => change([{ set: "song", field: "about", ...(text && { now: text }) }], group).then((o) => (tell(o, { name: "The text about this song", done: "changed", doing: "changing", bare: true }), o)),
     cannot,
     ...ramps,
+    together: (turns) => {
+      gathered = [];
+      try {
+        turns();
+      } finally {
+        const steps = gathered;
+        gathered = undefined;
+        if (steps.length) void edit({ name: `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
+      }
+    },
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
     ...browserActs({ dawai, ask, change, tell, notice, rename }),

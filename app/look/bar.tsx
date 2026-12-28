@@ -2,14 +2,18 @@
 // page, never through React, so a value can move in it on every frame. Screen readers pass it by: each control says its own.
 import { useEffect, useRef } from "react";
 import { about, NOTHING } from "./about.ts";
+import { Button } from "./controls/basic.tsx";
+import { useSeveral } from "./several.ts";
 
 export function AboutBar() {
-  const bar = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null), { store, keys } = useSeveral(), many = keys.length > 1 ? store!.about(keys) : undefined;
   useEffect(() => {
     const [name, value, hint] = [...bar.current!.querySelector("p")!.children] as HTMLElement[];
     let at: Element | undefined, frame = 0;
     const write = () => {
       const says = at?.isConnected && at.checkVisibility() ? about(at) : NOTHING;
+      // While several are selected the bar says how many, until it's about something that isn't one of them.
+      bar.current!.toggleAttribute("data-other", !!says.name && !at!.closest("[data-selected], .about-bar"));
       for (const [e, words] of [[name!, says.name], [value!, says.value], [hint!, says.hint]] as const) if (e.textContent !== words) e.textContent = words;
     };
     const follow = () => {
@@ -38,5 +42,16 @@ export function AboutBar() {
       removeEventListener("focusout", left, true);
     };
   }, []);
-  return <footer ref={bar} className="about-bar" aria-hidden><p><b /><span /><i /></p></footer>;
+  return (
+    <footer ref={bar} className="about-bar">
+      {many && (
+        <div className="several" role="group" aria-label="Selected">
+          <b role="status">{keys.length} {many.what} selected</b>
+          {many.remove && <Button small onPress={many.remove}>Remove</Button>}
+          <Button small onPress={store!.clear}>Deselect</Button>
+        </div>
+      )}
+      <p aria-hidden><b /><span /><i /></p>
+    </footer>
+  );
 }
