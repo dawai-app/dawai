@@ -7,11 +7,13 @@ import type { Picked } from "../picked.ts";
 import { zoomKey } from "../scroll.ts";
 import type { Timeline } from "../timeline.ts";
 
-export function useKeys({ go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer }: { go: Goto["go"]; act: Act; selected?: string; trouble?: Trouble; fault?: Fault; view: View; line: Timeline; song: Song; now: Now; picked: Picked; setView: (view: View) => void; list: (open: boolean) => void; findSound: () => void; setPinned: (open: boolean) => void; mixer: () => void }) {
+export function useKeys({ go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer, master }: { go: Goto["go"]; act: Act; selected?: string; trouble?: Trouble; fault?: Fault; view: View; line: Timeline; song: Song; now: Now; picked: Picked; setView: (view: View) => void; list: (open: boolean) => void; findSound: () => void; setPinned: (open: boolean) => void; mixer: () => void; master: () => void }) {
   const mixes = useRef(mixer);
   mixes.current = mixer;
   const goes = useRef(go);
   goes.current = go;
+  const masters = useRef(master);
+  masters.current = master;
 
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -22,6 +24,11 @@ export function useKeys({ go, act, selected, trouble, fault, view, line, song, n
       else if (view === "Song" && zoomKey(key, line)) {}
       else if (key === "?") list(true);
       else if (key === "x") { if (!e.repeat) mixes.current(); }
+      // With Shift it's Master's devices, and without it Mute. A menu or a panel that's open keeps the keyboard.
+      else if (key === "m" && e.shiftKey) {
+        if (document.querySelector(":popover-open, dialog:modal")) return;
+        if (!e.repeat) masters.current();
+      }
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       // Shift with the comma key gives another sign on some keyboards, so it goes by the key too.

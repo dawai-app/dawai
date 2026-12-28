@@ -4,6 +4,8 @@ import type { FromFolder, Given, TrackActs } from "../views/model.ts";
 import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import { stepsTo } from "./boxes.ts";
+import { startOf } from "../views/bars.ts";
+import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";
 import type { Place } from "../views/graph/places.ts";
 import type { Ref } from "./messages.ts";
 import type { Id, Thing } from "./records.ts";
@@ -34,13 +36,32 @@ export const used = (track: string, sound: string, { effects, went, lost, only, 
   + (went.length ? ` ${and(went)} went with the old sound.` : "") + each(lost, "lost its trigger.", "lost their trigger.")
   + (only.length ? ` ${sound} only plays ${and(only)}, so ${all ? "" : "some of "}${track}’s notes are silent.` : "");
 
-let added = 0; // for a name of its own for each new track's group
+let added = 0; // for a name of its own for each new track's and drop's group
+/** A recording that's this little over whole bars, in quarter notes, fits in them: its length is a count of samples, and
+ *  that's rarely exact. */
+const OVER = 0.02;
 
 export function trackActs({ dawai, change, tell, rename, notice, window: { gesture } }: With): TrackActs {
   const { song } = dawai, nameOf = (id: string) => song.is(id as Ref, "track")?.name ?? "Track";
   /** The track a box is in, however deep. */
   const trackOf = (node: string) => {
     for (let n = song.is(node as Ref, "node"); n; n = song.is(n.in as Ref, "node")) { const t = song.is(n.in as Ref, "track"); if (t) return t; }
+    return undefined;
+  };
+  /** A clip in `row` of the track's, as many whole bars as the recording needs at the song's tempo, that plays it once at
+   *  the note it was recorded at. It's part of `group`, so one undo takes it and the recording back. Gives the change's
+   *  number. With the row gone or filled meanwhile, there's none. */
+  const putClip = async (sample: Ref, track: Ref, row: string, group: string) => {
+    const s = song.is(sample, "sample"), { music } = dawai.known();
+    if (!s || !music || (row !== "new" && (!song.is(row as Ref, "row") || song.naming(track, "clip").some((c) => c.in === track && c.row === row)))) return undefined;
+    const beats = (s.frames / s.rate) * music.tempos[0]!.bpm / 60;
+    let bars = 1;
+    while (startOf(music, bars + 1) < beats - OVER) bars++;
+    const long = startOf(music, bars + 1);
+    const note = { at: 0, pitch: Math.round(s.root ?? 60), len: Math.min(Math.max(1, Math.round(beats * TICKS)) / TICKS, long), vel: 96 };
+    const o = await change([{ do: "put_clip", as: "?clip", name: s.name, loop: long, from: 0, notes: [note], to: { in: track, row: row === "new" ? "new" : row as Ref } }], group);
+    if (o.is === "done") return o.number;
+    tell(o, { name: "The clip", done: "added", doing: "adding" });
     return undefined;
   };
   const infoOf = (is: string) => dawai.known().nodes.find((n) => n.id === is);
@@ -72,7 +93,7 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const id = o.is === "done" ? o.ids?.["?track"] : undefined;
       return id ? { id, group } : undefined;
     },
-    addSound: async (what: Given | FromFolder, to?: string, instead?: boolean, place?: Place) => {
+    addSound: async (what: Given | FromFolder, to?: string, instead?: boolean, place?: Place, row?: string) => {
       // One from a folder comes into the song in the same edit, unless the song has that file already.
       const brought = "file" in what && !what.same ? "?sample" : undefined;
       const given = "sound" in what ? what : { sample: ("file" in what ? what.same ?? "?sample" : what.sample) as Ref };
@@ -80,7 +101,9 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       // where it is already, but not on Master, where a limiter goes after the level. A Notes box that's gone meanwhile
       // leaves it at the end.
       const elsewhere = place && to && (place.on === to || song.is(place.on as Ref, "node")) && (place.before !== undefined || place.on !== to || to === "main");
-      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? stepsTo(dawai, "?new", to, place) : [])]);
+      // A recording's length is in the song only once it's there, so the clip is a second edit, undone with the first.
+      const group = row === undefined ? undefined : `drop ${gesture()} ${++added}`;
+      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? stepsTo(dawai, "?new", to, place) : [])], group);
       // Why not stands under the row that was pressed.
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
       if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });
@@ -93,7 +116,9 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       }
       // An effect's id is the new box's, which may have a number after its name.
       const says = sound?.sort === "effect" ? `Added ${song.is(id as Ref, "node")?.name ?? name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`;
-      notice("added sound", curly(says), o.number);
+      const sample = "sample" in what ? what.sample : "file" in what ? what.same ?? o.ids?.["?sample"] : undefined;
+      const clip = group && to && sample ? await putClip(sample as Ref, to as Ref, row!, group) : undefined;
+      notice("added sound", curly(says), clip ?? o.number);
       return { id };
     },
     renameTrack: (id, name, group) => rename(id, name, group),

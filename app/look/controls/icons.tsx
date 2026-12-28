@@ -11,6 +11,8 @@ const ICONS = {
   automationOff: <><path d="M2 12.5C5 12.5 5 5 8 5s3 4 6 4" /><path d="M3 2.5l11 12" /></>,
   capture: <path d="M3 9.5V13h10V9.5M8 2v7M5 6.5L8 9.5l3-3" />,
   record: <circle cx="8" cy="8" r="5" />,
+  play: <path d="M4.5 3l8 5-8 5z" />,
+  halt: <path d="M4 4h8v8H4z" />,
   instrument: <path d="M2.5 3h11v10h-11zM6.2 3v6M9.8 3v6" />,
   effect: <path d="M2.5 5h11v6h-11z" />,
   folder: <path d="M2 3.8h4l1.5 1.7H14v6.7H2z" />,

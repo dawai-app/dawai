@@ -5,7 +5,7 @@
 // Pressing a row chooses it and plays it, without putting it in the song. Pressing again, or another row, stops it. A
 // row's buttons stand on the chosen one and on the one that has the keyboard. "Playing" stands on it for as long as it's
 // heard, and a drum plays again at every press.
-// A row is also dragged into the song: see carry.ts.
+// A row is also dragged into the song: see carry.ts. The foot shows the last one that was listened to: see foot.tsx.
 // dawai does the searching: the window only drops what can’t be added here, and what another category has. One or two
 // letters it looks for itself: see short.ts.
 // The sounds in the folders that a person picked are rows like these, once their folder is open or a search finds them. The
@@ -17,6 +17,7 @@ import "./listen.css";
 import "./folders.css";
 import { useCarry } from "../graph/move.tsx";
 import { aimFor, type Drop } from "./carry.ts";
+import { Foot, type Listened } from "./foot.tsx";
 import { counted, FolderEnd, FolderList, FolderTop, NotRead, useScreen } from "./folders.tsx";
 import { begins, isShort } from "../short.ts";
 import type { SoundInFolder } from "../../link/messages.ts";
@@ -29,7 +30,7 @@ export interface Search { text: string }
 let kept: Category = "All";
 /** A row, before it's drawn. `group`: its category. `kind`: what a search's row says it is. `heard`: how long "Playing"
  *  stands on it, in ms, if that's not as long as it's held. `again`: a press plays it from the start, also while it plays. */
-interface Item { id: string; name: string; about: string; kind: string; group: Category; what: Heard; heard?: number; again?: boolean; file?: SoundInFolder }
+export interface Item { id: string; name: string; about: string; kind: string; group: Category; what: Heard; heard?: number; again?: boolean; file?: SoundInFolder }
 /** A drum is over at once. */
 const HIT = 1000;
 const length = (seconds: number) => { const s = Math.max(1, Math.round(seconds)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -37,7 +38,7 @@ const length = (seconds: number) => { const s = Math.max(1, Math.round(seconds))
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
  *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
  *  in, which stand under "This song". `folders`: the folders of sounds, if dawai has them. */
-export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere }) {
+export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, listened: [last, setLast] }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>] }) {
   // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
   const [wanted, setOnly] = useState(kept), only: Category = wanted === "Folders" && !folders ? "All" : wanted;
@@ -60,12 +61,14 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     setRefused(undefined);
     if (stopping || i.group === "Effects" || silent || i.file?.only_online) return setChosen({ id: i.id });
     setChosen({ id: i.id, plays: true, hit: i.again });
+    // The same sound's waveform stays while it's asked for again. Its line waits at the start.
+    setLast((l) => ({ item: i, wave: l?.item.id === i.id && l.wave ? { ...l.wave, since: undefined } : undefined }));
     // If another is pressed before this is over, that one is left alone.
     stops.current = act.audition!(i.what, (said, wrong) => {
       // A drum's word goes by itself, and that's not said aloud: see below.
       setChosen((c) => (c?.id === i.id ? { id: i.id, said, hit: i.again && !said && !wrong } : c));
       if (wrong) setRefused({ row: i.id, text: wrong });
-    }, i.heard) || undefined;
+    }, i.heard, (wave) => setLast((l) => (l?.item.id === i.id ? { item: l.item, wave } : l))) || undefined;
     if (!stops.current) setChosen({ id: i.id });
   };
   /** Add, or Use with `instead`, on the chosen track. `drop`: it was dragged there, and what it's on is chosen. */
@@ -80,11 +83,11 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     };
     if (i.file) {
       // It's read first. Why it didn't come stands under its row, and the folders keep that.
-      const got = await folders!.add(i.file.sound, i.name, at, instead);
+      const got = await folders!.add(i.file.sound, i.name, at, instead, drop?.row);
       if (got?.id) landed(got.id);
       return;
     }
-    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at, instead, drop?.place);
+    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at, instead, drop?.place, drop?.row);
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (made?.id) landed(made.id);
   };
@@ -101,7 +104,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
     carry(e, {
       name: i.name, begin: () => now.current.hush(),
-      aim: (pointer) => aimFor(now.current.song, i.group === "Effects", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
+      aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
     });
   };
   const asked = act.find && text.trim() ? text : undefined;
@@ -139,7 +142,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (got?.wrong) setRefused({ row: id, text: got.wrong });
     else if (got?.gone) requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return; // it's gone on to something else
-      (next?.isConnected ? next : here.current?.querySelector<HTMLElement>(".sounds-foot button"))?.focus({ focusVisible: true } as FocusOptions);
+      (next?.isConnected ? next : here.current?.querySelector<HTMLElement>(".sounds-foot .import button"))?.focus({ focusVisible: true } as FocusOptions);
     });
   };
   // What the folders show here: the open folder's sounds, or what a search finds in them.
@@ -207,7 +210,21 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   // A recording that's removed, or a row that a search leaves out, is heard no more.
   const listedFiles = only === "Folders" || (only === "All" && searching) ? files : [];
   const listed = [...(searching && only !== "Folders" ? found : items.filter(shows)), ...listedFiles].some((i) => i.id === chosen?.id);
-  useEffect(() => { if (chosen && !listed) hush(); }, [listed]); // also a drum that still rings
+  // Only one that leaves: the foot can play a sound whose row isn't here.
+  const stood = useRef<{ id?: string; listed?: boolean }>({});
+  useEffect(() => {
+    const before = stood.current;
+    stood.current = { id: chosen?.id, listed };
+    if (chosen && !listed && before.id === chosen.id && before.listed) hush(); // also a drum that still rings
+  }, [chosen?.id, listed]);
+  // What the foot shows, as it's called now. A recording that's gone from the song leaves the foot as in the beginning.
+  const footed = last && (items.find((i) => i.id === last.item.id) ?? last.item);
+  const removed = last !== undefined && "sample" in last.item.what && !recordings.some((r) => r.id === last.item.id);
+  useEffect(() => {
+    if (!removed) return;
+    if (chosen?.id === last!.item.id) hush();
+    setLast(undefined);
+  }, [removed]);
   const arriving = importing?.rows ?? [], chooser = useRef<HTMLInputElement>(null), here = useRef<HTMLDivElement>(null);
   // Why a row's button did nothing stands under it, also when that's the last row in sight.
   useEffect(() => { if (refused) document.getElementById(`sound-${refused.row}`)?.scrollIntoView({ block: "nearest" }); }, [refused]);
@@ -228,7 +245,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     const at = document.activeElement?.closest<HTMLElement>("[data-arriving]");
     const next = at && [at.nextElementSibling, at.previousElementSibling].find((e) => e?.matches("[data-arriving]"))?.getAttribute("data-arriving");
     away();
-    if (at) requestAnimationFrame(() => (here.current?.querySelector<HTMLElement>(`[data-arriving="${next}"]`) ?? here.current?.querySelector<HTMLElement>(".sounds-foot button"))?.focus({ focusVisible: true } as FocusOptions));
+    if (at) requestAnimationFrame(() => (here.current?.querySelector<HTMLElement>(`[data-arriving="${next}"]`) ?? here.current?.querySelector<HTMLElement>(".sounds-foot .import button"))?.focus({ focusVisible: true } as FocusOptions));
   };
   const coming = (r: Arriving) => (
     <li key={`in ${r.id}`} className="line arriving" data-item data-arriving={r.id} tabIndex={-1}>
@@ -348,7 +365,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
         <Choices label="Show" options={folders ? CATEGORIES : CATEGORIES.slice(0, -1)} value={only} onChoose={show} />
-        {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide">Use puts it on {has.name}. Add makes a new track.</span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
+        {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {only === "Folders" ? inFolders
@@ -380,18 +397,18 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
             : <Progress name={f.name} done={f.waits ? 0 : f.done === 1 ? undefined : f.done} text={f.waits ? "Waiting" : f.done === 1 ? "Reading" : `${Math.round((f.done ?? 0) * 100)} %`} onCancel={f.landing ? undefined : () => folders!.close(sound)} />}
         </li>
       ))}</List>}
-      {act.audition && <span className="aloud" role="status">{aloud && `${items.find((i) => i.id === chosen!.id)?.name}: ${aloud}`}</span>}
-      {(previews || choose) && <div className="sounds-foot">
-        {previews && <p className="dim">Click to preview.</p>}
-        {choose && <>
+      {act.audition && <span className="aloud" role="status">{aloud && `${(items.find((i) => i.id === chosen!.id) ?? footed)?.name}: ${aloud}`}</span>}
+      {(previews || choose || last) && <Foot hint={previews} listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined}
+        cannot={silent ? "Unmute first" : undefined} onPreview={() => press(footed!)} onStop={hush}>
+        {choose && <span className="import">
           <Button small title="Import a file. Or drop one from Finder." onPress={choose}>Import…</Button>
           <input ref={chooser} type="file" multiple hidden onChange={(e) => {
             const files = [...e.target.files!].map((file) => ({ file }));
             e.target.value = ""; // or the same one can't be chosen again
             if (files.length) importing!.add(files);
           }} />
-        </>}
-      </div>}
+        </span>}
+      </Foot>}
       {dragged}
       {menued && <ActionsAt at={menu!} label={menued.name} items={lines(menued)} onClose={() => setMenu(undefined)} />}
       {folderMenu && folders && <ActionsAt at={folderMenu} label={folderMenu.name} items={[

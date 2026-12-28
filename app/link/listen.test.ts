@@ -66,3 +66,17 @@ test("what nobody hears is said in a few words, and a refusal with dawai's reaso
   assert.deepEqual(await says({ is: "refused", why: { wrong: "there's nothing that could play it", why: "cannot" } as never, along: 0 }), [undefined, "You didn’t hear it: there’s nothing that could play it."]);
   assert.equal(await says({ is: "done" }), undefined, "it's playing");
 });
+
+test("the waveform of the last one pressed comes with when it began, also once it's let go, and no other one's", () => {
+  const s = stand(), got: [string, number, number[]][] = [];
+  const wave = (at: number) => s.dawai.waveform!({ is: "waveform", note: s.sent.filter(([is]) => is === "try_sound")[at]![1].note as number, seconds: 0.5, parts: [1] });
+  const stop = s.listen({ sound: "saw" }, () => {}, undefined, (w) => got.push(["saw", w.seconds, w.parts]));
+  stop();
+  wave(0);
+  assert.deepEqual(got, [["saw", 0.5, [1]]]);
+  s.listen({ sound: "tone" }, () => {}, undefined, (w) => got.push(["tone", w.seconds, w.parts]))!();
+  wave(0); // late, for the one before
+  assert.equal(got.length, 1);
+  wave(1);
+  assert.equal(got[1]![0], "tone");
+});

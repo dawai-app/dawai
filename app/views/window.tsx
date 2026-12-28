@@ -6,6 +6,7 @@ import { AboutPanel } from "./about.tsx";
 import { AboutText } from "./about-text.ts";
 import { AgentsPanel, changeRow, toHappened } from "./agents.tsx";
 import { SoundsPanel } from "./browser/sounds.tsx";
+import type { Listened } from "./browser/foot.tsx";
 import { DropHere, MappedNames, Notices } from "../look/index.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { FadeBox } from "./fade.tsx";
@@ -48,6 +49,7 @@ import { noticeActions } from "./window/notices.ts";
 import { useSearch } from "./window/search.ts";
 import { useSelected } from "./window/selected.ts";
 import { showing } from "./window/showing.ts";
+import { useToMaster } from "./window/tomaster.ts";
 import "./views.css";
 import "./quiet.css";
 
@@ -137,6 +139,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     document.querySelector(".side .export")?.scrollIntoView({ block: "nearest" });
   }, [sent]);
   const { searched, findSound, back } = useSearch(setSide);
+  const listened = useState<Listened>(); // the browser's foot, also while the browser is shut
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
     if (view === "Sound" || (showsTab === "sound" && open && (view !== "Song" || selected === track))) openSound(openTab, track, { box });
@@ -204,7 +207,24 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     else if (mixed) hideMixer(view);
     else showMixer(view);
   };
-  useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer });
+  const toggleMaster = useToMaster({
+    view, selected, tab, open, below: view !== "Sound" && below[view], mixer: view !== "Clips" && mixer[view], showsSound: showsTab === "sound", box: keeping.of("sound", "main"), graph: keeping.of("graph", ""),
+    openTab, setTab, setBelow, setMixer, select, pick,
+  });
+  /** `Shift M`. With no tracks there's no panel to show it in. */
+  const toMaster = useRef(NOTHING);
+  toMaster.current = () => { if (!none && song.tracks.length && song.master) toggleMaster(); };
+  useEffect(() => {
+    // View, "Show Master" in the Mac's menu. Taking the event says that it's been heard.
+    const asked = (e: Event) => {
+      e.preventDefault();
+      document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close();
+      toMaster.current();
+    };
+    addEventListener("dawai-master", asked);
+    return () => removeEventListener("dawai-master", asked);
+  }, []);
+  useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer, master: () => toMaster.current() });
   const held = useDrop({ song, importing, onDrop, trouble, setSide });
 
   const { toClip, intoSight, inTheSong, showMeasured } = showing({ song, now, act, trouble, line, picked, setView, select, setBelow: (at, to) => { setMixer(at, false); setBelow(at, to); }, pick });
@@ -244,7 +264,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
-      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} />}
+      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} />}
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: actions(m) }))} />
         <span ref={putAt} className="put-at" />
