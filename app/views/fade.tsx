@@ -1,7 +1,7 @@
 // "Fade to…" from a knob, level or pan: the small panel beside it.
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Heading, PanelUnder } from "../look/index.ts";
-import type { Act, MoveTarget, NotRamped, Song } from "./model.ts";
+import { everyMacro, type Act, type MoveTarget, type NotRamped, type Song } from "./model.ts";
 
 /** A setting that "Fade to…" was chosen for. `on` and `at`: its control, and where that was. `n`: each time counts. */
 export interface AskFade { target: MoveTarget; on?: HTMLElement; at: { left: number; top: number; width: number; height: number }; n: number }
@@ -9,7 +9,7 @@ export interface AskFade { target: MoveTarget; on?: HTMLElement; at: { left: num
 export function FadeBox({ asked, song, act, onClose }: { asked: AskFade; song: Song; act: Act; onClose: () => void }) {
   const { target } = asked, is = act.rampOf?.(target);
   // A macro is offered 90 %. Anything else is where it is now: going on to 90 % could be far louder than meant.
-  const [to, setTo] = useState(() => ("box" in target && target.setting === "value" && song.macros.some((m) => m.id === target.box) ? "90" : !is ? "" : is.percent ? is.text.replace(/\s*%$/, "") : is.text));
+  const [to, setTo] = useState(() => ("box" in target && target.setting === "value" && everyMacro(song).some((m) => m.id === target.box) ? "90" : !is ? "" : is.percent ? is.text.replace(/\s*%$/, "") : is.text));
   const [over, setOver] = useState("4");
   // A refusal stays until something is typed.
   const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0);
