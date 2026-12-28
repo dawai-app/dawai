@@ -51,6 +51,8 @@ test("the foot plays and stops what was last listened to, with its waveform and 
   assert.equal(await high(page), before);
   const [whole, shown] = [(await foot(page).boundingBox())!, (await foot(page).locator("canvas").boundingBox())!];
   assert.ok(shown.y + shown.height <= whole.y + whole.height - 4 && shown.height > 20, "the waveform is inside the foot");
+  const bring = (await foot(page).getByRole("button", { name: "Import…" }).boundingBox())!;
+  assert.ok(shown.width > whole.width - 24 && bring.x + bring.width > whole.x + whole.width - 14, "the wave and Import reach the right side, also with a short name");
   await clean(page);
   // Stopping in the foot stops the row too, and the line goes back to the start.
   await push(page, "Stop preview");

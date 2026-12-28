@@ -32,7 +32,7 @@
 .sounds-foot .import { margin-left: auto; }
 /* Where a sound can be listened to, it's as high before anything was as after, so the list never jumps. */
 .sounds.auditions .sounds-foot { flex: none; height: 75px; box-sizing: border-box; align-content: center; }
-.sounds-foot.shows { display: grid; align-content: center; gap: 4px; }
+.sounds-foot.shows { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; }
 .sounds-foot .first { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sounds-foot .first b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds-foot .first .icon-button { min-width: 28px; padding: 0 6px; }
