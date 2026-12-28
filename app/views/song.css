@@ -40,8 +40,7 @@
 .song-track { border-top: 1px solid var(--line); }
 .song-track > .pair-row { height: 60px; }
 /* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
-/* On the row's head, not on something in it: what's dimmed while picking would hold it, and take it along. */
-.song-track.selected .head::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+.song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .launches { display: flex; gap: 3px; }

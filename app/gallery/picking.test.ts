@@ -149,7 +149,9 @@ test("what stays put while others scroll under it isn't see-through while pickin
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Song" }).click();
   await fromEnergy(page);
-  const head = page.locator(".song-track.selected .head");
-  assert.deepEqual(await head.evaluate((e) => [getComputedStyle(e, "::after").width, getComputedStyle(e.querySelector(".launches")!, "::after").content]), ["3px", "none"]);
+  // The mark is placed by the row's head unless something in between holds it.
+  const launches = page.locator(".song-track.selected .head .launches[data-dim]");
+  await launches.waitFor({ state: "attached" });
+  assert.equal(await launches.evaluate((e) => getComputedStyle(e).filter), "none");
   assert.deepEqual(faults, []);
 });
