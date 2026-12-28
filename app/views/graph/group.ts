@@ -23,15 +23,18 @@ export function useGrouping(act: Act, track: Channel, chosen: string | undefined
     const whole = [...new Set(ids.map((id) => all.find((n) => n.id === id)?.inside ?? id))];
     void Promise.resolve(act.group(whole)).then((rack) => { if (rack) { pick(NONE); made(rack); } });
   };
-  const latest = useRef({ group, picked });
-  latest.current = { group, picked };
+  const latest = useRef({ group, picked, targets });
+  latest.current = { group, picked, targets };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const on = e.target as Element;
       if (e.key.toLowerCase() === "g" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
         if (e.defaultPrevented || on.matches("input, textarea, select")) return;
         e.preventDefault(); // a browser looks for the next match with it
-        if (!e.repeat) latest.current.group();
+        // Once: the menu of the device that has the keyboard shows these keys too, and would ask again.
+        e.stopPropagation();
+        const here = on.closest<HTMLElement>(NAME)?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId;
+        if (!e.repeat) latest.current.group(latest.current.picked.length || !here ? latest.current.targets : [here]);
       } else if (e.key === "Escape" && latest.current.picked.length && !on.matches("input, textarea") && !document.querySelector("[role=menu]:popover-open")) {
         // Before what's behind, such as the panel below, would shut.
         e.preventDefault();

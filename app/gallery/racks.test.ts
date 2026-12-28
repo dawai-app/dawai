@@ -196,9 +196,11 @@ test("devices are selected with Shift and grouped, by the button and by Cmd G", 
   await select(ids.duck);
   assert.deepEqual(await pressed(page), [ids.duck]);
   await name(page, ids.duck).focus();
+  const groupings = async () => (await asked(page)).filter((step) => (step as { do?: string }).do === "group").length, before = await groupings();
   await page.keyboard.press("Meta+g");
   await answered(page);
   assert.deepEqual((await asked(page)).at(-1), { do: "group", as: "?rack", nodes: [ids.duck] });
+  assert.equal(await groupings(), before + 1, "asked once, though the device's menu has these keys too");
   assert.deepEqual(faults, []);
 });
 
