@@ -16,6 +16,7 @@ import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
 import { shownTab } from "./editor.tsx";
 import { Export, NO_EXPORT } from "./export.tsx";
+import { AskExport } from "./mixer/mastermenu.ts";
 import { ClippedNote, LoudnessPanel, openLoudness, PressedLoudness } from "./loudness.tsx";
 import { Mastering } from "./mastering.tsx";
 import { Measure } from "./measure.tsx";
@@ -271,7 +272,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // What's typed in About is never dropped without a word.
   const { unsaid, closed } = aboutNotices(about, panel === "About" && sides.agents, showAbout, onSaid);
   return (
-    <PressedLoudness value={pressedLoudness}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><SeveralIn value={several}><span id={SELECTED_SAID} hidden>Selected</span><Frame
+    <PressedLoudness value={pressedLoudness}><AskExport value={showExport}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><SeveralIn value={several}><span id={SELECTED_SAID} hidden>Selected</span><Frame
       foot={askBar}
       top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={{ ...sides, agents: sides.agents && panel !== "About" }} onSide={onSide} onExport={showExport} onAbout={showAbout} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
@@ -303,6 +304,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       </>}</LoudnessPanel>
       {listing && <Shortcuts view={view} soundTab={view === "Sound" || (showsTab === "sound" && open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
-    </SeveralIn></Connects></Tools></Selected></MappedNames></PressedLoudness>
+    </SeveralIn></Connects></Tools></Selected></MappedNames></AskExport></PressedLoudness>
   );
 }

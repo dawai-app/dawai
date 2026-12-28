@@ -425,15 +425,25 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     assert.deepEqual(await list.getByRole("button").allTextContents(), ["Warm glue", "Limiter"]);
     await settled(page);
     assert.deepEqual(await problems(page), []);
-    // A change that waits and only adds a device to the rack marks its button, until it lands.
+    // A change that waits and adds devices to the rack marks its button, until it lands.
     assert.equal(await rack.getAttribute("class"), "");
     await page.evaluate((filter) => {
       const p = (window as unknown as Its).pretend, lands = { at: 76, running: p.playback.place.running + 35.5 };
       p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Filter to Master", tracks: ["main"], makes: [filter], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
     }, filter);
-    await list.locator("button.coming", { hasText: "Warm glue" }).waitFor();
+    // Only some of it is new: its edge stays whole, and it's said which.
+    const some = list.locator("button[data-some-new]:not(.coming)", { hasText: "Warm glue" });
+    await some.waitFor();
+    assert.match((await some.getAttribute("aria-label"))!, /with EQ, Filter, new in it: Filter, [^:]+: bar 20$/);
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+    await page.evaluate(([eq, filter]) => {
+      const p = (window as unknown as Its).pretend;
+      p.say({ is: "waiting", waiting: (p.waiting = [{ ...p.waiting[0]!, makes: [eq!, filter] }]) });
+    }, [eq, filter] as const);
+    await list.locator("button.coming:not([data-some-new])", { hasText: "Warm glue" }).waitFor();
     await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "waiting", waiting: (p.waiting = []) }); });
-    await list.locator("button:not(.coming)", { hasText: "Warm glue" }).waitFor();
+    await list.locator("button:not(.coming, [data-some-new])", { hasText: "Warm glue" }).waitFor();
 
     await page.evaluate((glue) => (window as unknown as Its).pretend.by("a2", { set: glue, field: "on", now: false }), glue);
     await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
