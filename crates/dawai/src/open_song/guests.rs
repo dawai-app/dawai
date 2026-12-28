@@ -2,8 +2,8 @@
 //! same steps that would add it, in a small song that nobody sees. The stage isn't told, so it's in no log, no undo and no export.
 //!
 //! It's in the plans from the first press on, and for a while after the last key is up: a track that goes from a plan fades in
-//! 5 ms, so another plan would cut what still rings. No plan is made only to take it out, but for a sound from a folder: that one
-//! has its memory only for this.
+//! 5 ms, so another plan would cut what still rings. No plan is made only to take it out, but for a sound from a folder or a
+//! saved rack: those have their memory only for this.
 //!
 //! A sound from a folder is read first, by [`Browser::hears`]. Here it's only looked whether it has come, and then it's a guest
 //! like any other. If its key is up by then, or another was pressed, it isn't played. The same goes for a saved rack: see [`racks`].
