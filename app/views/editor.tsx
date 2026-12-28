@@ -78,7 +78,7 @@ export function useEscape(open: boolean, escape: (at: Element) => void) {
     if (!open) return;
     const press = (e: KeyboardEvent) => {
       // A menu that's open takes it, also in the moment before the keyboard has gone into it, and so does picking.
-      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .about-bar.ask")) return;
       e.preventDefault();
       latest.current(e.target as Element);
     };

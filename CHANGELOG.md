@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- Picking what an LFO, an envelope or a macro moves shows a dashed cable to the pointer, outlines what can be picked and dims the rest, with the way to pick it in the bar. Map to macro… works the other way round. ([#1954](https://github.com/dawai-app/dawai/pull/1954))
 - For building dawai: the core and the browser's list know saved racks, with Save to browser and Remove; the window doesn't show them yet. ([#1960](https://github.com/dawai-app/dawai/pull/1960))
 - In the Agents panel, a long word on when a change lands no longer pushes Cancel out of view. ([#1963](https://github.com/dawai-app/dawai/pull/1963))
 - Master's button is marked while a device waits to join it, and a device that isn't connected no longer breaks Sound. ([#1961](https://github.com/dawai-app/dawai/pull/1961))

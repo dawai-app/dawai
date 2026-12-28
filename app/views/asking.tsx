@@ -12,6 +12,7 @@ export interface Asking {
   key: string; // another picking
   from: () => Element | null | undefined; // the source, which has a solid edge and where the cable starts
   up?: boolean; // the cable leaves from the top of the source, not the bottom
+  cable?: "sound"; // it's sound that goes: the cable leaves from the source's right side
   words: string; // what to do
   more?: string; // and how to pick several
   done?: boolean; // something was picked, and it stays on
@@ -40,14 +41,17 @@ function mark(asking: Asking) {
   const dim = (e: Element) => {
     for (const child of e.children) {
       if (child.matches(stays) || child.matches("style, script")) continue;
-      if (child.querySelector(stays)) dim(child);
+      // What's drawn without a box of its own can't be dimmed: its parts are.
+      if (child.querySelector(stays) || getComputedStyle(child).display === "contents") dim(child);
       else child.setAttribute("data-dim", "");
     }
   };
   dim(root);
   for (const e of root.querySelectorAll<HTMLElement>(PRESSABLE)) {
     // "/" still goes to the search field, and one that's being typed in keeps the keyboard.
-    if (e.closest(pressed) || e.querySelector(pressed) || e.inert || e.matches("input[type=search]") || (e === document.activeElement && e.matches("input, textarea"))) continue;
+    // Something picked as a whole, such as the level, has only its name to press.
+    const beside = !!e.closest("[data-whole][data-can]") && !e.matches("[data-item]");
+    if ((!beside && e.closest(pressed)) || e.querySelector(pressed) || e.inert || e.matches("input[type=search]") || (e === document.activeElement && e.matches("input, textarea"))) continue;
     e.inert = true;
     e.setAttribute("data-shut", "");
   }
@@ -62,7 +66,7 @@ const reachable = () => [...document.querySelectorAll<HTMLElement>("[data-can]")
 
 /** The bar while picking, and the cable. */
 export function AskBar({ asking }: { asking: Asking }) {
-  const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), line = useRef<SVGPathElement>(null);
+  const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), jumping = useRef(false), line = useRef<SVGPathElement>(null);
   latest.current = asking;
   // After every draw, and when the page changes by itself.
   useLayoutEffect(() => {
@@ -71,7 +75,10 @@ export function AskBar({ asking }: { asking: Asking }) {
     const all = reachable(), first = (asking.first ? document.querySelector<HTMLElement>(asking.first) : all.find((e) => e.closest(".view"))) ?? all[0];
     if (!first) return;
     went.current = asking.key;
+    // The bar still says what to do, also when the first place wasn't there at once.
+    jumping.current = true;
     first.focus({ focusVisible: true } as FocusOptions);
+    jumping.current = false;
   });
   useLayoutEffect(() => set(undefined), [asking.refused, asking.key]);
   useEffect(() => {
@@ -84,7 +91,7 @@ export function AskBar({ asking }: { asking: Asking }) {
     const reached = (e: FocusEvent) => {
       if (!(e.target as Element).matches(":focus-visible")) return;
       at = e.target as Element;
-      set(at);
+      if (!jumping.current) set(at);
     };
     /** The arrows go over what can be picked, and nowhere else. */
     const arrows = (e: KeyboardEvent) => {
@@ -99,8 +106,11 @@ export function AskBar({ asking }: { asking: Asking }) {
     const draw = () => {
       frame = requestAnimationFrame(draw);
       const from = latest.current.from()?.getBoundingClientRect(), to = at?.isConnected ? (at.closest("[data-can]") ?? at).getBoundingClientRect() : undefined;
-      const end = to ? { x: to.left + to.width / 2, y: to.top + Math.min(14, to.height / 2) } : pointer;
-      const d = from?.width && end ? cablePath({ x: from.left + from.width / 2, y: latest.current.up ? from.top : from.bottom }, end, true) : "";
+      // Sound goes from side to side, anything else from the top or the bottom.
+      const across = latest.current.cable === "sound";
+      const end = to ? { x: across ? to.left : to.left + to.width / 2, y: to.top + Math.min(14, to.height / 2) } : pointer;
+      const start = from && (across ? { x: from.right, y: from.top + 14 } : { x: from.left + from.width / 2, y: latest.current.up ? from.top : from.bottom });
+      const d = from?.width && start && end ? cablePath(start, end, !across) : "";
       if (line.current && line.current.getAttribute("d") !== d) line.current.setAttribute("d", d);
     };
     addEventListener("pointermove", moved, true);

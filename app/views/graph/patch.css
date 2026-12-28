@@ -11,5 +11,3 @@
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 .patch .stack.alone { padding-top: var(--row, 0px); } /* a control that moves nothing: in the controls' row */
 .patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }
-/* A box that sound can't go into. Not the whole box: its knobs may be what's picked. */
-.patch.sending .node:not([data-pick="can"]) > [data-item] { color: var(--dim); }
