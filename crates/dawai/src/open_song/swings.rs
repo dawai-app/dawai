@@ -50,12 +50,13 @@ impl OpenSong {
         all
     }
 
-    /// Every setting of the watched nodes that a cable goes into, and where it is if only macros move it. As with
+    /// Every setting of the watched nodes that are on and that a cable goes into, and where it is if only macros move it. As with
     /// [`are_at`](stage::Stage::are_at), that's where it's heard: with a hand that's still on it, and without an edit that waits.
     fn by_macros(&self) -> BTreeMap<Which, Option<f32>> {
         let records = self.stage.sound();
         let mut cables = Cables::new();
-        let mut nodes: Vec<Id> = self.watched.iter().copied().filter_map(song_id).collect();
+        let nodes = self.watched.iter().copied().filter_map(song_id);
+        let mut nodes: Vec<Id> = nodes.filter(|node| runs(records, *node)).collect();
         let watched: BTreeSet<Id> = nodes.iter().copied().collect();
         let mut seen = BTreeSet::new();
         while let Some(node) = nodes.pop() {
@@ -78,6 +79,12 @@ impl OpenSong {
             .map(|(which, _)| (*which, is_at(records, *which, &cables, &sets)))
             .collect()
     }
+}
+
+/// Whether it's on, and the box that it's in too. Of any other the engine says nothing either.
+fn runs(records: &Records, node: Id) -> bool {
+    let holder = records.get(node).and_then(|one| one.get("in")?.id());
+    song::is_on(records, node) && holder.is_none_or(|holder| song::is_on(records, holder))
 }
 
 /// Adds the cables into this node's settings. Gives the macros that they come from.

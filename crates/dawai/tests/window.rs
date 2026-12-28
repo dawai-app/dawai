@@ -356,6 +356,13 @@ fn a_window_sees_where_cables_have_a_knob_while_it_plays_and_while_it_stands_sti
     agent.does("edit", json!({"steps": cable}));
     let told = until(&mut places, &|told| span(told, level, "level").is_none());
     assert_eq!(span(&told, filter, "cutoff"), Some([500.0; 2]));
+    // One that's switched off is nowhere, as while it plays.
+    let off = json!([{"set": filter, "field": "on", "now": false}]);
+    let ask = window.asks(json!({"is": "edit", "steps": off}));
+    window.until(ask);
+    until(&mut places, &|told| {
+        told.get("swings").is_some() && span(told, filter, "cutoff").is_none()
+    });
     dawai.stops("TERM");
 }
 

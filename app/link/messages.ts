@@ -926,7 +926,8 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  - The field without a setting: draw it where it's set. No cable moves it any more, its node is off, or it isn't known yet where an
  *    LFO or an envelope has it, as before the first Play.
  *  - While the song stands still too, one message comes each time that one of them is elsewhere, as when a macro is turned, and it
- *    has all of them. What an LFO or an envelope moves stays where it last was then.
+ *    has all of them. What an LFO or an envelope moves stays where it last was then, but a Free LFO
+ *    goes on, for as long as the sound device is open.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
  *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`.
  *  `loud`: how loud the mix has been over the last 3 seconds, in LUFS, after everything on Master and whatever Volume is at.
