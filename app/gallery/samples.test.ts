@@ -27,7 +27,7 @@ test("missing, loading and back, in every view, and nothing else moves", async (
   assert.deepEqual(await where(), before, "nothing moved");
   const at = (await lane.boundingBox())!;
   await page.mouse.move(at.x + 20, at.y + at.height / 2);
-  await page.waitForFunction((track) => document.querySelector<HTMLElement>(`[data-lane="${track}"]`)!.title === "Drums beat: “Hat.wav” is missing", s.drums.track);
+  await page.waitForFunction((track) => document.querySelector<HTMLElement>(`[data-lane="${track}"]`)!.dataset.hint === "Drums beat: “Hat.wav” is missing", s.drums.track);
   assert.equal(await page.locator(".notice").count(), 0, "a missing sample is no loading");
   assert.deepEqual(await problems(page), []);
 

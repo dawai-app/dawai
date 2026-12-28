@@ -138,7 +138,7 @@ export function Send({ song, act, track: t, to, letter, amount, named, bare, onO
         <RoundKnob colour={to.colour} unused name={name} value={unsent.value} text={unsent.text} onTurn={(v) => turn(v)} onType={typing(unsent.read, (v, exact) => turn(v, exact))} />
       )}
       {bare ? null : amount ? <span className="send-amount" aria-hidden>{!why && level?.text}</span>
-        : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} title={to.name} onClick={() => onOpen(to.id)}>{letter}{named && <span>{to.name}</span>}</button>}
+        : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} onClick={() => onOpen(to.id)}>{letter}{named && <span>{to.name}</span>}</button>}
     </span>
   );
 }

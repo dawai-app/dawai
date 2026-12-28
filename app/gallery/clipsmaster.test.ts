@@ -64,7 +64,7 @@ test("a send’s letter opens its track, and pressing it again leaves the panel 
   await letter.waitFor();
   await page.keyboard.press("Escape");
   assert.equal(await open(page), 0);
-  const to = (await letter.getAttribute("title"))!;
+  const to = (await letter.getAttribute("aria-label"))!.replace(/^A: open /, "");
   await letter.press("Enter");
   assert.equal(await open(page), 1);
   assert.equal(await panelName(page).textContent(), `A${to}`);

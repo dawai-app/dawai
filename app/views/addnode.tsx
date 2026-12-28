@@ -97,7 +97,7 @@ export function AddPanel({ under, song, track, act, chosen, onClose, onAdded, ch
   };
   const row = (m: Module) => {
     const not = cannot(m), words = last(m) ? "Goes last, after Master’s level" : m.words;
-    return <Row key={m.id} flat past={!!not} title="" what={<><span className="name">{m.name}</span><span className="dim" title={not ?? words}>{not ?? words}</span></>}
+    return <Row key={m.id} flat past={!!not} title="" what={<><span className="name">{m.name}</span><span className="dim" data-hint={not ?? words}>{not ?? words}</span></>}
       refusal={refused?.row === m.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
       actions={[{ name: change ? "Replace" : "Add", label: change ? `Replace with ${m.name}` : `Add ${m.name}`, cannot: not, onPress: () => void add(m) }]} />;
   };

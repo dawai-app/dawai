@@ -125,7 +125,7 @@ function Head({ p, a, items, onClose }: { p: TabPart; a: Automates; items: MenuI
   return (
     <>
       <span className="line-up">
-        <Actions small button={<span className="lane-name" title={a.name}>{a.name}</span>} label="Which setting this lane shows" items={items} />
+        <Actions small button={<span className="lane-name" data-hint={a.name}>{a.name}</span>} label="Which setting this lane shows" items={items} />
         {onClose && <Button small kind="quiet" label={`Hide ${a.name}`} onPress={onClose}>Hide</Button>}
       </span>
       {clip !== undefined && <Choices label={`Which ${a.name} line to show`} options={["Song", "Clip"] as const} value={which} onChoose={show} />}
@@ -245,7 +245,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
         {/* Beside the lane's own box, not in it: a press or a key on these is none on the line. */}
         {off && back && (
           <span className="lane-off">
-            <span title={reads({ text: off.text, back })}>{off.again ? `Automation back ${off.again}` : "Automation off"}: {off.text}</span>
+            <span data-hint={reads({ text: off.text, back })}>{off.again ? `Automation back ${off.again}` : "Automation off"}: {off.text}</span>
             <Button small kind="quiet" label={`Re-enable: ${a.name}`} cannot={notYet(p.act, "giveBack")} onPress={() => { ref.current!.focus({ preventScroll: true }); back.onBack(); }}>Re-enable</Button>
           </span>
         )}

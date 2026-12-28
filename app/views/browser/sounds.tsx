@@ -193,10 +193,10 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     const why = come?.wrong !== undefined ? { text: come.wrong, onClose: () => folders!.close(i.file!.sound) } : refused?.row === i.id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined;
     const name = renaming === i.id && i.group === "This song"
       ? <Rename label={`Name of ${i.name}`} name={i.name} onDone={(to) => closes(to && to !== i.name ? act.renameSample!(i.id, to) : undefined, () => setRenaming(undefined))} />
-      : <span className="name" title={i.name}>{i.name}</span>;
+      : <span className="name" data-hint={i.name}>{i.name}</span>;
     const at = chosen?.id === i.id ? chosen : undefined;
     return (
-      <Row key={i.id} id={`sound-${i.id}`} flat title="" past={i.file?.only_online} what={<><Icon name={effect ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className={!sought && (i.group === "This song" || i.file) && !going ? "dim long" : "dim"} title={about}>{about}</span>}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
+      <Row key={i.id} id={`sound-${i.id}`} flat title="" past={i.file?.only_online} what={<><Icon name={effect ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument"} />{name}{at && says && !going ? <span className={at.plays ? "says" : "says dim"}>{says}</span> : about && <span className={!sought && (i.group === "This song" || i.file) && !going ? "dim long" : "dim"} data-hint={about}>{about}</span>}{at && <i data-chosen hidden />}{going && <i data-coming hidden />}</>}
         hint={i.file?.only_online ? "Download it in Finder first." : i.name} refusal={why}
         actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${i.name}`, onPress: () => folders!.close(i.file!.sound) }]) : [
           { name: "Add", label: `Add ${i.name}`, cannot: i.file?.only_online ? "Download it in Finder first." : effect && !on ? "Select a track first." : undefined, onPress: () => void add(i) },
@@ -249,7 +249,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   };
   const coming = (r: Arriving) => (
     <li key={`in ${r.id}`} className="line arriving" data-item data-arriving={r.id} tabIndex={-1}>
-      {r.refused ? <><div className="what"><span className="name" title={r.name}>{r.name}</span></div><Refusal failed={r.unsure ? undefined : "Not imported."} text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
+      {r.refused ? <><div className="what"><span className="name" data-hint={r.name}>{r.name}</span></div><Refusal failed={r.unsure ? undefined : "Not imported."} text={r.refused} onClose={() => goes(() => importing!.close(r.id))} /></>
         : <Progress name={r.name} done={r.waits ? 0 : r.done === 1 ? undefined : r.done} text={r.waits ? "Waiting" : r.done === 1 ? "Reading" : `${Math.round((r.done ?? 0) * 100)} %`} onCancel={r.landing ? undefined : () => goes(() => importing!.cancel(r.id))} />}
     </li>
   );
@@ -393,7 +393,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       {!among && arriving.length > 0 && <List label="Coming into this song"><Day>This song</Day>{arriving.map(coming)}</List>}
       {elsewhere.length > 0 && <List label="Coming from your folders"><Day>This song</Day>{elsewhere.map(([sound, f]) => (
         <li key={`folder ${sound}`} className="line arriving" data-item tabIndex={-1}>
-          {f.wrong !== undefined ? <><div className="what"><span className="name" title={f.name}>{f.name}</span></div><Refusal failed="Not added." text={f.wrong} onClose={() => folders!.close(sound)} /></>
+          {f.wrong !== undefined ? <><div className="what"><span className="name" data-hint={f.name}>{f.name}</span></div><Refusal failed="Not added." text={f.wrong} onClose={() => folders!.close(sound)} /></>
             : <Progress name={f.name} done={f.waits ? 0 : f.done === 1 ? undefined : f.done} text={f.waits ? "Waiting" : f.done === 1 ? "Reading" : `${Math.round((f.done ?? 0) * 100)} %`} onCancel={f.landing ? undefined : () => folders!.close(sound)} />}
         </li>
       ))}</List>}
@@ -401,7 +401,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       {(previews || choose || last) && <Foot hint={previews} listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined}
         cannot={silent ? "Unmute first" : undefined} onPreview={() => press(footed!)} onStop={hush}>
         {choose && <span className="import">
-          <Button small title="Import a file. Or drop one from Finder." onPress={choose}>Import…</Button>
+          <Button small title="Import a file, or drop one from Finder." onPress={choose}>Import…</Button>
           <input ref={chooser} type="file" multiple hidden onChange={(e) => {
             const files = [...e.target.files!].map((file) => ({ file }));
             e.target.value = ""; // or the same one can't be chosen again

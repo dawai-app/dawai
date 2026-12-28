@@ -70,7 +70,7 @@ test("drum boxes stay sixteenths while the Grid follows the zoom, and follow it 
   await choose("Off");
   assert.notEqual(await look(), zoom);
   await page.locator(".notes .area").hover();
-  assert.equal(await page.locator(".notes .area").getAttribute("title"), "Turn the Grid on to change hits.");
+  assert.equal(await page.locator(".notes .area").getAttribute("data-hint"), "Turn the Grid on to change hits.");
   assert.deepEqual(faults, []);
 });
 
@@ -733,7 +733,7 @@ test("under Song, what of its loop a shorter clip never plays is dimmed, and say
   const told = async (at: number) => {
     const box = (await area.boundingBox())!;
     await page.mouse.move(box.x + (at / 16) * box.width, box.y + 40);
-    return (await area.getAttribute("title")) ?? "";
+    return (await area.getAttribute("data-hint")) ?? "";
   };
   const words = "Not played: the clip is shorter than its loop.";
   // Each column is the second beat of a bar.

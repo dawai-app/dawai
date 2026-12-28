@@ -35,7 +35,7 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
   useEffect(() => { if (off) open(undefined); }, [off]);
   return (
     <span ref={at} className="song-name" {...rests(off)}>
-      <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title={`${song.name}. Open another, or start a new one. ⌘O`} onPress={press}><span className="name">{song.name}</span></Button>
+      <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title="(⌘O)" onPress={press}><span className="name">{song.name}</span></Button>
       {under && !off && <PanelUnder under={under} label="Songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} saved={saved} onExport={onExport && (() => { open(undefined); onExport(); })} onAbout={() => { open(undefined); onAbout(); }} /></PanelUnder>}
     </span>
   );
@@ -120,12 +120,12 @@ function Panel({ song, now, act, saved, onExport, onAbout }: { song: Song; now: 
         <div className="rows" {...arrows}>
           <div className="names">
             {open && <div className="one">
-              <span className="name" title={open.name}>{open.name}</span><span className="dim">Open</span>
+              <span className="name" data-hint={open.name}>{open.name}</span><span className="dim">Open</span>
               {act.copySong && <span className="copy-it"><Button kind="quiet" small label={`Make a copy of ${open.name}`} disabled={!!going} cannot={unsaved} onPress={() => field(open.name)}>Make a copy</Button></span>}
             </div>}
             {others.map((s) => {
               const mine = going?.name === s.name;
-              return <div key={s.name}><button type="button" className="one" data-item {...wait} title={s.name} onClick={() => void start({ name: s.name, is: "open" })}><span className="name">{s.name}</span>{mine && opens && <span className="dim" role="status">Opening…</span>}</button>{no?.name === s.name && wrong}</div>;
+              return <div key={s.name}><button type="button" className="one" data-item {...wait} onClick={() => void start({ name: s.name, is: "open" })}><span className="name">{s.name}</span>{mine && opens && <span className="dim" role="status">Opening…</span>}</button>{no?.name === s.name && wrong}</div>;
             })}
           </div>
           {no && !others.some((s) => s.name === no.name) && wrong}

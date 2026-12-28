@@ -140,7 +140,7 @@ test("in Song a clip that goes is on its lane: pointing says why, a double-click
   let at = 4;
   for (; at < box.width; at += 8) {
     await page.mouse.move(box.x + at, box.y + box.height / 2);
-    if ((await lane.getAttribute("title"))?.endsWith("goes at bar 20.")) break;
+    if ((await lane.getAttribute("data-hint"))?.endsWith("goes at bar 20.")) break;
   }
   assert.ok(at < box.width, "it's on the lane");
   await page.mouse.dblclick(box.x + at, box.y + box.height / 2);
@@ -194,9 +194,9 @@ test("in Clips: a level that automation had stays still and says why, until a ha
   });
   const why = "Something else had this level, so it can’t be turned before Bass goes.", still = strip.getByRole("group", { name: why });
   await still.waitFor();
-  assert.equal(await still.getAttribute("title"), why);
+  assert.equal(await still.getAttribute("data-hint"), why);
   // What the pointer is over, on the fader, says it.
-  const said = () => strip.locator(".level").first().evaluate((level) => { const b = level.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("[title]")?.getAttribute("title"); });
+  const said = () => strip.locator(".level").first().evaluate((level) => { const b = level.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("[data-hint]")?.getAttribute("data-hint"); });
   assert.equal(await said(), why);
   assert.deepEqual(await problems(page), []);
   await pretend(page, (p) => {

@@ -19,7 +19,7 @@ test("in each state the screen is fine, and each cable back says where it's from
     await page.setViewportSize({ width: 1080, height: 900 });
     await settled(page);
     assert.deepEqual(await labels(page).evaluateAll((all) => all.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => e.firstChild!.textContent)), says, state);
-    assert.equal(await labels(page).first().getAttribute("title"), state === "back-off" ? "Delay is off, so nothing goes back." : null);
+    assert.equal(await labels(page).first().getAttribute("data-hint"), state === "back-off" ? "Delay is off, so nothing goes back." : null);
     assert.equal(await page.locator(".patch .cable.silent").count(), state === "back-off" ? 1 : 0);
     assert.deepEqual(await problems(page), [], state);
     assert.deepEqual(faults, []);

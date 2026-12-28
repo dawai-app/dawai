@@ -3,7 +3,7 @@
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer, as in Song.
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
-import { keyName, type Note } from "../look/index.ts";
+import { hintOn, keyName, type Note } from "../look/index.ts";
 import { follow } from "./drag.ts";
 import { barsIn } from "./bars.ts";
 import { boxOf, stepOf } from "./grid.tsx";
@@ -530,7 +530,7 @@ export function usePencil(given: Given) {
   function point(e: Press<HTMLElement>) {
     const c = now();
     if (drag.current || !c) return;
-    if (latest.current.part.track.rows) return void (e.currentTarget.title = cells(c).why ?? "");
+    if (latest.current.part.track.rows) return hintOn(e.currentTarget, cells(c).why);
     const { beat, pitch } = under(e), hit = hitAt(c, beat, pitch);
     e.currentTarget.style.cursor = hit?.note.id !== undefined && edgeAt(hit.x, hit.wide) ? "ew-resize" : "";
   }

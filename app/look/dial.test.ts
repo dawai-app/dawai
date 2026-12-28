@@ -1,7 +1,7 @@
 // The words for a setting that something else has.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrivesAt, comingAloud, comingLine, heardBeside, heardReads, keyed, moverLine, type Arriving, type Named } from "./dial.ts";
+import { arrivesAt, comingAloud, comingLine, heardBeside, heardReads, keyed, moverLine, untilLine, type Arriving, type Named } from "./dial.ts";
 
 test("a ramp that has turned automation off is said once, also when there's a way back", () => {
   const level = { name: "Bass level", value: 0.8, text: "-8 dB", onTurn: () => {}, back: { since: "Moss’s ramp", onBack: () => {} } };
@@ -19,6 +19,12 @@ test("a player is named while it moves a setting, and not once it has only left 
   assert.equal(heardReads(level, on), "Left at -8 dB. Moss’s player is moving it.");
   assert.equal(heardBeside(level, on), ", left at -8 dB, Moss’s player");
   assert.equal(heardReads(level, left), "Left at -8 dB. Overridden by a player.");
+});
+
+test("moved while a change waits, the hint says only what's moving it and until when", () => {
+  const cutoff = { name: "Cutoff", value: 0.6, text: "400 Hz", onTurn: () => {} }, who = { name: "Moss", shape: 1 } as Named["who"];
+  assert.equal(untilLine(cutoff, { does: "ramp", on: true, who, to: "90 %", left: "3 bars left" }), "Moss’s fade: to 90\u00a0%, 3 bars left.");
+  assert.equal(untilLine(cutoff, { does: "curve", on: true }), "Left at 400 Hz. Automation is moving it.");
 });
 
 test("what a change that waits will make it says who, to what and when", () => {

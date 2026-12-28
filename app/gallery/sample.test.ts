@@ -16,7 +16,7 @@ test("beside the note tools it records the clip's bars, and the sample is in the
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass"), sample = page.getByRole("complementary", { name: "Browser" }).getByText("Sample of bars 9-24");
   // “Answer” is in bars 9 to 24.
   await button(page).waitFor();
-  assert.equal(await button(page).locator("..").getAttribute("title"), "Records bars 9–24 of Bass, with its effects");
+  assert.equal(await button(page).locator("..").getAttribute("data-hint"), "Records bars 9–24 of Bass, with its effects");
   await button(page).click();
   const menu = page.getByRole("menu", { name: NAME });
   await menu.waitFor();
@@ -40,7 +40,7 @@ test("beside the note tools it records the clip's bars, and the sample is in the
 test("a clip in Clips is recorded once round from there too", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend&tab=notes");
   await button(page).waitFor();
-  assert.match((await button(page).locator("..").getAttribute("title"))!, /^Bounces the clip “.+” once round, not bars of the song\. /);
+  assert.match((await button(page).locator("..").getAttribute("data-hint"))!, /^Bounces the clip “.+” once, with the effects of /);
   await button(page).click();
   await page.getByRole("menu", { name: NAME }).getByRole("menuitem", { name: ENDS[2] }).click();
   await says(page, "Made “Once round”. It’s in the browser.");

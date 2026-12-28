@@ -48,14 +48,14 @@ test("the top bar with a solo: who did it, the short words when there's no room,
   // Something long in the bar, or at 1080 there's room for the whole sentence.
   await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i class="long" style="flex: none; width: 200px"></i>'));
   assert.deepEqual(await shows(1080), { words: "Solo: Bass", cut: false, name: false });
-  assert.equal(await note.locator(":scope > b").getAttribute("title"), "Solo: Bass");
+  assert.equal(await note.locator(":scope > b").getAttribute("data-hint"), "Solo: Bass");
   assert.equal(await said.textContent(), "Solo: Bass. Moss soloed it.");
   await page.locator(".topbar .long").evaluate((e) => e.remove());
   assert.deepEqual(await shows(1600), { words: "Solo: Bass", cut: false, name: true });
   await gallery.done(page);
   const two = (await open("view=Song&state=solo-two")).page;
   assert.equal(await two.locator(".solo-note .mark").count(), 2);
-  assert.equal(await two.locator(".solo-note .by").getAttribute("title"), "Pico soloed Kick, Moss soloed Bass");
+  assert.equal(await two.locator(".solo-note .by").getAttribute("data-hint"), "Pico soloed Kick, Moss soloed Bass");
   assert.equal(await two.locator(".solo-note .who").count(), 0);
 });
 
