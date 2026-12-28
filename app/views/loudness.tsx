@@ -36,7 +36,8 @@ export function openLoudness(panel: HTMLElement, from: HTMLElement) {
 /** Beside what opened it, and as tall as there's room for: from the low half of the window it grows upward. */
 function place(panel: HTMLElement, from: HTMLElement) {
   const r = from.getBoundingClientRect(), w = panel.offsetWidth, wide = document.documentElement.clientWidth, low = r.top > innerHeight / 2;
-  const left = r.right + GAP + w <= wide - EDGE ? r.right + GAP : r.left - GAP - w >= EDGE ? r.left - GAP - w : Math.max(EDGE, wide - w - EDGE);
+  const beside = r.right + GAP + w <= wide - EDGE ? r.right + GAP : r.left - GAP - w;
+  const left = Math.max(EDGE, Math.min(beside, wide - w - EDGE)); // in the window, also when the button is scrolled out of it
   const at = Math.max(EDGE, low ? innerHeight - r.bottom : r.top);
   Object.assign(panel.style, { left: `${left}px`, top: low ? "auto" : `${at}px`, bottom: low ? `${at}px` : "auto", maxHeight: `${innerHeight - at - EDGE}px` });
 }
