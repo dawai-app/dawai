@@ -23,22 +23,24 @@ const sel = (css: string, o: object = {}): Do => (p) => p.locator(css).first().c
 const top = (n: RegExp): Do => (p) => p.locator(".topbar").getByRole("button", { name: n }).first().click({ timeout: 4000 });
 const item = (n: string | RegExp): Do => (p) => p.getByRole("menuitem", { name: n }).first().click({ timeout: 4000 });
 const shift = (css: string, n: number): Do => async (p) => { for (let i = 0; i < n; i++) await p.locator(css).nth(i).click({ modifiers: ["Shift"], timeout: 4000 }); };
-for (const v of ["Song", "Clips", "Sound"]) { each(`usual-${v}`, `view=${v}&pretend&layout=first`); each(`full-${v}`, `view=${v}&state=full&layout=first`); each(`empty-${v}`, `view=${v}&state=empty&layout=first`); each(`mixing-${v}`, `view=${v}&pretend=mixing`); each(`large-${v}`, `view=${v}&pretend=large&layout=first`); }
-for (const t of ["notes", "sound", "automation", "fills"]) { each(`song-${t}`, `view=Song&pretend&open=bass&tab=${t}`); each(`clips-${t}`, `view=Clips&pretend=boxes&open=bass&tab=${t}`); }
-for (const v of ["Song", "Sound"]) each(`mixer-${v}`, `view=${v}&pretend=mixing`, key("x"));
-each("master-sound", "view=Sound&pretend=master", key("Shift+M")); each("master-song", "view=Song&pretend=master", key("Shift+M")); each("master-clips", "view=Clips&pretend=master", key("Shift+M"));
-each("loudness", "view=Clips&pretend=master", (p) => p.getByRole("button", { name: /LUFS/ }).first().click({ timeout: 4000 }));
-each("whole", "view=Sound&pretend=racks", b("Whole song")); each("whole-mixing", "view=Sound&pretend=mixing", b("Whole song")); each("racks", "view=Sound&pretend=racks"); each("racks-clips", "view=Clips&pretend=racks&open=bass&tab=sound"); each("unjoined", "view=Sound&pretend=unjoined"); each("boxes", "view=Sound&pretend=boxes"); each("back", "view=Sound&state=back"); each("goingbox", "view=Sound&pretend=goingbox"); each("coming-sound", "view=Sound&pretend=coming");
-each("device-menu", "view=Sound&pretend", right(".node [data-item]")); each("device-panel", "view=Sound&pretend", sel(".node > [data-item]")); each("knob-menu", "view=Sound&pretend", right('.node [role="slider"]')); each("track-menu", "view=Song&pretend", right(".song-track .track-name")); each("clip-menu", "view=Clips&pretend", right(".grid [data-clip], .clip"));
-each("picking", "view=Sound&pretend=boxes", all(right('.node [role="slider"]'), item("Map to macro…")));
-each("several", "view=Clips&pretend&layout=first", shift('.pinned [role="slider"]', 2)); each("several-dev", "view=Sound&pretend", shift('.node [role="slider"]', 2));
-each("browser", "view=Song&pretend=recordings", top(/^Browser/)); each("savedracks", "view=Song&pretend=savedracks", top(/^Browser/)); each("folders", "view=Song&pretend=folders", all(top(/^Browser/), tab("Folders"))); each("saved-hover", "view=Song&pretend=savedracks", all(top(/^Browser/), (p) => p.getByText("Growl").first().hover({ timeout: 4000 })));
-each("agents-open", "view=Song&pretend=coming"); each("log", "view=Song&state=log"); each("connect", "view=Song&pretend", top(/^Connect/)); each("you", "view=Song&pretend", top(/^You/)); each("songs", "view=Song&pretend", key("Control+o")); each("keys", "view=Song&pretend", key("?")); each("about", "view=Song&pretend", all(key("Control+o"), b(/^About this song/))); each("export", "view=Song&pretend", all(key("Control+o"), b(/^Export/)));
-each("tempo", "view=Song&pretend", top(/bpm/)); each("capture", "view=Song&pretend", top(/^Capture/)); each("add-track", "view=Song&pretend", b(/^\+ Track/)); each("add-device", "view=Sound&pretend", b(/^\+ Add/)); each("add-clips", "view=Clips&pretend=mixing", b(/^\+ Add/));
-for (const s of ["lost", "stopped", "fault", "failing", "failed", "busy", "damaged", "quiet", "loops"]) each(`p-${s}`, `view=Song&pretend=${s}`);
-each("failed-Sound", "view=Sound&pretend=failed"); each("trouble-Clips", "view=Clips&state=trouble"); each("sends-Clips", "view=Clips&pretend=sends"); each("off-Song", "view=Song&state=off"); each("live-Clips", "view=Clips&state=live&said=kept"); each("sevens", "view=Song&state=sevens"); each("waiting", "view=Clips&state=waiting"); each("bar-crowded", "view=Song&state=solo-long&unsaved&loop=on&volume=muted&people=many"); each("record", "view=Song&pretend&paused", top(/^Record/));
 
-const g = await openGallery(), said: string[] = [];
+const said: string[] = [];
+const names = (n: string, css: string): Do => async (p) => { said.push(`${n}: NAMES ` + (await p.locator(css).evaluateAll((es) => es.map((e) => `${e.tagName}.${e.className}|${e.getAttribute("role") ?? ""}|${(e.getAttribute("aria-label") ?? e.textContent ?? "").slice(0, 30)}`))).slice(0, 40).join(" ; ")); };
+const sel = (css: string, o: object = {}): Do => (p) => p.locator(css).first().click({ timeout: 4000, ...o });
+const top = (n: RegExp): Do => (p) => p.locator(".topbar").getByRole("button", { name: n }).first().click({ timeout: 4000 });
+const item = (n: string | RegExp): Do => (p) => p.getByRole("menuitem", { name: n }).first().click({ timeout: 4000 });
+const any = (n: RegExp): Do => (p) => p.locator("button, [role=tab], [role=radio], label").filter({ hasText: n }).first().click({ timeout: 4000 });
+const shift = (css: string, n: number): Do => async (p) => { for (let i = 0; i < n; i++) await p.locator(css).nth(i).click({ modifiers: ["Shift"], timeout: 4000 }); };
+each("whole", "view=Sound&pretend=racks", any(/^Whole song$/)); each("whole-mixing", "view=Sound&pretend=mixing", any(/^Whole song$/)); each("whole-full", "view=Sound&state=full", any(/^Whole song$/));
+each("folders", "view=Song&pretend=folders", all(top(/^Browser/), any(/^Folders$/))); each("folder-open", "view=Song&pretend=folders", all(top(/^Browser/), any(/^Folders$/), names("folder-open", "main button, aside button")));
+each("add-track", "view=Song&pretend", all(names("add-track", ".song button"), any(/Track$/)));
+each("clip-menu", "view=Clips&pretend", all(names("clip-menu", "main [data-item], main .clips *[class*=clip]"), right("[data-clip], .clip-tile, .tile")));
+each("several", "view=Clips&pretend&layout=first&pinned=1", all(names("several", "[role=slider]"), shift('.macros [role="slider"], .pins [role="slider"], [data-macro] [role="slider"]', 2)));
+each("several-levels", "view=Clips&pretend=mixing", shift('[role="slider"][aria-label*="evel"]', 3));
+each("hover-knob", "view=Sound&pretend", hoverAt('.node [role="slider"]'));
+each("instruments", "view=Song&pretend=recordings", all(top(/^Browser/), any(/^Instruments$/))); each("this-song", "view=Song&pretend=recordings", all(top(/^Browser/), any(/^This song$/)));
+
+const g = await openGallery();
 const work = [...shots];
 await Promise.all([0, 1, 2, 3].map(async () => {
   for (let s; (s = work.shift()); ) {
