@@ -541,6 +541,7 @@ test("with a rack or a device in one chosen, the views change and the rack goes,
     await page.locator(`.song-card [data-box-id="${ids.glue}"] [data-item]`).click();
     await rack(page, ids.glue).waitFor();
     await leaves(page);
+    await rack(page, ids.glue).waitFor({ state: "detached" });
     await stays(at, `from its card, ${how}`);
   }
   const takenApart = ({ eq, echo, dirt, space, growl }: Ids) => {
@@ -553,7 +554,16 @@ test("with a rack or a device in one chosen, the views change and the rack goes,
     p.by("a2", ...[...cables.map((c) => c.id), ...gone].map((id) => ({ remove: id as Id })), { make: { id: "?c", kind: "cable", from: filter, to: duck, into: "sound" } });
   };
   for (const [how, does] of [
-    ["ungrouped from its menu", async (page: Page) => { await key(page, ids.growl, "Meta+Enter"); await page.getByRole("menuitem", { name: "Ungroup" }).click(); }],
+    ["ungrouped from its menu", async (page: Page) => {
+      // The stand-in knows no music, so it's told what "Ungroup" comes to.
+      await page.evaluate(({ eq, echo, dirt, space, growl }) => {
+        const p = (window as unknown as Its).pretend;
+        p.acts = { did: [...[eq, echo, dirt, space].map((id) => ({ set: id, field: "rack", was: growl, now: undefined })), { gone: p.song.get(growl)! }] as never };
+      }, ids);
+      await key(page, ids.growl, "Meta+Enter");
+      await page.getByRole("menuitem", { name: "Ungroup" }).press("Enter");
+      await answered(page);
+    }],
     ["grouping undone", async (page: Page) => { await page.evaluate(takenApart, ids); }],
     ["removed by an agent", async (page: Page) => { await page.evaluate(removed, ids); }],
     ["another track chosen", async (page: Page) => { await page.getByRole("button", { name: /^Drums(:|$)/ }).first().click(); }],
@@ -561,6 +571,8 @@ test("with a rack or a device in one chosen, the views change and the rack goes,
     for (const view of views) {
       const at = await shown(view), { page } = at;
       await does(page);
+      // It did happen: otherwise there'd be nothing to see.
+      await rack(page, ids.growl).waitFor({ state: "detached" });
       await stays(at, `${how} in ${view}`);
       for (const to of views.filter((v) => v !== view)) await goes(page, to);
       await stays(at, `${how} in ${view}, and then the other views`);
