@@ -131,7 +131,8 @@ fn load(desk: &mut Desk) {
     let files: Vec<String> = files.filter_map(file).collect();
     for file in files {
         let sound = (0..6_000).map(|i| [(i as f32 / 20.0).sin() * 0.5; 2]);
-        desk.recordings.add(&file, common::RATE, sound.collect());
+        desk.recordings
+            .add(&file, common::RATE, sound.collect::<Vec<_>>());
     }
 }
 
