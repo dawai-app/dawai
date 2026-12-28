@@ -2,13 +2,14 @@
 // as fit, whole, and "+3 more" opens Master in the panel below, where all of them are. The line never scrolls: a swipe
 // there moves the timeline, as everywhere in Song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Level, Mute } from "../../look/index.ts";
+import { hinted, Icon, Level, Mute } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
 import { LoudnessButton } from "../loudness.tsx";
 import { typing, wayBack, type Master } from "../model.ts";
 import type { Part } from "../slot.ts";
-import { bad, Gone } from "./panel.tsx";
+import { onMaster } from "./onmaster.ts";
+import { Gone } from "./panel.tsx";
 import "./masterrow.css";
 
 /** `chosen`: the device of Master's that the panel below shows. `onOpen`: its name was pressed, or with `device` one of its
@@ -34,11 +35,11 @@ export function MasterRow({ part: { song, now, act }, master: m, selected, open,
 
 const GAP = 4;
 
-/** The devices, "+3 more" and "+ Add". */
+/** The devices and racks, "+3 more" and "+ Add". */
 function Line({ song, act, master: m, chosen, onPress }: { song: Part["song"]; act: Part["act"]; master: Master; chosen?: string; onPress: (device?: string) => void }) {
   const line = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), more = useRef<HTMLButtonElement>(null), plus = useRef<HTMLSpanElement>(null);
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<string>();
-  const devices = m.nodes.filter((n) => !n.inside), going = m.lingeringBoxes ?? [];
+  const items = onMaster(song, m), going = m.lingeringBoxes ?? [];
   const [fit, setFit] = useState(Infinity);
   const measure = () => {
     const all = [...list.current!.children].filter((e) => !e.matches("[popover]")) as HTMLElement[];
@@ -62,23 +63,23 @@ function Line({ song, act, master: m, chosen, onPress }: { song: Part["song"]; a
   }, []);
   // The keyboard goes to what was just added, or to "+3 more" if there's no room for it.
   useEffect(() => {
-    const e = added === undefined ? undefined : list.current!.querySelector<HTMLElement>(`[data-device="${CSS.escape(added)}"]`);
+    const e = added === undefined ? undefined : list.current!.querySelector<HTMLElement>(`[data-holds~="${CSS.escape(added)}"]`);
     if (!e) return;
     (e.matches(".over") ? more.current! : e).focus();
     setAdded(undefined);
   });
-  const names = [...devices.map((n) => [n.name, n.state].filter(Boolean).join(", ")), ...going.map((b) => `${b.node.name}, ${b.leaving.words}`)];
-  const hidden = names.slice(fit), wrong = devices.slice(fit).some(bad);
+  const names = [...items.map((x) => [x.name, x.rack && "rack", x.state].filter(Boolean).join(", ")), ...going.map((b) => `${b.node.name}, ${b.leaving.words}`)];
+  const hidden = names.slice(fit), wrong = items.slice(fit).some((x) => x.bad);
   return (
     <div className="master-line" ref={line}>
       <div className="master-devices" ref={list} role="group" aria-label="Master’s devices">
-        {devices.map((n, i) => (
-          <button key={n.id} type="button" data-device={n.id} className={[bad(n) && "bad", m.coming?.boxes.has(n.id) && "coming", i >= fit && "over"].filter(Boolean).join(" ")} aria-pressed={chosen === n.id}
-            aria-label={[n.name, n.state, n.lack?.why].filter(Boolean).join(", ")} data-hint={n.lack?.why} onClick={() => onPress(n.id)}>
-            <b>{n.name}</b>{n.state && <span>{n.state}</span>}
+        {items.map((x, i) => (
+          <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={[x.bad && "bad", x.coming && "coming", i >= fit && "over"].filter(Boolean).join(" ")} aria-pressed={!!chosen && x.holds.includes(chosen)}
+            aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
+            {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
           </button>
         ))}
-        {going.map((b, i) => <span key={b.node.id} className={devices.length + i >= fit ? "gone over" : "gone"}><Gone act={act} box={b} /></span>)}
+        {going.map((b, i) => <span key={b.node.id} className={items.length + i >= fit ? "gone over" : "gone"}><Gone act={act} box={b} /></span>)}
       </div>
       {/* It's always there to be measured. */}
       <button ref={more} type="button" className={"master-more" + (wrong ? " bad" : "") + (hidden.length ? "" : " over")} data-hint={hidden.join(", ")}
