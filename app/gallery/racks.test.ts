@@ -224,7 +224,17 @@ test("ungrouping leaves a knob as a small device, with the menu it had in Pinned
   await page.keyboard.press("Meta+Enter");
   const items = await page.getByRole("menuitem").allInnerTexts();
   for (const item of ["Rename", "Map to…", "Fade to…", "Type a value…", "Automation…", "Remove"]) assert.ok(items.some((x) => x.startsWith(item)), `${item} is in ${items}`);
+  // "Fade to…" starts at 90 %, as it did in Pinned.
+  await page.getByRole("menuitem", { name: "Fade to…" }).press("Enter");
+  assert.equal(await page.locator(".fade input").first().inputValue(), "90");
   await page.keyboard.press("Escape");
   assert.deepEqual(await problems(page), []);
+  // "Map to macro…" on another knob, then this one: its own panel shows the list, since it isn't in Pinned.
+  await device(page, ids.filter).getByRole("slider", { name: "Cutoff" }).focus();
+  await page.keyboard.press("Meta+Enter");
+  await page.getByRole("menuitem", { name: "Map to macro…" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Dirt" }).press("Enter");
+  await answered(page);
+  await page.getByRole("group", { name: "Dirt" }).and(page.locator(".box-panel")).waitFor();
   assert.deepEqual(faults, []);
 });

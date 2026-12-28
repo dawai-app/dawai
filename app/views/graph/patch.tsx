@@ -206,15 +206,15 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     if (left < 0) lane.scrollLeft += left;
     else if (right > 0) lane.scrollLeft += Math.min(left, right);
   }, [shows, hidden]);
-  const macroMenu = (k: Control, setting: number) => [
+  const macroMenu = (k: Control) => [
     { name: "Rename", keys: "⌘R", onPress: () => rename(k.id) },
     { name: "Map to…", onPress: () => connects.start(k.id) },
-    ...connects.menu({ box: k.id, setting }),
+    ...connects.menu({ box: k.id, setting: "value" }),
     { name: "Remove", keys: "⌫", onPress: () => run(k.id, "remove") },
   ];
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
-    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={node.is === "macro" ? macroMenu(node as Control, i) : connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
+    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={node.is === "macro" ? macroMenu(node as Control) : connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
   const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => !far && here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{here}</PickIn>;
   const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */

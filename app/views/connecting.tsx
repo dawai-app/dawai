@@ -246,7 +246,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {
     if (!is || "refused" in is) return;
     if (is.group !== undefined) onNamed({ id: is.macro, group: is.group });
-    else onList(is.macro, is.link);
+    else toList(is.macro, is.link); // a small device has its list in its own panel
   });
   const box = boxAt && nodesOf(song).find((n) => n.id === boxAt.box);
   const menus = !over && (<>
