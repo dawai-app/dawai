@@ -18,6 +18,10 @@ const NEAR: f64 = 1.0;
 const RENDERS: usize = 4;
 /// How long all of it takes at most, once it's its turn. After that the quietest that was tried counts.
 const MOST: Duration = Duration::from_secs(2);
+/// How far a limiter's ceiling can go down from where it starts. What's left after that is up to its sources.
+const CEILING: f64 = 23.0;
+/// How far sources can go down under a limiter and nothing is quieter: 24 dB of push and a ceiling at -24 dB.
+const MOST_LOST: f64 = 48.0;
 /// How often it looks whether the window still wants it.
 const LOOKS: Duration = Duration::from_millis(50);
 
@@ -164,28 +168,37 @@ fn finds(old: f64, mut new: impl FnMut(f64) -> Option<f64>) -> Option<f64> {
     if first <= old + NEAR {
         return Some(0.0);
     }
-    // The furthest down that's still too loud, and the least far down that isn't.
+    // The furthest down that's still too loud, with how loud it is, and the least far down that isn't.
     let (mut loud, mut fine) = ((0.0, first), None);
     let mut by: f64 = first - old;
     for _ in 1..RENDERS {
         by = (by * 10.0 - 1e-6).ceil() / 10.0;
         let Some(heard) = new(by) else {
-            break;
+            // Too quiet to be measured, unless it was stopped.
+            by = (loud.0 + by) / 2.0;
+            continue;
         };
-        let mut slope = 1.0;
         if heard <= old + NEAR {
             fine = Some(by);
             if heard >= old - NEAR {
                 break;
             }
-        } else {
-            // How much each dB does. What's below a limiter's ceiling isn't quieter until the ceiling gets there.
-            slope = ((loud.1 - heard) / (by - loud.0)).clamp(0.15, 1.0);
-            loud = (by, heard);
+            // Down there little holds it back any more, and where something does it only gets louder by less.
+            by = match by - (old - heard) {
+                less if less > loud.0 => less,
+                _ => (loud.0 + by) / 2.0,
+            };
+            continue;
         }
+        // What it went down by without being quieter, and how much each of the last dB did.
+        let lost = by - (first - heard);
+        let slope = (loud.1 - heard) / (by - loud.0);
+        let is_held = slope < 0.5 || lost > 0.4 * by || (by > CEILING && lost > 0.5);
+        loud = (by, heard);
         by = match fine {
-            Some(fine) => (loud.0 + fine) / 2.0,
-            None => loud.0 + (loud.1 - old) / slope,
+            Some(fine) => (by + fine) / 2.0,
+            None if is_held => by + (heard - old) + (MOST_LOST - lost).max(0.0),
+            None => by + (heard - old) / slope,
         };
     }
     Some(fine.unwrap_or(loud.0))

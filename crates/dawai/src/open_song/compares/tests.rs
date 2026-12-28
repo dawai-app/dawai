@@ -253,6 +253,17 @@ fn it_goes_down_until_its_no_louder() {
     let (by, times) = tries(-20.0, &|by| -12.0 - (by - 6.0).max(0.0));
     assert!(times <= RENDERS);
     assert!(-12.0 - (by - 6.0).max(0.0) <= -19.0, "{by}");
+    // The ceiling goes down by 23 dB. Then its sources have to go down by so many more before anything happens.
+    for held in [0.0, 12.0, 24.0, 36.0, 48.0] {
+        let under = |by: f64| -5.0 - by.min(23.0) - (by - 23.0 - held).max(0.0);
+        for old in [-24.0, -28.5, -29.5, -33.0, -37.5, -45.0] {
+            let (by, times) = tries(old, &under);
+            assert!(
+                times <= RENDERS && (under(by) - old).abs() <= 1.01,
+                "{held}, {old}: {by}"
+            );
+        }
+    }
     // Whatever it does, nothing happens: then it's the furthest that was tried.
     assert!(tries(-20.0, &|_| -10.0).0 > 10.0);
     assert_eq!(finds(-20.0, |_| None), None);
