@@ -4,22 +4,23 @@ import { useEffect, useRef } from "react";
 import type { Spot } from "./asking.tsx";
 import "./pulling.css";
 
-/** The ring on top of an LFO or envelope, or `below` a rack's knob. The keyboard has "Map to…" instead. */
-export function Ring({ from, below }: { from: string; below?: boolean }) {
-  return <span className={"pull-ring" + (below ? " below" : "")} data-pull={from} aria-hidden />;
+/** The ring on top of an LFO or envelope, `below` a rack's knob, or at the right of a device for its `sound`. The keyboard
+ *  has "Map to…", "Change…" and "+ Add send…" instead. */
+export function Ring({ from, below, sound }: { from: string; below?: boolean; sound?: boolean }) {
+  return <span className={"pull-ring" + (below ? " below" : sound ? " side" : "")} data-pull={from} data-sound={sound || undefined} aria-hidden />;
 }
 
 /** A press on a ring begins a pull. `pull` hears whose ring, and where it was pressed. */
-export function useRings(pull: (from: string, at: { x: number; y: number }) => void) {
+export function useRings(pull: (from: string, at: { x: number; y: number }, sound: boolean) => void) {
   const latest = useRef(pull);
   latest.current = pull;
   useEffect(() => {
     const press = (e: PointerEvent) => {
-      const from = (e.target as Element).closest?.<HTMLElement>("[data-pull]")?.dataset.pull;
+      const ring = (e.target as Element).closest?.<HTMLElement>("[data-pull]"), from = ring?.dataset.pull;
       if (from === undefined || e.button !== 0 || e.ctrlKey) return;
       e.preventDefault(); // or the pointer marks words as it goes
       e.stopPropagation();
-      latest.current(from, { x: e.clientX, y: e.clientY });
+      latest.current(from, { x: e.clientX, y: e.clientY }, ring!.dataset.sound !== undefined);
     };
     addEventListener("pointerdown", press, true);
     return () => removeEventListener("pointerdown", press, true);

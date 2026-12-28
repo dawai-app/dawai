@@ -16,7 +16,8 @@ import { Picture, Pictured } from "./picture.tsx";
 import { RackFrame, RackKnobs, knobCables, rackMenu, rackState, useAddKnob, useOpenRacks, usePickingRack, type Waits } from "./rack.tsx";
 import { useGrouping } from "./group.ts";
 import { Ring } from "../pulling.tsx";
-import { CableCuts, type Cut } from "./cuts.tsx";
+import { CableCuts, moves as movesCut, type Cut } from "./cuts.tsx";
+import { soundCut } from "./soundcuts.ts";
 import { useMoves, type Placed } from "./move.tsx";
 import { useFar, useWheelZoom, Zoom } from "./zoom.tsx";
 import { usePointed } from "./pointed.ts";
@@ -99,12 +100,15 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       const under = [...e.querySelectorAll<HTMLElement>('[data-part="control"]')].map((x) => ({ id: x.dataset.boxId, rect: x.getBoundingClientRect() }));
       const at = (r: DOMRect, x: number, y: number) => ({ x: r.left - home.left + r.width * x, y: r.top - home.top + (y < 0 ? 18 : r.height * y) });
       // Two that play side by side, such as Notes boxes, have no cable between them. One that isn't joined up is passed over, along the top.
+      // The device at a place, or nothing for the level.
+      const there = (p: number) => (p === mixer ? undefined : track.nodes[p < mixer ? p : p - 1]);
       const join = (i: number, j: number) => {
         if (links[i] === links[j]) return; // both in one folded rack
         const from = at(chain[i]!, 1, -1), to = at(chain[j]!, 0, -1), aside = 12;
         // Past a ground, it runs clear of the ground's top line.
         const top = at(chain[j]!, 0, 0).y - (links.slice(i + 1, j + 1).some((x) => x.closest("[data-in]")) ? BEYOND + 4 : 8);
-        out.push({ kind: "sound", from, to, track: track.colour, ...(j !== i + 1 && { by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: top }, { x: to.x - aside, y: top }, { x: to.x - aside, y: to.y }] }) });
+        const cut = soundCut(track, there(i), there(j));
+        out.push({ kind: "sound", from, to, track: track.colour, ...(cut && { cut }), ...(j !== i + 1 && { by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: top }, { x: to.x - aside, y: top }, { x: to.x - aside, y: to.y }] }) });
       };
       track.nodes.forEach((n, i) => { if (i === track.late) join(mixer, place(i)); else if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
       if (mixes >= 0) join(place(mixes), mixer);
@@ -117,13 +121,14 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
         const source = rectOf(n.id), target = rectOf(id);
         if (!source || !target) continue;
         const from = at(source, 0.6, 1), to = at(target, 0.4, 1), low = Math.max(from.y, to.y) + 14;
-        out.push({ kind: "control", from, to, by: [{ x: from.x, y: low }, { x: to.x, y: low }] });
+        const cut = soundCut(track, n, track.nodes.find((x) => x.id === id), true);
+        out.push({ kind: "control", from, to, by: [{ x: from.x, y: low }, { x: to.x, y: low }], ...(cut && { cut }) });
       }
       for (const k of track.controls) {
         const own = k.moves && under.find((x) => x.id === k.id)?.rect;
         if (own) for (const n of [k.moves!.node, ...(k.also ?? [])]) {
           const node = track.nodes[n]!, links = (k.links ?? []).filter((l) => l.to === node.id).map((l) => ({ link: l.id, setting: node.settings.find((s) => s.id === l.setting)?.name ?? node.name }));
-          out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(n)]!, 0.4, 1), ...(links.length && { cut: { by: k.name, on: node.name, links } }) });
+          out.push({ kind: "control", from: at(own, 0.5, 0), to: at(chain[place(n)]!, 0.4, 1), ...(links.length && { cut: movesCut(k.name, node.name, links) }) });
         }
       }
       // One that moves nothing stands in line with the highest of those that move something. With none of those, it's as low as
@@ -141,7 +146,8 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       const to: typeof spots = {};
       rounds.filter((g) => links[place(g.from)] !== links[place(g.to)]).forEach((g, i) => {
         const from = at(chain[place(g.from)]!, 1, -1), into = at(chain[place(g.to)]!, 0, -1), line = at(chain[place(g.to)]!, 0, 0).y - LINE * (i + 1), aside = 12;
-        out.push({ kind: "sound", from, to: into, track: track.colour, back: g.id, by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: line }, { x: into.x - aside, y: line }, { x: into.x - aside, y: into.y }] });
+        const names = [track.nodes[g.from]!.name, track.nodes[g.to]!.name];
+        out.push({ kind: "sound", from, to: into, track: track.colour, back: g.id, cut: { title: `${names[0]} → ${names[1]}`, items: [{ link: g.id, name: "Disconnect" }] }, by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: line }, { x: into.x - aside, y: line }, { x: into.x - aside, y: into.y }] });
         to[g.id] = { left: into.x - 4, top: line };
       });
       for (const rack of racks.values()) out.push(...knobCables(e, rack, [...track.nodes, ...track.controls]));
@@ -250,7 +256,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const row: Item[] = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, rack: n.rack, aside: !!n.loose, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {returns(n, i)}
-      <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} within={boxName(n.inside) ?? outOf(n)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
+      <div data-part="chain" data-box-id={n.id}>{!far && n.ways && act.sendSound && <Ring from={n.id} sound />}<Box {...does(n, { open: () => onBox(n.id, true) })} name={n.name} within={boxName(n.inside) ?? outOf(n)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={selected(n.id)} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
       {track.controls.map((k, c) => k.moves?.node === i && !outside(k) && control(k, c))}
       {listens(n)}
     </div>

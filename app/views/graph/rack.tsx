@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Button, Icon, Knob, Mark, Rename, failed, trackVars, useMenu, type MenuItem, type Point, type Waiting } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { Ring } from "../pulling.tsx";
+import { moves } from "./cuts.tsx";
 import { useKept, type Kept } from "../kept.ts";
 import { closes, typing, wayBack, type Act, type Node, type Rack, type RackDoes, type Song } from "../model.ts";
 import "./rack.css";
@@ -66,7 +67,7 @@ export function knobCables(within: HTMLElement, rack: Rack, devices: readonly No
       const x = (r: DOMRect) => r.left + r.width / 2 - home.left, from: Point = { x: x(knob), y: under.bottom - home.top }, to: Point = { x: x(setting ?? box), y: box.top - home.top };
       const bus = from.y + 6, low = box.top > top + 24, side = box.left - home.left - 8;
       const by = low ? [{ x: from.x, y: bus }, { x: side, y: bus }, { x: side, y: to.y - 10 }, { x: to.x, y: to.y - 10 }] : [{ x: from.x, y: bus }, { x: to.x, y: bus }];
-      return [{ kind: "control" as const, from, by, to, ...(device && { cut: { by: k.name, on: device.name, links: [{ link: l.id, setting: name ?? device.name }] } }) }];
+      return [{ kind: "control" as const, from, by, to, ...(device && { cut: moves(k.name, device.name, [{ link: l.id, setting: name ?? device.name }]) }) }];
     });
   });
 }
