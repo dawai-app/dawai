@@ -1,7 +1,7 @@
 // What a person does to tracks, as requests to dawai, and what the notices say of it. dawai works out the name, the colour and
 // what goes with a track.
 import type { FromFolder, FromRack, Given, TrackActs } from "../views/model.ts";
-import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
+import { curly, reason, whole, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import { rackStepsTo, stepsTo } from "./boxes.ts";
 import { startOf } from "../views/bars.ts";
@@ -127,6 +127,7 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const says = sound?.sort === "effect" ? `Added ${song.is(id as Ref, "node")?.name ?? name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`;
       const sample = "sample" in what ? what.sample : "file" in what ? what.same ?? o.ids?.["?sample"] : undefined;
       const clip = group && to && sample ? await putClip(sample as Ref, to as Ref, row!, group) : undefined;
+      if (clip !== undefined) whole.set(dawai, (whole.get(dawai) ?? new Map()).set(clip, `added ${name} to ${nameOf(to!)}, with its clip`));
       notice("added sound", curly(says), clip ?? o.number);
       return { id };
     },

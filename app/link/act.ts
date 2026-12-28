@@ -100,6 +100,10 @@ export function telling(say: Window["say"], dawai?: Dawai) {
 export const READY = { vary: "Vary the notes", repeat: "Repeat some notes" } as const;
 
 export type Notice = ReturnType<typeof noticing>;
+/** What a person did where it took more than one edit, in words, by the last edit's number. History's words are about that edit
+ *  alone: after a sample is dropped on an empty slot they're only "added the clip". */
+export const whole = new WeakMap<Dawai, Map<number, string>>();
+
 /** What Cmd Z or Shift Cmd Z did, or why not. It goes by itself also when it was refused, so that a few in a row don't pile up.
  *  Going back over the undo of somebody else's change is bringing that back. */
 const wentBack = (dawai: Dawai, say: Window["say"], which: "undo" | "redo", o: Outcome & { is: "done" | "refused" | "nothing" }) => {
@@ -108,7 +112,7 @@ const wentBack = (dawai: Dawai, say: Window["say"], which: "undo" | "redo", o: O
   const { happened, people, you } = dawai.known(), number = o.is === "done" ? o.number : o.tried, lines = number === undefined ? [] : linesWith(happened, number), [line] = lines;
   const theirs = line && line.change.who !== you, did = !theirs ? (which === "undo" ? "Undone" : "Redone") : which === "undo" ? "Brought back" : "Undone";
   const who = theirs ? `${people.find((p) => p.id === line.change.who)?.name ?? "Someone"} ` : "";
-  const what = line && (lines.length > 1 ? `${lines.length} changes` : `${who}${lineOf(line)}`);
+  const what = line && (lines.length > 1 ? `${lines.length} changes` : `${who}${whole.get(dawai)?.get(line.change.edit) ?? lineOf(line)}`);
   // `change`: it goes once that undo or redo is taken back, by anyone.
   if (o.is === "done") return say({ id, text: `${did}${sentence(what).replace(/^ /, ": ") || "."}`, change: o.number });
   const [way] = waysTo(o.why, dawai);
