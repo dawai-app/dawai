@@ -113,12 +113,15 @@ test("the whole rack is switched off and on, folded, open and from its menu in t
   await growl.getByRole("button", { name: "Open Growl" }).click();
   await settled(page);
   assert.equal(await growl.locator('[data-part="chain"] .node.idle').count(), 0, "what's inside keeps its own switch");
+  const stepsBack = page.locator(".patch .cables path.sound.faded");
+  await stepsBack.first().waitFor({ state: "attached" });
   assert.deepEqual(await problems(page), []);
   await comesTo(page, ids.growl, true);
   await button.click();
   await answered(page);
   assert.deepEqual((await asked(page)).at(-1), { do: "switch_rack", id: ids.growl, on: true });
   assert.equal(await button.innerText(), "On");
+  assert.equal(await stepsBack.count(), 0, "on again, its cables are as bright as the others");
 
   await page.getByRole("tab", { name: "Whole song" }).click();
   const card = page.locator(`.song-card [data-box-id="${ids.glue}"]`);

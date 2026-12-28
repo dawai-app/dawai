@@ -60,7 +60,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const [renamingRack, renameRack] = useState<string>(), addKnob = useAddKnob(song, act, (id) => opens.fold(id, true));
   usePickingRack([...racks.values()], opens.open, opens.fold);
   const foldedIn = (n?: Node) => (n?.rack !== undefined && racks.has(n.rack) && !opens.open(n.rack) ? n.rack : undefined);
-  const folds = [...racks.keys()].map((id) => `${id} ${opens.open(id)}`).join();
+  const folds = [...racks].map(([id, rack]) => `${id} ${opens.open(id)} ${rack.off}`).join(); // the cables are drawn by these
   // Devices selected to be grouped into a rack. A new rack is open and chosen, and the keyboard goes to it.
   const grouping = useGrouping(act, track, chosen, box, (rack) => { opens.fold(rack, true); onBox(rack); setGrouped(rack); }), [grouped, setGrouped] = useState<string>();
   useLayoutEffect(() => {
