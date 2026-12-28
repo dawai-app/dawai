@@ -360,6 +360,8 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The lines for History that are no change to the song. Windows are told each new one.
+    fn beside(&self) -> &song::saving::Beside;
     /// The name that others see for the person at this Mac, in songs they're sent. Windows are told when that changes.
     fn your_name(&self) -> &str {
         ""

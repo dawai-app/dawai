@@ -3,7 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use link::{CutInto, OfRacks, OfSongs, RackSaved, RacksNow, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
-use song::saving::{Sound, Trouble};
+use song::saving::{Beside, BesideLine, Did, Sound, Trouble};
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
@@ -1114,6 +1114,53 @@ fn every_window_hears_the_persons_new_name() {
     assert_eq!(one.until(first), [news.clone(), answer]);
     assert_eq!(two.hears("your_name"), news);
     assert_eq!(desk.window().greet(SECRET, None).1["your_name"], "Ana");
+}
+
+/// It comes once, after the change it names, and is there for a window that comes later. Another song has its own.
+#[test]
+fn every_window_hears_a_line_that_is_no_change() {
+    let desk = Desk::new();
+    let (mut one, mut two) = (desk.window(), desk.window());
+    assert_eq!(one.greet(SECRET, None).1["beside"], json!([]));
+    two.greet(SECRET, None);
+    // Gives the line as windows hear it.
+    let saves = |id: u64, rack: &'static str| {
+        let after = desk.does(move |dawai| {
+            let newest = dawai.stage.song().since(0).next_back();
+            let after = newest.map_or(0, |change| change.number);
+            dawai.beside.add(BesideLine {
+                after,
+                date: 5,
+                who: Who::new("a2"),
+                name: Some("Moss".into()),
+                did: Did::SavedRack(rack.into()),
+            });
+            after
+        });
+        json!({"id": id, "by": "a2", "name": "Moss", "after": after, "date": 5, "saved_rack": rack})
+    };
+    let first = saves(1, "Growl");
+    for window in [&mut one, &mut two] {
+        assert_eq!(window.hears("beside")["beside"], json!([first]));
+    }
+    let ask = one.asks(adds(16));
+    let change = one.until(ask).pop().unwrap();
+    two.hears("next");
+    two.hears("change");
+    let second = saves(2, "Dust");
+    assert_eq!(second["after"], change["change"]["edit"]);
+    for window in [&mut one, &mut two] {
+        assert_eq!(window.hears("beside")["beside"], json!([second]));
+    }
+    let whole = desk.window().greet(SECRET, None).1;
+    assert_eq!(whole["beside"], json!([first, second]));
+
+    desk.does(|dawai| {
+        dawai.stage = Stage::new(Song::new(common::song_tests::nodes()), 48_000.0);
+        dawai.beside = Beside::default();
+        dawai.run = 1;
+    });
+    assert_eq!(desk.window().greet(SECRET, None).1["beside"], json!([]));
 }
 
 /// Whatever a window asked for was about the last one, also if it only gets here now.
