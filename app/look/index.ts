@@ -30,6 +30,7 @@ export * from "./controls/wire.tsx";
 export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./grid.ts";
+export { hinted } from "./hinted.ts";
 export * from "./keys.ts";
 export { heard } from "./heard.ts";
 export { type Run } from "./many.ts";

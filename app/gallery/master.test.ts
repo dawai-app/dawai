@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, pretend, type Its } from "./pretending.ts";
+import { loudness, frames, pretend, type Its } from "./pretending.ts";
 import { mastered } from "../link/songs.ts";
 import { graphOf } from "./wholesong.ts";
 
@@ -33,7 +33,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   const patch = await graphOf(page, "Master"), end = page.locator(".graph-end");
   await end.waitFor();
   assert.deepEqual(await boxes(page, ".graph-main .patch"), [eq, limiter]);
-  assert.equal(await end.getByRole("button").count(), 0, "it goes nowhere else");
+  assert.deepEqual(await end.getByRole("button").allTextContents(), ["– LUFS"], "it goes nowhere else: there's only its loudness");
   await end.getByRole("slider", { name: "Master level" }).waitFor();
   // Its level comes between the two: the mixer stands there.
   const left = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
@@ -250,11 +250,11 @@ const across = (patch: Locator, ...names: string[]) => Promise.all(names.map(asy
 const holds = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId);
 const lastStep = async (page: Page) => (await changes(page)).at(-1);
 
-test("on Master a device steps past the level and back, and the Master tab says why Push can't be matched", async () => {
+test("on Master a device steps past the level and back, and the Loudness panel says why Push can't be matched", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=master"), patch = page.locator(".graph-main .patch");
   await graphOf(page, "Master");
   await patch.waitFor();
-  await page.getByRole("tab", { name: "Master" }).click();
+  await loudness(page);
   const part = page.locator(".mastering"), match = part.getByRole("button", { name: "Match −14 LUFS" });
   await part.getByRole("combobox", { name: "Target" }).selectOption("−14 LUFS, streaming");
   await match.waitFor();
@@ -288,6 +288,7 @@ test("on Master a device steps past the level and back, and the Master tab says 
   await move("Limiter", "earlier", limiter, eq);
   await page.evaluate(() => (window as unknown as Its).pretend.louderIs(null));
   assert.ok(await across(patch, "EQ", "Limiter", "Level"));
+  await loudness(page);
   const greyed = part.getByRole("button", { name: "Match −14 LUFS", disabled: true });
   await greyed.waitFor();
   assert.equal(await greyed.getAttribute("data-hint"), "This needs a limiter after Master’s level, with all of the sound going through it.");
@@ -295,8 +296,10 @@ test("on Master a device steps past the level and back, and the Master tab says 
   assert.deepEqual(await problems(page), []);
   await move("Limiter", "later", limiter, own("level"));
   await page.evaluate((box) => (window as unknown as Its).pretend.louderIs({ set: box as never, field: "set.push" }), limiter);
-  await match.and(page.locator(":not([disabled])")).waitFor();
+  await page.waitForFunction((id) => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId === id, limiter);
   assert.equal(await holds(page), limiter);
+  await loudness(page);
+  await match.and(page.locator(":not([disabled])")).waitFor();
   assert.ok(await across(patch, "EQ", "Level", "Limiter"));
   assert.deepEqual(faults, []);
 });

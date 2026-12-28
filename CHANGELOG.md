@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: racks saved for every song now have a place on disk, with their recordings; nothing shows yet. ([#1934](https://github.com/dawai-app/dawai/pull/1934))
+- A sample, or a sound from one of your folders, can be dragged onto an empty slot in Clips: the track gets the sample, and the slot gets a clip that plays it once. ([#1929](https://github.com/dawai-app/dawai/pull/1929))
+- The browser's foot shows the sound you last listened to, with its waveform and a line that moves while it plays. ([#1931](https://github.com/dawai-app/dawai/pull/1931))
+- Shift M opens Master's devices, and pressing it again or Escape goes back. Shift M no longer mutes the selected track; M still does. ([#1928](https://github.com/dawai-app/dawai/pull/1928))
+- An effect dragged from the browser onto Master's row in Song can be dropped anywhere on the row. ([#1930](https://github.com/dawai-app/dawai/pull/1930))
+- For building dawai: racks are saved to a file, the first part of saving racks; nothing shows yet. ([#1924](https://github.com/dawai-app/dawai/pull/1924))
 - A rack can have knobs: "+ Knob" makes one, clicking a knob inside the rack maps it, and thin cables show what it moves. Fold and On/Off stand beside the rack's name. ([#1921](https://github.com/dawai-app/dawai/pull/1921))
 - A sound or effect can be dragged out of the browser into the song, and dropped between devices or on a track. A click still previews it. ([#1905](https://github.com/dawai-app/dawai/pull/1905))
 - In Song, each track's sends show as knobs under their letters, and Master is the last row, always in sight, with its level, its devices and "+ Add". ([#1918](https://github.com/dawai-app/dawai/pull/1918))

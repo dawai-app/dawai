@@ -15,6 +15,14 @@ export const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (l
  *  the keyboard moves only after it. So wait for this before the next step, when that needs either. */
 export const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await frames(page); await settled(page); };
 
+/** Opens the Loudness panel by Master's button, unless it's open. A press beside it shuts it. */
+export const loudness = async (page: Page) => {
+  const panel = page.getByRole("dialog", { name: "Loudness" });
+  if (!(await panel.isVisible())) await page.locator(".button.lufs:visible").first().click();
+  await panel.getByRole("heading", { name: "Loudness" }).waitFor();
+  return panel;
+};
+
 export async function turn(page: Page, up: number) {
   const b = (await knob(page).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y);

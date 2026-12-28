@@ -49,4 +49,5 @@
   .frame:has(> .view > .editor.panel-open) > .road.next { display: none; }
 }
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
+.clips .stops > div { display: grid; }
 .clips .stops .button { width: 100%; }

@@ -48,10 +48,9 @@ test("only edits can be undone", async () => {
   await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();
 });
 
-test("a waiting change on the strip shows its own row, whichever panel is open", async () => {
+test("a waiting change on the strip shows its own row", async () => {
   const { page } = await open("view=Song");
-  await page.getByRole("tab", { name: "Master" }).click();
-  await page.getByRole("button", { name: /Hats: open the filter/ }).click();
+  await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: /Hats: open the filter/ }).click();
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;
@@ -409,11 +408,11 @@ test("the sound is lost partway: launched clips go dark, a drag stops counting, 
   // Once more, but the keyboard moves on meanwhile: it isn't pulled back.
   await cut(page, "stopped");
   await settled(page);
-  await page.getByRole("tab", { name: "Master" }).focus();
+  await page.getByRole("button", { name: "Browser", exact: true }).focus();
   await cut(page);
   await page.locator(".landing").first().waitFor();
   await settled(page);
-  assert.equal((await focused(page)).name, "Master");
+  assert.equal((await focused(page)).name, "Browser");
   assert.deepEqual(faults, []);
 });
 

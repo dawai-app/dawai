@@ -23,7 +23,7 @@ export function useAtRest({ live, trouble, none, line }: { live: { song: Song; n
     const { tracks, going } = live.song, all = (change: Partial<Track>) => ({ tracks: tracks.map((t) => ({ ...t, ...change })), ...(going && { going: going.map((t) => ({ ...t, ...change })) }) });
     return trouble ? { ...live.song, ...all({ hushed: true, launched: undefined, waiting: undefined }), people: live.song.people.filter((p) => p.shape === 0) } : silent || paused ? { ...live.song, ...all({ silent, paused }) } : live.song;
   }, [live.song, trouble, silent, paused]);
-  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
+  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, loudness: undefined, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });

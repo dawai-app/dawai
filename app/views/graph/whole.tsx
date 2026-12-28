@@ -19,6 +19,7 @@ import { Cables, usePointing } from "./wholecables.tsx";
 import { columns, heardTracks } from "./wholeplaces.ts";
 import { rackMenu, rackState } from "./rack.tsx";
 import { useMoves } from "./move.tsx";
+import { LoudnessButton } from "../loudness.tsx";
 import "./whole.css";
 
 /** `onGraph`: a track's name was pressed. `macroAt`: a macro's knob, so what it moves lights up while it's pointed at. */
@@ -29,7 +30,7 @@ export function WholeSong({ part: { song, now, act, open }, keeping, tracks, sel
   const moves = useMoves(content, { song, act, onMoved: (to, box) => { keeping.of("sound", to).set("box", { box }); onSelect(to); } });
   const card = (t: Channel, hub: boolean) => (
     <Card key={t.id} {...{ song, act, hub }} track={t} chosen={t.id === selected} playing={heard.get(t.id)} kept={keeping.of("sound", t.id)}
-      onGraph={() => onGraph(t.id)} onDevice={(box, panel, keys = true) => openSound(open, t.id, { box, panel, keys })} />
+      onGraph={() => onGraph(t.id)} now={now} onDevice={(box, panel, keys = true) => openSound(open, t.id, { box, panel, keys })} />
   );
   return (
     <div className="song-graph scrolls">
@@ -45,8 +46,8 @@ export function WholeSong({ part: { song, now, act, open }, keeping, tracks, sel
 }
 
 /** `hub`: its devices stand under its name, not beside it. */
-function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, onDevice }: {
-  song: Song; act: Act; track: Channel; hub: boolean; chosen: boolean; playing?: string; kept: Kept;
+function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGraph, onDevice }: {
+  song: Song; now: ViewProps["part"]["now"]; act: Act; track: Channel; hub: boolean; chosen: boolean; playing?: string; kept: Kept;
   onGraph: () => void; onDevice: (box: string, panel?: boolean, keys?: boolean) => void;
 }) {
   const t = channel as Track, main = t.id === "main"; // Master is one without a colour
@@ -74,7 +75,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
       </div>
     );
   };
-  const letter = lettersOf(song).get(t.id), said = main ? "Master: show its sound" : `${letter ? `${letter}, ` : ""}${nameAloud(t)}: ${playing ?? "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`;
+  const letter = lettersOf(song).get(t.id), said = main ? `Master${song.master?.clipped ? " clipped" : ""}: show its sound` : `${letter ? `${letter}, ` : ""}${nameAloud(t)}: ${playing ?? "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`;
   return (
     <section className={"song-card" + (hub ? " hub" : "") + (main ? " master" : "") + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")}
       style={t.colour === undefined ? undefined : trackVars(t.colour)} aria-label={main ? "Master" : t.name} data-track={t.id} data-drop-track={main ? undefined : t.id}>
@@ -83,7 +84,9 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
         <button ref={name} type="button" className={"track-name" + (playing !== undefined ? " playing" : "")} aria-pressed={chosen} aria-label={said} title={t.name}
           onClick={() => { choose({}); onGraph(); }} {...(!main && leaving.props)}>
           <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
+          {main && song.master?.clipped ? <span className="clipped-word">clipped</span> : null}
         </button>
+        {main && <LoudnessButton now={now} />}
         {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => { name.current!.focus(); act.mute(t.id); }} />}
         {why && <Goes track={t} act={act} />}
         {!main && !why && t.goes?.length === 0 && <span className="dim">No output</span>}
