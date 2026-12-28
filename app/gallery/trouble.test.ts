@@ -61,7 +61,9 @@ test("the connection breaks while someone goes through the window by keyboard: t
     await pretend(page, (p) => p.cut(true));
     await lost.waitFor();
     await page.keyboard.press("Tab");
-    const went = await page.evaluate((next) => { const now = document.activeElement as HTMLElement; return { on: next.includes(now), first: next.find((e) => e.isConnected && e.tabIndex >= 0 && !e.closest("[inert]") && e.checkVisibility({ visibilityProperty: true })) === now, is: now.outerHTML.slice(0, 160) }; }, next);
+    const went = await page.evaluate((next) => { const now = document.activeElement as HTMLElement; const usable = next.find((e) => e.isConnected && e.tabIndex >= 0 && !e.closest("[inert]") && e.checkVisibility({ visibilityProperty: true }));
+      // With nothing after it that can be used, Tab leaves the page, which is no start from the top either.
+      return { on: usable ? next.includes(now) : now === document.body, first: (usable ?? document.body) === now, is: now.outerHTML.slice(0, 160) }; }, next);
     assert.deepEqual([went.on, went.first], [true, true], `${name}: ${went.is}`);
     // Without another key, it's where it was once dawai is back.
     const again = (await open()).page, there = again.getByRole("button", { name, exact: true });

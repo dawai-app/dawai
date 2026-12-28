@@ -3,6 +3,7 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Amount, BackButton, Level, Mute, Solo } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
+import { LoudnessButton } from "../loudness.tsx";
 import { WhereItGoes } from "../mixer/goes.tsx";
 import { notYet, reachesNothing, typing, wayBack, type Act, type Channel, type Now, type Song, type Track } from "../model.ts";
 import "./end.css";
@@ -21,6 +22,7 @@ export function GraphEnd({ song, now, act, track: channel, pick }: { song: Song;
         <span className="dim">{t.levelText}</span>
       </header>
       <Level along="right" name={name} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || (!main && reachesNothing(t))} peaks={main ? undefined : now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} menu={connects.menu({ track: t.id, setting: "level" })} {...(main && { clipped: song.master?.clipped, onSeen: act.clearClipped })} />
+      {main && <LoudnessButton now={now} />}
       {!main && (<>
         <div className="pan"><Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} coming={t.panComing} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} onTurn={(v) => act.pan(t.id, v)} onType={typing(t.panRead, (v, exact) => act.pan(t.id, v, exact))} menu={connects.menu({ track: t.id, setting: "pan" })} /></div>
         <div className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} coming={t.muteComing} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></div>

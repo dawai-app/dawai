@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Level, Mute } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { useConnects } from "../connecting.tsx";
+import { LoudnessButton } from "../loudness.tsx";
 import { typing, wayBack, type Master } from "../model.ts";
 import type { Part } from "../slot.ts";
 import { bad, Gone } from "./panel.tsx";
@@ -22,6 +23,7 @@ export function MasterRow({ part: { song, now, act }, master: m, selected, open,
           {selected && <i className="master-mark" />}
           <button type="button" className="track-name" data-track-name="main" aria-expanded={open} aria-current={selected || undefined} aria-label="Master: show its sound" onClick={() => onOpen()}>Master</button>
           {m.muted && <Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} />}
+          <LoudnessButton now={now} />
           <Level along="right" name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} />
         </div>
         <Line song={song} act={act} master={m} chosen={chosen} onPress={onOpen} />

@@ -39,7 +39,6 @@ test("first opened the browser is open and Agents is shut, and after that the wi
   await button(page, "Agents").click();
   assert.equal(await open(page), "Browser and Agents", "a wide window has room for both");
   assert.equal(await wide(page, "Agents"), 236);
-  assert.equal(await page.getByRole("tab", { name: "Agents" }).getAttribute("aria-selected"), "true");
   await clean(page);
   await button(page, "Browser").click();
   assert.equal(await open(page), "Agents");
@@ -80,7 +79,7 @@ test("a narrow window starts with both shut and has one at a time, and doesn't f
   await reopen(page);
   assert.equal(await open(page), "Browser and Agents");
   // Made narrow, Agents shuts under the keyboard, which goes to its button. Wide again, it's back.
-  await page.getByRole("tab", { name: "Agents" }).focus();
+  await panel(page, "Agents").locator("button").first().focus();
   await page.setViewportSize(SMALL);
   await panel(page, "Agents").waitFor({ state: "detached" });
   assert.equal(await open(page), "Browser");
@@ -99,7 +98,7 @@ test("in a narrow window a song with one track or none starts with the browser o
   assert.deepEqual(faults, []);
 });
 
-test("Agents says how many changes are upcoming, and Clipped beside it opens the Master tab", async () => {
+test("Agents says how many changes are upcoming", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=coming&layout=first");
   const rows = page.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem");
   await button(page, "Agents").waitFor();
@@ -110,12 +109,8 @@ test("Agents says how many changes are upcoming, and Clipped beside it opens the
   assert.equal(await button(page, "Agents").innerText(), String(upcoming));
   await button(page, "Agents").click();
   assert.equal(await button(page, "Agents").innerText(), String(upcoming), "also while it's shut");
-  const clipped = page.getByRole("button", { name: "Clipped on Master. Show it" });
-  assert.equal(await clipped.count(), 0);
-  await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.clipped = 1; p.place(0, 0, undefined, { main: [1.2, 1.2] }); });
-  await clipped.click();
+  await button(page, "Agents").click();
   assert.equal(await open(page), "Browser and Agents");
-  assert.equal(await page.getByRole("tab", { name: "Master clipped" }).getAttribute("aria-selected"), "true");
   await clean(page);
   await page.setViewportSize(SMALL);
   await clean(page);
@@ -136,7 +131,7 @@ test("in the smallest window the bar doesn't run over, also with all that can st
     p.clipped = 1;
     p.place(0, 0, undefined, { main: [1.2, 1.2] });
   });
-  await page.getByRole("button", { name: "Clipped on Master. Show it" }).waitFor();
+  await page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }).waitFor();
   await settled(page);
   const bar = await page.locator(".topbar").evaluate((e) => ({ over: Math.max(...[...e.children].filter((c) => !c.matches("[popover], .unseen")).map((c) => c.getBoundingClientRect().right)) - (e.getBoundingClientRect().right - parseFloat(getComputedStyle(e).paddingRight)), step: e.dataset.step }));
   assert.ok(bar.over <= 0.5, JSON.stringify(bar));

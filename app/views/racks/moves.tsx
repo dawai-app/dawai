@@ -1,6 +1,6 @@
 // What a macro or a control moves, and what moves it: the list that opens from a macro's name, and stands
 // in an LFO's or envelope's panel.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Amount, Button, Heading } from "../../look/index.ts";
 import { amountAt, amountPlace, amountWords, readAmount } from "../../link/units.ts";
 import type { Act, MacroLink } from "../model.ts";
@@ -44,10 +44,11 @@ export function Line({ link, says, how, act, onRemove, onChange }: { link: Macro
   );
 }
 
-/** `movers`: all that could move it. `first`: the row the keyboard goes to, and `n` another number each time it's asked for.
+/** `takes`: what the button beside the name does, where it isn't "Remove", and `also` what stands under "+ Map to…".
+ *  `movers`: all that could move it. `first`: the row the keyboard goes to, and `n` another number each time it's asked for.
  *  With `onDelete` it's a macro's list in a popover, and `onOpen`: it opened or closed, so whoever can see it go can say who
  *  removed the macro. Without it, it's part of a control's panel. `onPick`: picking something else for it to move. */
-export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: { source: Source; movers: readonly Source[]; act: Act; first?: { link: string; n: number }; onOpen?: (open: boolean) => void; onDelete?: () => void; onPick: () => void }) {
+export function Moves({ source, movers, act, first, onOpen, onDelete, onPick, takes = "Remove", also }: { source: Source; movers: readonly Source[]; act: Act; first?: { link: string; n: number }; onOpen?: (open: boolean) => void; onDelete?: () => void; onPick: () => void; takes?: string; also?: ReactNode }) {
   const panel = !onDelete;
   const at = useRef<HTMLDivElement>(null), [open, set] = useState(panel), removed = useRef<{ id: string; place: number }>(undefined), went = useRef(0);
   useEffect(() => {
@@ -94,11 +95,12 @@ export function Moves({ source, movers, act, first, onOpen, onDelete, onPick }: 
   return (
     <div ref={at} className="moves">
       {open && <>
-        {onDelete && <Heading action={<Button small label={`Remove ${source.name}`} onPress={onDelete}>Remove</Button>}>{source.name}</Heading>}
+        {onDelete && <Heading action={<Button small label={`${takes} ${source.name}`} onPress={onDelete}>{takes}</Button>}>{source.name}</Heading>}
         <h3>Mappings</h3>
         {moves.map((l) => <Line key={l.id} link={l} says={l.says} how={`${source.name} moves ${l.to === "song" ? "the tempo" : l.says}`} act={act} onRemove={() => remove(l.id)} />)}
         {!moves.length && <p className="dim">Not mapped</p>}
         <Button small onPress={() => { at.current!.closest<HTMLElement>(".popover")?.hidePopover(); onPick(); }}>+ Map to…</Button>
+        {also}
         <h3>Mapped from</h3>
         {movedBy.map(({ link, other }) => <Line key={link.id} link={link} says={other.name} how={`${other.name} moves ${source.name}`} act={act} onRemove={() => remove(link.id)} />)}
         {!movedBy.length && <p className="dim">Not mapped</p>}

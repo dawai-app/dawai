@@ -262,10 +262,12 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
     group: async (devices) => {
       const all = devices.filter((id) => song.is(id as Ref, "node")) as Id[];
       if (!all.length) return void say({ id: "select first", text: "Select devices first: Shift-click them." });
+      // One device is named. A long name is cut, so that the notice's Undo stays in sight.
+      const one = all.length === 1 ? named(all[0]!) : undefined, what = one === undefined ? `${all.length} devices` : one.length > 30 ? `${one.slice(0, 29).trimEnd()}…` : one;
       const o = await change([{ do: "group", as: "?rack", nodes: all }]);
       if (o.is !== "done") return void tell(o, { name: "The rack", done: "made", doing: "making", bare: true });
       const rack = o.ids?.["?rack"];
-      notice("grouped", `${all.length === 1 ? "1 device" : `${all.length} devices`} grouped into a rack.`, o.number, { name: (rack && song.is(rack as Ref, "rack")?.name) ?? "Rack" });
+      notice("grouped", curly(`${what} grouped into a rack.`), o.number, { name: (rack && song.is(rack as Ref, "rack")?.name) ?? "Rack" });
       return rack;
     },
     rack: async (rack, does) => {

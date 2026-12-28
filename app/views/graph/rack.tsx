@@ -85,6 +85,7 @@ export function rackMenu(rack: Rack, rename: () => void, run: (does: RackDoes) =
 /** A rack's own knobs. They turn as any macro does. */
 export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Act }) {
   const connects = useConnects(), [renaming, rename] = useState<string>(), home = useRef<HTMLSpanElement>(null);
+  const pinned = (id: string) => song.macros.some((m) => m.id === id);
   // After Remove the keyboard goes to the next knob, or else the one before, or "+ Knob".
   const next = useRef<{ gone: string; to?: string }>(undefined);
   useLayoutEffect(() => {
@@ -103,6 +104,7 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
           pick={connects.picking !== undefined && connects.picking !== m.id ? "cannot" : undefined}
           onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
           menu={[
+            pinned(m.id) ? { name: "Unpin", onPress: () => void act.pin?.(m.id, false) } : { name: "Pin", onPress: () => void act.pin?.(m.id, true) },
             { name: "Map to…", onPress: () => connects.start(m.id) },
             { name: "Rename", keys: "⌘R", onPress: () => rename(m.id) },
             ...connects.disconnect(m.links.map((l) => ({ link: l.id, name: l.says }))),
