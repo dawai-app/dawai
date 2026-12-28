@@ -164,6 +164,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const stood = dawai.moving(node.id, s.id) ?? asNumber(s, node.set?.[s.id] ?? s.start);
     return stood === undefined ? undefined : { set: node.id as Id, field: `set.${s.id}`, s, stood };
   };
+  /** The same setting of each selected track, where the one in the hand is a selected track's level, pan or send. */
+  const ofTracks = (tracks: string[], set: Id, field: string): string[] => {
+    const its = (key: string) => { const s = selectedAs(key); return s?.set === set && s.field === field; };
+    for (const sort of ["level", "pan"]) if (tracks.some((t) => its(`${sort}:${t}`))) return tracks.map((t) => `${sort}:${t}`);
+    for (const t of tracks) for (const g of sounds().find((c) => c.id === t)?.goes ?? []) if (g.send && its(`send:${t}:${g.to}`)) return tracks.map((from) => `send:${from}:${g.to}`);
+    return [];
+  };
   /** Why these turns, which put settings back, aren't made: a level or a knob in dB may rise by 6 dB at most, and what
    *  rises on one track counts together. It's measured from what's heard. */
   const tooLoud = (steps: readonly Step[]) => {
@@ -193,7 +200,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const movedAlong = (group: string, set: Id, field: string, to: number) => {
     if (held?.group !== group) {
       held = undefined;
-      const keys = chosen(), all = keys.length < 2 ? [] : keys.flatMap((k) => selectedAs(k) ?? []), lead = all.find((o) => o.set === set && o.field === field);
+      const picked = chosen(), keys = picked[0]?.startsWith("track:") ? ofTracks(picked.map((k) => k.slice("track:".length)), set, field) : picked, all = keys.length < 2 ? [] : keys.flatMap((k) => selectedAs(k) ?? []), lead = all.find((o) => o.set === set && o.field === field);
       if (lead) held = { group, lead, others: all.filter((o) => o !== lead), byDb: /^(level|send):/.test(keys[0]!) };
     }
     return held ? alongWith(held.lead, held.others, to, held.byDb) : [];
@@ -348,6 +355,22 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cannot,
     ...ramps,
     selects: (keys) => { chosen = keys; },
+    held: (hand, turns) => {
+      // A hand on a drawing moves two settings at once: heard as they move, and one change.
+      const steps: Step[] = [];
+      gathered = steps;
+      try {
+        turns();
+      } finally {
+        gathered = undefined;
+      }
+      const until = letGo(), group = `turn ${gesture()} ${hand}`, what = { name: steps.length === 1 ? "1 setting" : `${steps.length} settings`, done: "changed", doing: "changing" };
+      const all = steps.flatMap((s) => ("set" in s && typeof s.now === "number" ? [{ set: s.set as Id, field: s.field, now: s.now }] : []));
+      if (!until || all.length !== steps.length || !takes.has("turn") || !here()) return void (steps.length && edit(what, steps, group));
+      const made = dawai.turn(all, group, until);
+      if (group !== turning) void made.then((o) => tell(o, what));
+      turning = group;
+    },
     reset: (turns) => {
       // First only to see what it would do.
       const steps: Step[] = [];

@@ -3362,3 +3362,40 @@ fn the_numbers_of_watched_devices_come_with_the_levels_and_end_at_rest() {
         assert!(began.elapsed().as_secs() < 10, "it's still asked for");
     }
 }
+
+/// While the song stands still a message comes for these only when one is elsewhere, and it has all of them.
+#[test]
+fn where_cables_have_settings_is_told_once_each_time_it_changes_while_the_song_stands_still() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    assert!((hello["takes"].as_array().unwrap()).contains(&json!("swings")));
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let (one, other) = (Id::new(Kind::Node, 5), Id::new(Kind::Node, 6));
+    let looks = |hz: f32| {
+        let swings = vec![
+            (one, "cutoff", [640.24, hz]),
+            (other, "pan", [-0.00001, 0.06254]),
+        ];
+        desk.does(move |dawai| dawai.swings = swings);
+        desk.sounds(&[])
+    };
+    let told = |hz: f64| json!({"n5": {"cutoff": [640.2, hz]}, "n6": {"pan": [0.0, 0.0625]}});
+    // It takes a moment until the second connection is known.
+    while !desk.sounds(&[(Id::new(Kind::Track, 10), [0.5; 2])]) {}
+    looks(2_209.6);
+    while places.hears("place")["swings"] != told(2_210.0) {}
+    // Nothing that shows in four digits has changed, so what's heard next is what comes after that.
+    looks(2_209.7);
+    looks(2_209.6);
+    looks(2_300.0);
+    let said = places.hears("place");
+    assert_eq!(said["swings"], told(2_300.0));
+    assert_eq!(said["moving"], json!({}), "a hand never begins there");
+    // The last cable goes, and that's told too.
+    desk.does(|dawai| dawai.swings.clear());
+    desk.sounds(&[]);
+    assert_eq!(places.hears("place")["swings"], json!({}));
+}

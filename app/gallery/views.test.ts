@@ -194,7 +194,6 @@ test("Cmd . stops the agents, also while typing", async () => {
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
-  await page.setViewportSize({ width: 1444, height: 900 }); // at some other widths one is covered: #1749. 176 of it is Master’s column
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
   const covered = () => page.evaluate(() => {
     const e = document.activeElement!, r = e.getBoundingClientRect();

@@ -22,7 +22,7 @@ const focused = (page: Page) => page.evaluate(() => document.activeElement!.getA
 test("by keyboard: it opens on the first control, an amount changes its own send, and Escape goes back to the button", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends"), bass = button(page, "Output of Bass: Master");
   await button(page, "Output of Hats: No output").waitFor();
-  await button(page, "Output of Perc: No output").waitFor();
+  await button(page, "Output of Perc: Room +1").waitFor();
   await bass.focus();
   await page.keyboard.press("Enter");
   await panel(page, "Bass").waitFor();
@@ -65,7 +65,7 @@ test("Remove takes that one cable, and Undo brings back the same amount", async 
 
 test("an agent removes a send that's being dragged: nothing else changes", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Perc: No output").click();
+  await button(page, "Output of Perc: Room +1").click();
   const other = await reads(page, "Perc to Echo"), box = (await slider(page, "Perc to Room").boundingBox())!, y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width / 2, y);
   await page.mouse.down();
@@ -98,7 +98,7 @@ test("an agent deletes a track it goes to: the panel says who, with Undo", async
 
 test("while something moves a send, its number beside the place runs, and the line under it says where it was left", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
-  await button(page, "Output of Perc: No output").click();
+  await button(page, "Output of Perc: Room +1").click();
   await slider(page, "Perc to Echo").waitFor();
   const places = panel(page, "Perc").locator(".place"), room = places.first(), echo = places.last();
   const shows = (number: string, line: string) => page.waitForFunction(([number, line]) => {
@@ -124,7 +124,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   const { page, faults } = await gallery.open("view=Clips&pretend=sends");
   const cables = () => page.evaluate((feed) => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "cable" && x.to === feed ? [[x.into, "amount" in x && x.amount]] : [])).filter(([into]) => into === "level"), ids.second.feed);
   const move = async (from: string) => {
-    await button(page, "Output of Perc: No output").click();
+    await button(page, "Output of Perc: Room +1").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Map to macro…" }).click();
     // The other way round: the macro is pressed in Pinned, or "+ Macro".
