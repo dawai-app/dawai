@@ -21,10 +21,10 @@ const GROWL: &str = r#"{"dawai":"rack","version":1,"name":"Growl","by":"Moss","r
 {"id":"w2","kind":"cable","from":"n1","to":"t1"}
 "#;
 
-struct Place(PathBuf);
+pub(crate) struct Place(PathBuf);
 
 impl Place {
-    fn new() -> Place {
+    pub(crate) fn new() -> Place {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("saved-racks-{}-{next}", std::process::id());
@@ -35,7 +35,7 @@ impl Place {
     }
 
     /// As when dawai starts, once everything is read.
-    fn starts(&self) -> (Racks, Folder) {
+    pub(crate) fn starts(&self) -> (Racks, Folder) {
         self.starts_with(|_| None)
     }
 
