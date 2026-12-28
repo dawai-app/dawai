@@ -55,7 +55,7 @@ export function Head({ children, ...p }: HeadOf & { children?: React.ReactNode }
       <Launches track={t} playing={playing} act={act} />
       <div className="mix">
         {t.leaving ? <Goes track={t} act={act} />
-          : <Level along="right" select={`level:${t.id}`} name={`${t.name} level`} value={t.level} start={t.levelStart} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />}
+          : <Level along="right" select={`level:${t.id}`} name={`${t.name} level`} value={t.level} start={t.levelStart} at={t.levelAt} cabled={t.levelCabled} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />}
         <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
       </div>
       {children}
