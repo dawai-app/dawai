@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- The last hints show in the bar at the bottom, not in a box beside the pointer. ([#1944](https://github.com/dawai-app/dawai/pull/1944))
+- For building dawai: a screen test covers leaving a graph with a rack chosen, so the blank window can't come back. Tests only. ([#1945](https://github.com/dawai-app/dawai/pull/1945))
+- A rack can be saved from a window, is listed for every window, and can be added to any song. ([#1943](https://github.com/dawai-app/dawai/pull/1943))
+- A rack on Master shows as one button with its name, saying Off when it's switched off and in red where something has failed. ([#1941](https://github.com/dawai-app/dawai/pull/1941))
 - A bar at the bottom of the window says what the pointer is on, or what the keyboard has reached: its name, value, and the hint or why it can't be pressed. ([#1939](https://github.com/dawai-app/dawai/pull/1939))
 - A rack's knob can be pinned, from its menu, so it shows in the Pinned row; Show its rack goes to the rack. Grouping one device into a rack names it. ([#1933](https://github.com/dawai-app/dawai/pull/1933))
 - What isn't in use steps back: Mute and Solo that are off, a Stop where no clip plays, and numbered clip buttons that aren't playing or waiting are quieter until pointed at or chosen. ([#1936](https://github.com/dawai-app/dawai/pull/1936))
