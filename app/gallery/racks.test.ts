@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Id } from "../link/records.ts";
-import { racked } from "../link/songs.ts";
+import { mastered, racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
@@ -398,4 +398,40 @@ test("on a rack wider than the window, Fold and On/Off stand beside its name", a
   assert.ok(name.width < 230, "a long name gives way");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
+});
+
+test("on Master a rack is one button with its name, in Song's row and in Clips, and pressing it opens it below", async () => {
+  const { eq } = mastered();
+  for (const view of ["Song", "Clips"]) {
+    const { page, faults } = await gallery.open(`view=${view}&pretend=master`), list = page.getByRole("group", { name: "Master’s devices" });
+    await list.getByRole("button", { name: "EQ", exact: true }).waitFor();
+    // A second effect after the EQ, and both in a rack.
+    await page.evaluate((eq) => {
+      const p = (window as unknown as Its).pretend, out = [...p.song.values()].find((t) => t.kind === "cable" && t.from === eq)! as unknown as { id: string; to: string };
+      p.by("a2", { make: { id: "k950" as never, kind: "rack", in: "main" as never, name: "Warm glue" } }, { set: eq, field: "rack", now: "k950" as never },
+        { make: { id: "n950" as never, kind: "node", in: "main" as never, is: "filter", name: "Filter", on: true, x: 0, y: 0, rack: "k950" as never } },
+        { set: out.id as never, field: "to", now: "n950" as never }, { make: { id: "w950" as never, kind: "cable", from: "n950" as never, to: out.to as never, into: "sound" } });
+    }, eq);
+    const rack = list.getByRole("button", { name: "Warm glue, rack, with EQ, Filter", exact: true });
+    await rack.waitFor();
+    assert.deepEqual(await list.getByRole("button").allTextContents(), ["Warm glue", "Limiter"]);
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+
+    await page.evaluate(() => (window as unknown as Its).pretend.by("a2", { set: "k950" as never, field: "on", now: false as never }));
+    await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
+    await page.evaluate(() => (window as unknown as Its).pretend.fails("n950" as never));
+    const broke = list.getByRole("button", { name: "Warm glue, rack, Failed, switched off, with EQ, Filter", exact: true });
+    await broke.waitFor();
+    assert.equal(await broke.getAttribute("class"), "bad");
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+
+    await broke.click();
+    const below = page.locator(`.editor section[data-rack][data-box-id="k950"]`);
+    await below.waitFor();
+    await below.locator('.rack-name[aria-pressed="true"]').waitFor();
+    assert.equal(await broke.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(faults, []);
+  }
 });
