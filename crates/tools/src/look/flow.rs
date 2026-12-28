@@ -1,6 +1,7 @@
 //! The way sound goes through a track or a Notes box, as text.
 use super::values::Reading;
 use crate::about::{info, inside, shown_name};
+use crate::edit::rack_of;
 use song::{Id, Kind, Part, Record, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -116,27 +117,53 @@ impl Reading<'_> {
             let meets = meets.then(|| "level".to_string());
             let shown = chain.into_iter().filter_map(|id| {
                 if id == holder {
-                    return Some("out".into());
+                    return Some((None, "out".into()));
                 }
                 if [Part::Mute, Part::Out].map(own).contains(&Some(id)) {
                     return None;
                 }
                 if own(Part::In) == Some(id) {
-                    return Some("in".into());
+                    return Some((None, "in".into()));
                 }
                 if own(Part::Level) == Some(id) {
-                    return Some("level".into());
+                    return Some((None, "level".into()));
                 }
-                Some(match ids {
+                let shown = match ids {
                     true => self.node_in_flow(id),
                     false => shown_name(self.song, id),
-                })
+                };
+                Some((rack_of(self.song, id), shown))
             });
             let back = goes_back.map(|to| format!("back to {to}"));
-            let shown: Vec<String> = shown.chain(meets).chain(back).collect();
-            chains.push(shown.join(" → "));
+            let after = meets.into_iter().chain(back).map(|text| (None, text));
+            let shown: Vec<(Option<Id>, String)> = shown.chain(after).collect();
+            chains.push(self.in_racks(&shown, ids));
         }
         chains
+    }
+
+    /// What's next to each other in one rack stands inside it: `rack Growl (k1) [Filter (n5) → Drive (n6)]`.
+    fn in_racks(&self, chain: &[(Option<Id>, String)], ids: bool) -> String {
+        let runs = chain.chunk_by(|a, b| a.0.is_some() && a.0 == b.0);
+        let runs = runs.map(|run| {
+            let all: Vec<&str> = run.iter().map(|(_, text)| text.as_str()).collect();
+            let all = all.join(" → ");
+            match run.first().and_then(|(rack, _)| *rack) {
+                Some(rack) => format!("rack {} [{all}]", self.rack_in_flow(rack, ids)),
+                None => all,
+            }
+        });
+        runs.collect::<Vec<_>>().join(" → ")
+    }
+
+    pub fn rack_in_flow(&self, rack: Id, ids: bool) -> String {
+        let name = shown_name(self.song, rack);
+        let off = self.song.value(rack, "on") == Some(Value::Switch(false));
+        let off = if off { ", switched off" } else { "" };
+        match ids {
+            true => format!("{name} ({rack}{off})"),
+            false => name,
+        }
     }
 
     fn node_in_flow(&self, id: Id) -> String {
