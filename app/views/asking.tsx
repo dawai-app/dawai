@@ -60,7 +60,6 @@ function mark(asking: Asking) {
   }
 }
 function unmark() {
-  document.querySelector("[data-pointing]")?.removeAttribute("data-pointing");
   for (const is of ["data-can", "data-source", "data-dim"]) document.querySelectorAll(`[${is}]`).forEach((e) => e.removeAttribute(is));
   document.querySelectorAll<HTMLElement>("[data-shut]").forEach((e) => { e.inert = false; e.removeAttribute("data-shut"); });
 }
@@ -160,6 +159,7 @@ export function AskBar({ asking }: { asking: Asking }) {
       removeEventListener("keydown", keyed, true);
       removeEventListener("focusin", reached, true);
       removeEventListener("keydown", arrows, true);
+      by(false);
       unmark();
     };
   }, []);
