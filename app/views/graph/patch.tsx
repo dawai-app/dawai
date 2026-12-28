@@ -260,7 +260,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     while (at < row.length && track.controls.some((o) => o.id === row[at]!.id)) at++;
     row.splice(at, 0, { id: k.id, rack: k.rack, aside: !k.inside, el: <div key={k.id} data-in={k.inside} className="stack alone">{control(k, c)}</div> });
   });
-  const all = withGone(row.map((x) => ({ id: x.id, is: x })), track.lingeringBoxes ?? [], (b): Item => ({ id: b.node.id, rack: b.node.rack, el: <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div> }));
+  const all = withGone(row.map((x) => ({ id: x.id, is: x })), track.lingeringBoxes ?? [], (b): Item => ({ id: b.node.id, rack: b.node.rack, aside: !!b.node.loose, el: <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div> }));
   /** A rack with what's in it: `items` are its places in the row, which show while it's open. */
   const rackStack = (id: string, items: Item[]) => {
     const rack = racks.get(id)!, open = opens.open(id), coming = track.coming?.boxes;
