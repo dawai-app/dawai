@@ -51,7 +51,7 @@ import type {
   WindowHello,
   Whole,
   Silent,
-} from "./messages.ts";
+ Racks, SavedRack, SavedWithout } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -110,6 +110,7 @@ const TAKES = [
   "keep_notes",
   "file",
   "folders",
+  "racks",
   "chosen",
   "here",
 ];
@@ -175,6 +176,11 @@ export class Pretend {
   exports: Exporting[] = [];
   measured: Measuring | FindingPush | null = null;
   louder: Louder | null = null;
+  /** The racks that are saved for every song. */
+  savedRacks: Racks | null = null;
+  /** What the next one that's saved is saved without. */
+  savedWithout: SavedWithout[] = [];
+  #removedRacks: SavedRack[] = [];
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
   busy: Busy | null = null;
@@ -329,6 +335,8 @@ export class Pretend {
   #failures = 0;
   /** Which box on Master makes it louder. */
   louderIs(louder: Louder | null) { this.say({ is: "louder", louder: (this.louder = louder) }); }
+  /** The list of saved racks is this now. */
+  racksSaved(racks: SavedRack[]) { this.say({ is: "racks", racks: (this.savedRacks = { how: "read", racks }) }); }
   /** How the measurement is now. */
   measuring(measured: Measuring | FindingPush | null) { this.say({ is: "measuring", measuring: (this.measured = measured) }); }
   /** How the exports are now. */
@@ -432,6 +440,7 @@ export class Pretend {
       failed: this.failed,
       exports,
       louder: this.louder,
+      racks: this.savedRacks,
       measuring: this.measured,
       ...(happened && { happened, gone: this.gone }),
       answers,
@@ -498,6 +507,21 @@ export class Pretend {
     if (m.is === "cancel_export") {
       if (!this.exports.some((e) => e.export === m.export)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That export isn't there any more", why: "not_there" }));
       this.exporting(this.exports.map((e) => (e.export === m.export && (e.how === "waiting" || e.how === "going") ? { export: e.export, name: e.name, by: e.by, how: "cancelled" } : e)));
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "save_rack" || m.is === "remove_rack" || m.is === "bring_back_rack") {
+      const all = this.savedRacks?.how === "read" ? this.savedRacks.racks : [];
+      if (m.is === "save_rack") {
+        const own = (this.song.get(m.id) as { name: string }).name, beside = all.find((r) => r.name.toLowerCase() === own.toLowerCase());
+        const name = beside ? `${own} 2` : own, saved = 1 + Math.max(0, ...all.map((r) => r.saved));
+        const holds = [...this.song.values()].flatMap((t) => (t.kind === "node" && t.rack === m.id ? [t.name ?? this.#nodes.find((n) => n.id === t.is)?.name ?? t.is] : []));
+        this.racksSaved([...all, { saved, name, sort: "effect", holds }]);
+        return this.say(done({ is: "answer", ask: m.ask, saved, name, ...(beside && { beside: beside.saved }), ...(this.savedWithout.length && { without: this.savedWithout }) }));
+      }
+      if (m.is === "remove_rack") {
+        this.#removedRacks.push(...all.filter((r) => r.saved === m.saved));
+        this.racksSaved(all.filter((r) => r.saved !== m.saved));
+      } else this.racksSaved([...all, ...this.#removedRacks.filter((r) => r.saved === m.saved)]);
       return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "record") {
