@@ -50,7 +50,7 @@ test("each track's sends are knobs under their letters, and a track that sends o
 
   // A first turn makes the send.
   assert.equal(await changes(page), 0);
-  await page.keyboard.press("ArrowUp");
+  await knob(page, "Kick to Crushed").press("ArrowUp");
   await page.waitForFunction(() => (window as unknown as { pretend: { changes: unknown[] } }).pretend.changes.length > 0);
   await answered(page);
 
@@ -81,7 +81,7 @@ test("with more than four sends a row has three and then the rest behind a butto
   await answered(page);
   assert.deepEqual(await page.locator(".send-names > button").allInnerTexts(), ["A", "B", "C"]);
   assert.equal(await row(page, ids.kick).locator(".song-sends > .send").count(), 3);
-  const more = button(page, "+3 more sends of Keys");
+  const more = page.getByRole("button", { name: /^\+3 more sends of Keys: / });
   assert.equal(await more.innerText(), "+3");
   await more.click();
   const all = page.getByRole("group", { name: "All sends of Keys" });

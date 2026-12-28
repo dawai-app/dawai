@@ -10,7 +10,7 @@ import { graphOf } from "./wholesong.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("dialog", { name: "Add to the sound" });
-const plus = (page: Page) => page.getByRole("button", { name: /^\+ Add/ });
+const plus = (page: Page) => page.getByRole("button", { name: /^\+ Add(?! to Master)/ });
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const headings = async (page: Page) => (await panel(page).locator(".day .where").allInnerTexts()).join(" | ");

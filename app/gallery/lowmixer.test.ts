@@ -35,7 +35,7 @@ const crowd = (p: Its["pretend"]) => {
 
 test("a column for each track with its sends in rows, Master at the right, and all of it in a small window", async () => {
   const { page, faults } = await open("Song");
-  await knob(page, "Keys to Crushed").waitFor();
+  await mixer(page).getByRole("slider", { name: "Keys to Crushed", exact: true }).waitFor();
   assert.deepEqual(await bar(page).getByRole("button").allInnerTexts(), ["Kick", "Mixer", "Hide"]);
   assert.equal(await mixerButton(page).getAttribute("aria-expanded"), "true");
   assert.equal(await mixer(page).locator(".mx-strip").count(), 10);
@@ -43,7 +43,7 @@ test("a column for each track with its sends in rows, Master at the right, and a
   // A send stands on one line all the way across, with its name, and its amount beside it.
   const keys = await strip(page, ids.keys).locator(".mx-send").evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }));
   assert.deepEqual(await page.locator(".mx-to").evaluateAll((all) => all.map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })), keys);
-  assert.equal(await strip(page, ids.keys).locator(`[data-to="${ids.hall}"] .send-amount`).innerText(), (await knob(page, "Keys to Big hall").getAttribute("aria-valuetext"))!.split(",")[0]);
+  assert.equal(await strip(page, ids.keys).locator(`[data-to="${ids.hall}"] .send-amount`).innerText(), (await mixer(page).getByRole("slider", { name: "Keys to Big hall", exact: true }).getAttribute("aria-valuetext"))!.split(",")[0]);
   assert.equal(await strip(page, ids.kick).locator(".send-amount").allInnerTexts().then((all) => all.join("")), "");
   // An unused one is a faint ring here, in sight without pointing at it.
   await page.mouse.move(-1, -1);
@@ -98,7 +98,7 @@ test("X, Mixer and Hide shut and open it in Song, and Escape shuts it", async ()
 
 test("under Song a name opens that track and “Mixer” goes back, and a send, pan and Mute ask for their change", async () => {
   const { page, faults } = await open("Song");
-  await knob(page, "Snare to Small room").press("ArrowUp");
+  await mixer(page).getByRole("slider", { name: "Snare to Small room", exact: true }).press("ArrowUp"); // the track's row has one too
   await knob(page, "Snare pan").press("ArrowRight");
   await mixer(page).getByRole("button", { name: "Mute Snare", exact: true }).click();
   await answered(page);

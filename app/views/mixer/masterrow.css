@@ -4,7 +4,8 @@
 .song-master { position: sticky; bottom: 0; z-index: 2; margin: auto -8px 0 -12px; padding: 0 8px 0 12px; border-top: 1px solid var(--edge); background: var(--ground); }
 .song:has(> .song-master) { scroll-padding-bottom: 60px; }
 .song-master > .pair-row { height: 56px; }
-.song-master.selected > .pair-row { box-shadow: -10px 0 0 -7px var(--ink); }
+.song-master { isolation: isolate; }
+.song-master.selected::after { content: ""; position: absolute; left: 2px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); } /* as a track's */
 .master-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-content: center; align-items: center; gap: 2px 8px; min-width: 0; }
 .master-head > .track-name { min-height: 24px; padding: 0; background: none; color: var(--ink); font-weight: var(--weight-strong); text-align: left; }
 .master-head > .button { grid-column: 2; min-width: 0; min-height: 24px; padding: 0 4px; }
