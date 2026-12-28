@@ -1,0 +1,4 @@
+/* Where the thin cables can be pressed: unseen lines along them, under all else. */
+.cable-cuts { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.cable-cuts path { fill: none; stroke: transparent; stroke-width: 12; }
+.cable-cuts path.near { stroke: color-mix(in srgb, var(--ink) 25%, transparent); }
