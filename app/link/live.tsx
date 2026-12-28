@@ -19,7 +19,7 @@ import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { measurementsOf } from "./measuring.ts";
-import { savedRacksOf } from "./saved-racks.ts";
+import { RackAdds, savedRacksOf, savesRacks } from "./saved-racks.ts";
 import { launchedAt } from "./plays.ts";
 import { moment } from "./stopped.ts";
 import { removedBy } from "./who.ts";
@@ -65,6 +65,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
 
   const importing = useImports(dawai, known, say, unsay);
   const folders = useFolders(dawai, known, act, say, unsay, pick);
+  const rackAdds = useRackAdds(dawai, known, act);
 
   const [shapes] = useState(() => new Shapes()), called = known.people.map((p) => `${p.id} ${p.name}`).join("\n"), who = useMemo(() => peopleOf(known, shapes), [called, known.you]);
   const coming = useComing(dawai, known, who), just = useJustChanged(dawai.justChanged, known), marks = useMemo(() => marksOf(just, who), [just, who]);
@@ -163,7 +164,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} folders={folders} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
+  return <Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} folders={folders} rackAdds={rackAdds} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */
@@ -202,6 +203,16 @@ function useImports(dawai: Dawai, known: Known, say: (m: Said) => void, unsay: (
   useEffect(() => { if (known.songs) imports.moved(); }, [known.songs]);
   useEffect(() => { if (known.state === "fault") imports.fault(); }, [known.state]);
   return useMemo(() => (takes || rows.length ? { rows, add: imports.add.bind(imports), cancel: imports.cancel.bind(imports), close: imports.close.bind(imports) } : undefined), [imports, rows, takes]);
+}
+
+/** The saved racks on their way into the song, if dawai saves them. */
+function useRackAdds(dawai: Dawai, known: Known, act: Act) {
+  const land = useRef(act.addSound);
+  land.current = act.addSound;
+  const [adds] = useState(() => new RackAdds(dawai, (what, to, instead, place) => land.current(what, to, instead, place)));
+  const coming = useSyncExternalStore(adds.watch, adds.state), takes = savesRacks(known.takes);
+  useEffect(() => { if (known.songs) adds.moved(); }, [known.songs]);
+  return useMemo(() => (takes ? { coming, add: adds.add, close: adds.close } : undefined), [adds, coming, takes]);
 }
 
 /** The folders of sounds that were picked, if dawai has them. */

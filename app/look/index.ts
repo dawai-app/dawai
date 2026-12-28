@@ -33,5 +33,6 @@ export * from "./keys.ts";
 export { heard } from "./heard.ts";
 export { type Run } from "./many.ts";
 export * from "./places.ts";
+export { Several, SeveralIn, SELECTED_SAID, useListening, useSeveral, type Selected } from "./several.ts";
 export * from "./tokens.ts";
 export * from "./who.tsx";

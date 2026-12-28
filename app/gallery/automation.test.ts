@@ -449,7 +449,7 @@ test("a setting no line can move hasn't got it, and a send's amount has", async 
   const song = await gallery.open("view=Clips&pretend=sends");
   await song.page.getByRole("button", { name: /^Output of Perc: / }).click();
   await song.page.getByRole("dialog").getByRole("slider", { name: "Perc to Echo", exact: true }).click({ button: "right" });
-  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Map to macro…", "Fade to…", "Automation…"]);
+  assert.deepEqual(await song.page.getByRole("menuitem").allTextContents(), ["Type a value…↩", "Select", "Map to macro…", "Fade to…", "Automation…"]);
   await choose(song.page, "Automation…");
   await song.page.getByRole("application", { name: "Echo: Level line", exact: true }).waitFor();
   await song.page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Echo: Level line");
