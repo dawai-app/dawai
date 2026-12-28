@@ -12,6 +12,8 @@
 .graph-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; background: var(--ground); border-bottom: 1px solid var(--line); white-space: nowrap; }
 .graph-bar .track-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--track, var(--ink)); }
 .graph-bar .gap { flex: 1; }
+/* The whole song has no track list, but its line starts where a track's does, so the choices don't move. */
+.graph-bar.whole { padding-left: 148px; }
 .graph-bar .bar-end { display: contents; }
 .graph-main > .lane, .graph-main > div[style*="contents"] > .lane { border-radius: 0; }
 .graph-main > .blank { margin: auto; }

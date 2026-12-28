@@ -355,6 +355,10 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The name that others see for the person at this Mac, in songs they're sent. Windows are told when that changes.
+    fn your_name(&self) -> &str {
+        ""
+    }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
     fn chooses(&mut self, _what: Option<Chosen>) {}

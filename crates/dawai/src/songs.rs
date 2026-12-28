@@ -6,6 +6,7 @@
 use crate::first_song::{FIRST, first_song};
 use crate::folder::Folder;
 use crate::kept::Kept;
+use crate::{PERSON, you};
 use serde_json::{Value, json};
 use song::saving::{self, Because, CantOpen, Note, Opened, Trouble};
 use song::{Song, folders};
@@ -117,8 +118,9 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
     }
 }
 
-fn opens(folder: &Path) -> Result<Opened, Why> {
-    saving::open(folder, translator::nodes()).map_err(|cant| why(folder, cant, Then::Start))
+/// `person`: where [`PERSON`] is kept.
+fn opens(folder: &Path, person: &Kept) -> Result<Opened, Why> {
+    you::open_song(folder, person).map_err(|cant| why(folder, cant, Then::Start))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -142,28 +144,28 @@ impl From<String> for Couldnt {
 
 /// `own`: dawai's own folder.
 pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
-    let kept = own.keeps(LAST);
+    let (kept, person) = (own.keeps(LAST), own.keeps(PERSON));
     let (opened, folder) = match asked {
         Asked::This(folder) => {
             let folder = folders::ours(folder)?;
             let opened = match folder.symlink_metadata() {
-                Ok(_) => opens(&folder)?,
+                Ok(_) => opens(&folder, &person)?,
                 Err(_) => saving::make(&folder, translator::nodes())?,
             };
             (opened, folder)
         }
-        Asked::First(songs) => first_that_opens(&folders::ours(songs)?)?,
+        Asked::First(songs) => first_that_opens(&folders::ours(songs)?, &person)?,
         Asked::Last(songs) => match last(&kept).map_err(Couldnt::Last)? {
             None => {
                 let songs = folders::ours(songs)?;
                 // It's there and can't be opened, so there's the same way out as for the last one.
                 let is_there = named(&songs, FIRST).exists();
-                first(&songs, FIRST).map_err(|why| match is_there {
+                first(&songs, FIRST, &person).map_err(|why| match is_there {
                     true => Couldnt::Last(why),
                     false => Couldnt::Open(why),
                 })?
             }
-            Some(folder) => (opens(&folder).map_err(Couldnt::Last)?, folder),
+            Some(folder) => (opens(&folder, &person).map_err(Couldnt::Last)?, folder),
         },
     };
     let mut found = Found { opened, folder };
@@ -209,10 +211,10 @@ fn named(songs: &Path, name: &str) -> PathBuf {
 
 /// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.
 /// How we made it isn't in its history, so they can't undo a part of it.
-fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), Why> {
+fn first(songs: &Path, name: &str, person: &Kept) -> Result<(Opened, PathBuf), Why> {
     let there = named(songs, name);
     let opened = if there.symlink_metadata().is_ok() {
-        opens(&there)?
+        opens(&there, person)?
     } else {
         let mut song = Song::new(translator::nodes());
         first_song(&mut song, name)?;
@@ -223,14 +225,14 @@ fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), Why> {
 
 /// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
 /// there's another beside it, such as "First song 2". But nothing is wrong with one that's only open already.
-fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), Why> {
+fn first_that_opens(songs: &Path, person: &Kept) -> Result<(Opened, PathBuf), Why> {
     let others = (2..=MOST_FIRST).map(|n| format!("{FIRST} {n}"));
     let mut why = None;
     for name in std::iter::once(FIRST.to_string()).chain(others) {
         let there = named(songs, &name);
         // Only then is the song the trouble. Otherwise it's the folder, and another name is no help.
         let is_there = there.symlink_metadata().is_ok();
-        match first(songs, &name) {
+        match first(songs, &name, person) {
             Ok(found) => return Ok(found),
             Err(this) if !is_there || saving::is_in_use(&there) => return Err(this),
             Err(this) => why = why.or(Some(this)),

@@ -227,17 +227,17 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   ];
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
-    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" select={`knob:${id} ${s.id}`} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={node.is === "macro" ? macroMenu(node as Control) : connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
+    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" select={`knob:${id} ${s.id}`} name={s.name} value={s.value} start={s.start} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={node.is === "macro" ? macroMenu(node as Control) : connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
   const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => !far && here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{here}</PickIn>;
   const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */
   const does = (n: Node, more: { control?: boolean; open?: () => void; connect?: () => void }) => ({
-    menu: boxMenu(act, n, { ...more, racks: grouping.of(n), take: taking.take, across: acrossBoxes(act, song, track, n, (what) => run(n.id, what)), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
+    menu: boxMenu(act, n, { ...more, racks: grouping.of(n), take: taking.take, across: acrossBoxes(act, song, track, n, (what) => run(n.id, what)), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), pickTrack: (what) => connects.pickTrack(n.id, what), rename: () => rename(n.id), run: (what) => run(n.id, what) }),
     onRename: renaming === n.id ? (name: string | undefined) => closes(name && name !== n.name ? act.renameBox(track.id, n.id, name) : undefined, () => rename(undefined)) : undefined,
   });
   /** The name of the Notes box that a box is in. */
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
-  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}>{!far && <Ring from={k.id} />}<Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}>{!far && <Ring from={k.id} />}<Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} node={k} act={act} />}</Fragment>;
   /** The labels of the cables that go back into one of the nodes, but for those from its own folded rack. */
   const returns = (n: Node, i: number) => rounds.filter((g) => g.to === i && (foldedIn(n) === undefined || foldedIn(track.nodes[g.from]) !== foldedIn(n))).map((g) => { const from = track.nodes[g.from]!; return (
     <span key={g.id} className="back-label" style={spots[g.id]} data-hint={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
@@ -245,7 +245,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
     </span>
   ); });
-  const listens = (n: Node) => n.hears && <Listens key={n.id} song={song} track={track} node={n} act={act} />;
+  const listens = (n: Node) => n.hears && <Listens key={n.id} song={song} node={n} act={act} />;
   // One that moves nothing has a place of its own: after its Notes box's boxes, or else at the end of the row.
   // A control under a node of a rack that it isn't in stands under the rack.
   const outside = (k: Control) => { const under = k.moves && track.nodes[k.moves.node]; return !!under && under.rack !== undefined && racks.has(under.rack) && k.rack !== under.rack; };

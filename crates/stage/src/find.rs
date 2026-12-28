@@ -1,5 +1,5 @@
 //! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes, the
-//! note tools, the song's samples, the sounds that come with dawai and, for agents, pages of help. It names none of them, so a new one turns up by itself.
+//! note tools, the song's samples, the sounds that come with dawai and, for agents, the saved racks and pages of help. It names none of them, so a new one turns up by itself.
 //!
 //! **For another source to join:** a line in [`Is`] and its words there, and its items in [`Things::of`].
 //! The matching never asks what an item is. `tools` then has a heading for it, and tools.json its word for `kind`.
@@ -48,6 +48,8 @@ pub enum Is {
     Sample,
     /// One that comes with dawai, made of several nodes.
     Sound,
+    /// One that's kept for every song.
+    SavedRack,
     Help,
 }
 
@@ -217,6 +219,12 @@ impl Item {
         item
     }
 
+    /// A rack that's saved for every song. Only agents look for these here.
+    pub fn saved_rack(number: u64, name: &str, about: &str) -> Item {
+        let id = format!("saved rack {number}");
+        Item::new(Is::SavedRack, &id, name, about, [])
+    }
+
     fn node(node: &About) -> Item {
         let settings = node.settings.iter();
         let says = |one: &AboutSetting| {
@@ -307,7 +315,8 @@ impl Is {
             Is::Node(_) => "node",
             Is::NoteTool => "note tool",
             Is::Sample => "sample",
-            Is::Sound => "sound",
+            // Either makes a sound at once.
+            Is::Sound | Is::SavedRack => "sound",
             Is::Help => "help",
         }
     }
@@ -321,6 +330,7 @@ impl Is {
             Is::NoteTool => "note tool",
             Is::Sample => "sample",
             Is::Sound => "sound",
+            Is::SavedRack => "saved rack racks browser",
             Is::Help => "help",
         }
     }

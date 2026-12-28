@@ -9,7 +9,7 @@
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect,
 //!   and `connect_tempo` is a macro on the tempo.
 //! - `node` is `copy` and `move` for a node.
-//! - `rack` is what's done with a rack.
+//! - `rack` is what's done with a rack, and `saved` brings in one that's saved for every song.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
 //! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
@@ -28,7 +28,7 @@ use crate::look::written;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
-use crate::{BroughtIn, Call, Refusal, heard, tempo};
+use crate::{BroughtIn, Call, Refusal, SavedRacks, heard, tempo};
 use act::Act;
 pub(crate) use players::refused as code_refused;
 pub(crate) use rack::{is_macro, members, rack_of};
@@ -37,6 +37,7 @@ use song::saving::Sound as Ready;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
 use stage::{Ask, Refused, When};
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Instant;
 use time::BarBeat;
 
@@ -65,6 +66,7 @@ pub(crate) mod private;
 mod rack;
 mod record;
 mod remove;
+mod saved;
 mod send;
 mod shape;
 mod slices;
@@ -80,6 +82,7 @@ pub(crate) enum Found {
     Hits(hits::Found),
     Recorded(record::Recorded),
     Files(files::Files),
+    Rack(saved::Brought),
     Tried(players::Tried),
 }
 
@@ -88,6 +91,7 @@ pub(crate) enum Wanted {
     Hits(hits::Wanted),
     Recording(record::ToRecord),
     Files(files::ToRead),
+    Rack(saved::ToBring),
 }
 
 impl Wanted {
@@ -97,6 +101,7 @@ impl Wanted {
             Wanted::Hits(wanted) => wanted.step,
             Wanted::Recording(asked) => asked.step,
             Wanted::Files(wanted) => wanted.step,
+            Wanted::Rack(wanted) => wanted.step,
         }
     }
 }
@@ -105,7 +110,7 @@ impl Found {
     fn recorded(&self) -> Option<&record::Recorded> {
         match self {
             Found::Recorded(one) => Some(one),
-            Found::Hits(_) | Found::Files(_) | Found::Tried(_) => None,
+            Found::Hits(_) | Found::Files(_) | Found::Rack(_) | Found::Tried(_) => None,
         }
     }
 
@@ -122,6 +127,7 @@ impl Found {
             Found::Hits(_) | Found::Tried(_) => vec![],
             Found::Recorded(one) => vec![&one.new],
             Found::Files(files) => files.all().map(|one| &one.new).collect(),
+            Found::Rack(one) => one.new().collect(),
         }
     }
 }
@@ -224,8 +230,8 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     }
     let steps = steps_of(call)?;
     let by = call.name.to_string();
-    let ready = call.dawai.stage().ready_sounds().clone();
-    let whole = in_song(call, |song| only_tried(song, &steps, &ready, &by))?;
+    let shelf = Shelf::of(call);
+    let whole = in_song(call, |song| only_tried(song, &steps, &shelf, &by))?;
     let song = in_song(call, |song| song.as_if(whole.steps.clone()));
     let song = song.map_err(|no| why_not(call, &whole, steps.len(), &no));
     Ok(Tried {
@@ -237,13 +243,8 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
 }
 
 /// These steps, for `hear`, which has no time for what takes work of its own.
-fn only_tried(
-    song: &mut Song,
-    steps: &[Json],
-    ready: &[Ready],
-    by: &str,
-) -> Result<Whole, Refusal> {
-    match put_together(song, steps, &[], ready, (by, true))? {
+fn only_tried(song: &mut Song, steps: &[Json], shelf: &Shelf, by: &str) -> Result<Whole, Refusal> {
+    match put_together(song, steps, &[], shelf, (by, true))? {
         Put::Whole(whole) => Ok(whole),
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -268,6 +269,7 @@ fn steps_of(call: &Call) -> Result<Vec<Json>, Refusal> {
         return Err(Refusal::new(wrong, format!("Send {MOST_STEPS} at most")));
     }
     not_too_much(&steps)?;
+    saved::not_too_many(&steps)?;
     Ok(steps)
 }
 
@@ -307,9 +309,9 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             in_song(call, |song| put_a_keep(song, keep))?
         }
         None => {
-            let ready = call.dawai.stage().ready_sounds().clone();
+            let shelf = Shelf::of(call);
             in_song(call, |song| {
-                put_together(song, &steps, &found, &ready, (&by, false))
+                put_together(song, &steps, &found, &shelf, (&by, false))
             })?
         }
     };
@@ -321,6 +323,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
                 Wanted::Hits(wanted) => hits::look_for(call, found, wanted, all, &ask),
                 Wanted::Recording(asked) => record::record(call, found, asked, all, &ask),
                 Wanted::Files(wanted) => files::bring_in(call, found, wanted, &steps, &ask),
+                Wanted::Rack(wanted) => saved::bring_in(call, found, wanted, all, &ask),
             };
             return Ok(Turn::Waits(waits?));
         }
@@ -436,6 +439,7 @@ fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
         Found::Hits(one) => format!("the hits of {} were being found", one.name),
         Found::Recorded(one) => format!("{} was being recorded", one.name),
         Found::Files(files) => files.meanwhile(),
+        Found::Rack(one) => format!("{} was being copied", crate::saved::called(&one.name)),
         Found::Tried(one) => format!("the code of {} was being tried", one.name),
     };
     let wrong = format!("Bar {bar} went by while {what}");
@@ -480,13 +484,12 @@ fn put_together(
     song: &mut Song,
     steps: &[Json],
     found: &[Found],
-    ready: &[Ready],
+    shelf: &Shelf,
     (by, is_tried): (&str, bool),
 ) -> Result<Put, Refusal> {
     let mut making = Making {
         is_tried,
-        ready,
-        ..Making::new(song, found)
+        ..Making::new(song, found, shelf)
     };
     let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
@@ -579,6 +582,23 @@ fn in_song<T>(call: &mut Call, work: impl FnOnce(&mut Song) -> T) -> T {
     done.expect("a draft is made at once")
 }
 
+/// What an edit can put in the song that isn't in it.
+#[derive(Default)]
+pub(crate) struct Shelf {
+    /// The sounds that come with dawai.
+    ready: Arc<[Ready]>,
+    racks: SavedRacks,
+}
+
+impl Shelf {
+    fn of(call: &Call) -> Shelf {
+        Shelf {
+            ready: call.dawai.stage().ready_sounds().clone(),
+            racks: call.dawai.saved_racks(),
+        }
+    }
+}
+
 /// A song that's being put together, and what's known of its names. Those take longest in a long song, and most steps change
 /// none of them.
 pub(crate) struct Making<'a> {
@@ -588,8 +608,7 @@ pub(crate) struct Making<'a> {
     step: usize,
     /// What was worked out for them.
     found: &'a [Found],
-    /// The sounds that come with dawai, for a new track with one.
-    ready: &'a [Ready],
+    shelf: &'a Shelf,
     /// Nothing will be done: `hear` only wants to know what the song would be.
     is_tried: bool,
     /// The samples that the steps so far have cut.
@@ -603,14 +622,14 @@ pub(crate) struct Making<'a> {
 }
 
 impl<'a> Making<'a> {
-    fn new(song: &'a mut Song, found: &'a [Found]) -> Making<'a> {
+    fn new(song: &'a mut Song, found: &'a [Found], shelf: &'a Shelf) -> Making<'a> {
         Making {
             draft: song.draft(),
             known: Known::default(),
             step: 0,
             is_tried: false,
             found,
-            ready: &[],
+            shelf,
             cut: HashSet::new(),
             bars_cut: None,
             shaped: 0,

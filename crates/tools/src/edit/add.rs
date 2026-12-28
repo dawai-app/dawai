@@ -44,7 +44,8 @@ fn new_track(draft: &mut Making, name: &str) -> Result<Id, Refusal> {
 fn with_sound(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(fields, "add", &["add", "name", "sound"])?;
     let asked = maybe(fields, "sound")?.unwrap_or_default();
-    let sound = ready_sound(draft.ready, asked)?;
+    let shelf = draft.shelf;
+    let sound = ready_sound(&shelf.ready, asked)?;
     let name = match maybe(fields, "name")? {
         Some(name) => name.to_string(),
         None => draft.reading().names.free_alone(&sound.name),

@@ -96,6 +96,7 @@ const TAKES: &[&str] = &[
     "here",
     "racks",
     "readings",
+    "your_name",
     "swings",
 ];
 /// Settings in one drag.
@@ -299,6 +300,8 @@ pub struct Windows {
     opening: Weak<()>,
     /// Is there while a new key for agents is being made for any of them.
     making_a_key: Weak<()>,
+    /// Is there while the person's name is being changed for any of them.
+    naming: Weak<()>,
     /// How long a window waits for either.
     waits: Duration,
 }
@@ -422,6 +425,7 @@ impl Windows {
             wants: vec![],
             opening: Weak::new(),
             making_a_key: Weak::new(),
+            naming: Weak::new(),
             waits: songs::MOST,
         }
     }
@@ -799,6 +803,7 @@ impl Windows {
             measuring: measuring::told(dawai.measurement().as_ref()),
             louder: messages::louder(stage.song().records().final_mix_louder()),
             failed: messages::failed(&dawai.failed()),
+            your_name: dawai.your_name().into(),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -1209,6 +1214,10 @@ impl Windows {
             OfSongs::NewKey => (
                 &mut self.making_a_key,
                 "A new key is being made already. Try again in a moment.",
+            ),
+            OfSongs::YourName(_) => (
+                &mut self.naming,
+                "Your name is being changed already. Try again in a moment.",
             ),
             OfSongs::Open(_) | OfSongs::New(_) | OfSongs::Copy(_) => (
                 &mut self.opening,
@@ -1865,7 +1874,7 @@ impl Windows {
 /// What a window's menu shows it under: instruments, effects, recordings, or none of them.
 fn sort_shown(is: Is) -> usize {
     match is {
-        Is::Node(Sort::Source) | Is::Sound => 0,
+        Is::Node(Sort::Source) | Is::Sound | Is::SavedRack => 0,
         Is::Node(Sort::Effect) => 1,
         Is::Sample => 2,
         Is::Node(Sort::Control) | Is::NoteTool | Is::Help => 3,
