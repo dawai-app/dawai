@@ -81,7 +81,7 @@ export class Several {
     const escape = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || this.off || !this.keys.length || e.defaultPrevented) return;
       // What's open over the window goes first, and so does a drag or a field.
-      if ((e.target as Element).matches?.("input, textarea, select") || document.querySelector(":popover-open, dialog:modal, [role=menu], .turning")) return;
+      if ((e.target as Element).matches?.("input, textarea, select") || document.querySelector(":popover-open, dialog:modal, .turning")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       this.clear();
