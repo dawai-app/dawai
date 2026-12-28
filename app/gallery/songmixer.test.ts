@@ -50,6 +50,7 @@ test("each track's sends are knobs under their letters, and a track that sends o
 
   // A first turn makes the send.
   assert.equal(await changes(page), 0);
+  await pretend(page, (p) => { p.acts = { did: [] }; }); // what it comes to is dawai's to say
   await knob(page, "Kick to Crushed").press("ArrowUp");
   await page.waitForFunction(() => (window as unknown as { pretend: { changes: unknown[] } }).pretend.changes.length > 0);
   await answered(page);
