@@ -740,13 +740,20 @@ export class Shown {
     };
   }
 
+  /** "Mapped: Energy", "Moved by LFO" or "Moved by 2 things". */
+  #cabledBy(node: Ref, setting: string): { by?: string } {
+    const from = this.#held.naming(node, "cable").flatMap((w) => { const by = w.to === node && w.into === setting ? this.#held.is(w.from, "node") : undefined; return by ? [by] : []; });
+    const [one] = from;
+    return !one ? {} : { by: from.length > 1 ? `Moved by ${from.length} things` : `${one.is === "macro" ? "Mapped:" : "Moved by"} ${nameOf(one, this.#nodes.get(one.is))}` };
+  }
+
   /** Where a cable has it, if this window is told. */
   #cabled(node: Ref, s: SettingInfo) {
     const swing = this.#swing;
     // With its words, for one that no line or hand can move, which `#at` gives nothing.
     return swing && {
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
-      cabled: { of: node as string, at: (): [number, number] | undefined => { const x = swing(node, s.id); if (!x) return undefined; const a = place(s, x[0]), b = place(s, x[1]); return a < b ? [a, b] : [b, a]; } },
+      cabled: { of: node as string, ...this.#cabledBy(node, s.id), at: (): [number, number] | undefined => { const x = swing(node, s.id); if (!x) return undefined; const a = place(s, x[0]), b = place(s, x[1]); return a < b ? [a, b] : [b, a]; } },
     };
   }
 

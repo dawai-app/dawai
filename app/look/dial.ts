@@ -29,8 +29,8 @@ export interface Setting {
 
 /** A setting that a cable moves, from a macro, an LFO or such. The cable adds to what's set, so this is only drawn, on every
  *  frame: a hand never begins here, and the number stays. `of`: the device, which is asked for while its control is in sight
- *  (`data-watch`). `at`: the least and the most it swings to, 0 to 1 as `value`, or nothing while it's where it's set. */
-export interface Cabled { of: string; at: () => readonly [number, number] | undefined }
+ *  (`data-watch`). `by`: what moves it, such as "Mapped: Energy", for where it isn't said beside it. `at`: the least and the most it swings to, 0 to 1 as `value`, or nothing while it's where it's set. */
+export interface Cabled { of: string; by?: string; at: () => readonly [number, number] | undefined }
 /** Where the hand of one that swings stands: in the middle, and a choice on the nearest of its steps. */
 export const middle = ([least, most]: readonly [number, number], notches?: number) => (notches ? Math.round(((least + most) / 2) * notches) / notches : (least + most) / 2);
 

@@ -66,7 +66,7 @@ function useLive(s: Setting, turning: boolean, draw: (live: number | undefined, 
 function useNow(s: Setting, turning: boolean) {
   const was = useRef<{ words: string; since: number } | null>(null);
   return (swing: readonly [number, number] | undefined, also?: string) => {
-    const by = s.movedBy && `${s.mapped ? "Mapped:" : "Moved by"} ${s.movedBy}`, time = performance.now(), last = was.current;
+    const by = s.movedBy ? `${s.mapped ? "Mapped:" : "Moved by"} ${s.movedBy}` : s.cabled?.by, time = performance.now(), last = was.current;
     let now = swing && !turning ? nowWords(s, swing) : undefined;
     if (!now) was.current = null;
     else if (!last || time - last.since >= 500) was.current = { words: now, since: time };
@@ -219,7 +219,8 @@ export function Knob(given: KnobProps) {
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
     put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
-    if (face.current) pointed(face.current, title, nowOf(swing, title));
+    // A small knob in the graph has no words for what moves it, so a screen reader is told here.
+    if (face.current) pointed(face.current, title ?? (p.movedBy ? undefined : p.cabled?.by), nowOf(swing, title));
   });
   return (
     <div ref={whole} data-watch={p.cabled?.of} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined} {...several.attrs}>
