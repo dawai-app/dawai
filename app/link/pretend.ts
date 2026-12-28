@@ -583,7 +583,7 @@ export class Pretend {
     if (sound && "saved" in sound && !this.acts) return this.say(done({ is: "answer", ask: m.ask }));
     // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
     if (m.is === "edit" && !this.acts && m.steps.some((s) => "do" in s && RACKS.includes(s.do))) return this.say(done({ is: "answer", ask: m.ask }));
-    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back, this.#called(m.steps));
     if (m.is === "edit" || (m.is === "let_go" && !("back" in m))) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : off, ids, m.group, back);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
@@ -829,12 +829,16 @@ export class Pretend {
   says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
-  #act(ask: number, group?: string, back: Fact[] = []) {
+  /** dawai's own title for an action, where counting what it did would say something else. Looked at before it's done. */
+  #called([step, ...more]: readonly Step[]) {
+    return step && !more.length && "do" in step && step.do === "ungroup" ? `ungrouped ${(this.song.get(step.id as Id) as { name?: string } | undefined)?.name}` : undefined;
+  }
+  #act(ask: number, group?: string, back: Fact[] = [], title?: string) {
     if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
     const { did, ids, outcome } = this.acts;
     this.acts = undefined;
     for (const fact of did) this.#apply(fact);
-    const change = this.#log("p1", [...back, ...did], `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    const change = this.#log("p1", [...back, ...did], title ?? `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
     this.#sent.push({ is: "answer", number: change.edit, ...answer });
     this.say({ is: "change", change, answer });
   }

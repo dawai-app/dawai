@@ -18,7 +18,7 @@ async function start() {
   const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const music = () => dawai.known().music!, track = (id: Id) => channels(music()).find((t) => t.id === id)!;
-  return { pretend, act, asked, said, music, track, ids };
+  return { pretend, dawai, act, asked, said, music, track, ids };
 }
 
 test("a rack has its devices and its knobs, and only the song's macros are pinned", async () => {
@@ -102,7 +102,7 @@ test("devices are grouped into a rack, a Notes box's as the whole box", async ()
 });
 
 test("ungrouping says which knobs aren't pinned any more, and a knob that's left stands on the track", async () => {
-  const { pretend, act, said, music, track, ids } = await start();
+  const { pretend, dawai, act, said, music, track, ids } = await start();
   pretend.by("a1", { set: ids.dirt, field: "pinned", now: true });
   await settled();
   assert.deepEqual(music().macros.map((m) => m.name).sort(), ["Dirt", "Energy"]);
@@ -112,6 +112,7 @@ test("ungrouping says which knobs aren't pinned any more, and a knob that's left
   assert.equal(await act.rack!(ids.growl, "ungroup"), ids.eq);
   assert.equal(said.at(-1)!.text, "Ungrouped Growl. Dirt isn’t pinned any more.");
   await settled();
+  assert.ok(dawai.known().happened.some((h) => h.change.title === "ungrouped Growl"), "History's words are dawai's own, not a count");
   assert.deepEqual(music().macros.map((m) => m.name), ["Energy"]);
   assert.deepEqual(track(ids.bass).controls.map((k) => [k.name, k.is, k.settings.length, k.moves && track(ids.bass).nodes[k.moves.node]!.name]), [["Dirt", "macro", 1, "EQ"]]);
 });

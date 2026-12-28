@@ -279,7 +279,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
       browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} rackAdds={rackAdds} shown={shownRack} onShown={() => setShownRack(undefined)} />}
       notices={<>
-        <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: actions(m) }))} />
+        <Notices busy={busy} onGone={closed} messages={[...unsaid, ...said].map((m) => ({ ...m, actions: actions(m) }))} />
         <span ref={putAt} className="put-at" />
         {keepBox?.beside && putAt.current && <KeepBox key={keepBox.n} now={now} asked={keepBox} under={putAt.current} song={song} act={act} onClose={closeBeside} />}
         {menus}
