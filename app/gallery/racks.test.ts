@@ -482,7 +482,8 @@ test("a rack with a device that isn't joined up stops its frame before the track
   const [around, mixer, aside] = [await box(frame), await box(level), await box(device(page, added))];
   assert.ok(around.x + around.width <= mixer.x, "the frame ends before the level");
   assert.ok(aside.x > mixer.x, "the other stands after the level, outside the frame");
-  await device(page, added).getByRole("button", { name: /^New filter, Not connected, in Glue/ }).waitFor();
+  // The bar at the bottom says its name, and then which rack it's in and what's wrong.
+  await device(page, added).getByRole("button", { name: /^New filter, In Glue\. No sound goes into it\./ }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

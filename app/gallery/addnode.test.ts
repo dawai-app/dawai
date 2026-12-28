@@ -76,7 +76,7 @@ test("on a track with several Notes boxes, and one without a sound", async () =>
 
 test("an Envelope is added and given the filter's cutoff, from the keyboard alone", async () => {
   const { page, faults } = await gallery.open(`view=Clips&pretend=boxes&selected=${boxed().bass}&tab=sound`);
-  const filter = page.locator(`[data-box-id="${boxed().filter}"] [aria-pressed]`);
+  const filter = page.locator(`[data-box-id="${boxed().filter}"] [data-item][aria-pressed]`);
   await filter.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");

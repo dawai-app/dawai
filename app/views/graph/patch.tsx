@@ -264,7 +264,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const outOf = (n: Node) => (n.loose && track.nodes.some((o) => o.rack === n.rack && !o.loose) ? racks.get(n.rack!)?.name : undefined);
   const row: Item[] = track.nodes.map((n, i) => {
     // One of a rack that isn't joined up says which rack: the bar at the bottom has its name, then this.
-    const here = knobs(i, false), out = outOf(n), loose = out && `In ${out}. ${whyLoose(n)}`, short = far && renaming !== n.id ? n.short : undefined;
+    const here = knobs(i, false), out = outOf(n), loose = out && !n.lack && !failed(n.state) ? `In ${out}. ${whyLoose(n)}` : undefined, short = far && renaming !== n.id ? n.short : undefined;
     return { id: n.id, rack: n.rack, aside: !!n.loose, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
       {returns(n, i)}

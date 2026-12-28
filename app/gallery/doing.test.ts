@@ -235,14 +235,14 @@ test("Escape takes away a notice that goes by itself, but only when nothing else
     await settled(page);
     assert.equal(await notice(page).count(), 0, `and then the notice goes, after ${what}`);
   };
-  { const { page } = await open("view=Sound&said=kept"), box = (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter/ });
+  { const { page } = await open("view=Sound&said=kept"), box = (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter(?! on$)/ });
     await box.press("ControlOrMeta+Enter");
     await page.getByRole("menu").waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await page.getByRole("menu").count(), 0);
     await gone(page, "a menu"); }
   { const { page } = await open("view=Sound&said=kept"), panel = page.locator(".box-panel");
-    await (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter/ }).dblclick();
+    await (await graphOf(page, "Bass")).getByRole("button", { name: /^Filter(?! on$)/ }).dblclick();
     await panel.waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await panel.count(), 0);
@@ -393,7 +393,7 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
 
 test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
   const { page } = await open("view=Sound&state=boxes");
-  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
   await wholeSong(page);
   assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, mapped", "Shaker", "Room, mapped"]);
   await row.getByRole("button", { name: "Tom" }).click();
@@ -460,7 +460,7 @@ test("in a narrow window, no cable of the graph shows over the panel beside it",
 
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
-  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator("[data-part=chain] .node > button b").allInnerTexts();
+  const boxes = await graphOf(page, "Bass"), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}(?! on$)`) }), names = () => boxes.locator("[data-part=chain] .node > button b").allInnerTexts();
   const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
   await box("Filter").click();
   assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");
