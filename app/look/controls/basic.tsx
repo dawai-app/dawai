@@ -93,8 +93,9 @@ export function Menu<T extends string>({ label, options, value, small, disabled,
 }
 
 /** Typed text or a number. What's wrong with it goes in `problem`. */
-export function Field({ label, value, unit, placeholder, problem, search, hideLabel, onChange, onEnter }: {
+export function Field({ label, name, value, unit, placeholder, problem, search, hideLabel, onChange, onEnter }: {
   label: string;
+  name?: string; // what it's called where the label isn't seen beside its heading, such as "Tempo now" for "Now"
   value: string;
   unit?: string; // "bars", "%"
   placeholder?: string;
@@ -110,7 +111,7 @@ export function Field({ label, value, unit, placeholder, problem, search, hideLa
       {!hideLabel && <label htmlFor={id}>{label}</label>}
       <span className={"box" + (unit ? " number" : "")}>
         <input id={id} type={search ? "search" : "text"} inputMode={unit ? "decimal" : undefined} value={value} placeholder={placeholder}
-          aria-label={hideLabel ? label : undefined} aria-invalid={problem ? true : undefined} aria-describedby={problem ? id + "p" : undefined}
+          aria-label={name ?? (hideLabel ? label : undefined)} aria-invalid={problem ? true : undefined} aria-describedby={problem ? id + "p" : undefined}
           onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter?.()} />
         {unit && <span className="dim">{unit}</span>}
       </span>

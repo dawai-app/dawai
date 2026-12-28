@@ -14,7 +14,7 @@ export function Connect({ act, people, agents, trouble, open, onOpen }: { act: A
   const { nobody, copied, forget } = useNobody(people), title = agents ? "Connect another agent" : WORDS;
   return (
     <span ref={at} className="connect">
-      <IconButton icon="connect" label={WORDS} hint={title} onPress={() => onOpen(!open)} />
+      <IconButton icon="connect" label={WORDS} hint={WORDS} onPress={() => onOpen(!open)} />
       {open && button && <PanelUnder under={button} label={title} onClose={() => onOpen(false)}><Steps act={act} agents={agents} trouble={trouble} nobody={nobody} onCopied={copied} onNewKey={forget} onClose={() => onOpen(false)} /></PanelUnder>}
     </span>
   );
