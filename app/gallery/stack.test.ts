@@ -25,7 +25,7 @@ test("in Clips they stand above the Stop buttons and left of Master, and the old
   await page.keyboard.press("Enter");
   await page.getByText("Chords is still ringing.").waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent === "Silence it");
-  assert.equal((await says(page)).length, 4);
+  assert.deepEqual(await says(page), ["Chords is still ringing.", "Moss stopped the music. If an agent starts it again, you’ll hear it.", "“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
