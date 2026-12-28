@@ -1,9 +1,9 @@
 // What a person does to tracks, as requests to dawai, and what the notices say of it. dawai works out the name, the colour and
 // what goes with a track.
-import type { FromFolder, Given, TrackActs } from "../views/model.ts";
+import type { FromFolder, FromRack, Given, TrackActs } from "../views/model.ts";
 import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
-import { stepsTo } from "./boxes.ts";
+import { rackStepsTo, stepsTo } from "./boxes.ts";
 import { startOf } from "../views/bars.ts";
 import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";
 import type { Place } from "../views/graph/places.ts";
@@ -93,20 +93,29 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const id = o.is === "done" ? o.ids?.["?track"] : undefined;
       return id ? { id, group } : undefined;
     },
-    addSound: async (what: Given | FromFolder, to?: string, instead?: boolean, place?: Place, row?: string) => {
+    addSound: async (what: Given | FromFolder | FromRack, to?: string, instead?: boolean, place?: Place, row?: string) => {
       // One from a folder comes into the song in the same edit, unless the song has that file already.
       const brought = "file" in what && !what.same ? "?sample" : undefined;
-      const given = "sound" in what ? what : { sample: ("file" in what ? what.same ?? "?sample" : what.sample) as Ref };
+      const given = "saved" in what ? { saved: what.saved } : "sound" in what ? what : { sample: ("file" in what ? what.same ?? "?sample" : what.sample) as Ref };
       // dawai puts an effect last, so one that's wanted elsewhere is moved there in the same edit. The end of a track is
       // where it is already, but not on Master, where a limiter goes after the level. A Notes box that's gone meanwhile
       // leaves it at the end.
       const elsewhere = place && to && (place.on === to || song.is(place.on as Ref, "node")) && (place.before !== undefined || place.on !== to || to === "main");
       // A recording's length is in the song only once it's there, so the clip is a second edit, undone with the first.
       const group = row === undefined ? undefined : `drop ${gesture()} ${++added}`;
-      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? stepsTo(dawai, "?new", to, place) : [])], group);
+      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? ("saved" in what ? rackStepsTo : stepsTo)(dawai, "?new", to, place) : [])], group);
       // Why not stands under the row that was pressed.
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
       if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });
+      if ("saved" in what) {
+        const rack = o.ids?.["?new"], made = rack ? song.is(rack as Ref, "rack") : undefined, name = made?.name ?? what.name, track = made?.in ?? to;
+        const effect = what.sort !== "instrument", by = Math.round(o.outcome?.turned_down?.find((x) => x.id === rack)?.by ?? 0);
+        const quieter = by >= 1 ? ` It’s ${by} dB quieter so it isn’t suddenly loud.` : "";
+        const lost = (o.outcome?.lost_trigger ?? []).flatMap((x) => { const n = song.is(x as Ref, "node"), t = trackOf(x); return n && t ? [`${t.name}’s ${n.name}`] : []; });
+        const says = to && instead ? used(nameOf(to), name, { ...did(to, o.number), lost }) : effect ? `Added ${name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(track ?? "")}.`;
+        notice("added sound", curly(says + quieter), o.number);
+        return { id: effect ? rack : to ?? track };
+      }
       const id = o.ids?.["?new"], sound = "sound" in what ? dawai.known().sounds.find((s) => s.id === what.sound) : undefined;
       const name = "sound" in what ? sound?.name : "file" in what ? song.is((what.same ?? o.ids?.["?sample"]) as Ref, "sample")?.name ?? what.name : song.is(what.sample as Ref, "sample")?.name;
       if (to && instead) {

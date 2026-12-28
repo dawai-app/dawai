@@ -1,7 +1,7 @@
 // The row under the top bar: a knob for each of the song's macros, and each rack's knob that's pinned, in its track's
 // colour. It opens and shuts from "Pinned", and `K` goes there.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Knob, Popover, off as switchedOff, trackVars } from "../../look/index.ts";
+import { Button, Knob, Popover, off as switchedOff, trackVars, useSeveral } from "../../look/index.ts";
 import { useConnects, type ShowLink } from "../connecting.tsx";
 import { Moves } from "./moves.tsx";
 import { closes, channels, typing, wayBack, type Act, type NewMacro, type Song } from "../model.ts";
@@ -10,7 +10,7 @@ import { closes, channels, typing, wayBack, type Act, type NewMacro, type Song }
  *  type. `shows`: the list to open. Each is said once, so `onAdded` and `onShown` take them away. */
 export function Pinned({ song, act, knobs, added, onAdded, shows, onShown, onRack, off }: { onRack: (track: string, rack: string) => void; song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; onAdded: () => void; shows?: ShowLink; onShown: () => void; off?: boolean }) {
   const [renaming, rename] = useState<{ id: string; group?: string }>();
-  const connects = useConnects(), pins = useRef<HTMLDivElement>(null);
+  const connects = useConnects(), several = useSeveral(), pins = useRef<HTMLDivElement>(null);
   useEffect(() => { if (added) { rename(added); onAdded(); } }, [added]);
   const one = (id: string, what: string) => pins.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(id)}"] ${what}`);
   // A macro whose list is open and that someone else removes is told of. After Delete the keyboard goes to the next one.
@@ -51,14 +51,17 @@ export function Pinned({ song, act, knobs, added, onAdded, shows, onShown, onRac
           const show = () => onRack(rack!.track, rack!.id);
           const rename_ = { name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) };
           const mappings = { name: "Mappings", onPress: () => one(m.id, "[popovertarget]")!.click() };
+          // One of several that are selected takes all of them off the row.
+          const all = several.keys.includes(`knob:${m.id} value`) && several.keys.length > 1 ? several.store!.about(several.keys) : undefined;
+          const takes = all?.remove && { name: `Remove ${several.keys.length}`, onPress: all.remove };
           const menu = rack
-            ? [{ name: "Unpin", onPress: () => remove(m.id) }, { name: "Show its rack", onPress: show }, rename_, ...rest, mappings]
-            : [rename_, ...rest, mappings, { name: "Remove", onPress: () => remove(m.id) }];
+            ? [takes ?? { name: "Unpin", onPress: () => remove(m.id) }, { name: "Show its rack", onPress: show }, rename_, ...rest, mappings]
+            : [rename_, ...rest, mappings, takes ?? { name: "Remove", onPress: () => remove(m.id) }];
           return (
             <div key={m.id} className={rack ? "macro racked" : "macro"} data-macro={m.id} ref={(e) => knobs(m.id, e)}
               {...(rack && { role: "group", "aria-label": `${m.name}, ${rack.name} on ${track!.name}` })}
               style={track?.colour === undefined ? undefined : trackVars(track.colour)}>
-              <Knob name={m.name} size="row" value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
+              <Knob select={`knob:${m.id} value`} name={m.name} size="row" value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
                 back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? (!rack && connects.takes(m.id) ? "can" : "cannot") : undefined}
                 onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
                 menu={menu}
