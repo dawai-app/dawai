@@ -1450,9 +1450,13 @@ impl OpenSong {
 
     /// A player keeps the recordings of its plan. Those of a sampler that has changed or gone ring out in the plan after it, so
     /// they're only free with another one, which may be long in coming, above all while the song stands still. If that's all that
-    /// keeps a spare whose room is needed, the player gets one now. Not with a device that's closed: it would take none.
+    /// keeps a spare whose room is needed, the player gets one now. A tried note of a rack goes then too. Not with a device
+    /// that's closed: it would take none.
     fn gives_up_old_plans(&mut self) {
-        if self.spares.is_empty() || self.heard.is_none() || !self.follows_at_once() {
+        if self.spares.is_empty() && !self.guests.has_a_racks()
+            || self.heard.is_none()
+            || !self.follows_at_once()
+        {
             return;
         }
         let plays = self.stage.is_playing();
@@ -1467,6 +1471,9 @@ impl OpenSong {
             return;
         }
         self.gave_up = Some(Instant::now());
+        if self.guests.makes_way() {
+            self.held.lets_go_of_guests();
+        }
         if let Some(heard) = &mut self.heard {
             heard.behind = true;
         }

@@ -276,6 +276,55 @@ impl Kept {
     pub fn sound(&self) -> Arc<[[f32; 2]]> {
         self.sound.clone().unwrap_or_default()
     }
+
+    /// From now on it goes as soon as anything needs its room and nothing plays it. `rate`: its own.
+    pub fn rests(mut self, rate: u32) -> Rests {
+        let (sound, room) = (self.sound.take().unwrap_or_default(), self.room.take());
+        let is = Arc::downgrade(&sound);
+        let own = match &room {
+            Some(Room { memory, name }) => {
+                memory.remembers(name, rate, sound);
+                None
+            }
+            None => Some(sound),
+        };
+        Rests { is, own, room }
+    }
+}
+
+/// A sound that's kept only so it's there at once if it's wanted again.
+pub(crate) struct Rests {
+    is: Weak<[[f32; 2]]>,
+    /// Only if nothing counts it. Else the count has it.
+    own: Option<Arc<[[f32; 2]]>>,
+    room: Option<Room>,
+}
+
+impl Rests {
+    /// Nothing if it went.
+    pub fn sound(&self) -> Option<Arc<[[f32; 2]]>> {
+        self.is.upgrade()
+    }
+}
+
+impl Drop for Rests {
+    fn drop(&mut self) {
+        let (is, own, room) = (self.is.clone(), self.own.take(), self.room.take());
+        frees(move || is.strong_count() <= 1, (own, room));
+    }
+}
+
+/// On a thread of its own, once it may go.
+fn frees(may_go: impl Fn() -> bool + Send + 'static, what: impl Send + 'static) {
+    let waits = move || {
+        while !may_go() {
+            thread::sleep(FREES);
+        }
+        drop(what);
+    };
+    let thread = thread::Builder::new().name("frees a sound".into());
+    // Without a thread it's freed right here.
+    let _ = thread.spawn(waits);
 }
 
 impl Drop for Kept {
@@ -283,17 +332,9 @@ impl Drop for Kept {
         let Some(sound) = self.sound.take() else {
             return;
         };
-        let room = self.room.take();
-        let frees = move || {
-            while Arc::strong_count(&sound) > 1 {
-                thread::sleep(FREES);
-            }
-            drop(sound);
-            drop(room);
-        };
-        let thread = thread::Builder::new().name("frees a sound".into());
-        // Without a thread it's freed right here.
-        let _ = thread.spawn(frees);
+        let is = Arc::downgrade(&sound);
+        // In this order, so it counts until it's gone.
+        frees(move || is.strong_count() <= 1, (sound, self.room.take()));
     }
 }
 

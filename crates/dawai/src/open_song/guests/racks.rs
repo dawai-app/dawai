@@ -10,7 +10,7 @@
 use super::waveform::drawn;
 use super::*;
 use crate::bring_in::TOO_LOUD;
-use crate::browser::Kept;
+use crate::browser::{Kept, Rests};
 use crate::memory::Memory;
 use crate::racks::Comes;
 use crate::render::{Render, What};
@@ -24,14 +24,13 @@ use time::Ticks;
 
 /// How long the key is down. What rings after it is heard too, for 10 seconds at most.
 const HELD: f64 = 8.0; // seconds
-/// It isn't heard if it takes longer than this, from when it's its turn.
-const TAKES: Duration = Duration::from_secs(2);
-/// And if it hasn't come after this, the disk doesn't answer.
-const WAITS: Duration = Duration::from_secs(10);
+/// It isn't heard if it takes longer than this in all, also if it's the disk that doesn't answer.
+const TAKES: Duration = Duration::from_secs(10);
 /// How loud it gets at most, in LUFS over 0.4 seconds, and at its highest sample. The loudest of dawai's own sounds is no quieter.
 const LOUDEST: f64 = -18.0;
-const HIGHEST: f32 = 0.35;
-/// So many are remembered, each with its key. The one that was heard longest ago goes.
+const HIGHEST: f32 = 0.5;
+/// So many are remembered, each with its key. The one that was heard longest ago goes. They go before anything else if a recording
+/// needs their room.
 const REMEMBERS: usize = 8;
 
 /// What makes one note of a rack another than the next.
@@ -46,24 +45,31 @@ struct WhichNote {
 /// One note of a rack, as it's heard.
 pub(super) struct HeardRack {
     of: WhichNote,
-    pub sound: Kept,
+    pub sound: Rests,
     /// Nothing if it's silent.
     pub waveform: Option<Waveform>,
 }
 
+/// One that was just made. Until the song's thread has it, it's no spare that could go.
+pub(super) struct MadeRack {
+    of: WhichNote,
+    sound: Kept,
+    waveform: Option<Waveform>,
+}
+
 /// One that's on its way. Without this nobody wants it, and it stops.
 pub(super) struct Making {
-    came: Receiver<Result<HeardRack, NotHeard>>,
+    came: Receiver<Result<MadeRack, NotHeard>>,
     since: Instant,
     _wanted: Arc<()>,
 }
 
 impl Making {
     /// What came of it, once. It never waits.
-    pub fn came(&self) -> Option<Result<HeardRack, NotHeard>> {
+    pub fn came(&self) -> Option<Result<MadeRack, NotHeard>> {
         match self.came.try_recv() {
             Ok(came) => Some(came),
-            Err(TryRecvError::Empty) if self.since.elapsed() < WAITS => None,
+            Err(TryRecvError::Empty) if self.since.elapsed() < TAKES => None,
             Err(TryRecvError::Empty) => Some(Err(too_long())),
             // Only a fault ends it without a word.
             Err(TryRecvError::Disconnected) => Some(Err(fails())),
@@ -80,11 +86,13 @@ pub(super) struct Remembered {
 }
 
 impl Remembered {
-    fn find(&mut self, of: WhichNote) -> Option<Arc<HeardRack>> {
+    /// With its sound, which can't go as long as anything has it.
+    fn find(&mut self, of: WhichNote) -> Option<TriedSound> {
         let at = self.all.iter().position(|one| one.of == of)?;
         let one = self.all.remove(at);
+        let sound = one.sound.sound()?;
         self.all.push(one.clone());
-        Some(one)
+        Some(TriedSound::Rack(one, sound))
     }
 
     fn add(&mut self, one: Arc<HeardRack>) {
@@ -129,7 +137,7 @@ impl OpenSong {
             tempo: self.stage.tempo(),
         };
         if let Some(one) = self.guests.racks.find(of) {
-            let went = self.plays_a_rack(by, one);
+            let went = self.plays_a_rack(by, one, of);
             self.guests.tried.push((by, went));
             return Ok(());
         }
@@ -142,16 +150,16 @@ impl OpenSong {
         let (tell, came) = channel();
         let wanted = Arc::new(());
         let wants = Arc::downgrade(&wanted);
+        let since = Instant::now();
         makes.ask(move || {
-            let until = Instant::now() + TAKES;
-            let goes_on = || wants.strong_count() > 0 && Instant::now() < until;
+            let goes_on = || wants.strong_count() > 0 && since.elapsed() < TAKES;
             if goes_on() {
                 let _ = tell.send(make(&comes, of, &nodes, memory, &goes_on)); // it may just have been stopped
             }
         });
         let making = Making {
             came,
-            since: Instant::now(),
+            since,
             _wanted: wanted,
         };
         let reading = Reads::Rack(making);
@@ -162,22 +170,28 @@ impl OpenSong {
     pub(super) fn plays_a_new_rack(
         &mut self,
         by: (u64, u64),
-        one: HeardRack,
+        one: MadeRack,
     ) -> Result<Option<Silent>, NotHeard> {
-        let one = Arc::new(one);
+        let (of, sound) = (one.of, one.sound.sound());
+        let one = Arc::new(HeardRack {
+            of,
+            sound: one.sound.rests(RATE),
+            waveform: one.waveform,
+        });
         self.guests.racks.add(one.clone());
-        self.plays_a_rack(by, one)
+        self.plays_a_rack(by, TriedSound::Rack(one, sound), of)
     }
 
     /// Its pitch and its velocity are in it already.
     fn plays_a_rack(
         &mut self,
         by: (u64, u64),
-        one: Arc<HeardRack>,
+        one: TriedSound,
+        of: WhichNote,
     ) -> Result<Option<Silent>, NotHeard> {
         // Only a press without a pitch is told the waveform.
-        let how = (one.of.pitch.map(|_| MIDDLE_C), 127);
-        self.plays_what_came(by, TriedSound::Rack(one), how)
+        let how = (of.pitch.map(|_| MIDDLE_C), 127);
+        self.plays_what_came(by, one, how)
     }
 }
 
@@ -188,7 +202,7 @@ fn make(
     nodes: &Arc<Nodes>,
     memory: Option<Memory>,
     goes_on: &dyn Fn() -> bool,
-) -> Result<HeardRack, NotHeard> {
+) -> Result<MadeRack, NotHeard> {
     let recordings = reads(comes, memory.as_ref(), goes_on)?;
     let (small, track) = alone(comes, nodes, of.tempo).ok_or_else(fails)?;
     let key = of.pitch.or_else(|| its_key(&small)).unwrap_or(MIDDLE_C);
@@ -228,7 +242,7 @@ fn make(
         sound = vec![[0.0; 2]; RATE as usize / 10];
     }
     let sound = Kept::new(sound, memory).map_err(cant_hear)?;
-    Ok(HeardRack {
+    Ok(MadeRack {
         of,
         sound,
         waveform,

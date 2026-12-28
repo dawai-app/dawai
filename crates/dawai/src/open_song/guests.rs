@@ -25,7 +25,7 @@ mod waveform;
 
 /// So many seconds after the last key is up it goes with the next plan.
 const STAYS: i64 = 30;
-/// And one from a folder, which has megabytes of its own. Only a hit rings on for long, and that's a short file.
+/// And one from a folder or a note of a rack, which has megabytes of its own. Only a hit rings on for long, and that's a short file.
 const STAYS_READ: i64 = 10;
 /// So many seconds after it went from the plans, no plan plays the end of it any more.
 const RINGS_OUT: i64 = 1;
@@ -68,7 +68,7 @@ enum Reads {
 /// What came of one of those.
 enum Came {
     Folder(Result<Beginning, CantHear>),
-    Rack(Result<racks::HeardRack, NotHeard>),
+    Rack(Result<racks::MadeRack, NotHeard>),
 }
 
 impl Reads {
@@ -102,7 +102,7 @@ pub(super) enum TriedSound {
     Listed(String),
     Recording(Id),
     InFolder(Arc<Beginning>),
-    Rack(Arc<racks::HeardRack>),
+    Rack(Arc<racks::HeardRack>, Arc<[[f32; 2]]>),
 }
 
 impl TriedSound {
@@ -111,7 +111,7 @@ impl TriedSound {
             (TriedSound::Listed(a), TriedSound::Listed(b)) => a == b,
             (TriedSound::Recording(a), TriedSound::Recording(b)) => a == b,
             (TriedSound::InFolder(a), TriedSound::InFolder(b)) => Arc::ptr_eq(a, b),
-            (TriedSound::Rack(a), TriedSound::Rack(b)) => Arc::ptr_eq(a, b),
+            (TriedSound::Rack(a, _), TriedSound::Rack(b, _)) => Arc::ptr_eq(a, b),
             _ => false,
         }
     }
@@ -150,15 +150,29 @@ impl Guests {
         let Some(now) = self.now.take() else {
             return false;
         };
-        if let TriedSound::InFolder(read) = &now.of {
-            self.gone.push((Arc::downgrade(&read.sound.sound()), None));
-        }
+        let sound = match &now.of {
+            TriedSound::InFolder(read) => read.sound.sound(),
+            TriedSound::Rack(_, sound) => sound.clone(),
+            _ => return true,
+        };
+        self.gone.push((Arc::downgrade(&sound), None));
         true
+    }
+
+    /// A note of a rack makes way for a recording of the song, also while its key is down. Says whether there was one.
+    pub(super) fn makes_way(&mut self) -> bool {
+        self.has_a_racks() && self.goes()
+    }
+
+    pub(super) fn has_a_racks(&self) -> bool {
+        let is_a_racks = |now: &Now| matches!(now.of, TriedSound::Rack(..));
+        self.now.as_ref().is_some_and(is_a_racks)
     }
 
     /// Whether one that went is still in a plan, long after its end was heard. `rate`: of the player.
     fn is_one_still_kept(&mut self, given: i64, rate: u32) -> bool {
-        self.gone.retain(|(sound, _)| sound.strong_count() > 0);
+        // Whatever will free it has it too, until nothing else does.
+        self.gone.retain(|(sound, _)| sound.strong_count() > 1);
         let mut is_kept = false;
         for (_, since) in &mut self.gone {
             let from = *since.get_or_insert(given);
@@ -377,7 +391,7 @@ impl OpenSong {
         let records = self.stage.song().records();
         let recording = match &of {
             TriedSound::Recording(id) => recording_of(records, *id),
-            TriedSound::Listed(_) | TriedSound::InFolder(_) | TriedSound::Rack(_) => None,
+            TriedSound::Listed(_) | TriedSound::InFolder(_) | TriedSound::Rack(..) => None,
         };
         let recording =
             recording.and_then(|(sample, cuts)| Some((records.get(sample)?.clone(), cuts)));
@@ -394,8 +408,8 @@ impl OpenSong {
                 read.add(READ, one.rate, one.sound.sound());
                 &read
             }
-            TriedSound::Rack(one) => {
-                read.add(READ, RATE, one.sound.sound());
+            TriedSound::Rack(_, sound) => {
+                read.add(READ, RATE, sound.clone());
                 &read
             }
             _ => &self.recordings,
@@ -405,7 +419,7 @@ impl OpenSong {
         let key = its_key(small.records()).unwrap_or(MIDDLE_C);
         let cuts = recording.as_ref().map_or(&[][..], |(_, cuts)| cuts);
         let mut picture = Picture::new(small.records().clone(), recordings, track, key, cuts);
-        if let TriedSound::Rack(one) = &of {
+        if let TriedSound::Rack(one, _) = &of {
             picture.is(one.waveform.clone());
         }
         self.guests.goes();
@@ -440,17 +454,17 @@ impl OpenSong {
         let mut draft = small.draft();
         let add = match of {
             TriedSound::InFolder(read) => Some(sample_of(read)),
-            TriedSound::Rack(one) => Some(sample_of_a_rack(one)),
+            TriedSound::Rack(_, sound) => Some(sample_of_a_rack(sound)),
             _ => recording.map(|(sample, _)| copy_of(sample)),
         };
         let copy = add.map(|add| draft.add_sample(add)).transpose();
         let copy = copy.map_err(|refusal| refusal.to_string())?;
-        let is_a_rack = matches!(of, TriedSound::Rack(_));
+        let is_a_rack = matches!(of, TriedSound::Rack(..));
         let of = match (of, copy) {
             (TriedSound::Listed(id), _) => Of::Sound(id),
             (_, Some(id)) => Of::Recording(id),
             (TriedSound::Recording(id), None) => Of::Recording(*id),
-            (TriedSound::InFolder(_) | TriedSound::Rack(_), None) => {
+            (TriedSound::InFolder(_) | TriedSound::Rack(..), None) => {
                 return Err("it couldn't be played".into());
             }
         };
@@ -501,7 +515,7 @@ impl OpenSong {
             return false;
         };
         let stays = match now.of {
-            TriedSound::InFolder(_) => STAYS_READ,
+            TriedSound::InFolder(_) | TriedSound::Rack(..) => STAYS_READ,
             _ => STAYS,
         };
         let is_over =
@@ -514,7 +528,8 @@ impl OpenSong {
     /// device that's closed: it would take none.
     pub(crate) fn lets_go_of_what_was_read(&mut self) {
         let now = self.guests.now.as_ref();
-        let read = now.filter(|now| matches!(now.of, TriedSound::InFolder(_)));
+        let read =
+            now.filter(|now| matches!(now.of, TriedSound::InFolder(_) | TriedSound::Rack(..)));
         let is_in = read.is_some_and(|now| now.is_in);
         let is_over = read.is_some() && self.guest_is_over();
         if is_over && (!is_in || self.heard.is_none()) {
@@ -570,14 +585,14 @@ fn sample_of(read: &Beginning) -> AddSample {
 }
 
 /// The note that was made of it, on [`MIDDLE_C`].
-fn sample_of_a_rack(one: &racks::HeardRack) -> AddSample {
+fn sample_of_a_rack(sound: &[[f32; 2]]) -> AddSample {
     AddSample {
         name: "Sound".into(),
         of: Recording {
             file: READ.into(),
             source: None,
             rate: RATE.into(),
-            frames: one.sound.sound().len() as i64,
+            frames: sound.len() as i64,
             channels: 2,
         },
         root: Some(MIDDLE_C.into()),

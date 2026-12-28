@@ -273,3 +273,38 @@ fn what_takes_too_long_is_refused() {
     let no = make(&comes, of, &translator::nodes(), None, &|| false);
     assert_eq!(no.err(), Some(too_long()));
 }
+
+/// Also while its key is down: a recording of the song is never silent for it.
+#[test]
+fn a_note_makes_way_when_a_recording_needs_its_memory() {
+    for playing in [false, true] {
+        let (_folders, racks, _own) = with(vec![rack(&["saw"], None, &[])]);
+        // A note of 8 seconds takes some 3 MB.
+        let memory = Memory::new(8_000_000);
+        let find: crate::recordings::Find = Box::new(|_| None);
+        let reader = crate::recordings::Reader::start(memory.clone(), find).unwrap();
+        let mut open = empty().read_by(reader);
+        open.has_racks(racks);
+        if playing {
+            open.play_aloud().unwrap();
+        }
+        press(&mut open, 1, 1, None);
+        assert_eq!(answer(&mut open).1, Ok(None));
+        plays(&mut open, SECOND);
+        open.read_soon();
+        assert!(memory.used() > 3_000_000);
+        let its = memory.clone();
+        let taker = std::thread::spawn(move || its.take("song.wav", 1_000_000, false));
+        while !taker.is_finished() {
+            // As the song's thread does.
+            plays(&mut open, 2_400);
+            open.read_soon();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(taker.join().unwrap(), Ok(true));
+        assert_eq!(memory.used(), 8_000_000);
+        // It would have to be made again, and there's no room for that now.
+        press(&mut open, 2, 1, None);
+        assert_eq!(answer(&mut open).1, Err(cant_hear(CantHear::NoMemory)));
+    }
+}

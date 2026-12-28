@@ -227,7 +227,8 @@ export interface Asks {
    *  others asked after it: once it's heard, or a `refused` that says why it can't be, never where it is. If it's let go or another
    *  is pressed before it's read, it isn't heard, and `silent` is "not loaded" too. Only for a dawai that has `folders` in
    *  `takes`. A saved rack goes the same way, and what it is now is played, softer than it would be once it's added if it's louder than
-   *  dawai's own sounds. One of effects or with only controls is refused, and so is one that's `newer` or `unreadable`. Only for a
+   *  dawai's own sounds. That note is held for 8 seconds and then rings out, for 10 more at most, so it can end while the key is still
+   *  down. One of effects or with only controls is refused, and so is one that's `newer` or `unreadable`. Only for a
    *  dawai that has `change_racks` in `takes`. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
   try_sound: { sound?: string; sample?: Id; in_folder?: number; saved?: number; pitch?: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
