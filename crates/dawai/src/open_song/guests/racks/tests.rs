@@ -2,6 +2,7 @@
 use super::*;
 use crate::racks::tests::Place as Folders;
 use crate::racks::{RackToSave, Racks};
+use crate::recordings::{Find, Reader};
 use crate::{Moves, SOUND_FILES, ready_sounds, test_song};
 use link::{Dawai, add_node, add_saved, add_sound};
 use song::Place;
@@ -281,8 +282,7 @@ fn a_note_makes_way_when_a_recording_needs_its_memory() {
         let (_folders, racks, _own) = with(vec![rack(&["saw"], None, &[])]);
         // A note of 8 seconds takes some 3 MB.
         let memory = Memory::new(8_000_000);
-        let find: crate::recordings::Find = Box::new(|_| None);
-        let reader = crate::recordings::Reader::start(memory.clone(), find).unwrap();
+        let reader = Reader::start(memory.clone(), Find::once(|_| Ok(None))).unwrap();
         let mut open = empty().read_by(reader);
         open.has_racks(racks);
         if playing {
