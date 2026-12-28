@@ -31,7 +31,7 @@ What stands where. [The design](design/index.html) shows it: open it in Chrome.
 - **Master** is a row under the tracks in Song, a column at the right in Clips and in the mixer, and the last name at the left of Sound. While the mixer is open in Song, the row goes away.
 - **The bar at the bottom** is one line, 28 px, in every view. It says what the pointer is on or the keyboard has reached: its name, its value, and its hint, or why it can't be pressed. At once, and empty when there's nothing to say. No hint box opens anywhere. A screen reader gets the hint from the control, and the bar isn't announced. While something is being connected the bar is bright and says what to do, and while several things are selected it says how many. System controls come in its right half later, so dawai’s own hints fit in the left one. Until then a longer line, such as a reason why something can’t be pressed, runs on to the window’s edge. (Until #1866 and #1867 are in, hints open beside what they're about.)
 - **Notices** float at the bottom right of the view, just above the panel below, so they never cover its knobs. With Agents open they're at its foot.
-- **Keys:** 1, 2 and 3 are the views. Shift M opens Master's devices from anywhere. X shows or hides the mixer. / opens the browser with the search ready. K shows the pinned knobs. Escape shuts the panel below, after anything open over it. Cmd G groups devices into a rack.
+- **Keys:** 1, 2 and 3 are the views. Shift M opens Master's devices from anywhere; again, or Escape, goes back. X shows or hides the mixer. / opens the browser with the search ready. K shows the pinned knobs. Escape shuts the panel below, after anything open over it. Cmd G groups devices into a rack.
 
 ## Everything else
 
