@@ -3,7 +3,8 @@
 //! which [`Stage`](stage::Stage) has, and come after these in the same list.
 //!
 //! And what a window adds by hand: any one node, to a track or a box.
-use song::saving::{SavedRack, Sound as Ready};
+use crate::racks::BroughtRack;
+use song::saving::Sound as Ready;
 use song::{
     AddNode, AddTrack, Id, Kind, Place, RackSort, Refusal, SongDraft, Step, Swap, Value, Why,
 };
@@ -407,13 +408,7 @@ pub fn use_sound(
     }
     let what = What::of(draft, of)?;
     if what.is_effect {
-        return Err(NotAdded::Here(Not {
-            why: Why::NotAllowed,
-            id: Some(track),
-            name: draft.records().name(track).map(String::from),
-            wrong: "an effect makes no sound by itself".into(),
-            fix: "Add it after the sound that's there",
-        }));
+        return Err(makes_no_sound(draft, track));
     }
     // It's asked while the old one is still there.
     let old = levels::Old::of(draft.records(), track);
@@ -421,17 +416,39 @@ pub fn use_sound(
     Ok(track)
 }
 
-/// Puts a saved rack on a track: one with an instrument as [`add_sound`] puts a sound there, and any other
-/// as an effect. Gives the new rack.
-pub fn add_saved(draft: &mut SongDraft, rack: &SavedRack, to: Option<Id>) -> Result<Id, NotAdded> {
+/// Puts a saved rack on a track: one with an instrument as [`add_sound`] puts a sound there, or as [`use_sound`] if it's to take the
+/// place of what's there, and any other as an effect. Gives the new rack, and by how many dB it was turned down.
+pub fn add_saved(
+    draft: &mut SongDraft,
+    brought: &BroughtRack,
+    to: Option<Id>,
+) -> Result<(Id, f64), NotAdded> {
+    let rack = &*brought.rack;
     let (sort, _) = rack.about(draft.records().nodes());
     let is_instrument = sort == RackSort::Instrument;
+    if let Some(its) = brought.instead {
+        if !is_instrument {
+            return Err(makes_no_sound(draft, its.track));
+        }
+        draft.takes_sources(its.track)?;
+        return Ok(stage::use_rack(draft, rack, its.track, its.lower)?);
+    }
     let track = match to {
         to if is_instrument => track_for(draft, &rack.name, to)?,
         Some(track) => track,
         None => return Err(needs_a_track()),
     };
-    Ok(stage::put_rack(draft, rack, Place::In(track))?)
+    Ok((stage::put_rack(draft, rack, Place::In(track))?, 0.0))
+}
+
+fn makes_no_sound(draft: &SongDraft, track: Id) -> NotAdded {
+    NotAdded::Here(Not {
+        why: Why::NotAllowed,
+        id: Some(track),
+        name: draft.records().name(track).map(String::from),
+        wrong: "an effect makes no sound by itself".into(),
+        fix: "Add it after the sound that's there",
+    })
 }
 
 fn needs_a_track() -> NotAdded {

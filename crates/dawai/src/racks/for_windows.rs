@@ -3,9 +3,10 @@ use super::*;
 use crate::bring_in::bring_in;
 use crate::fresh::Fresh;
 use crate::from_window::{Came, CameIn, refused};
+use crate::open_song::ToCompare;
 use link::{BringsRack, BroughtRack, Cant, CantUse, NotTaken, OfRacks, SongsWent};
 use std::sync::atomic::Ordering;
-use tools::Imported;
+use tools::{Imported, NotImported};
 
 const TRY_AGAIN: &str = "Look whether the disk has room, and then try again";
 
@@ -106,13 +107,8 @@ impl Racks {
         }
     }
 
-    /// Gets one ready to come into a song. `fresh`: where its recordings go, if that song is in a folder. It's quick.
-    pub(crate) fn comes(
-        &self,
-        number: u64,
-        fresh: impl FnOnce() -> Result<Fresh, NotTaken>,
-        came: Arc<Came>,
-    ) -> Result<Box<dyn BringsRack>, NotTaken> {
+    /// Gets one ready to come into a song. It's quick.
+    pub(crate) fn comes(&self, number: u64) -> Result<Comes, NotTaken> {
         if self.0.list().went.is_none() {
             let wrong = "Your saved racks haven't been read yet";
             let fix = "Wait a moment, and then try again";
@@ -126,16 +122,14 @@ impl Racks {
             }
             Wrong::Damaged(_) => damaged("This rack's file is damaged"),
         })?;
-        // Without recordings it needs no folder.
-        let has_files = files(&rack).next().is_some();
-        let fresh = has_files.then(fresh).transpose()?;
-        Ok(Box::new(Comes {
+        Ok(Comes {
             number,
             rack,
             at: self.0.folder(number),
-            fresh,
-            came,
-        }))
+            fresh: None,
+            compares: None,
+            came: Arc::default(),
+        })
     }
 }
 
@@ -161,13 +155,22 @@ fn damaged(wrong: impl Into<String>) -> NotTaken {
 }
 
 /// Copies the recordings of one rack into the song, on the thread of its connection.
-struct Comes {
-    number: u64,
-    rack: Arc<SavedRack>,
+pub(crate) struct Comes {
+    pub number: u64,
+    pub rack: Arc<SavedRack>,
     /// Its own folder.
     at: PathBuf,
-    fresh: Option<Fresh>,
-    came: Arc<Came>,
+    /// Where its recordings go. Without any it needs none.
+    pub fresh: Option<Fresh>,
+    /// If it's to take the place of a track's sound.
+    pub compares: Option<ToCompare>,
+    pub came: Arc<Came>,
+}
+
+impl Comes {
+    pub fn has_files(&self) -> bool {
+        files(&self.rack).next().is_some()
+    }
 }
 
 impl BringsRack for Comes {
@@ -180,9 +183,15 @@ impl BringsRack for Comes {
                 all.push(self.one(file, name, fresh, &goes_on)?);
             }
         }
+        let instead = self.compares.take().map(|one| one.compares(&all, &goes_on));
+        // It may have stopped halfway.
+        if !goes_on() {
+            return Err(refused(&self.rack.name, NotImported::Stopped));
+        }
         let rack = BroughtRack {
             number: self.number,
             rack: self.rack.clone(),
+            instead,
         };
         // There's only ever one, so nothing is there yet.
         let _ = self.came.one.set(CameIn::Rack(rack, all));

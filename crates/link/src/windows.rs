@@ -94,6 +94,7 @@ const TAKES: &[&str] = &[
     "folders",
     "chosen",
     "here",
+    "racks",
 ];
 /// Settings in one drag.
 const MOST_TURNED: usize = 64;
