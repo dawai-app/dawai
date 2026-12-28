@@ -59,7 +59,7 @@ function movers(song: Song, target: MoveTarget) {
   const setting = typeof target.setting === "number" ? nodesOf(song).find((n) => n.id === to)?.settings[target.setting]?.id : target.setting;
   const sounds = nodesOf(song).map((n) => ({ id: n.id, name: n.name, links: n.ways?.flatMap((w) => w.knob ?? []) }));
   // A rack's knob, pinned or not, has "Disconnect" instead.
-  return [...song.macros.filter((m) => !rackOfKnob(song, m.id)), ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id, sound: sounds.some((s) => s.id === by.id) }] : [])));
+  return [...song.macros.filter((m) => !rackOfKnob(song, m.id)), ...channels(song).flatMap((t) => t.controls), ...sounds].flatMap((by) => (by.links ?? []).flatMap((l) => (l.to === to && l.setting === setting ? [{ id: by.id, name: by.name, link: l.id, sound: sounds.some((s) => s.id === by.id && !!s.links?.length) }] : [])));
 }
 
 const ONLY_SLOW = "Only an LFO or envelope can move this.";
@@ -239,8 +239,10 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       if (!is || mine !== asks.current) return;
       if ("refused" in is) return refuse(is.refused);
       if (more || picking!.stays) return goOn();
+      const { pulled } = picking!;
       stop();
-      toList(is.macro, is.link);
+      // A cable that was pulled stays in sight where it is.
+      if (!pulled) toList(is.macro, is.link);
     });
   };
   /** One place picked for a box's sound. Then its panel shows the list, at that way. */
