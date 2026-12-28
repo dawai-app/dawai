@@ -4,8 +4,8 @@
 //! **The song's thread only makes a [`RackToSave`],** and it may ask for the [`list`](Racks::list). All the rest waits for the
 //! disk, so it's for other threads.
 //!
-//! Nothing here writes over a rack. A new one is made whole in `racks/.new` and then gets its number in one go. One that's
-//! removed moves to `racks/removed`, which is emptied when dawai next starts. No link is followed on the way to what's written
+//! Nothing here writes over a rack, but for its name, and only in one that this dawai can read. A new one is made whole in
+//! `racks/.new` and then gets its number in one go. One that's removed or replaced moves to `racks/removed`, which is emptied when dawai next starts. No link is followed on the way to what's written
 //! or deleted, and every name there is one of ours: a word from here, a number, or a fingerprint.
 use crate::bring_in::{fills_the_disk, reason};
 use crate::folder::Folder;
@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 mod for_windows;
+pub(crate) use for_windows::Comes;
 
 const RACKS: &str = "racks";
 /// In each rack's own folder.
@@ -36,6 +37,7 @@ const LAST: &str = "last-number";
 
 const GONE: &str = "this rack isn't there any more";
 const NOT_BACK: &str = "this rack can't be brought back any more";
+const SAME: &str = "a rack can't take its own place";
 
 /// The most recordings one rack takes along.
 const MOST: usize = 64;
@@ -72,6 +74,8 @@ struct List {
     here: BTreeMap<u64, Saved>,
     /// Those that can be brought back.
     removed: BTreeMap<u64, Saved>,
+    /// Which one took the place of some of those, and what that was called before.
+    replaced: BTreeMap<u64, (u64, String)>,
     /// Goes up with every change to the two above.
     changes: u64,
 }
@@ -166,6 +170,19 @@ impl fmt::Display for NotSaved {
     }
 }
 
+/// Why one isn't renamed or replaced. Everything is as it was then.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotDone {
+    Gone,
+    /// This one can only be removed.
+    CantUse(Wrong),
+    /// It's the name of another one, that has this number.
+    Taken(u64, String),
+    /// Nothing can have this name.
+    BadName,
+    Couldnt(String),
+}
+
 impl Racks {
     /// Reads what's there, on a thread of its own, and empties the folder of removed ones. `is_read` is called there once the list
     /// is there, or why it isn't.
@@ -250,20 +267,42 @@ impl Racks {
     /// Takes one out of the list, whatever is wrong with it. It can be [brought back](Self::bring_back) until dawai stops.
     pub fn remove(&self, number: u64) -> Result<(), String> {
         let _disk = self.0.disk()?;
-        if !self.0.list().here.contains_key(&number) {
-            return Err(GONE.into());
+        self.0.takes_out(number)
+    }
+
+    /// Gives one another name. The one that has it already, but for capitals, keeps it.
+    pub fn rename(&self, number: u64, name: &str) -> Result<(), NotDone> {
+        let _disk = self.0.disk().map_err(NotDone::Couldnt)?;
+        self.0.to_change(number)?;
+        if name.trim().is_empty() {
+            return Err(NotDone::BadName);
         }
-        let removed = self.0.at.join(REMOVED);
-        make_folder(&removed).map_err(told)?;
-        moves(&self.0.folder(number), &removed.join(number.to_string())).map_err(told)?;
-        let mut list = self.0.list();
-        let saved = list.here.remove(&number);
-        list.removed.extend(saved.map(|saved| (number, saved)));
-        list.changes += 1;
+        let taken = self.0.list().who_has(name, Some(number));
+        if let Some((other, its)) = taken {
+            return Err(NotDone::Taken(other, its));
+        }
+        self.0.renames(number, name)
+    }
+
+    /// `new` gets the name of `old`, and only then `old` goes, as when it's removed. So after a crash both are there, or it's done.
+    pub fn replace(&self, new: u64, old: u64) -> Result<(), NotDone> {
+        let _disk = self.0.disk().map_err(NotDone::Couldnt)?;
+        if new == old {
+            return Err(NotDone::Couldnt(SAME.into()));
+        }
+        let (its, was) = (self.0.to_change(new)?, self.0.to_change(old)?);
+        self.0.renames(new, &was.name)?;
+        if let Err(why) = self.0.takes_out(old) {
+            // If this fails too, there are two of one name, and none is gone.
+            let _ = self.0.renames(new, &its.name);
+            return Err(NotDone::Couldnt(why));
+        }
+        self.0.list().replaced.insert(old, (new, its.name));
         Ok(())
     }
 
-    /// Puts one back that was removed since dawai started, just as it was. Another one can have its name by now.
+    /// Puts one back that was removed or replaced since dawai started, just as it was. Another one can have its name by now. The one
+    /// that replaced it gets its own back, or the next that's free, if it's there and still has this one's.
     pub fn bring_back(&self, number: u64) -> Result<(), String> {
         let _disk = self.0.disk()?;
         if !self.0.list().removed.contains_key(&number) {
@@ -273,23 +312,35 @@ impl Racks {
         moves(&from, &self.0.folder(number)).map_err(told)?;
         let mut list = self.0.list();
         let saved = list.removed.remove(&number);
+        let name = saved.as_ref().map(|saved| saved.name.clone());
         list.here.extend(saved.map(|saved| (number, saved)));
         list.changes += 1;
+        let its = list.replaced.remove(&number);
+        let its = its.filter(|(by, _)| list.here.get(by).map(|one| &one.name) == name.as_ref());
+        let its = its.map(|(by, had)| (by, list.free_name(&had).0));
+        drop(list);
+        if let Some((by, had)) = its {
+            // What was asked for is done already.
+            let _ = self.0.renames(by, &had);
+        }
         Ok(())
     }
 }
 
 impl List {
-    /// The name that a new one gets, and the first that has the one it asked for. Any name that's shown counts.
+    /// The name that a new one gets, and the first that has the one it asked for.
     fn free_name(&self, asked: &str) -> (String, Option<u64>) {
-        let has = |name: &str| {
-            let name = plain_name(name);
-            let mut here = self.here.values();
-            let has = here.find(|saved| plain_name(&saved.name) == name);
-            has.map(|saved| saved.number)
-        };
+        let has = |name: &str| self.who_has(name, None).map(|(number, _)| number);
         let free = numbered(asked).find(|name| has(name).is_none());
         (free.expect("the numbers never run out"), has(asked))
+    }
+
+    /// The first that has this name, and how it writes it. Any name that's shown counts, but for the one of `but`.
+    fn who_has(&self, name: &str, but: Option<u64>) -> Option<(u64, String)> {
+        let name = plain_name(name);
+        let mut here = self.here.values();
+        let has = here.find(|one| Some(one.number) != but && plain_name(&one.name) == name);
+        has.map(|one| (one.number, one.name.clone()))
     }
 }
 
@@ -317,6 +368,59 @@ impl All {
             self.empty(disk.last);
         }
         Ok(disk)
+    }
+
+    /// One that's in the list and that this dawai can read. Any other is never changed.
+    fn to_change(&self, number: u64) -> Result<Saved, NotDone> {
+        let saved = self.list().here.get(&number).cloned();
+        let saved = saved.ok_or(NotDone::Gone)?;
+        match saved.rack {
+            Ok(_) => Ok(saved),
+            Err(wrong) => Err(NotDone::CantUse(wrong)),
+        }
+    }
+
+    /// Writes this name in one's file, and then it has it in the list too. After a crash it's one name or the other.
+    fn renames(&self, number: u64, name: &str) -> Result<(), NotDone> {
+        let folder = self.folder(number);
+        // As it's there now: another program can have put something else in its place.
+        let text = read_text(&folder).map_err(|e| NotDone::Couldnt(told(e)))?;
+        let mut rack = (*self.read_rack(&text).map_err(NotDone::CantUse)?).clone();
+        rack.name = name.into();
+        let text = rack.written();
+        // As it will be read when dawai next starts.
+        let saved = self.read(number, Ok(text.clone()));
+        if saved.rack.is_err() {
+            return Err(NotDone::BadName);
+        }
+        let wrote = Kept::new(folder.clone(), RACK).write(&text);
+        // If only the last step failed, it has the name all the same.
+        if let Err(e) = wrote
+            && read_text(&folder).ok().as_ref() != Some(&text)
+        {
+            return Err(NotDone::Couldnt(told(e)));
+        }
+        let mut list = self.list();
+        list.here.insert(number, saved);
+        list.changes += 1;
+        Ok(())
+    }
+
+    /// Moves one to the removed ones.
+    fn takes_out(&self, number: u64) -> Result<(), String> {
+        if !self.list().here.contains_key(&number) {
+            return Err(GONE.into());
+        }
+        let removed = self.at.join(REMOVED);
+        make_folder(&removed).map_err(told)?;
+        moves(&self.folder(number), &removed.join(number.to_string())).map_err(told)?;
+        let mut list = self.list();
+        let saved = list.here.remove(&number);
+        list.removed.extend(saved.map(|saved| (number, saved)));
+        // Only `replace` says that one was replaced.
+        list.replaced.remove(&number);
+        list.changes += 1;
+        Ok(())
     }
 
     fn read_all(&self, disk: &mut Disk) -> io::Result<()> {
@@ -540,4 +644,4 @@ fn told(e: io::Error) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

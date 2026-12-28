@@ -56,6 +56,7 @@ pub struct Program {
     pub held_sounds: Vec<((u64, u64), (String, Option<u8>, u8))>,
     /// Those that are tried from a folder, and what came of them.
     pub in_folders: Vec<((u64, u64), link::TryInFolder)>,
+    pub tried_racks: Vec<((u64, u64), link::TryInFolder)>,
     pub read: Vec<link::TriedInFolder>,
     pub waveforms: Vec<((u64, u64), link::Waveform)>,
     /// What's said of a note that's tried.
@@ -161,6 +162,11 @@ impl Dawai for Program {
     fn try_in_folder(&mut self, by: (u64, u64), sound: link::TryInFolder) -> Result<(), String> {
         self.silent.clone()?;
         self.in_folders.push((by, sound));
+        Ok(())
+    }
+    fn try_rack(&mut self, by: (u64, u64), rack: link::TryInFolder) -> Result<(), String> {
+        self.silent.clone()?;
+        self.tried_racks.push((by, rack));
         Ok(())
     }
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
@@ -399,6 +405,7 @@ impl Desk {
                 moving: vec![],
                 held: vec![],
                 in_folders: vec![],
+                tried_racks: vec![],
                 read: vec![],
                 waveforms: vec![],
                 held_sounds: vec![],

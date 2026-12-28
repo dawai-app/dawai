@@ -25,7 +25,7 @@ mod brings;
 mod for_agents;
 mod hears;
 
-pub(crate) use hears::{Beginning, CantHear, Reading};
+pub(crate) use hears::{Beginning, CantHear, Kept, Reading};
 
 /// How many lengths are on their way at once.
 const AT_ONCE: usize = 4;

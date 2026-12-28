@@ -264,6 +264,15 @@ pub(crate) struct Kept {
 }
 
 impl Kept {
+    /// It counts in `memory` from now on.
+    pub fn new(sound: Vec<[f32; 2]>, memory: Option<Memory>) -> Result<Kept, CantHear> {
+        let room = memory.map(|memory| Room::take(memory, sound.len() as u64));
+        Ok(Kept {
+            room: room.transpose()?,
+            sound: Some(sound.into()),
+        })
+    }
+
     pub fn sound(&self) -> Arc<[[f32; 2]]> {
         self.sound.clone().unwrap_or_default()
     }

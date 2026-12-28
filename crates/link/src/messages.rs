@@ -1312,7 +1312,7 @@ impl Answer {
 
     /// A sound from a folder that couldn't be read.
     pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
-        Answer::no(ask, plain(ask, &why.wrong, why.fix))
+        Answer::no(ask, plain(ask, &why.wrong, why.fix.as_deref()))
     }
 
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
@@ -1425,6 +1425,14 @@ impl Answer {
             }
             SongsWent::Saved(went) => racks::saved(ask, went),
             SongsWent::NotDone { wrong, fix } => plain(ask, wrong, Some(fix)),
+            SongsWent::NotRenamed { wrong, fix, beside } => {
+                let mut refused = plain(ask, wrong, Some(fix));
+                refused["field"] = "name".into();
+                if let Some(beside) = beside {
+                    refused["beside"] = (*beside).into();
+                }
+                refused
+            }
             SongsWent::Shown | SongsWent::Done => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
@@ -2401,6 +2409,11 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
+        let not_renamed = SongsWent::NotRenamed {
+            wrong: "There's a Growl already".into(),
+            fix: "Choose another name".into(),
+            beside: Some(3),
+        };
         let made_sample = SongsWent::Made {
             sample: Id::new(Kind::Sample, 9),
             number: 431,
@@ -2436,6 +2449,10 @@ mod tests {
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
             ),
             ("dawai-refused-name", json(Answer::songs(16, &taken).text())),
+            (
+                "dawai-refused-rename",
+                json(Answer::songs(33, &not_renamed).text()),
+            ),
             (
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
@@ -3190,7 +3207,9 @@ mod tests {
         // And of a sound in a folder.
         let gone = NotHeard {
             wrong: "That sound isn't there now".into(),
-            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+            fix: Some(
+                "Look whether its disk is connected, and then look again in its folder".into(),
+            ),
         };
         let written = Answer::not_heard(36, &gone).by_itself;
         assert_eq!(written, self::example("dawai-refused-in-folder"));

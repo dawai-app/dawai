@@ -3058,6 +3058,10 @@ impl link::Dawai for OpenSong {
         self.tries_in_folder(by, sound)
     }
 
+    fn try_rack(&mut self, by: (u64, u64), rack: link::TryInFolder) -> Result<(), String> {
+        self.tries_a_rack(by, rack)
+    }
+
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
         self.what_came_from_folders()
     }

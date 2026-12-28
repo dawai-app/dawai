@@ -2897,7 +2897,9 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     desk.does(move |dawai| {
         let not = link::NotHeard {
             wrong: "that sound isn't there now".into(),
-            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+            fix: Some(
+                "Look whether its disk is connected, and then look again in its folder".into(),
+            ),
         };
         dawai.read = vec![(two, Err(not)), (one, Ok(None))];
     });
@@ -2913,6 +2915,7 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     for (field, value) in [
         ("in_folder", json!("kick.wav")),
         ("sound", json!("synth")), // both
+        ("saved", json!(3)),
         ("velocity", json!(0)),
         ("pitch", json!(200)),
         ("note", json!(null)),
@@ -2927,6 +2930,16 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     let no = window.until(ask).pop().unwrap();
     assert_eq!(no["wrong"], "The song plays with its sound off");
     assert_eq!(desk.does(|dawai| dawai.in_folders.len()), 2);
+
+    // A saved rack goes the same way.
+    desk.does(|dawai| dawai.silent = Ok(None));
+    let rack = window.asks(common::example("window-try_sound-saved"));
+    let other = window.asks(json!({"is": "let_go_note", "note": 100}));
+    window.until(other);
+    let (by, tried) = desk.does(|dawai| dawai.tried_racks[0]);
+    assert_eq!((tried.sound, tried.pitch, tried.velocity), (3, None, 100));
+    desk.does(move |dawai| dawai.read = vec![(by, Ok(None))]);
+    assert_eq!(window.hears("answer"), json!({"is": "answer", "ask": rack}));
 }
 
 /// It's for the press that asked for it, and comes after that press's own answer, also when both are there at once.
@@ -3184,6 +3197,16 @@ fn a_saved_rack_is_in_the_list_before_the_answer() {
         words,
         (&json!("refused"), &json!("It can't"), &json!("Don't"))
     );
+    let rename = asks(&mut one, "window-rename_rack");
+    let no = SongsWent::NotRenamed {
+        wrong: "There's a Growl already".into(),
+        fix: "Choose another name".into(),
+        beside: Some(3),
+    };
+    desk.answers(desk.songs().remove(0), no);
+    let mut taken = common::example("dawai-refused-rename");
+    taken["ask"] = rename.into();
+    assert_eq!(one.until(rename).remove(0), taken);
     let back = asks(&mut one, "window-bring_back_rack");
     desk.answers(desk.songs().remove(0), SongsWent::Done);
     assert_eq!(one.until(back).remove(0)["is"], "answer");
