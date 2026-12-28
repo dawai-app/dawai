@@ -2,7 +2,7 @@ import "./gallery.css";
 import { useCallback, useState, type ReactNode } from "react";
 import {
   Actions, ActionsAt, Amount, Arrivals, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, DragNumber, Drawing, DropHere, Field, Heading, Holds, IconButton, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, NoKnob, Notice,
-  PastLine, PickBar, Popover, Progress, Reading, Rename, RoundKnob, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
+  PastLine, Popover, Progress, Reading, Rename, RoundKnob, Row, SettingRow, Solo, TextBox, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, still, you } from "./song.ts";
@@ -246,11 +246,6 @@ function Wave() {
   </div>;
 }
 
-function Picking() {
-  const [picking, set] = useState(true);
-  return <div style={{ width: 400 }}>{picking ? <PickBar onStop={() => set(false)}>Pick what Energy should move</PickBar> : <Button onPress={() => set(true)}>Connect Energy</Button>}</div>;
-}
-
 const Drawn = () => <div style={{ width: 460, height: 190, background: colours.well, borderRadius: 3 }}>
   <Drawing label="Bass notes: one selected, and the keyboard’s place" moves={() => []} draw={(c, w, h) => {
     const all = { x: 0, y: 0, w, h }, row = h / 16, step = w / 16;
@@ -413,7 +408,6 @@ export function Controls() {
       <Item wide says="Work that takes a while"><Progress name="Exporting stems" done={0.4} text="4 of 10" onCancel={nothing} /><Progress name="Measuring" /></Item>
       <Item wide says="Text to copy"><CopyBox label="Command to connect an agent" text="claude mcp add --transport http dawai http://localhost:PORT/mcp" /></Item>
       <Item wide says="Copies the whole key, but only shows its end"><CopyBox label="Key" text="••••••••4f2a" copies="made-up-key-4f2a" /></Item>
-      <Item says="Choosing what to connect"><Picking /></Item>
     </Section>
 
     <Section name="Empty, loading and failed">

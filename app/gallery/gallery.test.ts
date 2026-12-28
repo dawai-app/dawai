@@ -220,14 +220,4 @@ test("a grid: End goes to the last in its row, even when the row isn't full", as
   assert.match((await name())!, /^Offbeat/);
 });
 
-test("Escape stops picking", async () => {
-  const connect = page.getByRole("button", { name: "Connect Energy" }), picking = page.getByText("Pick what Energy should move");
-  if (await picking.isVisible()) await page.keyboard.press("Escape"); // unless an Escape further up did it
-  await connect.click();
-  assert.ok(await picking.isVisible());
-  await page.keyboard.press("Escape");
-  await connect.waitFor();
-  assert.ok(!(await picking.isVisible()));
-});
-
 test("nothing failed in the page along the way", () => assert.deepEqual(faults, []));

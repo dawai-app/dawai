@@ -3,7 +3,6 @@
 .graph-end { position: relative; z-index: 1; width: 176px; display: grid; gap: 8px; padding: 0 8px 8px; background: var(--raised); border-radius: 4px; box-shadow: 0 0 0 1px var(--line); justify-items: stretch; }
 .graph-end > header { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; margin: 0 -8px; padding: 0 8px; font-size: 13px; }
 .graph-end > header button { min-height: 24px; padding: 0 4px; background: none; font-weight: var(--weight-strong); }
-.graph-end > header[data-pick="can"] { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 4px; }
 /* The box has the ground of a button, so what's pressed in it has the one above that. */
 .graph-end .two .button:not([aria-pressed="true"]), .graph-end .where > .button { background: var(--lifted); }
 .graph-end .two .button:not([aria-pressed="true"]):hover, .graph-end .where > .button:hover { background: var(--line); }
