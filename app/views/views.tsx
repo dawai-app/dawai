@@ -7,7 +7,7 @@ import {
 import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
 import { AROUND, Editor, heightIn, OPENS, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
-import { saidLeaving, useLeavingMenu } from "./leaving.tsx";
+import { saidLeaving } from "./leaving.tsx";
 import { drawn, notYet, type Act, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { openSound, useBox } from "./tabs/sound.tsx";
@@ -18,6 +18,7 @@ import { MasterStrip } from "./mixer/panel.tsx";
 import { Lettered, usePointed } from "./mixer/sends.tsx";
 import { Strip } from "./mixer/strip.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
+import { useNameMenu } from "./trackselect.ts";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
 export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keeping; selected?: string; onSelect: (track: string) => void; opened?: Opened }
@@ -130,6 +131,8 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
           <div className="corner foot dim" aria-hidden><span>Output</span>{letters.size > 0 && <span>Sends</span>}</div>
           <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} chosen={selected === t.id} onOpen={openSend} onListens={(box) => showTrigger(t, box)} />)}</div>
         </div>
+        {/* Where the Stop buttons stick, for the notices. What sticks can't be anchored to: its place as if it didn't is given. */}
+        <i className="stops-at" style={{ bottom: gave ? 32 : foot + 30 }} />
         {/* Beside what scrolls, so it's always in sight. */}
         {song.master && <div className="mx clips-master">
           <MasterStrip {...{ song, now, act }} master={song.master} selected={selected === "main"} open={open && selected === "main"} device={open && selected === "main" ? box : undefined} onPress={(_, device) => pressMaster(device)} />
@@ -157,9 +160,9 @@ const NamesRow = ({ song, act, letters, selected, open, onPress }: { song: Song;
 );
 
 function Name({ track: t, letter, act, selected, open, onPress }: { track: Track; letter?: string; act: Act; selected: boolean; open: boolean; onPress: () => void }) {
-  const { props, menu } = useLeavingMenu(act, t), said = `${letter ? `${letter}, ` : ""}${nameAloud(t)}`;
+  const { props, menu, press } = useNameMenu(act, t), said = `${letter ? `${letter}, ` : ""}${nameAloud(t)}`;
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-track-name={t.id} aria-expanded={open} aria-pressed={selected} aria-label={t.leaving ? `${said}, ${saidLeaving(t.leaving)}` : said} style={trackVars(t.colour)} onClick={onPress} {...props}><Lettered letter={letter} colour={t.colour}><TrackName track={t} /></Lettered></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-track-name={t.id} aria-expanded={open} aria-pressed={selected} aria-label={t.leaving ? `${said}, ${saidLeaving(t.leaving)}` : said} style={trackVars(t.colour)} onClick={(e) => press(e, onPress)} {...props}><Lettered letter={letter} colour={t.colour}><TrackName track={t} /></Lettered></button>
     {menu}
   </>);
 }

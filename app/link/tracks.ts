@@ -1,7 +1,7 @@
 // What a person does to tracks, as requests to dawai, and what the notices say of it. dawai works out the name, the colour and
 // what goes with a track.
 import type { FromFolder, FromRack, Given, TrackActs } from "../views/model.ts";
-import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
+import { curly, reason, whole, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import { rackStepsTo, stepsTo } from "./boxes.ts";
 import { startOf } from "../views/bars.ts";
@@ -15,11 +15,11 @@ import { removedBy } from "./who.ts";
 interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; rename: (id: string, name: string, group?: string) => Promise<string | undefined>; notice: Notice; window: Pick<Window, "gesture"> }
 
 const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
-/** "Bass and Chords lost their trigger." */
+/** "Bass and Chords lost their sidechain." */
 const each = (names: readonly string[], one: string, more: string) => (names.length ? ` ${and(names)} ${names.length === 1 ? one : more}` : "");
 
-export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[]) =>
-  `Removed ${name}${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
+export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[], whose = "its") =>
+  `Removed ${name}${clips ? ` and ${whose} ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its sidechain.", "lost their sidechain.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
 
 /** What a copy of a track or a clip says of the players it didn't get. */
 export const notCopied = (players: readonly string[], clips = 1) => {
@@ -29,11 +29,11 @@ export const notCopied = (players: readonly string[], clips = 1) => {
 export const duplicated = (name: string, copy: string, players: readonly string[]) => `Duplicated ${name} as ${copy}.${notCopied(players)}`;
 
 /** What's said of a sound that took another's place. `effects`: how many are on the track still. `went`: the effects and controls
- *  that went with the old one. `lost`: the boxes that lost a trigger, each with its track. `only`: the notes it plays, if the
+ *  that went with the old one. `lost`: the boxes that lost a sidechain, each with its track. `only`: the notes it plays, if the
  *  track has some it doesn't, and `all`: whether that's every one of them. */
 export const used = (track: string, sound: string, { effects, went, lost, only, all }: { effects: number; went: readonly string[]; lost: readonly string[]; only: readonly string[]; all?: boolean }) =>
   `${track} now plays ${sound}${effects ? `, through the ${effects === 1 ? "effect" : "effects"} it had` : ""}.`
-  + (went.length ? ` ${and(went)} went with the old sound.` : "") + each(lost, "lost its trigger.", "lost their trigger.")
+  + (went.length ? ` ${and(went)} went with the old sound.` : "") + each(lost, "lost its sidechain.", "lost their sidechain.")
   + (only.length ? ` ${sound} only plays ${and(only)}, so ${all ? "" : "some of "}${track}’s notes are silent.` : "");
 
 let added = 0; // for a name of its own for each new track's and drop's group
@@ -127,6 +127,7 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const says = sound?.sort === "effect" ? `Added ${song.is(id as Ref, "node")?.name ?? name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`;
       const sample = "sample" in what ? what.sample : "file" in what ? what.same ?? o.ids?.["?sample"] : undefined;
       const clip = group && to && sample ? await putClip(sample as Ref, to as Ref, row!, group) : undefined;
+      if (clip !== undefined) whole.set(dawai, (whole.get(dawai) ?? new Map()).set(clip, `added ${name} to ${nameOf(to!)}, with its clip`));
       notice("added sound", curly(says), clip ?? o.number);
       return { id };
     },
@@ -148,11 +149,22 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const lost = [...new Set((o.outcome?.lost_trigger ?? []).flatMap((x) => trackOf(x)?.name ?? []))];
       notice("deleted track", curly(deleted(name, clips, lost, (o.outcome?.go_nowhere ?? []).map(nameOf))), o.number);
     },
+    removeTracks: async (ids) => {
+      // Without those that someone else has removed meanwhile.
+      const there = ids.filter((id) => song.is(id as Ref, "track")), [first] = there;
+      if (!first) return;
+      const name = there.length === 1 ? nameOf(first) : `${there.length} tracks`;
+      const clips = there.reduce((n, id) => n + song.naming(id as Ref, "clip").filter((c) => c.in === id).length, 0), o = await change(there.map((id) => ({ remove: id as Id })));
+      if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
+      const lost = [...new Set((o.outcome?.lost_trigger ?? []).flatMap((x) => trackOf(x)?.name ?? []))];
+      const nowhere = (o.outcome?.go_nowhere ?? []).filter((id) => !there.includes(id)).map(nameOf);
+      notice("deleted track", curly(deleted(name, clips, lost, nowhere, there.length === 1 ? "its" : "their")), o.number);
+    },
     lostTrack: (id, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id);
       // Your own, or nobody knows: nothing to say. Of a soloed one, `useLostSolo` says more.
       if (!by || by.who === you || dawai.known().lostSolo?.number === by.number) return;
-      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”.`), by.number, { back: "Undo theirs" });
+      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”.`), by.number, { back: "Undo theirs", folds: false });
     },
   };
 }

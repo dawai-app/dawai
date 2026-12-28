@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: where an LFO, an envelope or a macro moves a knob now reaches the window, for the devices it has in sight. Core only; nothing is drawn from it yet. ([#2015](https://github.com/dawai-app/dawai/pull/2015))
+- Clips is polished: Master's name lines up with the tracks', Mute and Solo have more room, a level's value shows only while it's dragged, and a send with no output says what to do. ([#2017](https://github.com/dawai-app/dawai/pull/2017))
+- Shift-click several track names to select them, then Mute, Solo, Remove or Deselect them together. Mute and Remove are one change, undone with one Undo. ([#2000](https://github.com/dawai-app/dawai/pull/2000))
+- The EQ panel draws its curve, with a point for the low cut and for each band. Drag a point to change its pitch and level, and one Undo puts it back. ([#2009](https://github.com/dawai-app/dawai/pull/2009))
 - An agent can play a saved rack before it's in the song, and the song stays the same. ([#1998](https://github.com/dawai-app/dawai/pull/1998))
 - "+ Add" lists Instruments, Effects and Modulation, and a track with no output shows its sends thick, as its output. A rack with new devices has a small dashed square after its name. ([#2002](https://github.com/dawai-app/dawai/pull/2002))
 - The top bar is polished: Record automation while paused says "Ready to record" until it records, a moved tempo sits beside who moved it, and "Tempo now" is read aloud for the panel's first field. ([#2008](https://github.com/dawai-app/dawai/pull/2008))

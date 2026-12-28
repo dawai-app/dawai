@@ -68,6 +68,9 @@ export interface MixerActs {
   pan: (track: string, value: number, exact?: number) => void;
   mute: (track: string) => void;
   solo: (track: string) => void;
+  /** All of them muted, or heard again, as one change. */
+  muteTracks: (tracks: readonly string[], muted: boolean) => void;
+  soloTracks: (tracks: readonly string[], soloed: boolean) => void;
   clearSolo: () => void;
   clearClipped: () => void; // Master's
   sendLevel: (feed: string, value: number, called: string, exact?: number) => void; // `called`: "Bass to Room"

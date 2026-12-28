@@ -1,5 +1,5 @@
 // What a track or a clip that's removed but still heard shows and can do, the same in all three views.
-import { Box, Mark, useMenu } from "../look/index.ts";
+import { Box, Mark } from "../look/index.ts";
 import { cancelWords, notYet, whyLeaving, type Act, type Leaving, type LingeringBox, type Track } from "./model.ts";
 
 export const cancelItem = (act: Act, leaving: Leaving) => ({ name: cancelWords(leaving), cannot: notYet(act, "cancel"), onPress: () => act.cancel(leaving.change) });
@@ -16,11 +16,6 @@ export function Goes({ track, act }: { track: Track; act: Act }) {
       <span>{words}</span>
     </button>
   );
-}
-
-/** The menu of a name that has none of its own: only Cancel, while the track is on its way out. */
-export function useLeavingMenu(act: Act, { name, leaving }: Track) {
-  return useMenu(name, leaving && [cancelItem(act, leaving)]);
 }
 
 /** A box that's only still heard: looked at, and cancelled. */
