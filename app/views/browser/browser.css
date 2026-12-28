@@ -54,3 +54,7 @@
 .sounds li[id^="sound-rack-"] .rest > .holds { flex: 1 1 0; }
 .sounds li[id^="sound-rack-"] .rest > .by { flex: 0 1 auto; margin-left: auto; padding-left: 6px; }
 .sounds li[id^="sound-rack-"] .what > .cant { color: var(--alarm); }
+/* The buttons stand close here, so that a name of a few words is whole beside "Playing". */
+.sounds li[id^="sound-rack-"] .top { column-gap: 4px; }
+.sounds li[id^="sound-rack-"] .top > .button { min-width: var(--size-small); padding: 0 4px; }
+.sounds .line[id^="sound-rack-"] .top .button + .button { margin-left: 0; }
