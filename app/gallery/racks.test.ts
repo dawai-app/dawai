@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
+import type { Id } from "../link/records.ts";
 import { racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
@@ -161,7 +162,7 @@ test("at 60 % a folded rack is only its name, and an open one's devices are", as
 const bar = (page: Page) => page.locator(".pickbar");
 const cables = (page: Page) => page.locator(".patch .cables path.control").count();
 /** What dawai comes to when it's asked for a knob. */
-const makesKnob = (page: Page, knob: string) => page.evaluate(({ knob, bass, growl }) => {
+const makesKnob = (page: Page, knob: Id) => page.evaluate(({ knob, bass, growl }) => {
   (window as unknown as Its).pretend.acts = { did: [{ made: { id: knob, kind: "node", in: bass, is: "macro", name: "Knob 1", on: true, rack: growl } }], ids: { "?knob": knob } };
 }, { knob, bass: ids.bass, growl: ids.growl });
 const menu = async (page: Page, on: ReturnType<typeof device>, item: string) => {
