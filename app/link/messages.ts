@@ -12,7 +12,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song` and `copy_song`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `copy_song` and `your_name`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first, and
 //   so are the three about saved racks.
@@ -221,13 +221,16 @@ export interface Asks {
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
    *  the song's, or one slice of it, which plays up to the next cut, or `in_folder` a sound in a folder that a person picked, by the
-   *  number its row has. One of the three. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
+   *  number its row has, or `saved` a rack that's saved for every song, by its number in `racks`. One of the four. It's as loud as it would be once it's added, and a solo doesn't silence it. Without `pitch` it's played on the note it's made for,
    *  such as a drum's, and else on middle C. `silent` is "not loaded" for a recording that dawai is still reading: that press isn't heard,
    *  and a later one is. One from a folder has to be read first, 30 seconds of it at most, so its answer can come later than
    *  others asked after it: once it's heard, or a `refused` that says why it can't be, never where it is. If it's let go or another
    *  is pressed before it's read, it isn't heard, and `silent` is "not loaded" too. Only for a dawai that has `folders` in
-   *  `takes`. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
-  try_sound: { sound?: string; sample?: Id; in_folder?: number; pitch?: number; velocity: number; note: number };
+   *  `takes`. A saved rack goes the same way, and what it is now is played, softer than it would be once it's added if it's louder than
+   *  dawai's own sounds. That note is held for 8 seconds and then rings out, for 10 more at most, so it can end while the key is still
+   *  down. One of effects or with only controls is refused, and so is one that's `newer` or `unreadable`. Only for a
+   *  dawai that has `change_racks` in `takes`. An effect is refused. `let_go_note` lets go of this one too, so the two share their numbers. */
+  try_sound: { sound?: string; sample?: Id; in_folder?: number; saved?: number; pitch?: number; velocity: number; note: number };
   /** The key is up. If the note has ended already, that's fine too. */
   let_go_note: { note: number };
   /** A person's hand has Volume here now: how loud dawai is on this Mac, in dB from the song's own level, which is 0 and the
@@ -250,6 +253,12 @@ export interface Asks {
   /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
    *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
   new_key: object;
+  /** The name that goes with the person's songs: 80 characters at most, on one line. Their id stays. It's written with dawai's own
+   *  files first, then in the song that's open, and others get it when they're next opened. Every window hears the new `your_name`
+   *  before the answer, which has nothing in it. The name they have already is answered the same, and nothing is told. If it's
+   *  refused, the old one stands. `field` is "name" if the name itself is wrong, such as an empty one, and is left out if it
+   *  couldn't be written. One at a time for all windows. */
+  your_name: { name: string };
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. The answer
    *  has at most 50 instruments (`sound`s among them), 50 effects, 50 samples and 50 of the rest. */
   find: { for: string; kind?: FoundKind };
@@ -354,10 +363,11 @@ export interface Chose { is: "chosen"; ids: Id[]; from?: number; to?: number }
  *  press, and lets nothing be heard. It has no `ask`, as nothing is answered. Only for a dawai that has `here` in `takes`. */
 export interface Here { is: "here" }
 
-/** The nodes whose numbers this window shows now, by their `shows`: only those in sight, and none while the window is hidden. It holds
+/** The nodes whose numbers this window shows now, by their `shows`, or that have a setting in sight that a cable moves: only those in sight, and none while the window is hidden. It holds
  *  until the next one or until the connection ends, so say it again after every `hello`. What they show then comes in `readings`,
- *  beside the levels. At most 64: what's over that is left out. An id that isn't there, or shows nothing, is passed over, and counts
- *  once it does. It has no `ask`, as nothing is answered. Only for a dawai that has `readings` in `takes`. */
+ *  beside the levels, and where cables have their settings in `swings`. A track's level and pan, and a send's, are settings of a
+ *  node like any other, so ask for that node. At most 64: what's over that is left out. An id that isn't there, or shows nothing, is passed over, and counts
+ *  once it does. It has no `ask`, as nothing is answered. Only for a dawai that has `readings` in `takes`, and `swings` for those. */
 export interface Watches { is: "watches"; nodes: Id[] }
 
 // dawai to the window.
@@ -538,6 +548,7 @@ export interface Whole {
   failed?: Failed[];
   louder?: Louder | null;
   racks?: Racks | null;
+  your_name?: string;
   measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
@@ -757,6 +768,8 @@ export interface RacksNow { is: "racks"; racks: Racks }
  *  triggered or moved something in it. `control`: one of the two moved the other. */
 export type StaysBehind = "sidechain" | "control";
 export interface SavedWithout { is: StaysBehind; name: string }
+/** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
+export interface YourNameNow { is: "your_name"; your_name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -880,6 +893,7 @@ export type FromDawai =
   | ExportsNow
   | LouderNow
   | RacksNow
+  | YourNameNow
   | MeasuringNow
   | Answer
   | Refused
@@ -907,6 +921,16 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  While the song stands still every message has the field, so nothing is left standing if one is lost. A node that has just come
  *  into `watches` is at rest until a message has it, and while nothing plays one message comes to say so. Else readings never make a
  *  message come by themselves. All windows get what any of them watches.
+ *  `swings`: where cables have the settings of the nodes in `watches` now, by the setting's id, in its own unit and with what it's set
+ *  to in it: the least and the most since the message before, over the voices that sound. In a Notes box without a note it's where a
+ *  new one would begin. It's only for drawing: a hand drags from `moving` or the song's value as always, or what the cables add
+ *  would count twice. It's there whenever `readings` is, for a dawai that has `swings` in `takes`:
+ *  - Without the field: leave what's drawn as it is.
+ *  - The field without a setting: draw it where it's set. No cable moves it any more, its node is off, or it isn't known yet where an
+ *    LFO or an envelope has it, as before the first Play.
+ *  - While the song stands still too, one message comes each time that one of them is elsewhere, as when a macro is turned, and it
+ *    has all of them. What an LFO or an envelope moves stays where it last was then, but a Free LFO
+ *    goes on, for as long as the sound device is open.
  *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
  *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`.
  *  `loud`: how loud the mix has been over the last 3 seconds, in LUFS, after everything on Master and whatever Volume is at.
@@ -922,7 +946,7 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  also while something else has the tempo, and a node's `tempo`, for how far a macro moves it. The song has the new value already. A setting that a hand, a
  *  ramp or a player has, or that has a curve anywhere, isn't there. Whoever sets it to the value the song has already makes a change
  *  all the same: that's heard at once, and undoing it lets the other one wait again. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; readings?: Record<string, Record<string, [number, number]>>; clipped: number; loud?: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; readings?: Record<string, Record<string, [number, number]>>; swings?: Record<string, Record<string, [number, number]>>; clipped: number; loud?: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
 /** `is`: what's heard. `next`: the first change that sets it to something else, by its number in `waiting`, and to what. */
 export interface WaitsFor { is: boolean | string | number; next: { change: number; to: boolean | string | number } }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that

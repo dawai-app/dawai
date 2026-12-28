@@ -1,6 +1,6 @@
 //! Who's who when a song goes from one person to another. Each has a dawai with a folder of its own.
 use super::agent::Agent;
-use super::common::{Dawai, Place, refused, window_secret, with};
+use super::common::{Dawai, Place, refused, until, window_secret, with};
 use super::window::Window;
 use serde_json::{Value, json};
 use std::fs;
@@ -233,4 +233,149 @@ fn an_id_that_cant_be_read_is_never_made_anew() {
     let dawai = Dawai::keeps(&place, BEN, &SONG);
     let (_, you, _) = sits_down(&place, BEN, &dawai);
     assert_eq!(person(&place, BEN)["id"], you);
+}
+
+const OLD: &str = "Quill Oldname";
+const NEW: &str = "Ana Newname";
+const FIRST: &str = "songs/First song.dawai";
+
+/// They have had dawai for a while, under a name that's made up.
+fn has_an_old_name(place: &Place) {
+    fs::create_dir_all(place.at(BEN)).expect("a folder");
+    let is = json!({"id": "p0123456789abcdef", "name": OLD});
+    fs::write(place.at(BEN).join("person.json"), is.to_string()).expect("it's written");
+}
+
+fn asks_name(window: &mut Window, name: &str) -> Vec<Value> {
+    let ask = window.asks(json!({"is": "your_name", "name": name}));
+    window.until(ask)
+}
+
+/// The files anywhere in this folder that have this in them.
+fn with_text(folder: &Path, text: &str) -> Vec<PathBuf> {
+    let mut found = vec![];
+    for file in fs::read_dir(folder).expect("a folder") {
+        // It can be swapped for a new one while this looks.
+        let at = file.expect("a file").path();
+        if at.is_dir() {
+            found.extend(with_text(&at, text));
+        } else if let Ok(all) = fs::read(&at)
+            && String::from_utf8_lossy(&all).contains(text)
+        {
+            found.push(at);
+        }
+    }
+    found
+}
+
+/// Their old one is nowhere in a song's folder then, and all that they did is still theirs.
+#[test]
+fn a_person_changes_the_name_that_goes_with_their_songs() {
+    let place = Place::new();
+    has_an_old_name(&place);
+    let more = ["--songs", "songs"];
+    let first = place.at(FIRST);
+    let mut dawai = Dawai::keeps(&place, BEN, &more);
+    let (mut one, you, whole) = sits_down(&place, BEN, &dawai);
+    assert_eq!(whole["your_name"], OLD);
+    let yours = names(&mut one, "Rain");
+    until("the song has their name", || {
+        !with_text(&first, OLD).is_empty()
+    });
+
+    // Another song is open when it's changed.
+    one.asks(json!({"is": "new_song", "name": "Snow"}));
+    while one.hear().is_some() {}
+    let unread = first.join("people-unread-1.json");
+    fs::write(&unread, format!("damaged {OLD}")).expect("it's written");
+    let (mut one, _, _) = sits_down(&place, BEN, &dawai);
+    let (mut two, _, _) = sits_down(&place, BEN, &dawai);
+    let all = asks_name(&mut one, &format!(" {NEW} "));
+    let news = json!({"is": "your_name", "your_name": NEW});
+    assert_eq!(
+        (all.len(), &all[0], &all[1]["is"]),
+        (2, &news, &json!("answer"))
+    );
+    assert_eq!(two.hears("your_name"), news);
+    let kept = json!({"id": you, "name": NEW, "renamed": true});
+    assert_eq!(person(&place, BEN), kept);
+    let snow = place.at("songs/Snow.dawai");
+    until("it's in the song", || {
+        !with_text(&snow, NEW).is_empty() && with_text(&snow, OLD).is_empty()
+    });
+    // The same again is no news. And what can't be a name says why.
+    assert_eq!(asks_name(&mut one, NEW).len(), 1);
+    for wrong in ["", "  ", "Ana\nEve", &"a".repeat(81)] {
+        let why = asks_name(&mut one, wrong).pop().expect("an answer");
+        assert_eq!(
+            (&why["is"], &why["field"]),
+            (&json!("refused"), &json!("name"))
+        );
+    }
+    assert_eq!(person(&place, BEN), kept);
+
+    // The other song gets it when it's opened.
+    assert!(!with_text(&first, OLD).is_empty());
+    one.asks(json!({"is": "open_song", "name": "First song"}));
+    while one.hear().is_some() {}
+    until("the other song has it", || {
+        !with_text(&first, NEW).is_empty() && with_text(&first, OLD).is_empty()
+    });
+    assert!(!unread.exists());
+    let juniper = Agent::joins(&place, &dawai);
+    let look = juniper.does("look", json!({}));
+    assert!(!look.contains(NEW) && !look.contains(OLD), "{look}");
+    dawai.stops("TERM");
+
+    // Its list is damaged, and dawai starts with it.
+    let people = first.join("people.json");
+    fs::write(&people, format!("damaged {OLD}")).expect("it's written");
+    fs::write(&unread, format!("damaged {OLD}")).expect("it's written");
+    let mut dawai = Dawai::keeps(&place, BEN, &more);
+    let (mut window, now, whole) = sits_down(&place, BEN, &dawai);
+    assert_eq!((&now, &whole["your_name"]), (&you, &json!(NEW)));
+    until("the list is made again", || {
+        with_text(&first, NEW) == [people.clone()]
+    });
+    assert_eq!(with_text(&first, OLD), Vec::<PathBuf>::new());
+    assert_eq!(whole["next"], json!({"undo": yours["edit"]}));
+    does(&mut window, json!({"is": "undo", "number": yours["edit"]}));
+    dawai.stops("TERM");
+    assert_eq!(with_text(&place.at(""), OLD), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_name_that_cant_be_saved_stays_as_it_was() {
+    let place = Place::new();
+    has_an_old_name(&place);
+    let dawai = Dawai::keeps(&place, BEN, &SONG);
+    let (mut window, _, _) = sits_down(&place, BEN, &dawai);
+    let song = place.at("Song.dawai");
+    until("the song has their name", || {
+        !with_text(&song, OLD).is_empty()
+    });
+    // Where a new one is written first, so it can't be.
+    let in_the_way = place.at(BEN).join("person.json.new");
+    fs::create_dir_all(in_the_way.join("full")).expect("a folder");
+    let before = person(&place, BEN);
+    let why = asks_name(&mut window, NEW).pop().expect("an answer");
+    assert_eq!(
+        (&why["is"], &why["field"]),
+        (&json!("refused"), &Value::Null)
+    );
+    let wrong = why["wrong"].as_str().expect("why");
+    assert!(wrong.starts_with("dawai couldn't save it: "), "{wrong}");
+    assert_eq!(person(&place, BEN), before);
+    // This is on disk after anything that was handed over before it.
+    names(&mut window, "Rain");
+    let ask = window.asks(json!({"is": "save"}));
+    window.until(ask);
+    assert_eq!(with_text(&song, NEW), Vec::<PathBuf>::new());
+    let (_, _, whole) = sits_down(&place, BEN, &dawai);
+    assert_eq!(whole["your_name"], OLD);
+    // Once it can, it's done.
+    fs::remove_dir_all(&in_the_way).expect("it's ours");
+    let all = asks_name(&mut window, NEW);
+    assert_eq!(all.last().expect("an answer")["is"], "answer");
+    assert_eq!(person(&place, BEN)["name"], NEW);
 }

@@ -331,6 +331,7 @@ pub fn whole(
         ("measuring", &now.measuring),
         ("louder", &now.louder),
         ("racks", &*now.racks),
+        ("your_name", &now.your_name),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -405,6 +406,8 @@ pub struct Now {
     pub louder: Json,
     /// There can be a thousand, and this is copied each time anything is looked at.
     pub racks: Arc<Json>,
+    /// The name that goes with the songs of the person at this Mac.
+    pub your_name: Json,
 }
 
 impl Now {
@@ -497,6 +500,7 @@ impl Now {
             ("exports", &self.exports, &before.exports),
             ("measuring", &self.measuring, &before.measuring),
             ("racks", &*self.racks, &*before.racks),
+            ("your_name", &self.your_name, &before.your_name),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -1121,7 +1125,7 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 pub fn place_now(
     now: &Playback,
     levels: &Map<String, Json>,
-    readings: Option<&Map<String, Json>>,
+    readings: Option<[&Map<String, Json>; 2]>,
     clipped: u64,
     loud: Option<f64>,
     settings: &SettingsNow,
@@ -1140,8 +1144,8 @@ pub fn place_now(
     if let Some(loud) = loud {
         said["loud"] = ((loud * 10.0).round() / 10.0).into();
     }
-    if let Some(readings) = readings {
-        said["readings"] = json!(readings);
+    if let Some([readings, swings]) = readings {
+        (said["readings"], said["swings"]) = (json!(readings), json!(swings));
     }
     text(&said)
 }
@@ -1237,11 +1241,24 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
 /// `{"n12": {"turned_down": [0.4, 2.1]}}`, to a tenth.
 pub fn readings(all: &[Reading]) -> Map<String, Json> {
     // Without the last part a number just under 0 would be "-0.0".
-    let short = |x: f32| (f64::from(x) * 10.0).round() / 10.0 + 0.0;
+    by_node(all, |x| (x * 10.0).round() / 10.0 + 0.0)
+}
+
+/// `{"n5": {"cutoff": [640.2, 2210]}}`, to four digits, and at most four behind the point: a cutoff has thousands, and a
+/// length in beats can be 0.0625.
+pub fn swings(all: &[Reading]) -> Map<String, Json> {
+    by_node(all, |x| {
+        let digits = x.abs().max(0.1).log10().floor() as i32;
+        let each = 10f64.powi(3 - digits);
+        (x * each).round() / each + 0.0
+    })
+}
+
+fn by_node(all: &[Reading], short: impl Fn(f64) -> f64) -> Map<String, Json> {
     let mut said = Map::new();
     for (node, id, span) in all {
         let node = said.entry(node.to_string()).or_insert_with(|| json!({}));
-        node[*id] = json!(span.map(short));
+        node[*id] = json!(span.map(|x| short(x.into())));
     }
     said
 }
@@ -1329,7 +1346,7 @@ impl Answer {
 
     /// A sound from a folder that couldn't be read.
     pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
-        Answer::no(ask, plain(ask, &why.wrong, why.fix))
+        Answer::no(ask, plain(ask, &why.wrong, why.fix.as_deref()))
     }
 
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
@@ -2353,11 +2370,10 @@ mod tests {
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
-                Some(&readings(&[(
-                    Id::new(Kind::Node, 12),
-                    "turned_down",
-                    [0.4, 2.1]
-                )])),
+                Some([
+                    &readings(&[(Id::new(Kind::Node, 12), "turned_down", [0.4, 2.1])]),
+                    &swings(&[(Id::new(Kind::Node, 5), "cutoff", [640.2, 2_210.0])]),
+                ]),
                 2,
                 Some(-9.4),
                 &settings
@@ -2552,6 +2568,26 @@ mod tests {
             (
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
+            ),
+            (
+                "dawai-your_name",
+                now(Now {
+                    your_name: "Ana".into(),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-refused-your-name",
+                json(
+                    Answer::songs(
+                        23,
+                        &SongsWent::Refused {
+                            wrong: "dawai couldn't save it: no space left on device.".into(),
+                            field: None,
+                        },
+                    )
+                    .text(),
+                ),
             ),
             (
                 "dawai-people",
@@ -3241,7 +3277,9 @@ mod tests {
         // And of a sound in a folder.
         let gone = NotHeard {
             wrong: "That sound isn't there now".into(),
-            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+            fix: Some(
+                "Look whether its disk is connected, and then look again in its folder".into(),
+            ),
         };
         let written = Answer::not_heard(36, &gone).by_itself;
         assert_eq!(written, self::example("dawai-refused-in-folder"));
@@ -3474,6 +3512,7 @@ mod tests {
             failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
+            your_name: example["your_name"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

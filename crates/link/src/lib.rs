@@ -116,11 +116,11 @@ pub struct TryInFolder {
     pub velocity: u8,
 }
 
-/// Why a sound from a folder can't be heard, for a person. It never says where that is.
+/// Why a sound from a folder or a saved rack can't be heard, for a person. It never says where that is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotHeard {
     pub wrong: String,
-    pub fix: Option<&'static str>,
+    pub fix: Option<String>,
 }
 
 /// What came of one: the number of the window's connection with the window's own for the note, and whether it's heard.
@@ -162,6 +162,13 @@ impl Silent {
 
 /// A number that a node shows, by its id there: the least and the most it was for a while, in its own unit.
 pub type Reading = (Id, &'static str, [f32; 2]);
+
+/// What the watched nodes have shown, and where cables have had their settings, each by its id and with what it's set to in it.
+#[derive(Default)]
+pub struct Readings {
+    pub shown: Vec<Reading>,
+    pub swings: Vec<Reading>,
+}
 
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
@@ -249,6 +256,11 @@ pub trait Dawai {
     fn try_in_folder(&mut self, _by: (u64, u64), _sound: TryInFolder) -> Result<(), String> {
         Err("this dawai can't play sounds from folders".into())
     }
+    /// The same with a rack that's saved for every song, `sound` being its number. It isn't louder than dawai's own sounds, whatever
+    /// is in it.
+    fn try_rack(&mut self, _by: (u64, u64), _rack: TryInFolder) -> Result<(), String> {
+        Err("this dawai can't play saved racks".into())
+    }
     /// What came of those since this was last asked, each with its `by`. If its key was up or another sound was pressed before it
     /// was read, nobody hears it, and it's [`Silent::NotLoaded`].
     fn tried_in_folder(&mut self) -> Vec<TriedInFolder> {
@@ -306,9 +318,10 @@ pub trait Dawai {
     /// From now on [`readings`](Self::readings) is about these nodes: what all the windows together show. One that the song doesn't
     /// have, or that shows no numbers, counts as soon as that's different.
     fn watches(&mut self, _nodes: &BTreeSet<Id>) {}
-    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask.
-    fn readings(&mut self) -> Vec<Reading> {
-        vec![]
+    /// What those have shown since this was last asked. Nothing is missed in between, so only one may ask. While the song stands
+    /// still, `swings` is all that's known of them, also if nothing is new.
+    fn readings(&mut self) -> Readings {
+        Readings::default()
     }
     /// How many times [`levels`](Self::levels) has found Master over 0 dB since this song was opened. It only goes up, so whoever
     /// hears any later number knows of every clip before it.
@@ -347,6 +360,10 @@ pub trait Dawai {
     fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// The name that others see for the person at this Mac, in songs they're sent. Windows are told when that changes.
+    fn your_name(&self) -> &str {
+        ""
+    }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no
     /// edit, and it's never saved.
     fn chooses(&mut self, _what: Option<Chosen>) {}

@@ -646,4 +646,4 @@ fn told(e: io::Error) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

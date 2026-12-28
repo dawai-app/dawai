@@ -92,14 +92,17 @@ const TAKES: &[&str] = &[
     "cancel_measure",
     "file",
     "folders",
+    "change_racks",
     "chosen",
     "here",
     "racks",
     "readings",
+    "your_name",
+    "swings",
 ];
 /// Settings in one drag.
 const MOST_TURNED: usize = 64;
-const ONE_OF_THEM: &str = "it takes `sound`, `sample` or `in_folder`, one of them";
+const ONE_OF_THEM: &str = "it takes `sound`, `sample`, `in_folder` or `saved`, one of them";
 /// The nodes whose numbers one window can watch.
 const MOST_WATCHED: usize = 64;
 /// How many of the next bars a window is told.
@@ -262,6 +265,8 @@ pub struct Windows {
     watched: BTreeSet<Id>,
     /// What they draw of those may not be at rest: they were last told of a number, or watch other nodes since.
     reads: bool,
+    /// Where they were last told that cables have the settings of those.
+    swings: Map<String, Json>,
     /// Something was still sounding when they were last told.
     sounds: bool,
     /// When something was last heard.
@@ -296,6 +301,8 @@ pub struct Windows {
     opening: Weak<()>,
     /// Is there while a new key for agents is being made for any of them.
     making_a_key: Weak<()>,
+    /// Is there while the person's name is being changed for any of them.
+    naming: Weak<()>,
     /// How long a window waits for either.
     waits: Duration,
 }
@@ -401,6 +408,7 @@ impl Windows {
             listening: false,
             watched: BTreeSet::new(),
             reads: false,
+            swings: Map::new(),
             sounds: false,
             moving: SettingsNow::default(),
             clipped: 0,
@@ -418,6 +426,7 @@ impl Windows {
             wants: vec![],
             opening: Weak::new(),
             making_a_key: Weak::new(),
+            naming: Weak::new(),
             waits: songs::MOST,
         }
     }
@@ -795,6 +804,7 @@ impl Windows {
             measuring: measuring::told(dawai.measurement().as_ref()),
             louder: messages::louder(stage.song().records().final_mix_louder()),
             failed: messages::failed(&dawai.failed()),
+            your_name: dawai.your_name().into(),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -986,6 +996,12 @@ impl Windows {
         self.want_places() && (self.sounds || self.reads || self.heard.is_some_and(lately))
     }
 
+    /// Whether cables have settings of what's in sight, which can move while the song stands still: with a macro, or an LFO that's
+    /// free. Then [`Windows::tell_place`] looks as often as while it plays, and only says something if one has.
+    pub fn may_swing(&self) -> bool {
+        self.want_places() && !self.swings.is_empty()
+    }
+
     /// Whether [`Windows::tell_place`] may have something to tell although nothing plays.
     pub fn owes_places(&self) -> bool {
         self.want_places() && self.owes
@@ -998,7 +1014,7 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
+    /// silent, if a cable moves a setting of what's in sight, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
     /// clipped since, or a window has come that doesn't know it did.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
@@ -1031,15 +1047,22 @@ impl Windows {
             return;
         }
         // Only taken now: what isn't told above is still there the next time.
-        let mut readings = messages::readings(&dawai.readings());
+        let read = dawai.readings();
+        let mut readings = messages::readings(&read.shown);
+        let mut swings = messages::swings(&read.swings);
         if !listened || !(now.is_playing || sounds) {
             readings.clear(); // no more messages may come, so this one says that everything is at rest
         }
+        if !listened && now.is_playing {
+            swings.clear(); // from long ago too
+        }
         // As with the levels above: nothing has been played since, so what they were told still holds.
-        let holds = now.is_playing && !sounds && is_between && readings.is_empty();
+        let holds =
+            now.is_playing && !sounds && is_between && readings.is_empty() && swings.is_empty();
         let comes_to_rest = !holds && self.reads && readings.is_empty();
         self.reads = holds && self.reads || !readings.is_empty();
-        let readings = (!holds).then_some(&readings);
+        let has_swung = !holds && self.swings != swings;
+        let readings = (!holds).then_some([&readings, &swings]);
         self.told = Some(now.clone());
         if sounds {
             self.heard = Some(Instant::now());
@@ -1054,6 +1077,7 @@ impl Windows {
         let is_news = sounds
             || before
             || comes_to_rest
+            || has_swung
             || is_new
             || has_moved
             || has_clipped
@@ -1064,6 +1088,9 @@ impl Windows {
         let text =
             Text::new(messages::place_now(&now, &levels, readings, clipped, loud, &moving).into());
         (self.moving, self.clipped) = (moving, clipped);
+        if !holds {
+            self.swings = swings;
+        }
         for (_, to) in &self.places {
             to.newest(text.clone());
         }
@@ -1114,10 +1141,14 @@ impl Windows {
             self.keep(window, number, Said::Waits { change, since });
             return self.tell(dawai, None);
         }
-        if let Some(wants) = in_folder(&ask) {
-            let went = wants.and_then(|(note, sound)| {
+        if let Some(wants) = read_first(&ask) {
+            let went = wants.and_then(|(note, sound, is_rack)| {
                 let note = (self.windows[window].line, note);
-                dawai.try_in_folder(note, sound).map(|()| note)
+                let went = match is_rack {
+                    true => dawai.try_rack(note, sound),
+                    false => dawai.try_in_folder(note, sound),
+                };
+                went.map(|()| note)
             });
             return match went {
                 Ok(note) => {
@@ -1188,6 +1219,10 @@ impl Windows {
             OfSongs::NewKey => (
                 &mut self.making_a_key,
                 "A new key is being made already. Try again in a moment.",
+            ),
+            OfSongs::YourName(_) => (
+                &mut self.naming,
+                "Your name is being changed already. Try again in a moment.",
             ),
             OfSongs::Open(_) | OfSongs::New(_) | OfSongs::Copy(_) => (
                 &mut self.opening,
@@ -1851,11 +1886,14 @@ fn sort_shown(is: Is) -> usize {
     }
 }
 
-/// If it's about trying a sound from a folder: the window's number for the note, and which sound. An error says what's wrong with it.
-fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), String>> {
+/// If it's about trying a sound that has to be read first: the window's number for the note, which sound, and whether that's a saved
+/// rack and not one from a folder. An error says what's wrong with it.
+fn read_first(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder, bool), String>> {
     let is_it = ask.get("is").and_then(Json::as_str) == Some("try_sound");
-    let sound = ask.get("in_folder").filter(|_| is_it)?;
-    let one_of_them = ask.get("sound").is_none() && ask.get("sample").is_none();
+    let (folder, rack) = (ask.get("in_folder"), ask.get("saved"));
+    let sound = folder.or(rack).filter(|_| is_it)?;
+    let all = [folder, rack, ask.get("sound"), ask.get("sample")];
+    let one_of_them = all.into_iter().flatten().count() == 1;
     let Some(sound) = sound.as_u64().filter(|_| one_of_them) else {
         return Some(Err(ONE_OF_THEM.into()));
     };
@@ -1866,7 +1904,7 @@ fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), Strin
             pitch,
             velocity,
         };
-        (note, sound)
+        (note, sound, rack.is_some())
     }))
 }
 

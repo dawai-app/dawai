@@ -185,6 +185,11 @@ impl Moving {
         changes || !self.movers.is_empty() || matches!(self.set, Set::Curve(_))
     }
 
+    /// Whether a cable moves it.
+    pub fn has_movers(&self) -> bool {
+        !self.movers.is_empty()
+    }
+
     /// Its node comes into a song that's playing already.
     pub fn begin_afresh(&mut self) {
         self.fresh = true;

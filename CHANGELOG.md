@@ -4,6 +4,20 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: where an LFO, an envelope or a macro moves a knob now reaches the window, for the devices it has in sight. Core only; nothing is drawn from it yet. ([#2015](https://github.com/dawai-app/dawai/pull/2015))
+- Clips is polished: Master's name lines up with the tracks', Mute and Solo have more room, a level's value shows only while it's dragged, and a send with no output says what to do. ([#2017](https://github.com/dawai-app/dawai/pull/2017))
+- Shift-click several track names to select them, then Mute, Solo, Remove or Deselect them together. Mute and Remove are one change, undone with one Undo. ([#2000](https://github.com/dawai-app/dawai/pull/2000))
+- The EQ panel draws its curve, with a point for the low cut and for each band. Drag a point to change its pitch and level, and one Undo puts it back. ([#2009](https://github.com/dawai-app/dawai/pull/2009))
+- An agent can play a saved rack before it's in the song, and the song stays the same. ([#1998](https://github.com/dawai-app/dawai/pull/1998))
+- "+ Add" lists Instruments, Effects and Modulation, and a track with no output shows its sends thick, as its output. A rack with new devices has a small dashed square after its name. ([#2002](https://github.com/dawai-app/dawai/pull/2002))
+- The top bar is polished: Record automation while paused says "Ready to record" until it records, a moved tempo sits beside who moved it, and "Tempo now" is read aloud for the panel's first field. ([#2008](https://github.com/dawai-app/dawai/pull/2008))
+- Delete and double-click put levels, sends and device knobs back, one or several at once. A level or setting never rises more than 6 dB in one go, and an LFO's or envelope's menu says "Map to…". ([#2001](https://github.com/dawai-app/dawai/pull/2001))
+- For building dawai: a person can change the name that goes with their songs. Core only; the window's field comes in #1978, so nobody sees it yet. ([#2012](https://github.com/dawai-app/dawai/pull/2012))
+- For building dawai: the numbers for how far a compressor, limiter or gate turns the sound down now reach the window, for the devices it has in sight. Core only; nothing is drawn from them yet. ([#1999](https://github.com/dawai-app/dawai/pull/1999))
+- The panel below the clips opens taller, shows the notes where most of the clip's notes are, has Hide last, and always has one track chosen, even in Song with the panel shut. ([#2003](https://github.com/dawai-app/dawai/pull/2003))
+- Agents can find the racks a person saved, and add one to a song or put one in place of a track's instrument. If a rack can't be used, the agent is told why, and nothing changes. ([#1996](https://github.com/dawai-app/dawai/pull/1996))
+- For building dawai: the screen tests may take 490 seconds on GitHub, up from 360, because they grew. Limit only. ([#2005](https://github.com/dawai-app/dawai/pull/2005))
+- A sidechain's track is picked by clicking its name instead of from a drop-down, and Move to… for a device is in its menu. Master takes effects only. ([#1997](https://github.com/dawai-app/dawai/pull/1997))
 - Pulling a sound's cable onto a device, an instrument or a knob sends that sound there, and Disconnect on a sound's cable removes it. Master's last cable can't be removed, since that would silence everything. ([#1994](https://github.com/dawai-app/dawai/pull/1994))
 - For building dawai: a saved rack can be renamed, or can take the place of an older one and bring it back. No window uses this yet. ([#1993](https://github.com/dawai-app/dawai/pull/1993))
 - Several clips can be selected in Clips and moved, copied, pasted or removed together, each as one change with one Undo. ([#1965](https://github.com/dawai-app/dawai/pull/1965))

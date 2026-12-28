@@ -1075,6 +1075,47 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     two.hears("change");
 }
 
+#[test]
+fn every_window_hears_the_persons_new_name() {
+    let desk = Desk::new();
+    let (mut one, mut two) = (desk.window(), desk.window());
+    let (hello, whole) = one.greet(SECRET, None);
+    assert!(
+        hello["takes"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("your_name"))
+    );
+    assert_eq!(whole["your_name"], "Sam");
+    two.greet(SECRET, None);
+    let ask = one.asks(json!({"is": "your_name"}));
+    assert_eq!(one.until(ask).remove(0)["is"], "refused");
+
+    let first = one.asks(json!({"is": "your_name", "name": "Ana"}));
+    // Two connections have no order, so the other asks once this is there.
+    let since = std::time::Instant::now();
+    let asked = loop {
+        if let Some(asked) = desk.songs().pop() {
+            break asked;
+        }
+        assert!(since.elapsed() < Duration::from_secs(20), "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    // One at a time, whichever window asks.
+    let ask = two.asks(json!({"is": "your_name", "name": "Eve"}));
+    let wrong = two.until(ask).remove(0)["wrong"].to_string();
+    assert!(wrong.contains("being changed already"), "{wrong}");
+    assert_eq!(asked.wants, link::OfSongs::YourName("Ana".into()));
+    desk.answers_with(asked, SongsWent::Done, |dawai| {
+        dawai.your_name = "Ana".into();
+    });
+    let news = json!({"is": "your_name", "your_name": "Ana"});
+    let answer = json!({"is": "answer", "ask": first});
+    assert_eq!(one.until(first), [news.clone(), answer]);
+    assert_eq!(two.hears("your_name"), news);
+    assert_eq!(desk.window().greet(SECRET, None).1["your_name"], "Ana");
+}
+
 /// Whatever a window asked for was about the last one, also if it only gets here now.
 #[test]
 fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
@@ -2897,7 +2938,9 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     desk.does(move |dawai| {
         let not = link::NotHeard {
             wrong: "that sound isn't there now".into(),
-            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+            fix: Some(
+                "Look whether its disk is connected, and then look again in its folder".into(),
+            ),
         };
         dawai.read = vec![(two, Err(not)), (one, Ok(None))];
     });
@@ -2913,6 +2956,7 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     for (field, value) in [
         ("in_folder", json!("kick.wav")),
         ("sound", json!("synth")), // both
+        ("saved", json!(3)),
         ("velocity", json!(0)),
         ("pitch", json!(200)),
         ("note", json!(null)),
@@ -2927,6 +2971,16 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     let no = window.until(ask).pop().unwrap();
     assert_eq!(no["wrong"], "The song plays with its sound off");
     assert_eq!(desk.does(|dawai| dawai.in_folders.len()), 2);
+
+    // A saved rack goes the same way.
+    desk.does(|dawai| dawai.silent = Ok(None));
+    let rack = window.asks(common::example("window-try_sound-saved"));
+    let other = window.asks(json!({"is": "let_go_note", "note": 100}));
+    window.until(other);
+    let (by, tried) = desk.does(|dawai| dawai.tried_racks[0]);
+    assert_eq!((tried.sound, tried.pitch, tried.velocity), (3, None, 100));
+    desk.does(move |dawai| dawai.read = vec![(by, Ok(None))]);
+    assert_eq!(window.hears("answer"), json!({"is": "answer", "ask": rack}));
 }
 
 /// It's for the press that asked for it, and comes after that press's own answer, also when both are there at once.
@@ -3307,4 +3361,41 @@ fn the_numbers_of_watched_devices_come_with_the_levels_and_end_at_rest() {
     while desk.does(|dawai| !dawai.watched.is_empty()) {
         assert!(began.elapsed().as_secs() < 10, "it's still asked for");
     }
+}
+
+/// While the song stands still a message comes for these only when one is elsewhere, and it has all of them.
+#[test]
+fn where_cables_have_settings_is_told_once_each_time_it_changes_while_the_song_stands_still() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    assert!((hello["takes"].as_array().unwrap()).contains(&json!("swings")));
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let (one, other) = (Id::new(Kind::Node, 5), Id::new(Kind::Node, 6));
+    let looks = |hz: f32| {
+        let swings = vec![
+            (one, "cutoff", [640.24, hz]),
+            (other, "pan", [-0.00001, 0.06254]),
+        ];
+        desk.does(move |dawai| dawai.swings = swings);
+        desk.sounds(&[])
+    };
+    let told = |hz: f64| json!({"n5": {"cutoff": [640.2, hz]}, "n6": {"pan": [0.0, 0.0625]}});
+    // It takes a moment until the second connection is known.
+    while !desk.sounds(&[(Id::new(Kind::Track, 10), [0.5; 2])]) {}
+    looks(2_209.6);
+    while places.hears("place")["swings"] != told(2_210.0) {}
+    // Nothing that shows in four digits has changed, so what's heard next is what comes after that.
+    looks(2_209.7);
+    looks(2_209.6);
+    looks(2_300.0);
+    let said = places.hears("place");
+    assert_eq!(said["swings"], told(2_300.0));
+    assert_eq!(said["moving"], json!({}), "a hand never begins there");
+    // The last cable goes, and that's told too.
+    desk.does(|dawai| dawai.swings.clear());
+    desk.sounds(&[]);
+    assert_eq!(places.hears("place")["swings"], json!({}));
 }

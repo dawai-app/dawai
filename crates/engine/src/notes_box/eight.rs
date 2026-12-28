@@ -245,14 +245,15 @@ impl Group {
                 each.next(shared, starts, eight.into, before);
             }
         }
-        let settings = running.each.iter().zip(&node.settings);
-        let given = settings.map(|(each, shared)| match each {
+        let each = &running.each;
+        let given = |i: usize| match &each[i] {
             Some(each) => each.given(),
-            None => shared.given(starts, eight.into),
-        });
+            None => node.settings[i].given(starts, eight.into),
+        };
         let runner = &mut running.runner;
         // A mistake that stops a node's code reserves memory while it does, once. That beats stopping the music.
-        let played = spare.with(given, &node.list, |given, rows| {
+        let set = (0..node.settings.len()).map(given);
+        let played = spare.with(set, &node.list, |given, rows| {
             catch_unwind(AssertUnwindSafe(|| {
                 if new.any() {
                     runner.clear_voices(new);
@@ -271,7 +272,9 @@ impl Group {
             running.round.go(&mut io);
         } else if let Some(reading) = wanted(around.readings, node.reads) {
             let sounds = |v: usize| eight.on.0[v] && eight.voices[v].blocks >= node.late as i64;
-            reading.hear(&io.shown, Which(from_fn(sounds)));
+            let sounds = Which(from_fn(sounds));
+            reading.hear(&io.shown, sounds);
+            reading.sees(sounds, given);
         }
         out.take(&io, new);
         let said = [io.finished, io.will_finish];

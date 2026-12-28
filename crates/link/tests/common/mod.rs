@@ -53,6 +53,8 @@ pub struct Program {
     /// What the windows watch, and what that has shown.
     pub watched: BTreeSet<Id>,
     pub readings: Vec<link::Reading>,
+    /// Where cables have settings of those. It stays, as while the song stands still.
+    pub swings: Vec<link::Reading>,
     pub moving: Vec<stage::Moving>,
     /// The notes that are held, each by its connection and the window's number for it.
     pub held: Vec<((u64, u64), link::TryNote)>,
@@ -60,6 +62,7 @@ pub struct Program {
     pub held_sounds: Vec<((u64, u64), (String, Option<u8>, u8))>,
     /// Those that are tried from a folder, and what came of them.
     pub in_folders: Vec<((u64, u64), link::TryInFolder)>,
+    pub tried_racks: Vec<((u64, u64), link::TryInFolder)>,
     pub read: Vec<link::TriedInFolder>,
     pub waveforms: Vec<((u64, u64), link::Waveform)>,
     /// What's said of a note that's tried.
@@ -73,6 +76,7 @@ pub struct Program {
     pub measurement: Option<link::Measurement>,
     /// The saved racks, by how often they have changed.
     pub racks: (u64, link::RacksNow),
+    pub your_name: String,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -165,6 +169,11 @@ impl Dawai for Program {
     fn try_in_folder(&mut self, by: (u64, u64), sound: link::TryInFolder) -> Result<(), String> {
         self.silent.clone()?;
         self.in_folders.push((by, sound));
+        Ok(())
+    }
+    fn try_rack(&mut self, by: (u64, u64), rack: link::TryInFolder) -> Result<(), String> {
+        self.silent.clone()?;
+        self.tried_racks.push((by, rack));
         Ok(())
     }
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
@@ -271,8 +280,11 @@ impl Dawai for Program {
     fn watches(&mut self, nodes: &BTreeSet<Id>) {
         self.watched = nodes.clone();
     }
-    fn readings(&mut self) -> Vec<link::Reading> {
-        std::mem::take(&mut self.readings)
+    fn readings(&mut self) -> link::Readings {
+        link::Readings {
+            shown: std::mem::take(&mut self.readings),
+            swings: self.swings.clone(),
+        }
     }
     fn clipped(&self) -> u64 {
         self.clipped
@@ -339,6 +351,9 @@ impl Dawai for Program {
         let one = one.filter(|one| one.number == number);
         one.map(|one| one.how = link::MeasurementIs::Cancelled)
             .is_some()
+    }
+    fn your_name(&self) -> &str {
+        &self.your_name
     }
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
         (self.racks.0 != known).then(|| self.racks.clone())
@@ -407,10 +422,12 @@ impl Desk {
                 levels: vec![],
                 watched: BTreeSet::new(),
                 readings: vec![],
+                swings: vec![],
                 clipped: 0,
                 moving: vec![],
                 held: vec![],
                 in_folders: vec![],
+                tried_racks: vec![],
                 read: vec![],
                 waveforms: vec![],
                 held_sounds: vec![],
@@ -422,6 +439,7 @@ impl Desk {
                 failed: vec![],
                 measurement: None,
                 racks: (1, link::RacksNow::Reading),
+                your_name: "Sam".into(),
                 takes: None,
                 over: 0,
                 here: 0,
