@@ -143,11 +143,12 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
 
 /** A curve with a point for each part of it that can be moved, and what each says under it. The points are the sound's own,
  *  so none can be added or removed. Everything is from 0 to 1, and up is more. */
-export function Shape({ label, track, line, left, points, marks = [], level = 0, disabled, onMove, onDone, onType }: {
+export function Shape({ label, track, line, left, moves, points, marks = [], level = 0, disabled, onMove, onDone, onType }: {
   label: string; // "Loudness of each note"
   track: number;
-  line: Point[]; // as it is now
-  left?: Point[]; // as it was left, when something else has moved it since
+  line: Point[] | (() => Point[]); // as it is now
+  left?: Point[] | (() => Point[] | undefined); // as it was left, when something else has moved it since
+  moves?: () => readonly unknown[]; // with `line` or `left` as functions: what they read that changes by itself, as for a `Drawing`
   points: Spot[];
   marks?: { x?: number; y?: number; text: string }[]; // "1 kHz", "0 dB"
   level?: number; // where the colour under it ends: 0.5 for an EQ
@@ -184,7 +185,7 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
   return (
     <div className="shape" style={trackVars(track)}>
       <div className="picture" ref={spots}>
-        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={() => []} draw={(c, w, h) => {
+        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={moves ?? (() => [])} draw={(c, w, h) => {
           const x = (v: number) => 10 + v * (w - 20), y = (v: number) => 10 + (1 - v) * (h - 20), px = (l: Point[]) => l.map((p) => ({ x: x(p.x), y: y(p.y) }));
           c.font = `${letters.normal} 11px ${letters.font}`;
           for (const m of marks) {
@@ -192,8 +193,9 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
             if (m.x !== undefined) c.fillRect(Math.round(x(m.x)), 0, 1, h);
             else c.fillRect(0, Math.round(y(m.y ?? 0)), w, 1);
           }
-          if (left) drawLine(c, px(left), { faint: true, paint });
-          drawLine(c, px(line), { floor: y(level), paint });
+          const was = typeof left === "function" ? left() : left;
+          if (was) drawLine(c, px(was), { faint: true, paint });
+          drawLine(c, px(typeof line === "function" ? line() : line), { floor: y(level), paint });
           c.fillStyle = colours.dim;
           for (const m of marks) {
             if (m.x !== undefined) c.fillText(m.text, x(m.x) + 4, 12);

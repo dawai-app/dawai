@@ -13,6 +13,7 @@ import { Listens, Taken } from "../listens.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 import { Patch } from "../graph/patch.tsx";
 import type { Placed } from "../graph/move.tsx";
+import { panels } from "../panel.ts";
 import { LowGraph } from "../graph/low.tsx";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. `link`: in the
@@ -58,6 +59,7 @@ export function Sound(p: TabPart) {
 function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { song: Song; track: Channel; node: Node; act: Act; take: boolean; chooses: boolean; first?: { link: string; n: number }; onClose: () => void }) {
   const at = useRef<HTMLDivElement>(null), chained = track.nodes.indexOf(node), control = chained < 0, connects = useConnects();
   const n = control ? track.controls.findIndex((k) => k.id === node.id) : chained;
+  const Panel = node.is === undefined ? undefined : panels[node.is];
   useEffect(() => {
     if (take && !first) (at.current!.querySelector<HTMLElement>(chooses ? ".plays select, .plays button, .recordings button" : "button") ?? at.current!.querySelector("button")!).focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   }, [node.id, take]);
@@ -69,6 +71,7 @@ function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { s
         <Heading>{node.name}</Heading>
       </div>
       {node.state && <p className={node.lack?.wrong || failed(node.state) ? "bad" : "dim"} data-hint={node.lack?.why} aria-label={node.lack && `${node.state}. ${node.lack.why}`}>{node.state}</p>}
+      {Panel && <Panel colour={(track as Track).colour ?? 0} node={node} turn={(i, v, exact) => act.setting(track.id, n, i, v, control, exact)} together={(turns, held = true) => (act.together ? act.together(turns, held ? node.id : undefined) : turns())} />}
       {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.recording ? <Plays key={s.name} song={song} node={node} setting={s} act={act} /> : s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} select={`knob:${node.id} ${s.id}`} name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
       {node.drums && act.addDrum && track.id !== "main" && <Drums key={`drums ${node.id}`} song={song} track={track as Track} node={node} act={act} />}
       {node.recordings && <Recordings key={`recordings ${node.id}`} song={song} node={node} act={act} />}

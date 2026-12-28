@@ -1,0 +1,5 @@
+# Settings, then pitches in Hz and how many dB louder a tone comes out. Settings that aren't named are a new EQ's.
+low_cut=200: 50=-24.10 100=-12.31 300=-0.78 1000=-0.01 3000=-0.00 8000=-0.00 14000=-0.00
+low=12 high=-9: 50=11.10 100=6.00 300=0.19 1000=-0.00 3000=-0.15 8000=-4.50 14000=-8.61
+low_mid=-8 low_mid_at=300 low_mid_width=6 high_mid=9 high_mid_at=3000 high_mid_width=24: 50=-0.03 100=-0.13 300=-7.77 1000=2.14 3000=8.99 8000=2.44 14000=0.54
+low_cut=22 low=-15 low_at=250 high=15 high_at=5000: 50=-15.48 100=-14.54 300=-5.35 1000=-0.06 3000=2.12 8000=12.86 14000=14.89
