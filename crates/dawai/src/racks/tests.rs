@@ -252,6 +252,11 @@ fn a_rack_without_all_its_recordings_isnt_saved_and_leaves_nothing() {
     assert_eq!(saves(&many, &as_it_is), Err(NotSaved::TooMany(65)));
     // One byte more than there's room for.
     assert_eq!(saves(&[&one, &two], &as_it_is), Err(NotSaved::NoRoom));
+    // The second one can't be copied any more once the first is.
+    let first = place.0.join("one.wav");
+    fs::write(&first, "one").unwrap();
+    let copies = [first, place.0.join("two.wav")];
+    assert!(racks.0.make(1, GROWL, &copies).is_err());
     assert_eq!((listed(&racks), place.all()), (vec![], vec![]));
 
     assert_eq!(saves(&[&one, &one], &as_it_is).unwrap().number, 1);
