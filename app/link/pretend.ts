@@ -23,6 +23,7 @@ import type {
   NotLoaded,
   Taken,
   TurnedOn,
+  Beside,
   Exporting,
   Failed,
   Fault,
@@ -115,6 +116,7 @@ const TAKES = [
   "change_racks",
   "chosen",
   "here",
+  "your_name",
 ];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
@@ -127,6 +129,9 @@ export class Pretend {
   version = 1;
   run = "run 1";
   takes = TAKES;
+  yourName = "Ana";
+  /** Why the name can't be written, if it can't. */
+  nameUnwritten: string | undefined;
   /** It can't be reached. */
   down = false;
   secret = "secret";
@@ -201,6 +206,7 @@ export class Pretend {
   notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
+  beside: Beside[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   gone: Whole["gone"]; // and of the tracks that are gone, the same
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
@@ -343,6 +349,13 @@ export class Pretend {
     this.say({ is: "turned_on", turned_on: [one] });
   }
 
+  /** An agent saved a rack to the browser. The line stays with the song, so it's still there after `restart`. */
+  savesRack(by: string, saved_rack: string, name?: string) {
+    const one = { id: this.beside.length + 1, by, ...(name && { name }), after: this.number, date: Date.now(), saved_rack };
+    this.beside = [...this.beside, one];
+    this.say({ is: "beside", beside: [one] });
+  }
+
   /** Which nodes failed and are off now. */
   fails(...failed: Id[]) { this.say({ is: "failed", failed: (this.failed = failed.map((node) => this.failed.find((f) => f.node === node) ?? { node, nth: ++this.#failures })) }); }
   #failures = 0;
@@ -432,6 +445,7 @@ export class Pretend {
       is: "whole",
       number,
       recording: this.recording,
+      your_name: this.yourName,
       song: [...this.song.values()],
       people,
       waiting,
@@ -449,6 +463,7 @@ export class Pretend {
       taken,
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
+      beside: this.beside,
       players: this.players,
       not_loaded: this.notLoaded,
       failed: this.failed,
@@ -559,6 +574,11 @@ export class Pretend {
       this.records(m.set === "on" ? { by: "p1", writing: [] } : null);
       return this.say(done({ is: "answer", ask: m.ask, ...(m.set === "off" && { recorded: [], ...this.wrote }) }));
     }
+    if (m.is === "your_name") {
+      if (this.nameUnwritten) return this.say(done({ is: "refused", ask: m.ask, wrong: this.nameUnwritten }));
+      if (m.name.trim() !== this.yourName) this.say({ is: "your_name", your_name: (this.yourName = m.name.trim()) });
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
@@ -583,7 +603,7 @@ export class Pretend {
     if (sound && "saved" in sound && !this.acts) return this.say(done({ is: "answer", ask: m.ask }));
     // What racks come to is dawai's to work out: unless a test says, it's answered and nothing changes.
     if (m.is === "edit" && !this.acts && m.steps.some((s) => "do" in s && RACKS.includes(s.do))) return this.say(done({ is: "answer", ask: m.ask }));
-    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back, this.#called(m.steps));
     if (m.is === "edit" || (m.is === "let_go" && !("back" in m))) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : off, ids, m.group, back);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
@@ -829,12 +849,16 @@ export class Pretend {
   says?: string[];
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
-  #act(ask: number, group?: string, back: Fact[] = []) {
+  /** dawai's own title for an action, where counting what it did would say something else. Looked at before it's done. */
+  #called([step, ...more]: readonly Step[]) {
+    return step && !more.length && "do" in step && step.do === "ungroup" ? `ungrouped ${(this.song.get(step.id as Id) as { name?: string } | undefined)?.name}` : undefined;
+  }
+  #act(ask: number, group?: string, back: Fact[] = [], title?: string) {
     if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
     const { did, ids, outcome } = this.acts;
     this.acts = undefined;
     for (const fact of did) this.#apply(fact);
-    const change = this.#log("p1", [...back, ...did], `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    const change = this.#log("p1", [...back, ...did], title ?? `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
     this.#sent.push({ is: "answer", number: change.edit, ...answer });
     this.say({ is: "change", change, answer });
   }

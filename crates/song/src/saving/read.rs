@@ -1,9 +1,10 @@
 //! Reading a song's files as a crash or anything else left them. Nothing is written here: what has to be put right is
 //! handed to [`Writer`](super::Writer), which does that before anything else.
+use super::beside;
 use super::disk::Disk;
 use super::text::{Line, NotRead, Reader, read_person, read_place, read_record};
 use super::write::{Mend, Start, history_starts};
-use super::{Because, CantOpen, HISTORY, NUMBERS, Note, PEOPLE, SONG, Trouble, VERSION};
+use super::{BESIDE, Because, CantOpen, HISTORY, NUMBERS, Note, PEOPLE, SONG, Trouble, VERSION};
 use crate::aside::Numbers;
 use crate::{Change, Fact, Id, Nodes, People, Records, Song, Who};
 use std::collections::HashSet;
@@ -107,6 +108,8 @@ pub(super) fn read(
     for who in &everyone {
         people.add_unknown(who);
     }
+    let beside = beside::read(disk.read(BESIDE));
+    notes.extend(beside.note);
     let start = Start {
         records: records.clone(),
         last: changes.last().map_or(last, |c| c.number).max(last),
@@ -116,6 +119,8 @@ pub(super) fn read(
         mend,
         people,
         people_unread,
+        beside: beside.beside,
+        beside_unread: beside.unread,
     };
     Ok(Read {
         song: Song::opened(records, fits.after, changes, given),

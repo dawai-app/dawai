@@ -411,7 +411,7 @@ export function Controls() {
     </Section>
 
     <Section name="Empty, loading and failed">
-      <Blank title="No tracks yet" action={{ name: "Add a track", onPress: nothing }}>Add one, or ask an agent to start something.</Blank>
+      <Blank title="No tracks yet" action={{ name: "+ Track", label: "Add a track", onPress: nothing }}>Add one, or ask an agent to start something.</Blank>
       <Blank title="Opening Rain song"><Progress name="Loading samples" done={0.6} text="12 of 20" /></Blank>
       <Blank failed title="Can’t reach the sound" action={{ name: "Start it again", onPress: nothing }}>The part of dawai that plays has stopped. Your song is saved.</Blank>
       <Item wide says="A file dragged over the window"><DropHere text="Drop to add it to Dust" /><DropHere refused text="dawai can’t open .mp4 files" /></Item>

@@ -1,5 +1,6 @@
 /* Clips: what scrolls, and Master at the right of it. */
-.clips-area { flex: 1; min-height: 0; display: flex; gap: 6px; }
+.clips-area { flex: 1; min-height: 0; display: flex; gap: 6px; position: relative; }
+.clips-area > .stops-at { position: absolute; left: 0; width: 0; height: 0; anchor-name: --stops; }
 .clips { flex: 1; min-width: 0; scroll-padding: 38px 4px calc(var(--foot) + 34px) 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px + 32px), 1fr) 30px var(--foot) / 58px minmax(calc(var(--tracks) * 112px), 1fr); gap: 0 6px; }
 .clips .names, .clips .stops, .clips .strips { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); gap: 6px; }
 .clips .names button { min-height: 28px; padding: 0 2px; background: none; color: var(--track); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

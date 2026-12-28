@@ -13,7 +13,7 @@ const answered = async (page: Page) => { await frames(page); await page.waitForF
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const sized = async (page: Page, width: number, height: number) => { await page.setViewportSize({ width, height }); await settled(page); };
 const master = (page: Page) => page.locator(".clips-master");
-const name = (page: Page) => master(page).getByRole("button", { name: "Master: show its sound" });
+const name = (page: Page) => master(page).getByRole("button", { name: "Master: open its panel" });
 const panelName = (page: Page) => page.locator(".editor [data-panel=name]");
 const open = async (page: Page) => { await settled(page); return page.locator(".editor").count(); };
 

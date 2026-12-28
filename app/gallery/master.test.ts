@@ -74,7 +74,7 @@ const chosenTab = (page: Page) => page.locator(".editor").getByRole("tab", { sel
 const items = (page: Page) => page.locator("[role=menu]:popover-open [role^=menuitem]").allTextContents();
 
 test("Master has Sound and Automation and no others, and a track's Notes is there again on going back", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: show its sound" });
+  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: open its panel" });
   const bass = page.locator(".names").getByRole("button", { name: "Bass" });
   // The panel is open on it.
   await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
@@ -154,7 +154,7 @@ test("Automation… on Master's level in Clips opens Master's own lane, and in S
 });
 
 test("in Clips the word Master selects it, and a box on it can be switched off", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: show its sound" });
+  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: open its panel" });
   await name.click();
   await page.locator(".editor .patch").waitFor();
   assert.equal(await name.getAttribute("aria-pressed"), "true");

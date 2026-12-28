@@ -11,7 +11,3 @@
 .patch [data-part]:hover > .pull-ring, .patch .rack-knob:hover > .pull-ring { visibility: visible; }
 /* While something is picked there's nothing to pull. */
 .frame:has(> .about-bar.ask) .patch .pull-ring { visibility: hidden; }
-
-/* Where a cable that's pulled can't go. */
-.frame [data-nogo], .frame [data-nogo].knob .face { outline: 2px solid var(--alarm); outline-offset: 1px; }
-.frame [data-nogo].knob { outline: none; }

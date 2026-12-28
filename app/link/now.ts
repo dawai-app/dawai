@@ -167,14 +167,16 @@ function linesOf({ edit, called, title, lines = [], group }: Known["happened"][n
 }
 
 /** Newest first. When an agent loops some bars, that's a line of its own, which can't be undone, and so is turning automation
- *  back on, whoever did it. */
-export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time" | "tracks">, keeps: Known["keeps"] = [], turnedOn: Known["turnedOn"] = [], gone: Known["gone"] = {}, more: ReadonlyMap<string, More> = new Map()): Event[] {
+ *  back on, whoever did it, and an agent saving a rack to the browser. */
+export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, looped: Known["looped"] = [], music?: Pick<Music, "time" | "tracks">, keeps: Known["keeps"] = [], turnedOn: Known["turnedOn"] = [], gone: Known["gone"] = {}, more: ReadonlyMap<string, More> = new Map(), saved: Known["beside"] = []): Event[] {
   const loops = looped.map((l) => ({ ...l, person: who.get(l.who) ?? SOMEONE })).filter((l) => music && l.person.shape !== 0);
   const called = (id: string) => who.get(id) ?? SOMEONE, whose = (id: string) => (called(id).shape === 0 ? "Your" : `${called(id).name}’s`);
-  const line = (id: string, after: number, by: Person, text: string) => ({ after, event: { id, who: by, text, when: "", edit: false } satisfies Event });
+  const line = (id: string, after: number, by: Person, text: string, date?: number) => ({ after, event: { id, who: by, text, when: "", edit: false, ...(date !== undefined && { date }) } satisfies Event });
   const beside = [
     ...loops.map((l) => line(`loop ${l.id}`, l.after, l.person, `${l.on ? "" : "stopped "}${l.on ? "looped" : "looping"} ${inWords(music!, l)}`)),
     ...turnedOn.map((t) => line(`turned on ${t.id}`, t.after, called(t.who), backOnLine(t.ended.map((e) => ({ ...e, whose: whose(e.by) })), t.left.map((l) => ({ ...l, who: called(l.by).shape === 0 ? "You" : called(l.by).name })), t.track, t.more))),
+    // What the agent was called then is for one who isn't among the people any more.
+    ...saved.map((s) => line(`beside ${s.id}`, s.after, who.get(s.by) ?? { ...SOMEONE, ...(s.name && { name: s.name }) }, `saved the rack ${s.saved_rack} to the browser`, s.date)),
   ].sort((a, b) => b.after - a.after);
   const until = (edit: number) => beside.splice(0, beside.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => l.event);
   const changeable = (edit: number) => { const k = keeps.find((k) => k.number === edit); return k && { keep: k.bars, ...(k.newest && { newest: k.newest }) }; };
@@ -329,7 +331,7 @@ export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<stri
   const lingering = (tracks: Track[]) => lingeringOn(withNew(tracks, known.waiting, coming, who, music), known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), playerWaits: known.players.flatMap((p) => (p.state === "waiting" ? [p.player] : [])), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
+    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), playerWaits: known.players.flatMap((p) => (p.state === "waiting" ? [p.player] : [])), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more, known.beside), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
     coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: more.get(`cancel ${c.id}`)?.needs } : c)),
   };
 }
