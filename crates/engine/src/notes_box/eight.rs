@@ -8,6 +8,7 @@ use crate::newest::luck;
 use crate::out::Out;
 use crate::place::Place;
 use crate::player::{add, add_up};
+use crate::readings::wanted;
 use crate::ready::behind;
 use crate::remote::Why;
 use crate::round::{Round, is_sound};
@@ -268,6 +269,9 @@ impl Group {
             running.on = false;
             running.round.fade_from(last);
             running.round.go(&mut io);
+        } else if let Some(reading) = wanted(around.readings, node.reads) {
+            let sounds = |v: usize| eight.on.0[v] && eight.voices[v].blocks >= node.late as i64;
+            reading.hear(&io.shown, Which(from_fn(sounds)));
         }
         out.take(&io, new);
         let said = [io.finished, io.will_finish];

@@ -11,6 +11,7 @@ use crate::out::Out;
 use crate::plan::{
     Cable, CableId, CurvePattern, Entry, EntryValue, Goes, Node, NodeId, Note, Plan, Point, Set,
 };
+use crate::readings::{Reading, Readings};
 use crate::round::Round;
 use crate::score::Score;
 use crate::settings::{Mover, Moving};
@@ -48,6 +49,8 @@ pub struct Ready {
     pub(crate) late: usize,
     /// How loud each track is.
     pub(crate) levels: Levels,
+    /// What nodes show, for those that somebody asks for.
+    pub(crate) readings: Readings,
     /// How long each track takes.
     pub(crate) times: Times,
     /// The cables that can be shut while it plays, in the order of their ids. After the first `asked` of them come those of
@@ -103,6 +106,8 @@ pub(crate) struct Playing {
     pub triggers: Vec<Comes>,
     pub settings: Vec<Moving>,
     pub list: Vec<Entry>,
+    /// Where the numbers it shows go, if it has any.
+    pub reads: Option<usize>,
     /// The note it hears, if it takes notes.
     pub newest: Option<Newest>,
     /// Where its random numbers come from.
@@ -250,6 +255,7 @@ impl Ready {
             sets,
             rate: samples,
             outs: Vec::with_capacity(count),
+            readings: vec![],
             most: [0; 3],
             chokes: vec![],
         };
@@ -284,6 +290,7 @@ impl Ready {
         let level = |(id, at): (NodeId, usize)| Level::new(id, made[described.each[at].at].out);
         let ready = Ready {
             levels: loud.into_iter().map(level).collect(),
+            readings: make.readings.into(),
             times,
             time,
             rate,
@@ -382,6 +389,7 @@ struct Make {
     wiring: Wiring,
     rate: SampleRate,
     outs: Vec<Out>,
+    readings: Vec<Reading>,
     most: [usize; 3],
     chokes: Vec<Chokes>,
 }
@@ -460,6 +468,15 @@ impl Make {
         self.outs.push(Out::new(node.is.gives, wait));
     }
 
+    /// A place for the numbers it shows. What only rings has none: its id can be another one's by now.
+    fn reads(&mut self, node: &Node, at: usize) -> Option<usize> {
+        if node.is.shows.is_empty() || self.known[at].leaves {
+            return None;
+        }
+        self.readings.push(Reading::new(node.id, node.is.shows));
+        Some(self.readings.len() - 1)
+    }
+
     /// One node, or a box with everything in it.
     fn playing(&mut self, at: usize) -> Result<Playing, String> {
         let node = self.take(at)?;
@@ -511,6 +528,7 @@ impl Make {
             newest = node.is.takes(Input::Notes).then(Newest::default);
             Does::Runs((node.is.one)(self.rate))
         };
+        let reads = self.reads(&node, at);
         Ok(Playing {
             does,
             was,
@@ -530,6 +548,7 @@ impl Make {
             triggers,
             settings,
             list: node.list,
+            reads,
             newest,
             seed,
             first: true,
@@ -546,6 +565,7 @@ impl Make {
                 parts.leaves.push(i);
                 self.out(&node, inside);
             }
+            let reads = self.reads(&node, inside);
             let wires = &self.wiring.wires[inside];
             let mut shared = settings(&node, wires, self.rate)?;
             compare(&mut shared, &node, &self.sets[inside]);
@@ -565,6 +585,7 @@ impl Make {
                 triggers: [false, true].map(|inside| comes(wires, Goes::Trigger, inside)),
                 settings: shared.map(|(moving, by)| Shared::new(moving, by)).collect(),
                 list: node.list,
+                reads,
                 longest_wait: self.wiring.longest_inside[inside],
             });
         }
