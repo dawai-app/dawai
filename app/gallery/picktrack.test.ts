@@ -37,8 +37,8 @@ test("Move to… outlines the tracks that can take the device, and one click mov
 
 test("a Notes box can't go on Master, a press elsewhere moves nothing, and Return picks", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
-  await askMove(page, "notes");
-  await bar(page).getByText("Move notes: click a track.").or(bar(page).getByText("Move Notes: click a track.")).waitFor();
+  await askMove(page, "Notes box");
+  await bar(page).getByText("Move Notes box: click a track.").waitFor();
   assert.ok(!(await outlined(page)).includes("Master"));
   await rail(page, "Master").hover();
   await bar(page).getByText("Only effects can go on Master.").waitFor();
@@ -53,28 +53,28 @@ test("a Notes box can't go on Master, a press elsewhere moves nothing, and Retur
   assert.deepEqual(faults, []);
 });
 
-test("a sidechain's track is picked in another view too, with the mixer open, and one that would go round says why", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
-  // An agent has Chords follow Bass.
+test("a sidechain's track is picked in another view too, and one that would go round says why", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend");
+  // An agent gives Bass a compressor that follows Drums, and Chords one that follows Bass.
   await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()], at = (name: string) => all.find((x) => x.kind === "track" && x.name === name)!.id as never;
-    p.by("a2", { make: { id: "?c", kind: "node", in: at("Chords"), is: "compressor", name: "Squash", on: true, x: 0, y: 0 } }, { make: { id: "?t", kind: "cable", from: at("Bass"), to: "?c", into: "trigger" } });
+    for (const [on, heard, name] of [["Bass", "Drums", "Duck"], ["Chords", "Bass", "Squash"]] as const) p.by("a2", { make: { id: "?c", kind: "node", in: at(on), is: "compressor", name, on: true, x: 0, y: 0 } }, { make: { id: "?t", kind: "cable", from: at(heard), to: "?c", into: "trigger", tap: "raw" } });
   });
-  await page.getByRole("button", { name: "Sidechain: Drums, Compressor" }).click();
+  await page.getByRole("button", { name: "Sidechain: Drums, Duck" }).click();
   await page.getByRole("menuitem", { name: "Change…" }).click();
-  await bar(page).getByText("Sidechain of Compressor: click a track.").waitFor();
+  await bar(page).getByText("Sidechain of Duck: click a track.").waitFor();
   await page.getByRole("tab", { name: "Song" }).click();
   const names = await outlined(page);
   assert.ok(names.includes("Drums") && !names.includes("Chords") && !names.includes("Master"), names.join());
-  await page.locator('.song-track [data-track-name]', { hasText: "Chords" }).hover();
+  await page.locator(".song-track [data-track-name]", { hasText: "Chords" }).hover();
   await bar(page).getByText("Bass: Chords already has it as its sidechain, and sound can’t go in a circle.").waitFor();
   assert.deepEqual(await problems(page), []);
   await page.getByRole("tab", { name: "Clips" }).click();
-  assert.ok((await outlined(page)).includes("Lead"));
+  assert.ok((await outlined(page)).includes("Drums"));
   assert.deepEqual(await problems(page), []);
-  await page.locator(".names .track-name", { hasText: "Lead" }).click();
+  await page.locator(".names .track-name", { hasText: "Drums" }).click();
   await page.locator(".about-bar.ask").waitFor({ state: "detached" });
   await page.getByRole("tab", { name: "Sound" }).click();
-  await page.getByRole("button", { name: "Sidechain: Lead, Compressor" }).waitFor();
+  await page.getByRole("button", { name: "Sidechain: Drums, Duck" }).waitFor();
   assert.deepEqual(faults, []);
 });

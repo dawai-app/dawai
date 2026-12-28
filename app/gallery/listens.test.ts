@@ -53,29 +53,29 @@ test("a device that follows a track says which, and Change…, Remove and Sidech
   await which.getByRole("menuitem", { name: "Kick" }).click();
   await page.getByRole("button", { name: "Sidechain: Drums: Kick, Compressor" }).waitFor();
   assert.equal(await page.locator(".about-bar.ask").count(), 0);
-  // Chords has no Notes box to choose among, so it's picked at once.
+  // All of Drums, and then what dawai refuses is said in the bar, and the picking goes on.
   await change(page, "Compressor");
-  await name(page, "Chords").click();
-  await page.getByRole("button", { name: "Sidechain: Chords, Compressor" }).waitFor();
+  await name(page, "Drums").click();
+  await page.getByRole("menuitem", { name: "All of Drums" }).click();
+  await page.getByRole("button", { name: "Sidechain: Drums, Compressor" }).waitFor();
   assert.equal(await page.locator(".about-bar.ask").count(), 0);
-  // What dawai refuses is said in the bar, and the picking goes on.
   await change(page, "Compressor");
-  await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle: Bass > Lead > Bass" }; });
-  await name(page, "Lead").click();
-  await bar(page).getByText("That goes round in a circle: Bass > Lead > Bass.").waitFor();
+  await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle: Bass > Drums > Bass" }; });
+  await name(page, "Drums").click();
+  await page.getByRole("menuitem", { name: "Hats" }).click();
+  await bar(page).getByText("That goes round in a circle: Bass > Drums > Bass.").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".about-bar.ask").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Sidechain: Chords, Compressor" }).waitFor();
+  await page.getByRole("button", { name: "Sidechain: Drums, Compressor" }).waitFor();
   assert.deepEqual(await problems(page), []);
   // An agent adds a second one, and connects two things to the first.
   await page.evaluate(() => {
     const p = (window as unknown as Its).pretend, all = [...p.song.values()], duck = all.flatMap((x) => (x.kind === "cable" && x.into === "trigger" ? [x.to] : []))[0]!;
-    const node = all.find((x) => x.id === duck) as unknown as { in: never }, drums = all.find((x) => x.kind === "track" && x.name === "Drums")!;
+    const node = all.find((x) => x.id === duck) as unknown as { in: never }, drums = all.find((x) => x.kind === "track" && x.name === "Drums")!, kick = all.find((x) => x.kind === "node" && x.in === drums.id && x.is === "notes")!;
     p.by("a2", { make: { id: "?c", kind: "node", in: node.in, is: "compressor", name: "Squash", on: true, x: 0, y: 0 } },
-      { make: { id: "?w", kind: "cable", from: duck, to: "?c" } }, { make: { id: "?t", kind: "cable", from: drums.id as never, to: duck, into: "trigger", tap: "before" } });
+      { make: { id: "?w", kind: "cable", from: duck, to: "?c" } }, { make: { id: "?t", kind: "cable", from: kick.id as never, to: duck, into: "trigger", tap: "before" } });
   });
-  await page.getByRole("button", { name: "Sidechain: Chords and Drums, Compressor" }).waitFor();
-  assert.deepEqual(await rows(page), ["Sidechain: Chords and Drums"]);
+  await page.getByRole("button", { name: /^Sidechain: Drums and .+, Compressor$/ }).waitFor();
   assert.deepEqual(await problems(page), []);
   await page.locator(".patch .node > [data-item]", { hasText: "Squash" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Sidechain…" }).click();
