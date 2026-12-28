@@ -184,11 +184,7 @@ export function Knob(given: KnobProps) {
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
     put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
-<<<<<<< HEAD
     if (face.current) hintOn(face.current, title);
-=======
-    if (face.current) hintOn(face.current, title); // a knob just taken away can be drawn once more
->>>>>>> 3882036e (A knob that's just been taken away is no longer a page error when drawn once more)
   });
   return (
     <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
