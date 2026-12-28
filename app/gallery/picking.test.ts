@@ -135,7 +135,8 @@ test("a device’s sound: “Change…” takes one click, “+ Add send…” s
   await says(page, "Output of Saw: click a device or Level.");
   assert.equal(await bar(page).locator("p > span").count(), 0, "one output, so one pick");
   assert.equal(await page.locator(".node[data-source]").count(), 1, "the source has a solid edge");
-  assert.equal(await page.locator(".bar-end > :not([data-dim])").count(), 0, "the graph’s own buttons are dim too");
+  // Dimmed by itself or by what it's in, and not only by what has no box of its own.
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll(".bar-end > *")].every((e) => { for (let at: Element | null = e; at; at = at.parentElement) if (getComputedStyle(at).filter !== "none" && getComputedStyle(at).display !== "contents") return true; return false; })), "the graph’s own buttons are dim too");
   await filter.hover();
   await says(page, "Saw → Filter");
   await page.keyboard.press("Escape");

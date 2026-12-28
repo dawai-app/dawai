@@ -66,7 +66,7 @@ const reachable = () => [...document.querySelectorAll<HTMLElement>("[data-can]")
 
 /** The bar while picking, and the cable. */
 export function AskBar({ asking }: { asking: Asking }) {
-  const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), line = useRef<SVGPathElement>(null);
+  const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), jumping = useRef(false), line = useRef<SVGPathElement>(null);
   latest.current = asking;
   // After every draw, and when the page changes by itself.
   useLayoutEffect(() => {
@@ -75,7 +75,10 @@ export function AskBar({ asking }: { asking: Asking }) {
     const all = reachable(), first = (asking.first ? document.querySelector<HTMLElement>(asking.first) : all.find((e) => e.closest(".view"))) ?? all[0];
     if (!first) return;
     went.current = asking.key;
+    // The bar still says what to do, also when the first place wasn't there at once.
+    jumping.current = true;
     first.focus({ focusVisible: true } as FocusOptions);
+    jumping.current = false;
   });
   useLayoutEffect(() => set(undefined), [asking.refused, asking.key]);
   useEffect(() => {
@@ -88,7 +91,7 @@ export function AskBar({ asking }: { asking: Asking }) {
     const reached = (e: FocusEvent) => {
       if (!(e.target as Element).matches(":focus-visible")) return;
       at = e.target as Element;
-      set(at);
+      if (!jumping.current) set(at);
     };
     /** The arrows go over what can be picked, and nowhere else. */
     const arrows = (e: KeyboardEvent) => {
