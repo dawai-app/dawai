@@ -85,8 +85,8 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
  *  6 things move closer, 7 the button to the next section, 8 the song's name, 9 the button to the start (their keys still
  *  work), 10 the tempo, unless it's moved. Then, when all sorts of things stand there at once: 11 the solo's words ("Clear
  *  solo" stays), 12 "bpm", with the room a moved tempo kept for it, 13 "Restart", 14 "To Song" and "To 122", 15 the volume's level, which
- *  the speaker then opens, 16 closer still, and the number on Pinned, 17 "3 here" for all the names, 18 "3". */
-const STEPS = 18;
+ *  the speaker then opens, 16 closer still, and the number on Pinned, 17 "3 here" for all the names, 18 "3", 19 "Ready" for "Ready to record". */
+const STEPS = 19;
 function useSteps(bar: RefObject<HTMLElement | null>) {
   const fit = () => {
     const top = bar.current;
@@ -120,7 +120,7 @@ function Recording({ on, playing, off, onPress }: { on: boolean; playing: boolea
   const words = !on ? "Record automation" : playing ? "Recording" : "Ready to record";
   return (
     <span className={"record" + (!on ? "" : playing ? " on" : " on ready")} {...switchedOff(off)}>
-      <IconButton icon="record" tone="record" label={words} word={words} hint={hint} pressed={on} onPress={onPress} />
+      <IconButton icon="record" tone="record" label={words} word={on && !playing ? <Shorter whole={words} short="Ready" /> : words} hint={hint} pressed={on} onPress={onPress} />
       <span className="unseen" role="status">{on && !playing ? "Press Play to record." : ""}</span>
     </span>
   );

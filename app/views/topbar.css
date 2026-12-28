@@ -18,7 +18,7 @@
 .clock { font-size: var(--text-small); color: var(--dim); }
 .facts { display: flex; }
 .facts .bpm-part { display: flex; align-items: center; }
-.tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
+.tempo.moved .bpm { min-width: 7ch; text-align: left; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes, and no gap after who moved it */
 .facts .bpm-part > :is(.mark, .wave) { flex: none; margin-right: 4px; }
 .facts .bpm-part > .mark { width: 12px; height: 12px; }
 .facts .bpm-part[data-pick="cannot"] { opacity: 1; color: var(--dim); } /* faded, and still readable */
@@ -107,7 +107,7 @@
 /* What gives way only when all sorts of things stand there at once. */
 .topbar[data-step~="11"] .solo-note > :is(b, .by) { display: none; }
 .topbar[data-step~="12"] .facts .unit { display: none; }
-.topbar[data-step~="12"] .tempo.moved .bpm { min-width: 3ch; text-align: left; } /* no gap after who moved it */
+.topbar[data-step~="12"] .tempo.moved .bpm { min-width: 3ch; }
 .topbar[data-step~="13"] .not-heard .whole { display: none; }
 .topbar[data-step~="14"] :is(.back-to-song, .tempo-back) .whole { display: none; }
 .topbar:not([data-step~="13"]) .not-heard .short, .topbar:not([data-step~="14"]) :is(.back-to-song, .tempo-back) .short { display: none; }
@@ -124,6 +124,7 @@
 .topbar[data-step~="18"] .people .here { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* still read aloud */
 .topbar[data-step~="18"] .people .widest > i { display: none; }
 .topbar[data-step~="18"] .people .more-names > .button { min-width: 24px; }
+.topbar[data-step~="19"] .record .whole, .topbar:not([data-step~="19"]) .record .short { display: none; }
 .topbar .volume .popover .bar { width: 120px; }
 .topbar :is(.back-to-song, .not-heard, .keeps, .record, .listening, .loops) { display: flex; align-items: center; }
 /* Record automation while paused: ready, so it has a red edge and no red ground. */

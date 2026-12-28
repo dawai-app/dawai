@@ -41,8 +41,7 @@ test("K opens the row and goes to its first knob", async () => {
 test("the first macro's pale edge, when it's selected, is inside the row", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   const knob = page.locator(".pinned .knob").first();
-  await knob.waitFor();
-  await knob.click({ modifiers: ["Shift"] });
+  await knob.getByRole("slider").click({ modifiers: ["Shift"] });
   await page.locator(".pinned .knob[data-selected]").waitFor();
   const [edge, row] = await Promise.all([knob, page.locator(".pins")].map((at) => at.boundingBox()));
   assert.ok(edge!.x >= row!.x, `${row!.x - edge!.x} px cut off`);
