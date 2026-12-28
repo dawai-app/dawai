@@ -1,7 +1,7 @@
 import { hinted, hintOn } from "../hinted.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, untilLine, isOff, moverLine, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
+import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, untilLine, isOff, middle, moverLine, nowWords, movedNow, reads, settled, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { useSelect } from "../several.ts";
 import { Mark, type Person } from "../who.tsx";
@@ -60,6 +60,21 @@ function useLive(s: Setting, turning: boolean, draw: (live: number | undefined, 
   };
   useFrame(step);
   useLayoutEffect(step); // what a render has just put there may be another
+}
+/** What pointing says of one that a cable moves: "Mapped: Energy, now 2.1 kHz", with `also` before it, such as what waits.
+ *  New numbers at most twice a second, so they can be read. Nothing for a screen reader, which would hear them all the time. */
+function useNow(s: Setting, turning: boolean) {
+  const was = useRef<{ words: string; since: number } | null>(null);
+  return (swing: readonly [number, number] | undefined, also?: string) => {
+    const by = s.movedBy ? `${s.mapped ? "Mapped:" : "Moved by"} ${s.movedBy}` : s.cabled?.by, time = performance.now(), last = was.current;
+    let now = swing && !turning ? nowWords(s, swing) : undefined;
+    if (!now) was.current = null;
+    else if (!last || time - last.since >= 500) was.current = { words: now, since: time };
+    else now = last.words;
+    const before = also ?? by;
+    if (!now || !before) return now;
+    return before.endsWith(".") ? `${before} Now${now.slice(3)}` : `${before}, ${now}`;
+  };
 }
 /** Who a ramp is by, and how long it still takes. The window gives it, because the controls know neither people nor bars. */
 export const Movers = createContext<(m: Mover) => Pick<Named, "who" | "left">>(() => ({}));
@@ -127,8 +142,6 @@ function Has({ m }: { m?: Named }) {
   if (!m.on && m.curved) return <span className="off-mark now" aria-hidden>A</span>;
   return m.who ? <span className="by"><Mark who={m.who} /></span> : <Wave />;
 }
-/** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
-const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
 /** The words for where it is, as they're shown: at most 10 new ones a second, so they can be read, and once they've stood
  *  still for half a second without end zeros. Nothing while it's where it was left. */
 function useRunning(s: Setting) {
@@ -146,6 +159,15 @@ const flag = (e: Element | null, name: string, on: boolean) => { if (e && e.hasA
 /** Writes it only if it's another, so one that stands still changes nothing. */
 const put = (e: Element | null, name: string, text: string) => { if (e && e.getAttribute(name) !== text) e.setAttribute(name, text); };
 
+/** `words` are what a screen reader is told of it and what pointing shows. With `now`, pointing shows that instead: it
+ *  changes all the time, so it isn't read aloud. */
+function pointed(e: Element, words: string | undefined, now: string | undefined) {
+  if (now === undefined) return hintOn(e, words);
+  if (words) put(e, "aria-description", words);
+  else e.removeAttribute("aria-description");
+  put(e, "data-hint", now);
+}
+
 /** "Type a value…" in its menu, where there's something to type: after "Rename" if there is one, otherwise first. */
 function withTyping(s: Setting, items: MenuItem[] | undefined, open: () => void) {
   if (!s.onType || s.disabled) return items;
@@ -155,7 +177,8 @@ function withTyping(s: Setting, items: MenuItem[] | undefined, open: () => void)
 
 /** As Delete does, for one that has somewhere it started. */
 const backToStart = (s: Setting) => {
-  if (s.start === undefined || s.value === s.start) return;
+  // One that's left there and heard elsewhere, under automation or a fade, goes back too.
+  if (s.start === undefined || (s.value === s.start && s.at?.() === undefined)) return;
   s.onTurn(s.start);
   s.onDone?.(s.start);
 };
@@ -164,6 +187,7 @@ const backToStart = (s: Setting) => {
 export function Knob(given: KnobProps) {
   const p = useMapped(given), { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
   const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning), coming = useComing(p, dial.turning), said = useId();
+  const nowOf = useNow(p, dial.turning);
   const dashes = useRef<SVGPathElement>(null), tick = useRef<SVGPathElement>(null), whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
   const several = useSelect(p.select, dial.props, () => backToStart(p), withTyping(p, p.disabled ? undefined : p.menu, dial.startTyping), p.disabled);
   const { props: opens, menu } = useBackMenu(p.name, several.items, p.back);
@@ -173,11 +197,14 @@ export function Knob(given: KnobProps) {
   const full = p.ramp?.text ?? (has && roomy ? moverLine(has) : undefined) ?? (coming && roomy ? comingLine(coming) : undefined) ?? mapped ?? (p.back && !small ? (!off ? "Overridden" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
   // In a row there's one short line. The face has the shape of whoever's fade it is.
   const note = row && (p.ramp || has?.does === "ramp" || (!has && coming)) ? /* who is in the hint */ full?.replace(/^[^:]+: /, "").replace(/\sleft$/, "") : full;
-  useLive(p, dial.turning, (live = value, at) => {
-    put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
+  useLive(p, dial.turning, (there = value, at) => {
+    // A cable's part is in the hand, and the thin arc covers all it swings over. The number stays.
+    const swing = p.cabled?.at(), live = swing ? middle(swing, p.notches) : there;
+    const [from, to_] = swing && !p.notches ? [Math.min(value, swing[0]), Math.max(value, swing[1])] : [value, live];
+    put(moved.current, "d", to_ - from > 0.004 || from - to_ > 0.004 ? arc(37, from, to_) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
     // While something else has it, the solid arc is at the waiting value already.
-    const to = coming && at === undefined ? arrivesAt(p, coming) : undefined;
+    const to = coming && at === undefined ? arrivesAt({ value, live }, coming) : undefined;
     put(dashes.current, "d", to !== undefined && Math.abs(to - live) >= CLOSE ? arc(52, live, to) : "");
     put(tick.current, "d", to !== undefined ? `M${point(46, to)}L${point(58, to)}` : "");
     // A hand that has it is what moves it, also before it has turned.
@@ -194,10 +221,11 @@ export function Knob(given: KnobProps) {
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
     put(face.current, "aria-valuetext", spoken(away ? heardReads(p, has) : reads(p), coming));
-    if (face.current) hintOn(face.current, title);
+    // A small knob in the graph has no words for what moves it, so a screen reader is told here.
+    if (face.current) pointed(face.current, title ?? (p.movedBy ? undefined : p.cabled?.by), nowOf(swing, title));
   });
   return (
-    <div ref={whole} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined} {...several.attrs}>
+    <div ref={whole} data-watch={p.cabled?.of} className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined} {...several.attrs}>
       <div ref={face} className="face" {...several.props} {...opens}>
         <svg viewBox="0 0 100 100" aria-hidden>
           <path className="track" d={arc(44, 0, 1)} />
@@ -288,19 +316,28 @@ const spoken = (words: string, coming?: Arriving) => (coming ? `${words}${words.
 /** Puts the mark for it on a level or an amount: `--live`, and `data-live` while there is one. And the number that's heard in
  *  the bubble, with where it was left. The same for what's coming: `--heard` and `--to`, and `data-coming`. */
 function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolean, bubble: RefObject<HTMLElement | null>, running: ReturnType<typeof useRunning>) {
-  const has = useMover(s, turning), coming = useComing(s, turning);
-  useLive(s, turning, (live, at) => {
+  const has = useMover(s, turning), coming = useComing(s, turning), nowOf = useNow(s, turning);
+  useLive(s, turning, (there, at) => {
     const e = ref.current;
     if (!e) return;
+    // The line is at the middle of what a cable swings it over, and a bar covers all of it. The number stays.
+    const swing = s.cabled?.at(), mid = swing && middle(swing), away_ = mid !== undefined && Math.abs(mid - s.value) > 0.004, wide = !!swing && swing[1] - swing[0] > 0.004;
+    const live = swing ? (away_ || wide ? mid : undefined) : there;
+    flag(e, "data-swing", wide);
+    if (wide) for (const [name, x] of [["--least", swing[0]], ["--most", swing[1]]] as const) if (e.style.getPropertyValue(name) !== x.toFixed(4)) e.style.setProperty(name, x.toFixed(4));
     const away = at !== undefined && !turning, words = running(at);
     // "-12.4 dB, left at -8 dB", and then whatever else is said of it.
     const later = coming ? `, ${comingLine(coming)}` : "";
-    rewrite(bubble.current, (words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words) + later);
+    const stands = (words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words) + later;
+    // Pointing adds where a cable has it now, in the bubble and in the bar at the bottom.
+    const now = nowOf(swing);
+    rewrite(bubble.current, now === undefined ? stands : `${stands}, now ${now.slice(Math.max(now.lastIndexOf("now "), now.lastIndexOf("Now ")) + 4)}`);
     // An amount with its words under it has no bubble.
-    hintOn(e, !bubble.current && later ? reads(s) + later : undefined);
+    const hint = !bubble.current && later ? reads(s) + later : undefined;
+    pointed(e, hint, now);
     put(e, "data-value", words ?? s.text);
     put(e, "aria-valuetext", spoken(away ? heardReads(aloud(s), has) : reads(aloud(s)), coming));
-    const to = coming && at === undefined ? arrivesAt(s, coming) : undefined, from = live ?? s.value;
+    const from = live ?? s.value, to = coming && at === undefined ? arrivesAt({ value: s.value, live: from }, coming) : undefined;
     if (to === undefined) e.removeAttribute("data-coming");
     else {
       put(e, "data-coming", Math.abs(to - from) < CLOSE ? "near" : to > from ? "up" : "down");
@@ -338,12 +375,13 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   const mark = !noMark && isOff(s) && (along === "up" || (!dial.turning && !ramping));
   useMark(ref, s, dial.turning, bubble, running);
   return (
-    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${hollow(s)}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`} {...several.attrs}>
+    <div data-watch={s.cabled?.of} className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${hollow(s)}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`} {...several.attrs}>
       {mark && <OffMark setting={s} />}
       <div ref={ref} className="slot" style={{ "--at": s.value } as CSSProperties} {...several.props} {...opens}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
         <i className="dashes" />
         <i className="tick" />
+        <i className="swing" />
         <i className="live" />
         <i className="handle" />
         <span ref={bubble} className="bubble" aria-hidden>{reads(s)}</span>
@@ -366,12 +404,13 @@ export function Amount({ ends, showText = true, menu: items, select, ...given }:
   const bubble = useRef<HTMLSpanElement>(null), running = useRunning(s);
   useMark(ref, s, dial.turning, bubble, running);
   return (
-    <div className={"amount" + hollow(s) + (dial.turning ? " turning" : "") + (mark ? " marked" : "")} {...several.attrs}>
+    <div data-watch={s.cabled?.of} className={"amount" + hollow(s) + (dial.turning ? " turning" : "") + (mark ? " marked" : "")} {...several.attrs}>
       {mark && <OffMark setting={s} />}
       <div ref={ref} className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...several.props} {...opens}>
         <span className="well"><i className="fill" /><i className="zero" /></span>
         <i className="dashes" />
         <i className="tick" />
+        <i className="swing" />
         <i className="live" />
         <i className="handle" />
         {!showText && <span ref={bubble} className="bubble" aria-hidden>{reads(s)}</span>}

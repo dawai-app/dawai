@@ -21,10 +21,10 @@ const GROWL: &str = r#"{"dawai":"rack","version":1,"name":"Growl","by":"Moss","r
 {"id":"w2","kind":"cable","from":"n1","to":"t1"}
 "#;
 
-struct Place(PathBuf);
+pub(crate) struct Place(PathBuf);
 
 impl Place {
-    fn new() -> Place {
+    pub(crate) fn new() -> Place {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("saved-racks-{}-{next}", std::process::id());
@@ -35,7 +35,7 @@ impl Place {
     }
 
     /// As when dawai starts, once everything is read.
-    fn starts(&self) -> (Racks, Folder) {
+    pub(crate) fn starts(&self) -> (Racks, Folder) {
         self.starts_with(|_| None)
     }
 
@@ -402,4 +402,153 @@ fn what_was_removed_goes_at_the_next_start_and_nothing_outside_does() {
     assert!(racks.save(growl()).is_err());
     is_there();
     assert!(outside.join(REMOVED).is_dir());
+}
+
+#[test]
+fn one_gets_another_name_and_a_name_thats_there_stays_where_it_is() {
+    let place = Place::new();
+    let (racks, own) = place.starts();
+    racks.save(growl()).unwrap();
+    let mut asked = growl();
+    asked.rack.name = "Émile".into();
+    racks.save(asked).unwrap();
+
+    for name in ["growl", " GROWL "] {
+        let taken = Err(NotDone::Taken(1, "Growl".into()));
+        assert_eq!(racks.rename(2, name), taken);
+    }
+    assert_eq!(
+        racks.rename(1, "émile"),
+        Err(NotDone::Taken(2, "Émile".into()))
+    );
+    for name in ["", "  ", "Gr\nowl", &"g".repeat(201)] {
+        assert_eq!(racks.rename(1, name), Err(NotDone::BadName), "{name:?}");
+    }
+    assert_eq!(racks.rename(7, "Snarl"), Err(NotDone::Gone));
+    // Its own name isn't taken by itself.
+    racks.rename(1, "GROWL").unwrap();
+    assert_eq!(place.says("1"), GROWL.replace("Growl", "GROWL"));
+    racks.rename(1, &"g".repeat(200)).unwrap();
+    racks.rename(1, "Snarl").unwrap();
+    let all = [right(1, "Snarl"), right(2, "Émile")];
+    assert_eq!(names(&racks), all);
+    drop((racks, own));
+    assert_eq!(names(&place.starts().0), all);
+    assert_eq!(place.says("1"), GROWL.replace("Growl", "Snarl"));
+}
+
+/// Nothing in the file is lost, and its recordings aren't touched.
+#[test]
+fn one_takes_the_place_of_another_and_gives_it_back() {
+    let place = Place::new();
+    let (racks, _own) = place.starts();
+    racks.save(growl()).unwrap();
+    let recording = place.racks().join("1").join(SAMPLES);
+    fs::create_dir(&recording).unwrap();
+    fs::write(recording.join("one"), "one").unwrap();
+    for _ in 0..2 {
+        racks.save(growl()).unwrap();
+    }
+
+    assert!(racks.replace(2, 2).is_err());
+    assert_eq!(racks.replace(2, 9), Err(NotDone::Gone));
+    racks.replace(2, 1).unwrap();
+    assert_eq!(names(&racks), [right(2, "Growl"), right(3, "Growl 3")]);
+    racks.bring_back(1).unwrap();
+    let as_before = [right(1, "Growl"), right(2, "Growl 2"), right(3, "Growl 3")];
+    assert_eq!(names(&racks), as_before);
+    assert_eq!(place.says("1"), GROWL);
+    assert_eq!(fs::read(recording.join("one")).unwrap(), b"one");
+
+    // Its old name went to another meanwhile.
+    racks.replace(2, 1).unwrap();
+    racks.rename(3, "Growl 2").unwrap();
+    racks.bring_back(1).unwrap();
+    assert_eq!(names(&racks)[1], right(2, "Growl 3"));
+
+    // Only the one that replaced it changes its name, and only if nobody gave it another.
+    racks.replace(2, 1).unwrap();
+    racks.rename(2, "Snarl").unwrap();
+    racks.bring_back(1).unwrap();
+    assert_eq!(names(&racks)[..2], [right(1, "Growl"), right(2, "Snarl")]);
+    racks.replace(2, 1).unwrap();
+    racks.replace(3, 2).unwrap();
+    racks.bring_back(1).unwrap();
+    assert_eq!(names(&racks), [right(1, "Growl"), right(3, "Growl")]);
+    // One that was only removed takes no name back.
+    racks.remove(1).unwrap();
+    racks.bring_back(1).unwrap();
+    assert_eq!(names(&racks), [right(1, "Growl"), right(3, "Growl")]);
+}
+
+#[test]
+fn one_that_cant_be_used_is_never_renamed_or_replaced() {
+    let place = Place::new();
+    let newer = GROWL.replace(r#""version":1"#, r#""version":2"#);
+    place.has(1, &newer);
+    place.has(2, "half a li");
+    place.has(3, GROWL);
+    let (racks, _own) = place.starts();
+    let before = names(&racks);
+    let cant = |went| assert!(matches!(went, Err(NotDone::CantUse(_))), "{went:?}");
+    for number in [1, 2] {
+        cant(racks.rename(number, "Snarl"));
+        cant(racks.replace(3, number));
+        cant(racks.replace(number, 3));
+    }
+    // And one that somebody has put there since it was read.
+    fs::write(place.racks().join("3").join(RACK), &newer).unwrap();
+    cant(racks.rename(3, "Snarl"));
+    assert_eq!(names(&racks), before);
+    assert_eq!((place.says("1"), place.says("3")), (newer.clone(), newer));
+    assert_eq!(place.says("2"), "half a li");
+}
+
+/// At each step of replacing one and of bringing it back, what's on the disk then is what dawai finds when it next starts.
+#[test]
+fn a_crash_while_one_is_replaced_leaves_two_and_never_none() {
+    let place = Place::new();
+    let both = |place: &Place| {
+        let (racks, own) = place.starts();
+        let all = names(&racks);
+        drop((racks, own));
+        all
+    };
+    let (racks, own) = place.starts();
+    racks.save(growl()).unwrap();
+    racks.save(growl()).unwrap();
+    drop((racks, own));
+    // Halfway through writing the name.
+    let half = place.racks().join("2").join(format!("{RACK}.new"));
+    fs::write(&half, &GROWL[..70]).unwrap();
+    assert_eq!(both(&place), [right(1, "Growl"), right(2, "Growl 2")]);
+
+    // It has the name, and the older one can't go: nothing may be left of it then.
+    let (racks, own) = place.starts();
+    let removed = place.racks().join(REMOVED);
+    fs::write(&removed, "in the way").unwrap();
+    assert!(matches!(racks.replace(2, 1), Err(NotDone::Couldnt(_))));
+    assert_eq!(names(&racks), [right(1, "Growl"), right(2, "Growl 2")]);
+    assert_eq!(place.says("2"), GROWL.replace("Growl", "Growl 2"));
+    fs::remove_file(&removed).unwrap();
+    // The newer one can't get the name, so the older one stays.
+    let its = place.racks().join("2").join(RACK);
+    fs::rename(&its, place.racks().join("away")).unwrap();
+    assert!(matches!(racks.replace(2, 1), Err(NotDone::Couldnt(_))));
+    fs::rename(place.racks().join("away"), &its).unwrap();
+    assert_eq!(names(&racks), [right(1, "Growl"), right(2, "Growl 2")]);
+    // The same as at first, and a crash once it has the name.
+    racks.0.renames(2, "Growl").unwrap();
+    drop((racks, own));
+    assert_eq!(both(&place), [right(1, "Growl"), right(2, "Growl")]);
+
+    // It's back, and the other hasn't got its own name back yet.
+    let (racks, own) = place.starts();
+    racks.rename(2, "Growl 2").unwrap();
+    racks.replace(2, 1).unwrap();
+    racks.0.list().replaced.clear();
+    racks.bring_back(1).unwrap();
+    drop((racks, own));
+    assert_eq!(both(&place), [right(1, "Growl"), right(2, "Growl")]);
+    assert_eq!(place.says("1"), GROWL);
 }

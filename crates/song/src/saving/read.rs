@@ -1,9 +1,10 @@
 //! Reading a song's files as a crash or anything else left them. Nothing is written here: what has to be put right is
 //! handed to [`Writer`](super::Writer), which does that before anything else.
+use super::beside;
 use super::disk::Disk;
 use super::text::{Line, NotRead, Reader, read_person, read_place, read_record};
 use super::write::{Mend, Start, history_starts};
-use super::{Because, CantOpen, HISTORY, NUMBERS, Note, PEOPLE, SONG, Trouble, VERSION};
+use super::{BESIDE, Because, CantOpen, HISTORY, NUMBERS, Note, PEOPLE, SONG, Trouble, VERSION};
 use crate::aside::Numbers;
 use crate::{Change, Fact, Id, Nodes, People, Records, Song, Who};
 use std::collections::HashSet;
@@ -23,10 +24,16 @@ pub(super) struct Read {
     pub notes: Vec<Note>,
 }
 
+const NOT_KEPT: &str = "What was there is removed, because a name you had before could be in it.";
 const KEPT: &str = "What was there is kept in the song's folder.";
 
 /// Refused if the song itself can't be read, or is from a newer dawai. If it's only the history, it opens with a note.
-pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, CantOpen> {
+/// `renamed`: nothing that can have a person's old name in it is kept.
+pub(super) fn read(
+    disk: &mut impl Disk,
+    nodes: Arc<Nodes>,
+    renamed: bool,
+) -> Result<Read, CantOpen> {
     let mut file = |name: &str| {
         let read = disk.read(name);
         read.map_err(|e| CantOpen::read(name, &e))
@@ -88,17 +95,21 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Cant
     let mut notes = fits.lost.notes(fits.after, last, &changes);
     let people_unread = people_file.filter(|_| people.is_none());
     if people_unread.is_some() {
+        let kept = if renamed { NOT_KEPT } else { KEPT };
         let says = format!(
-            "The list of who worked on this song can't be read, so it's made again from the song's history. {KEPT}"
+            "The list of who worked on this song can't be read, so it's made again from the song's history. {kept}"
         );
         notes.push(Note::new(Trouble::Other, says));
     }
+    let people_unread = people_unread.filter(|_| !renamed);
     let mut people = people.unwrap_or_default();
     let mut everyone: Vec<Who> = everyone.into_iter().collect();
     everyone.sort();
     for who in &everyone {
         people.add_unknown(who);
     }
+    let beside = beside::read(disk.read(BESIDE));
+    notes.extend(beside.note);
     let start = Start {
         records: records.clone(),
         last: changes.last().map_or(last, |c| c.number).max(last),
@@ -108,6 +119,8 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Cant
         mend,
         people,
         people_unread,
+        beside: beside.beside,
+        beside_unread: beside.unread,
     };
     Ok(Read {
         song: Song::opened(records, fits.after, changes, given),

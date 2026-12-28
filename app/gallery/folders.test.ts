@@ -34,7 +34,19 @@ test("the folders have a row each, with what's wrong under the name, and only th
   assert.equal(await folder(page, 2).locator(".count").count(), 0, "not read: not even a number");
   assert.equal(await folder(page, 3).locator(".state").innerText(), "This folder isn’t there now.");
   await folder(page, 3).getByRole("button", { name: "Look again in Old disk" }).waitFor();
+  assert.equal(await panel(page).locator(".goes").count(), 0, "nothing to add over the list of folders");
   await clean(page);
+  // In a narrow window the button goes under the words.
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await settled(page);
+  const words = (await folder(page, 3).locator(".state").boundingBox())!, again = (await folder(page, 3).getByRole("button").boundingBox())!;
+  assert.ok(again.y >= words.y + words.height, "Look again is under the words");
+  await clean(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await folder(page, 1).press("Enter");
+  await panel(page).locator(".goes").waitFor();
+  await page.keyboard.press("Escape");
+  await folder(page, 1).waitFor();
   await panel(page).getByRole("button", { name: "Add a folder" }).click();
   await folder(page, 4).waitFor();
   assert.equal(await page.locator(".notice", { hasText: "dawai only reads" }).count(), 0, "not the first");

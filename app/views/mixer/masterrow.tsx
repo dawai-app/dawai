@@ -8,6 +8,7 @@ import { useConnects } from "../connecting.tsx";
 import { LoudnessButton } from "../loudness.tsx";
 import { typing, wayBack, type Master } from "../model.ts";
 import type { Part } from "../slot.ts";
+import { useMasterMenu } from "./mastermenu.ts";
 import { onMaster } from "./onmaster.ts";
 import { Gone } from "./panel.tsx";
 import "./masterrow.css";
@@ -16,16 +17,17 @@ import "./masterrow.css";
  *  devices. */
 export function MasterRow({ part: { song, now, act }, master: m, selected, open, chosen, onOpen }: {
   part: Pick<Part, "song" | "now" | "act">; master: Master; selected: boolean; open: boolean; chosen?: string; onOpen: (device?: string) => void }) {
-  const connects = useConnects();
+  const connects = useConnects(), named = useMasterMenu(song);
   return (
     <section className={"master-row" + (selected ? " selected" : "")} aria-label="Master" data-drop-track="main">
       <div className="pair-row">
         <div className="master-head">
           {selected && <i className="master-mark" />}
-          <button type="button" className="track-name" data-track-name="main" aria-expanded={open} aria-current={selected || undefined} aria-label="Master: show its sound" onClick={() => onOpen()}>Master</button>
+          <button type="button" className="track-name" data-track-name="main" aria-expanded={open} aria-current={selected || undefined} aria-label="Master: open its panel" onClick={() => onOpen()} {...named.props}>Master</button>
+          {named.menu}
           {m.muted && <Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} />}
           <LoudnessButton now={now} />
-          <Level along="right" select="level:main" name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} />
+          <Level along="right" select="level:main" name="Master level" value={m.level} start={m.levelStart} at={m.levelAt} cabled={m.levelCabled} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} />
         </div>
         <Line song={song} act={act} master={m} chosen={chosen} onPress={onOpen} />
       </div>
@@ -75,7 +77,7 @@ function Line({ song, act, master: m, chosen, onPress }: { song: Part["song"]; a
       <div className="master-devices" ref={list} role="group" aria-label="Master’s devices">
         {items.map((x, i) => (
           <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={[x.bad && "bad", x.coming && "coming", i >= fit && "over"].filter(Boolean).join(" ")} aria-pressed={!!chosen && x.holds.includes(chosen)}
-            aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
+            aria-label={x.label} data-some-new={x.someNew} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
             {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
           </button>
         ))}

@@ -1,9 +1,9 @@
-//! What's saved beside the song: its people, and its recordings.
+//! What's saved beside the song: its people, its recordings, and the lines for History that are no change.
 use crate::common::by;
 use crate::common::disk::{Left, Pretend};
 use crate::{is_same, lines, open, rename, spoil};
 use song::saving::testing::Steps;
-use song::saving::{Disk, Ending};
+use song::saving::{Beside, BesideLine, Did, Disk, Ending};
 use song::*;
 use time::Ticks;
 
@@ -88,6 +88,79 @@ fn lost_people_dont_stop_the_song() {
         assert_eq!(notes, []);
         assert_eq!(steps.people, people);
     }
+}
+
+/// Whether this is in any file on the disk, whatever the file is called.
+fn is_anywhere(disk: &mut Pretend, text: &str) -> bool {
+    disk.files("").iter().any(|name| {
+        let all = String::from_utf8_lossy(disk.file(name)).into_owned();
+        all.contains(text)
+    })
+}
+
+/// They may not want it passed on. An agent's go on working, and so does the name of anyone else.
+#[test]
+fn a_persons_old_name_goes_when_the_song_is_opened() {
+    let (song, _, mut disk) = with_people();
+    let ben = r#""before":["Old Ben"],"is":"person"},"#;
+    let ben = format!("{{\"id\":\"person\",\"name\":\"Ben\",{ben}");
+    let mut all = lines(&mut disk, PEOPLE);
+    all[1] = [ben.as_bytes(), b"\n"].concat(); // as an older dawai left it
+    *disk.file(PEOPLE) = all.concat();
+    assert!(is_anywhere(&mut disk, "Old Ben"));
+    let (opened, mut steps, notes) = open(disk).unwrap();
+    assert_eq!(notes, []);
+    is_same(&song, &opened);
+    assert!(!is_anywhere(steps.disk(), "Old Ben"));
+    assert_eq!(steps.people.get(&Who::new("person")).unwrap().name, "Ben");
+    let one = steps.people.agent_called("Juniper").unwrap();
+    assert_eq!(one.before, ["Juniper", "Moss"]);
+}
+
+/// Also what's in a list that can't be read, one that was kept beside it before, and one that a crash left half written. Wherever
+/// a crash comes, the song opens, and then it's gone.
+#[test]
+fn once_a_person_is_renamed_no_damaged_list_has_their_old_name() {
+    const OLD: &str = "Old Ana";
+    let (song, _, mut disk) = with_people();
+    let damaged = format!("{{\"id\":\"person\",\"name\":\"{OLD}\",?");
+    *disk.file(PEOPLE) = damaged.clone().into_bytes();
+    for name in [
+        "people.json.new",
+        "people-unread-1.json",
+        "people-unread-12.json",
+        "people-unread-2.json.new",
+        "people-unread-mine.json",
+    ] {
+        let text = match name {
+            "people-unread-mine.json" => "someone put it there",
+            _ => &damaged,
+        };
+        disk.write(name, text.as_bytes()).unwrap();
+        disk.sync(name).unwrap();
+    }
+    disk.sync_names("").unwrap();
+
+    // For anyone else all is as it was.
+    let (_, mut steps, _) = open(disk.clone()).unwrap();
+    assert!(steps.disk().has("people-unread-12.json"));
+    assert!(is_anywhere(steps.disk(), OLD));
+
+    let renamed = |disk| Steps::open_as(disk, crate::common::all_nodes(), true).unwrap();
+    let (opened, mut steps, notes) = renamed(disk.recording());
+    is_same(&song, &opened);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].says.contains("is removed"), "{notes:?}");
+    assert!(!is_anywhere(steps.disk(), OLD));
+    assert!(steps.disk().has("people-unread-mine.json"));
+    let mut looked = 0;
+    crashes(&mut steps, |_, disk| {
+        let (opened, mut steps, _) = renamed(disk);
+        is_same(&song, &opened);
+        assert!(!is_anywhere(steps.disk(), OLD));
+        looked += 1;
+    });
+    assert!(looked > 10, "{looked}");
 }
 
 /// Whoever is only in a part of the history that can't be kept is still known, so nobody gets their id.
@@ -477,4 +550,184 @@ fn the_bars_that_a_change_moved_are_saved_with_it() {
     let (opened, ..) = open(disk).unwrap();
     is_same(&song, &opened);
     assert_eq!(says(&opened), should);
+}
+
+const BESIDE: &str = "beside.jsonl";
+const UNREAD: &str = "beside-unread-1.jsonl";
+
+/// This agent saved a rack after this change.
+fn saved_rack(after: u64, who: &str, rack: &str) -> BesideLine {
+    BesideLine {
+        after,
+        date: 1_798_453_200_000,
+        who: Who::new(who),
+        name: Some("Moss".into()),
+        did: Did::SavedRack(rack.into()),
+    }
+}
+
+fn racks(beside: &Beside) -> Vec<&str> {
+    let lines = beside.lines().map(|(_, line)| match &line.did {
+        Did::SavedRack(rack) => &**rack,
+    });
+    lines.collect()
+}
+
+/// A song with two changes and a line after the first, closed.
+fn with_a_line() -> (Song, Pretend) {
+    let (mut song, mut steps) = new_song();
+    let one = rename(&mut song, "One");
+    steps.beside.add(saved_rack(one, "a7", "Growl 2"));
+    rename(&mut song, "Two");
+    (song.clone(), steps.close(&song).unwrap())
+}
+
+#[test]
+fn a_line_that_is_no_change_is_there_again() {
+    let (song, mut disk) = with_a_line();
+    let file = "{\"dawai\":\"beside\",\"version\":1}\n{\"after\":1,\"date\":1798453200000,\"who\":\"a7\",\"name\":\"Moss\",\"saved_rack\":\"Growl 2\"}\n";
+    assert_eq!(String::from_utf8_lossy(disk.file(BESIDE)), file);
+    assert_eq!(lines(&mut disk, "history.jsonl").len(), 3);
+    let (opened, mut steps, notes) = open(disk).unwrap();
+    is_same(&song, &opened);
+    assert_eq!(notes, []);
+    let there: Vec<_> = steps.beside.lines().collect();
+    assert_eq!(there, [(1, &saved_rack(1, "a7", "Growl 2"))]);
+
+    // A person's name is never in it: they can change it, and then the old one mustn't stay.
+    steps.beside.add(saved_rack(2, "p1", "A \"B\" \\ é\n"));
+    steps.write_beside().unwrap();
+    let (_, steps, _) = open(steps.close(&opened).unwrap()).unwrap();
+    let names = steps.beside.lines().map(|(_, line)| line.name.is_some());
+    assert_eq!(names.collect::<Vec<_>>(), [true, false]);
+    assert_eq!(racks(&steps.beside), ["Growl 2", "A \"B\" \\ é\n"]);
+}
+
+#[test]
+fn a_song_without_such_lines_has_no_file_for_them() {
+    let (mut song, steps) = new_song();
+    rename(&mut song, "One");
+    let disk = steps.close(&song).unwrap();
+    assert!(!disk.has(BESIDE));
+    let (song, steps, notes) = open(disk).unwrap();
+    assert_eq!(notes, []);
+    assert!(!steps.close(&song).unwrap().has(BESIDE));
+}
+
+/// They stay in their places, as they were written, and count towards how many are kept.
+#[test]
+fn a_kind_of_line_that_isnt_known_is_kept_and_not_shown() {
+    let (_, mut disk) = with_a_line();
+    let newer = [
+        r#"{"after":1, "date":5,"who":"a7","did":{"some":["thing"]}}"#,
+        r#"{"after":1,"date":5,"who":"a7","saved_rack":"Dust","in":"t4"}"#,
+        r#"{"saved_rack":7}"#,
+    ];
+    for line in newer {
+        disk.file(BESIDE).extend([line.as_bytes(), b"\n"].concat());
+    }
+    let before = disk.file(BESIDE).clone();
+    let (song, mut steps, notes) = open(disk).unwrap();
+    assert_eq!(notes, []);
+    assert_eq!(racks(&steps.beside), ["Growl 2"]);
+    steps.beside.add(saved_rack(2, "a7", "Last"));
+    let mut disk = steps.close(&song).unwrap();
+    assert!(disk.file(BESIDE).starts_with(&before));
+    let (song, mut steps, _) = open(disk).unwrap();
+    assert_eq!(racks(&steps.beside), ["Growl 2", "Last"]);
+    for n in 0..197 {
+        steps.beside.add(saved_rack(2, "a7", &n.to_string()));
+    }
+    let mut disk = steps.close(&song).unwrap();
+    let all = lines(&mut disk, BESIDE);
+    assert_eq!(all.len(), 201);
+    // The two oldest went.
+    assert!(all[1].starts_with(newer[1].as_bytes()), "{:?}", all[1]);
+    let (_, steps, _) = open(disk).unwrap();
+    assert_eq!(racks(&steps.beside).len(), 198);
+}
+
+/// Damaged, cut off anywhere, or something else altogether.
+#[test]
+fn whatever_is_in_the_file_the_song_opens() {
+    let (song, mut disk) = with_a_line();
+    let whole = disk.file(BESIDE).clone();
+    let first = whole.iter().position(|byte| *byte == b'\n').unwrap() + 1;
+    let mut spoiled: Vec<Vec<u8>> = (0..whole.len())
+        .filter(|end| *end != first) // that's a file without lines
+        .map(|end| whole[..end].to_vec())
+        .collect();
+    let with = |line: &[u8]| [&whole, line, b"\n"].concat();
+    spoiled.extend([
+        with(b"\xff\xfe"),
+        with(b"[1]"),
+        with("[".repeat(100_000).as_bytes()),
+        b"\n\n".to_vec(),
+        b"{\"dawai\":\"people\",\"version\":1,\"people\":[]}\n".to_vec(),
+        vec![0; 4_096],
+    ]);
+    for spoiled in spoiled {
+        let mut disk = disk.clone();
+        *disk.file(BESIDE) = spoiled.clone();
+        let history = disk.file("history.jsonl").clone();
+        let (opened, mut steps, notes) = open(disk).unwrap();
+        is_same(&song, &opened);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].says.contains(BESIDE), "{notes:?}");
+        assert_eq!(racks(&steps.beside), [""; 0]);
+        // It's put aside, and the next line goes in a new one.
+        assert_eq!(*steps.disk().file(UNREAD), spoiled);
+        assert_eq!(*steps.disk().file("history.jsonl"), history);
+        steps.beside.add(saved_rack(2, "a7", "Dust"));
+        let (_, steps, notes) = open(steps.close(&opened).unwrap()).unwrap();
+        assert_eq!(notes, []);
+        assert_eq!(racks(&steps.beside), ["Dust"]);
+    }
+}
+
+#[test]
+fn a_file_from_a_newer_dawai_is_left_alone() {
+    let (_, mut disk) = with_a_line();
+    for newer in [
+        "{\"dawai\":\"beside\",\"version\":2}\nwhatever it is, also without an end",
+        "{\"dawai\":\"beside\",\"version\":1,\"more\":true}\n{\"after\":1}\n",
+    ] {
+        *disk.file(BESIDE) = newer.as_bytes().to_vec();
+        let (mut song, mut steps, notes) = open(disk.clone()).unwrap();
+        assert_eq!(notes, []);
+        assert_eq!(racks(&steps.beside), [""; 0]);
+        rename(&mut song, "Three");
+        // It's shown for as long as the song is open.
+        steps.beside.add(saved_rack(3, "a7", "Dust"));
+        assert_eq!(racks(&steps.beside), ["Dust"]);
+        let mut disk = steps.close(&song).unwrap();
+        assert_eq!(*disk.file(BESIDE), newer.as_bytes());
+        assert!(!disk.has(UNREAD));
+    }
+}
+
+/// After a crash it's the old file or the new one, and nothing is wrong with the song.
+#[test]
+fn a_crash_leaves_the_lines_from_before_or_after() {
+    let (song, disk) = with_a_line();
+    let (_, mut steps, _) = open(disk).unwrap();
+    steps.disk().moments = Some(vec![]);
+    steps.beside.add(saved_rack(2, "a7", "Dust"));
+    steps.write_beside().unwrap();
+    let moments = steps.disk().moments.take().unwrap();
+    assert!(moments.len() >= 4, "{}", moments.len());
+    let mut seen = [0; 2];
+    for moment in moments {
+        for way in 0..moment.ways() {
+            for left in [Left::Part(0), Left::Part(50), Left::Empty, Left::SecondHalf] {
+                let (opened, steps, notes) = open(moment.crash(way, left)).unwrap();
+                is_same(&song, &opened);
+                assert_eq!(notes, []);
+                let racks = racks(&steps.beside);
+                assert_eq!(racks[0], "Growl 2");
+                seen[racks.len() - 1] += 1;
+            }
+        }
+    }
+    assert!(seen.iter().all(|times| *times > 0), "{seen:?}");
 }

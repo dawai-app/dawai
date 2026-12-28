@@ -522,6 +522,25 @@ test("turning automation back on is a line in What's happened, whoever did it, w
   assert.deepEqual(texts, ["re-enabled automation. Moss’s fade on a setting ended.", "re-enabled automation for a track. Your fade on a setting ended. You had hold of a setting, so its automation stayed off."]);
 });
 
+test("an agent saving a rack is a line in History, after the change before it, and it's there when the window comes back", async () => {
+  const { pretend, ids, dawai } = await start(), lines = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).happened.map((e) => [e.who.name, e.text, e.edit]);
+  pretend.say({ is: "people", people: (pretend.people = [{ id: "p1", name: "You", person: true }, { id: "a2", name: "Moss", person: false }]) });
+  pretend.by("a2", { set: ids.track as never, field: "colour", now: 7 });
+  const before = lines();
+  pretend.savesRack("a2", "Growl 2", "An old name");
+  const saved = ["Moss", "saved the rack Growl 2 to the browser", false];
+  await settled();
+  assert.deepEqual(lines(), [saved, ...before]);
+  pretend.by("a2", { set: ids.track as never, field: "name", now: "Low" });
+  pretend.savesRack("a9", "Dust", "Fern"); // not among the people any more
+  await settled();
+  const all = lines(), gone = ["Fern", "saved the rack Dust to the browser", false];
+  assert.deepEqual([all[0], ...all.slice(2)], [gone, saved, ...before]);
+  pretend.cut();
+  while (dawai.known().state !== "on") await settled();
+  assert.deepEqual(lines(), all);
+});
+
 test("two compressors on one track listen to different things, and changing one leaves the other", async () => {
   const w = new Writing(), kick = w.track("Kick", 1), snare = w.track("Snare", 2), bass = w.track("Bass", 3), one = w.node(bass.track, "compressor"), two = w.node(bass.track, "compressor");
   w.cable(one, two); w.cable(two, bass.mute); w.cable(kick.track, one, "trigger", { tap: "after" }); w.cable(snare.track, two, "trigger", { tap: "raw" });

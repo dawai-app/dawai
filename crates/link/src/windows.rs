@@ -92,13 +92,19 @@ const TAKES: &[&str] = &[
     "cancel_measure",
     "file",
     "folders",
+    "change_racks",
     "chosen",
     "here",
     "racks",
+    "readings",
+    "your_name",
+    "swings",
 ];
 /// Settings in one drag.
 const MOST_TURNED: usize = 64;
-const ONE_OF_THEM: &str = "it takes `sound`, `sample` or `in_folder`, one of them";
+const ONE_OF_THEM: &str = "it takes `sound`, `sample`, `in_folder` or `saved`, one of them";
+/// The nodes whose numbers one window can watch.
+const MOST_WATCHED: usize = 64;
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
 /// How long what's searched for can be, and what kinds of thing can be asked for alone. `tools` has the same for agents.
@@ -255,6 +261,12 @@ pub struct Windows {
     files: Vec<(u64, Line, String)>,
     /// Someone has asked how loud the tracks are since the first of those came.
     listening: bool,
+    /// What all of them watch, as dawai knows it.
+    watched: BTreeSet<Id>,
+    /// What they draw of those may not be at rest: they were last told of a number, or watch other nodes since.
+    reads: bool,
+    /// Where they were last told that cables have the settings of those.
+    swings: Map<String, Json>,
     /// Something was still sounding when they were last told.
     sounds: bool,
     /// When something was last heard.
@@ -267,6 +279,8 @@ pub struct Windows {
     loading_told: Option<Instant>,
     /// Which list of saved racks they were told last.
     racks_known: u64,
+    /// The edition of the lines beside the song's history that they were told last.
+    beside_known: Option<u64>,
     /// More has loaded since then.
     owes_loading: bool,
     /// What they were last told of where it is.
@@ -289,6 +303,8 @@ pub struct Windows {
     opening: Weak<()>,
     /// Is there while a new key for agents is being made for any of them.
     making_a_key: Weak<()>,
+    /// Is there while the person's name is being changed for any of them.
+    naming: Weak<()>,
     /// How long a window waits for either.
     waits: Duration,
 }
@@ -301,6 +317,8 @@ struct Window {
     /// The last request that got here.
     until: u64,
     answers: VecDeque<Given>,
+    /// The nodes whose numbers it shows.
+    watches: Vec<Id>,
     /// The drags that are under way in it, and where each has its settings.
     hands: BTreeMap<String, Vec<Step>>,
     /// Is there while the songs are being listed for it.
@@ -390,6 +408,9 @@ impl Windows {
             places: vec![],
             files: vec![],
             listening: false,
+            watched: BTreeSet::new(),
+            reads: false,
+            swings: Map::new(),
             sounds: false,
             moving: SettingsNow::default(),
             clipped: 0,
@@ -402,11 +423,13 @@ impl Windows {
             loading_told: None,
             owes_loading: false,
             racks_known: 0,
+            beside_known: None,
             told: None,
             names: 0,
             wants: vec![],
             opening: Weak::new(),
             making_a_key: Weak::new(),
+            naming: Weak::new(),
             waits: songs::MOST,
         }
     }
@@ -564,6 +587,8 @@ impl Windows {
 
     /// For a window that can't do it any more. What its hands did is kept, as if they had let go there.
     fn lets_go(&mut self, window: usize, dawai: &mut impl Dawai) {
+        self.windows[window].watches.clear();
+        self.watch(dawai);
         dawai.lets_go_of_notes(self.windows[window].line);
         // Nobody else could ever give the tempo back while a hand is on it.
         if self.takes_its_hand_off_the_tempo(window) {
@@ -573,6 +598,16 @@ impl Windows {
             let ask = Ask::person(self.by(dawai)).in_group(&group);
             // If it can't be done, such as when the node is gone, nobody is there to be told.
             let _ = dawai.lets_go(last, ask);
+        }
+    }
+
+    /// dawai hears which nodes all the windows watch together, if that's different.
+    fn watch(&mut self, dawai: &mut impl Dawai) {
+        let each = self.windows.iter().flat_map(|window| &window.watches);
+        let all: BTreeSet<Id> = each.copied().collect();
+        if all != self.watched {
+            dawai.watches(&all);
+            self.watched = all;
         }
     }
 
@@ -655,6 +690,7 @@ impl Windows {
                 to: None,
                 until: 0,
                 answers: VecDeque::new(),
+                watches: vec![],
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
                 exporting: Weak::new(),
@@ -771,6 +807,7 @@ impl Windows {
             measuring: measuring::told(dawai.measurement().as_ref()),
             louder: messages::louder(stage.song().records().final_mix_louder()),
             failed: messages::failed(&dawai.failed()),
+            your_name: dawai.your_name().into(),
             ..self.now.clone()
         };
         // While a song opens, each recording that arrives makes another list of all that are left.
@@ -790,6 +827,11 @@ impl Windows {
         if let Some((known, racks)) = dawai.racks(self.racks_known) {
             now.racks = Arc::new(racks::told(&racks));
             self.racks_known = known;
+        }
+        let beside = dawai.beside();
+        if self.beside_known != Some(beside.edition()) {
+            now.beside = Arc::new(messages::beside(beside));
+            self.beside_known = Some(beside.edition());
         }
         now.saving = messages::saving(&dawai.saving());
         now.troubles = messages::troubles(&dawai.troubles());
@@ -822,6 +864,7 @@ impl Windows {
         let recording = now.recording_since(&self.now);
         let tempo_taken = now.tempo_taken_since(&self.now);
         let turned_on = now.turned_on_since(&self.now);
+        let beside = now.beside_since(&self.now);
         let given = now.given_since(&self.now);
         let not_loaded = now.not_loaded_since(&self.now);
         let players = now.players_since(&self.now);
@@ -850,6 +893,7 @@ impl Windows {
         all.extend(recording.map(|text| (None, Text::new(text.into()))));
         all.extend(tempo_taken.map(|text| (None, Text::new(text.into()))));
         all.extend(turned_on.map(|text| (None, Text::new(text.into()))));
+        all.extend(beside.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
         all.extend(not_loaded.map(|text| (None, Text::new(text.into()))));
         all.extend(players.map(|text| (None, Text::new(text.into()))));
@@ -959,7 +1003,13 @@ impl Windows {
     /// Whether something may still ring after a pause, for anyone who wants to know.
     pub fn may_ring(&self) -> bool {
         let lately = |heard: Instant| heard.elapsed() < Self::RINGS;
-        self.want_places() && (self.sounds || self.heard.is_some_and(lately))
+        self.want_places() && (self.sounds || self.reads || self.heard.is_some_and(lately))
+    }
+
+    /// Whether cables have settings of what's in sight, which can move while the song stands still: with a macro, or an LFO that's
+    /// free. Then [`Windows::tell_place`] looks as often as while it plays, and only says something if one has.
+    pub fn may_swing(&self) -> bool {
+        self.want_places() && !self.swings.is_empty()
     }
 
     /// Whether [`Windows::tell_place`] may have something to tell although nothing plays.
@@ -974,13 +1024,14 @@ impl Windows {
 
     /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
     /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
-    /// silent, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
+    /// silent, if a cable moves a setting of what's in sight, and if such a setting is elsewhere than they know, such as after a jump, or something else has it. And if Master has
     /// clipped since, or a window has come that doesn't know it did.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
         self.tell_keeps(dawai);
         let mut levels = messages::levels(&dawai.levels());
-        if !std::mem::replace(&mut self.listening, true) {
+        let listened = std::mem::replace(&mut self.listening, true);
+        if !listened {
             levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
         }
         // After the levels, which count it. What nobody listened to counts too.
@@ -1005,6 +1056,23 @@ impl Windows {
         {
             return;
         }
+        // Only taken now: what isn't told above is still there the next time.
+        let read = dawai.readings();
+        let mut readings = messages::readings(&read.shown);
+        let mut swings = messages::swings(&read.swings);
+        if !listened || !(now.is_playing || sounds) {
+            readings.clear(); // no more messages may come, so this one says that everything is at rest
+        }
+        if !listened && now.is_playing {
+            swings.clear(); // from long ago too
+        }
+        // As with the levels above: nothing has been played since, so what they were told still holds.
+        let holds =
+            now.is_playing && !sounds && is_between && readings.is_empty() && swings.is_empty();
+        let comes_to_rest = !holds && self.reads && readings.is_empty();
+        self.reads = holds && self.reads || !readings.is_empty();
+        let has_swung = !holds && self.swings != swings;
+        let readings = (!holds).then_some([&readings, &swings]);
         self.told = Some(now.clone());
         if sounds {
             self.heard = Some(Instant::now());
@@ -1016,12 +1084,23 @@ impl Windows {
         let has_news = !(moving.moving.is_empty() && moving.waits.is_empty()) || clipped > 0;
         let is_new = std::mem::take(&mut self.is_new) && has_news;
         let has_moved = moving != self.moving;
-        let is_news = sounds || before || is_new || has_moved || has_clipped || has_new_tempo;
+        let is_news = sounds
+            || before
+            || comes_to_rest
+            || has_swung
+            || is_new
+            || has_moved
+            || has_clipped
+            || has_new_tempo;
         if !(now.is_playing || is_news) {
             return;
         }
-        let text = Text::new(messages::place_now(&now, &levels, clipped, loud, &moving).into());
+        let text =
+            Text::new(messages::place_now(&now, &levels, readings, clipped, loud, &moving).into());
         (self.moving, self.clipped) = (moving, clipped);
+        if !holds {
+            self.swings = swings;
+        }
         for (_, to) in &self.places {
             to.newest(text.clone());
         }
@@ -1040,7 +1119,7 @@ impl Windows {
     }
 
     fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
-        // Two things have no number, because nothing comes of them that a window would want to know.
+        // Three things have no number, because nothing comes of them that a window would want to know.
         match ask.get("is").and_then(Json::as_str) {
             Some("chosen") => {
                 self.chose = Some(self.windows[window].line);
@@ -1048,6 +1127,16 @@ impl Windows {
                 return dawai.chooses(what);
             }
             Some("here") => return dawai.a_person_is_here(),
+            Some("watches") => {
+                let all = ask.get("nodes").and_then(Json::as_array);
+                let ids = all.into_iter().flatten().filter_map(Json::as_str);
+                let nodes = ids.filter_map(|id| id.parse::<Id>().ok());
+                let nodes = nodes.filter(|id| id.kind() == Kind::Node);
+                self.windows[window].watches = nodes.take(MOST_WATCHED).collect();
+                // So while nothing plays, one message says that what has come into sight is at rest.
+                self.reads |= !self.windows[window].watches.is_empty();
+                return self.watch(dawai);
+            }
             _ => {}
         }
         let Some(number) = ask.get("ask").and_then(Json::as_u64) else {
@@ -1062,10 +1151,14 @@ impl Windows {
             self.keep(window, number, Said::Waits { change, since });
             return self.tell(dawai, None);
         }
-        if let Some(wants) = in_folder(&ask) {
-            let went = wants.and_then(|(note, sound)| {
+        if let Some(wants) = read_first(&ask) {
+            let went = wants.and_then(|(note, sound, is_rack)| {
                 let note = (self.windows[window].line, note);
-                dawai.try_in_folder(note, sound).map(|()| note)
+                let went = match is_rack {
+                    true => dawai.try_rack(note, sound),
+                    false => dawai.try_in_folder(note, sound),
+                };
+                went.map(|()| note)
             });
             return match went {
                 Ok(note) => {
@@ -1136,6 +1229,10 @@ impl Windows {
             OfSongs::NewKey => (
                 &mut self.making_a_key,
                 "A new key is being made already. Try again in a moment.",
+            ),
+            OfSongs::YourName(_) => (
+                &mut self.naming,
+                "Your name is being changed already. Try again in a moment.",
             ),
             OfSongs::Open(_) | OfSongs::New(_) | OfSongs::Copy(_) => (
                 &mut self.opening,
@@ -1792,18 +1889,21 @@ impl Windows {
 /// What a window's menu shows it under: instruments, effects, recordings, or none of them.
 fn sort_shown(is: Is) -> usize {
     match is {
-        Is::Node(Sort::Source) | Is::Sound => 0,
+        Is::Node(Sort::Source) | Is::Sound | Is::SavedRack => 0,
         Is::Node(Sort::Effect) => 1,
         Is::Sample => 2,
         Is::Node(Sort::Control) | Is::NoteTool | Is::Help => 3,
     }
 }
 
-/// If it's about trying a sound from a folder: the window's number for the note, and which sound. An error says what's wrong with it.
-fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), String>> {
+/// If it's about trying a sound that has to be read first: the window's number for the note, which sound, and whether that's a saved
+/// rack and not one from a folder. An error says what's wrong with it.
+fn read_first(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder, bool), String>> {
     let is_it = ask.get("is").and_then(Json::as_str) == Some("try_sound");
-    let sound = ask.get("in_folder").filter(|_| is_it)?;
-    let one_of_them = ask.get("sound").is_none() && ask.get("sample").is_none();
+    let (folder, rack) = (ask.get("in_folder"), ask.get("saved"));
+    let sound = folder.or(rack).filter(|_| is_it)?;
+    let all = [folder, rack, ask.get("sound"), ask.get("sample")];
+    let one_of_them = all.into_iter().flatten().count() == 1;
     let Some(sound) = sound.as_u64().filter(|_| one_of_them) else {
         return Some(Err(ONE_OF_THEM.into()));
     };
@@ -1814,7 +1914,7 @@ fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), Strin
             pitch,
             velocity,
         };
-        (note, sound)
+        (note, sound, rack.is_some())
     }))
 }
 

@@ -54,7 +54,7 @@ test("a new track: its name is ready to type, it says it has no sound, and one u
   assert.deepEqual(faults, []);
 });
 
-test("delete says who lost their trigger, the keyboard goes to the next name, and an agent's delete of the track that's shown says who", async () => {
+test("delete says who lost their sidechain, the keyboard goes to the next name, and an agent's delete of the track that's shown says who", async () => {
   const { page, faults } = await open(), [drums, bass] = [await id(page, "Drums"), await id(page, "Bass")];
   await page.evaluate(([drums, bass]) => {
     const p = (window as unknown as Its).pretend, box = [...p.song.values()].find((x) => x.kind === "node" && x.in === bass && !("own" in x && x.own))!;
@@ -71,7 +71,7 @@ test("delete says who lost their trigger, the keyboard goes to the next name, an
   }, [drums, bass]);
   await name(page, "Drums").focus();
   await page.keyboard.press("Backspace");
-  await says(page, "Removed Drums and its 2 clips. Bass lost its trigger. Bass now goes nowhere, so it’s silent.");
+  await says(page, "Removed Drums and its 2 clips. Bass lost its sidechain. Bass now goes nowhere, so it’s silent.");
   await answered(page);
   assert.equal(await focused(page), "Bass");
   await page.keyboard.press("Enter"); // opens it

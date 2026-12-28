@@ -28,7 +28,7 @@ const measured = async (page: Page, loudness: number) => {
 /** The limiter's own box, in Master's Sound tab beside the panel. */
 const shows = async (page: Page) => {
   await page.keyboard.press("Escape"); // or the panel lies over what's pressed
-  await page.getByRole("button", { name: "Master: show its sound" }).click();
+  await page.getByRole("button", { name: "Master: open its panel" }).click();
   await page.locator(".editor").getByRole("tab", { name: "Sound", exact: true }).click();
   await page.locator(".editor .patch").waitFor();
   return page.locator(".editor .patch");

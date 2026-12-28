@@ -131,6 +131,7 @@ function Panel({ song, now, act, saved, onExport, onAbout }: { song: Song; now: 
           {no && !others.some((s) => s.name === no.name) && wrong}
           {looks && <p className="dim" role="status">Looking for your songs…</p>}
           {all && "wrong" in all && <p className="problem" role="alert">{all.wrong}</p>}
+          <hr />
           <button type="button" className="one new-song" data-item {...wait} onClick={() => field()}>New song</button>
           {onExport && <button type="button" className="one" data-item {...wait} onClick={() => !going && onExport()}>Export…</button>}
           <button type="button" className="one" data-item {...wait} onClick={() => !going && onAbout()}>About this song…</button>

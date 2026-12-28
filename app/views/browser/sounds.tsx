@@ -1,10 +1,11 @@
 // The browser: dawai's instruments and effects and the song's samples, each with Add, all of them or one category. An instrument or a
-// sample also has Use, which puts it in place of the chosen track's sound. It says where one will go. Every row has a
+// sample also has Use, which puts it in place of the chosen track's sound; a saved rack's row has no room for it, so
+// there it's only in the menu. It says where one will go. Every row has a
 // menu with all that can be done to it, and a recording's also has Rename and Remove. In a narrow window that menu is
 // where Use and the rest are, and a row has only Add.
 // Pressing a row chooses it and plays it, without putting it in the song. Pressing again, or another row, stops it. A
 // row's buttons stand on the chosen one and on the one that has the keyboard. "Playing" stands on it for as long as it's
-// heard, and a drum plays again at every press.
+// heard, and a drum plays again at every press. A saved instrument rack is heard too, from a dawai that can.
 // A row is also dragged into the song: see carry.ts. The foot shows the last one that was listened to: see foot.tsx.
 // dawai does the searching: the window only drops what can’t be added here, and what another category has. One or two
 // letters it looks for itself: see short.ts.
@@ -88,7 +89,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       if (got?.id) landed(got.id);
       return;
     }
-    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at, instead, drop?.place, drop?.row);
+    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number } | { saved: number }>, at, instead, drop?.place, drop?.row);
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (made?.id) landed(made.id);
   };
@@ -122,7 +123,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
     carry(e, {
       name: i.name, begin: () => now.current.hush(),
-      aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
+      aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop),
+        now.current.song.modules?.some((m) => m.id === i.id && m.once) ? i.name : undefined),
     });
   };
   const asked = act.find && text.trim() ? text : undefined;
@@ -183,6 +185,12 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     ...recordings.map((r): Item => ({ id: r.id, name: r.name, about: r.seconds === undefined ? "Sample" : length(r.seconds), kind: "Sample", group: "This song", what: { sample: r.id }, ...(r.seconds !== undefined && !r.loops && { heard: r.seconds * 1000 }) })),
   ];
   const items = [...ours, ...files];
+  // The saved racks are dawai's list. The window looks through it itself.
+  const saved = song.savedRacks, racks = saved?.how === "read" ? saved.racks : [];
+  // The instrument racks that a press plays, from a dawai that can. They're kept apart: their rows have their own menu and drag.
+  const heardRacks: Item[] = !act.audition || !act.renameSavedRack ? [] : racks.filter((r) => r.sort === "instrument" && !r.wrong)
+    .map((r) => ({ id: `rack-${r.saved}`, name: rackName(r), about: "", kind: "Instrument rack", group: "Racks", what: { saved: r.saved } }));
+  const heard = [...items, ...heardRacks];
   // "Show it" after saving one: there, with the row chosen.
   useEffect(() => {
     if (shown === undefined) return;
@@ -209,15 +217,14 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   useEffect(() => { if (near) setAnswer({ ...near, found: near.found.map((i) => ({ is: "sound", id: i.id, name: i.name })) }); }, [asked]);
   const got = near ?? answer;
   const searching = asked !== undefined && got !== undefined;
-  // The saved racks are dawai's list. The window looks through it itself.
-  const saved = song.savedRacks, racks = saved?.how === "read" ? saved.racks : [];
   const rackRows = !saved || (only !== "All" && only !== "Racks") ? [] : searching ? racks.filter((r) => finds(r, asked)) : racks;
   const racked = headings(rackRows);
   const all = searching && "found" in got ? got.found.flatMap((f) => ours.filter((i) => i.id === f.id)) : [], found = all.filter(shows);
   // dawai cuts off each category at 50. So with fewer of the chosen one, all of it is here.
   const more = searching && "more" in got && (only === "All" || found.length >= 50) ? got.more : 0;
   // What the chosen row says of it.
-  const says = chosen?.plays ? "Playing" : chosen && items.find((i) => i.id === chosen.id)?.group !== "Effects" ? (silent ? "Unmute first" : chosen.said) : undefined;
+  const picked = chosen && heard.find((i) => i.id === chosen.id);
+  const says = chosen?.plays ? "Playing" : picked && picked.group !== "Effects" ? (silent ? "Unmute first" : chosen!.said) : undefined;
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // In a search, what it is and then what it does, unless that only says the same.
@@ -239,9 +246,9 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         ]} />
     );
   };
-  // A press on a saved rack only chooses it: nothing says that it could be heard.
+  // What can be heard is played: see `heard`. Any other saved rack is only chosen.
   const pressRow = (row: Element) => {
-    const i = items.find((i) => `sound-${i.id}` === row.id);
+    const i = heard.find((i) => `sound-${i.id}` === row.id);
     if (i) return press(i);
     hush();
     setRefused(undefined);
@@ -249,7 +256,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   };
   // A recording that's removed, or a row that a search leaves out, is heard no more.
   const listedFiles = only === "Folders" || (only === "All" && searching) ? files : [];
-  const listed = [...(searching && only !== "Folders" ? found : items.filter(shows)), ...listedFiles].some((i) => i.id === chosen?.id);
+  const listed = [...(searching && only !== "Folders" ? found : items.filter(shows)), ...listedFiles].some((i) => i.id === chosen?.id) || rackRows.some((r) => `rack-${r.saved}` === chosen?.id);
   // Only one that leaves: the foot can play a sound whose row isn't here.
   const stood = useRef<{ id?: string; listed?: boolean }>({});
   useEffect(() => {
@@ -258,8 +265,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (chosen && !listed && before.id === chosen.id && before.listed) hush(); // also a drum that still rings
   }, [chosen?.id, listed]);
   // What the foot shows, as it's called now. A recording that's gone from the song leaves the foot as in the beginning.
-  const footed = last && (items.find((i) => i.id === last.item.id) ?? last.item);
-  const removed = last !== undefined && "sample" in last.item.what && !recordings.some((r) => r.id === last.item.id);
+  const footed = last && (heard.find((i) => i.id === last.item.id) ?? last.item);
+  const removed = last !== undefined && (("sample" in last.item.what && !recordings.some((r) => r.id === last.item.id)) || ("saved" in last.item.what && !heardRacks.some((i) => i.id === last.item.id)));
   useEffect(() => {
     if (!removed) return;
     if (chosen?.id === last!.item.id) hush();
@@ -300,21 +307,23 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       { name: "Add", cannot: noTrack(r), onPress: () => void addRack(r) },
       ...(has && r.sort === "instrument" ? [{ name: `Use on ${has.name}`, onPress: () => void addRack(r, true) }] : []),
     ] : []),
+    ...(act.renameSavedRack && !r.wrong ? [{ name: "Rename", onPress: () => setRenaming(`rack-${r.saved}`) }] : []),
     { name: "Remove", onPress: () => void remove(`rack-${r.saved}`, () => act.removeSavedRack!(r.saved)) },
   ];
   const rackMenued = menu && racks.find((r) => `rack-${r.saved}` === menu.id);
   const menued = menu && items.find((i) => i.id === menu.id);
   const rackOf = (r: SavedRack) => {
+    const naming = renaming === `rack-${r.saved}` && !r.wrong && !!act.renameSavedRack;
     const id = `rack-${r.saved}`, name = rackName(r), come = rackAdds?.coming.get(r.saved), going = come && come.wrong === undefined ? come : undefined;
     const why = come?.wrong !== undefined ? { text: come.wrong, onClose: () => rackAdds!.close(r.saved) } : refused?.row === id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined;
-    const use = rackAdds && !r.wrong ? [
-      { name: "Add", label: `Add ${name}`, cannot: noTrack(r), onPress: () => void addRack(r) },
-      ...(has && r.sort === "instrument" ? [{ name: "Use", label: `Use ${name} on ${has.name}`, hint: `Use ${name} on ${has.name}`, onPress: () => void addRack(r, true) }] : []),
-    ] : [];
+    // No Use here, so the name has its room: it's in the menu.
+    const add = rackAdds && !r.wrong ? [{ name: "Add", label: `Add ${name}`, cannot: noTrack(r), onPress: () => void addRack(r) }] : [];
     return (
       <RackRow key={id} rack={r} searching={searching} chosen={chosen?.id === id} refusal={why} coming={!!going}
-        actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
-          : [...use, { name: "⋯", label: `${name} menu`, onPress: () => opens(id, here.current!.querySelector(`#sound-${id} .top`)!.lastElementChild!) }]} />
+        says={chosen?.id === id ? says : undefined} plays={chosen?.plays}
+        naming={naming ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? act.renameSavedRack!(r.saved, to) : undefined, () => setRenaming(undefined))} /> : undefined}
+        actions={naming ? [] : going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
+          : [...add, { name: "⋯", label: `${name} menu`, onPress: () => opens(id, here.current!.querySelector(`#sound-${id} .top`)!.lastElementChild!) }]} />
     );
   };
   // Among the song's own recordings. While something else is shown, they're under it.
@@ -383,7 +392,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const bare = only === "This song" && !recordings.length && !arriving.length && !(searching && all.length);
   const where = end ? `At ${end}` : "Select a track first.";
   // Only where there's something to listen to: an effect can't be played.
-  const previews = act.audition && !bare && [...(searching && only !== "Folders" ? found : items.filter(shows)), ...listedFiles].some((i) => i.group !== "Effects");
+  const previews = act.audition && !bare && ([...(searching && only !== "Folders" ? found : items.filter(shows)), ...listedFiles].some((i) => i.group !== "Effects") || rackRows.some((r) => heardRacks.some((i) => i.id === `rack-${r.saved}`)));
   // The sounds of a folder, under the names of the folders in it that they lie in. Its own come first.
   const headed = files.map((i, n) => {
     const lies = i.file!.in, under = lies && lies.id !== files[n - 1]?.file!.in?.id;
@@ -428,7 +437,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
         <Choices label="Show" options={CATEGORIES.filter((c) => (c !== "Folders" || folders) && (c !== "Racks" || song.savedRacks))} value={only} onChoose={show} />
-        {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
+        {/* Over the list of folders there's nothing to add. */}
+        {only !== "Effects" && !(only === "Folders" && !inside && !sought) && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && (only === "Folders" || only === "Racks") ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Add makes a new track."}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {only === "Folders" ? inFolders
@@ -467,7 +477,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
             : <Progress name={f.name} done={f.waits ? 0 : f.done === 1 ? undefined : f.done} text={f.waits ? "Waiting" : f.done === 1 ? "Reading" : `${Math.round((f.done ?? 0) * 100)} %`} onCancel={f.landing ? undefined : () => folders!.close(sound)} />}
         </li>
       ))}</List>}
-      {act.audition && <span className="aloud" role="status">{aloud && `${(items.find((i) => i.id === chosen!.id) ?? footed)?.name}: ${aloud}`}</span>}
+      {act.audition && <span className="aloud" role="status">{aloud && `${(heard.find((i) => i.id === chosen!.id) ?? footed)?.name}: ${aloud}`}</span>}
       {(previews || choose || last) && <Foot hint={previews} listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined}
         cannot={silent ? "Unmute first" : undefined} onPreview={() => press(footed!)} onStop={hush}>
         {choose && <span className="import">

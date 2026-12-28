@@ -78,6 +78,7 @@ export interface Song {
   players: Player[];
   playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
+  yourName?: string; // the name that goes with the person's songs: see `your_name`
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -157,13 +158,20 @@ export interface TrackActs {
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
   removeTrack: (id: string) => Promise<void> | void;
+  /** All of them, as one change. */
+  removeTracks: (ids: readonly string[]) => Promise<void> | void;
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures>, MixerActs, GraphActs, RackActs, BrowserActs {
   cannot?: ReadonlySet<string>;
-  /** Runs what turns several settings, so that they're one change with one Undo. */
-  together?: (turns: () => void) => void;
+  /** Runs what puts settings back where they started. Several are one change with one Undo. If it would make something
+   *  suddenly loud, nothing moves and a notice says why. */
+  reset?: (turns: () => void) => void;
+  /** Runs what turns several settings under one hand, or typed together, so that they're one change. */
+  held?: (hand: string, turns: () => void) => void;
+  /** Says what's selected, by its keys: a hand on one of them moves them all. */
+  selects?: (keys: () => readonly string[]) => void;
   /** Takes several knobs off the pinned row in one change: a macro of the song is deleted, a rack's knob only unpinned. */
   removeSeveral?: (knobs: readonly { id: string; name: string; rack: boolean }[]) => Promise<void> | void;
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
@@ -227,6 +235,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
+  /** Changes the name that goes with the person's songs: see `your_name`. Gives back the words for under the field if it
+   *  wasn't changed. */
+  yourName?: (name: string) => Promise<string | void>;
   /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
   newKey?: () => Promise<Connection | { wrong: string } | undefined>;
   connect?: () => Promise<Connection | { wrong: string } | undefined>; // or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet

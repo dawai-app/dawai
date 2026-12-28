@@ -587,7 +587,7 @@ impl Line {
         fits.ok_or_else(|| format!("{name:?} can't be {n}"))
     }
 
-    fn whole(&mut self, name: &str) -> Result<i64, String> {
+    pub fn whole(&mut self, name: &str) -> Result<i64, String> {
         let n = self.take(name)?;
         n.as_i64().ok_or_else(|| format!("{name:?} can't be {n}"))
     }

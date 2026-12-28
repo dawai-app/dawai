@@ -269,3 +269,21 @@ fn changes_without_a_click() {
         .fold(0f32, |most, w| most.max((w[1] - w[0]).abs()));
     assert!(furthest < 0.012, "it jumped by {furthest}");
 }
+
+/// The window draws the EQ's curve from a sum of its own, app/link/eq.ts. Both are held to the same table.
+#[test]
+fn what_the_window_draws() {
+    let pairs = |words: &'static str| words.split(' ').map(|w| w.split_once('=').unwrap());
+    for line in include_str!("../../eq-curve.txt").lines().skip(1) {
+        let (set, tones) = line.split_once(": ").unwrap();
+        let eq = pairs(set).fold(flat(), |eq, (id, x)| eq.set(id, x.parse::<f32>().unwrap()));
+        for (hz, db) in pairs(tones) {
+            let (is, db) = (gain(&eq, hz.parse().unwrap()), db.parse::<f32>().unwrap());
+            // So far down it's out of the drawing.
+            assert!(
+                (is - db).abs() < 0.4 || db < -20.0,
+                "{set} at {hz} Hz: {is} dB, not {db}"
+            );
+        }
+    }
+}

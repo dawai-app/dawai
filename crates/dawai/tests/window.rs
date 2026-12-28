@@ -153,6 +153,219 @@ fn while_it_plays_a_window_is_told_where() {
     dawai.stops("TERM");
 }
 
+/// A short kick on every other beat turns a sound down that goes on all the time.
+#[test]
+fn a_window_sees_a_compressor_work_with_the_kick_and_at_rest_once_the_song_stops() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let agent = Agent::joins(&place, &dawai);
+    let saw = json!([{"is": "saw"}]);
+    let steps = json!([
+        {"add": "track", "name": "Thump"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "thump", "inside": saw},
+        {"add": "clip", "to": "thump", "name": "Beat", "at": "1|1", "loop": "1 bar", "for": "8 bars",
+            "notes": "1|1 C2 0.25\n1|3 C2 0.25"},
+        {"add": "track", "name": "Pad"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "pad", "inside": saw},
+        {"add": "node", "is": "compressor", "to": "pad", "set": {"threshold": "-50 dB", "ratio": "20:1", "attack": "1 ms",
+            "release": "30 ms"}},
+        {"add": "clip", "to": "pad", "name": "Long", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C3 4"},
+        {"connect": "thump", "to": "pad/compressor.trigger"},
+    ]);
+    agent.does("edit", json!({"steps": steps}));
+
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, whole) = window.greet(&secret, None);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let mut all = whole["song"].as_array().unwrap().iter();
+    let node = all.find(|one| one["is"] == "compressor").expect("made");
+    let node = node["id"].as_str().unwrap();
+    // One that isn't there and one that shows nothing are passed over.
+    window.say(&json!({"is": "watches", "nodes": ["n99999", node]}));
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+
+    let at = |told: &Value| told["place"]["at"].as_f64().unwrap();
+    let most = |told: &Value| told["readings"][node]["turned_down"][1].as_f64();
+    let (mut on, mut between) = (0.0f64, 0.0f64);
+    let mut last = 0.0;
+    while last < 9.4 {
+        // About a fortieth of a beat. Each is awaited, because a window only gets the newest.
+        dawai.does(r#"{"do":"go on","samples":800}"#);
+        let told = std::iter::repeat_with(|| places.hears("place")).find(|told| at(told) > last);
+        let told = told.unwrap();
+        last = at(&told);
+        // The kick is on 0, 2, 4 and so on.
+        match (last % 2.0, most(&told)) {
+            (0.1..0.2, Some(down)) => on = on.max(down),
+            (1.2..1.9, Some(down)) => between = between.max(down),
+            (_, None) => assert!(last < 0.1, "nothing at {last}: {told}"),
+            _ => {}
+        }
+    }
+    println!("{on} dB on the kick, {between} dB between two");
+    assert!(on > 10.0 && between < 0.5, "{on}, {between}");
+
+    // It's paused right on a kick.
+    while last < 10.1 {
+        dawai.does(r#"{"do":"go on","samples":800}"#);
+        let told = std::iter::repeat_with(|| places.hears("place")).find(|told| at(told) > last);
+        last = at(&told.unwrap());
+    }
+    let ask = window.asks(json!({"is": "pause"}));
+    window.until(ask);
+    dawai.does(r#"{"do":"go on","samples":96000}"#);
+    let silent = |told: &Value| told["levels"].as_object().unwrap().is_empty();
+    let told = std::iter::repeat_with(|| places.hears("place")).find(silent);
+    assert_eq!(told.unwrap()["readings"], json!({}));
+    dawai.stops("TERM");
+}
+
+/// A macro moves a filter and an LFO moves a track's level, from before the first Play until after the player is gone.
+#[test]
+fn a_window_sees_where_cables_have_a_knob_while_it_plays_and_while_it_stands_still() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let agent = Agent::joins(&place, &dawai);
+    let steps = json!([
+        {"add": "macro", "name": "Energy"},
+        {"add": "track", "name": "Pad"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "pad", "inside": [{"is": "saw"}]},
+        {"add": "node", "is": "filter", "name": "Sweep", "to": "pad", "set": {"cutoff": "500 Hz"}},
+        {"add": "node", "is": "lfo", "name": "Wobble", "to": "pad", "set": {"cycle": "1 beat"}},
+        {"add": "clip", "to": "pad", "name": "Long", "at": "1|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1 C3 4"},
+        {"connect": "energy", "to": "pad/sweep.cutoff", "by": "+24 st"},
+        {"connect": "pad/wobble", "to": "pad.level", "by": "+6 dB"},
+        {"set": {"pad.level": "-20 dB"}},
+    ]);
+    agent.does("edit", json!({"steps": steps}));
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, whole) = window.greet(&secret, None);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let all = whole["song"].as_array().unwrap();
+    let find = |is: &dyn Fn(&Value) -> bool| {
+        let one = all.iter().find(|one| is(one)).expect("it's there");
+        one["id"].as_str().unwrap().to_string()
+    };
+    let pad = find(&|one| one["name"] == "Pad");
+    let level = find(&|one| one["is"] == "level" && one["in"] == *pad && one.get("own").is_some());
+    let filter = find(&|one| one["name"] == "Sweep");
+    let energy = find(&|one| one["name"] == "Energy");
+    let [level, filter, energy] = [&level, &filter, &energy].map(|id| id.as_str());
+    window.say(&json!({"is": "watches", "nodes": [filter, level]}));
+    let span = |told: &Value, node: &str, id: &str| {
+        let ends = told["swings"][node][id].as_array()?;
+        Some([ends[0].as_f64()?, ends[1].as_f64()?])
+    };
+    // The next one that says so. Whatever is wrong in between has to be right in the end.
+    let until = |places: &mut Window, is: &dyn Fn(&Value) -> bool| {
+        let mut told = (0..200).map(|_| places.hears("place"));
+        told.find(|told| is(told)).expect("it's told")
+    };
+    let cutoff = |hz: f64| move |told: &Value| span(told, filter, "cutoff") == Some([hz; 2]);
+    let turn = |window: &mut Window, is: &str, node: &str, field: &str, now: f64| {
+        let all = json!([{"set": node, "field": field, "now": now}]);
+        let ask = window.asks(json!({"is": is, "group": format!("{node} {field}"), "all": all}));
+        window.until(ask);
+    };
+
+    // Before the first Play, and before the hand lets go. Nobody knows yet where the LFO has the level.
+    let told = until(&mut places, &cutoff(500.0));
+    assert_eq!(span(&told, level, "level"), None, "{told}");
+    turn(&mut window, "turn", energy, "set.value", 50.0);
+    until(&mut places, &cutoff(1_000.0));
+    turn(&mut window, "let_go", energy, "set.value", 50.0);
+
+    // The engine says the same as soon as it plays. The level goes up and down over what it's set to.
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    let at = |told: &Value| told["place"]["at"].as_f64().unwrap();
+    let mut last = 0.0;
+    let mut sways = |dawai: &mut Dawai, places: &mut Window, times: usize| {
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        for _ in 0..times {
+            dawai.does(r#"{"do":"go on","samples":1600}"#);
+            let told = until(places, &|told| {
+                at(told) > last && told.get("swings").is_some()
+            });
+            last = at(&told);
+            assert!(cutoff(1_000.0)(&told), "{told}");
+            assert!(told["moving"].get(level).is_none(), "{told}");
+            let [least, most] = span(&told, level, "level").expect("it's known now");
+            (low, high) = (low.min(least), high.max(most));
+        }
+        (low, high)
+    };
+    let (low, high) = sways(&mut dawai, &mut places, 25);
+    assert!(
+        (-26.1..-25.5).contains(&low) && (-14.5..-13.9).contains(&high),
+        "{low} to {high}"
+    );
+    // A hand takes the same knob while it's recorded. What's recorded is where the hand was, without the LFO.
+    let ask = window.asks(json!({"is": "record", "set": "on"}));
+    window.until(ask);
+    turn(&mut window, "turn", level, "set.level", -30.0);
+    sways(&mut dawai, &mut places, 2);
+    let (low, high) = sways(&mut dawai, &mut places, 25);
+    assert!(
+        (-36.1..-35.5).contains(&low) && (-24.5..-23.9).contains(&high),
+        "{low} to {high}"
+    );
+    let all = json!([{"set": level, "field": "set.level", "now": -30}]);
+    let group = format!("{level} set.level");
+    let ask = window.asks(json!({"is": "let_go", "group": group, "all": all}));
+    let said = window.until(ask);
+    let made = said
+        .iter()
+        .flat_map(|one| one["change"]["did"].as_array().into_iter().flatten());
+    let points: Vec<f64> = made
+        .filter_map(|fact| fact["made"]["value"].as_f64())
+        .collect();
+    assert!(points.contains(&-30.0) && points.iter().all(|x| *x == -30.0 || *x == -20.0));
+    let ask = window.asks(json!({"is": "record", "set": "off"}));
+    window.until(ask);
+
+    // It stands still, and then the player is gone too. The LFO's knob stays, and the macro still moves its own.
+    let ask = window.asks(json!({"is": "pause"}));
+    window.until(ask);
+    let mut stands = None;
+    for _ in 0..4 {
+        // Pressing something makes one come each time.
+        dawai.does(r#"{"do":"go on","samples":9600}"#);
+        turn(&mut window, "turn", energy, "set.value", 25.0);
+        turn(&mut window, "turn", energy, "set.value", 50.0);
+        let told = until(&mut places, &cutoff(1_000.0));
+        stands = span(&told, level, "level");
+    }
+    let stands = stands.expect("it stays");
+    assert_eq!(stands[0], stands[1]);
+    let ask = window.asks(json!({"is": "silence"}));
+    window.until(ask);
+    turn(&mut window, "turn", energy, "set.value", 0.0);
+    let told = until(&mut places, &cutoff(500.0));
+    assert_eq!(span(&told, level, "level"), Some(stands));
+    // Its cable is taken off, and nothing old stays.
+    let cable = json!([{"disconnect": "pad/wobble", "from": "pad.level"}]);
+    agent.does("look", json!({"at": ["Pad"]}));
+    agent.does("edit", json!({"steps": cable}));
+    let told = until(&mut places, &|told| span(told, level, "level").is_none());
+    assert_eq!(span(&told, filter, "cutoff"), Some([500.0; 2]));
+    // One that's switched off is nowhere, as while it plays.
+    let off = json!([{"set": filter, "field": "on", "now": false}]);
+    let ask = window.asks(json!({"is": "edit", "steps": off}));
+    window.until(ask);
+    until(&mut places, &|told| {
+        told.get("swings").is_some() && span(told, filter, "cutoff").is_none()
+    });
+    dawai.stops("TERM");
+}
+
 /// Paused, nothing sounds and nothing moves. A window still has to know where a curve has a knob, or a hand would begin elsewhere.
 #[test]
 fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
@@ -440,6 +653,7 @@ fn every_node_is_told() {
         for (ours, theirs) in [
             (&ours["settings"], &node["settings"]),
             (&ours["list"]["each"], &node["list"]["each"]),
+            (&ours["shows"], &node["shows"]),
         ] {
             for setting in theirs.as_array().into_iter().flatten() {
                 let ours = named(ours, &setting["id"]);

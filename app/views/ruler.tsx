@@ -1,7 +1,7 @@
 // Above the song: the Grid and "Whole song", then the sections (sections.tsx), the bar numbers, the changes of
 // tempo and signature (marks.tsx), the playhead and the way back to it.
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
-import { Button, Drawing, colours, drawPlayhead, letters, useMenu, type BarStart, type MenuItem } from "../look/index.ts";
+import { Button, Drawing, colours, drawPlayhead, letters, useMenu, type Area, type BarStart, type MenuItem } from "../look/index.ts";
 import { SECTIONS, drawBand, useBand } from "./band.ts";
 import { barAt, beatFrom, startOf } from "./bars.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
@@ -35,12 +35,13 @@ export function Corner({ line, snap, children }: { line: Timeline; snap: Snap; c
 export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picked: Picked }) {
   const { line } = p, away = useSeen(line, () => line.away), strip = useRef<HTMLDivElement>(null), back = useRef<HTMLDivElement>(null), covers = useRef(0), bar = Math.abs(away);
   // How many pixels of the bar numbers it covers, at the left or, below 0, at the right.
+  const names = useRef<Area[]>([]); // where the sections' names are drawn: the playhead passes behind them
   useLayoutEffect(() => { covers.current = back.current ? (away < 0 ? 1 : -1) * back.current.offsetWidth : 0; }, [away]);
   const ruler = () => strip.current!, keeps = useKeeps(!!away, ruler);
   return (
     <div className="ruler-place" {...keeps}>
-      <Sections {...p} />
-      <Strip {...p} strip={strip} covers={covers} />
+      <Sections {...p} names={names} />
+      <Strip {...p} strip={strip} covers={covers} names={names} />
       {(p.song.tempos.length > 1 || p.song.signatures.length > 1) && <Marks {...p} />}
       {away !== 0 && <div ref={back} className={"way-back" + (away < 0 ? " left" : "")}>
         <Button small label={`Bar ${bar}, follow the playhead`} title="(F)" onPress={() => { line.follow(); ruler().focus({ preventScroll: true }); }}>Bar {bar}</Button>
@@ -51,7 +52,7 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picke
 
 /** Click a bar to go to its start, or use the keys: a bar, a beat with Shift, or a section at a time. Drag along the numbers and
  *  those bars go round. */
-function Strip({ song, now, act, line, strip, covers }: { song: Song; now: Now; act: Act; line: Timeline; strip: RefObject<HTMLDivElement | null>; covers: RefObject<number> }) {
+function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now: Now; act: Act; line: Timeline; strip: RefObject<HTMLDivElement | null>; covers: RefObject<number>; names: RefObject<Area[]> }) {
   const last = useSeen(line, () => line.last);
   const shown = barAt(song, now.beat()) - 1, section = song.sections.findLast((s) => s.bar <= shown);
   useWide(strip, line);
@@ -91,23 +92,24 @@ function Strip({ song, now, act, line, strip, covers }: { song: Song; now: Now; 
         act.seek(there);
         line.reveal(there);
       }}>
-      <Drawing moves={() => [now.beat(), covers.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, now.silent !== undefined, draft.current)} />
+      <Drawing moves={() => [now.beat(), covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, now.silent !== undefined, draft.current)} />
     </div>
     {menu}
   </>);
 }
 
-function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, dim: boolean, draft?: Band) {
+function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], dim: boolean, draft?: Band) {
   const { now, waiting } = song.loop ?? {}, bright = draft ?? (now?.on ? now : undefined);
   if (now && !draft) drawBand(c, h, line, now, now.on ? "on" : "off");
   if (waiting && !draft) drawBand(c, h, line, waiting, "waiting");
   if (draft) drawBand(c, h, line, draft, "on");
-  drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
+  const numbers = drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
   // Out of view, it waits at the edge.
-  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, dim);
+  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, dim, [...names, ...numbers]);
 }
 
-/** The numbers of those bars, with their feet at `y`: as many as there's room for. `bright`: those that aren't dim. */
+/** The numbers of those bars, with their feet at `y`: as many as there's room for. `bright`: those that aren't dim. Gives
+ *  back where each was drawn. */
 export function drawNumbers(c: CanvasRenderingContext2D, w: number, line: Stretch, y: number, bars: readonly BarStart[], covers = 0, bright?: (bar: BarStart) => boolean) {
   c.font = `${letters.normal} 12px ${letters.font}`;
   // How many bars there's room for. One that's cut by the edge counts for the part that shows, so the numbers don't come and go while it scrolls.
@@ -115,7 +117,7 @@ export function drawNumbers(c: CanvasRenderingContext2D, w: number, line: Stretc
   const every = [1, 2, 4, 8, 16, 32].find((n) => (n * w) / many > 34) ?? 64;
   // Numbers never touch each other, also where bars are short, and never the way back.
   let room = Math.max(0, covers);
-  const end = w + Math.min(0, covers);
+  const end = w + Math.min(0, covers), drawn: Area[] = [];
   bars.forEach((b, i) => {
     // Zoomed in close, the bar it starts partway through has its number at the edge, until the next one is there.
     const cut = b.at < from, x = Math.max(0, line.x(b.at)), number = String(b.bar), wide = c.measureText(number).width, next = bars[i + 1];
@@ -123,6 +125,8 @@ export function drawNumbers(c: CanvasRenderingContext2D, w: number, line: Stretc
     if (cut && (every > 1 || (next && line.x(next.at) < wide + 10))) return;
     c.fillStyle = bright?.(b) ? colours.ink : colours.dim;
     c.fillText(number, x + 4, y);
+    drawn.push({ x: x + 4, y: y - 11, w: wide, h: 14 });
     room = x + 30;
   });
+  return drawn;
 }

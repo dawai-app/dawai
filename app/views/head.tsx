@@ -7,6 +7,7 @@ import { cancelItem, Goes, saidLeaving } from "./leaving.tsx";
 import { Lettered } from "./mixer/sends.tsx";
 import { closes, notYet, reachesNothing, unheard, typing, wayBack, whyLeaving, type Act, type Now, type Track } from "./model.ts";
 import { nameAloud, TrackName } from "./trackname.tsx";
+import { useTrackSelect } from "./trackselect.ts";
 
 /** Where this track stands among the others, and what opens it, drags it and names it. */
 export interface HeadOf {
@@ -26,17 +27,20 @@ export function Head({ children, ...p }: HeadOf & { children?: React.ReactNode }
   const connects = useConnects();
   const { track: t, now, act } = p, playing = typeof t.launched === "number" ? t.launched : -1;
   const why = whyLeaving(t), cannot = why; // one that's only still heard can't be changed
-  const items: MenuItem[] = [
+  const several = useTrackSelect(t);
+  const own: MenuItem[] = [
     { name: "Open", onPress: () => { if (!p.open) p.onOpen(); } },
     ...(t.leaving ? [cancelItem(act, t.leaving)] : []),
     ...(t.launched !== undefined ? [{ name: "Back to Song", cannot: notYet(act, "backToSong"), onPress: () => act.backToSong(t.id) }] : []),
     { name: "Rename", keys: "⌘R", cannot, onPress: p.onRename },
+    ...(several.line ? [several.line] : []),
     { name: "Duplicate", keys: "⌘D", cannot, onPress: () => void act.duplicateTrack(t.id) },
     { name: "Add track below", keys: "⌘T", cannot, onPress: () => void act.addTrack(t.id) },
     { name: "Move up", keys: "⌥↑", cannot, disabled: !p.above && !why, onPress: () => p.onMove(true) },
     { name: "Move down", keys: "⌥↓", cannot, disabled: !p.below && !why, onPress: () => p.onMove(false) },
     { name: "Remove", keys: "⌫", cannot, onPress: p.onRemove },
   ];
+  const items = several.all ?? own;
   const { props, menu } = useMenu(t.name, items);
   return (
     // A level has a menu of its own.
@@ -45,12 +49,13 @@ export function Head({ children, ...p }: HeadOf & { children?: React.ReactNode }
         ? <Rename label={`Name of ${t.name}`} name={t.name} onDone={(name) => closes(name && name !== t.name ? act.renameTrack(t.id, name, p.naming?.group) : undefined, () => p.onName(name))} />
         // The keys are the name's alone: on a level, Delete means something else.
         : <button type="button" className="track-name" data-track-name={t.id} aria-expanded={p.open} aria-current={p.selected || undefined} aria-label={[p.letter, nameAloud(t), t.leaving && saidLeaving(t.leaving)].filter(Boolean).join(", ")} onKeyDownCapture={props?.onKeyDownCapture}
-          onPointerDown={t.leaving ? undefined : p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) p.onOpen(); }}><Lettered letter={p.letter} colour={t.colour}><TrackName track={t} /></Lettered></button>}
-      <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={items} /></span>
+          {...several.attrs}
+          onPointerDown={t.leaving ? undefined : p.onDrag} onClick={(e) => { if (!e.detail || !p.dragged()) several.press(e, p.onOpen); }}><Lettered letter={p.letter} colour={t.colour}><TrackName track={t} /></Lettered></button>}
+      <span className="more-button" data-keeps><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={items} /></span>
       <Launches track={t} playing={playing} act={act} />
       <div className="mix">
         {t.leaving ? <Goes track={t} act={act} />
-          : <Level along="right" select={`level:${t.id}`} name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />}
+          : <Level along="right" select={`level:${t.id}`} name={`${t.name} level`} value={t.level} start={t.levelStart} at={t.levelAt} cabled={t.levelCabled} says={t.levelSays} mover={t.levelMover} coming={t.levelComing} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted || t.hushed || reachesNothing(t)} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} onType={typing(t.levelRead, (v, exact) => act.level(t.id, v, exact))} back={wayBack(act, t.levelBack)} menu={connects.menu({ track: t.id, setting: "level" })} />}
         <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} coming={t.muteComing} cannot={why} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
       </div>
       {children}

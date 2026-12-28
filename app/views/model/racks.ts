@@ -48,4 +48,5 @@ export interface RackActs {
   unlink: (link: string) => Wrong | Promise<Wrong>; // the macro no longer moves that
   removeMacro: (id: string, name: string, moves: number) => Promise<void> | void;
   lostMacro: (id: string, name: string) => void; // the one whose list was open is gone
+  cableSaid?: (words: string) => void; // what a notice says of a cable
 }

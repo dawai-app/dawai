@@ -4,6 +4,7 @@ use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
 use crate::place::{Course, Place, Start, Way};
+use crate::readings::wanted;
 use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
@@ -217,6 +218,7 @@ impl Player {
             chokes,
             heard,
             levels,
+            readings,
             times,
             ..
         } = &mut self.ready;
@@ -299,6 +301,7 @@ impl Player {
                         before: given,
                         scores,
                         chokes,
+                        readings,
                     };
                     let (sound, eight) = (&mut io.sound, &mut self.eight);
                     let (settings, serial) = (&node.settings, node.serial);
@@ -307,6 +310,9 @@ impl Player {
                         let _ = self.line.failed.push((serial, failed));
                     };
                     notes.block(settings, &around, sound, leaving, eight, failed);
+                    if let Some(reading) = wanted(readings, node.reads) {
+                        reading.sees(Which::ALL, |i| settings[i].given());
+                    }
                     out.take(&io, first);
                     // Before the moment it can still begin a note.
                     let over = node.leaves && before.is_none() && notes.is_silent();
@@ -340,6 +346,9 @@ impl Player {
                 a_delay_failed |= node.time.is_some();
                 let failed = Failed { node: node.id, why };
                 let _ = self.line.failed.push((node.serial, failed));
+            } else if let Some(reading) = wanted(readings, node.reads) {
+                reading.hear(&io.shown, Which::ALL);
+                reading.sees(Which::ALL, |i| node.settings[i].given());
             }
             out.take(&io, first);
         }

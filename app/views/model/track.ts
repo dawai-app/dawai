@@ -46,12 +46,15 @@ export interface Track {
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
+  levelStart?: number; // where 0 dB is
   levelText: string;
   levelRead?: Reads; // what typed words stand for
   levelAt?: Setting["at"];
   levelSays?: Setting["says"];
   levelMover?: Setting["mover"];
   levelComing?: Setting["coming"];
+  levelCabled?: Setting["cabled"];
+  panCabled?: Setting["cabled"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
   levelBack?: WayBack;
   panBack?: WayBack;

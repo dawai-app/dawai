@@ -961,6 +961,37 @@ fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
     assert_eq!(open.records(false, by()).unwrap().recorded.len(), 1);
 }
 
+/// The same with several in one drag: all stay where the hand left them.
+#[test]
+fn a_recorded_turn_of_several_that_is_refused_leaves_all_of_them_and_says_why() {
+    let (mut open, filter) = with_a_filter(1_000.0, false);
+    let drag = || Ask::person(by()).in_group("drag");
+    let all = [
+        ("cutoff", "set.cutoff", 700.0),
+        ("resonance", "set.resonance", 30.0),
+    ];
+    let to = all.map(|(_, field, x)| Step::set(filter, field, x));
+    let before = all.map(|(_, field, _)| open.stage.song().records().value(filter, field));
+    open.records(true, by()).unwrap();
+    open.hand_turns(to.to_vec(), drag()).unwrap();
+    plays(&mut open, 4_000);
+    let no_such = vec![Step::set(filter, "set.nothing", 1.0)];
+    let refused = open.edit(no_such, drag()).unwrap_err();
+    let held = all.map(|(name, _, _)| (filter, name.to_string()));
+    let went = open.were_let_go(&held, &by().who, Err(refused));
+    let says = went.unwrap_err().to_string();
+    let begins = "what you just turned wasn't recorded, because ";
+    assert!(says.starts_with(begins), "{says}");
+    plays(&mut open, 4_000);
+    for ((name, field, x), before) in all.into_iter().zip(before) {
+        assert_eq!(open.stage.hand_on(filter, name), None);
+        let is = open.stage.is_at(filter, name).unwrap();
+        assert!((f64::from(is) - x).abs() < 0.1, "{name}: {is}");
+        let stored = open.stage.song().records().value(filter, field);
+        assert_eq!(stored, before, "{name}");
+    }
+}
+
 /// A multiply's amount is in percent, and a drive's in decibels: far louder at the same number.
 #[test]
 fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() {
@@ -1229,4 +1260,46 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         open.levels();
         assert_eq!(open.clipped(), 2, "nothing was played since");
     }
+}
+
+/// An agent's saved rack has a line in History, which is no change: undo passes over it. It's there again with the song.
+#[test]
+fn a_saved_rack_has_a_line_that_undo_passes_over() {
+    let folder = std::env::temp_dir().join(format!("dawai-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let song = folder.join("Song.dawai");
+    let made = song::saving::make(&song, translator::nodes()).unwrap();
+    let mut open = OpenSong::opened(made, Moves::Steps, You::nobody());
+    let moss = Who::new("a7");
+    open.joins(&moss, "Moss");
+    let you = open.you.who.clone();
+    let person = || Ask::person(By::new(&you, 0, 1));
+    let named = vec![Step::set(Id::SONG, "name", "One")];
+    let number = open.edit(named, person()).unwrap().unwrap().number;
+    open.a_rack_was_saved(&moss, "Growl 2");
+    let song_is = |open: &OpenSong| open.stage.song().since(0).count();
+    assert_eq!((open.newest(), song_is(&open)), (number, 1));
+    assert_eq!(open.stage.song().next_undo(&you).0, Some(number));
+    open.undo(number, person()).unwrap();
+    assert_eq!(song_is(&open), 2);
+
+    let line = |open: &OpenSong| {
+        let lines: Vec<_> = open.beside.lines().map(|(_, line)| line.clone()).collect();
+        let [line] = &lines[..] else {
+            panic!("it's one: {lines:?}");
+        };
+        line.clone()
+    };
+    let before = line(&open);
+    assert_eq!(
+        (before.after, before.name.as_deref()),
+        (number, Some("Moss"))
+    );
+    assert_eq!(before.did, Did::SavedRack("Growl 2".into()));
+    open.close().unwrap();
+    let opened = song::saving::open(&song, translator::nodes()).unwrap();
+    let mut open = OpenSong::opened(opened, Moves::Steps, You::nobody());
+    assert_eq!(line(&open), before);
+    open.close().unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
 }

@@ -52,12 +52,13 @@ const FAILS: Unknown = (
 );
 
 impl OpenSong {
-    /// An error is why it can't be put there.
+    /// `before` is done to the song first: the steps of an edit that this one follows. An error is why it can't be put there.
     pub(crate) fn to_compare(
         &mut self,
         number: u64,
         rack: &Arc<SavedRack>,
         track: Id,
+        before: &[Step],
     ) -> Result<ToCompare, NotTaken> {
         let one = BroughtRack {
             number,
@@ -69,11 +70,15 @@ impl OpenSong {
         };
         let made = self.make_steps(|song| {
             let mut draft = song.draft();
+            for step in before {
+                draft.step(step.clone()).map_err(NotAdded::Song)?;
+            }
+            let (song, done) = (draft.records().clone(), draft.steps().len());
             let (new, _) = link::add_saved(&mut draft, &one, Some(track))?;
             let all = stage::in_a_rack(draft.records(), new);
-            Ok((all, draft.done().0))
+            Ok((song, all, draft.steps()[done..].to_vec()))
         });
-        let (all, steps) = made.map_err(|no: NotAdded| {
+        let (song, all, steps) = made.map_err(|no: NotAdded| {
             let (wrong, fix) = match no {
                 NotAdded::Song(no) => (no.wrong, no.fix),
                 NotAdded::Here(Not { wrong, fix, .. }) => (wrong, fix.into()),
@@ -82,20 +87,22 @@ impl OpenSong {
         })?;
         let not_done = |why| NotTaken::new(Cant::Failed, why, "Try again");
         let renders = self.renders().map_err(not_done)?;
-        let song = self.stage.song().records().clone();
         let is_whole = tools::not_loaded(&*self, &song, &[track]).is_empty();
         let what = What::Now {
             playing: Arc::new(self.stage.playing_now(&song)),
             tracks: vec![],
             only: vec![track],
         };
+        let times = TIMES;
+        #[cfg(test)]
+        let times = self.times_to_compare.unwrap_or(times);
         Ok(ToCompare {
             track,
             old: is_whole.then(|| self.to_hear_in(song, what)),
             steps,
             all,
             renders,
-            times: TIMES,
+            times,
         })
     }
 }

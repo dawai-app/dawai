@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Icon, Knob, Mark, Rename, failed, trackVars, useMenu, type MenuItem, type Point, type Waiting } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
+import { Ring } from "../pulling.tsx";
+import { moves } from "./cuts.tsx";
 import { useKept, type Kept } from "../kept.ts";
 import { closes, typing, wayBack, type Act, type Node, type Rack, type RackDoes, type Song } from "../model.ts";
 import "./rack.css";
@@ -60,12 +62,12 @@ export function knobCables(within: HTMLElement, rack: Rack, devices: readonly No
       const node = row.querySelector<HTMLElement>(`[data-part][data-box-id="${CSS.escape(l.to)}"] .node`);
       if (!node) return [];
       // It comes in above the knob that's moved.
-      const name = devices.find((n) => n.id === l.to)?.settings.find((s) => s.id === l.setting)?.name;
+      const device = devices.find((n) => n.id === l.to), name = device?.settings.find((s) => s.id === l.setting)?.name;
       const box = node.getBoundingClientRect(), setting = name === undefined ? undefined : node.querySelector(`.knob .face[aria-label="${CSS.escape(name)}"]`)?.getBoundingClientRect();
       const x = (r: DOMRect) => r.left + r.width / 2 - home.left, from: Point = { x: x(knob), y: under.bottom - home.top }, to: Point = { x: x(setting ?? box), y: box.top - home.top };
       const bus = from.y + 6, low = box.top > top + 24, side = box.left - home.left - 8;
       const by = low ? [{ x: from.x, y: bus }, { x: side, y: bus }, { x: side, y: to.y - 10 }, { x: to.x, y: to.y - 10 }] : [{ x: from.x, y: bus }, { x: to.x, y: bus }];
-      return [{ kind: "control" as const, from, by, to }];
+      return [{ kind: "control" as const, from, by, to, ...(device && { cut: moves(k.name, device.name, [{ link: l.id, setting: name ?? device.name }]) }) }];
     });
   });
 }
@@ -100,7 +102,7 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
     <span ref={home} hidden />
     {rack.knobs.map((m, i) => (
       <span key={m.id} className="rack-knob" data-rack-knob={m.id}>
-        <Knob size="small" select={`knob:${m.id} value`} name={m.name} value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0}
+        <Knob size="small" select={`knob:${m.id} value`} name={m.name} value={m.value} at={m.at} cabled={m.cabled} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0}
           back={wayBack(act, m.back)} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
           pick={connects.picking !== undefined && connects.picking !== m.id ? "cannot" : undefined}
           onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
@@ -112,6 +114,7 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
             ...connects.menu({ box: m.id, setting: "value" }).filter((item) => !["Map to macro…", "Mappings", "Disconnect"].includes(item.name)),
             { name: "Remove", onPress: () => { next.current = { gone: m.id, to: (rack.knobs[i + 1] ?? rack.knobs[i - 1])?.id }; void act.removeMacro(m.id, m.name, m.links.length); } },
           ]} />
+        <Ring from={m.id} below />
       </span>
     ))}
   </>);
@@ -127,7 +130,7 @@ export function RackFrame({ far, rack, open, onFold, onSwitch, selected, state, 
   const { props, menu } = useMenu(rack.name, items);
   const inside = names.length ? names.join(", ") : "Nothing in it";
   return (<>
-    <section className={"rack " + (open ? "open" : "folded node") + (selected ? " selected" : "") + (bad ? " failed" : "") + (coming ? " coming" : "")} aria-label={`${rack.name}, rack`}
+    <section className={"rack " + (open ? "open" : "folded node") + (rack.off ? " off" : "") + (selected ? " selected" : "") + (bad ? " failed" : "") + (coming ? " coming" : "")} aria-label={`${rack.name}, rack`}
       data-box-id={rack.id} data-rack {...(!open && { "data-part": "chain" })} style={track === undefined ? undefined : trackVars(track)}>
       <header>
         {renaming ? <Rename label={`Name of ${rack.name}`} name={rack.name} onDone={onRename} /> : (

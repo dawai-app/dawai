@@ -74,7 +74,7 @@ const chosenTab = (page: Page) => page.locator(".editor").getByRole("tab", { sel
 const items = (page: Page) => page.locator("[role=menu]:popover-open [role^=menuitem]").allTextContents();
 
 test("Master has Sound and Automation and no others, and a track's Notes is there again on going back", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: show its sound" });
+  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: open its panel" });
   const bass = page.locator(".names").getByRole("button", { name: "Bass" });
   // The panel is open on it.
   await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
@@ -88,7 +88,7 @@ test("Master has Sound and Automation and no others, and a track's Notes is ther
 
   await name.click();
   await page.locator(".editor").getByRole("tab", { name: "Automation" }).click();
-  await page.getByText("Nothing is automated yet. Add a lane to draw how a knob moves.").waitFor();
+  await page.getByText("No automation yet.").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await page.locator(".editor").getByRole("button", { name: "Add a lane" }).press("Enter");
@@ -154,7 +154,7 @@ test("Automation… on Master's level in Clips opens Master's own lane, and in S
 });
 
 test("in Clips the word Master selects it, and a box on it can be switched off", async () => {
-  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: show its sound" });
+  const { page, faults } = await gallery.open("view=Clips&pretend=master"), name = page.getByRole("button", { name: "Master: open its panel" });
   await name.click();
   await page.locator(".editor .patch").waitFor();
   assert.equal(await name.getAttribute("aria-pressed"), "true");
@@ -187,7 +187,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name, exact: true });
   await sounds.getByText("At the end of Master, before the limiter").waitFor();
-  await sounds.getByText("Adds a new track").waitFor();
+  await sounds.getByText("Add makes a new track.").waitFor();
   await sounds.locator("li[id='sound-filter']").focus(); // its Add stands there then
   await sounds.getByRole("button", { name: "Add Filter", exact: true }).click();
   await box("Filter").waitFor();

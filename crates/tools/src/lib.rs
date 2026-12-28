@@ -36,6 +36,7 @@ mod players;
 mod project;
 mod random;
 mod refusal;
+mod saved;
 mod seen;
 mod skill;
 mod slow;
@@ -66,9 +67,10 @@ pub use hear::{
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};
 pub use look::{Chosen, has_something_going, look};
-pub use project::{NoExport, OtherSong, WantsExport, begin_export};
+pub use project::{NoExport, OtherSong, RackSaved, SavesRack, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
+pub use saved::{BringsRack, CantUse, InPlaceOf, RackHere, Saved as SavedOne, SavedRacks};
 pub use seen::{Seen, Shown};
 pub use skill::{SKILL, instructions};
 pub use songs::{
@@ -232,6 +234,33 @@ pub trait Dawai {
     fn folders(&self) -> Option<Arc<dyn Folders>> {
         None
     }
+    /// The racks that are saved for every song, as they're listed now. It never waits for the disk.
+    fn saved_racks(&self) -> SavedRacks {
+        SavedRacks::Nowhere
+    }
+    /// What brings the saved rack with this number into the song's folder, and with `instead` also measures how far it has to go
+    /// down. An error says why it can't come.
+    fn brings_rack(
+        &mut self,
+        _number: u64,
+        _instead: Option<InPlaceOf>,
+    ) -> Result<BringsRack, Refusal> {
+        Err(Refusal::new(
+            "This dawai has no saved racks",
+            "Build it from nodes instead",
+        ))
+    }
+    /// What saves this rack to the browser as it is now, beside those that are there. `name` is what the agent is called. The song
+    /// isn't changed. An error says why it can't be saved.
+    fn saves_rack(&self, _rack: Id, _name: &str) -> Result<SavesRack, Refusal> {
+        Err(Refusal::new(
+            "This dawai has no saved racks",
+            "Tell the person that it isn't saved",
+        ))
+    }
+    /// Puts a line in History that this agent saved a rack, which the browser has as `rack`. Only once it's on disk, and in the
+    /// song that it came from.
+    fn a_rack_was_saved(&mut self, _who: &Who, _rack: &str) {}
     /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
     /// until they answer, nothing else that's asked for here gets done.
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
@@ -685,13 +714,18 @@ enum Tool {
     Halfway(fn(&mut Call) -> Result<hear::Halfway, Refusal>),
     /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
     Between(fn(&mcp::Turns) -> Result<String, Refusal>),
-    /// Works without knowing who's asking, and only reads the song. It's handed the sounds that come with dawai, how many
-    /// folders of sounds the person added, and the fields, without `me`.
+    /// Works without knowing who's asking, and only reads the song. It's handed the sounds that come with dawai, the
+    /// saved racks, how many folders of sounds the person added, and the fields, without `me`.
     ForAnyone(ForAnyone),
 }
 
-type ForAnyone =
-    fn(&Records, &[song::saving::Sound], usize, &Map<String, Value>) -> Result<String, Refusal>;
+type ForAnyone = fn(
+    &Records,
+    &[song::saving::Sound],
+    &SavedRacks,
+    usize,
+    &Map<String, Value>,
+) -> Result<String, Refusal>;
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
 pub type Later = Box<dyn FnOnce(GoesOn) -> Result<String, Refusal> + Send>;

@@ -53,6 +53,7 @@ export class Shown {
   readonly #moving?: (node: Ref, setting: string) => number | undefined;
   readonly #mover?: (node: Ref, setting: string) => Mover | undefined;
   readonly #next?: (node: Ref, setting: string) => WillSet | undefined;
+  readonly #swing?: (node: Ref, setting: string) => readonly [number, number] | undefined;
   readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
@@ -73,10 +74,11 @@ export class Shown {
   #relacked = false; // that has changed since the song was last made
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known.
-   *  `next`: what a change that waits will set it to. */
-  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined) {
+   *  `next`: what a change that waits will set it to. `swing`: the least and the most that a cable has it at now. */
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined, swing?: (node: Ref, setting: string) => readonly [number, number] | undefined) {
     this.#held = held;
     this.#next = next;
+    this.#swing = swing;
     this.#mover = mover;
     this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
@@ -173,6 +175,13 @@ export class Shown {
       return `${track} ${name ? `${name} ` : ""}send`;
     }
     return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
+  }
+
+  /** The track a device is on, also from inside a Notes box, and what it's called. */
+  onTrack(node: Ref): { id: Ref; name: string } | undefined {
+    const n = this.#held.is(node, "node"), id = n && this.#trackOf(n);
+    const name = id === "main" ? "Master" : id && this.#held.is(id, "track")?.name;
+    return name ? { id: id!, name } : undefined;
   }
 
   /** A setting as a sentence about several calls it: "Hats: Level", or a macro's name. A box's setting has a second, longer
@@ -317,7 +326,7 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(lack && { lack }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
+      level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover, levelComing: level.coming }), ...(levelBy && { levelBy }), ...(level?.cabled && { levelCabled: level.cabled }), ...(pan?.cabled && { panCabled: pan.cabled }), ...(level?.back && { levelBack: level.back }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover, panComing: () => { const c = pan.coming?.(); return c && { ...c, text: side(c.to) }; } }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(muteComing && { muteComing }), muted: mute?.set?.mute === true,
       goes: kept(was?.goes, goes), ...(nodes.some((n) => n.is === "delay") && { delays: true as const }),
       mixes: sound.mixes, ...(sound.alsoMixes && { alsoMixes: sound.alsoMixes }), ...(sound.late !== undefined && { late: sound.late }), ...(sound.goesBack && { goesBack: sound.goesBack }), ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: main ? [] : this.#curves.fills(t.id),
@@ -433,7 +442,7 @@ export class Shown {
     const heard = rest.toSpliced(cut < 0 ? rest.length : cut, 0, ...audible.filter(isLate));
     const first = heard.findIndex(isLate), late = first < 0 ? undefined : first, boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
     // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
-    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
+    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return this.#sendName(first || n) ?? nameOf(first || n, info(first || n)); };
     const up = (n?: Of<"node">) => n && heard.find((x) => x.id === n.in), within = (n: Of<"node"> | undefined, box: Of<"node">): boolean => !!n && (n === box || within(up(n), box));
     const looseAt = (n?: Of<"node">): Of<"node"> | undefined => n && (loose.has(n.id) ? n : looseAt(up(n)));
     const at = new Map(heard.map((n, i) => [n.id as Ref, i])), parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
@@ -620,10 +629,20 @@ export class Shown {
     return out;
   }
 
+  /** A send that's drawn as a device says where it goes, unless a person named it. dawai names one after its track, and a
+   *  plain "Feed" has no name of its own. Only what's shown: songs and agents have it as it is. */
+  #sendName(n: Of<"node">) {
+    if (n.is !== "feed") return undefined;
+    const to = this.#held.naming(n.id, "cable").find((w) => w.from === n.id), track = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
+    const own = n.name.replace(/ \d+$/, "").toLowerCase(); // a second one of the same name has a number
+    if (!["", "feed", track?.toLowerCase()].includes(own) && n.name !== track) return undefined;
+    return track ? `Send to ${track}` : "Send";
+  }
+
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, is: n.is, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, is: n.is, name: this.#sendName(n) ?? nameOf(n, this.#nodes.get(n.is)), ...(this.#sendName(n) && { short: "Send" }), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
@@ -674,7 +693,7 @@ export class Shown {
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
     const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by; }).map((w) => w.into));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }) })).map((s) => this.#back(n.id, s));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(controlled.has(s.id) && this.#cabled(n.id, s)), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }), ...(!s.amount && { fixed: true }), ...(s.fast && s.amount && { fast: true as const }), ...(n.is === "feed" && { start: 0 }) })).map((s) => this.#back(n.id, s));
   }
 
   held(node: Ref, setting: string): string | undefined {
@@ -689,7 +708,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches"> {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "start"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
@@ -700,7 +719,8 @@ export class Shown {
     // A choice or a switch has nothing to type, and a key moves it from one to the next.
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
     const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
-    return { value: place(s, x), text: written(s, x, this.#names), ...(notches && { notches }), ...(read && { read }) };
+    const start = asNumber(s, s.start);
+    return { value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
@@ -709,7 +729,7 @@ export class Shown {
   /** The level and pan of a strip that isn't in the song any more, such as after a hand has turned it. */
   turned(strip: Of<"node">) {
     const [level, pan] = ["level", "pan"].map((id) => { const s = this.#nodes.get(strip.is)?.settings.find((x) => x.id === id); return s && this.#reads(s, strip.set); });
-    return { level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
+    return { level: level?.value ?? 0, levelStart: level?.start, levelText: level?.text ?? "", ...(level?.read && { levelRead: level.read }), pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.read && { panRead: pan.read }) };
   }
 
   /** Asked for on every frame, to draw it, and when a hand takes it. */
@@ -727,6 +747,23 @@ export class Shown {
         if (m.does === "player") return { does: m.does, on: true, ...by };
         return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
       },
+    };
+  }
+
+  /** "Mapped: Energy", "Moved by LFO" or "Moved by 2 things". */
+  #cabledBy(node: Ref, setting: string): { by?: string } {
+    const from = this.#held.naming(node, "cable").flatMap((w) => { const by = w.to === node && w.into === setting ? this.#held.is(w.from, "node") : undefined; return by ? [by] : []; });
+    const [one] = from;
+    return !one ? {} : { by: from.length > 1 ? `Moved by ${from.length} things` : `${one.is === "macro" ? "Mapped:" : "Moved by"} ${nameOf(one, this.#nodes.get(one.is))}` };
+  }
+
+  /** Where a cable has it, if this window is told. */
+  #cabled(node: Ref, s: SettingInfo) {
+    const swing = this.#swing;
+    // With its words, for one that no line or hand can move, which `#at` gives nothing.
+    return swing && {
+      says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
+      cabled: { of: node as string, ...this.#cabledBy(node, s.id), at: (): [number, number] | undefined => { const x = swing(node, s.id); if (!x) return undefined; const a = place(s, x[0]), b = place(s, x[1]); return a < b ? [a, b] : [b, a]; } },
     };
   }
 

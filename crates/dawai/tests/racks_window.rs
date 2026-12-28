@@ -238,7 +238,7 @@ fn a_window_does_everything_with_a_rack_and_an_agent_makes_none() {
     let adds = json!({"add": "rack", "to": "bass", "name": "Mine"});
     let groups = json!({"do": "group", "nodes": [eq], "name": "Mine"});
     for (step, why) in [
-        (adds, "can't add a rack yet"),
+        (adds, "Only a saved rack can be added"),
         (groups, "doesn't say what to do"),
     ] {
         let said = agent.refused("edit", json!({"steps": [step]}));

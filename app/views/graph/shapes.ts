@@ -1,6 +1,8 @@
 // The line in each device's small picture, drawn from where its knobs point, 0 to 1. A knob over Hz, ms, beats or a ratio
 // goes by times, so where it points is already a logarithm. The ranges are the nodes' own, in crates/nodes/src/all.
-// It shows which way a knob goes and roughly how far. It isn't a measurement.
+// It shows which way a knob goes and roughly how far. It isn't a measurement. The EQ's is the sum its panel draws.
+
+import { eqDb, eqValues } from "../../link/eq.ts";
 
 export const WIDE = 100, HIGH = 36;
 const TOP = 3, BASE = HIGH - TOP, MID = HIGH / 2, REACH = MID - TOP;
@@ -72,15 +74,7 @@ export const SHAPES: Record<string, (at: At) => string> = {
       return tone(db((kind === 0 ? 1 : kind === 1 ? (r / peak) ** 2 : r ** 4) / under));
     });
   },
-  eq: (at) => {
-    const gain = (s: string) => at(s) * 30 - 15, wide = (s: string) => 1 + at(s) * 47;
-    const cut = 20 * 50 ** at("low_cut"), lows = 20 * 50 ** at("low_at"), highs = 1000 * 20 ** at("high_at");
-    const bell = (f: number, side: string) => gain(side) * 2 ** -(((24 * Math.log2(f / hz(at(`${side}_at`)))) / wide(`${side}_width`)) ** 2);
-    return curve((x) => {
-      const f = hz(x), lowCut = at("low_cut") > 0.001 ? -db(1 + (cut / f) ** 4) : 0;
-      return (lowCut + gain("low") / (1 + (f / lows) ** 4) + bell(f, "low_mid") + bell(f, "high_mid") + gain("high") / (1 + (highs / f) ** 4)) / 18;
-    });
-  },
+  eq: (at) => { const v = eqValues(at); return curve((x) => eqDb(v, hz(x)) / 15); },
   drive: (at) => {
     const shape = Math.round(at("shape") * 3), push = 10 ** ((at("amount") * 36) / 20), steps = Math.round(to(12, 1, at("amount")));
     const bend = shape === 3 ? (v: number) => Math.round(v * steps) / steps : (v: number) => BENDS[shape]!(v * push);

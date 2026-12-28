@@ -5,6 +5,7 @@ use crate::notes_box::V;
 use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
 use crate::player::tries::Try;
+use crate::readings::{Number, Reader};
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
@@ -134,6 +135,8 @@ pub struct Remote {
     levels: VecDeque<(u64, Levels)>,
     /// And were in those it has handed back.
     levels_before: Kept,
+    /// What the nodes show that somebody asks for.
+    readings: Reader,
     /// How long the tracks of the last plan take.
     times: Times,
     away: usize,
@@ -239,6 +242,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         plans: VecDeque::from([(0, knobs(&described))]),
         levels: VecDeque::from([(0, ready.levels.clone())]),
         levels_before: vec![],
+        readings: Reader::new(ready.readings.clone()),
         times: ready.times.clone(),
         described,
         away: 0,
@@ -468,7 +472,7 @@ impl Remote {
         let ahead = blocks_ahead(SampleRate(self.rate as f32));
         let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
         let (number, time, late) = (self.count + 1, ready.time.clone(), ready.late);
-        let levels = ready.levels.clone();
+        let (levels, readings) = (ready.levels.clone(), ready.readings.clone());
         ready.times.wanted = self.times.wanted.clone();
         let times = ready.times.clone();
         let swap = Swap {
@@ -496,6 +500,7 @@ impl Remote {
         self.away += 1;
         self.plans.push_back((number, knobs(&described)));
         self.levels.push_back((number, levels));
+        self.readings.comes(number, readings);
         self.times = times;
         self.described = described;
         Ok(number)
@@ -632,6 +637,7 @@ impl Remote {
             while let Some((_, gone)) = self.levels.pop_front_if(|(n, _)| *n < swap.number) {
                 keep(&mut self.levels_before, &gone);
             }
+            self.readings.is_at(swap.number);
         }
         let over: Vec<_> = std::iter::from_fn(|| self.over.pop().ok()).collect();
         if !over.is_empty() {
@@ -691,6 +697,19 @@ impl Remote {
     pub fn levels(&mut self) -> Vec<(NodeId, [f32; 2])> {
         let plans = self.levels.iter().map(|(_, levels)| levels);
         taken(plans, &mut self.levels_before)
+    }
+
+    /// From the next block on, [`readings`](Self::readings) has what these nodes show, and no other's. That holds for every plan until
+    /// it's asked again, also for a node that only a later one has. One that's new here begins with nothing.
+    pub fn watch(&mut self, nodes: &[NodeId]) {
+        self.readings.watch(nodes);
+    }
+
+    /// The numbers that those nodes show, and where cables have their settings: the least and the most since this was last asked, over all the
+    /// voices that sound, in the number's own unit. One that isn't there hasn't run since, or is off or has failed. In a
+    /// Notes box where no note sounds, a setting is where a new note would begin.
+    pub fn readings(&mut self) -> Vec<(NodeId, Number, [f32; 2])> {
+        self.readings.take()
     }
 
     /// Whether to measure how long each track takes, from the next block on. It costs a little, so not for longer than needed.

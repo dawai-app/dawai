@@ -56,6 +56,7 @@ mod out;
 mod place;
 pub mod plan;
 mod player;
+mod readings;
 mod ready;
 mod remote;
 mod round;
@@ -74,5 +75,6 @@ pub use plan::{
     Plan, Point, Set, Then, Track,
 };
 pub use player::{Player, Render, render};
+pub use readings::Number;
 pub use ready::Ready;
 pub use remote::{Failed, Remote, When, Why};

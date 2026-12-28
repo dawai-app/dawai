@@ -39,6 +39,8 @@ pub enum OfSongs {
     },
     /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
     NewKey,
+    /// The name that goes with the person's songs from now on. Not about one song either.
+    YourName(String),
     /// The racks that are saved for every song.
     Racks(OfRacks),
 }
@@ -97,6 +99,11 @@ impl OfSongs {
         match ask.get("is")?.as_str()? {
             "songs" => Some(Ok(OfSongs::List)),
             "new_key" => Some(Ok(OfSongs::NewKey)),
+            "your_name" => {
+                let name = ask.get("name").and_then(Json::as_str);
+                let wants = name.map(|name| OfSongs::YourName(name.into()));
+                Some(wants.ok_or("it doesn't say which name"))
+            }
             "open_song" => Some(name().map(OfSongs::Open)),
             "new_song" => Some(name().map(OfSongs::New)),
             "copy_song" => Some(name().map(OfSongs::Copy)),
@@ -152,6 +159,20 @@ impl OfSongs {
                 let wants = saved.map(|saved| OfSongs::Racks(does(saved)));
                 Some(wants.ok_or("it doesn't say which rack"))
             }
+            "rename_rack" => {
+                let saved = ask.get("saved").and_then(Json::as_u64);
+                let name = ask.get("name").and_then(Json::as_str);
+                let wants = saved.zip(name);
+                let wants = wants.map(|(saved, name)| OfRacks::Rename(saved, name.into()));
+                let wants = wants.map(OfSongs::Racks);
+                Some(wants.ok_or("it doesn't say which rack, or its name"))
+            }
+            "replace_rack" => {
+                let number = |field| ask.get(field).and_then(Json::as_u64);
+                let both = number("saved").zip(number("beside"));
+                let wants = both.map(|(new, old)| OfSongs::Racks(OfRacks::Replace { new, old }));
+                Some(wants.ok_or("it doesn't say which two racks"))
+            }
             "show_export" => {
                 let export = ask.get("export").and_then(Json::as_u64);
                 let wants = export.map(OfSongs::ShowExport);
@@ -173,10 +194,13 @@ impl OfSongs {
             OfSongs::Cut { .. } => "That took too long, so nothing was cut.".into(),
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
+            OfSongs::YourName(_) => "The disk isn't answering. Your name may still change later.".into(),
             // The list says how it is, whenever that is.
             OfSongs::Racks(OfRacks::Save(_)) => "The disk isn't answering. The rack may still turn up in the browser later.".into(),
             OfSongs::Racks(OfRacks::Remove(_)) => "The disk isn't answering. The rack may still go from the browser later.".into(),
             OfSongs::Racks(OfRacks::BringBack(_)) => "The disk isn't answering. The rack may still come back later.".into(),
+            OfSongs::Racks(OfRacks::Rename(..)) => "The disk isn't answering. The rack may still get its new name later.".into(),
+            OfSongs::Racks(OfRacks::Replace { .. }) => "The disk isn't answering. The rack may still be replaced later.".into(),
             // It may just have been made.
             OfSongs::New(name) | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
@@ -230,8 +254,14 @@ pub enum SongsWent {
     NewKey(Address),
     /// The rack was saved.
     Saved(RackSaved),
-    /// It was removed, or is back.
+    /// The rack was removed, renamed or replaced, or is back. Or the person has their new name.
     Done,
+    /// A rack can't have the name it was to get. `beside`: the one that has it.
+    NotRenamed {
+        wrong: String,
+        fix: String,
+        beside: Option<u64>,
+    },
     /// What's wrong and what to do about it, for a person.
     NotDone { wrong: String, fix: String },
     /// In whole sentences, for a person. `field`: what of the request it's about, if it's about one thing.

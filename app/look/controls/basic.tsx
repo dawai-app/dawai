@@ -93,14 +93,17 @@ export function Menu<T extends string>({ label, options, value, small, disabled,
 }
 
 /** Typed text or a number. What's wrong with it goes in `problem`. */
-export function Field({ label, value, unit, placeholder, problem, search, hideLabel, onChange, onEnter }: {
+export function Field({ label, name, value, unit, placeholder, problem, search, hideLabel, maxLength, describedBy, onChange, onEnter }: {
   label: string;
+  name?: string; // what it's called where the label isn't seen beside its heading, such as "Tempo now" for "Now"
   value: string;
   unit?: string; // "bars", "%"
   placeholder?: string;
   problem?: string;
   search?: boolean;
   hideLabel?: boolean; // only when it's plain from what's around it
+  maxLength?: number; // more can't be typed
+  describedBy?: string; // the id of words near it that are read after its name
   onChange: (value: string) => void;
   onEnter?: () => void;
 }) {
@@ -110,7 +113,7 @@ export function Field({ label, value, unit, placeholder, problem, search, hideLa
       {!hideLabel && <label htmlFor={id}>{label}</label>}
       <span className={"box" + (unit ? " number" : "")}>
         <input id={id} type={search ? "search" : "text"} inputMode={unit ? "decimal" : undefined} value={value} placeholder={placeholder}
-          aria-label={hideLabel ? label : undefined} aria-invalid={problem ? true : undefined} aria-describedby={problem ? id + "p" : undefined}
+          aria-label={name ?? (hideLabel ? label : undefined)} aria-invalid={problem ? true : undefined} aria-describedby={[describedBy, problem && id + "p"].filter(Boolean).join(" ") || undefined} maxLength={maxLength}
           onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter?.()} />
         {unit && <span className="dim">{unit}</span>}
       </span>
@@ -173,19 +176,20 @@ export function Heading({ children, count, action }: { children: ReactNode; coun
 }
 
 /** A panel that opens from a button. Escape closes it and gives focus back to the button. A click elsewhere closes it too. */
-export function Popover({ button, label, kind, small, item, hint, children }: {
+export function Popover({ button, label, kind, small, item, hint, says, children }: {
   button: ReactNode;
   label: string;
   kind?: "plain" | "quiet";
   small?: boolean;
   item?: boolean; // one of a group with useArrows
   hint?: string; // what it does, when the button has only a sign on it, such as "+"
+  says?: string; // the same for a button with words that stay its name
   children: ReactNode;
 }) {
   const id = useId();
   return (
     <>
-      <Button kind={kind} small={small} label={hint} title={hint} popoverTarget={id} data-item={item || undefined}>{button}</Button>
+      <Button kind={kind} small={small} label={hint} title={hint ?? says} popoverTarget={id} data-item={item || undefined}>{button}</Button>
       <div id={id} className="popover" popover="auto" role="dialog" aria-label={label}
         onToggle={(e) => e.newState === "open" && e.target === e.currentTarget && e.currentTarget.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus()}>
         {children}

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, type Its } from "./pretending.ts";
+import { type Its, answered, says } from "./pretending.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
@@ -79,7 +79,7 @@ test("an instrument over a track with a sound takes its place, and a click or Es
 
 test("where it can't go, it says why, and nothing is asked", async () => {
   const { page, faults } = await open("Clips");
-  const master = page.getByRole("button", { name: "Master: show its sound" });
+  const master = page.getByRole("button", { name: "Master: open its panel" });
   await hold(page, await rowOf(page, "instrument"), master);
   assert.match(await ghost(page).innerText(), /Only effects can go on Master/);
   await page.locator(".move-around.cannot").waitFor();
@@ -163,6 +163,9 @@ test("a sample on an empty slot of a track with no sound gives the track the sam
   assert.match(await ghost(page).innerText(), /Replaces the sound on Vox/);
   await page.keyboard.press("Escape");
   await page.mouse.up();
+  // Undone, the notice names what was done, and not only the clip.
+  await page.keyboard.press("Meta+z");
+  await says(page, "Undone: added Chant to Vox, with its clip.");
   assert.deepEqual(faults, []);
 });
 

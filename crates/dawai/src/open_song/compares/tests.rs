@@ -1,5 +1,6 @@
 use super::*;
 use crate::Moves;
+use serde_json::json;
 use song::{
     AddNode, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft, Value, Who,
 };
@@ -138,7 +139,7 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
         let mut open = OpenSong::new(song, Moves::Steps);
 
         let saved = Arc::new(saved);
-        let mut compares = open.to_compare(1, &saved, track).unwrap();
+        let mut compares = open.to_compare(1, &saved, track, &[]).unwrap();
         // However slow this computer is.
         compares.times = [Duration::from_secs(600); 2];
         let instead = compares.compares(&[], &|| true).unwrap();
@@ -226,7 +227,7 @@ fn it_stops_once_nobody_wants_it() {
     done(&mut song, steps);
     let mut open = OpenSong::new(song, Moves::Steps);
     let saved = Arc::new(saved);
-    let compares = open.to_compare(1, &saved, track).unwrap();
+    let compares = open.to_compare(1, &saved, track, &[]).unwrap();
     // Something else is rendered first, for as long as this test likes.
     let (goes, waits) = channel::<()>();
     open.renders().unwrap().ask(move || {
@@ -237,7 +238,7 @@ fn it_stops_once_nobody_wants_it() {
     drop(goes);
 
     // If the time is over before it's measured, nothing comes in, and it says so.
-    let mut compares = open.to_compare(1, &saved, track).unwrap();
+    let mut compares = open.to_compare(1, &saved, track, &[]).unwrap();
     compares.times = [Duration::ZERO; 2];
     let no = compares.compares(&[], &|| true).unwrap_err();
     assert!(no.wrong.contains("too long"), "{}", no.wrong);
@@ -327,4 +328,87 @@ fn it_guesses_only_once_time_is_up_and_never_too_loud() {
     );
     assert_eq!((stops, times), (Err(TOO_LONG), 3));
     assert_eq!(finds(-20.0, None, || true, |_| Ok(None)), Ok(None));
+}
+
+fn asks(
+    open: &mut OpenSong,
+    tool: fn(&mut tools::Call) -> Result<String, tools::Refusal>,
+    fields: serde_json::Value,
+) -> String {
+    let mut call = tools::Call {
+        by: &Who::new("a1"),
+        name: "Juniper",
+        is_new: true,
+        fields: fields.as_object().unwrap(),
+        here: &[],
+        dawai: open,
+    };
+    tool(&mut call).unwrap_or_else(|no| panic!("{no}"))
+}
+
+/// An agent goes the same way as the window. What it hears first is what the edit's earlier steps leave there.
+#[test]
+fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
+    let at = std::env::temp_dir().join(format!("agents-racks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at); // from a test that was stopped
+    std::fs::create_dir(&at).unwrap();
+    let folder = crate::folder::open(&at.join("own")).unwrap();
+    let (tells, told) = channel();
+    let racks = crate::racks::Racks::start(&folder, move || tells.send(()).unwrap()).unwrap();
+    told.recv().unwrap();
+    let mut other = Song::new(translator::nodes());
+    let mut draft = other.draft();
+    let pushes: Set = &[("push", 24.0)];
+    let (_, rack) = makes(&mut draft, "Loud", ("saw", 0.0), &[("limiter", pushes)]);
+    let to_save = crate::racks::RackToSave::new(draft.records(), None, rack, None).unwrap();
+    racks.save(to_save).unwrap();
+
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let (track, _) = makes(&mut draft, "Old", ("tone", -10.0), &[]);
+    plays(&mut draft, track);
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    asks(
+        &mut open,
+        tools::edit,
+        json!({"steps": [{"set": {"old/tone.level": "-30 dB"}}]}),
+    );
+    let quiet = loud(&open, &open.stage.song().records().clone(), track, true);
+    asks(
+        &mut open,
+        tools::edit,
+        json!({"steps": [{"set": {"old/tone.level": "-10 dB"}}]}),
+    );
+    // Turned down in the very edit that swaps it.
+    let steps = json!({"steps": [
+        {"set": {"old/tone.level": "-30 dB"}},
+        {"swap": "old", "saved": "Loud"}
+    ]});
+    let says = asks(&mut open, tools::edit, steps);
+    assert!(
+        says.contains("dB lower than it was saved, to be no louder than"),
+        "{says}"
+    );
+    let new = loud(&open, &open.stage.song().records().clone(), track, true);
+    assert!(
+        (quiet - 6.0..=quiet + 1.05).contains(&new),
+        "{quiet} and then {new}"
+    );
+    // Beside another sound nobody measures it, and it goes down as far as a new one begins.
+    let says = asks(
+        &mut open,
+        tools::edit,
+        json!({"steps": [{"add": "rack", "saved": "Loud", "to": "old"}]}),
+    );
+    assert!(
+        says.contains("dB lower, so it comes in no louder"),
+        "{says}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
 }

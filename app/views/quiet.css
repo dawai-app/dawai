@@ -5,6 +5,8 @@
 /* Its column under the clips, and Stop where no clip plays. See `usePointed` for `data-pointed` and `data-keys`. */
 .clips .strip:not([data-chosen], [data-pointed], [data-keys], :hover, :focus-within) .two > :is(.mute, .solo)[aria-pressed="false"]:not(.waiting),
 .clips .stops > [data-idle]:not([data-chosen], [data-pointed], [data-keys], :hover, :focus-within) > .stop:not(.waiting),
+/* The mixer below: a track's column. */
+.mx-strip:not([data-chosen], :hover, :focus-within) .mx-two > :is(.mute, .solo)[aria-pressed="false"]:not(.waiting),
 /* Master's "+ Add", in Song and beside the clips. */
 .master-row:not(.selected, :hover, :focus-within) .master-add > .button,
 .clips-master:not(:hover, :focus-within, :has(.mx-name[aria-pressed="true"])) .mx-add > .button { color: var(--dim); background: none; }
@@ -16,5 +18,5 @@
 /* Drawn in, unless less motion was asked for. */
 @media (prefers-reduced-motion: no-preference) {
   .launches > * { transition: opacity 0.1s; }
-  :is(.song-track, .strip) .two > [aria-pressed="false"], .stops .stop, :is(.master-add, .mx-add) > .button { transition: color 0.1s, background-color 0.1s; }
+  :is(.song-track, .strip) .two > [aria-pressed="false"], .mx-two > [aria-pressed="false"], .stops .stop, :is(.master-add, .mx-add) > .button { transition: color 0.1s, background-color 0.1s; }
 }

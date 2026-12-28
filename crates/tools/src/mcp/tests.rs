@@ -12,6 +12,7 @@ use std::thread;
 mod bars;
 mod copies;
 mod landings;
+mod racks;
 mod saving;
 mod slices;
 mod slow;
@@ -37,6 +38,10 @@ struct Stand {
     unsaved: Option<String>,
     /// Each call that began or ended, in order: `true` for one that began.
     calls: Vec<bool>,
+    /// How saving a rack goes. Without it this dawai has none.
+    saves_racks: Option<racks::Saves>,
+    /// The racks that got a line in History.
+    lines: Vec<String>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -162,6 +167,16 @@ impl Dawai for Stand {
         Ok(songs())
     }
 
+    fn saves_rack(&self, _: Id, name: &str) -> Result<crate::SavesRack, Refusal> {
+        let no = || Refusal::new("This dawai has no saved racks", "Do without");
+        let (saves, name) = (self.saves_racks.clone().ok_or_else(no)?, name.to_string());
+        Ok(Box::new(move || saves(&name)))
+    }
+
+    fn a_rack_was_saved(&mut self, _: &Who, rack: &str) {
+        self.lines.push(rack.into());
+    }
+
     fn cant_save(&self) -> Option<String> {
         self.unsaved.clone()
     }
@@ -191,6 +206,8 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         saves: VecDeque::new(),
         unsaved: None,
         calls: vec![],
+        saves_racks: None,
+        lines: vec![],
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -633,7 +650,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     let steps = json!([{"add": "cable"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
     let says = "dawai can't add a cable yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
-                a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
+                a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, add a saved rack, double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));

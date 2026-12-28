@@ -1,5 +1,6 @@
 // Shape says who. You are the circle, and each agent gets the next shape when it first connects.
 import type { ReactNode } from "react";
+import { hintOn } from "./hinted.ts";
 import { colours, letters } from "./tokens.ts";
 
 export interface Person { name: string; shape: number; is?: "working" | "here" | "quiet" }
@@ -53,7 +54,8 @@ export function Who({ who, presence, children }: { who: Person; presence?: boole
   return (
     <span className="who">
       <Mark who={who} presence={presence} />
-      <b>{who.name}</b>
+      {/* Where there's no room for it, it ends in "…", and pointing at it tells it whole. */}
+      <b onPointerEnter={(e) => hintOn(e.currentTarget, e.currentTarget.scrollWidth > e.currentTarget.clientWidth ? who.name : undefined)}>{who.name}</b>
       {who.is === "quiet" && <span className="dim">quiet</span>}
       {children}
     </span>

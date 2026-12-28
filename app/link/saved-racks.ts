@@ -2,7 +2,7 @@
 import type { Act, FromRack, RacksAdding } from "../views/model.ts";
 import type { Place } from "../views/graph/places.ts";
 import type { Brought } from "./bring.ts";
-import { curly, reason, type telling, type Window } from "./act.ts";
+import { curly, reason, sentence, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Racks, Ref, SavedWithout } from "./messages.ts";
 import type { Id } from "./records.ts";
@@ -10,6 +10,9 @@ import { sayable } from "./refused.ts";
 
 /** dawai says in `takes` that it can save racks. */
 export const savesRacks = (takes: ReadonlySet<string>) => takes.has("racks");
+
+/** dawai says in `takes` that it can also rename one, replace one and play one. */
+const changesRacks = (takes: ReadonlySet<string>) => takes.has("change_racks");
 
 /** The list as the window shows it, if it shows any. */
 export function savedRacksOf(takes: ReadonlySet<string>, racks?: Racks): Racks | undefined {
@@ -24,17 +27,38 @@ export function savedSays(name: string, beside: string | undefined, without: rea
   return beside === undefined ? `Saved ${name} to the browser${how}.` : `Saved as ${name}${how}. ${beside} was there already.`;
 }
 
-interface With { dawai: Dawai; ask: Dawai["ask"]; tell: ReturnType<typeof telling>; say: Window["say"]; unsay?: Window["unsay"] }
+interface With { dawai: Dawai; ask: Dawai["ask"]; tell: ReturnType<typeof telling>; say: Window["say"]; unsay?: Window["unsay"]; elsewhere: Window["elsewhere"] }
 
-export function savedRackActs({ dawai, ask, tell, say, unsay }: With): Pick<Act, "saveRack" | "removeSavedRack"> {
+export function savedRackActs({ dawai, ask, tell, say, unsay, elsewhere }: With): Pick<Act, "saveRack" | "removeSavedRack" | "renameSavedRack"> {
   const row = (saved: number) => { const all = dawai.known().racks; return all?.how === "read" ? all.racks.find((r) => r.saved === saved) : undefined; };
+  const changes = changesRacks(dawai.known().takes);
+  /** `saved` takes the name of `beside`, which goes. Undo brings that one back, and dawai gives `saved` its own name again. */
+  const replace = (saved: number, beside: number, name: string) => ask("replace_rack", { saved, beside }).then((o) => {
+    if (o.is !== "done") return tell(o, { name, done: "replaced", doing: "replacing" });
+    const id = `replaced rack ${saved}`;
+    say({ id, text: curly(`Replaced ${name} in the browser.`), actions: [{ name: "Undo", onPress: () => {
+      unsay?.(id);
+      void ask("bring_back_rack", { saved: beside }).then((o) => tell(o, { name, done: "brought back", doing: "bringing back" }));
+    } }] });
+  });
   return {
+    ...(changes && {
+      renameSavedRack: async (saved, to) => {
+        const was = row(saved)?.name || "Rack", o = await ask("rename_rack", { saved, name: to });
+        // The one that has the name says it all. Anything else says what to do too.
+        if (o.is === "refused" && !elsewhere()) return o.why.beside === undefined ? reason(sayable(o.why)) : sentence(o.why.wrong).trim();
+        tell(o, { name: was, done: "renamed", doing: "renaming" });
+      },
+    }),
     saveRack: (rack) => {
       const own = dawai.song.is(rack as Ref, "rack")?.name ?? "Rack";
       void ask("save_rack", { id: rack as Id }).then((o) => {
         if (o.is !== "done" || o.saved === undefined) return tell(o, { name: own, done: "saved", doing: "saving" });
-        const name = o.name ?? own, beside = o.beside === undefined ? undefined : row(o.beside)?.name || own;
-        say({ id: `saved rack ${o.saved}`, text: curly(savedSays(name, beside, o.without)), rack: o.saved });
+        const name = o.name ?? own, other = o.beside === undefined ? undefined : row(o.beside), beside = o.beside === undefined ? undefined : other?.name || own;
+        const id = `saved rack ${o.saved}`, saved = o.saved;
+        // One that's too new or damaged can't be replaced.
+        const actions = changes && other && !other.wrong ? [{ name: "Replace", onPress: () => { unsay?.(id); void replace(saved, other.saved, beside!); } }] : undefined;
+        say({ id, text: curly(savedSays(name, beside, o.without)), rack: saved, ...(actions && { actions }) });
       });
     },
     removeSavedRack: async (saved) => {

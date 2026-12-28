@@ -1,6 +1,7 @@
 // What every knob, level and amount does with the mouse and the keyboard. Values go from 0 to 1: whoever owns the
 // setting turns them into Hz, dB or semitones, and gives back the words to show.
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { SeveralIn } from "./several.ts";
 import type { Person } from "./who.tsx";
 
 export interface Setting {
@@ -17,6 +18,7 @@ export interface Setting {
   start?: number; // where Delete and double-click put it back
   notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
   movedBy?: string; // "Energy", or "3 things"
+  cabled?: Cabled; // a cable goes into it
   mapped?: boolean; // `movedBy` is a macro, so it's said as "Mapped: Energy"
   disabled?: boolean;
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
@@ -24,6 +26,13 @@ export interface Setting {
   onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
   onType?: (text: string, stands: string) => string | undefined | void; // typed after Enter. `stands`: what stood in the field. Return what's wrong, if anything
 }
+
+/** A setting that a cable moves, from a macro, an LFO or such. The cable adds to what's set, so this is only drawn, on every
+ *  frame: a hand never begins here, and the number stays. `of`: the device, which is asked for while its control is in sight
+ *  (`data-watch`). `by`: what moves it, such as "Mapped: Energy", for where it isn't said beside it. `at`: the least and the most it swings to, 0 to 1 as `value`, or nothing while it's where it's set. */
+export interface Cabled { of: string; by?: string; at: () => readonly [number, number] | undefined }
+/** Where the hand of one that swings stands: in the middle, and a choice on the nearest of its steps. */
+export const middle = ([least, most]: readonly [number, number], notches?: number) => (notches ? Math.round(((least + most) / 2) * notches) / notches : (least + most) / 2);
 
 /** `to`: 0 to 1, as `value`, and `text` how that reads. `change`: by its number in About to land. */
 export interface Coming { change: number; to: number; text: string }
@@ -48,6 +57,16 @@ export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefin
 export const offWords = (b: Back) => (b.again ? `automation back ${b.again}` : `automation off${b.since ? ` since ${b.since}` : ""}`);
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "mapped" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, ${s.mapped ? "mapped:" : "moved by"} ${s.movedBy}` : "") + (isOff(s) ? `, ${offWords(s.back!)}` : "");
+
+/** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
+export const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
+
+/** What pointing at one that a cable moves adds: "now 2.1 kHz", or "now 800 Hz to 2.1 kHz". */
+export function nowWords(s: Pick<Setting, "says" | "notches">, swing: readonly [number, number]) {
+  if (!s.says) return undefined;
+  const says = (at: number) => settled(s.says!(at)), least = says(swing[0]), most = says(swing[1]);
+  return !s.notches && most !== least ? `now ${least} to ${most}` : `now ${says(middle(swing, s.notches))}`;
+}
 
 /** What a screen reader is told of it. */
 export const aloud = <T extends Setting>(s: T): T => (s.peaksUnsaid ? { ...s, peaks: undefined } : s);
@@ -96,6 +115,12 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
   const keying = useRef<number | null>(null); // the value before a key went down
   const last = useRef(s.value);
   last.current = s.value;
+  const several = useContext(SeveralIn);
+  /** Back to where it started. `last` is left alone, because this may be refused, and then a key mustn't step from there. */
+  const putBack = () => {
+    const turns = () => { s.onTurn(s.start!); s.onDone?.(s.start!); };
+    several ? several.resetting(turns) : turns();
+  };
 
   // When boxes change places, the browser takes the pointer from what was moved. The hand is still on it, so it's taken back.
   useLayoutEffect(() => {
@@ -157,10 +182,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     onPointerCancel: letGo, // the Mac took the mouse away
     onLostPointerCapture: (e: PointerEvent<HTMLElement>) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) letGo(); },
     onDoubleClick() {
-      const from = last.current;
-      if (s.disabled || s.start === undefined) return;
-      turn(s.start);
-      finish(from);
+      if (!s.disabled && s.start !== undefined) putBack();
     },
     onKeyUp: keyUp,
     onBlur: keyUp,
@@ -173,9 +195,12 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
         setTurning(false);
         if (!d.begins) turn(d.from); // nothing was turned yet, and what's stored can be far from what's heard
       } else if (e.key === "Enter" && s.onType) setTyping(true);
+      else if ((e.key === "Delete" || e.key === "Backspace") && s.start !== undefined) {
+        if (!e.repeat) putBack();
+      }
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.shiftKey, from, s.start, s.notches);
+        const v = keyed(e.key, e.shiftKey, from, s.notches);
         if (v === undefined) return;
         // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
         if (!s.notches || v !== from || !STEPS.test(e.key)) {
@@ -194,13 +219,13 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
 const STEPS = /^(Arrow|Page)/;
 
 /** Where a key moves a value to, or undefined when it isn't one of a dial's keys. */
-export function keyed(key: string, fine: boolean, value: number, start?: number, notches?: number) {
+export function keyed(key: string, fine: boolean, value: number, notches?: number) {
   const step = fine ? 0.001 : 0.01;
   // Where `by` steps of this size from here are, or on a choice the next one that way.
   const on = (by: number) => (notches ? (Math.round(value * notches) + Math.sign(by)) / notches : value + by);
   const to = ({
     ArrowUp: on(step), ArrowRight: on(step), ArrowDown: on(-step), ArrowLeft: on(-step),
-    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1, Delete: start, Backspace: start,
+    PageUp: on(0.1), PageDown: on(-0.1), Home: 0, End: 1,
   } as Record<string, number | undefined>)[key];
   return to === undefined ? undefined : clamp(to);
 }

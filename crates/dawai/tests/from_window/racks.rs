@@ -1,6 +1,8 @@
 //! Racks that are saved for every song: from a window's "Save to browser" to one in another song.
 use super::*;
 
+mod for_agents;
+
 impl Desk {
     /// Asks for something that isn't an edit. All that's said until its answer, and with it.
     fn asks(&mut self, what: Value) -> Vec<Value> {
@@ -367,4 +369,113 @@ fn a_saved_rack_takes_the_place_of_a_sound() {
     assert_eq!(desk.whole(), before);
     desk.undoes(&undone);
     assert_eq!(desk.whole(), after);
+}
+
+/// The numbers and names in the list that came right before this answer.
+fn listed(said: &[Value]) -> Vec<(u64, &str)> {
+    let [.., list, answer] = said else {
+        panic!("{said:?}")
+    };
+    assert_eq!(answer["is"], "answer", "{answer}");
+    let all = list["racks"]["racks"].as_array().expect("the list").iter();
+    let all = all.map(|one| {
+        (
+            one["saved"].as_u64().unwrap(),
+            one["name"].as_str().unwrap(),
+        )
+    });
+    all.collect()
+}
+
+#[test]
+fn a_saved_rack_gets_another_name_or_the_place_of_one_and_songs_dont_change() {
+    let mut desk = Desk::new();
+    let (track, rack, _) = desk.has_a_rack();
+    plays(&desk, &track);
+    let one = desk.saves(&rack);
+    let (comes, _) = desk.uses_rack(&one);
+    let made = desk.edits(json!([{"do": "add_sound", "saved": one}]));
+    assert_eq!(made["is"], "change", "{made}");
+    drop(comes);
+    let song = desk.whole();
+    let first = one.as_u64().unwrap();
+
+    let renames = |saved: &Value, name| json!({"is": "rename_rack", "saved": saved, "name": name});
+    let said = desk.asks(renames(&one, "Growl"));
+    assert_eq!(listed(&said), [(first, "Growl")]);
+    // Its old name is free now.
+    let two = desk.saves(&rack);
+    let second = two.as_u64().unwrap();
+    let no = desk.asks(renames(&two, "growl")).pop().unwrap();
+    let why = (&no["is"], &no["field"], &no["beside"]);
+    assert_eq!(why, (&json!("refused"), &json!("name"), &one), "{no}");
+
+    let said = desk.asks(json!({"is": "replace_rack", "saved": two, "beside": one}));
+    assert_eq!(listed(&said), [(second, "Growl")]);
+    let no = desk.asks(renames(&one, "Low")).pop().unwrap();
+    assert_eq!(no["is"], "refused", "it's gone: {no}");
+    let said = desk.asks(json!({"is": "bring_back_rack", "saved": one}));
+    let mut both = listed(&said);
+    both.sort();
+    assert_eq!(both, [(first, "Growl"), (second, "Break")]);
+
+    // It's the same after a new start, where one that was replaced is gone for good.
+    desk.asks(json!({"is": "replace_rack", "saved": two, "beside": one}));
+    assert_eq!(desk.whole(), song, "no song knows of any of it");
+    let folder = desk.has_a_new_song("Another");
+    desk.starts_again(&folder);
+    let no = desk.asks(json!({"is": "bring_back_rack", "saved": one}));
+    assert_eq!(no.last().unwrap()["is"], "refused", "{no:?}");
+    let said = desk.asks(renames(&two, "Low"));
+    assert_eq!(listed(&said), [(second, "Low")]);
+    let (comes, read) = desk.uses_rack(&two);
+    assert_eq!(read["name"], "Low", "{read}");
+    drop(comes);
+}
+
+#[test]
+fn a_saved_rack_is_heard_and_leaves_nothing() {
+    let mut desk = Desk::new();
+    let (_, rack, _) = desk.has_a_rack();
+    let saved = desk.saves(&rack);
+    let song = desk.whole();
+    let mut nodes = of(&song, "node").into_iter();
+    let after = nodes.find(|one| one["is"] == "compressor" && one["rack"] == rack);
+    let after = after.unwrap()["id"].clone();
+    let effect = desk.edits(json!([
+        {"do": "ungroup", "id": rack},
+        {"do": "group", "as": "?rack", "nodes": [after], "name": "Squeeze"}
+    ]));
+    let effect = desk.saves(&effect["answer"]["ids"]["?rack"]);
+
+    // In a song that has nothing of it, first while it stands still and then while it plays.
+    let new = desk.has_a_new_song("Another");
+    let half_a_second = |desk: &mut Desk| {
+        let went = desk.dawai.does(r#"{"do":"go on","samples":24000}"#);
+        went["loudest"].as_f64().expect("a number")
+    };
+    let presses = |saved: &Value, note: u64| json!({"is": "try_sound", "saved": saved, "velocity": 100, "note": note});
+    assert_eq!(half_a_second(&mut desk), 0.0);
+    for note in [1, 2] {
+        let answer = desk.asks(presses(&saved, note)).pop().unwrap();
+        assert_eq!(answer["is"], "answer", "{answer}");
+        assert!(answer["silent"].is_null(), "{answer}");
+        let loudest = half_a_second(&mut desk);
+        assert!((0.05..=0.51).contains(&loudest), "{loudest}");
+        if note == 1 {
+            let waveform = desk.window.hears("waveform");
+            assert_eq!(waveform["note"], 1, "{waveform}");
+        }
+        desk.asks(json!({"is": "let_go_note", "note": note}));
+        half_a_second(&mut desk);
+        assert_eq!(half_a_second(&mut desk), 0.0, "its key is up");
+        desk.asks(json!({"is": "play"}));
+    }
+    let no = desk.asks(presses(&effect, 3)).pop().unwrap();
+    assert_eq!(no["is"], "refused");
+    assert_eq!(no["wrong"], "This rack makes no sound by itself");
+    let no = desk.asks(presses(&json!(99), 4)).pop().unwrap();
+    assert_eq!(no["is"], "refused", "{no}");
+    assert_eq!(desk.whole(), desk.song);
+    assert!(names(new.join("samples")).is_empty());
 }

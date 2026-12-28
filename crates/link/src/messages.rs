@@ -8,12 +8,13 @@ use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
 use crate::{
-    Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume, Waveform,
+    Address, Busy, Failed, NotHeard, NotHere, Playback, Reading, Saving, Silent, VERSION, Volume,
+    Waveform,
 };
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
-use song::saving::{Note, Sound as Ready, Trouble};
+use song::saving::{Beside, Did, Note, Sound as Ready, Trouble};
 use song::{
     Change, Fact, Hold, Id, Kind, Nodes, Records, Refusal, Song, Value, Who, Why, name_of_setting,
 };
@@ -201,17 +202,19 @@ const MOST_BYTES: usize = 1_000_000;
 
 /// The newest changes up to this one, oldest first, so that a window can list them as if it had been there: only what its list
 /// shows, with `tracks_of` each, and not what it did. An undo is no line of its own. Of a group there's only the last change,
-/// also in what an undo undoes. Beside them: the names of the tracks in those lists that are gone from the song.
+/// also in what an undo undoes. Beside them: the names of the tracks in those lists that are gone from the song, and the oldest
+/// of these changes if there are older ones that were left out.
 fn happened(
     until: u64,
     song: &Song,
     you: &Who,
     tracks_of: impl Fn(&Change) -> Vec<Id>,
-) -> (Vec<String>, Map<String, Json>) {
+) -> (Vec<String>, Map<String, Json>, Option<u64>) {
     let (mut all, mut lines, mut bytes) = (vec![], 0, 0);
     // Newest first, so a track's removal is passed before anything older about it.
     let (mut removed, mut gone) = (HashMap::new(), Map::new());
     let mut newer = HashSet::new();
+    let (mut oldest, mut left_out) = (0, false);
     let group = |change: &Change| change.group.as_ref().map(|group| group.first);
     let changes = song.since(0).rev().skip_while(|c| c.number > until);
     for change in changes {
@@ -276,13 +279,15 @@ fn happened(
             .map(|(id, name)| id.len() + name.to_string().len() + 4)
             .sum::<usize>();
         if lines > MOST_LINES || bytes > MOST_BYTES {
+            left_out = true;
             break;
         }
+        oldest = change.number;
         gone.extend(names);
         all.push(said);
     }
     all.reverse();
-    (all, gone)
+    (all, gone, left_out.then_some(oldest))
 }
 
 /// All of it but the answers, which are different for each window: see [`whole_ends`]. `you` is the person at this Mac.
@@ -330,14 +335,20 @@ pub fn whole(
         ("measuring", &now.measuring),
         ("louder", &now.louder),
         ("racks", &*now.racks),
+        ("your_name", &now.your_name),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
     }
-    let (happened, gone) = happened(number, song, you, tracks_of);
+    let (happened, gone, oldest) = happened(number, song, you, tracks_of);
     let happened = happened.join(",");
     out.extend(format!(",\"happened\":[{happened}],\"gone\":").as_bytes());
     put(&mut out, &gone.into());
+    // An older one would have no place in the window's list, and pile up at its end.
+    let beside = now.beside.as_array().into_iter().flatten();
+    let beside = beside.filter(|line| line["after"].as_u64() >= oldest);
+    out.extend(b",\"beside\":");
+    put(&mut out, &beside.cloned().collect());
     out.extend(b",\"answers\":[");
     out
 }
@@ -394,6 +405,8 @@ pub struct Now {
     pub recording: Json,
     pub tempo_taken: Json,
     pub turned_on: Json,
+    /// The lines for History that are no change to the song. There can be 200, and this is copied each time anything is looked at.
+    pub beside: Arc<Json>,
     pub given: Json,
     pub players: Json,
     pub keeps: Json,
@@ -404,6 +417,8 @@ pub struct Now {
     pub louder: Json,
     /// There can be a thousand, and this is copied each time anything is looked at.
     pub racks: Arc<Json>,
+    /// The name that goes with the songs of the person at this Mac.
+    pub your_name: Json,
 }
 
 impl Now {
@@ -435,11 +450,14 @@ impl Now {
     /// The times that automation was turned back on since, and no older ones. Each says after which change that was, so it comes
     /// after those.
     pub fn turned_on_since(&self, before: &Now) -> Option<Vec<u8>> {
-        let all = |now: &Now| now.turned_on.as_array().cloned().unwrap_or_default();
-        let id = |one: &Json| one["id"].as_u64();
-        let last = all(before).last().and_then(id);
-        let new: Vec<Json> = all(self).into_iter().filter(|one| id(one) > last).collect();
+        let new = new_lines(&self.turned_on, &before.turned_on);
         (!new.is_empty()).then(|| text(&json!({"is": "turned_on", "turned_on": new})))
+    }
+
+    /// The same for the lines that are no change to the song.
+    pub fn beside_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = new_lines(&self.beside, &before.beside);
+        (!new.is_empty()).then(|| text(&json!({"is": "beside", "beside": new})))
     }
 
     /// Which players give tracks their notes, if that's news. It comes after the changes, so a window knows a player before it's
@@ -496,6 +514,7 @@ impl Now {
             ("exports", &self.exports, &before.exports),
             ("measuring", &self.measuring, &before.measuring),
             ("racks", &*self.racks, &*before.racks),
+            ("your_name", &self.your_name, &before.your_name),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -971,6 +990,33 @@ pub fn recording(now: Option<&Recording>) -> Json {
     json!({"by": now.who.id(), "writing": writing.collect::<Vec<_>>()})
 }
 
+/// Those with a higher `id` than any there was.
+fn new_lines(now: &Json, before: &Json) -> Vec<Json> {
+    let all = |lines: &Json| lines.as_array().cloned().unwrap_or_default();
+    let id = |one: &Json| one["id"].as_u64();
+    let last = all(before).last().and_then(id);
+    all(now).into_iter().filter(|one| id(one) > last).collect()
+}
+
+/// The lines for History that are no change to the song.
+pub fn beside(all: &Beside) -> Json {
+    let each = all.lines().map(|(id, line)| {
+        let Did::SavedRack(rack) = &line.did;
+        let mut said = json!({
+            "id": id,
+            "by": line.who.id(),
+            "after": line.after,
+            "date": line.date,
+            "saved_rack": rack,
+        });
+        if let Some(name) = &line.name {
+            said["name"] = name.as_str().into();
+        }
+        said
+    });
+    each.collect()
+}
+
 /// So many things that one time of turning automation back on ended are named, and as many that it left alone.
 const NAMED: usize = 20;
 
@@ -1120,6 +1166,7 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 pub fn place_now(
     now: &Playback,
     levels: &Map<String, Json>,
+    readings: Option<[&Map<String, Json>; 2]>,
     clipped: u64,
     loud: Option<f64>,
     settings: &SettingsNow,
@@ -1137,6 +1184,9 @@ pub fn place_now(
     });
     if let Some(loud) = loud {
         said["loud"] = ((loud * 10.0).round() / 10.0).into();
+    }
+    if let Some([readings, swings]) = readings {
+        (said["readings"], said["swings"]) = (json!(readings), json!(swings));
     }
     text(&said)
 }
@@ -1229,6 +1279,31 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
         .collect()
 }
 
+/// `{"n12": {"turned_down": [0.4, 2.1]}}`, to a tenth.
+pub fn readings(all: &[Reading]) -> Map<String, Json> {
+    // Without the last part a number just under 0 would be "-0.0".
+    by_node(all, |x| (x * 10.0).round() / 10.0 + 0.0)
+}
+
+/// `{"n5": {"cutoff": [640.2, 2210]}}`, to four digits, and at most four behind the point: a cutoff has thousands, and a
+/// length in beats can be 0.0625.
+pub fn swings(all: &[Reading]) -> Map<String, Json> {
+    by_node(all, |x| {
+        let digits = x.abs().max(0.1).log10().floor() as i32;
+        let each = 10f64.powi(3 - digits);
+        (x * each).round() / each + 0.0
+    })
+}
+
+fn by_node(all: &[Reading], short: impl Fn(f64) -> f64) -> Map<String, Json> {
+    let mut said = Map::new();
+    for (node, id, span) in all {
+        let node = said.entry(node.to_string()).or_insert_with(|| json!({}));
+        node[*id] = json!(span.map(|x| short(x.into())));
+    }
+    said
+}
+
 /// The place, when the song goes back from there and to where, and a moved tempo.
 fn where_it_is(now: &Playback) -> Json {
     let mut said = place(now.at, now.running);
@@ -1312,7 +1387,7 @@ impl Answer {
 
     /// A sound from a folder that couldn't be read.
     pub fn not_heard(ask: u64, why: &NotHeard) -> Answer {
-        Answer::no(ask, plain(ask, &why.wrong, why.fix))
+        Answer::no(ask, plain(ask, &why.wrong, why.fix.as_deref()))
     }
 
     /// What was recorded, once it's off. The number is of a change that undoes all of it, which can be one that windows have already.
@@ -1425,6 +1500,14 @@ impl Answer {
             }
             SongsWent::Saved(went) => racks::saved(ask, went),
             SongsWent::NotDone { wrong, fix } => plain(ask, wrong, Some(fix)),
+            SongsWent::NotRenamed { wrong, fix, beside } => {
+                let mut refused = plain(ask, wrong, Some(fix));
+                refused["field"] = "name".into();
+                if let Some(beside) = beside {
+                    refused["beside"] = (*beside).into();
+                }
+                refused
+            }
             SongsWent::Shown | SongsWent::Done => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
@@ -1825,6 +1908,18 @@ fn about_node(node: &song::NodeInfo, def: &Def) -> Json {
             "each": settings(&list.values, def.each, false),
         });
     }
+    if !def.shows.is_empty() {
+        let shows = def.shows.iter().map(|show| {
+            json!({
+                "id": show.id,
+                "help": show.help,
+                "unit": show.unit.word(),
+                "low": show.lowest,
+                "high": show.highest,
+            })
+        });
+        about["shows"] = shows.collect();
+    }
     about
 }
 
@@ -1905,6 +2000,7 @@ mod tests {
         self, Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, ToMeasure,
     };
     use nodes as _;
+    use song::saving::BesideLine;
     use song::saving::text::Reader;
     use song::{
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, PastEnd, Scale, Setting, Step,
@@ -2316,6 +2412,10 @@ mod tests {
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
+                Some([
+                    &readings(&[(Id::new(Kind::Node, 12), "turned_down", [0.4, 2.1])]),
+                    &swings(&[(Id::new(Kind::Node, 5), "cutoff", [640.2, 2_210.0])]),
+                ]),
                 2,
                 Some(-9.4),
                 &settings
@@ -2401,6 +2501,11 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
+        let not_renamed = SongsWent::NotRenamed {
+            wrong: "There's a Growl already".into(),
+            fix: "Choose another name".into(),
+            beside: Some(3),
+        };
         let made_sample = SongsWent::Made {
             sample: Id::new(Kind::Sample, 9),
             number: 431,
@@ -2436,6 +2541,10 @@ mod tests {
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
             ),
             ("dawai-refused-name", json(Answer::songs(16, &taken).text())),
+            (
+                "dawai-refused-rename",
+                json(Answer::songs(33, &not_renamed).text()),
+            ),
             (
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),
@@ -2501,6 +2610,26 @@ mod tests {
             (
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
+            ),
+            (
+                "dawai-your_name",
+                now(Now {
+                    your_name: "Ana".into(),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-refused-your-name",
+                json(
+                    Answer::songs(
+                        23,
+                        &SongsWent::Refused {
+                            wrong: "dawai couldn't save it: no space left on device.".into(),
+                            field: None,
+                        },
+                    )
+                    .text(),
+                ),
             ),
             (
                 "dawai-people",
@@ -3190,7 +3319,9 @@ mod tests {
         // And of a sound in a folder.
         let gone = NotHeard {
             wrong: "That sound isn't there now".into(),
-            fix: Some("Look whether its disk is connected, and then look again in its folder"),
+            fix: Some(
+                "Look whether its disk is connected, and then look again in its folder".into(),
+            ),
         };
         let written = Answer::not_heard(36, &gone).by_itself;
         assert_eq!(written, self::example("dawai-refused-in-folder"));
@@ -3299,7 +3430,7 @@ mod tests {
                 last = song.undo(last, by()).unwrap();
             }
         }
-        let (told, _) = happened(last, &song, &you, |_| vec![]);
+        let (told, ..) = happened(last, &song, &you, |_| vec![]);
         let long = told.iter().map(|one| one.len() + 1).sum::<usize>();
         assert!((MOST_BYTES * 9 / 10..=MOST_BYTES).contains(&long), "{long}");
         // The newest are there, up to the change that the rest of the message is about.
@@ -3333,7 +3464,7 @@ mod tests {
             song.edit_group("drag", vec![step], by()).unwrap();
         }
         song.undo(3, by()).unwrap();
-        let (told, _) = happened(4, &song, &you, |_| vec![]);
+        let (told, ..) = happened(4, &song, &you, |_| vec![]);
         assert_eq!((told.len(), all.len()), (3, 3));
         for (told, example) in told.into_iter().zip(all) {
             let told = json(told.into());
@@ -3343,6 +3474,82 @@ mod tests {
                 told.get("together").is_some(),
                 example.get("together").is_some()
             );
+        }
+    }
+
+    #[test]
+    fn a_line_that_is_no_change_is_written_as_in_the_example() {
+        let line = |after, who, name: Option<&str>, date, rack: &str| BesideLine {
+            after,
+            date,
+            who: Who::new(who),
+            name: name.map(String::from),
+            did: Did::SavedRack(rack.into()),
+        };
+        let mut all = Beside::default();
+        let now = |all: &Beside| Now {
+            beside: Arc::new(beside(all)),
+            ..Now::default()
+        };
+        all.add(line(412, "a2", Some("Moss"), 1_798_453_200_000, "Growl 2"));
+        let one = now(&all);
+        all.add(line(413, "a2", Some("Moss"), 1_798_453_200_000, "Between"));
+        all.add(line(415, "a3", None, 1_798_453_260_000, "Dust"));
+        let mut written = json(now(&all).beside_since(&Now::default()).unwrap());
+        written["beside"].as_array_mut().unwrap().remove(1);
+        assert_eq!(written, example("dawai-beside"));
+        // Only what's new comes.
+        let new = json(now(&all).beside_since(&one).unwrap());
+        assert_eq!(new["beside"].as_array().unwrap().len(), 2);
+        assert_eq!(one.beside_since(&one), None);
+    }
+
+    /// Those from before the oldest change that a window is sent have no place in its list.
+    #[test]
+    fn a_window_gets_no_line_older_than_its_oldest_change() {
+        let you = Who::new("p1");
+        let mut song = Song::new(nodes());
+        let mut all = Beside::default();
+        let mut adds = |after: u64| {
+            all.add(BesideLine {
+                after,
+                date: 0,
+                who: Who::new("a2"),
+                name: None,
+                did: Did::SavedRack("Growl".into()),
+            });
+            all.clone()
+        };
+        adds(0);
+        let whole = |song: &Song, all: &Beside| {
+            let newest = song.since(0).next_back().unwrap().number;
+            let now = Now {
+                beside: Arc::new(beside(all)),
+                ..Now::default()
+            };
+            let mut out = whole(newest, song, &now, &you, |_| vec![]);
+            out.extend(whole_ends(std::iter::empty()));
+            let whole = json(out);
+            let after = |line: &Json| line["after"].as_u64().unwrap();
+            let lines = whole["beside"].as_array().unwrap().iter().map(after);
+            let oldest = whole["happened"][0]["change"]["edit"].as_u64().unwrap();
+            (oldest, lines.collect::<Vec<_>>())
+        };
+        for n in 1..=210 {
+            let step = Step::set(Id::SONG, "name", format!("Song {n}"));
+            let by = By::new(&you, 1_798_000_000_000, 1);
+            let number = song.edit(vec![step], by).unwrap().unwrap();
+            if n % 10 > 0 {
+                continue;
+            }
+            let all = adds(number);
+            // As long as nothing is left out of the list, one from before the first change has a place too.
+            if n == 100 {
+                assert_eq!(whole(&song, &all), (1, (0..=10).map(|n| n * 10).collect()));
+            }
+            if n == 210 {
+                assert_eq!(whole(&song, &all), (11, (2..=21).map(|n| n * 10).collect()));
+            }
         }
     }
 
@@ -3376,7 +3583,7 @@ mod tests {
             ids.dedup();
             ids
         };
-        let (told, gone) = happened(
+        let (told, gone, _) = happened(
             song.since(0).next_back().unwrap().number,
             &song,
             &you,
@@ -3415,6 +3622,7 @@ mod tests {
             recording: example["recording"].clone(),
             tempo_taken: example["tempo_taken"].clone(),
             turned_on: example["turned_on"].clone(),
+            beside: Arc::new(example["beside"].clone()),
             given: example["given"].clone(),
             players: example["players"].clone(),
             keeps: example["keeps"].clone(),
@@ -3423,6 +3631,7 @@ mod tests {
             failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
+            your_name: example["your_name"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

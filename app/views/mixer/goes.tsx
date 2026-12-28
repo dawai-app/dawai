@@ -34,8 +34,9 @@ export function WhereItGoes({ song, act, track: t, arrow, more: other, children 
   }, [!!t.goes]);
   if (!t.goes) return null;
   const [first, ...more] = inOrder(song, t.goes);
-  // A send to Master is its output too, if there's no plain way anywhere.
-  const all = inOrder(song, t.goes), plain = all.filter((g) => !g.send), outs = plain.length ? plain : all.filter((g) => g.to === "main");
+  // With no plain way anywhere, a send to Master is its output too, and with none there, all its sends: that's all that's heard.
+  const all = inOrder(song, t.goes), plain = all.filter((g) => !g.send), main = all.filter((g) => g.to === "main");
+  const outs = plain.length ? plain : main.length ? main : all;
   const [to, ...rest] = arrow ? outs : [first, ...more];
   const says = to ? `${nameOf(song, to.to)}${rest.length ? ` +${rest.length}` : ""}` : "No output";
   return (
@@ -138,7 +139,7 @@ function Place({ act, track, from, to, goes, onRemove }: { act: Act; track: stri
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}
-        <Level along="right" noMark select={`send:${track}:${goes.to}`} name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
+        <Level along="right" noMark select={`send:${track}:${goes.to}`} name={called} value={level.value} start={level.start} text={level.text} at={level.at} cabled={level.cabled} says={level.says} mover={level.mover} coming={level.coming} movedBy={level.movedBy} back={back} menu={connects.menu({ box: send.node, setting: "level" })} onTurn={(v) => act.sendLevel(send.node, v, called)} onType={typing(level.read, (v, exact) => act.sendLevel(send.node, v, called, exact))} />
         <LeftAt {...level} name={called} back={back} onTurn={heardOnly} />
         {back && <div className="off"><span className="dim">{back.held !== undefined ? "Overridden" : back.again ? `Automation back ${back.again}` : "Automation off"}</span>
           <BackButton name={`${back.held === undefined ? "Re-enable" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Re-enable" : `Back to ${back.held}`} back={back} home=".place" /></div>}
