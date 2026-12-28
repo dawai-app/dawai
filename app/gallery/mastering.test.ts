@@ -142,10 +142,10 @@ test("Push isn't set once it's cancelled, or if the song has changed meanwhile",
   assert.equal(await page.locator(".notice").count(), 0, "the person knows");
 
   await finding(page);
-  await patch.getByRole("button", { name: "Limiter", exact: true }).click({ button: "right" });
+  await patch.getByRole("button", { name: "Limiter, Limiter", exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Switch off" }).click();
   // The button stays away until dawai has looked.
-  await patch.getByRole("button", { name: "Limiter, Off" }).waitFor();
+  await patch.getByRole("button", { name: "Limiter, Limiter, Off" }).waitFor();
   await answered(page);
   await finds(page, { push: 4.3, loudness: -9, reached: true });
   await says(page, "Push wasn’t set. The song has changed meanwhile. Try again.");

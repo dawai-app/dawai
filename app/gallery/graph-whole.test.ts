@@ -66,7 +66,7 @@ test("who listens to whom, what a macro moves, and a track that's heard or silen
   // Arrows go along a track's devices.
   await page.locator('.song-card[aria-label="Drums"] .node > [data-item]').first().focus();
   await page.keyboard.press("ArrowRight");
-  await page.waitForFunction(() => document.activeElement?.textContent === "Hats");
+  await page.waitForFunction(() => document.activeElement?.querySelector("b")?.textContent === "Hats");
 
   const moved = () => page.locator(".song-devices > [data-moved] .node b").allInnerTexts();
   assert.deepEqual(await moved(), []);

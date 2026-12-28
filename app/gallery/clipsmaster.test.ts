@@ -43,7 +43,7 @@ test("Master’s name and its devices open it in the panel below", async () => {
   assert.equal(await open(page), 0);
   const eqRow = master(page).locator(`[data-device="${eq}"]`);
   await eqRow.press("Enter");
-  await page.locator(".editor .patch").getByRole("button", { name: "EQ", exact: true }).waitFor();
+  await page.locator(".editor .patch").getByRole("button", { name: "EQ, EQ", exact: true }).waitFor();
   await answered(page);
   assert.equal(await panelName(page).textContent(), "Master");
   assert.equal(await eqRow.getAttribute("aria-pressed"), "true");

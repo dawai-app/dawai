@@ -9,17 +9,18 @@ import { graphOf, wholeSong } from "./wholesong.ts";
 
 const gallery = theGallery();
 const LONG = "Squash the whole bass before the bus";
-const rename = (page: Page, was: string, now: string) => page.evaluate(([was, now]) => {
-  const { pretend: p, dawai: d } = window as unknown as Its, all = d.known().music!.tracks.flatMap((t) => [...t.nodes, ...t.controls]);
-  p.by("a2", { set: all.find((n) => n.name === was)!.id as never, field: "name", now });
-}, [was, now] as const);
+/** An agent renames the bass's compressor. */
+const rename = (page: Page) => page.evaluate((now) => {
+  const { pretend: p, dawai: d } = window as unknown as Its, bass = d.known().music!.tracks.find((t) => t.name === "Bass")!;
+  p.by("a2", { set: bass.nodes.find((n) => n.is === "compressor")!.id as never, field: "name", now });
+}, LONG);
 /** The lines of what devices are that are on screen, and whether any of them is cut off. */
 const lines = (page: Page) => page.locator(".what:visible").evaluateAll((all) => all.map((e) => (e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.parentElement!.getBoundingClientRect().right + 1 ? `cut: ${e.textContent}` : e.textContent)));
 const SIZES = [{ width: 1440, height: 900 }, { width: 1080, height: 600 }];
 
-test("in a track's graph each says what it is, zoomed out the bar does", async () => {
-  const { page, faults } = await gallery.open("view=Sound&pretend=racks"), patch = await graphOf(page, "Bass");
-  await rename(page, "compressor", LONG);
+test("in a track's graph each says what it is, and where only names are drawn the bar does", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = await graphOf(page, "Bass");
+  await rename(page);
   await answered(page);
   const device = patch.getByRole("button", { name: `${LONG}, Compressor` });
   await device.waitFor();
@@ -27,7 +28,7 @@ test("in a track's graph each says what it is, zoomed out the bar does", async (
     await page.setViewportSize(size);
     await settled(page);
     const said = await lines(page);
-    assert.ok(said.includes("Compressor") && said.includes("Notes box") && said.every((x) => !x!.startsWith("cut")), String(said));
+    assert.ok(["Notes box", "Sampler", "Filter", "LFO", "Compressor"].every((x) => said.includes(x)), String(said));
     assert.deepEqual(await problems(page), [], `${size.width}`);
   }
   await page.getByRole("button", { name: "Zoom out" }).click();
@@ -40,5 +41,17 @@ test("in a track's graph each says what it is, zoomed out the bar does", async (
   await card.waitFor();
   assert.deepEqual(await lines(page), []);
   assert.equal(await card.getAttribute("data-hint"), `${LONG}, Compressor`);
+  assert.deepEqual(faults, []);
+});
+
+test("a rack says it's a rack, folded and open", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks"), patch = await graphOf(page, "Bass"), rack = patch.locator("section.rack");
+  for (const open of ["false", "true"]) {
+    await rack.locator(`.rack-fold[aria-expanded="${open}"]`).waitFor();
+    assert.equal(await rack.locator(".rack-name .what").innerText(), "Rack");
+    await settled(page);
+    assert.deepEqual(await problems(page), []);
+    await rack.locator(".rack-fold").click();
+  }
   assert.deepEqual(faults, []);
 });

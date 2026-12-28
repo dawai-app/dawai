@@ -412,7 +412,7 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
   const { eq } = mastered();
   for (const view of ["Song", "Clips"]) {
     const { page, faults } = await gallery.open(`view=${view}&pretend=master`), list = page.getByRole("group", { name: "Master’s devices" });
-    await list.getByRole("button", { name: "EQ", exact: true }).waitFor();
+    await list.getByRole("button", { name: "EQ, EQ", exact: true }).waitFor();
     // A second effect after the EQ, and both in a rack. The program gives what's made its own ids.
     const [glue, filter] = await page.evaluate((eq) => {
       const p = (window as unknown as Its).pretend, all = () => [...p.song.values()], out = all().find((t) => t.kind === "cable" && t.from === eq)! as unknown as { id: Id; to: Id };
@@ -496,7 +496,7 @@ test("a rack with a device that isn't joined up stops its frame before the track
   assert.ok(around.x + around.width <= mixer.x, "the frame ends before the level");
   assert.ok(aside.x > mixer.x, "the other stands after the level, outside the frame");
   // The bar at the bottom says its name, and then which rack it's in and what's wrong.
-  await device(page, added).getByRole("button", { name: /^New filter, In Glue\. / }).waitFor();
+  await device(page, added).getByRole("button", { name: /^New filter, Filter, In Glue\. / }).waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

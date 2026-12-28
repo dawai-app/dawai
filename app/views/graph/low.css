@@ -6,9 +6,10 @@
 /* The message of a track with no sound stands above the graph, which mustn't be as high as the panel on top of that. */
 .graph-low .patch > .no-sound ~ .inner { min-height: 0; }
 .graph-low .patch .chain { gap: 26px; }
-.graph-low .patch .stack { gap: 20px; }
+.graph-low .patch .stack { gap: 16px; }
 .graph-low .patch .stack.beside { margin-left: 26px; }
-.graph-low .patch .node > [data-item] { min-height: 28px; padding: 2px 8px; }
+/* Close lines: a device says what it is under its name, and an ordinary track still fits. */
+.graph-low .patch .node > [data-item] { min-height: 28px; padding: 1px 8px; line-height: 1.2; }
 .graph-low .patch .node .knobs { max-width: none; flex-wrap: nowrap; gap: 1px; padding: 0 4px 4px; }
 .graph-low .patch .node .knob.small { width: 56px; }
 .graph-low .patch .node .knob .name { font-stretch: var(--width-narrow); }

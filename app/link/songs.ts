@@ -8,7 +8,7 @@ function farthest(moves: SettingInfo["moves"], low: number, high: number) {
   const most = moves === "times" ? high / low : Number((moves === "semitones" ? 12 * Math.log2(high / low) : high - low).toPrecision(6));
   return { low: moves === "times" ? 1 / most : -most, high: most };
 }
-const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id === "notes" ? "Notes box" : id === "lfo" ? "LFO" : id[0]!.toUpperCase() + id.slice(1), about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
+const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id === "notes" ? "Notes box" : id === "lfo" ? "LFO" : id === "eq" ? "EQ" : id[0]!.toUpperCase() + id.slice(1), about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
 export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),

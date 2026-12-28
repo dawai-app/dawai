@@ -119,7 +119,7 @@ test("+ Add on Master offers no source or Notes box, and puts an effect after th
   await answered(page);
   assert.deepEqual(await last(), { do: "add_node", as: "?node", is: "filter", in: "main" });
   // With the limiter chosen it goes after it, and one undo takes it out again.
-  const box = (name: string) => page.locator(".graph-main .patch").getByRole("button", { name, exact: true });
+  const box = (name: string) => page.locator(".graph-main .patch").getByRole("button", { name: `${name}, ${name}`, exact: true });
   await box("Limiter").click();
   await box("Limiter").focus();
   await page.keyboard.press("a");

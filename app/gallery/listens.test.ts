@@ -112,7 +112,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   await settled(page);
   const editor = page.locator(".graph-view");
   for (const name of ["Pump", "Jitter"]) {
-    const box = editor.getByRole("button", { name: new RegExp(`^${name}(, |$)`) }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
+    const box = editor.getByRole("button", { name: new RegExp(`^${name}, ${name === "Pump" ? "Follow" : "Random"}(, |$)`) }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
     await box.dblclick();
     await panel.getByRole("button", { name: `Sidechain: Drums, ${name}` }).waitFor();
     assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Ignore mute");
@@ -129,7 +129,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   }
   // Refused in one's panel, then straight on to the other's: the other says nothing of it.
   const row = page.getByRole("group", { name: "Bass: sound" }); // its card, in the whole song
-  await editor.getByRole("button", { name: /^Pump(, in |$)/ }).dblclick();
+  await editor.getByRole("button", { name: /^Pump, Follow(, in |$)/ }).dblclick();
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.getByRole("group", { name: "Pump" }).getByRole("button", { name: "Sidechain: Drums, Pump" }).click();
   await page.getByRole("menuitem", { name: "Remove" }).click();

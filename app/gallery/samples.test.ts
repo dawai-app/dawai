@@ -38,7 +38,7 @@ test("missing, loading and back, in every view, and nothing else moves", async (
 
   await page.keyboard.press("3");
   await wholeSong(page);
-  const red = page.getByRole("button", { name: "Sampler, 1 sample missing. “Hat.wav” is missing", exact: true });
+  const red = page.getByRole("button", { name: "Sampler, Sampler, 1 sample missing. “Hat.wav” is missing", exact: true });
   await red.waitFor();
   assert.match((await box.getAttribute("class"))!, /\bfailed\b/);
   assert.match((await page.locator(`[data-box-id="${s.vox.box}"] .node`).getAttribute("class"))!, /\bfailed\b/, "also where the word isn't “missing”");
@@ -66,7 +66,7 @@ test("missing, loading and back, in every view, and nothing else moves", async (
   assert.deepEqual(await where(), before);
   await page.keyboard.press("3");
   await wholeSong(page);
-  await page.getByRole("button", { name: "Sampler", exact: true }).first().waitFor();
+  await page.getByRole("button", { name: "Sampler, Sampler", exact: true }).first().waitFor();
   assert.equal(await page.locator(".node.failed").count(), 0);
   assert.deepEqual(faults, []);
 });
