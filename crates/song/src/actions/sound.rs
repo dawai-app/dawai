@@ -7,10 +7,14 @@ use crate::{Id, Kind, Record, Refusal, Step, Value, Why};
 use std::collections::BTreeMap;
 
 /// Which of the sound's records became which of the song's.
-type Copies = BTreeMap<Id, Id>;
+pub(super) type Copies = BTreeMap<Id, Id>;
 
-/// Each after everything it names. Refused if something is there twice, or names what isn't there.
-fn in_order(records: &[(Id, Record)]) -> Result<Vec<&(Id, Record)>, Refusal> {
+/// Each after everything it names. Refused if something is there twice, or names what isn't there. `what` they are is a `sound`,
+/// or a `rack`, which can also get sound from the track.
+pub(super) fn in_order<'a>(
+    records: &'a [(Id, Record)],
+    what: &str,
+) -> Result<Vec<&'a (Id, Record)>, Refusal> {
     let no = |wrong: String, fix: &str, id| refuse(wrong, fix, Why::NotAllowed, id);
     let mut all = BTreeMap::new();
     for (id, record) in records {
@@ -20,22 +24,23 @@ fn in_order(records: &[(Id, Record)]) -> Result<Vec<&(Id, Record)>, Refusal> {
     }
     for (id, record) in records {
         for (field, named) in record.fields().filter_map(|(f, to)| Some((f, to.id()?))) {
-            // All that can be said of the track is that a node is on it, and that the sound comes out there.
+            // All that can be said of the track is what's on it, and that the sound comes out there or comes from there.
             let can_be_the_track = match id.kind() {
-                Kind::Node => field.is("in"),
-                Kind::Cable => field.is("to"),
+                Kind::Node | Kind::Rack => field.is("in"),
+                Kind::Cable => field.is("to") || what == "rack" && field.is("from"),
                 _ => false,
             };
             if named == Sound::TRACK && can_be_the_track || all.contains_key(&named) {
                 continue;
             }
-            let wrong = format!("its {field} names {named}, which isn't in the sound");
+            let wrong = format!("its {field} names {named}, which isn't in the {what}");
             return no(wrong, "Name something that is", *id);
         }
-        let goes_out = record.get("to") == Some(&Sound::TRACK.into());
-        if goes_out && record.fields().count() > 2 {
-            let wrong = "the way out of a sound only has \"from\" and \"to\"";
-            return no(wrong.into(), "Leave out the rest", *id);
+        let is_a_way = |end| record.get(end) == Some(&Sound::TRACK.into());
+        if (is_a_way("from") || is_a_way("to")) && record.fields().count() > 2 {
+            let way = if is_a_way("to") { "out of" } else { "into" };
+            let wrong = format!("the way {way} a {what} only has \"from\" and \"to\"");
+            return no(wrong, "Leave out the rest", *id);
         }
     }
     let mut done = vec![];
@@ -55,6 +60,19 @@ fn in_order(records: &[(Id, Record)]) -> Result<Vec<&(Id, Record)>, Refusal> {
         rest = later;
     }
     Ok(done)
+}
+
+/// What it holds, with the song's own ids and on this track.
+pub(super) fn with_these_ids(record: &Record, track: Id, ids: &Copies) -> Vec<(String, Value)> {
+    let fields = record.fields().map(|(field, to)| {
+        let to = match to {
+            Value::Id(Sound::TRACK) => track.into(),
+            Value::Id(named) => ids[named].into(),
+            to => to.clone(),
+        };
+        (field.to_string(), to)
+    });
+    fields.collect()
 }
 
 impl SongDraft<'_> {
@@ -79,7 +97,7 @@ impl SongDraft<'_> {
             }
             // Every sound has something in it that makes one.
             draft.takes_sources(track)?;
-            let records = in_order(records)?;
+            let records = in_order(records, "sound")?;
             // Before anything is there, or the sound would be led by its own nodes.
             let way_out = Flow::new(draft.records(), track).for_a_source();
             for (id, record) in records {
@@ -92,18 +110,15 @@ impl SongDraft<'_> {
                     draft.cable_as(new, ids[&from], way_out, track)?;
                     continue;
                 }
-                let copied = record.fields().map(|(field, to)| {
-                    let to = match to {
-                        Value::Id(Sound::TRACK) => track.into(),
-                        Value::Id(named) => ids[named].into(),
-                        Value::Text(name) if id.kind() == Kind::Node && field.is("name") => {
-                            draft.records().free_name(track, name).into()
-                        }
-                        to => to.clone(),
-                    };
-                    (field.to_string(), to)
-                });
-                let copied: Vec<(String, Value)> = copied.collect();
+                let mut copied = with_these_ids(record, track, ids);
+                for (field, to) in &mut copied {
+                    if id.kind() == Kind::Node
+                        && field == "name"
+                        && let Some(name) = to.text()
+                    {
+                        *to = draft.records().free_name(track, name).into();
+                    }
+                }
                 draft.step(Step::make(new, copied))?;
             }
             Ok(())

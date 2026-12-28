@@ -9,6 +9,7 @@ export const keys: Record<string, Key[]> = {
     { keys: ".", does: "On to the next section" },
     { keys: "Shift ,", does: "Back to the start of the song" },
     { keys: "1, 2, 3", does: "Song, Clips, Sound" },
+    { keys: "Shift M", does: "Master’s devices, and back" },
     { keys: "Cmd Z", does: "Undo your last change" },
     { keys: "Shift Cmd Z", does: "Redo it" },
     { keys: "Cmd .", does: "Stop everything agents are doing" },

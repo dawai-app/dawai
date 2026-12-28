@@ -1,6 +1,7 @@
 //! Copying a track or a node with everything in it. "Copying" in plan/song-format.md has the rules.
 use super::joining::{Added, Flow, Place};
 use super::{Deed, SongDraft, refuse};
+use crate::value::Field;
 use crate::{Id, Kind, Record, Records, Refusal, Step, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -91,46 +92,52 @@ fn is_sound(records: &Records, cable: &Record, to: Id) -> bool {
     input.is_some() && cable.get("into").and_then(Value::text) == input
 }
 
+/// Other values for some of the fields of what's copied, or none to leave one out.
+pub(super) type Instead = [(Id, &'static str, Option<Value>)];
+
+/// What a copy of this holds. What named one of those in `new` names its copy, and everything else stays as it is: by the table
+/// of kinds, so a new kind needs nothing here. Only a rack that isn't copied is left behind, because the copy can be anywhere. And
+/// no copy is pinned: two of the same knobs in a row help nobody.
+pub(super) fn copied(
+    records: &Records,
+    old: Id,
+    new: &BTreeMap<Id, Id>,
+    instead: &Instead,
+) -> Record {
+    let mut copy = Record::default();
+    let fields = records.get(old).into_iter().flat_map(Record::fields);
+    for (field, value) in fields {
+        let named = value.id();
+        let leaves_it = field.is("rack") && named.is_some_and(|rack| !new.contains_key(&rack));
+        if field.is("pinned") || leaves_it {
+            continue;
+        }
+        let named = named.and_then(|id| new.get(&id));
+        let value = named.map_or_else(|| value.clone(), |copy| (*copy).into());
+        copy.put(field, Some(value));
+    }
+    for &(_, field, ref value) in instead.iter().filter(|(of, ..)| *of == old) {
+        copy.put(Field::own(field), value.clone());
+    }
+    copy
+}
+
 impl SongDraft<'_> {
-    /// Makes these again with new ids. What named one of them names its copy, and everything else stays as it is: by the table of
-    /// kinds, so a new kind needs nothing here. Only a rack that isn't copied is left behind, because the copy can be anywhere. And no
-    /// copy is pinned: two of the same knobs in a row help nobody. `instead` gives other values for some fields, or none to leave one out.
+    /// Makes these again with new ids, each as [`copied`] has it.
     ///
     /// The ids are in the order of the kinds, so that what decides about something is made before it.
     pub(super) fn copies(
         &mut self,
         all: &BTreeSet<Id>,
-        instead: &[(Id, &'static str, Option<Value>)],
+        instead: &Instead,
     ) -> Result<BTreeMap<Id, Id>, Refusal> {
         let new: BTreeMap<Id, Id> = all.iter().map(|id| (*id, self.new_id(id.kind()))).collect();
         for (old, id) in &new {
-            let record = self.records().get(*old);
-            let fields = record.into_iter().flat_map(Record::fields);
-            let changed = |field: &str| {
-                instead
-                    .iter()
-                    .find(|(of, name, _)| of == old && *name == field)
-            };
-            let rack = record.and_then(|record| record.get("rack")?.id());
-            let leaves_it = rack.is_some_and(|rack| !new.contains_key(&rack));
-            let mut made: Vec<(String, Value)> = vec![];
-            for (field, value) in fields {
-                if field.is("pinned") || leaves_it && field.is("rack") {
-                    continue;
-                }
-                let field = field.to_string();
-                if changed(&field).is_none() {
-                    let copy = value.id().and_then(|id| new.get(&id));
-                    made.push((
-                        field,
-                        copy.map_or_else(|| value.clone(), |copy| (*copy).into()),
-                    ));
-                }
-            }
-            let others = instead.iter().filter(|(of, ..)| of == old);
-            made.extend(
-                others.filter_map(|(_, name, value)| Some((name.to_string(), value.clone()?))),
-            );
+            let made = copied(self.records(), *old, &new, instead);
+            let made = made
+                .fields()
+                .map(|(field, to)| (field.to_string(), to.clone()));
+            let made: Vec<(String, Value)> = made.collect();
             self.step(Step::make(*id, made))?;
         }
         Ok(new)

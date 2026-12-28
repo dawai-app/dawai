@@ -38,6 +38,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 mod disk;
+mod rack;
 mod read;
 mod samples;
 mod sound;
@@ -48,6 +49,7 @@ mod write;
 pub mod testing;
 
 pub use disk::Disk;
+pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples};
 pub use sound::{Sound, SoundSort};
 use write::Writer;
