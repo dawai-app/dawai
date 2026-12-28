@@ -56,6 +56,7 @@ test("Mute and Solo in the mixer below step back until their track is pointed at
   await until(ids.kick, true);
   await mute(ids.snare).focus();
   await until(ids.snare, false);
+  await page.evaluate(() => { (window as unknown as Its).pretend.acts = true; });
   await mute(ids.snare).press("Enter");
   await answered(page);
   await mute(ids.bass).focus();
@@ -80,12 +81,15 @@ test("a track whose only way out is a send is named by it, not “No output”",
 
 test("in the output panel a send’s letter stands as far from its knob as under the track", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend=mixing");
+  // A fifth track that's sent to: not all fit under the track then.
+  await page.evaluate((kick) => {
+    (window as unknown as Its).pretend.by("a2", { make: { id: "?t", kind: "track", name: "Tape", colour: 9, order: 20 } }, { make: { id: "?f", kind: "node", in: kick, is: "feed", name: "Feed", on: true, x: 0, y: 0, set: { level: -12 } } },
+      { make: { id: "?a", kind: "cable", from: kick, to: "?f", into: "sound", tap: "after" } }, { make: { id: "?b", kind: "cable", from: "?f", to: "?t", into: "sound" } });
+  }, ids.kick);
+  await button(page, "+2 more sends of Kick").waitFor();
   await button(page, "Output of Kick: Drum bus").click();
   const dialog = page.getByRole("dialog", { name: "Output of Kick" });
-  await dialog.getByRole("button", { name: "Add send…" }).click();
-  await page.getByRole("menuitem", { name: "New track", exact: true }).click();
-  await dialog.getByRole("group", { name: "Sends of Kick" }).waitFor(); // five now: not all fit under the track
-  await answered(page);
+  await dialog.getByRole("group", { name: "Sends of Kick" }).waitFor();
   /** From the knob to the first letter after it. */
   const gap = (cell: Locator) => cell.evaluate((e) => {
     const letter = e.querySelector("button.send-letter")!, text = document.createRange();
