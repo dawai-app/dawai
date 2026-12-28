@@ -163,7 +163,7 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
     let song = desk.whole();
     let after = of(&song, "node")
         .into_iter()
-        .find(|one| one["is"] == "compressor");
+        .find(|one| one["is"] == "compressor" && one["rack"] == rack);
     let after = after.unwrap()["id"].clone();
     let effect = desk.edits(json!([
         {"do": "ungroup", "id": rack},
