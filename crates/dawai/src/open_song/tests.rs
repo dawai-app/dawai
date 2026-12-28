@@ -986,7 +986,7 @@ fn a_recorded_turn_of_several_that_is_refused_leaves_all_of_them_and_says_why() 
     for ((name, field, x), before) in all.into_iter().zip(before) {
         assert_eq!(open.stage.hand_on(filter, name), None);
         let is = open.stage.is_at(filter, name).unwrap();
-        assert!((is - x).abs() < 0.1, "{name}: {is}");
+        assert!((f64::from(is) - x).abs() < 0.1, "{name}: {is}");
         let stored = open.stage.song().records().value(filter, field);
         assert_eq!(stored, before, "{name}");
     }

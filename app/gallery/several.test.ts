@@ -259,10 +259,8 @@ test("knobs move by the same share of their travel, one that reaches its end sto
   await space.press("PageUp");
   await answered(page);
   assert.deepEqual(await at(), [e! + 10, d! + 10, s! + 10]);
-  // To the top, and back down in one drag: the distance between them is as before.
-  const box = (await energy.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
-  await shift(energy);
-  await shift(energy);
+  // To the top with the lower of them, and back down in one drag: the higher one stops there, and the distance comes back.
+  const box = (await dirt.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y - 400, { steps: 4 });
