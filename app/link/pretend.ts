@@ -112,6 +112,7 @@ const TAKES = [
   "file",
   "folders",
   "racks",
+  "change_racks",
   "chosen",
   "here",
 ];
@@ -182,6 +183,8 @@ export class Pretend {
   /** What the next one that's saved is saved without. */
   savedWithout: SavedWithout[] = [];
   #removedRacks: SavedRack[] = [];
+  /** By the number of each that was replaced: who has its name now, and what that one was called. */
+  #replaced = new Map<number, { saved: number; was: string }>();
   saving: Whole["saving"] = { saving: "never" };
   troubles: Trouble[] = [];
   busy: Busy | null = null;
@@ -532,7 +535,24 @@ export class Pretend {
       if (m.is === "remove_rack") {
         this.#removedRacks.push(...all.filter((r) => r.saved === m.saved));
         this.racksSaved(all.filter((r) => r.saved !== m.saved));
-      } else this.racksSaved([...all, ...this.#removedRacks.filter((r) => r.saved === m.saved)]);
+      } else {
+        const by = this.#replaced.get(m.saved);
+        this.racksSaved([...all.map((r) => (r.saved === by?.saved ? { ...r, name: by.was } : r)), ...this.#removedRacks.filter((r) => r.saved === m.saved)]);
+      }
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "rename_rack" || m.is === "replace_rack") {
+      const all = this.savedRacks?.how === "read" ? this.savedRacks.racks : [];
+      if (m.is === "rename_rack") {
+        const beside = all.find((r) => r.saved !== m.saved && r.name.toLowerCase() === m.name.toLowerCase());
+        if (beside) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's a ${beside.name} already`, fix: "Choose another name", field: "name", beside: beside.saved }));
+        this.racksSaved(all.map((r) => (r.saved === m.saved ? { ...r, name: m.name } : r)));
+      } else {
+        const old = all.find((r) => r.saved === m.beside)!;
+        this.#replaced.set(m.beside, { saved: m.saved, was: all.find((r) => r.saved === m.saved)!.name });
+        this.#removedRacks.push(old);
+        this.racksSaved(all.filter((r) => r !== old).map((r) => (r.saved === m.saved ? { ...r, name: old.name } : r)));
+      }
       return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "record") {

@@ -83,7 +83,7 @@ test("a device that follows a track says which, and Change…, Remove and Sidech
   await page.getByRole("menuitem", { name: "All of Drums" }).click();
   await page.getByRole("button", { name: "Sidechain: Drums, Squash" }).waitFor();
   // In its panel, where the track's sound is taken, and that a muted one is still heard.
-  await page.getByRole("button", { name: /^Squash/ }).dblclick();
+  await page.getByRole("button", { name: /^Squash(?! on$)/ }).dblclick();
   const panel = page.getByRole("group", { name: "Squash" }), taps = panel.getByRole("radiogroup");
   assert.deepEqual(await taps.getByRole("radio").allTextContents(), ["Ignore mute", "Post-fader"]);
   await page.evaluate(() => {
