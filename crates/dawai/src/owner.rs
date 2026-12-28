@@ -240,6 +240,7 @@ fn keep(
     let long = |song: &OpenSong, windows: &Windows| {
         let wakes = song.needs_waking()
             || song.is_reading()
+            || song.is_drawing()
             || windows.may_ring()
             || windows.owes_places()
             || windows.wait_for_the_disk();

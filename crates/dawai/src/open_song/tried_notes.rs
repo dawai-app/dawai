@@ -192,6 +192,7 @@ impl OpenSong {
     /// The person pauses, and every tried note ends too, also one that would play to the end of its sound.
     pub(super) fn ends_tried_notes(&mut self) {
         self.guests.reads_no_more(|_| true);
+        self.guests.draws_no_more();
         if self.held.count == 0 {
             return;
         }

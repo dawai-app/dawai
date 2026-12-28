@@ -2928,6 +2928,42 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
     assert_eq!(desk.does(|dawai| dawai.in_folders.len()), 2);
 }
 
+/// It's for the press that asked for it, and comes after that press's own answer, also when both are there at once.
+#[test]
+fn only_the_window_that_pressed_is_told_the_waveform_and_after_the_answer() {
+    let desk = Desk::new();
+    let (mut window, mut other) = (desk.window(), desk.window());
+    window.greet(SECRET, None);
+    other.greet(SECRET, None);
+    let first = window.asks(common::example("window-try_sound"));
+    window.until(first);
+    let folder = window.asks(common::example("window-try_sound-in-folder"));
+    let later = window.asks(json!({"is": "let_go_note", "note": 100}));
+    window.until(later);
+    let by = desk.does(|dawai| {
+        let by = dawai.held_sounds[0].0;
+        let parts = vec![1.0, 0.123_4];
+        let its = |by| {
+            (
+                by,
+                link::Waveform {
+                    seconds: 1.234_56,
+                    parts: parts.clone(),
+                },
+            )
+        };
+        dawai.read = vec![(dawai.in_folders[0].0, Ok(None))];
+        // One is for a connection that isn't there any more.
+        dawai.waveforms = vec![its((by.0 + 1_000, 1)), its(by)];
+        by
+    });
+    assert_eq!(window.hears("answer")["ask"], folder);
+    let told = json!({"is": "waveform", "note": by.1, "seconds": 1.235, "parts": [1.0, 0.12]});
+    assert_eq!(window.hears("waveform"), told);
+    let ask = other.asks(json!({"is": "let_go_note", "note": 1}));
+    assert_eq!(other.until(ask).len(), 1);
+}
+
 /// What windows are told of Volume, up to the answer to this.
 fn volume_until(window: &mut Window, ask: u64) -> Vec<Value> {
     let all = window.until(ask).into_iter();
