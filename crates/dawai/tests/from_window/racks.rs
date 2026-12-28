@@ -116,6 +116,9 @@ fn a_saved_rack_plays_in_another_song_once_its_own_song_is_gone() {
     let add = json!({"do": "add_sound", "saved": saved, "as": "?rack"});
     let made = desk.edits(json!([add]));
     assert_eq!(made["is"], "change", "{made}");
+    // It's heard at once, and not only once somebody has read the copy.
+    let loaded = desk.dawai.does(r#"{"do":"how are you"}"#);
+    assert_eq!(loaded["recordings"][0]["is"], "loaded", "{loaded}");
     comes.close();
     while comes.hear().is_some() {}
     // One undo takes all of it away, and one press brings it back.
