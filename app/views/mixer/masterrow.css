@@ -1,9 +1,10 @@
 /* Master, the last row of Song: it stays at the foot of the view, also with few tracks above it. */
 .song { display: flex; flex-direction: column; }
 .song > * { flex: none; }
-.master-row { position: sticky; bottom: 0; z-index: 2; margin: auto -8px 0 -12px; padding: 0 8px 0 12px; border-top: 1px solid var(--edge); background: var(--ground); }
+.master-row { position: sticky; bottom: 0; z-index: 2; margin: auto -8px 0 -12px; padding: 0 8px 0 12px; background: var(--ground); }
 .song:has(> .master-row) { scroll-padding-bottom: 60px; }
-.master-row > .pair-row { height: 56px; }
+/* The line is on what's inside, so it begins and ends where the tracks' lines do. */
+.master-row > .pair-row { height: 57px; border-top: 1px solid var(--edge); }
 .master-head { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-content: center; align-items: center; gap: 2px 8px; min-width: 0; }
 .master-head > .track-name { min-height: 24px; padding: 0; background: none; color: var(--ink); font-weight: var(--weight-strong); text-align: left; }
 .master-head > .button { grid-column: 2; min-width: 0; min-height: 24px; padding: 0 4px; }

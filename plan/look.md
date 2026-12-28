@@ -231,6 +231,7 @@ The names, where they differ from what the app said before this design, or are n
 | Start again, Start it again | **Restart** |
 | Add a row, Row {n}, Launch row {n} † | **+ Scene**, **Scene {n}**, **Launch scene {n}** |
 | Put in the song | **Add to Song** |
+| Add a track | **+ Track** (read as “Add a track”) |
 | Add a track after | **Add track below** |
 | Fills | **Stutter** |
 | Add a lane (the button) | **+ Lane** (read as “Add a lane”) |

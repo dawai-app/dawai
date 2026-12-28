@@ -1,6 +1,6 @@
 // A track's clips on the timeline.
 import { useMemo, useRef, useState } from "react";
-import { Drawing, attempt, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, fontsLoaded, letters, trackPaint, type Run } from "../look/index.ts";
+import { Drawing, attempt, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, fontsLoaded, letters, trackPaint, type Area, type Run } from "../look/index.ts";
 import { onRows, pitches, placedAt, reachesNothing, type Leaving, type Placed } from "./model.ts";
 import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
@@ -18,6 +18,7 @@ const REPEATS = 20; // pixels: closer together than this, repeats have no mark
  *  `picked`: what's selected or dragged is drawn over them on every change of it. */
 export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over"]; picked: Picked }) {
   const { now, track: t, line } = part, drawings = useOver(over, part);
+  const names = useRef<Area[]>([]); // where the clips' names are drawn: the playhead passes behind them
   const { colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted || reachesNothing(t);
   /** Those of the song, and those that are only still heard. */
   const placed: (Placed & { leaving?: Leaving })[] = useMemo(() => [...t.placed, ...(t.lingering ?? []).flatMap(({ clip, from, beats, into, leaving }) => (from === undefined ? [] : [{ clip, from, beats: beats!, into, leaving }]))], [t.placed, t.lingering]);
@@ -51,11 +52,14 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
             shown.push({ p, l, r, ink: look.text, ground: p.waiting ? paint.tint : look.fill });
           });
           put(c);
+          names.current = [];
           for (const { p, l, r, ink, ground } of shown) {
             const from = Math.max(0, l), wide = Math.min(w, r) - from, words = t.lack?.says ?? p.leaving?.words;
             c.fillStyle = ink;
             if (wide > NARROW) {
-              c.fillText(fit(c, p.clip.name, wide - 12), from + 7, 15);
+              const name = fit(c, p.clip.name, wide - 12);
+              c.fillText(name, from + 7, 15);
+              names.current.push({ x: from + 7, y: 4, w: c.measureText(name).width, h: 15 });
               const long = words && !t.lack?.wrong ? c.measureText(words).width : Infinity;
               if (long <= wide - 12) { // whole or not at all, on the clip's own ground so that no note is drawn through it
                 c.fillStyle = ground;
@@ -83,7 +87,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           drawings.still(c, w, h);
         }}
         moves={() => [now.beat(), picked.changes, part.grid, ...line.moves(), ...drawings.moves()]}
-        over={(c, w, h) => { drawings.moving(c, w, h); drawPicked(c, w, h, part, picked); drawPlayhead(c, line.x(now.beat()), 0, h, t.silent); }} />
+        over={(c, w, h) => { drawings.moving(c, w, h); drawPicked(c, w, h, part, picked); drawPlayhead(c, line.x(now.beat()), 0, h, t.silent, names.current); }} />
   );
 }
 

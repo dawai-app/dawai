@@ -128,7 +128,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
           moved={(m?.id === t.id ? " moving" : "") + (t.leaving ? "" : there === i ? " drop-before" : there === ids.length && i === there - 1 ? " drop-after" : "")}
           part={{ ...part, track: t, line, kept: keeping.of("over", t.id) }} />;
       })}
-      <div className="pair-row add-track"><Button small cannot={notYet(part.act, "addTrack")} onPress={() => void part.act.addTrack()}>Add a track</Button><span /></div>
+      <div className="pair-row add-track"><Button small label="Add a track" cannot={notYet(part.act, "addTrack")} onPress={() => void part.act.addTrack()}>+ Track</Button><span /></div>
       {/* The mixer has a column for Master. */}
       {song.master && !mixer?.shown && <MasterRow part={part} master={song.master} selected={selected === "main"} open={open && selected === "main"} chosen={open && selected === "main" ? box : undefined} onOpen={openMaster} />}
       <Spoken song={song} picked={picked} />
