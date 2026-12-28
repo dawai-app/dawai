@@ -520,7 +520,7 @@ export interface Whole {
   not_loaded?: NotLoaded[];
   failed?: Failed[];
   louder?: Louder | null;
-  racks?: Racks;
+  racks?: Racks | null;
   measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
