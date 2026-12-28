@@ -171,6 +171,19 @@ test("what of Master's devices doesn't fit is behind “+N more”, red if one o
   assert.deepEqual(faults, []);
 });
 
+test("a track has its tab again after a visit to Master's row", async () => {
+  const { page, faults } = await open();
+  const panel = page.locator(".editor"), tab = (name: string) => panel.getByRole("tab", { name, selected: true }).waitFor();
+  const bass = row(page, ids.bass).locator(".track-name");
+  await bass.click();
+  await tab("Notes");
+  await button(page, "Master: show its sound").click();
+  await tab("Sound");
+  await bass.click();
+  await tab("Notes");
+  assert.deepEqual(faults, []);
+});
+
 test("“+ Add” on Master's row puts an effect there", async () => {
   const { page, faults } = await open("master");
   const add = button(page, "+ Add to Master"), before = await devices(page).locator(":scope > button").count();

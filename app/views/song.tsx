@@ -93,8 +93,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
   const openMaster = (box?: string) => {
     if (box !== undefined) return openSound(part.open, "main", { box });
     const isOpen = open && selected === "main";
-    onSelect("main");
-    if (!isOpen) onTab("sound");
+    onSelect("main"); // the panel shows Master’s sound where the tab that was open isn’t one of its own
     onOpen(!isOpen);
   };
   // Before anyone has chosen, it's the first track's name, and pressing it chooses it.
