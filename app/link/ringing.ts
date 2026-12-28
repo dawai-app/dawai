@@ -48,6 +48,6 @@ export function useRinging(dawai: Dawai, { state, playback, songs }: Known, act:
     it.said = true; // once for each stop, also if it's closed
     const tracks = dawai.known().music?.tracks.map((t) => ({ name: t.name, loud: dawai.loud(t.id) })) ?? [];
     const loudest = tracks.filter((t) => t.loud > RINGING.loud).sort((a, b) => b.loud - a.loud)[0];
-    say({ id: "ringing", stays: true, folds: true, text: `${loudest?.name ?? "Master"} is still ringing.`, actions: [{ name: "Silence it", onPress: () => newest.current.silence() }] });
+    say({ id: "ringing", stays: true, text: `${loudest?.name ?? "Master"} is still ringing.`, actions: [{ name: "Silence it", onPress: () => newest.current.silence() }] });
   });
 }
