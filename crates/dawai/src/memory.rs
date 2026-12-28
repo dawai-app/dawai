@@ -3,7 +3,8 @@
 //!
 //! **What the song doesn't need any more is a spare.** It's kept here, and still counts, so an undo has it back at once. Only
 //! when something else needs the room does it go: the one that has been a spare for longest first, and none that anything still
-//! plays. Whoever needs the room frees it, on its own thread and never the song's.
+//! plays. Whoever needs the room frees it, on its own thread and never the song's. What only makes something quicker, such as a
+//! note of a saved rack that was heard, goes before any of those: see [`Memory::remembers`].
 use std::collections::BTreeMap;
 use std::mem;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -59,7 +60,7 @@ struct One {
 struct Spare {
     rate: u32,
     sound: Sound,
-    /// It was the so manieth.
+    /// It was the so manieth. 0 is none of the song's, and goes first.
     since: u64,
 }
 
@@ -215,7 +216,9 @@ impl Memory {
                 going.sounds.push(spare.sound);
                 going.bytes += bytes;
                 count.going += bytes;
-                count.went.push(file);
+                if spare.since > 0 {
+                    count.went.push(file);
+                }
             }
         }
         Err(NoRoom::Soon(going))
@@ -256,7 +259,8 @@ impl Memory {
         let one = {
             let mut count = self.lock();
             let one = count.all.remove(file);
-            if one.as_ref().is_some_and(|one| one.spare.is_some()) {
+            let spare = one.as_ref().and_then(|one| one.spare.as_ref());
+            if spare.is_some_and(|spare| spare.since > 0) {
                 count.went.push(file.into());
             }
             one
@@ -269,6 +273,14 @@ impl Memory {
     pub fn is_let_go(&self, file: &str) {
         if let Some(one) = self.lock().all.get_mut(file) {
             one.held = false;
+        }
+    }
+
+    /// This one has its room, and nothing needs it. It's the first to go, and the song isn't told.
+    pub fn remembers(&self, file: &str, rate: u32, sound: Sound) {
+        if let Some(one) = self.lock().all.get_mut(file) {
+            let since = 0;
+            one.spare = Some(Spare { rate, sound, since });
         }
     }
 
@@ -396,6 +408,19 @@ mod tests {
         assert_eq!(memory.used(), 7200);
         // And now it's needed, so it doesn't go.
         assert!(memory.take("f.wav", 200, false).is_err());
+    }
+
+    #[test]
+    fn what_is_only_remembered_goes_before_the_songs_own_and_the_song_isnt_told() {
+        let memory = Memory::new(8000);
+        drop(spare(&memory, "a.wav", 400));
+        assert_eq!(memory.take("heard", 400, false), Ok(true));
+        memory.remembers("heard", 48_000, sound(400));
+        assert_eq!(memory.take("b.wav", 500, false), Ok(true));
+        assert!(went(&memory).is_empty());
+        assert_eq!(memory.used(), 3200 + 4000);
+        assert!(memory.takes_back("heard").is_none());
+        assert!(memory.takes_back("a.wav").is_some());
     }
 
     #[test]

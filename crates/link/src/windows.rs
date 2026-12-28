@@ -92,6 +92,7 @@ const TAKES: &[&str] = &[
     "cancel_measure",
     "file",
     "folders",
+    "change_racks",
     "chosen",
     "here",
     "racks",
@@ -100,7 +101,7 @@ const TAKES: &[&str] = &[
 ];
 /// Settings in one drag.
 const MOST_TURNED: usize = 64;
-const ONE_OF_THEM: &str = "it takes `sound`, `sample` or `in_folder`, one of them";
+const ONE_OF_THEM: &str = "it takes `sound`, `sample`, `in_folder` or `saved`, one of them";
 /// The nodes whose numbers one window can watch.
 const MOST_WATCHED: usize = 64;
 /// How many of the next bars a window is told.
@@ -1119,10 +1120,14 @@ impl Windows {
             self.keep(window, number, Said::Waits { change, since });
             return self.tell(dawai, None);
         }
-        if let Some(wants) = in_folder(&ask) {
-            let went = wants.and_then(|(note, sound)| {
+        if let Some(wants) = read_first(&ask) {
+            let went = wants.and_then(|(note, sound, is_rack)| {
                 let note = (self.windows[window].line, note);
-                dawai.try_in_folder(note, sound).map(|()| note)
+                let went = match is_rack {
+                    true => dawai.try_rack(note, sound),
+                    false => dawai.try_in_folder(note, sound),
+                };
+                went.map(|()| note)
             });
             return match went {
                 Ok(note) => {
@@ -1860,11 +1865,14 @@ fn sort_shown(is: Is) -> usize {
     }
 }
 
-/// If it's about trying a sound from a folder: the window's number for the note, and which sound. An error says what's wrong with it.
-fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), String>> {
+/// If it's about trying a sound that has to be read first: the window's number for the note, which sound, and whether that's a saved
+/// rack and not one from a folder. An error says what's wrong with it.
+fn read_first(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder, bool), String>> {
     let is_it = ask.get("is").and_then(Json::as_str) == Some("try_sound");
-    let sound = ask.get("in_folder").filter(|_| is_it)?;
-    let one_of_them = ask.get("sound").is_none() && ask.get("sample").is_none();
+    let (folder, rack) = (ask.get("in_folder"), ask.get("saved"));
+    let sound = folder.or(rack).filter(|_| is_it)?;
+    let all = [folder, rack, ask.get("sound"), ask.get("sample")];
+    let one_of_them = all.into_iter().flatten().count() == 1;
     let Some(sound) = sound.as_u64().filter(|_| one_of_them) else {
         return Some(Err(ONE_OF_THEM.into()));
     };
@@ -1875,7 +1883,7 @@ fn in_folder(ask: &Map<String, Json>) -> Option<Result<(u64, TryInFolder), Strin
             pitch,
             velocity,
         };
-        (note, sound)
+        (note, sound, rack.is_some())
     }))
 }
 
