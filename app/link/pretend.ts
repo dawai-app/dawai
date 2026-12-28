@@ -385,6 +385,7 @@ export class Pretend {
   #hear(m: FromWindow) {
     if (m.is === "here") return void this.here++;
     if (m.is === "chosen") return void this.chosen.push(m);
+    if (m.is === "watches") return; // it shows no numbers
     this.heard.push(m);
     if (m.is === "hello") return this.#greet(m);
     this.#until = m.ask;
