@@ -60,6 +60,16 @@ pub struct RackSaved {
 pub struct BroughtRack {
     pub number: u64,
     pub rack: Arc<SavedRack>,
+    pub instead: Option<Instead>,
+}
+
+/// What a rack is to take the place of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Instead {
+    /// All that makes this track's sound.
+    pub track: Id,
+    /// By how many dB it has to be turned down, so that it's no louder than that. Nothing if it couldn't be measured.
+    pub lower: Option<f64>,
 }
 
 /// Has a saved rack come into the song, on the thread of its connection. What it brought is gone when that ends, unless an edit

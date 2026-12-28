@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 /// The effects that give half as much when half as much comes in, or less. After any other, such as a Drive or a Compressor,
 /// a source that's turned down is still nearly as loud. A new effect counts as one of those until it's in here.
-const IN_STEP: [&str; 12] = [
+pub(super) const IN_STEP: [&str; 12] = [
     "chorus", "delay", "echo", "eq", "filter", "gate", "level", "multiply", "phaser", "room",
     "stutter", "width",
 ];
@@ -182,7 +182,7 @@ fn cables_from(records: &Records, from: Id) -> Vec<(Id, &Record)> {
 }
 
 /// Whether this cable takes sound on to where it goes, and doesn't move or trigger something there.
-fn is_sound(records: &Records, to: Id, cable: &Record) -> bool {
+pub(super) fn is_sound(records: &Records, to: Id, cable: &Record) -> bool {
     if to.kind() == Kind::Track {
         return true;
     }

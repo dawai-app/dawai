@@ -131,6 +131,31 @@ pub fn put_rack(draft: &mut SongDraft, rack: &SavedRack, place: Place) -> Result
     Ok(new)
 }
 
+/// Puts a saved rack with an instrument in the place of all that makes a track's sound. Each rack with some of that in it goes whole.
+/// It's turned down by `lower` dB. Where nobody could measure that, it comes in no louder than a new sound beside others would. Gives
+/// the new rack, and by how many dB it was turned down.
+pub fn use_rack(
+    draft: &mut SongDraft,
+    rack: &SavedRack,
+    track: Id,
+    lower: Option<f64>,
+) -> Result<(Id, f64), Refusal> {
+    let put = |draft: &mut SongDraft| put_rack(draft, rack, Place::In(track));
+    let (new, _) = draft.replace_sound_and_racks(track, put)?;
+    let all = in_a_rack(draft.records(), new);
+    let Some(lower) = lower else {
+        return Ok((new, levels::comes_beside(draft, &all, None)?));
+    };
+    let steps = levels::turned_down(draft.records(), &all, lower);
+    steps.into_iter().try_for_each(|step| draft.step(step))?;
+    Ok((new, lower))
+}
+
+/// All the devices in a rack, and those in its Notes boxes.
+pub fn in_a_rack(records: &Records, rack: Id) -> Vec<Id> {
+    with_what_is_in_it(records, rack)
+}
+
 /// Gives each of these that shares its name with something else on the track the next free one. Gives those, and what each was
 /// called.
 fn with_free_names(

@@ -54,6 +54,26 @@ pub fn unheard_but(records: &Records, tracks: &[Id]) -> Vec<Id> {
         .collect()
 }
 
+/// Those of [`unheard_but`] that make no difference either: they trigger and move nothing that has a part in what's heard. So
+/// whoever renders only `tracks` can leave them out.
+pub fn idle_but(records: &Records, tracks: &[Id]) -> Vec<Id> {
+    let walk = Walk::new(records, tracks);
+    let back = walk.sound.iter().map(|way| (way.to, way.from));
+    let mut found: HashSet<Id> = walk.after.union(&walk.before).copied().collect();
+    loop {
+        let moves = walk.moves.iter();
+        let more = moves.filter(|way| found.contains(&way.to) && !found.contains(&way.from));
+        let more: Vec<Id> = more.map(|way| way.from).collect();
+        if more.is_empty() {
+            break;
+        }
+        // A group that triggers something needs what goes into it.
+        found.extend(reached(&more, back.clone()));
+    }
+    let all = records.of(Kind::Track).map(|(id, _)| id);
+    all.filter(|track| !found.contains(track)).collect()
+}
+
 /// Where sound goes from track to track, seen from some of them.
 struct Walk {
     sound: Vec<Way>,
