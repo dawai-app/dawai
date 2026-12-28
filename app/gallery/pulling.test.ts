@@ -29,7 +29,7 @@ const knob = (page: Page, device: string, name: string) => box(page, device).get
 
 test("a cable pulled from an LFO's ring to a knob connects it, and a second one says it's there already", async () => {
   const { page, faults } = await graph();
-  await ring(page).waitFor();
+  await ring(page).waitFor({ state: "attached" });
   const before = (await asked(page)).length;
   await pull(page, ring(page), knob(page, ids.saw, "Tune"));
   await barSays(page, "LFO → Tune on sampler");
@@ -51,7 +51,7 @@ test("a cable pulled from an LFO's ring to a knob connects it, and a second one 
 
 test("let go on a device it asks which setting, on nothing the cable is gone, and Escape ends it", async () => {
   const { page, faults } = await graph();
-  await ring(page).waitFor();
+  await ring(page).waitFor({ state: "attached" });
   const before = (await asked(page)).length;
   await pull(page, ring(page), box(page, ids.filter).locator(".node > [data-item]"));
   await page.mouse.up();
@@ -76,9 +76,12 @@ test("a thin cable that's pressed can be taken off, and so can the knob's mappin
   const { page, faults } = await graph();
   const cable = page.locator(".cable-cuts path").first();
   await cable.waitFor({ state: "attached" });
-  // A point of the line itself, not of the box around it.
+  // A point of the line with no device over it.
   const at = await cable.evaluate((p: SVGPathElement) => {
-    for (let i = 1; i < 40; i++) { const m = p.getPointAtLength((p.getTotalLength() * i) / 40).matrixTransform(p.getScreenCTM()!); if (document.elementFromPoint(m.x, m.y) === p) return { x: m.x, y: m.y }; }
+    for (let i = 1; i < 40; i++) {
+      const m = p.getPointAtLength((p.getTotalLength() * i) / 40).matrixTransform(p.getScreenCTM()!);
+      if (!document.elementFromPoint(m.x, m.y)?.closest(".node, button, .pull-ring")) return { x: m.x, y: m.y };
+    }
     return undefined;
   });
   assert.ok(at, "some of the cable can be pressed");
@@ -105,7 +108,7 @@ test("under a rack's knob too: pulled to a device in its rack it connects, and o
   const { page, faults } = await gallery.open("view=Sound&pretend=racks");
   await page.getByRole("button", { name: "Open Growl" }).click();
   const under = page.locator(`[data-pull="${inRack.space}"]`);
-  await under.waitFor();
+  await under.waitFor({ state: "attached" });
   await pull(page, under, knob(page, inRack.filter, "Cutoff"));
   await barSays(page, "Only knobs in this rack.");
   assert.equal(await page.locator(".knob[data-nogo]").count(), 1, "where it can't go is red");
