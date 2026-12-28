@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: the loudness test waits for the keyboard to settle after Escape, so it stops failing at random. Tests only. ([#1974](https://github.com/dawai-app/dawai/pull/1974))
+- Dragging one of several selected knobs, levels, pans or sends moves them all together, and one Undo puts them back. ([#1964](https://github.com/dawai-app/dawai/pull/1964))
 - Pulling a cable from an LFO, an envelope or a rack's knob moves what it controls, and Disconnect removes a cable. ([#1973](https://github.com/dawai-app/dawai/pull/1973))
 - Shift-click selects several knobs, levels, pans or sends, and several macros can be removed at once. ([#1959](https://github.com/dawai-app/dawai/pull/1959))
 - Saved racks show in the app: a saved rack can be added to a song, used, or dragged in. ([#1968](https://github.com/dawai-app/dawai/pull/1968))
