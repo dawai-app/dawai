@@ -14,9 +14,13 @@ export const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 export const hasRoad = (song: Song) => song.coming.some((c) => marked(c) && !c.when && (!c.cue || !!c.long)) || !!song.loop?.now?.on || !!song.loop?.waiting;
 
 const HOLD = 1000; // ms after a click
-/** `wanted`, but it only changes while nothing is being clicked, so nothing jumps under the pointer: not while the mouse is
- *  down, nor within a second of it. */
-export function useSteady(wanted: boolean) {
+/** What the next 8 bars move when they come or go, while the pointer is over it: the view with the panel below, the
+ *  notices that float over it, and the next 8 bars themselves. */
+const UNDER = ".frame > .view:hover, .frame > .road.next:hover, .frame:not(.has-side) > .notices:hover";
+
+/** `wanted`, but it only changes while nothing would jump under the pointer: not while the mouse is down, nor within a
+ *  second of it, nor, where it `moves` something, while the pointer is over that. */
+export function useSteady(wanted: boolean, moves: boolean) {
   const [shown, show] = useState(wanted), mouse = useRef({ down: false, at: -HOLD });
   useEffect(() => {
     const done = new AbortController(), on = (type: string, fn: (e: PointerEvent) => void) => addEventListener(type, fn as EventListener, { capture: true, signal: done.signal });
@@ -33,14 +37,19 @@ export function useSteady(wanted: boolean) {
   useEffect(() => {
     if (shown === wanted) return;
     let later: ReturnType<typeof setTimeout>;
+    const done = new AbortController();
     const look = () => {
+      clearTimeout(later);
       const { down, at } = mouse.current, left = down ? HOLD : at + HOLD - performance.now();
       if (left > 0) later = setTimeout(look, left);
-      else show(wanted);
+      else if (!(moves && document.querySelector(UNDER))) show(wanted);
     };
+    // The pointer has gone somewhere else, or out of the window. What it's over is read once the page knows.
+    const gone = () => { clearTimeout(later); later = setTimeout(look); };
+    for (const type of ["pointerover", "pointerout"]) addEventListener(type, gone, { capture: true, signal: done.signal });
     look();
-    return () => clearTimeout(later);
-  }, [shown, wanted]);
+    return () => { done.abort(); clearTimeout(later); };
+  }, [shown, wanted, moves]);
   return shown;
 }
 
