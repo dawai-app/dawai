@@ -3,6 +3,7 @@ import { channels, type Act, type MoveTarget } from "../views/model.ts";
 import { curly, reason, sentence, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import type { Of } from "./held.ts";
 import { ON_TEMPO, nameOf } from "./shown.ts";
 import { FIRST_TEMPO, firstAmount } from "./units.ts";
 import { removedBy } from "./who.ts";
@@ -10,6 +11,7 @@ import { removedBy } from "./who.ts";
 interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice; turn: (id: string, which: string, at: number, called?: string, exact?: number) => unknown; rename: (id: string, name: string, group?: string) => Promise<string | undefined>; window: Pick<Window, "gesture"> }
 
 let made = 0; // for a name of its own for each new macro's group
+const KNOB = /^Knob \d+$/; // a rack's knob that still has the name it was made with
 
 export const deletedMacro = (name: string, moves: number) => `Removed ${name}.${moves ? ` It moved ${moves === 1 ? "1 thing" : `${moves} things`}.` : ""}`;
 
@@ -24,7 +26,7 @@ export function settingAt(dawai: Dawai, to: MoveTarget) {
   return node && s ? { node, s } : undefined;
 }
 
-export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
+export function macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }: With): Pick<Act, "macro" | "renameMacro" | "renameRack" | "addMacro" | "addKnob" | "connectMacro" | "setAmount" | "unlink" | "removeMacro" | "lostMacro" | "laneOf"> {
   const { song } = dawai;
   /** A macro with the next free number, and the group that takes it and its name back in one. */
   const newMacro = () => {
@@ -33,6 +35,17 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
     while (names.has(`Macro ${n}`)) n++;
     const name = `Macro ${n}`, make: Step = { make: { id: "?macro", kind: "node", in: "song" as Ref, is: "macro", name, on: true } };
     return { name, make, group: `add macro ${gesture()} ${++made}` };
+  };
+  /** The name a rack's new knob takes from the first thing it's mapped to, or nothing if it has one of its own already. */
+  const firstName = (by: Of<"node">, setting: string) => {
+    if (by.rack === undefined || !KNOB.test(by.name) || song.naming(by.id, "cable").some((w) => w.from === by.id)) return undefined;
+    // Everything on a track shares its names, also what's in a box there.
+    const trackOf = (at: string): string => { const box = song.is(at as Ref, "node"); return box ? trackOf(box.in as string) : at; };
+    const track = trackOf(by.in as string), there = [...song.all("node"), ...song.all("rack"), ...song.all("clip")];
+    const taken = new Set(there.filter((x) => x.id !== by.id && trackOf(x.in as string) === track).map((x) => (x.name ?? "").trim().toLowerCase()));
+    let name = setting;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${setting} ${n}`;
+    return name;
   };
   /** The macro whose link to the tempo this is. */
   const onTempo = (id: string) => (id.startsWith(ON_TEMPO) ? song.is(id.slice(ON_TEMPO.length) as Ref, "node") : undefined);
@@ -73,6 +86,12 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
       const id = o.is === "done" ? o.ids?.["?macro"] : undefined;
       return id ? { id, group } : undefined;
     },
+    addKnob: async (rack) => {
+      const o = await change([{ do: "add_macro", as: "?knob", in: rack as Ref, name: "Knob 1" }]);
+      const id = o.is === "done" ? o.ids?.["?knob"] : undefined;
+      tell(o, { name: (id && song.is(id, "node")?.name) || "Knob", done: "added", doing: "adding" });
+      return id;
+    },
     connectMacro: async (macro, to, quiet) => {
       if ("tempo" in to) return connectTempo(macro, quiet);
       const at = settingAt(dawai, to), by = macro === undefined ? undefined : song.is(macro as Ref, "node");
@@ -81,16 +100,17 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
       if (!s.amount) return { refused: "This can be set, but not moved." };
       const there = by && song.naming(by.id, "cable").find((w) => w.from === by.id && w.to === node.id && w.into === s.id);
       if (by && there) return { macro: by.id, link: there.id };
-      const fresh = by ? undefined : newMacro(), name = !by ? fresh!.name : by.is === "macro" ? by.name : nameOf(by, dawai.known().nodes.find((n) => n.id === by.is));
+      const fresh = by ? undefined : newMacro(), called = by && by.is === "macro" ? firstName(by, s.name) : undefined;
+      const name = called ?? (!by ? fresh!.name : by.is === "macro" ? by.name : nameOf(by, dawai.known().nodes.find((n) => n.id === by.is)));
       const cable: Step = { make: { id: "?cable", kind: "cable", from: by?.id ?? ("?macro" as Ref), to: node.id, into: s.id, amount: firstAmount({ unit: s.unit, moves: s.moves, ...s.amount }) } };
-      const o = await change(fresh ? [fresh.make, cable] : [cable], fresh?.group);
+      const o = await change([...(fresh ? [fresh.make] : []), cable, ...(called ? [{ set: by!.id, field: "name", now: called } as Step] : [])], fresh?.group);
       // Only what's wrong, such as which way a loop goes: how to mend it is written for agents.
       if (o.is === "refused" && quiet) return { refused: sentence(o.why.wrong).trim() };
       if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
       const id = by?.id ?? o.ids?.["?macro"], link = o.ids?.["?cable"];
       if (!id || !link) return;
       const music = dawai.known().music;
-      const source = music && [...music.macros, ...channels(music).flatMap((t) => t.controls)].find((x) => x.id === id), says = source?.links?.find((l) => l.id === link)?.says;
+      const source = music && [...music.macros, ...(music.racks ?? []).flatMap((r) => r.knobs), ...channels(music).flatMap((t) => t.controls)].find((x) => x.id === id), says = source?.links?.find((l) => l.id === link)?.says;
       notice("connected macro", curly(`${name} moves ${says ?? "it"}.`), o.number, { name });
       return { macro: id, link, ...(fresh && { group: fresh.group }) };
     },
