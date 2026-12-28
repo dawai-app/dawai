@@ -100,6 +100,8 @@ async function answer(asked: Request): Promise<Response> {
 const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
 /** Opens the page with all the keys. Not by pressing "?", which shuts it again and isn't heard while somebody types. */
 const shortcuts = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))`) as Promise<boolean>;
+/** Master's devices, and back, as Shift M does. */
+const master = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-master", { cancelable: true }))`) as Promise<boolean>;
 const types = (to: WebContents) => to.executeJavaScript(`!!document.activeElement?.matches("input, textarea, [contenteditable=true]")`) as Promise<boolean>;
 
 /** In Edit. It's about the text while somebody types, and else about the song. The page hears the keys before the menu does, so a
@@ -143,6 +145,8 @@ function menus() {
       { type: "separator" },
       edits("Cut", "X", (to) => to.cut(), there), edits("Copy", "C", (to) => to.copy()), edits("Paste", "V", (to) => to.paste(), there), edits("Select All", "A", (to) => to.selectAll()),
     ] },
+    // The page hears Shift M before the menu does, and a capital M that's typed is only that. So the key does nothing from here.
+    { label: "View", submenu: [{ label: "Show Master", accelerator: "Shift+M", click: (_, __, event) => { if (!event.triggeredByAccelerator || !BrowserWindow.getFocusedWindow()) void asks(master); } }] },
     { label: "Window", submenu: [{ role: "minimize", label: "Minimise" }, { role: "close", label: "Close" }, { type: "separator" }, { label: NAME, click: () => { show(); } }] },
     { label: "Help", role: "help", submenu: [{ label: "Keyboard shortcuts", click: () => void asks(shortcuts) }] },
   ]));

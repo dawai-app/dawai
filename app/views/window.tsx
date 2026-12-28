@@ -48,6 +48,7 @@ import { noticeActions } from "./window/notices.ts";
 import { useSearch } from "./window/search.ts";
 import { useSelected } from "./window/selected.ts";
 import { showing } from "./window/showing.ts";
+import { useToMaster } from "./window/tomaster.ts";
 import "./views.css";
 
 const NOTHING = () => {};
@@ -203,7 +204,24 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     else if (mixed) hideMixer(view);
     else showMixer(view);
   };
-  useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer });
+  const toggleMaster = useToMaster({
+    view, selected, tab, open, below: view !== "Sound" && below[view], mixer: view !== "Clips" && mixer[view], showsSound: showsTab === "sound", box: keeping.of("sound", "main"), graph: keeping.of("graph", ""),
+    openTab, setTab, setBelow, setMixer, select, pick,
+  });
+  /** `Shift M`. With no tracks there's no panel to show it in. */
+  const toMaster = useRef(NOTHING);
+  toMaster.current = () => { if (!none && song.tracks.length && song.master) toggleMaster(); };
+  useEffect(() => {
+    // View, "Show Master" in the Mac's menu. Taking the event says that it's been heard.
+    const asked = (e: Event) => {
+      e.preventDefault();
+      document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close();
+      toMaster.current();
+    };
+    addEventListener("dawai-master", asked);
+    return () => removeEventListener("dawai-master", asked);
+  }, []);
+  useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer, master: () => toMaster.current() });
   const held = useDrop({ song, importing, onDrop, trouble, setSide });
 
   const { toClip, intoSight, inTheSong, showMeasured } = showing({ song, now, act, trouble, line, picked, setView, select, setBelow: (at, to) => { setMixer(at, false); setBelow(at, to); }, pick });
