@@ -23,7 +23,7 @@ test("at 1080 px a long track name gives way and Undo stays in sight, and by key
   });
   const redo = (await long.getByRole("button", { name: /^Redo/ }).boundingBox())!;
   assert.ok(panel.over <= 0 && redo.x + redo.width <= panel.right, "the button stays in sight");
-  assert.equal(await long.getAttribute("title"), "Pico, on Rain on the kitchen window");
+  assert.equal(await long.getAttribute("data-hint"), "Pico, on Rain on the kitchen window");
 
   const show = (row: number) => rows.nth(row).getByRole("button", { name: /^Show in the song/ });
   await rows.nth(0).focus();

@@ -7,7 +7,6 @@ import { theGallery } from "./open.ts";
 import { answered, knob, pretend } from "./pretending.ts";
 
 const gallery = theGallery();
-const bar = (page: Page) => page.locator(".about-bar p");
 /** The bar says `words`, once it has been drawn. */
 const says = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".about-bar p")!.textContent === words, words);
 
@@ -46,19 +45,22 @@ test("a knob's number moves in it while the knob does", async () => {
   assert.deepEqual(faults, []);
 });
 
-test("in a small window a long line ends in …, in the left half, and notices stand above it", async () => {
-  const { page, faults } = await gallery.open("view=Song&state=away");
+test("in a small window a line too long runs to the edge: the name gives way first, the value stays", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
   await page.setViewportSize({ width: 1080, height: 600 });
-  const back = page.getByRole("button", { name: "Back to Song" });
-  await back.evaluate((e) => e.setAttribute("data-hint", "A very long hint. ".repeat(30)));
-  await back.hover();
-  await page.waitForFunction(() => document.querySelector(".about-bar p")!.textContent!.includes("very long"));
-  const [at, line, cut] = await page.evaluate(() => {
-    const foot = document.querySelector(".about-bar")!.getBoundingClientRect(), p = document.querySelector(".about-bar p")!;
-    return [{ top: foot.top, height: foot.height }, p.getBoundingClientRect().right, p.scrollWidth > p.clientWidth] as const;
+  const face = knob(page);
+  await face.hover();
+  await page.waitForFunction(() => document.querySelector(".about-bar b")!.textContent === "Energy");
+  const widths = () => page.evaluate(() => {
+    const foot = document.querySelector(".about-bar")!.getBoundingClientRect(), [b, value, hint] = [...document.querySelector(".about-bar p")!.children] as HTMLElement[];
+    return { top: foot.top, height: foot.height, name: b!.clientWidth, value: [value!.clientWidth, value!.scrollWidth], right: hint!.getBoundingClientRect().right, cut: hint!.scrollWidth > hint!.clientWidth, ends: getComputedStyle(hint!).textOverflow };
   });
-  assert.deepEqual([at.height, at.top], [28, 572]);
-  assert.ok(line <= 540 && cut, `${line}`);
-  assert.deepEqual(await bar(page).evaluate((p) => getComputedStyle(p).textOverflow), "ellipsis");
+  const short = await widths();
+  assert.deepEqual([short.height, short.top], [28, 572]);
+  await face.evaluate((e) => e.setAttribute("data-hint", "A very long reason. ".repeat(30)));
+  await page.waitForFunction(() => document.querySelector(".about-bar i")!.textContent!.includes("very long"));
+  const long = await widths();
+  assert.ok(long.name < 2 && long.cut && long.right > 1040 && long.right <= 1068, JSON.stringify(long));
+  assert.deepEqual([long.value[0], long.ends], [long.value[1], "ellipsis"]);
   assert.deepEqual(faults, []);
 });

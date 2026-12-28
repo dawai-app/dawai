@@ -36,7 +36,7 @@ test("a box goes into a Notes box and out again from its menu, and what stops wo
     await row.getByRole("button", { name: new RegExp(`^${name}(,|$)`) }).focus();
     await page.keyboard.press("ControlOrMeta+Enter");
     await menu.waitFor();
-    const all = await menu.getByRole("menuitem").evaluateAll((all) => all.map((e) => `${e.children[1]!.textContent}${e.hasAttribute("data-cannot") ? ` (${e.getAttribute("title")})` : ""}`));
+    const all = await menu.getByRole("menuitem").evaluateAll((all) => all.map((e) => `${e.children[1]!.textContent}${e.hasAttribute("data-cannot") ? ` (${e.getAttribute("data-hint")})` : ""}`));
     return all.filter((x) => /^Move (into|out)/.test(x));
   };
   const close = async () => { await page.keyboard.press("Escape"); await menu.waitFor({ state: "detached" }); };

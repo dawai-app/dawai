@@ -15,13 +15,14 @@ html { overscroll-behavior: none; }
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 /* What scrolls holds what's placed in it, such as words that are only read out. Else one far down is placed on the page, which grows to reach it. */
 .scrolls, .pins, .box-panel { position: relative; }
-/* The bar at the bottom. One line about what's pointed at, in the left half: the right one is kept for system controls. */
+/* The bar at the bottom. One line about what's pointed at. When it's too long the name gives way first, then the hint or the
+   reason. The value stays. */
 .about-bar { grid-area: foot; display: flex; align-items: center; min-width: 0; padding: 0 12px; border-top: 1px solid var(--line); font-size: var(--text-small); }
-.about-bar p { max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); }
-.about-bar p > * { margin-right: 10px; }
+.about-bar p { display: flex; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); }
+.about-bar p > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .about-bar p > :empty { display: none; }
-.about-bar b { color: var(--ink); font-weight: var(--weight-strong); }
-.about-bar span { color: var(--ink); font-variant-numeric: tabular-nums; }
+.about-bar b { flex-shrink: 100000; color: var(--ink); font-weight: var(--weight-strong); }
+.about-bar span { flex: none; color: var(--ink); font-variant-numeric: tabular-nums; }
 .about-bar i { font-style: normal; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }

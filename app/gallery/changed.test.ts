@@ -29,7 +29,7 @@ test("no name moves when a mark comes, a long one gives way, and it's read aloud
     assert.deepEqual(after.all.map(({ x, y, height }) => ({ x, y, height })), before.all.map(({ x, y, height }) => ({ x, y, height })), view);
     assert.equal(await after.page.locator(`${names} .just-changed`).count(), 4);
     assert.ok(await after.page.getByRole("button", { name: /^Bass, just changed by Moss/ }).first().isVisible());
-    assert.equal(await after.page.locator(`${names} .just-changed`).nth(1).getAttribute("title"), "Moss: made the filter darker, bar 21");
+    assert.equal(await after.page.locator(`${names} .just-changed`).nth(1).getAttribute("data-hint"), "Moss: made the filter darker, bar 21");
     await Promise.all([before.page, after.page].map((p) => gallery.done(p)));
   }));
 });
@@ -65,7 +65,7 @@ test("an agent's change to a filter shows on that knob alone, in place of its \"
   await knob.waitFor();
   assert.deepEqual([await mark.count(), await off.count()], [1, 0]);
   assert.match(await knob.getAttribute("aria-valuetext") ?? "", /automation off/);
-  assert.match(await mark.getAttribute("title") ?? "", /^Moss: .+, bar \d+$/);
+  assert.match(await mark.getAttribute("data-hint") ?? "", /^Moss: .+, bar \d+$/);
   assert.equal(await page.getByRole("slider", { name: /just changed/ }).count(), 1);
   assert.deepEqual(await problems(page), []);
   const at = (await knob.boundingBox())!;

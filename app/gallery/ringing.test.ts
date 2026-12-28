@@ -136,7 +136,7 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await page.mouse.up();
   await page.keyboard.press("Space"); // and Space is as it was
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-  assert.equal(await page.getByRole("button", { name: "Pause", exact: true }).getAttribute("title"), "Pause (Space). Shift Space also silences what rings.");
+  assert.equal(await page.getByRole("button", { name: "Pause", exact: true }).getAttribute("data-hint"), "Pause (Space). Shift Space also silences what rings.");
   await press("playing");
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   const n = (await asked(page)).length;

@@ -12,7 +12,7 @@ const panel = (page: Page) => page.getByRole("dialog", { name: "Tempo, signature
 const back = (page: Page) => page.getByRole("button", { name: "Back to 120" });
 /** What has been asked about the tempo, such as "turn_tempo 90". */
 const asked = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "turn_tempo" ? [`${m.is} ${m.now}`] : m.is === "let_go_tempo" || m.is === "give_tempo_back" || m.is === "edit" ? [m.is] : [])));
-const says = (page: Page, what: RegExp) => button(page).and(page.locator(`[title^="${what.source}"]`)).waitFor();
+const says = (page: Page, what: RegExp) => button(page).and(page.locator(`[data-hint^="${what.source}"]`)).waitFor();
 /** So far up from the middle of the button. The button stays down. */
 async function drag(page: Page, up: number) {
   const box = (await button(page).boundingBox())!, x = box.x + 20, y = box.y + box.height / 2;
@@ -91,7 +91,7 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
     const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
     await page.setViewportSize({ width: 1080, height: 700 });
     await settled(page);
-    await button(page).and(page.locator(`[title*="${hint}. The song’s tempo is 122."]`)).waitFor();
+    await button(page).and(page.locator(`[data-hint*="${hint}. The song’s tempo is 122."]`)).waitFor();
     // The number and the way back never give way, and nothing is pushed off the bar.
     assert.equal(await page.locator(".topbar .facts .bpm").isVisible(), true, state);
     assert.equal(await page.getByRole("button", { name: way, exact: true }).isVisible(), true, state);

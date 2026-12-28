@@ -290,7 +290,7 @@ test("on Master a device steps past the level and back, and the Master tab says 
   assert.ok(await across(patch, "EQ", "Limiter", "Level"));
   const greyed = part.getByRole("button", { name: "Match −14 LUFS", disabled: true });
   await greyed.waitFor();
-  assert.equal(await greyed.getAttribute("title"), "This needs a limiter after Master’s level, with all of the sound going through it.");
+  assert.equal(await greyed.getAttribute("data-hint"), "This needs a limiter after Master’s level, with all of the sound going through it.");
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await move("Limiter", "later", limiter, own("level"));
