@@ -417,8 +417,6 @@ impl All {
         let mut list = self.list();
         let saved = list.here.remove(&number);
         list.removed.extend(saved.map(|saved| (number, saved)));
-        // Only `replace` says that one was replaced.
-        list.replaced.remove(&number);
         list.changes += 1;
         Ok(())
     }
