@@ -6,6 +6,7 @@ import { AboutPanel } from "./about.tsx";
 import { AboutText } from "./about-text.ts";
 import { AgentsPanel, changeRow, toHappened } from "./agents.tsx";
 import { SoundsPanel } from "./browser/sounds.tsx";
+import type { Listened } from "./browser/foot.tsx";
 import { DropHere, MappedNames, Notices } from "../look/index.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { FadeBox } from "./fade.tsx";
@@ -136,6 +137,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     document.querySelector(".side .export")?.scrollIntoView({ block: "nearest" });
   }, [sent]);
   const { searched, findSound, back } = useSearch(setSide);
+  const listened = useState<Listened>(); // the browser's foot, also while the browser is shut
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
     if (view === "Sound" || (showsTab === "sound" && open && (view !== "Song" || selected === track))) openSound(openTab, track, { box });
@@ -243,7 +245,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
-      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} />}
+      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} />}
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: actions(m) }))} />
         <span ref={putAt} className="put-at" />

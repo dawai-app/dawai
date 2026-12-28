@@ -22,7 +22,20 @@
 
 /* The foot is always in sight, also under a short list, and nothing is scrolled to behind it. */
 .browser > .scrolls:has(> .sounds) { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: 48px; }
+.browser > .scrolls:has(> .sounds.auditions) { scroll-padding-bottom: 84px; }
 .browser > .scrolls > .sounds { flex: 1 0 auto; display: flex; flex-direction: column; }
 .sounds-foot { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: auto -10px 0; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--ground); }
 .sounds-foot p { margin: 0; font-size: var(--text-small); }
-.sounds-foot button { margin-left: auto; }
+.sounds-foot:not(.shows) p { flex: 1 1 0; min-width: 0; }
+.sounds-foot .import { margin-left: auto; }
+/* Where a sound can be listened to, it's as high before anything was as after, so the list never jumps. */
+.sounds.auditions .sounds-foot { flex: none; height: 75px; box-sizing: border-box; align-content: center; }
+.sounds-foot.shows { display: grid; align-content: center; gap: 4px; }
+.sounds-foot .first { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sounds-foot .first b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sounds-foot .first .icon-button { min-width: 28px; padding: 0 6px; }
+.sounds-foot .first .icon { fill: currentColor; }
+.sounds-foot .shape { position: relative; height: 26px; }
+.sounds-foot .shape canvas { display: block; width: 100%; height: 100%; }
+.sounds-foot .shape i { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: var(--ink); }
+.sounds-foot .shape i[data-at="0"] { margin-left: 0; }
