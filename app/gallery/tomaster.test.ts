@@ -74,7 +74,7 @@ test("it puts the mixer back", async () => {
   assert.deepEqual(faults, []);
 });
 
-test("Escape shuts what's open on top first, and in a text box Shift M writes an M", async () => {
+test("Escape shuts what's open on top first", async () => {
   const { page, faults } = await gallery.open("view=Song");
   await name(page, "bass").focus();
   await page.keyboard.press("Shift+M");
@@ -94,9 +94,16 @@ test("Escape shuts what's open on top first, and in a text box Shift M writes an
   await page.keyboard.press("Escape");
   await has(page, name(page, "bass"));
 
+  assert.deepEqual(faults, []);
+});
+
+test("in a text box Shift M writes an M", async () => {
+  // Only the window on a program has a search field.
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await page.locator(".master-row").waitFor();
   await page.keyboard.press("/");
-  const search = page.locator("input:focus"); // the browser's search
-  await search.waitFor();
+  const search = page.getByRole("searchbox", { name: "Search sounds" }).or(page.getByRole("textbox", { name: "Search sounds" }));
+  await has(page, search);
   await page.keyboard.press("Shift+M");
   assert.equal(await search.inputValue(), "M");
   assert.equal(await panel(page).count(), 0);
