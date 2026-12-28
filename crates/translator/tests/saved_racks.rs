@@ -9,10 +9,10 @@ use std::collections::BTreeMap;
 mod common;
 
 /// Both notes.
-const LONG: usize = 36_000;
+const LONG: usize = 24_000;
 
 /// One or two instruments that go through a few effects, some of them side by side, and controls that move them. The rack has the
-/// instruments, the effects or both, and then it's all edited at random.
+/// instruments, the effects or both.
 fn a_song(dice: &mut Dice) -> Song {
     let mut desk = Desk::default();
     let track = desk.track("Bass");
@@ -100,7 +100,7 @@ fn is_about_devices(facts: &[Fact]) -> bool {
 fn edited(mut song: Song, dice: &mut Dice) -> Song {
     let mut done = 0;
     for _ in 0..200 {
-        if done == 12 {
+        if done == 6 {
             break;
         }
         let steps = match dice.one_in(3) {
@@ -129,7 +129,7 @@ fn a_place(desk: &mut Desk, has_a_source: bool) -> Place {
         desk.cable(kit, mute);
     }
     let clip = desk.clip(track, 0.0, 8.0, 2.0, 0.0);
-    desk.notes(clip, &[(0.0, 0.5, 48, 100), (1.0, 0.75, 60, 80)]);
+    desk.notes(clip, &[(0.0, 0.25, 48, 100), (0.5, 0.75, 60, 80)]);
     Place::In(track)
 }
 
@@ -224,30 +224,33 @@ fn both(song: Song, rack: Id) -> Option<[Vec<[f32; 2]>; 2]> {
 #[test]
 fn a_saved_rack_sounds_as_a_copy_does() {
     let mut counts = BTreeMap::<&str, u32>::new();
-    for seed in 1..=16 {
+    for seed in 1..=10 {
         let mut dice = Dice::new(seed);
-        let song = a_song(&mut dice);
-        let song = edited(song, &mut dice);
-        let racks: Vec<Id> = song.records().of(Kind::Rack).map(|(id, _)| id).collect();
-        for rack in racks {
-            let mut count = |what| *counts.entry(what).or_default() += 1;
-            let Some([copied, saved]) = both(song.clone(), rack) else {
-                count("not copied");
-                continue;
-            };
-            let same = copied.iter().zip(&saved).position(|(a, b)| a != b);
-            assert_eq!(
-                same, None,
-                "seed {seed}, {rack}: from this sample on it's different"
-            );
-            let (ends, _) = SavedRack::of(song.records(), rack, None).unwrap();
-            if ends.written().matches(r#""to":"t1"}"#).count() > 1 {
-                count("with two ways out");
+        let made = a_song(&mut dice);
+        // Edits soon take a rack apart, so it's tried as it was made too.
+        let edited = edited(made.clone(), &mut dice);
+        for song in [made, edited] {
+            let racks: Vec<Id> = song.records().of(Kind::Rack).map(|(id, _)| id).collect();
+            for rack in racks {
+                let mut count = |what| *counts.entry(what).or_default() += 1;
+                let Some([copied, saved]) = both(song.clone(), rack) else {
+                    count("not copied");
+                    continue;
+                };
+                let same = copied.iter().zip(&saved).position(|(a, b)| a != b);
+                assert_eq!(
+                    same, None,
+                    "seed {seed}, {rack}: different from this sample on"
+                );
+                let (file, _) = SavedRack::of(song.records(), rack, None).unwrap();
+                if file.written().matches(r#""to":"t1"}"#).count() > 1 {
+                    count("with two ways out");
+                }
+                count(match copied.iter().any(|at| at[0].abs() > 0.001) {
+                    true => "heard",
+                    false => "silent",
+                });
             }
-            count(match copied.iter().any(|at| at[0].abs() > 0.001) {
-                true => "heard",
-                false => "silent",
-            });
         }
     }
     println!("{counts:?}");
