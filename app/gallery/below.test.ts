@@ -158,3 +158,20 @@ test("a narrow window brings the browser back when it's widened, also after Agen
   await page.setViewportSize(SMALL);
   assert.equal(await open(), "01");
 });
+
+test("it opens high enough to work in, a track is marked from the start, and Hide is last", async () => {
+  const { page, faults } = await first("view=Clips&state=full", SMALL);
+  await page.locator(".names [data-track-name]").first().press("Enter");
+  await settled(page);
+  assert.ok((await page.locator(".editor").boundingBox())!.height >= 240);
+  const song = await first("view=Song&selected=");
+  const one = song.page.locator("main .song-track [data-track-name]").first();
+  assert.equal(await name(song.page).textContent(), await one.textContent(), "shut, it names the first track");
+  assert.equal(await one.getAttribute("aria-current"), "true", "and that one is marked");
+  await name(song.page).click();
+  await bar(song.page).getByRole("tab", { name: "Sound" }).click();
+  await settled(song.page);
+  const right = async (of: string) => (await song.page.locator(of).boundingBox())!.x;
+  assert.ok((await right(".editor .bar [data-panel=toggle]")) > (await right(".editor .bar .graph-zoom")));
+  assert.deepEqual(faults, []);
+});
