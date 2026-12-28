@@ -3184,6 +3184,16 @@ fn a_saved_rack_is_in_the_list_before_the_answer() {
         words,
         (&json!("refused"), &json!("It can't"), &json!("Don't"))
     );
+    let rename = asks(&mut one, "window-rename_rack");
+    let no = SongsWent::NotRenamed {
+        wrong: "There's a Growl already".into(),
+        fix: "Choose another name".into(),
+        beside: Some(3),
+    };
+    desk.answers(desk.songs().remove(0), no);
+    let mut taken = common::example("dawai-refused-rename");
+    taken["ask"] = rename.into();
+    assert_eq!(one.until(rename).remove(0), taken);
     let back = asks(&mut one, "window-bring_back_rack");
     desk.answers(desk.songs().remove(0), SongsWent::Done);
     assert_eq!(one.until(back).remove(0)["is"], "answer");

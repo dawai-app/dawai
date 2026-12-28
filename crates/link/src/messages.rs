@@ -1442,6 +1442,14 @@ impl Answer {
             }
             SongsWent::Saved(went) => racks::saved(ask, went),
             SongsWent::NotDone { wrong, fix } => plain(ask, wrong, Some(fix)),
+            SongsWent::NotRenamed { wrong, fix, beside } => {
+                let mut refused = plain(ask, wrong, Some(fix));
+                refused["field"] = "name".into();
+                if let Some(beside) = beside {
+                    refused["beside"] = (*beside).into();
+                }
+                refused
+            }
             SongsWent::Shown | SongsWent::Done => json!({"is": "answer", "ask": ask}),
             SongsWent::NewKey(at) => return Answer::address(ask, at),
             SongsWent::Refused { wrong, field } => {
@@ -2435,6 +2443,11 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             field: Some("name"),
         };
+        let not_renamed = SongsWent::NotRenamed {
+            wrong: "There's a Growl already".into(),
+            fix: "Choose another name".into(),
+            beside: Some(3),
+        };
         let made_sample = SongsWent::Made {
             sample: Id::new(Kind::Sample, 9),
             number: 431,
@@ -2470,6 +2483,10 @@ mod tests {
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
             ),
             ("dawai-refused-name", json(Answer::songs(16, &taken).text())),
+            (
+                "dawai-refused-rename",
+                json(Answer::songs(33, &not_renamed).text()),
+            ),
             (
                 "dawai-answer-export",
                 json(Answer::songs(21, &SongsWent::Exports(2)).text()),

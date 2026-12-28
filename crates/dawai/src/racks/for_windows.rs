@@ -10,6 +10,9 @@ use tools::{Imported, NotImported};
 
 const TRY_AGAIN: &str = "Look whether the disk has room, and then try again";
 
+/// As it's said of a rack in a song.
+const BY_ITS_NAME: &str = "It's text of up to 200 characters, on one line";
+
 /// The row of one that has just been read or saved.
 pub(super) fn row(
     number: u64,
@@ -104,6 +107,24 @@ impl Racks {
                 ),
                 Err(why) => no(format!("This rack can't be brought back: {why}"), TRY_AGAIN),
             }),
+            OfRacks::Rename(number, name) => Box::new(move || match racks.rename(number, &name) {
+                Ok(()) => SongsWent::Done,
+                Err(NotDone::Taken(beside, its)) => SongsWent::NotRenamed {
+                    wrong: format!("There's a {its} already"),
+                    fix: "Choose another name".into(),
+                    beside: Some(beside),
+                },
+                Err(NotDone::BadName) => SongsWent::NotRenamed {
+                    wrong: "A rack can't have this name".into(),
+                    fix: BY_ITS_NAME.into(),
+                    beside: None,
+                },
+                Err(why) => not_done(why, "renamed"),
+            }),
+            OfRacks::Replace { new, old } => Box::new(move || match racks.replace(new, old) {
+                Ok(()) => SongsWent::Done,
+                Err(why) => not_done(why, "replaced"),
+            }),
         }
     }
 
@@ -115,13 +136,7 @@ impl Racks {
             return Err(NotTaken::new(Cant::Busy, wrong, fix));
         }
         let saved = self.find(number).ok_or_else(gone)?;
-        let rack = saved.rack.map_err(|wrong| match wrong {
-            Wrong::Newer(_) => {
-                let wrong = "This rack was saved by a newer dawai";
-                NotTaken::new(Cant::Unsupported, wrong, "Update dawai to use it")
-            }
-            Wrong::Damaged(_) => damaged("This rack's file is damaged"),
-        })?;
+        let rack = saved.rack.map_err(cant_use)?;
         Ok(Comes {
             number,
             rack,
@@ -130,6 +145,38 @@ impl Racks {
             compares: None,
             came: Arc::default(),
         })
+    }
+}
+
+fn not_done(why: NotDone, done: &str) -> SongsWent {
+    let (wrong, fix) = match why {
+        NotDone::Gone => {
+            let no = gone();
+            (no.wrong, no.fix)
+        }
+        NotDone::CantUse(wrong) => {
+            let no = cant_use(wrong);
+            (no.wrong, no.fix)
+        }
+        NotDone::Couldnt(why) => (
+            format!("This rack can't be {done}: {why}"),
+            TRY_AGAIN.into(),
+        ),
+        // Only for a name that somebody typed.
+        NotDone::Taken(..) | NotDone::BadName => {
+            (format!("This rack can't be {done}"), BY_ITS_NAME.into())
+        }
+    };
+    SongsWent::NotDone { wrong, fix }
+}
+
+fn cant_use(wrong: Wrong) -> NotTaken {
+    match wrong {
+        Wrong::Newer(_) => {
+            let wrong = "This rack was saved by a newer dawai";
+            NotTaken::new(Cant::Unsupported, wrong, "Update dawai to use it")
+        }
+        Wrong::Damaged(_) => damaged("This rack's file is damaged"),
     }
 }
 
