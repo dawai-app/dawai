@@ -155,11 +155,12 @@ test("a rack held over the song says where it would go, and a drop between two d
   assert.match(await ghost(page).innerText(), /To Master/);
   await letGo(page);
   // Its sound is in the rack now: the whole rack goes.
-  await page.evaluate(({ saw, growl }) => (window as unknown as Its).pretend.by("a2", { set: saw, field: "rack", now: growl }), ids);
+  // Its whole line goes in: a rack is one run of devices.
+  await page.evaluate(({ saw, filter, growl }) => { for (const set of [saw, filter]) (window as unknown as Its).pretend.by("a2", { set, field: "rack", now: growl }); }, ids);
   await hold(page, 3, page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name: "Bass", exact: true }));
   await ghost(page).filter({ hasText: "Replaces Growl on Bass" }).waitFor();
   await letGo(page);
-  await page.evaluate(({ saw }) => (window as unknown as Its).pretend.by("a2", { set: saw, field: "rack" }), ids);
+  await page.evaluate(({ saw, filter }) => { for (const set of [saw, filter]) (window as unknown as Its).pretend.by("a2", { set, field: "rack" }); }, ids);
   assert.deepEqual(await steps(page), [], "nothing is sent while it's held, or let go with Escape");
   // Before the Filter, so after the Saw.
   const filter = page.locator(`.patch [data-part="chain"][data-box-id="${ids.filter}"] > .node`);
