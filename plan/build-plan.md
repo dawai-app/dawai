@@ -23,6 +23,7 @@
 **3. Bringing it together,** once the features are in:
 - One polish pass over every screen together, led by the chief designer, so that they all reach the same standard. Not screen by screen before that.
 - One session on a full-size song, for the mark "Solid" below. What's serious is mended, and it isn't repeated.
+- **Both were done on 26 December 2026, and design F has replaced most of the window since.** So each comes once more, for the new window, and never again. The polish pass goes once over each screen. The session is one job with the Tester's look at everything new since then, on one copy. Then come the ten tries for "Music", on the finished copy.
 
 **All the way through**
 - The main version always opens and plays. The owner can try it whenever they like, and what they say becomes tickets.
@@ -44,7 +45,7 @@
 
 The Tester tries each of the first five once, as soon as what it needs is in. What's serious is mended, and the rest is for later.
 
-**The first five were met on 26 December 2026,** and the polish pass is done. What they don't show:
+**The first five were met on 26 December 2026,** with the window as it was before design F, and the first polish pass was done. What they don't show:
 - **Complete:** all of it muted, so nobody has listened. No real trackpad or headphones either. Most of it ran in the app's own page, and a few of the newest features in the packaged Mac app.
 - **Solid:** the three agents were scripts with a fixed plan, not Claudes.
 - **Easy to extend:** the new agent could also read notes that other builders had left. It needed one line in a test, so the tests were mended, and its effect then went in as one file.

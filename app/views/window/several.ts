@@ -38,6 +38,12 @@ export function useSelecting({ song, act, picking, off }: { song: Song; act: Act
   store.about = (keys) => {
     const sort = keys[0]!.slice(0, keys[0]!.indexOf(":")), here = pinned(keys);
     if (sort === "track") return tracks(keys);
+    if (sort === "clip") return { what: "clips", ...(!off && { remove: () => {
+      const ids = keys.map((key) => key.slice(5)), slot = document.querySelector(`.clips [data-select="${CSS.escape(keys[0]!)}"]`)?.closest("[data-slot]");
+      store.clear();
+      // The keyboard goes to a slot that was emptied.
+      void Promise.resolve(act.removeSlots(ids)).then(() => requestAnimationFrame(() => { if (document.activeElement === document.body) slot?.querySelector<HTMLElement>("[data-item]")?.focus(); }));
+    } }) };
     const macro = (key: string) => song.macros.some((m) => key === `knob:${m.id} value` && !rack(m.id));
     const what = sort === "knob" ? (keys.every(macro) ? "macros" : "knobs") : `${sort}s`;
     return { what, ...(here && !off && { remove: () => { store.clear(); const knobs = here.map((m) => ({ id: m.id, name: m.name, rack: !!rack(m.id) }));
