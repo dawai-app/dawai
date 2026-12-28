@@ -19,10 +19,11 @@ export interface Draft { to: readonly (Landing & { is: Placed })[]; copy: boolea
 /** Where a clip starts and ends. */
 export interface Edges { id: string; at: number; until: number }
 
-/** A clip that was copied, in full, so it can be put down after the first one is gone. `down`: how many tracks below the highest.
- *  `after`: how many beats after where what was copied begins. */
+/** A clip that was copied, in full, so it can be put down after the first one is gone. `down`: how many tracks below the highest,
+ *  which in the Clips grid is to its right. `after`: how many beats after where what was copied begins. `rows`: how many scenes
+ *  below the highest, if several were copied in the grid. */
 export interface CopiedClip {
-  track: string; down: number; after: number;
+  track: string; down: number; after: number; rows?: number;
   name: string; loop: number; from: number; long: number;
   notes: { at: number; pitch: number; len: number; vel: number }[];
   curves: { node: string; setting: string; points: { at: number; value: unknown; then: "hold" | "line" }[] }[];
@@ -72,7 +73,10 @@ export interface ClipActs {
   slotClip: (id: string, track: string, slot: number, copy?: boolean) => Promise<void> | void;
   duplicateSlot: (id: string) => Promise<{ slot: number } | void> | void; // into the next empty slot below
   removeSlot: (id: string, cut?: boolean) => Promise<void> | void;
-  pasteSlot: (copied: Copied, track: string, slot: number) => Promise<void> | void;
+  pasteSlot: (copied: Copied, track: string, slot: number) => Promise<string[] | void> | void; // what it made, of several
+  // Several at once, as one change. Each goes to a slot of its own, and a clip that's there makes way
+  slotClips: (to: readonly { id: string; track: string; slot: number }[], copy?: boolean) => Promise<string[] | void> | void; // the copies
+  removeSlots: (ids: readonly string[], cut?: boolean) => Promise<void> | void;
   addRow: () => Promise<string | void> | void; // its id
   /** A row and its clips. `name`: what the notice calls it. */
   duplicateRow: (row: string, name: string) => Promise<string | void> | void; // the copy's id

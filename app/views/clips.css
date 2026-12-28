@@ -31,6 +31,7 @@
 .clips .cell { position: relative; min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
 .clips .cell .renaming { position: absolute; inset: 0 0 auto 0; z-index: 1; }
 .clips .cell.lifted .tile { background: var(--well); color: var(--ink); }
+.clips .cell .tile[data-selected] { box-shadow: 0 0 0 2px var(--ink); }
 .clips .cell.drop { outline: 2px dashed var(--ink); outline-offset: 1px; }
 .clips .cell[data-moving-over="can"] { outline: none; } /* a sample is held over it, and a clip is made there. Drawn over the tile, and inside the slot: at an edge, more is cut off */
 .clips .cell[data-moving-over="can"]::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 2px solid var(--ink); border-radius: 3px; pointer-events: none; }

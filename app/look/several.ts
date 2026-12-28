@@ -9,7 +9,7 @@ export interface Selected { what: string; remove?: () => void }
 
 /** As far as a press with Shift moves and is still a click. */
 const CLICK = 4;
-const KINDS: Record<string, string> = { knob: "knobs", level: "levels", pan: "pans", send: "sends" };
+const KINDS: Record<string, string> = { knob: "knobs", level: "levels", pan: "pans", send: "sends", clip: "clips" };
 const sort = (key: string) => key.slice(0, key.indexOf(":"));
 
 export class Several {
@@ -32,6 +32,8 @@ export class Several {
     this.#watching.forEach((look) => look());
   }
   clear = () => { if (this.keys.length) this.#set([]); };
+  /** These and nothing else, such as the copies of what was selected. */
+  choose(keys: readonly string[]) { this.#set([...new Set(keys)]); }
   toggle(key: string) {
     if (this.has(key)) this.#set(this.keys.filter((k) => k !== key));
     else this.#set([...this.keys.filter((k) => sort(k) === sort(key)), key]);
@@ -81,7 +83,7 @@ export class Several {
     const escape = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape" || this.off || !this.keys.length || e.defaultPrevented) return;
       // What's open over the window goes first, and so does a drag or a field.
-      if ((e.target as Element).matches?.("input, textarea, select") || document.querySelector(":popover-open, dialog:modal, .turning")) return;
+      if ((e.target as Element).matches?.("input, textarea, select") || document.querySelector(":popover-open, dialog:modal, .turning, .carrying")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       this.clear();
@@ -162,4 +164,11 @@ export function useSelect<P extends Omit<Dialled, "onDoubleClick"> & { onDoubleC
 /** Listens for the presses while the window is there. */
 export function useListening(store: Several) {
   useEffect(() => store.listen(), [store]);
+}
+
+const NO_RESET = { current: () => {} };
+/** Something that isn't a control is on screen and can be selected, such as a clip. It's let go once it's nowhere. */
+export function useSelectable(key: string | undefined) {
+  const store = useContext(SeveralIn);
+  useLayoutEffect(() => (key === undefined ? undefined : store?.add(key, NO_RESET)), [store, key]);
 }

@@ -5,7 +5,7 @@ import { notYet, type Act } from "./model.ts";
 
 /** On the timeline. What it does is to every selected clip, but for Open. */
 export interface InSong { view: "Song"; act: Act; id?: string; open: () => void; rename: () => void; duplicate: () => void; split: () => void; copy: () => void; toClips: () => void; sample?: Sampled; remove: () => void }
-export interface InClips { view: "Clips"; act: Act; id?: string; open: () => void; launch: () => void; rename: () => void; duplicate: () => void; cut: () => void; copy: () => void; paste?: () => void; sample?: Sampled; remove: () => void }
+export interface InClips { view: "Clips"; act: Act; id?: string; open: () => void; launch: () => void; rename: () => void; duplicate: () => void; cut: () => void; copy: () => void; paste?: () => void; sample?: Sampled; remove: () => void; select?: MenuItem; many?: number }
 
 /** Turning one clip into a sample: `ask` asks what should become of the ring. `empty`: it has no notes. */
 interface Sampled { empty: boolean; ask: () => void }
@@ -36,7 +36,19 @@ export function clipMenu(clip: InSong | InClips): MenuItem[] {
     if (name === SAMPLE) return clip.sample ? [{ name, cannot: notYet(clip.act, clip.view === "Song" ? "sample" : "sampleRound") ?? (clip.sample.empty ? "This clip has no notes." : undefined), onPress: does! }] : [];
     return does ? [{ name, keys, ...(cannot && { cannot: notYet(clip.act, cannot) }), onPress: does }] : [];
   });
-  return clip.id === undefined ? lines : [...lines, ...playerMenu(clip.act, clip.id, "Add player")];
+  if (clip.view === "Clips" && clip.many) {
+    // Of several selected, what's done to one alone is only what's about the one the menu is on.
+    const all = lines.filter((l) => l.name !== "Duplicate" && l.name !== SAMPLE).map((l) => (l.name === "Remove" ? { ...l, name: `Remove ${clip.many}` } : l));
+    return selecting(all, clip.select);
+  }
+  const all = clip.view === "Clips" ? selecting(lines, clip.select) : lines;
+  return clip.id === undefined ? all : [...all, ...playerMenu(clip.act, clip.id, "Add player")];
+}
+
+/** "Select" or "Deselect" stands after "Rename". */
+function selecting(lines: MenuItem[], select: MenuItem | undefined) {
+  const after = lines.findIndex((l) => l.name === "Rename") + 1;
+  return select ? [...lines.slice(0, after), select, ...lines.slice(after)] : lines;
 }
 
 /** The two ready-made players, for one clip. */
