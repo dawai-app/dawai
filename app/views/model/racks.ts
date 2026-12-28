@@ -29,6 +29,8 @@ export type RackDoes = "duplicate" | "remove" | "switch" | "ungroup";
 
 /** What a person does to macros. */
 export interface RackActs {
+  /** Puts a rack's knob in Pinned, or takes it out. */
+  pin?: (knob: string, on: boolean) => Promise<void>;
   /** `remove` takes out the rack with all that's in it. `duplicate` answers with the copy's id, and `ungroup`, which takes
    *  only the rack away, with the id of what was first in it. `switch` turns all of it off, or on again. */
   rack?: (rack: string, does: RackDoes) => Promise<string | undefined | void>;
