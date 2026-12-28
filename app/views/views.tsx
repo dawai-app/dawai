@@ -15,7 +15,7 @@ import { GraphView } from "./graph/large.tsx";
 import { MixerPanel, ShutMixer } from "./mixer/below.tsx";
 import { lettersOf } from "./mixer/letters.ts";
 import { MasterStrip } from "./mixer/panel.tsx";
-import { Lettered } from "./mixer/sends.tsx";
+import { Lettered, usePointed } from "./mixer/sends.tsx";
 import { Strip } from "./mixer/strip.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
 
@@ -124,7 +124,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
           <RowHeads song={song} act={act} />
           <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} onShow={openClip} />
           <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
-          <div className="stops">{tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
+          <div className="stops">{tracks.map((t) => <StopUnder key={t.id} track={t} act={act} chosen={selected === t.id} />)}</div>
           {/* What the mixer's rows are. Each button and knob says it itself to a screen reader. */}
           <div className="corner foot dim" aria-hidden><span>Output</span>{letters.size > 0 && <span>Sends</span>}</div>
           <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} chosen={selected === t.id} onOpen={openSend} onListens={(box) => showTrigger(t, box)} />)}</div>
@@ -137,6 +137,17 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
       {open ? <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={gave ? allClips(rows) : rowAndAHalf(foot)} panel={{ onHide: close, onName: () => onOpen(false), ...(gave && { onMixer: close }) }} />
         : <ShutPanel track={below} onOpen={() => { onSelect(below.id); onOpen(true); }} />}
     </>
+  );
+}
+
+/** A column's Stop. */
+function StopUnder({ track: t, act, chosen }: { track: Track; act: Act; chosen: boolean }) {
+  const at = useRef<HTMLDivElement>(null);
+  usePointed(at, t.id);
+  return (
+    <div ref={at} data-column={t.id} data-chosen={chosen || undefined} data-idle={typeof t.launched !== "number" || undefined}>
+      <Stop track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />
+    </div>
   );
 }
 

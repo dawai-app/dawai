@@ -52,6 +52,7 @@ import { useSelected } from "./window/selected.ts";
 import { showing } from "./window/showing.ts";
 import { useToMaster } from "./window/tomaster.ts";
 import "./views.css";
+import "./quiet.css";
 
 const NOTHING = () => {};
 

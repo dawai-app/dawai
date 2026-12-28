@@ -98,16 +98,18 @@ export function SongSends({ song, act, track: t, onOpen }: Given) {
   );
 }
 
-/** Its column is pointed at: the name, a clip or what's under them. */
-function usePointed(ref: { current: HTMLElement | null }, track: string) {
+/** Marks what's in a track's column while that track is pointed at (`data-pointed`) or has the keyboard (`data-keys`): its
+ *  name, a clip or what's under them. */
+export function usePointed(ref: { current: HTMLElement | null }, track: string) {
   useEffect(() => {
     const e = ref.current, around = e?.closest("[data-mixer-view]");
     if (!e || !around) return;
-    const over = (x: Event) => e.toggleAttribute("data-pointed", (x.target as Element).closest("[data-drop-track]")?.getAttribute("data-drop-track") === track);
-    const out = () => e.removeAttribute("data-pointed");
-    around.addEventListener("pointerover", over);
-    around.addEventListener("pointerleave", out);
-    return () => { around.removeEventListener("pointerover", over); around.removeEventListener("pointerleave", out); };
+    const its = (x: Event) => { const at = (x.target as Element).closest<HTMLElement>("[data-drop-track], [data-column]"); return (at?.dataset.dropTrack ?? at?.dataset.column) === track; };
+    const over = (x: Event) => e.toggleAttribute("data-pointed", its(x)), out = () => e.removeAttribute("data-pointed");
+    const keys = (x: Event) => e.toggleAttribute("data-keys", its(x)), left = () => e.removeAttribute("data-keys");
+    const on = { pointerover: over, pointerleave: out, focusin: keys, focusout: left };
+    for (const [name, does] of Object.entries(on)) around.addEventListener(name, does);
+    return () => { for (const [name, does] of Object.entries(on)) around.removeEventListener(name, does); };
   });
 }
 
