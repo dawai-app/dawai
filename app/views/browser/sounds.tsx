@@ -322,7 +322,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       <RackRow key={id} rack={r} searching={searching} chosen={chosen?.id === id} refusal={why} coming={!!going}
         says={chosen?.id === id ? says : undefined} plays={chosen?.plays}
         naming={naming ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? act.renameSavedRack!(r.saved, to) : undefined, () => setRenaming(undefined))} /> : undefined}
-        actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
+        actions={naming ? [] : going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
           : [...use, { name: "⋯", label: `${name} menu`, onPress: () => opens(id, here.current!.querySelector(`#sound-${id} .top`)!.lastElementChild!) }]} />
     );
   };
