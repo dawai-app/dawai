@@ -6,6 +6,7 @@ import { Drawing, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
 import { Spots } from "./shape.tsx";
+import { SELECTED_SAID } from "../several.ts";
 import { Button, Rename, cannotYet, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
@@ -14,7 +15,7 @@ export interface Waiting { who: Person; text: string; said?: string } // "Next b
 const NONE: Note[] = [];
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ why, coming, name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, about, hint, menu: items, onPress, onOpen, onAdd }: {
+export function ClipTile({ why, coming, name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, selected, select, note, loading, problem, about, hint, menu: items, onPress, onOpen, onAdd }: {
   name?: string; // none: an empty slot
   why?: string; // it, or its track, is removed and still heard: dashed, and pressing it only selects. Said when pointed at
   coming?: boolean; // it's new, and can't be heard yet: dashed too
@@ -28,6 +29,8 @@ export function ClipTile({ why, coming, name, track, trackName, notes = NONE, le
   at?: () => number; // how far through it is, 0 to 1
   waiting?: Waiting;
   open?: boolean;
+  select?: string; // what it is among what can be selected, such as "clip:c4"
+  selected?: boolean;
   note?: string; // "Varied by a player"
   loading?: boolean;
   problem?: string; // "Sample missing"
@@ -47,7 +50,7 @@ export function ClipTile({ why, coming, name, track, trackName, notes = NONE, le
   const says = [coming && "waiting to land", playing && "playing", silent, waiting && `${waiting.said ?? waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, about, note, !waiting && why].filter(Boolean);
   return (<>
     <button type="button" {...hinted(why ?? about ?? hint)} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why || coming ? " waiting" : "") + (open ? " open" : "")} data-item
-      style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
+      data-select={select} data-selected={selected || undefined} aria-describedby={selected ? SELECTED_SAID : undefined} style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
       onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>
       <Drawing when={() => [runs, paint.note]} notes={(w, h) => ({ runs, area: { x: 0, y: 0, w, h }, view: [0, length], edge: 0, note: paint.note })} draw={(c, _w, _h, put) => put(c)} moves={() => [at?.()]} over={playing && at ? (c, w, h) => {
