@@ -58,10 +58,11 @@ export default function Eq({ colour, node, turn, together, reset }: PanelPart) {
   }
 
   return (
-    <div className="eq-panel" data-off={node.off || undefined}>
+    // A drag or a held key that ends where it began, or with Escape, says nothing: so each new hand starts with nothing turned.
+    <div className="eq-panel" data-off={node.off || undefined} onPointerDownCapture={() => sent.current.clear()} onKeyUp={() => sent.current.clear()}>
       <Shape label={node.name} track={colour} level={0.5} marks={MARKS} points={points}
         line={() => line(now)} left={() => (moved() ? line(left) : undefined)} moves={() => (Object.keys(EQ) as EqId[]).flatMap((id) => [now(id), left(id)])}
-        onMove={move} onDone={() => sent.current.clear()} onType={type} onReset={back} />
+        onMove={move} onType={type} onReset={back} />
     </div>
   );
 }

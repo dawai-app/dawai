@@ -70,6 +70,26 @@ test("a point is dragged, moved by key, typed, and put back, and the knobs follo
   assert.deepEqual(faults, []);
 });
 
+test("a drag that ends where it began leaves nothing for the next one to turn back", async () => {
+  const { page, faults } = await open();
+  const drag = async (name: string, dy: number, back: boolean) => {
+    const at = (await point(page, name).boundingBox())!;
+    await page.mouse.move(at.x + 12, at.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 12, at.y + 12 + dy, { steps: 5 });
+    if (back) await page.mouse.move(at.x + 12, at.y + 12, { steps: 5 });
+    await page.mouse.up();
+    await answered(page);
+  };
+  await drag("Low mid", -20, true);
+  await knob(page, "Low mid").press("PageDown");
+  await answered(page);
+  const low = await reads(page, "Low mid");
+  await drag("High", -20, false);
+  assert.equal(await reads(page, "Low mid"), low);
+  assert.deepEqual(faults, []);
+});
+
 test("putting a point back never gets suddenly loud", async () => {
   const { page, faults } = await open();
   await point(page, "Low mid").press("Enter");
