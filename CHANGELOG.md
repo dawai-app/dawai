@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- The EQ panel draws its curve, with a point for the low cut and for each band. Drag a point to change its pitch and level, and one Undo puts it back. ([#2009](https://github.com/dawai-app/dawai/pull/2009))
 - An agent can play a saved rack before it's in the song, and the song stays the same. ([#1998](https://github.com/dawai-app/dawai/pull/1998))
 - "+ Add" lists Instruments, Effects and Modulation, and a track with no output shows its sends thick, as its output. A rack with new devices has a small dashed square after its name. ([#2002](https://github.com/dawai-app/dawai/pull/2002))
 - The top bar is polished: Record automation while paused says "Ready to record" until it records, a moved tempo sits beside who moved it, and "Tempo now" is read aloud for the panel's first field. ([#2008](https://github.com/dawai-app/dawai/pull/2008))
