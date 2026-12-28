@@ -66,6 +66,30 @@ export function stepsTo(dawai: Dawai, device: string, track: string, to: Place):
   return [{ do: "move_node", id, in: to.on as Id }];
 }
 
+/** The same for a rack that's just been added at the end of a track's sound: right before `to.before`, or at the end. Only
+ *  what comes before a place can be named for a rack, so where there's nothing, what stands there moves after it. */
+export function rackStepsTo(dawai: Dawai, rack: string, track: string, to: Place): Step[] {
+  const { song } = dawai, id = rack as Id, { music } = dawai.known(), shown = music && channels(music).find((t) => t.id === track);
+  const after = (other: string): Step => ({ do: "move_rack", id, after: other as Id });
+  const part = (is: string) => song.naming(track as Ref, "node").find((x) => x.in === track && x.own && x.is === is);
+  const level = part("level")?.id;
+  const late = (x: { id: string }) => shown!.late !== undefined && shown!.nodes.findIndex((y) => y.id === x.id) >= shown!.late;
+  const row = (shown?.nodes ?? []).filter((x) => !x.inside && !x.loose && late(x) === !!to.late);
+  const next = row.findIndex((x) => x.id === to.before), there = row[next], before = row[next - 1];
+  if (there) {
+    if (before && !there.fed?.length && !there.apart) return [after(before.rack ?? before.id)];
+    if (to.late && !before && level) return [after(level)];
+    const first = (there.rack ?? there.id) as Id;
+    return [after(first), there.rack ? { do: "move_rack", id: first, after: id } : { do: "move_node", id: first, after: id }];
+  }
+  if (to.late) return [after(row.at(-1)?.rack ?? row.at(-1)?.id ?? level!)];
+  if (track === "main") {
+    const mute = part("mute")?.id, into = mute ? song.naming(mute, "cable").filter((w) => w.to === mute && (w.into ?? "sound") === "sound") : [];
+    if (into.length === 1) return [after(song.is(into[0]!.from as Ref, "node")?.rack ?? into[0]!.from)];
+  }
+  return [];
+}
+
 export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "rack" | "group" | "sendSound" | "boxIs" | "swapNode" | "moveBox"> {
   const { song } = dawai;
   const inside = (box: string): number => song.naming(box as Ref, "node").filter((n) => n.in === box).reduce((sum, n) => sum + 1 + inside(n.id), 0);

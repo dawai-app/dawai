@@ -376,6 +376,12 @@ export class Dawai {
     return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, { sound, name }, how);
   }
 
+  /** The same for a saved rack. */
+  bringRack(saved: number, name: string, instead?: Id, how?: Bringing): Promise<Brought> {
+    if (!this.#ready || !this.#known.takes.has("racks")) return Promise.resolve(cut(name));
+    return bring(this.#connect.file, this.#clock, { version: VERSION, window: this.#hello!.window }, { saved, name, ...(instead && { instead }) }, how);
+  }
+
   /** The connection for the folders of sounds: see the end of messages.ts. */
   folders(to: Hears): Line { return this.#connect.folders(to); }
 

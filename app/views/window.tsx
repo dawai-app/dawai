@@ -26,7 +26,7 @@ import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
 import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
-import { everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
+import { everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type RacksAdding, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -56,7 +56,7 @@ import "./quiet.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, volume, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, folders, onChosen, slots = ours, first = {}, about: given, songs = 0, ...live }: {
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, volume, unheard = false, said = [], onSaid = NOTHING, onDrop, importing, folders, rackAdds, onChosen, slots = ours, first = {}, about: given, songs = 0, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -74,6 +74,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it, nor is it a file to import
   importing?: Importing; // only from a dawai that takes sound files from a window
   folders?: FoldersHere; // only from a dawai that has folders of sounds
+  rackAdds?: RacksAdding; // only from a dawai that saves racks
   about?: AboutText; // what's typed in About, kept by whoever also sees another song open
   songs?: number; // and another number for each song that's opened
   onChosen?: (what: Choice) => void; // the person has chosen something else, for agents to know what "this" is
@@ -274,7 +275,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
       side={!none && <AgentsPanel openClip={trouble ? undefined : openClip} song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars, newest) => openKeep({ of, bars, newest })} />}
-      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} shown={shownRack} onShown={() => setShownRack(undefined)} />}
+      browser={!none && sides.browser && <SoundsPanel song={song} selected={selected} act={act} search={searched} listened={listened} onBack={back} onAdded={select} onEffect={effectAdded} importing={importing} folders={folders} rackAdds={rackAdds} shown={shownRack} onShown={() => setShownRack(undefined)} />}
       notices={<>
         <Notices busy={busy} onGone={closed} messages={[...said, ...unsaid].map((m) => ({ ...m, actions: actions(m) }))} />
         <span ref={putAt} className="put-at" />

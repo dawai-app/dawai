@@ -21,8 +21,8 @@ import { Foot, type Listened } from "./foot.tsx";
 import { found as finds, headings, RackRow, rackName } from "./saved.tsx";
 import { counted, FolderEnd, FolderList, FolderTop, NotRead, useScreen } from "./folders.tsx";
 import { begins, isShort } from "../short.ts";
-import type { SoundInFolder } from "../../link/messages.ts";
-import { closes, type Act, type Arriving, type FoldersHere, type Heard, type Importing, type Song } from "../model.ts";
+import type { SavedRack, SoundInFolder } from "../../link/messages.ts";
+import { closes, type Act, type Arriving, type FoldersHere, type Heard, type Importing, type RacksAdding, type Song } from "../model.ts";
 
 const CATEGORIES = ["All", "Instruments", "Effects", "Racks", "This song", "Folders"] as const;
 type Category = (typeof CATEGORIES)[number];
@@ -39,7 +39,7 @@ const length = (seconds: number) => { const s = Math.max(1, Math.round(seconds))
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
  *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
  *  in, which stand under "This song". `folders`: the folders of sounds, if dawai has them. */
-export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, listened: [last, setLast], shown, onShown }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>]; shown?: number; onShown?: () => void }) {
+export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, rackAdds, listened: [last, setLast], shown, onShown }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; rackAdds?: RacksAdding; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>]; shown?: number; onShown?: () => void }) {
   // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
   const [wanted, setOnly] = useState(kept), only: Category = (wanted === "Folders" && !folders) || (wanted === "Racks" && !song.savedRacks) ? "All" : wanted;
@@ -92,14 +92,31 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (made?.id) landed(made.id);
   };
+  /** The same for a saved rack. dawai copies it in first, which takes a moment. */
+  const addRack = async (r: SavedRack, instead = false, drop?: Drop) => {
+    hush();
+    setRefused(undefined);
+    const effect = r.sort !== "instrument", at = drop ? drop.to : (effect ? on : instead ? has : to)?.id;
+    const made = await rackAdds!.add({ saved: r.saved, name: rackName(r), sort: r.sort! }, at, instead, drop?.place);
+    if (!made?.id) return;
+    if (!at) return onAdded(made.id);
+    if (drop) onAdded(at);
+    if (effect) onEffect(at, made.id);
+  };
   // The drag sees the song and the window as they are at each moment, not as they were at the press.
-  const now = useRef({ song, add, hush });
-  now.current = { song, add, hush };
+  const now = useRef({ song, add, addRack, hush });
+  now.current = { song, add, addRack, hush };
   const { drawn: dragged, carry, pressed, onClickCapture } = useCarry();
   const takes = (e: PointerEvent) => {
     pressed();
     const at = e.target as Element, row = at.closest("li[id^='sound-']");
     if (e.button !== 0 || e.ctrlKey || e.shiftKey || !row || at.closest("button, input, .refusal")) return;
+    const r = racks.find((r) => `sound-rack-${r.saved}` === row.id);
+    // One that can't be used has nothing to drag, and one that's on its way is coming already.
+    if (r && rackAdds && !r.wrong && !row.querySelector("[data-coming]")) return carry(e, {
+      name: rackName(r), begin: () => now.current.hush(),
+      aim: (pointer) => aimFor(now.current.song, `rack ${r.sort!}`, pointer, (drop) => void now.current.addRack(r, drop.instead, drop)),
+    });
     const i = items.find((i) => `sound-${i.id}` === row.id);
     // One that's only online can't come in, and one that's on its way is coming already.
     if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
@@ -276,14 +293,30 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         : <Progress name={r.name} done={r.waits ? 0 : r.done === 1 ? undefined : r.done} text={r.waits ? "Waiting" : r.done === 1 ? "Reading" : `${Math.round((r.done ?? 0) * 100)} %`} onCancel={r.landing ? undefined : () => goes(() => importing!.cancel(r.id))} />}
     </li>
   );
-  const rackLines = (saved: number): MenuItem[] => [{ name: "Remove", onPress: () => void remove(`rack-${saved}`, () => act.removeSavedRack!(saved)) }];
+  /** Why a rack's Add can't be pressed. */
+  const noTrack = (r: SavedRack) => (r.sort !== "instrument" && !on ? "Select a track first." : undefined);
+  const rackLines = (r: SavedRack): MenuItem[] => [
+    ...(rackAdds && !r.wrong ? [
+      { name: "Add", cannot: noTrack(r), onPress: () => void addRack(r) },
+      ...(has && r.sort === "instrument" ? [{ name: `Use on ${has.name}`, onPress: () => void addRack(r, true) }] : []),
+    ] : []),
+    { name: "Remove", onPress: () => void remove(`rack-${r.saved}`, () => act.removeSavedRack!(r.saved)) },
+  ];
   const rackMenued = menu && racks.find((r) => `rack-${r.saved}` === menu.id);
   const menued = menu && items.find((i) => i.id === menu.id);
-  const rackOf = (r: (typeof racks)[number]) => (
-    <RackRow key={`rack-${r.saved}`} rack={r} searching={searching} chosen={chosen?.id === `rack-${r.saved}`}
-      refusal={refused?.row === `rack-${r.saved}` ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined}
-      onMenu={() => opens(`rack-${r.saved}`, here.current!.querySelector(`#sound-rack-${r.saved} .top`)!.lastElementChild!)} />
-  );
+  const rackOf = (r: SavedRack) => {
+    const id = `rack-${r.saved}`, name = rackName(r), come = rackAdds?.coming.get(r.saved), going = come && come.wrong === undefined ? come : undefined;
+    const why = come?.wrong !== undefined ? { text: come.wrong, onClose: () => rackAdds!.close(r.saved) } : refused?.row === id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined;
+    const use = rackAdds && !r.wrong ? [
+      { name: "Add", label: `Add ${name}`, cannot: noTrack(r), onPress: () => void addRack(r) },
+      ...(has && r.sort === "instrument" ? [{ name: "Use", label: `Use ${name} on ${has.name}`, hint: `Use ${name} on ${has.name}`, onPress: () => void addRack(r, true) }] : []),
+    ] : [];
+    return (
+      <RackRow key={id} rack={r} searching={searching} chosen={chosen?.id === id} refusal={why} coming={!!going}
+        actions={going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
+          : [...use, { name: "⋯", label: `${name} menu`, onPress: () => opens(id, here.current!.querySelector(`#sound-${id} .top`)!.lastElementChild!) }]} />
+    );
+  };
   // Among the song's own recordings. While something else is shown, they're under it.
   const among = !searching && (only === "All" || only === "This song");
   const field = (within: HTMLElement) => within.closest(".sounds")!.querySelector<HTMLInputElement>("input");
@@ -395,7 +428,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
         <Choices label="Show" options={folders ? CATEGORIES : CATEGORIES.slice(0, -1)} value={only} onChoose={show} />
-        {only !== "Effects" && only !== "Racks" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
+        {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {only === "Folders" ? inFolders
@@ -403,7 +436,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       : only === "Racks" && !searching ? (saved!.how === "reading" ? <Blank title="Reading" />
         : saved!.how === "cant" ? <Blank failed title={saved!.wrong}>{saved!.fix}</Blank>
         : !racks.length ? <Blank title="Right-click a rack to save it here." />
-        : <List label="Saved racks">{racked.flatMap(([title, rows]) => [<Day key={title}>{title}</Day>, ...rows.map(rackOf)])}</List>)
+        : <List label="Saved racks">{racked.flatMap(([title, rows]) => [<Day key={title}>{title}{title === "Effects" && <span className="where" role="status">{where}</span>}</Day>, ...rows.map(rackOf)])}</List>)
       : searching ? "found" in got && <>
         {found.length > 0 ? <div className="found"><List label="Sounds">{found.map(row)}</List></div>
           : rackRows.length ? null : all.length ? <Blank title={`Nothing in ${only}.`} action={{ name: "Search all", onPress: () => show("All") }} />
@@ -448,7 +481,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       </Foot>}
       {dragged}
       {menued && <ActionsAt at={menu!} label={menued.name} items={lines(menued)} onClose={() => setMenu(undefined)} />}
-      {rackMenued && <ActionsAt at={menu!} label={rackName(rackMenued)} items={rackLines(rackMenued.saved)} onClose={() => setMenu(undefined)} />}
+      {rackMenued && <ActionsAt at={menu!} label={rackName(rackMenued)} items={rackLines(rackMenued)} onClose={() => setMenu(undefined)} />}
       {folderMenu && folders && <ActionsAt at={folderMenu} label={folderMenu.name} items={[
         { name: "Look again", onPress: () => folders.lookAgain(folderMenu.folder) },
         { name: "Remove from browser", onPress: () => void removeFolder(folderMenu.folder) },
