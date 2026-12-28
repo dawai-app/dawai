@@ -14,7 +14,8 @@
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
 //   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song` and `copy_song`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
-//   of these: it looks at the disk. So is `make_sample`, which records first.
+//   of these: it looks at the disk. So is `make_sample`, which records first, and
+//   so are the three about saved racks.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 //
@@ -84,7 +85,12 @@ export type Action =
   // which has to be there, whatever that track has, and `as` is the new node. `instead`: in place of the sound that `to` has,
   // and not for an effect. It goes into what that went into, so the clips and the effects stay. A drum then plays only its own note. What only belonged to the old
   // sound goes with it, and is among what's gone in the change.
-  | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref; instead?: true }
+  // `saved`: a rack from the list of saved ones, by its number. This window has said hello with it on a connection of its own, has
+  // got `read` there, and that's open still: see `HelloRack`. It comes unpinned and with its own copy of everything, and one with
+  // effects goes last on `to`, as an effect does. `as` is the new rack, whatever is in it, so a `move_rack` after this can put it
+  // in an exact place. On a track with a sound, an instrument needs `instead`. Then every rack that a source of the old sound is in goes with
+  // all in it, and if that rack came in louder it's turned down: `turned_down` in the outcome says by how much.
+  | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; saved?: number; to?: Ref; instead?: true }
   // One node, by what it has in `is`, added by hand: `in` a track or a Notes box, or `after` a node. A source on a track,
   // not in a box, gets a Notes box round it. dawai picks a starting level that isn't much louder than what's there. `as` is the
   // node.
@@ -279,6 +285,17 @@ export interface Asks {
    *  hits than slices. What was removed or emptied is in the change's own `did`. No hits, or already cut there, is a refusal.
    *  One at a time for each window. */
   cut: { sample: Id; into: number | "hits" };
+  /** "Save to browser": this rack as it is in the song now, for every song. It's no edit. The answer comes once it's on the disk
+   *  with its recordings, after the `racks` that has it. It has `saved`, its number there, and the `name` it got. If that name was
+   *  taken it got another one, and `beside` is the number of the one that has it. **That one can be `newer` or `unreadable`:** its row
+   *  in `racks` says so, and then it can't be replaced. `without`: what it was connected to in this song and is saved without. */
+  save_rack: { id: Id };
+  /** Takes one out of the list, also one that can't be used. Songs keep their copies. It's no edit. The new `racks` comes before the
+   *  answer. */
+  remove_rack: { saved: number };
+  /** Puts back one that was removed, just as it was and with its number. That works until dawai stops. If another has its name by
+   *  now, both are listed. */
+  bring_back_rack: { saved: number };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */
@@ -503,6 +520,7 @@ export interface Whole {
   not_loaded?: NotLoaded[];
   failed?: Failed[];
   louder?: Louder | null;
+  racks?: Racks;
   measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
@@ -706,6 +724,22 @@ export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "
 export interface Clash { tracks: [Id, Id]; hz: { from: number; to: number }; at: { from: number; to: number }[] }
 /** Sent when it differs from what was sent last, `done` in whole hundredths. */
 export interface MeasuringNow { is: "measuring"; measuring: Measuring | FindingPush | null }
+/** The racks that are saved for every song. `reading`: dawai hasn't read them yet, so nobody knows whether there are any. `cant`:
+ *  it couldn't. `wrong` and `fix` are for a person. `read`: all there are, in the order they were saved. */
+export type Racks = { how: "reading" } | { how: "cant"; wrong: string; fix: string } | { how: "read"; racks: SavedRack[] };
+/** `saved`: its number, which it keeps for good, whatever it's called. `by`: what the agent was called that saved it. A person's
+ *  has none. `sort`: `instrument` if something in it makes sound, `control` if it has only controls, and else `effect`. `holds`: the
+ *  names of what's in it, in the order of the sound, controls last. `newer`: a newer dawai saved it. `unreadable`: it's damaged, and its
+ *  `name` can be empty. Those two can only be removed. */
+export type SavedRack = { saved: number; name: string; by?: string } & (
+  | { sort: "instrument" | "effect" | "control"; holds: string[]; wrong?: never }
+  | { wrong: "newer" | "unreadable"; sort?: never; holds?: never });
+/** Sent whole whenever it's different, whoever changed it. */
+export interface RacksNow { is: "racks"; racks: Racks }
+/** What a rack is saved without. `name` is of the thing outside it, whichever way the cable went. `sidechain`: a sound that
+ *  triggered or moved something in it. `control`: one of the two moved the other. */
+export type StaysBehind = "sidechain" | "control";
+export interface SavedWithout { is: StaysBehind; name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -733,7 +767,8 @@ export interface NextNow { is: "next"; next: Next }
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `recorded`: what was recorded, once that goes off. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
- *  or did. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop. */
+ *  or did. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
+ *  `saved`, `name`, `beside` and `without`: what came of `save_rack`. */
 export interface Answer {
   is: "answer";
   ask: number;
@@ -749,6 +784,10 @@ export interface Answer {
   export?: number;
   measuring?: number;
   sample?: Id;
+  saved?: number;
+  name?: string;
+  beside?: number;
+  without?: SavedWithout[];
   songs?: SongName[];
   found?: Found[];
   more?: number;
@@ -822,6 +861,7 @@ export type FromDawai =
   | KeepsNow
   | ExportsNow
   | LouderNow
+  | RacksNow
   | MeasuringNow
   | Answer
   | Refused
@@ -869,7 +909,7 @@ export interface WillBe { change: number; to?: number } // without `to` it only 
 export type Mover = { next?: WillBe } & ({ does: "curve" } | { does: "waits" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string });
 export type Droppable = PlaceNow;
 
-// A connection for a sound file, one for each file, and one at a time for each window. dawai only gets what's in the file and its
+// A connection for a sound file or a saved rack, one for each, and one at a time for each window. dawai only gets what's in the file and its
 // name, never where it is. After `ready` the window sends the first piece, as a binary message of at most `PIECE` bytes, and
 // another after each `took`. Once all have come, dawai reads the file, which takes a moment, and says `read`. Then one edit can
 // use it, with `add_sample`. The window closes this connection when that's answered: what no edit used goes with it, and so does
@@ -880,6 +920,12 @@ export const PIECE = 1 << 20;
 /** The same for a sound in a folder that a person picked, by the number its row has. The window sends no pieces: dawai reads the
  *  file itself, says `ready` once it's open, and `took` now and then. All else is as with a file. */
 export interface HelloSound { is: "hello"; version: number; secret: string; window: string; sound: number }
+/** The same for a saved rack, by its number in `racks`, with or without recordings. `instead`: the track whose sound it will take the
+ *  place of, for an instrument only. dawai then plays both, out of hearing, so that it comes in no louder. It copies the recordings
+ *  into the song and says `read`, without `ready` or `took` before that. Then one edit can use it, with `add_sound`, `saved` and the same
+ *  track. Closing the connection before that cancels it, and nothing of it stays. Only for a dawai that has `racks` in `takes`. */
+export interface HelloRack { is: "hello"; version: number; secret: string; window: string; saved: number; instead?: Id }
+export interface RackRead { is: "read"; saved: number; name: string }
 /** `bytes`: how long it is, for a sound from a folder only. */
 export interface Ready { is: "ready"; bytes?: number }
 /** How many bytes dawai has in all. */
@@ -889,7 +935,7 @@ export interface Read { is: "read"; file: string; name: string; same?: Id }
 /** Why a file can't come in. `not_sound`: it's no sound file. `unsupported`: a kind that dawai can't read, or far more in it
  *  than sound. `memory`, `disk`: no room there, or it couldn't be written. `stopped`: nothing came for a minute. `busy`: the
  *  window's last one is still there. `no_folder`: this song isn't kept in a folder. The others are only about a sound from a
- *  folder. `gone`: it isn't there now, or not listed any more. `not_answering`: its disk isn't. `failed`: it can't be read for
+ *  folder or a saved rack. `gone`: it isn't there now, or not listed any more. `not_answering`: its disk isn't. `failed`: it can't be read for
  *  another reason, or it changed meanwhile. */
 export type CantBring = "not_sound" | "unsupported" | "damaged" | "memory" | "disk" | "stopped" | "busy" | "no_folder" | "gone" | "not_allowed" | "only_online" | "not_answering" | "failed";
 /** Instead of `ready`, `took` or `read`, and then the connection closes. `wrong` and `fix` are as in `refused`. */
@@ -902,6 +948,7 @@ export type AboutFile =
   | NoFile
   | No
   ;
+export type AboutRack = RackRead | NoFile | No;
 
 // A connection for a folder that a person picked in the Mac's own dialog. Only the Mac app has it, never the page: the secret is
 // `app_secret` in running.json, which no page is given, and dawai doesn't take it from one. The app says hello with the folder,
