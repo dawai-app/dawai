@@ -23,7 +23,9 @@ const open = async () => {
 };
 const hand = (page: Page, slider: string) => page.locator(`[data-part="chain"][data-box-id="${ids.filter}"]`).getByRole("slider", { name: slider }).locator("path.hand").getAttribute("d");
 const cutoff = (page: Page) => page.locator(`[data-part="chain"][data-box-id="${ids.filter}"]`).getByRole("slider", { name: "Cutoff" });
-const hint = (page: Page, words: string) => page.waitForFunction(([id, words]) => document.querySelector(`[data-part="chain"][data-box-id="${id}"] [role=slider][aria-label=Cutoff]`)?.getAttribute("data-hint") === words, [ids.filter, words] as const);
+/** It changes at most twice a second, so it's waited for. */
+const hint = (page: Page, words: string) => page.waitForFunction(([id, words]) => document.querySelector(`[data-part="chain"][data-box-id="${id}"] [role=slider][aria-label=Cutoff]`)?.getAttribute("data-hint") === words, [ids.filter, words] as const, { timeout: 10_000 })
+  .catch(async () => assert.equal(await cutoff(page).getAttribute("data-hint"), words));
 
 test("a mapped knob's hand goes where the macro has it, its number stays, and a hand starts from what's set", async () => {
   const { page, faults } = await open();

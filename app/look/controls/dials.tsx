@@ -1,7 +1,7 @@
 import { hinted, hintOn } from "../hinted.ts";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, untilLine, isOff, middle, moverLine, nowWords, movedNow, reads, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
+import { arrivesAt, backLine, comingAloud, comingLine, heardBeside, aloud, heardReads, untilLine, isOff, middle, moverLine, nowWords, movedNow, reads, settled, useDial, type Arriving, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { useSelect } from "../several.ts";
 import { Mark, type Person } from "../who.tsx";
@@ -140,8 +140,6 @@ function Has({ m }: { m?: Named }) {
   if (!m.on && m.curved) return <span className="off-mark now" aria-hidden>A</span>;
   return m.who ? <span className="by"><Mark who={m.who} /></span> : <Wave />;
 }
-/** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
-const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
 /** The words for where it is, as they're shown: at most 10 new ones a second, so they can be read, and once they've stood
  *  still for half a second without end zeros. Nothing while it's where it was left. */
 function useRunning(s: Setting) {

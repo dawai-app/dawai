@@ -58,11 +58,14 @@ export const offWords = (b: Back) => (b.again ? `automation back ${b.again}` : `
 /** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Pick<Setting, "text" | "peaks" | "movedBy" | "mapped" | "back">) => s.text + (s.peaks ? `, ${s.peaks}` : "") + (s.movedBy ? `, ${s.mapped ? "mapped:" : "moved by"} ${s.movedBy}` : "") + (isOff(s) ? `, ${offWords(s.back!)}` : "");
 
+/** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
+export const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
+
 /** What pointing at one that a cable moves adds: "now 2.1 kHz", or "now 800 Hz to 2.1 kHz". */
 export function nowWords(s: Pick<Setting, "says" | "notches">, swing: readonly [number, number]) {
   if (!s.says) return undefined;
-  const least = s.says(swing[0]), most = s.says(swing[1]);
-  return !s.notches && most !== least ? `now ${least} to ${most}` : `now ${s.says(middle(swing, s.notches))}`;
+  const says = (at: number) => settled(s.says!(at)), least = says(swing[0]), most = says(swing[1]);
+  return !s.notches && most !== least ? `now ${least} to ${most}` : `now ${says(middle(swing, s.notches))}`;
 }
 
 /** What a screen reader is told of it. */
