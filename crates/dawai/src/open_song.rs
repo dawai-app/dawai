@@ -692,6 +692,13 @@ impl OpenSong {
         self.agents = at;
     }
 
+    /// The person at this Mac is called this from now on, in the song too. It's on disk with dawai's own files already.
+    pub(crate) fn calls_you(&mut self, name: String) {
+        self.you.name = name;
+        let you = self.known.person(&self.you.who, &self.you.name);
+        you.expect("it's a person's id");
+    }
+
     /// What makes a new key for agents, or why they can't connect.
     pub(crate) fn keys(&self) -> Result<Arc<Keys>, String> {
         let agents = self.agents.as_ref();
@@ -3292,6 +3299,10 @@ impl link::Dawai for OpenSong {
 
     fn people(&self) -> &[Someone] {
         &self.people
+    }
+
+    fn your_name(&self) -> &str {
+        &self.you.name
     }
 
     fn exports(&self) -> Vec<link::Export> {

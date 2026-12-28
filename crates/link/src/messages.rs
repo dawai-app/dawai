@@ -331,6 +331,7 @@ pub fn whole(
         ("measuring", &now.measuring),
         ("louder", &now.louder),
         ("racks", &*now.racks),
+        ("your_name", &now.your_name),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -405,6 +406,8 @@ pub struct Now {
     pub louder: Json,
     /// There can be a thousand, and this is copied each time anything is looked at.
     pub racks: Arc<Json>,
+    /// The name that goes with the songs of the person at this Mac.
+    pub your_name: Json,
 }
 
 impl Now {
@@ -497,6 +500,7 @@ impl Now {
             ("exports", &self.exports, &before.exports),
             ("measuring", &self.measuring, &before.measuring),
             ("racks", &*self.racks, &*before.racks),
+            ("your_name", &self.your_name, &before.your_name),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -2554,6 +2558,26 @@ mod tests {
                 json(Answer::refused(5, &refused, &undo, &Who::new("p1"), &[]).text()),
             ),
             (
+                "dawai-your_name",
+                now(Now {
+                    your_name: "Ana".into(),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-refused-your-name",
+                json(
+                    Answer::songs(
+                        23,
+                        &SongsWent::Refused {
+                            wrong: "dawai couldn't save it: no space left on device.".into(),
+                            field: None,
+                        },
+                    )
+                    .text(),
+                ),
+            ),
+            (
                 "dawai-people",
                 now(Now {
                     people: self::people(&someone),
@@ -3474,6 +3498,7 @@ mod tests {
             failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
+            your_name: example["your_name"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
