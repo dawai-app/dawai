@@ -62,10 +62,12 @@ test("each track's sends are knobs under their letters, and a track that sends o
   await button(page, "C: open Small room").click();
   await settled(page);
   assert.equal(await panel.count(), 1);
-  await panel.getByRole("tab", { name: "Automation" }).click();
-  await panel.locator(".along-song .lane-of").first().waitFor();
+  await row(page, ids.kick).locator(".track-name").click();
+  await panel.getByRole("tab", { name: "Stutter" }).click();
+  const along = panel.locator(".along-song .pair-row > :nth-child(2)").first();
+  await along.waitFor();
   await settled(page);
-  assert.equal(await left(panel.locator(".along-song .lane-of").first()), await left(row(page, ids.kick).locator(".lane-of")));
+  assert.equal(await left(along), await left(row(page, ids.kick).locator(".lane-of")));
   await clean(page, "open below");
   assert.deepEqual(faults, []);
 });

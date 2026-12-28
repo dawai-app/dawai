@@ -4,12 +4,11 @@
 .song-master { position: sticky; bottom: 0; z-index: 2; margin: auto -8px 0 -12px; padding: 0 8px 0 12px; border-top: 1px solid var(--edge); background: var(--ground); }
 .song:has(> .song-master) { scroll-padding-bottom: 60px; }
 .song-master > .pair-row { height: 56px; }
-.song-master { isolation: isolate; }
-.song-master.selected::after { content: ""; position: absolute; left: 2px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); } /* as a track's */
-.master-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-content: center; align-items: center; gap: 2px 8px; min-width: 0; }
+.master-head { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-content: center; align-items: center; gap: 2px 8px; min-width: 0; }
 .master-head > .track-name { min-height: 24px; padding: 0; background: none; color: var(--ink); font-weight: var(--weight-strong); text-align: left; }
 .master-head > .button { grid-column: 2; min-width: 0; min-height: 24px; padding: 0 4px; }
 .master-head > .level { grid-column: 1 / -1; }
+.master-mark { position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); } /* as a track's */
 .master-line { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; }
 .master-devices { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .master-devices > button, .master-devices > .gone > button { flex: none; display: flex; align-items: center; gap: 4px; max-width: 180px; height: 24px; padding: 0 8px; background: var(--raised); color: var(--ink); font-size: var(--text-small); white-space: nowrap; overflow: hidden; }
