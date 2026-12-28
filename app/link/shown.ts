@@ -54,6 +54,7 @@ export class Shown {
   readonly #mover?: (node: Ref, setting: string) => Mover | undefined;
   readonly #next?: (node: Ref, setting: string) => WillSet | undefined;
   readonly #swing?: (node: Ref, setting: string) => readonly [number, number] | undefined;
+  readonly #reading?: (node: Ref, id: string) => readonly [number, number] | undefined;
   readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
@@ -74,11 +75,13 @@ export class Shown {
   #relacked = false; // that has changed since the song was last made
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known.
-   *  `next`: what a change that waits will set it to. `swing`: the least and the most that a cable has it at now. */
-  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined, swing?: (node: Ref, setting: string) => readonly [number, number] | undefined) {
+   *  `next`: what a change that waits will set it to. `swing`: the least and the most that a cable has it at now.
+   *  `reading`: what a device shows of itself, such as how far it turns the sound down. */
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined, next?: (node: Ref, setting: string) => WillSet | undefined, swing?: (node: Ref, setting: string) => readonly [number, number] | undefined, reading?: (node: Ref, id: string) => readonly [number, number] | undefined) {
     this.#held = held;
     this.#next = next;
     this.#swing = swing;
+    this.#reading = reading;
     this.#mover = mover;
     this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
@@ -643,10 +646,17 @@ export class Shown {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
     const now = { id: n.id, is: n.is, name: this.#sendName(n) ?? nameOf(n, this.#nodes.get(n.is)), ...(this.#sendName(n) && { short: "Send" }), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    Object.assign(now, this.#turnsDown(n));
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
+  }
+
+  /** A compressor's, limiter's or gate's number for how far it turns the sound down. dawai's list of nodes says which have one. */
+  #turnsDown(n: Of<"node">): Pick<Node, "turnsDown"> {
+    const reading = this.#reading, shows = this.#nodes.get(n.is)?.shows?.find((s) => s.id === "turned_down" || s.id === "shut");
+    return !reading || !shows ? {} : { turnsDown: { id: shows.id as "turned_down" | "shut", high: shows.high, at: () => reading(n.id as Ref, shows.id) } };
   }
 
   /** The rack a node is in, also by way of its Notes box. */
