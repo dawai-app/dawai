@@ -210,3 +210,80 @@ test("and so it is while a macro is picked for a knob", async () => {
   assert.equal((await asked(page)).length, 1, "it was connected");
   assert.deepEqual(faults, []);
 });
+
+/** What was last asked of the settings a hand has: a `turn` or a `let_go`, each with where they are. */
+const hands = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "turn" || m.is === "let_go" ? [{ is: m.is, group: m.group, all: m.all as { set: string; field: string; now: number }[] }] : [])));
+const dB = async (at: Locator) => Number((await at.getAttribute("data-value"))!.replace("−", "-").replace(" dB", ""));
+/** By how much each of them moved. */
+const moved = async (at: Locator[], from: number[]) => Promise.all(at.map(async (a, i) => Math.round(((await dB(a)) - from[i]!) * 10) / 10));
+async function drag(page: Page, at: Locator, up: number) {
+  const box = (await at.locator(".handle").boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - up, { steps: 6 });
+}
+
+test("a drag or an arrow key on one selected level moves them all by the same dB, in one hand's turn", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=sends");
+  const bass = page.getByRole("slider", { name: "Bass level" }).first(), perc = page.getByRole("slider", { name: "Perc level" }).first();
+  await bass.waitFor();
+  await shift(bass);
+  await shift(perc);
+  await bar(page).getByText("2 levels selected").waitFor();
+  const from = [await dB(bass), await dB(perc)];
+  await drag(page, bass, -40);
+  await answered(page);
+  const during = await moved([bass, perc], from);
+  assert.ok(during[0]! < 0 && Math.abs(during[1]! - during[0]!) <= 0.1, `both down alike while it moves: ${during}`);
+  await page.mouse.up();
+  await answered(page);
+  const asks = await hands(page), last = asks.at(-1)!;
+  assert.deepEqual([last.is, last.all.length, new Set(asks.map((a) => a.group)).size, asks.filter((a) => a.is === "let_go").length], ["let_go", 2, 1, 1]);
+  // The keys move them too, from where they are now.
+  const then = [await dB(bass), await dB(perc)];
+  await perc.press("ArrowDown");
+  await answered(page);
+  const by = await moved([bass, perc], then);
+  assert.ok(by[0]! < 0 && Math.abs(by[0]! - by[1]!) <= 0.1, `an arrow: ${by}`);
+  assert.equal((await hands(page)).at(-1)!.all.length, 2);
+  // What's typed is only for the one it's typed on.
+  const before = await dB(perc);
+  await bass.press("Enter");
+  await page.getByRole("textbox", { name: "Bass level, type a value" }).fill("-3");
+  await page.keyboard.press("Enter");
+  await answered(page);
+  assert.deepEqual([await dB(bass), await dB(perc)], [-3, before]);
+  assert.deepEqual(await selected(page), ["Bass level", "Perc level"]);
+  assert.deepEqual(faults, []);
+});
+
+test("knobs move by the same share of their travel, one that reaches its end stops there, and one that isn't selected moves alone", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await macros(page);
+  const row = page.getByRole("region", { name: "Pinned" }), [energy, dirt, space] = ["Energy", "Dirt", "Space"].map((name) => row.getByRole("slider", { name })) as [Locator, Locator, Locator];
+  const at = async () => Promise.all([energy, dirt, space].map(async (k) => Number(await k.getAttribute("aria-valuenow"))));
+  await dirt.press("PageUp");
+  await answered(page);
+  const [e, d, s] = await at();
+  await shift(energy);
+  await shift(dirt);
+  await energy.press("PageUp");
+  await answered(page);
+  assert.deepEqual(await at(), [e! + 10, d! + 10, s!]);
+  await space.press("PageUp");
+  await answered(page);
+  assert.deepEqual(await at(), [e! + 10, d! + 10, s! + 10]);
+  // To the top with the lower of them, and back down in one drag: the higher one stops there, and the distance comes back.
+  const box = (await dirt.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 400, { steps: 4 });
+  await answered(page);
+  assert.deepEqual((await at()).slice(0, 2), [100, 100]);
+  await page.mouse.move(x, y, { steps: 4 });
+  await answered(page);
+  assert.deepEqual(await at(), [e! + 10, d! + 10, s! + 10]);
+  await page.mouse.up();
+  await answered(page);
+  assert.deepEqual(faults, []);
+});

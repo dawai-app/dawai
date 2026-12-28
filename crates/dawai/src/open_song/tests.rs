@@ -961,6 +961,37 @@ fn a_recorded_turn_that_is_refused_leaves_the_setting_and_says_why() {
     assert_eq!(open.records(false, by()).unwrap().recorded.len(), 1);
 }
 
+/// The same with several in one drag: all stay where the hand left them.
+#[test]
+fn a_recorded_turn_of_several_that_is_refused_leaves_all_of_them_and_says_why() {
+    let (mut open, filter) = with_a_filter(1_000.0, false);
+    let drag = || Ask::person(by()).in_group("drag");
+    let all = [
+        ("cutoff", "set.cutoff", 700.0),
+        ("resonance", "set.resonance", 30.0),
+    ];
+    let to = all.map(|(_, field, x)| Step::set(filter, field, x));
+    let before = all.map(|(_, field, _)| open.stage.song().records().value(filter, field));
+    open.records(true, by()).unwrap();
+    open.hand_turns(to.to_vec(), drag()).unwrap();
+    plays(&mut open, 4_000);
+    let no_such = vec![Step::set(filter, "set.nothing", 1.0)];
+    let refused = open.edit(no_such, drag()).unwrap_err();
+    let held = all.map(|(name, _, _)| (filter, name.to_string()));
+    let went = open.were_let_go(&held, &by().who, Err(refused));
+    let says = went.unwrap_err().to_string();
+    let begins = "what you just turned wasn't recorded, because ";
+    assert!(says.starts_with(begins), "{says}");
+    plays(&mut open, 4_000);
+    for ((name, field, x), before) in all.into_iter().zip(before) {
+        assert_eq!(open.stage.hand_on(filter, name), None);
+        let is = open.stage.is_at(filter, name).unwrap();
+        assert!((f64::from(is) - x).abs() < 0.1, "{name}: {is}");
+        let stored = open.stage.song().records().value(filter, field);
+        assert_eq!(stored, before, "{name}");
+    }
+}
+
 /// A multiply's amount is in percent, and a drive's in decibels: far louder at the same number.
 #[test]
 fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() {
