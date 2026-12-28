@@ -162,6 +162,10 @@ export interface TrackActs {
 
 export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports>, Partial<Measures>, MixerActs, GraphActs, RackActs, BrowserActs {
   cannot?: ReadonlySet<string>;
+  /** Runs what turns several settings, so that they're one change with one Undo. */
+  together?: (turns: () => void) => void;
+  /** Takes several knobs off the pinned row in one change: a macro of the song is deleted, a rack's knob only unpinned. */
+  removeSeveral?: (knobs: readonly { id: string; name: string; rack: boolean }[]) => Promise<void> | void;
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
