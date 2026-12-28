@@ -3165,7 +3165,14 @@ fn a_saved_rack_is_in_the_list_before_the_answer() {
     two.hears("racks");
     assert_eq!(two.hears("racks")["racks"]["racks"][0]["saved"], 3);
 
-    let remove = one.asks(common::example("window-remove_rack"));
+    let asks = |window: &mut Window, name: &str| {
+        let ask = window.asks(common::example(name));
+        // Once this is answered, that has been read too.
+        let pause = window.asks(json!({"is": "pause"}));
+        window.until(pause);
+        ask
+    };
+    let remove = asks(&mut one, "window-remove_rack");
     let no = SongsWent::NotDone {
         wrong: "It can't".into(),
         fix: "Don't".into(),
@@ -3177,7 +3184,7 @@ fn a_saved_rack_is_in_the_list_before_the_answer() {
         words,
         (&json!("refused"), &json!("It can't"), &json!("Don't"))
     );
-    let back = one.asks(common::example("window-bring_back_rack"));
+    let back = asks(&mut one, "window-bring_back_rack");
     desk.answers(desk.songs().remove(0), SongsWent::Done);
     assert_eq!(one.until(back).remove(0)["is"], "answer");
 }

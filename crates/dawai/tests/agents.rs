@@ -312,7 +312,7 @@ fn window(place: &Place, port: u16) -> Window {
 fn address(place: &Place, dawai: &Dawai) -> ([String; 2], bool) {
     let mut window = window(place, dawai.window);
     let ask = window.asks(json!({"is": "address"}));
-    let answer = window.until(ask).remove(0);
+    let answer = window.until(ask).pop().expect("an answer");
     let instructions = answer["instructions"].as_str().expect("instructions");
     assert!(instructions.starts_with("# Making music in dawai"));
     let both = ["address", "key"].map(|name| answer[name].as_str().expect(name).into());
@@ -424,7 +424,7 @@ fn a_new_key_shuts_the_old_one_out_also_after_a_restart_and_agents_stay_who_they
     assert_eq!((ping(&again, &old), ping(&again, &new)), (410, 200));
     let mut one = window(&place, again.window);
     let ask = one.asks(json!({"is": "address"}));
-    let answer = one.until(ask).remove(0);
+    let answer = one.until(ask).pop().expect("an answer");
     assert!(answer["key"] == new.as_str(), "another key");
     assert_eq!(answer["made"], made);
     assert_eq!(answer["new_key"], Value::Null);
@@ -451,7 +451,7 @@ fn a_new_key_that_cant_be_saved_changes_nothing_and_neither_is_ever_said() {
         assert_eq!(ping(dawai, key), 200, "the old one still works");
         assert!(fs::read(&file).expect("the key") == before, "it changed");
         let ask = window.asks(json!({"is": "address"}));
-        let answer = window.until(ask).remove(0);
+        let answer = window.until(ask).pop().expect("an answer");
         assert!(answer["key"] == key && answer["made"].is_null());
         // Once it can, it's done.
         fs::remove_dir_all(&in_the_way).expect("it's ours");
@@ -615,7 +615,7 @@ fn if_its_files_cant_be_read_it_starts_without_agents() {
         // Whoever wants to connect one reads it in the window.
         let mut window = window(&place, dawai.window);
         let ask = window.asks(json!({"is": "address"}));
-        let answer = window.until(ask).remove(0);
+        let answer = window.until(ask).pop().expect("an answer");
         let words = format!("Agents can't connect right now: {why}");
         assert!(answer["wrong"] == words, "it doesn't say why");
         dawai.stops("TERM");

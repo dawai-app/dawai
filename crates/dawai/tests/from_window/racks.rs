@@ -16,6 +16,13 @@ impl Desk {
         (self.name, self.song) = (hello["window"].clone(), whole["song"].clone());
     }
 
+    /// A new song with nothing in it, open in place of the last. Gives its folder.
+    fn has_a_new_song(&mut self, name: &str) -> PathBuf {
+        self.window.asks(json!({"is": "new_song", "name": name}));
+        self.goes_on();
+        self.place.at("songs").join(format!("{name}.dawai"))
+    }
+
     /// A rack called "Break" on a new track, that plays a recording and has an effect after it. Gives the track, the rack and
     /// the recording's name.
     fn has_a_rack(&mut self) -> (Value, Value, String) {
@@ -78,6 +85,7 @@ fn of<'a>(song: &'a Value, kind: &str) -> Vec<&'a Value> {
 #[test]
 fn a_saved_rack_plays_in_another_song_once_its_own_song_is_gone() {
     let mut desk = Desk::new();
+    let old = desk.has_a_new_song("Old");
     let (track, rack, file) = desk.has_a_rack();
     plays(&desk, &track);
     let first = render(&mut desk.dawai, &desk.place, "first.wav");
@@ -97,12 +105,7 @@ fn a_saved_rack_plays_in_another_song_once_its_own_song_is_gone() {
     );
     let saved = saved.clone();
 
-    let old = desk.dawai.song();
-    desk.window
-        .asks(json!({"is": "new_song", "name": "Another"}));
-    desk.goes_on();
-    let songs = old.parent().unwrap().to_path_buf();
-    let new = songs.join("Another.dawai");
+    let new = desk.has_a_new_song("Another");
     desk.starts_again(&new);
     fs::remove_dir_all(&old).unwrap();
     let kept = || names(new.join("samples"));
@@ -173,11 +176,7 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
         .unwrap();
     let effect = effect["saved"].clone();
 
-    desk.window
-        .asks(json!({"is": "new_song", "name": "Another"}));
-    desk.goes_on();
-    let songs = desk.dawai.song().parent().unwrap().to_path_buf();
-    let new = songs.join("Another.dawai");
+    let new = desk.has_a_new_song("Another");
     let kept = || names(new.join("samples"));
     let is_as_it_was = |desk: &Desk| {
         until("nothing of it is left", || kept().is_empty());
@@ -226,7 +225,7 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
         .filter(|one| one["in"] == own_track);
     let plays = on_it.filter(|one| one["is"] == "notes").next().unwrap()["id"].clone();
     let made = desk.edits(json!([
-        {"do": "add_sound", "sound": "delay", "to": own_track},
+        {"do": "add_sound", "sound": "echo", "to": own_track},
         adds(json!({"saved": effect, "to": own_track})),
         {"do": "move_rack", "id": "?rack", "after": plays}
     ]));
