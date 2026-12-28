@@ -140,7 +140,7 @@ export function Sections({ song, now, act, line, picked, names }: { song: Song; 
   const go: MenuItem[] = under ? [{ name: `Go to “${under.name}”`, cannot: notYet(act, "seek"), onPress: () => goTo(under) }] : [];
   const items: MenuItem[] | undefined = chosen
     ? [...go, { name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Remove", keys: "⌫", onPress: () => act.removeSection(chosen.id) }, { name: "Remove with its bars", disabled: !chosen.bars, onPress: () => void removeBars(chosen) }]
-    : [...go, { name: "Name a section here", onPress: () => open(barAt(song, here().at)) }];
+    : [...go, { name: "Add a section here", onPress: () => open(barAt(song, here().at)) }];
   const { props, menu } = useMenu("Sections", items);
 
   function keys(e: Key<HTMLDivElement>) {
