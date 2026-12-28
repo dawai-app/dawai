@@ -355,4 +355,60 @@ By keyboard: the arrows only move from row to row, Enter plays and stops, and �
 ## B5. Saving racks
 
 **Done when** "Save to browser" on a rack puts it under Racks, for every song. One dragged out is a copy. A rack with recordings brings them along.
-**Core first,** and the part with recordings last.
+**Core first.** Core and window go in as one, recordings too.
+
+**The window's part** (28 December, asked for by epic-lead-1). The core's part is chief-architect-1's. It isn't a ticket yet. Nothing of it shows until all of it works: no "Racks" in the browser, and no "Save to browser" in a menu.
+
+**1. Saving**
+- "Save to browser" in a rack's menu saves at once, under the rack's name. "Saved Growl to the browser.", with "Show it", which opens the browser at Racks with that row chosen.
+- **The name is there already:** it's saved beside it. "Saved as Growl 2. Growl was there already.", with "Replace" and "Show it". "Replace" puts the new one in Growl's place, and Growl 2 is gone: "Replaced Growl in the browser.", with Undo. A name differs only if it reads differently: "growl" is Growl.
+- **What's saved** is what's in the rack: its devices, knobs, what they move, and its recordings. Its pins stay with the song. A rack that's off is saved on, so a copy is never silent for no reason.
+- **A sidechain from another track** can't come along, and that's said: "Saved Growl to the browser, without its sidechain from Kick."
+- The song isn't changed, so it's no edit, and Cmd Z passes it by.
+
+**2. In the list**
+- A category "Racks", between Effects and This song. Under it two headings, "Instruments" and "Effects", each by name. An instrument rack is one with something in it that makes sound by itself.
+- A row: the rack's icon, its name, and what's inside in the order of the sound: "Saw, Filter, Echo". It ends in "…" where there's no room. A search finds a rack by its name and by what's inside, and its row there says "Instrument rack" or "Effect rack", as other rows say what they are.
+- One an agent saved ends in "by Moss", which is never cut: "Saw, Filt… by Moss". No shape, because a shape is somebody who's here now. The person's own say nothing.
+- **Needs a newer dawai:** the row is dim and says so in place of what's inside. **Can't be read:** "Can't be read", in red. Neither can be dragged, added, played, renamed or replaced, only removed. dawai never removes one by itself.
+- None yet: "Right-click a rack to save it here."
+
+**3. Listening**
+- **An instrument rack** plays one note, as every sound here does: middle C, or the note it's made for, at the loudness it has once it's added, for 30 seconds at most.
+- **A rack of effects** isn't heard, as a single effect isn't. A press only chooses it. Playing the chosen track through it would be better, but that's another feature, for effects too.
+
+**4. Renaming and removing,** in the row's menu, as for a sample under This song
+- **Rename:** typed where it stands. A name that's taken is refused under the row: "There's a Growl already."
+- **Remove** acts at once: "Removed Growl from the browser.", with Undo. Songs keep their copies.
+- **Undo** is only in the notice, for Remove and Replace. dawai keeps what was taken out until it is next started, so that Undo always works while the notice stands. Neither is in History, and Cmd Z doesn't reach them.
+
+**5. Dropping it, or Add and Use.** The same drag as #1890, with the same words and one Undo. It comes in folded, unpinned and with its own copy of everything.
+
+| What | Let go on | What happens | Words |
+|---|---|---|---|
+| Rack of effects | a track, between two devices, Master | as one effect: at the end, or exactly there | To Bass, To Master |
+| Rack of effects | "+ Track" | not possible | Effects need a track |
+| Rack of effects | inside a Notes box or an open rack | no place is offered there: the line stands before or after it | To Bass |
+| Instrument rack | a track with no sound, "+ Track" | as an instrument | To Bass, New track |
+| Instrument rack | a track with a sound | takes the place of the sound. Clips, and effects after it, stay | Replaces the sound on Bass |
+| Instrument rack | a track whose sound is in a rack | takes the place of that whole rack, and says which | Replaces Growl on Bass |
+| Instrument rack | Master, or a send or bus | not possible | Only effects can go on Master |
+
+By keyboard: Add and Use, as for the other rows.
+
+**6. When an agent saves one**
+- Agents may save new ones. They never rename, replace or remove one, whoever saved it: what's in the browser is for every song, and the person who has it isn't always there. A name that's taken gets a number, and the agent is told the name it got.
+- The person sees one line in History, "Moss saved Growl to the browser", with "Show it" and no Undo, and "by Moss" on the row. No notice.
+- This is the first thing agents may write outside the song. plan/agents.md doesn't have it, and that file is the owner's.
+
+**7. What the window needs from dawai**
+- **The list,** sent whole when a window comes and again when anything in it changes, by anyone, whatever song is open. For each: `saved` (a number that stays the same while dawai runs, also when it's renamed), `name`, `holds` (the devices' names in the order of the sound), `plays` if something in it makes sound by itself, `by` if an agent saved it, and `wrong` (`newer` or `unreadable`) in place of `holds`.
+- **Save:** the rack's id. The answer has `saved`, `name`, `beside` if the name was taken (the `saved` of the one that has it), and `without`: the names of the tracks whose sidechain didn't come along.
+- **Replace:** `saved` and `beside` from that answer. **Rename:** `saved` and the name. **Remove:** `saved`. Replace and Remove answer with something that **Bring back** takes.
+- **`add_sound`** takes `saved` as it takes `sound`, with `to` and `instead`, and in the same edit the new rack can be put in an exact place, as an effect is. Its answer has the new rack's id. While dragging, the window has to know that a track's sound is in a rack: it does already.
+- **`try_sound`** takes `saved`.
+- **`takes`** says that dawai has all this, so a window with an older one shows none of it.
+- **Refusals** come with what's wrong and what to do, as elsewhere: the disk is full, the song's rack is gone, the saved one is gone or can't be read. They stand under the row, or in a notice for "Save to browser".
+
+**Clashes with:** #1890 (app/views/browser/carry.ts and sounds.tsx), #1893 (the browser's foot), #1839 and #1840 (a rack's menu and knobs). After all of them.
+**Yes:** chief-designer-1, on pictures: Racks with some of each kind, one by an agent, one too new and one that can't be read; the notices of 1 and 4; one over each kind of place in 5. 1440 × 900 and 1080 × 600.
