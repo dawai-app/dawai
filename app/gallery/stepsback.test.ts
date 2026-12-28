@@ -2,7 +2,7 @@
 // quiet until their track is pointed at, chosen or reached by the keyboard, and take the same room either way.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Locator, Page } from "playwright";
+import type { Locator } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { colours } from "../look/tokens.ts";
 import { settled, theGallery } from "./open.ts";
