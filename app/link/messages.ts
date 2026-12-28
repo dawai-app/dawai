@@ -293,9 +293,19 @@ export interface Asks {
   /** Takes one out of the list, also one that can't be used. Songs keep their copies. It's no edit. The new `racks` comes before the
    *  answer. */
   remove_rack: { saved: number };
-  /** Puts back one that was removed, just as it was and with its number. That works until dawai stops. If another has its name by
-   *  now, both are listed. */
+  /** Puts back one that was removed or replaced, just as it was and with its number. That works until dawai stops. If another has
+   *  its name by now, both are listed. But one that replaced it, and still has the name it got by that, goes back to the name it
+   *  had before, or to the next free number if that's taken by now. */
   bring_back_rack: { saved: number };
+  /** Gives one another name. If another has that name, also in other capitals, it's `refused` with `field` "name", and `beside` is the
+   *  number of the one that has it. One that's `newer` or `unreadable` is refused too. Songs that use it don't change, and it's no
+   *  edit. The new `racks` comes before the answer. Only for a dawai that has `change_racks` in `takes`: it can do this, replace one
+   *  and play one. */
+  rename_rack: { saved: number; name: string };
+  /** `saved` takes the name of `beside`, and that one goes out of the list. They're the two numbers from the answer to `save_rack`.
+   *  `bring_back_rack` with the number of the one that went undoes all of it. Refused if one of them isn't there any more, or is `newer` or
+   *  `unreadable`. The rest is as for `rename_rack`. */
+  replace_rack: { saved: number; beside: number };
   /** Measures the song as it's written now, beside whatever plays: what agents' `hear` finds for the same bars. `song`: up to the
    *  bar in which the last clip ends. `4 bars`: from the start of the bar where the song is heard. It takes the place of the one
    *  before, whichever window asked for that. The answer comes at once and has its number, `measuring`. */
@@ -818,8 +828,9 @@ export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use"
  *  `step`: which of an edit's steps it's about, counted from 0, if that's known. For
  *  `would_keep` and `keep`: `field` is "bars" or "at" if it's about one of them, `needs_place`: it has to be said where the bars
  *  go, and `moment`: the press, in every refusal of one that came without `of`. For an `undo` of the person's own change:
- *  `before`, the number their undo would have if that change weren't there, so that the next one can try it. */
-export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number; before?: number }
+ *  `before`, the number their undo would have if that change weren't there, so that the next one can try it. For `rename_rack`:
+ *  `beside`, the one that has the name. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number; before?: number; beside?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
