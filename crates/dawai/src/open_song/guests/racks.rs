@@ -44,7 +44,7 @@ struct WhichNote {
 }
 
 /// One note of a rack, as it's heard.
-pub(super) struct HeardRack {
+pub(in crate::open_song) struct HeardRack {
     of: WhichNote,
     pub sound: Rests,
     /// Nothing if it's silent.

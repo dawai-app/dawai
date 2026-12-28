@@ -116,17 +116,29 @@ fn a_rack_may_be_about_as_loud_as_the_loudest_of_dawais_own_sounds() {
 }
 
 #[test]
+fn it_goes_by_what_the_ear_hears_and_by_the_highest_sample_and_only_down() {
+    let is = |loud, highest, lower: f32| {
+        let by = turned_down(loud, highest);
+        assert!((by - lower).abs() < 1e-3, "{loud:?}, {highest}: {by}");
+    };
+    is(Some(LOUDEST), HIGHEST, 1.0);
+    is(Some(LOUDEST - 30.0), 0.01, 1.0);
+    is(Some(LOUDEST + 20.0), 0.4, 0.1);
+    // A short knock.
+    is(Some(LOUDEST - 10.0), 4.0 * HIGHEST, 0.25);
+    is(None, 0.0, 1.0);
+}
+
+#[test]
 fn a_very_loud_rack_is_no_louder_than_dawais_own_sounds() {
     let (_folders, racks, _own) = with(vec![
         rack(&["saw", "tone", "saw"], Some(6.0), &["drive", "limiter"]),
-        // Only its highest sample is high.
-        rack(&["clap"], Some(6.0), &[]),
         // One that takes a while to get loud.
         rack(&["saw", "noise"], Some(6.0), &["echo", "room"]),
     ]);
     let mut open = empty();
     open.has_racks(racks);
-    for number in 1..=3 {
+    for number in 1..=2 {
         press(&mut open, number, number, None);
         assert_eq!(answer(&mut open), ((1, number), Ok(None)));
         let heard = plays(&mut open, 20 * SECOND);

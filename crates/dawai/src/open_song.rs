@@ -1462,6 +1462,8 @@ impl OpenSong {
         let plays = self.stage.is_playing();
         let (since, waits) = match plays {
             true => (self.gave_up, AGAIN),
+            // Whoever needs the room doesn't wait that long, and only the note is cut.
+            false if self.guests.has_a_racks() => (None, RINGS),
             false => (self.paused, RINGS),
         };
         let is_wanted = |reader: &Reader| reader.memory().was_wanted();
