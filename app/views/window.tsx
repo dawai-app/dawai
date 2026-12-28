@@ -166,7 +166,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const [pinned, setPinned] = usePinned();
   const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>();
-  const macroNames = useMemo(() => new Set(everyMacro(live.song).map((m) => m.name)), [live.song.macros, live.song.tracks, live.song.master]);
+  const macroNames = useMemo(() => new Set(everyMacro(live.song).map((m) => m.name)), [live.song.macros, live.song.racks, live.song.tracks, live.song.master]);
 
   const { song, now, busy } = useAtRest({ live, trouble, none, line });
   const road = useSteady(hasRoad(song), view !== "Sound");

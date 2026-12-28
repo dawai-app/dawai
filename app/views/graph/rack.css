@@ -4,9 +4,10 @@
 .rack > header > .state { font-size: var(--text-small); color: var(--dim); }
 .rack.failed > header > .state { color: var(--alarm); }
 .rack-name { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
-.rack-name b { font-weight: 560; white-space: nowrap; }
+/* A long name gives way, never Fold and On/Off beside it. */
+.rack-name b { max-width: 180px; overflow: hidden; font-weight: 560; white-space: nowrap; text-overflow: ellipsis; }
 .rack-name .icon { width: 15px; height: 15px; }
-.rack-fold { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; padding: 0; background: none; border-radius: 3px; }
+.rack-fold { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; background: none; border-radius: 3px; }
 .rack-fold:hover, .rack-name:hover { background: var(--lifted); }
 .rack-fold .icon { width: 15px; height: 15px; }
 /* The whole rack's switch: quiet while it's on, and bright when it's off, as in the drawing. */
@@ -14,6 +15,8 @@
 .rack-switch:hover { background: var(--lifted); color: var(--ink); }
 .rack-switch[aria-pressed="false"] { background: var(--ink); color: var(--dark); }
 .rack > .knobs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 6px; }
+.rack-knob { display: flex; }
+.add-knob { display: flex; align-self: center; padding: 0 4px; }
 .rack-inside { max-width: 210px; margin: 0; padding: 0 11px 8px; font-size: var(--text-small); color: var(--dim); }
 .rack-waits { display: flex; align-items: center; gap: 5px; margin: 0; padding: 0 11px 6px; font-size: var(--text-small); white-space: nowrap; }
 .rack-waits .mark { width: 10px; height: 10px; }
