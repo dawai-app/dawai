@@ -15,7 +15,7 @@ const answered = async (page: Page) => { await frames(page); await page.waitForF
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const headings = async (page: Page) => (await panel(page).locator(".day .where").allInnerTexts()).join(" | ");
 const added = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).filter((s) => "do" in s && s.do === "add_node"));
-const chosen = (page: Page) => page.locator("[data-box-id]:has([aria-pressed=true])").first().innerText();
+const chosen = (page: Page) => page.locator("[data-box-id]:has([data-item][aria-pressed=true])").first().innerText();
 
 test("on a track without a Notes box: where it says things go, searching, refused, and added", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");

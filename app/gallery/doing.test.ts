@@ -471,7 +471,7 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   await page.keyboard.press("Escape");
   assert.equal(await panel.count(), 0);
   await settled(page);
-  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter" })), "the keyboard is on the box it was opened from");
+  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter", exact: true })), "the keyboard is on the box it was opened from");
 
   await box("Filter").press("0");
   assert.match((await box("Filter").getAttribute("aria-label"))!, /Off/);
