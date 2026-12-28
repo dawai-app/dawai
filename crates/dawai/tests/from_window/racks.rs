@@ -50,6 +50,12 @@ impl Desk {
         (ids["?track"].clone(), rack, file)
     }
 
+    /// Gives the number it's saved by.
+    fn saves(&mut self, rack: &Value) -> Value {
+        let answer = self.asks(json!({"is": "save_rack", "id": rack})).pop();
+        answer.unwrap()["saved"].clone()
+    }
+
     /// Has a saved rack copied into the song. Gives the connection, and what came of it.
     fn uses_rack(&self, saved: &Value) -> (Window, Value) {
         self.says(json!({"saved": saved}))
@@ -270,4 +276,94 @@ fn a_saved_rack_that_isnt_used_or_doesnt_come_leaves_nothing() {
     assert_eq!((left.len(), &left[0]["saved"]), (1, &effect));
     assert_eq!(answer["is"], "answer");
     assert_eq!(no(&desk, &saved), "gone");
+}
+
+#[test]
+fn a_saved_rack_takes_the_place_of_a_sound() {
+    let mut desk = Desk::new();
+    let (_, rack, file) = desk.has_a_rack();
+    let song = desk.whole();
+    let mut nodes = of(&song, "node").into_iter();
+    let after = nodes.find(|one| one["is"] == "compressor" && one["rack"] == rack);
+    let after = after.unwrap()["id"].clone();
+    let saved = desk.saves(&rack);
+    let effect = desk.edits(json!([
+        {"do": "ungroup", "id": rack},
+        {"do": "group", "as": "?rack", "nodes": [after], "name": "Squeeze"}
+    ]));
+    let effect = desk.saves(&effect["answer"]["ids"]["?rack"]);
+
+    // A track that's hard to hear, and another one.
+    let new = desk.has_a_new_song("Another");
+    let kept = || names(new.join("samples"));
+    let made = desk.edits(json!([
+        {"do": "add_sound", "as": "?track", "sound": "saw"},
+        {"do": "add_sound", "as": "?stays", "sound": "compressor", "to": "?track"},
+        {"do": "add_sound", "as": "?other", "sound": "saw"}
+    ]));
+    let ids = made["answer"]["ids"].clone();
+    let (track, other) = (&ids["?track"], &ids["?other"]);
+    plays(&desk, track);
+    let song = desk.whole();
+    let nodes = of(&song, "node");
+    let mut boxes = nodes.iter().filter(|one| one["is"] == "notes");
+    let its_box = boxes.find(|one| one["in"] == *track).unwrap()["id"].clone();
+    let saw = nodes
+        .iter()
+        .find(|one| one["is"] == "saw" && one["in"] == its_box);
+    let saw = &saw.unwrap()["id"];
+    let quiet = desk.edits(json!([{"set": saw, "field": "set.level", "now": -45}]));
+    assert_eq!(quiet["is"], "change", "{quiet}");
+    let before = desk.whole();
+
+    let asks = |saved: &Value| json!({"saved": saved, "instead": track});
+    let left_nothing = |desk: &Desk| {
+        until("nothing of it is left", || kept().is_empty());
+        assert_eq!(desk.whole(), before);
+    };
+    // An effect makes no sound, and that's said before anything comes.
+    let (mut comes, no) = desk.says(asks(&effect));
+    assert_eq!((&no["is"], comes.hear()), (&json!("no"), None), "{no}");
+    // Cancelled at once.
+    let mut comes = Window::at(desk.dawai.window, None).expect("it's let in");
+    comes.say(&json!({"is": "hello", "version": 1, "secret": secret(&desk.place), "window": desk.name, "saved": saved, "instead": track}));
+    drop(comes);
+    left_nothing(&desk);
+
+    let (comes, read) = desk.says(asks(&saved));
+    assert_eq!((&read["is"], kept()), (&json!("read"), vec![file]));
+    // It was measured for this track, and for its place.
+    let adds = |more: Value| {
+        let mut add = json!({"do": "add_sound", "as": "?rack", "saved": saved});
+        let add_to = add.as_object_mut().unwrap();
+        add_to.extend(more.as_object().unwrap().clone());
+        json!([add])
+    };
+    for wrong in [
+        json!({"to": other, "instead": true}),
+        json!({"to": track}),
+        json!({"instead": true}),
+    ] {
+        let no = desk.edits(adds(wrong));
+        assert_eq!(no["is"], "refused", "{no}");
+    }
+    assert_eq!(desk.whole(), before);
+    let made = desk.edits(adds(json!({"to": track, "instead": true})));
+    assert_eq!(made["is"], "change", "{made}");
+    drop(comes);
+    let lower = &made["answer"]["outcome"]["turned_down"];
+    let rack = &made["answer"]["ids"]["?rack"];
+    assert_eq!(lower[0]["id"], *rack, "{made}");
+    assert!(lower[0]["by"].as_f64().unwrap() > 10.0, "{made}");
+
+    // The old sound went, and its effect and the clip stay.
+    let after = desk.whole();
+    let is_there = |id: &Value| after.as_array().unwrap().iter().any(|one| one["id"] == *id);
+    let there = [&its_box, &ids["?stays"], other, rack].map(is_there);
+    assert_eq!(there, [false, true, true, true]);
+    assert_eq!(of(&after, "clip"), of(&before, "clip"));
+    let undone = desk.undoes(&made);
+    assert_eq!(desk.whole(), before);
+    desk.undoes(&undone);
+    assert_eq!(desk.whole(), after);
 }

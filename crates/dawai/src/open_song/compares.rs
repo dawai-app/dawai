@@ -5,7 +5,7 @@ use crate::{RATE, Render, Renders, What};
 use link::{BroughtRack, Cant, Instead, Not, NotAdded, NotTaken};
 use song::saving::SavedRack;
 use song::{Id, Records, Step};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -94,7 +94,10 @@ impl ToCompare {
         }
         let wanted = Arc::new(AtomicBool::new(true));
         let ((tells, told), looks) = (channel(), Arc::downgrade(&wanted));
-        renders.ask(move || drop(tells.send(self.lower(&old, &looks))));
+        renders.ask(move || {
+            // Nobody may be waiting any more.
+            let _ = tells.send(self.lower(&old, &looks));
+        });
         let lower = loop {
             match told.recv_timeout(LOOKS) {
                 Ok(lower) => break lower,

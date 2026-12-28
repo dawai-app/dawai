@@ -1,7 +1,7 @@
 use super::*;
 use crate::Moves;
 use song::{
-    AddNode, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Place, Song, SongDraft, Value, Who,
+    AddNode, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft, Value, Who,
 };
 
 type Set = &'static [(&'static str, f64)];
@@ -162,7 +162,20 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
         // The old rack went whole, and what came after it is after the new one.
         assert!(is.get(gone).is_none() && is.get(stays).is_some(), "{nth}");
         assert_eq!(is.of(Kind::Rack).count(), 1, "{nth}");
-        assert!(is.naming_of(stays, Kind::Cable).count() == 2, "{nth}");
+        // Its sound comes from the new rack, and from the track's own way in, as before.
+        let ends = |song: &Records, end: &str| {
+            let cables = song.naming_of(stays, Kind::Cable);
+            let cables = cables.map(|id| song.get(id).unwrap().clone());
+            let mut others: Vec<Id> = cables.filter_map(|cable| cable.get(end)?.id()).collect();
+            others.retain(|id| *id != stays);
+            others
+        };
+        let new_rack = is.of(Kind::Rack).next().unwrap().0;
+        let from_it = |id: &Id| is.get(*id).unwrap().get("rack") == Some(&new_rack.into());
+        let (new, own): (Vec<Id>, Vec<Id>) = ends(&is, "from").into_iter().partition(from_it);
+        assert_eq!(new.len(), 1, "{nth}");
+        assert_eq!(own, Vec::from_iter(is.own_node(track, Part::In)), "{nth}");
+        assert_eq!(ends(&is, "to"), ends(&was, "to"), "{nth}");
     }
 }
 
@@ -179,7 +192,9 @@ fn it_stops_once_nobody_wants_it() {
     let compares = open.to_compare(1, &Arc::new(saved), track).unwrap();
     // Something else is rendered first, for as long as this test likes.
     let (goes, waits) = channel::<()>();
-    open.renders().unwrap().ask(move || drop(waits.recv()));
+    open.renders().unwrap().ask(move || {
+        let _ = waits.recv();
+    });
     let went = compares.compares(&[], &|| false);
     assert_eq!(went, Instead { track, lower: None });
     drop(goes);
