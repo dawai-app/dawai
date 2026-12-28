@@ -635,7 +635,7 @@ fn a_kind_of_line_that_isnt_known_is_kept_and_not_shown() {
     assert!(disk.file(BESIDE).starts_with(&before));
     let (song, mut steps, _) = open(disk).unwrap();
     assert_eq!(racks(&steps.beside), ["Growl 2", "Last"]);
-    for n in 0..198 {
+    for n in 0..197 {
         steps.beside.add(saved_rack(2, "a7", &n.to_string()));
     }
     let mut disk = steps.close(&song).unwrap();
@@ -644,7 +644,7 @@ fn a_kind_of_line_that_isnt_known_is_kept_and_not_shown() {
     // The two oldest went.
     assert!(all[1].starts_with(newer[1].as_bytes()), "{:?}", all[1]);
     let (_, steps, _) = open(disk).unwrap();
-    assert_eq!(racks(&steps.beside).len(), 199);
+    assert_eq!(racks(&steps.beside).len(), 198);
 }
 
 /// Damaged, cut off anywhere, or something else altogether.
