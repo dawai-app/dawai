@@ -8,11 +8,11 @@ use std::collections::BTreeMap;
 
 mod common;
 
-/// About a second and a half.
-const LONG: usize = 72_000;
+/// Both notes.
+const LONG: usize = 36_000;
 
-/// A drum with a filter, a saw that goes through a few effects, and controls that move them. With all of it in one rack or only
-/// the effects, and edited at random.
+/// One or two instruments that go through a few effects, some of them side by side, and controls that move them. The rack has the
+/// instruments, the effects or both, and then it's all edited at random.
 fn a_song(dice: &mut Dice) -> Song {
     let mut desk = Desk::default();
     let track = desk.track("Bass");
@@ -25,21 +25,38 @@ fn a_song(dice: &mut Dice) -> Song {
     desk.cable(filter, kit);
     desk.cable(sampler, kit);
     let effects = ["drive", "delay", "compressor", "chorus", "room", "filter"];
-    let mut inside = vec![];
-    let mut last = kit;
-    for _ in 0..dice.whole(1, 3) {
-        let is = dice.pick(effects).unwrap();
-        let effect = desk.node(track, is, &[]);
-        desk.cable(last, effect);
-        inside.push(effect);
-        last = effect;
+    let mut kits = vec![kit];
+    if dice.one_in(2) {
+        let other = desk.node(track, "notes", &[]);
+        let tone = desk.node(other, "tone", &[]);
+        desk.cable(tone, other);
+        kits.push(other);
+    }
+    let (mut inside, mut last) = (vec![], kits.clone());
+    for _ in 0..dice.whole(1, 2) {
+        let beside = (0..dice.whole(1, 2)).map(|_| {
+            let effect = desk.node(track, dice.pick(effects).unwrap(), &[]);
+            last.iter().for_each(|from| {
+                desk.cable(*from, effect);
+            });
+            effect
+        });
+        let beside: Vec<Id> = beside.collect();
+        inside.extend(&beside);
+        last = beside;
     }
     let mute = desk.own(track, Part::Mute);
-    desk.cable(last, mute);
+    last.iter().for_each(|from| {
+        desk.cable(*from, mute);
+    });
     let knob = desk.node(track, "macro", &[("value", 30.0.into())]);
     let energy = desk.node(Id::SONG, "macro", &[("value", 60.0.into())]);
-    if dice.one_in(2) {
-        inside.push(kit);
+    match dice.whole(1, 3) {
+        1 => {}
+        2 => inside.extend(&kits),
+        _ => inside = kits,
+    }
+    if inside.contains(&kit) {
         desk.moves(knob, filter, "cutoff", 24.0);
         desk.moves(energy, filter, "resonance", 40.0);
     }
@@ -207,7 +224,7 @@ fn both(song: Song, rack: Id) -> Option<[Vec<[f32; 2]>; 2]> {
 #[test]
 fn a_saved_rack_sounds_as_a_copy_does() {
     let mut counts = BTreeMap::<&str, u32>::new();
-    for seed in 1..=12 {
+    for seed in 1..=16 {
         let mut dice = Dice::new(seed);
         let song = a_song(&mut dice);
         let song = edited(song, &mut dice);
@@ -223,6 +240,10 @@ fn a_saved_rack_sounds_as_a_copy_does() {
                 same, None,
                 "seed {seed}, {rack}: from this sample on it's different"
             );
+            let (ends, _) = SavedRack::of(song.records(), rack, None).unwrap();
+            if ends.written().matches(r#""to":"t1"}"#).count() > 1 {
+                count("with two ways out");
+            }
             count(match copied.iter().any(|at| at[0].abs() > 0.001) {
                 true => "heard",
                 false => "silent",
@@ -230,5 +251,6 @@ fn a_saved_rack_sounds_as_a_copy_does() {
         }
     }
     println!("{counts:?}");
-    assert!(counts["heard"] >= 8, "{counts:?}");
+    assert!(counts["heard"] >= 10, "{counts:?}");
+    assert!(counts["with two ways out"] >= 3, "{counts:?}");
 }

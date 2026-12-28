@@ -167,7 +167,7 @@ fn its_samples_come_along_and_are_not_added_twice() {
         "nothing comes into it: {text}"
     );
 
-    // In a song without it, then twice more, then after it was renamed there, and after it was cut otherwise.
+    // In a song without it, then twice more, then after it was renamed there, and after it was changed.
     let mut other = Desk::new(nodes_with_a_macro());
     let track = other.track("Drums");
     let samples = |desk: &Desk| -> Vec<Id> {
@@ -196,13 +196,18 @@ fn its_samples_come_along_and_are_not_added_twice() {
     other.does(|draft| draft.step(Step::set(first, "name", "Amen")));
     assert_eq!(puts(&mut other), first);
     assert_eq!(samples(&other), [first]);
-    let cuts = other.song.cut(first, &[0, 250, 501]);
-    other.does(|draft| cuts.into_iter().try_for_each(|step| draft.step(step)));
-    let second = puts(&mut other);
-    assert_eq!(samples(&other), [first, second]);
-    other.does(|draft| draft.step(Step::set(second, "root", 62.0)));
-    let third = puts(&mut other);
-    assert_eq!(samples(&other), [first, second, third]);
+    // Each time the newest one is changed, so none there is the same.
+    let mut all = vec![first];
+    for cuts in [&[0, 250, 501][..], &[0, 250, 500, 750], &[]] {
+        let newest = all[all.len() - 1];
+        let steps = match cuts {
+            [] => vec![Step::set(newest, "root", 62.0)],
+            cuts => other.song.cut(newest, cuts),
+        };
+        other.does(|draft| steps.into_iter().try_for_each(|step| draft.step(step)));
+        all.push(puts(&mut other));
+        assert_eq!(samples(&other), all, "{cuts:?}");
+    }
     assert_eq!(other.song.records().name(first), Some("Amen"));
 
     let onto_master = |draft: &mut SongDraft| draft.put_rack(&saved, Place::In(Id::MAIN), "Kit");
