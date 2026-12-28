@@ -33,7 +33,7 @@ test("a pinned knob's line comes, changes and goes, and the row and the view sta
   };
   await has(page, { ...ramp, by: "a2" });
   await shows("to 90\u00a0%, 3 bars");
-  assert.equal(await note.getAttribute("title"), "Moss: to 90\u00a0%, 3 bars left");
+  assert.equal(await note.getAttribute("data-hint"), "Moss: to 90\u00a0%, 3 bars left");
   assert.deepEqual(await problems(page), []);
   await has(page, done);
   await shows("Overridden");

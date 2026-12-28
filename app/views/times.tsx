@@ -53,7 +53,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
       const e = here.querySelector(`.${part}`)!;
       if (e.textContent !== words) e.textContent = words;
     }
-    if (button.title !== hint) { button.title = hint; button.setAttribute("aria-label", hint); }
+    if (button.dataset.hint !== hint) { button.dataset.hint = hint; button.setAttribute("aria-label", hint); }
   };
   useLayoutEffect(write);
   useFrame(write);

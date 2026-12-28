@@ -20,7 +20,7 @@ test("in Song: Stop and Solo ask, the rest says why not, and Cancel takes back e
   assert.deepEqual(await problems(page), []);
   const row = page.locator(".song-track.leaving"), name = row.locator(".track-name");
   assert.match((await name.getAttribute("aria-label"))!, /^Bass, goes at bar 20, asked for by Moss$/);
-  assert.equal(await row.getByRole("button", { name: "Mute Bass" }).getAttribute("title"), "Bass goes at bar 20.");
+  assert.equal(await row.getByRole("button", { name: "Mute Bass" }).getAttribute("data-hint"), "Bass goes at bar 20.");
   await page.getByRole("heading", { name: "Bass goes at bar 20, so it can’t be changed." }).waitFor();
   // Its keys do nothing: Delete, Duplicate, a copy after it and Mute.
   await name.focus();

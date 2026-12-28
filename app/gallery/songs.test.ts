@@ -170,5 +170,5 @@ test("while the song can’t be saved, “Make a copy” is off", async () => {
   const copy = panel(page).getByRole("button", { name: /^Make a copy of/ });
   await copy.waitFor();
   assert.equal(await copy.getAttribute("aria-disabled"), "true");
-  assert.equal(await copy.getAttribute("title"), "This song can’t be saved now, so it stays open. The disk is full.");
+  assert.equal(await copy.getAttribute("data-hint"), "This song can’t be saved now, so it stays open. The disk is full.");
 });

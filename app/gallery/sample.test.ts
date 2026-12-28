@@ -77,11 +77,11 @@ test("a clip in Clips and a row are recorded once round, and an empty one says w
     pretend.whole();
   }, clip.id);
   await page.getByRole("button", { name: /^Launch scene \d+/ }).last().click({ button: "right" });
-  assert.equal(await line.getAttribute("title"), "This scene has no clips.");
+  assert.equal(await line.getAttribute("data-hint"), "This scene has no clips.");
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await inSlot.locator("[data-item]").click({ button: "right" });
-  assert.equal(await line.getAttribute("title"), "This clip has no notes.");
+  assert.equal(await line.getAttribute("data-hint"), "This clip has no notes.");
   assert.deepEqual(faults, []);
 });
 
@@ -107,7 +107,7 @@ test("a box's menu takes the loop, and says what to do without one", async () =>
   await wholeSong(page);
   const opens = async () => { await box.focus(); await page.keyboard.press("ControlOrMeta+Enter"); await item.waitFor(); };
   await opens();
-  assert.equal(await item.getAttribute("title"), "Select some bars in Song, or turn on the loop.");
+  assert.equal(await item.getAttribute("data-hint"), "Select some bars in Song, or turn on the loop.");
   await settled(page);
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");

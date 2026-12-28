@@ -1,3 +1,4 @@
+import { hinted } from "../hinted.ts";
 import { useMemo, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial } from "../dial.ts";
@@ -41,11 +42,11 @@ export function ClipTile({ why, coming, name, track, trackName, notes = NONE, le
   const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard, [low, high] = pitches;
   const runs = useMemo(() => [{ notes, from: 0, until: length, every: length, pitches: [low, high] as [number, number] }], [notes, length, low, high]);
   if (name === undefined) {
-    return <button type="button" className="tile empty" data-item title={why} aria-disabled={why ? true : undefined} aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>{why ? "" : "+"}</span></button>;
+    return <button type="button" className="tile empty" data-item {...hinted(why)} aria-disabled={why ? true : undefined} aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>{why ? "" : "+"}</span></button>;
   }
   const says = [coming && "waiting to land", playing && "playing", silent, waiting && `${waiting.said ?? waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, about, note, !waiting && why].filter(Boolean);
   return (<>
-    <button type="button" title={why ?? about ?? hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why || coming ? " waiting" : "") + (open ? " open" : "")} data-item
+    <button type="button" {...hinted(why ?? about ?? hint)} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why || coming ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
       onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>
@@ -132,7 +133,7 @@ export function Box({ name, within, hint, label, track, selected, state, bad: wr
   return (<>
     <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
-      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
+      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
         aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}

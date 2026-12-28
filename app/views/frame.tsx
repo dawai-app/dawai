@@ -1,7 +1,7 @@
 // What stays in place while the views change: it puts the top bar, the pinned row, the next 8 bars, the browser at the
 // left and the panel on the right in their places.
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Button, off as switchedOff } from "../look/index.ts";
+import { AboutBar, Button, off as switchedOff } from "../look/index.ts";
 
 /** What the panel at the right shows. "About" takes it from the song's own menu. */
 export type Panel = "Agents" | "About";
@@ -34,6 +34,7 @@ export function Frame({ top, browser, pinned, road, side, open, about, notices, 
         <div className={"scrolls" + (panel === "About" ? " about-panel" : "")} {...switchedOff(off)}>{panel === "Agents" ? side : about}</div>
       </SidePanel>}
       {notices}
+      <AboutBar />
     </div>
   );
 }

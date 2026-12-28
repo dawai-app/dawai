@@ -27,10 +27,10 @@ const plays = (page: Page) => pretend(page, (p) => p.say({ is: "playback", playb
 const mute = (page: Page) => page.locator("button.mute[aria-label^='Mute Bass']").first();
 /** The Mute button as a person sees and hears it, once it reads so. */
 const reads = async (page: Page, words: "Mute" | "Muted", later: string) => {
-  const want = { words, pressed: words === "Muted", name: later ? `Mute Bass. ${later}.` : "Mute Bass", title: later || null, edge: later ? "dashed" : "none" };
+  const want = { words, pressed: words === "Muted", name: later ? `Mute Bass. ${later}.` : "Mute Bass", hint: later || null, edge: later ? "dashed" : "none" };
   await page.waitForFunction((label) => [...document.querySelectorAll("button.mute")].some((e) => e.getAttribute("aria-label") === label), want.name);
   await settled(page);
-  assert.deepEqual(await mute(page).evaluate((e) => ({ words: e.textContent, pressed: e.getAttribute("aria-pressed") === "true", name: e.getAttribute("aria-label"), title: e.getAttribute("title"), edge: getComputedStyle(e).outlineStyle })), want);
+  assert.deepEqual(await mute(page).evaluate((e) => ({ words: e.textContent, pressed: e.getAttribute("aria-pressed") === "true", name: e.getAttribute("aria-label"), hint: e.getAttribute("data-hint"), edge: getComputedStyle(e).outlineStyle })), want);
 };
 /** What a press asked for, while dawai hasn't answered. Then it answers, and says that nothing waits any more. */
 const presses = async (page: Page, press: () => Promise<void>) => {
@@ -110,7 +110,7 @@ test("a choice has its hand at what's heard, says what's coming, and picking tha
   await plays(page);
   await waits(page, { setting: "kind", heard: "Low", to: "High" });
   await page.waitForFunction(() => document.querySelector("[role=slider][aria-label=Kind]")?.getAttribute("aria-valuetext") === "Low. Moss changes it to High at bar 20.");
-  assert.match((await kind.getAttribute("title"))!, /^Low, Moss: High at bar 20$/);
+  assert.match((await kind.getAttribute("data-hint"))!, /^Low, Moss: High at bar 20$/);
   assert.ok(await kind.locator(".dashes").getAttribute("d"));
   await kind.focus();
   // The very value that waits, which the song has already: End is the last of the choices.

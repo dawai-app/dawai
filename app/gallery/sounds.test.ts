@@ -291,7 +291,7 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   const before = await onIt();
   await onto(page, "Saw");
   assert.equal(await use("Saw").innerText(), "Use");
-  assert.equal(await use("Saw").getAttribute("title"), "Use Saw on Bass");
+  assert.equal(await use("Saw").getAttribute("data-hint"), "Use Saw on Bass");
   // Not on an effect, which only goes last.
   assert.equal(await uses(), 8);
   await clean(page);
