@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Order, Placed, Setting, Reads, Song, SoundWay, Track } from "../views/model.ts";
+import type { Apart, Goes, GoesBack, Clip, Control, DrumRow, Lack, Macro, MacroLink, Master, Node, Order, Placed, Rack, Setting, Reads, Song, SoundWay, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -17,7 +17,7 @@ export const ON_TEMPO = "tempo ";
 /** How a person reads the settings of a recording, where its own name says less. */
 const LINE_WORDS: Record<string, string> = { lowest: "Lowest key", highest: "Highest key", follow: "Follows the keys", trim: "Level", looping: "Loop", loop_from: "Loop from" };
 
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "racks" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
@@ -251,7 +251,7 @@ export class Shown {
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
-      macros: first || has.has("node") || has.has("cable") || has.has("track") || has.has("curve") || has.has("player") ? this.#macros() : was!.macros,
+      ...this.#knobs(was, !!first || has.has("node") || has.has("cable") || has.has("track") || has.has("curve") || has.has("player") || has.has("rack")),
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
   }
@@ -622,11 +622,18 @@ export class Shown {
   #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
     const hears = this.#hears(n), recordings = this.#lines(n), drums = this.#drums(n), settings = this.#settings(n);
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
-    const now = { id: n.id, is: n.is, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
+    const now = { id: n.id, is: n.is, name: nameOf(n, this.#nodes.get(n.is)), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
+  }
+
+  /** The rack a node is in, also by way of its Notes box. */
+  #rackOf(n: Of<"node">): Of<"rack"> | undefined {
+    if (n.rack !== undefined) return this.#held.is(n.rack as Ref, "rack");
+    const box = this.#held.is(n.in as Ref, "node");
+    return box && this.#rackOf(box);
   }
 
   /** The recordings of a node that has a list of them. */
@@ -769,6 +776,19 @@ export class Shown {
   #trackOf({ in: at }: Of<"node">): Ref {
     const box = this.#held.is(at, "node");
     return box ? this.#trackOf(box) : at;
+  }
+
+  /** The song's macros, and each rack with its own. A rack's knob is in Pinned only once it's pinned. */
+  #knobs(was: Music | undefined, changed: boolean): Pick<Music, "macros" | "racks"> {
+    if (!changed) return { macros: was!.macros, ...(was!.racks && { racks: was!.racks }) };
+    const all = this.#macros(), racked = new Map<string, Macro[]>(), pinned: Macro[] = [];
+    for (const m of all) {
+      const n = this.#held.is(m.id as Ref, "node")!, rack = this.#rackOf(n);
+      if (rack) racked.set(rack.id, [...(racked.get(rack.id) ?? []), m]);
+      if (!rack || n.pinned) pinned.push(m);
+    }
+    const racks = this.#held.all("rack").map((r): Rack => ({ id: r.id, track: r.in as string, name: r.name, ...(r.on === false && { off: true as const }), knobs: racked.get(r.id) ?? [] }));
+    return { macros: pinned, ...(racks.length && { racks: same(was?.racks, racks) }) };
   }
 
   #macros(): Macro[] {

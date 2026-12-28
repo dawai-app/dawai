@@ -74,10 +74,10 @@ test("a name that's taken, and a song that can't be opened: why is said where it
 
 test("while music plays the panel says it stops, and who comes along; then it has stopped", async () => {
   const { page } = await open();
-  assert.equal(await page.getByText("The music stops when another song opens.").count(), 0);
+  assert.equal(await page.getByText("Opening another song stops playback.").count(), 0);
   await pretend(page, (p) => { p.playback = { ...p.playback, playing: true }; p.say({ is: "playback", playback: p.playback }); });
   await name(page).click();
-  await panel(page).getByText("The music stops when another song opens.").waitFor();
+  await panel(page).getByText("Opening another song stops playback.").waitFor();
   await panel(page).getByText(/ come along\.| comes along\./).waitFor();
   await row(page, "Rain 2").click();
   await says(page, "You opened “Rain 2”.");

@@ -5,6 +5,7 @@
 //! opened again, and the original can be moved or deleted. It's only ever read.
 //!
 //! All of it waits for the disk, so never on the song's thread.
+use crate::browser::Browser;
 use crate::fresh::Fresh;
 use crate::memory::Full;
 use song::folders::{self, NotOpened};
@@ -14,6 +15,7 @@ use std::fs::File;
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tools::{BroughtIn, Imported, NotImported, Recording};
 
 /// 40 dB over full level. No recording is that loud, and a damaged one can be: a few wrong bytes make any number at all.
@@ -32,6 +34,8 @@ pub struct Importer {
     pub fresh: Fresh,
     /// For a path that begins with `~/`.
     pub home: Option<PathBuf>,
+    /// The folders that a person picked.
+    pub folders: Option<Arc<Browser>>,
 }
 
 impl tools::Importer for Importer {
@@ -46,6 +50,17 @@ impl tools::Importer for Importer {
         })?;
         let source = Path::new(file).file_name().unwrap_or_default();
         bring_in(open, &source.to_string_lossy(), &self.fresh, is_wanted)
+    }
+
+    fn bring_found(
+        &self,
+        number: u64,
+        is_wanted: &dyn Fn() -> bool,
+    ) -> Result<Imported, (Option<String>, NotImported)> {
+        match &self.folders {
+            Some(folders) => folders.brings_in(number, &self.fresh, is_wanted),
+            None => Err((None, NotImported::NotListed)),
+        }
     }
 }
 

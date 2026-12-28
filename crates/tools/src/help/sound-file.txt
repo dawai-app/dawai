@@ -1,7 +1,9 @@
 Bring a sound file from the Mac into the song, to play it or chop it
-also: import load open wav aiff mp3 flac m4a audio sample recording loop break one shot outside disk folder path sampler
+also: import load open wav aiff mp3 flac m4a audio sample recording loop break one shot outside disk folder folders path sampler own browser
 
-Use only a file that the person asked for or pointed to, and tell them which one you brought in. You can't look through their files, so if you don't have its whole path, ask them for it.
+If the person wants one of their own sounds, look in the folders they added to dawai: `find` with "kind": "folder" gives each sound a number, and `"file": 31` brings that one in. The number is good until dawai is closed.
+
+For any other file you need its whole path. You can't look for it, so ask them. Use only one that they asked for or pointed to. Either way, tell them which one you brought in.
 
 In one edit, this brings in a file and plays it once on a new track:
 

@@ -13,8 +13,10 @@
 .topbar .goto { display: flex; gap: 2px; }
 .topbar .goto .button { min-width: 24px; padding: 0 5px; }
 .goto svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
+.place { display: grid; justify-items: start; min-width: 66px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.position { font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 .position.silent { color: var(--dim); }
+.clock { font-size: var(--text-small); color: var(--dim); }
 .facts { display: flex; }
 .facts .bpm-part { display: flex; align-items: center; }
 .tempo.moved .bpm { min-width: 7ch; font-variant-numeric: tabular-nums; } /* so nothing beside it shifts as it changes */
@@ -44,8 +46,8 @@
 .song-name > .button { max-width: 160px; padding: 0 8px; margin: 0 0 0 -8px; }
 .song-name > .button > .name, .songs-panel .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .songs-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; white-space: normal; }
-.songs-panel .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.songs-panel .names { max-height: 256px; overflow: hidden auto; margin: 0 -8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel .rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; }
+.songs-panel .names { max-height: 256px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .songs-panel .one { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--size-radius); background: none; color: inherit; font: inherit; text-align: left; }
 .songs-panel button.one:not([aria-disabled]):hover { background: var(--lifted); }
 .songs-panel .one:focus-visible { outline-offset: -2px; }
@@ -53,11 +55,12 @@
 .songs-panel .one .dim { flex: none; }
 .songs-panel .one .name { flex: 1; }
 .songs-panel .copy-it { flex: none; display: flex; }
-.songs-panel .names .problem { margin: 0 8px 8px; }
+.songs-panel .rows .problem { margin: 0 8px 8px; }
+.songs-panel .rows > p.dim { margin: 0 8px; }
 .songs-panel p { margin: 0; }
 .songs-panel .field .box { width: 100%; }
 .songs-panel .buttons { display: flex; gap: 8px; }
-.songs-panel .hints { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.songs-panel .hints { display: grid; gap: 6px; }
 .topbar .not-saved { color: var(--ink); }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }

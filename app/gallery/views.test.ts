@@ -195,7 +195,7 @@ test("Cmd . stops the agents, also while typing", async () => {
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
-  await page.setViewportSize({ width: 1268, height: 900 }); // at some other widths one is covered: #1749
+  await page.setViewportSize({ width: 1444, height: 900 }); // at some other widths one is covered: #1749. 176 of it is Master’s column
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
   const covered = () => page.evaluate(() => {
     const e = document.activeElement!, r = e.getBoundingClientRect();
@@ -209,7 +209,7 @@ test("a very full Clips: arrows never land on a clip that's covered", async () =
 
 test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   const { page } = await open("view=Song");
-  const ruler = page.getByRole("slider", { name: "Place in the song" }), at = page.getByRole("timer", { name: "Position" });
+  const ruler = page.getByRole("slider", { name: "Place in the song" }), at = page.locator(".position");
   const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };
   await ruler.focus();
   await reads("ArrowRight", "22.1");
