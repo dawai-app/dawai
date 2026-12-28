@@ -1,5 +1,6 @@
 // The browser: dawai's instruments and effects and the song's samples, each with Add, all of them or one category. An instrument or a
-// sample also has Use, which puts it in place of the chosen track's sound. It says where one will go. Every row has a
+// sample also has Use, which puts it in place of the chosen track's sound; a saved rack's row has no room for it, so
+// there it's only in the menu. It says where one will go. Every row has a
 // menu with all that can be done to it, and a recording's also has Rename and Remove. In a narrow window that menu is
 // where Use and the rest are, and a row has only Add.
 // Pressing a row chooses it and plays it, without putting it in the song. Pressing again, or another row, stops it. A
@@ -245,7 +246,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         ]} />
     );
   };
-  // A press on a saved rack only chooses it: nothing says that it could be heard.
+  // What can be heard is played: see `heard`. Any other saved rack is only chosen.
   const pressRow = (row: Element) => {
     const i = heard.find((i) => `sound-${i.id}` === row.id);
     if (i) return press(i);
@@ -315,16 +316,14 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     const naming = renaming === `rack-${r.saved}` && !r.wrong && !!act.renameSavedRack;
     const id = `rack-${r.saved}`, name = rackName(r), come = rackAdds?.coming.get(r.saved), going = come && come.wrong === undefined ? come : undefined;
     const why = come?.wrong !== undefined ? { text: come.wrong, onClose: () => rackAdds!.close(r.saved) } : refused?.row === id ? { text: refused.text, onClose: () => setRefused(undefined) } : undefined;
-    const use = rackAdds && !r.wrong ? [
-      { name: "Add", label: `Add ${name}`, cannot: noTrack(r), onPress: () => void addRack(r) },
-      ...(has && r.sort === "instrument" ? [{ name: "Use", label: `Use ${name} on ${has.name}`, hint: `Use ${name} on ${has.name}`, onPress: () => void addRack(r, true) }] : []),
-    ] : [];
+    // No Use here, so the name has its room: it's in the menu.
+    const add = rackAdds && !r.wrong ? [{ name: "Add", label: `Add ${name}`, cannot: noTrack(r), onPress: () => void addRack(r) }] : [];
     return (
       <RackRow key={id} rack={r} searching={searching} chosen={chosen?.id === id} refusal={why} coming={!!going}
         says={chosen?.id === id ? says : undefined} plays={chosen?.plays}
         naming={naming ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? act.renameSavedRack!(r.saved, to) : undefined, () => setRenaming(undefined))} /> : undefined}
         actions={naming ? [] : going ? (going.landing ? [] : [{ name: "Cancel", label: `Cancel adding ${name}`, onPress: () => rackAdds!.close(r.saved) }])
-          : [...use, { name: "⋯", label: `${name} menu`, onPress: () => opens(id, here.current!.querySelector(`#sound-${id} .top`)!.lastElementChild!) }]} />
+          : [...add, { name: "⋯", label: `${name} menu`, onPress: () => opens(id, here.current!.querySelector(`#sound-${id} .top`)!.lastElementChild!) }]} />
     );
   };
   // Among the song's own recordings. While something else is shown, they're under it.
@@ -438,7 +437,8 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
           <Field search hideLabel label="Search sounds" placeholder="Search sounds" value={text} problem={searching && "wrong" in got ? got.wrong : undefined} onChange={(text) => setSearch({ text })} />
         </div>}
         <Choices label="Show" options={CATEGORIES.filter((c) => (c !== "Folders" || folders) && (c !== "Racks" || song.savedRacks))} value={only} onChoose={show} />
-        {only !== "Effects" && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && only === "Folders" ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Adds a new track"}</p>}
+        {/* Over the list of folders there's nothing to add. */}
+        {only !== "Effects" && !(only === "Folders" && !inside && !sought) && <p className="goes" role="status">{to ? `Adds to ${to.name}` : has && (only === "Folders" || only === "Racks") ? `Add makes a new track. Right-click to use it on ${has.name}.` : has ? <><span className="wide"><span>Use puts it on {has.name}.</span> <span>Add makes a new track.</span></span><span className="narrow">Add makes a new track. Right-click to use it on {has.name}.</span></> : "Add makes a new track."}</p>}
         {found.some((i) => i.group === "Effects") && <p className="effects-go" role="status">{end ? `Effects go at ${end}` : "Effects: select a track first."}</p>}
       </div>
       {only === "Folders" ? inFolders

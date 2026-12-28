@@ -4,7 +4,6 @@
 /* The headings of these two lists are those of the other tabs, and what one belongs to stands dim beside it. */
 :is(.sounds, .modules) .day { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; font-size: var(--text-body); font-weight: var(--weight-strong); }
 :is(.sounds, .modules) .day .where { font-weight: var(--weight-normal); }
-.sounds .import { margin: 6px 0 0; }
 .sounds .line.arriving .what .name { display: block; }
 .sounds .line.arriving:is(:hover, :focus-visible, :has(:focus-visible)) { background: var(--raised); }
 /* What's said while a file is held over the window: on the track it would go on, or else at the bottom. It takes no pointer,
@@ -22,7 +21,11 @@
 .sounds .what .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong, 600); }
 .sounds .what .dim { max-width: 100%; }
 .sounds .what .renaming { flex: 1; min-width: 0; }
-.sounds .what .rename { margin-left: 0; } /* the panel would cut its edge off */
+/* The panel would cut its edges off, so it and the keyboard's ring stay inside the row. A refused name's red edge is at the
+   very edge, so there the ring stands within it. */
+.sounds .what .rename { box-sizing: border-box; margin-left: 0; }
+.sounds .what .rename:focus-visible { outline-offset: -2px; }
+.sounds .what .rename[aria-invalid]:focus-visible { outline-offset: -4px; }
 /* A search's row says more, what it is too, so that goes under the name. */
 .sounds .found .line.flat .top .what { flex-direction: column; gap: 0; align-items: flex-start; }
 .sounds .found .what > * { max-width: 100%; }

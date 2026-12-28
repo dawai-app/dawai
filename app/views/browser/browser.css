@@ -42,12 +42,10 @@
 .sounds-foot .heard-wave i { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: var(--ink); }
 .sounds-foot .heard-wave i[data-at="0"] { margin-left: 0; }
 
-/* A saved rack: what's inside gives way, and who saved it is always whole. */
+/* A saved rack: what's inside gives way first, then who saved it, and its name last. */
 .sounds li[id^="sound-rack-"] .top .what { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .sounds li[id^="sound-rack-"] .what > .name { flex: 0 1 auto; min-width: 2ch; overflow: hidden; text-overflow: ellipsis; }
 .sounds .line.flat[id^="sound-rack-"] .what > .dim.holds { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sounds .line.flat[id^="sound-rack-"] .what > .dim.by, .sounds .line.flat[id^="sound-rack-"] .what > .dim.coming, .sounds li[id^="sound-rack-"] .what > .cant { flex: none; }
+.sounds .line.flat[id^="sound-rack-"] .what > .dim.by { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sounds .line.flat[id^="sound-rack-"] .what > .dim.coming, .sounds li[id^="sound-rack-"] .what > .cant { flex: none; }
 .sounds li[id^="sound-rack-"] .what > .cant { color: var(--alarm); }
-/* Three buttons stand close here, so that "Playing" is whole beside the name. */
-.sounds li[id^="sound-rack-"] .top > .button { min-width: var(--size-small); padding: 0 4px; }
-.sounds .line[id^="sound-rack-"] .top .button + .button { margin-left: 0; }

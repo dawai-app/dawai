@@ -83,7 +83,7 @@ test("with no tracks, Search sounds opens the list, and it can all be done and u
   await inTheField(page);
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Saw/);
-  assert.equal(await goes(page), "Adds a new track");
+  assert.equal(await goes(page), "Add makes a new track.");
   await clean(page);
   await page.keyboard.press("Escape");
   assert.match(await focused(), /Search sounds/, "back where it was");
@@ -329,7 +329,7 @@ test("Use puts another sound on the chosen track, one after the other, and each 
   await clean(page);
   await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.id !== "main" ? [{ remove: t.id }] : []))));
   await settled(page);
-  assert.equal(await goes(page), "Adds a new track");
+  assert.equal(await goes(page), "Add makes a new track.");
   assert.equal(await uses(), 0);
   assert.deepEqual(faults, []);
 });

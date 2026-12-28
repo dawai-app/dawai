@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
-import { theGallery } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = racked();
@@ -102,10 +102,27 @@ const press = async (page: Page, saved: number, button: string | RegExp) => {
 
 test("Use has dawai bring it for the track, and one edit puts it in place of the sound", async () => {
   const { page, faults } = await openRacks("Song");
-  await press(page, 3, "Use Growl on Bass");
+  // Its row has no Use, so the name has its room.
+  await row(page, 3).locator(".name").click();
+  assert.deepEqual(await row(page, 3).getByRole("button").allInnerTexts(), ["Add", "⋯"]);
+  await row(page, 3).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Use on Bass" }).click();
   await says(page, /Bass now plays Growl/);
   assert.deepEqual(await brought(page), [{ saved: 3, instead: ids.bass }]);
   assert.deepEqual(await steps(page), [{ do: "add_sound", saved: 3, as: "?new", to: ids.bass, instead: true }]);
+  assert.deepEqual(faults, []);
+});
+
+/** Whether all of it is shown. */
+const whole = (page: Page, saved: number, what: string) => row(page, saved).locator(what).evaluate((e) => e.scrollWidth <= e.clientWidth);
+
+test("in a narrow browser what's inside and who saved it give way before a rack's name", async () => {
+  const { page, faults } = await openRacks("Song");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await row(page, 4).locator(".name").click();
+  await settled(page);
+  assert.ok(await whole(page, 4, ".name"), "“Wide echo” is whole");
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 

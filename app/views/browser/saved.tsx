@@ -37,8 +37,8 @@ export function RackRow({ rack, searching, chosen, coming, says, plays, naming, 
           : coming ? <span className="dim coming">Adding…</span>
           : says ? <span className={plays ? "says" : "says dim"}>{says}</span>
           : <span className="dim holds" data-hint={holds}>{searching ? `${kind} · ${holds}` : holds}</span>}
-        {/* Left out while it comes: there's no room for both, and "by Moss" is never cut. */}
-        {rack.by !== undefined && !cant && !coming && !naming && <span className="dim by">by {rack.by}</span>}
+        {/* Left out while it comes: there's no room for both. */}
+        {rack.by !== undefined && !cant && !coming && !naming && <span className="dim by" data-hint={`by ${rack.by}`}>by {rack.by}</span>}
         {chosen && <i data-chosen hidden />}
         {coming && <i data-coming hidden />}
       </>}
