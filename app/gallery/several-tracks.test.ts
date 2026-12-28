@@ -26,15 +26,20 @@ async function open(view: string, scene = "sends") {
   const id = (name: string) => tracks.find((t) => t.name === name)!.id;
   /** A track's name in a part of the window. */
   const name = (track: string, within = "main") => page.locator(`${within} [data-select="track:${id(track)}"]`).first();
-  return { page, faults, id, name, tracks };
+  /** The mixer is a press of X away, in the panel below. A press on a name there opens the track in its place. */
+  const show = async (part: string) => {
+    if (part !== ".mx" || await page.locator(".mx").count()) return;
+    await page.keyboard.press("x");
+    await page.locator(".mx").waitFor();
+  };
+  return { page, faults, id, name, show, tracks };
 }
 
 for (const [view, parts] of [["Song", [".head", ".mx"]], ["Clips", [".clips .names"]], ["Sound", [".graph-rail", ".mx"]]] as const) {
   test(`Shift-click on a name selects the track in ${view}, a plain press selects nothing, and Escape lets go`, async () => {
-    const { page, faults, id, name } = await open(view);
+    const { page, faults, id, name, show } = await open(view);
     for (const part of parts) {
-      // The mixer is a press of X away, in the panel below.
-      if (part === ".mx" && !(await page.locator(".mx").count())) await page.keyboard.press("x");
+      await show(part);
       await shift(name("Bass", part));
       assert.deepEqual(await selected(page), [id("Bass")]);
       assert.equal(await bar(page).count(), 0, "one alone needs no bar");
@@ -54,6 +59,7 @@ for (const [view, parts] of [["Song", [".head", ".mx"]], ["Clips", [".clips .nam
     }
     // The chosen track, the first, has a mark of its own, which gives way to the selected edge.
     for (const part of parts) {
+      await show(part);
       const first = name("Bass", part);
       await shift(first);
       assert.match(await first.evaluate((e) => getComputedStyle(e).boxShadow), / 0px 0px 0px 2px inset$/, `${part}: the chosen one, selected`);
