@@ -3,12 +3,14 @@
 //! 1. Numbers are set aside before they're given out.
 //! 2. Someone new, or a new name, is written before their change.
 //! 3. A change goes at the end of the history.
-//! 4. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
+//! 4. Lines beside the history come after the change they name.
+//! 5. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
 //!
 //! Anything that fails can be asked for again: nothing counts as written until all of it is on disk.
+use super::beside::Beside;
 use super::disk::{Disk, half, swap_in};
 use super::text::{put_change, put_people, put_record};
-use super::{HISTORY, NUMBERS, PEOPLE, SONG, VERSION, is_full};
+use super::{BESIDE, HISTORY, NUMBERS, PEOPLE, SONG, VERSION, is_full};
 use crate::aside::Numbers;
 use crate::{Change, People, Records};
 use std::io::{self, Write};
@@ -28,6 +30,9 @@ pub(super) struct Start {
     pub people: People,
     /// What was there for them and couldn't be read, to be kept beside the new one.
     pub people_unread: Option<Vec<u8>>,
+    pub beside: Beside,
+    /// The same for the lines beside the history.
+    pub beside_unread: Option<Vec<u8>>,
 }
 
 /// A history that isn't right, or that may not all be on disk.
@@ -50,6 +55,8 @@ pub(super) struct Writer<D> {
     done: u64,
     /// The edition of the people that's certain to be on disk, if any is.
     people_saved: Option<u64>,
+    /// The edition of the lines beside the history that's on disk, or that isn't to be written.
+    beside_saved: u64,
 }
 
 pub(super) fn history_starts(after: u64) -> Vec<u8> {
@@ -64,6 +71,7 @@ impl<D: Disk> Writer<D> {
             done: start.last,
             synced: false,
             people_saved: None,
+            beside_saved: start.beside.edition(),
             now: start,
         }
     }
@@ -79,6 +87,8 @@ impl<D: Disk> Writer<D> {
             mend: None,
             people: People::default(),
             people_unread: None,
+            beside: Beside::default(),
+            beside_unread: None,
         };
         let mut writer = Writer::new(disk, start);
         writer.set_aside(numbers)?;
@@ -155,6 +165,40 @@ impl<D: Disk> Writer<D> {
         self.disk.sync_names("")
     }
 
+    pub fn beside(&self) -> &Beside {
+        &self.now.beside
+    }
+
+    /// The lines beside the history as they are now. They're written when that's asked for.
+    pub fn set_beside(&mut self, beside: Beside) {
+        self.now.beside = beside;
+    }
+
+    pub fn beside_saved(&self) -> u64 {
+        self.beside_saved
+    }
+
+    pub fn beside_is_behind(&self) -> bool {
+        self.beside_saved != self.now.beside.edition() || self.now.beside_unread.is_some()
+    }
+
+    /// Writes them, unless they're on disk already or the file is to be left alone. A song that never had any gets no file.
+    pub fn write_beside(&mut self) -> io::Result<()> {
+        if !self.beside_is_behind() {
+            return Ok(());
+        }
+        if !self.now.beside.is_left_alone() {
+            if let Some(old) = &self.now.beside_unread {
+                keep_beside(&mut self.disk, BESIDE, old)?;
+                self.now.beside_unread = None;
+            }
+            let all = self.now.beside.written();
+            swap_in(&mut self.disk, BESIDE, all.as_bytes())?;
+        }
+        self.beside_saved = self.now.beside.edition();
+        Ok(())
+    }
+
     pub fn song_is_behind(&self) -> bool {
         self.now.in_song < self.now.last
     }
@@ -173,7 +217,7 @@ impl<D: Disk> Writer<D> {
             return Ok(());
         }
         // What a crash left half written. It's no use, and takes room.
-        for name in [SONG, HISTORY, NUMBERS, PEOPLE] {
+        for name in [SONG, HISTORY, NUMBERS, PEOPLE, BESIDE] {
             let _ = self.disk.remove(&half(name));
         }
         let Some(mend) = &self.now.mend else {

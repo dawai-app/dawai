@@ -19,7 +19,7 @@ use kit::BLOCK;
 use link::{Saving, Silent, Someone, ToMeasure, TryNote};
 use mac::{Speakers, State};
 use measure::LatelyMeter;
-use song::saving::{Note, Opened, Samples, Saver, Trouble};
+use song::saving::{Beside, BesideLine, Did, Note, Opened, Samples, Saver, Trouble};
 use song::{By, Fact, Id, Kind, People, Records, Refusal, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{BarBeat, Next, Ticks, TimeMap};
 use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all_but, song_id};
@@ -237,6 +237,8 @@ pub struct OpenSong {
     called: presence::Called,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
+    /// The lines for History that are no change to the song. In a song that's in no folder, only for as long as it's open.
+    beside: Beside,
     /// How the last save went, once it's closed.
     closed: Option<Saving>,
     /// What was wrong with it when it was opened, for a person.
@@ -567,6 +569,7 @@ impl OpenSong {
             called: presence::Called::new(),
             agents: Err("dawai is still starting. Try again in a moment.".into()),
             saver: None,
+            beside: Beside::default(),
             closed: None,
             notes: vec![],
             not_remembered: Arc::default(),
@@ -605,6 +608,7 @@ impl OpenSong {
             saver: Some(opened.saver),
             samples: Some(opened.samples),
             notes: opened.notes,
+            beside: opened.beside,
             // An agent goes on from what it had seen. Of one that isn't here that isn't known.
             seen: { opened.people.all().iter() }
                 .filter(|one| one.not_seen > 0)
@@ -1666,6 +1670,28 @@ impl OpenSong {
             // Someone new is on disk before their first change.
             saver.save_people(&self.known);
             saver.save(self.stage.song());
+        }
+    }
+
+    /// Puts a line in History that an agent has just saved a rack to the browser, which called it `rack`. It's no change: it has no
+    /// number, and undo passes over it. The thread that saves the song writes it, and nothing waits for that. If it can't be
+    /// written, the line is there all the same, and it's tried again.
+    ///
+    /// Call it once the rack itself is on disk, and only if the song it was saved from is still the one that's open.
+    pub fn a_rack_was_saved(&mut self, who: &Who, rack: &str) {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let named = self.people.iter().find(|one| one.id == who.id());
+        self.beside.add(BesideLine {
+            after: self.newest(),
+            date: since.map_or(0, |since| since.as_millis() as i64),
+            who: who.clone(),
+            name: named.map(|one| one.name.clone()),
+            did: Did::SavedRack(rack.into()),
+        });
+        // It comes after the change it names.
+        self.save_soon();
+        if let Some(saver) = &mut self.saver {
+            saver.save_beside(&self.beside);
         }
     }
 
@@ -3312,6 +3338,10 @@ impl link::Dawai for OpenSong {
 
     fn people(&self) -> &[Someone] {
         &self.people
+    }
+
+    fn beside(&self) -> &Beside {
+        &self.beside
     }
 
     fn your_name(&self) -> &str {

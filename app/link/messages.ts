@@ -539,6 +539,7 @@ export interface Whole {
   recording?: Recording | null;
   tempo_taken?: TempoTaken | null;
   turned_on?: TurnedOn[];
+  beside?: Beside[];
   given?: Given[];
   players?: PlayerNow[];
   keeps?: ChangeableKeep[];
@@ -656,6 +657,15 @@ export interface TempoTakenNow { is: "tempo_taken"; tempo_taken: TempoTaken | nu
 export interface TurnedOn { id: number; by: string; after: number; track?: Id; ended: { set: Id; field: string; by: string; was: "ramp" | "player" }[]; more_ended?: { ramps: number; players: number }; left: { set: Id; field: string; by: string }[]; more_left?: number }
 /** Only the new ones, oldest first. It comes after the changes, and before the answer. `whole` has the newest 50. */
 export interface TurnedOnNow { is: "turned_on"; turned_on: TurnedOn[] }
+/** A line for History that's no change to the song, so it has no number and no Undo. It's kept with the song, and is there again
+ *  after opening it. `id`: a later line has a higher one, some can be left out, and it's another when the song is opened again.
+ *  `by`: who did it. `name`: what that agent was called then, for when `people` hasn't got them. `after`: the newest change by
+ *  then. `date`: when, as in a change. `saved_rack`: the agent saved a rack to the browser, and this is the rack's name there,
+ *  which can be gone or another by now. */
+export interface Beside { id: number; by: string; name?: string; after: number; date: number; saved_rack: string }
+/** Only the new ones, oldest first. It comes after the changes. `whole` has all that are kept, 200 at most, but none older than
+ *  the oldest change in `happened` if that leaves some out. */
+export interface BesideNow { is: "beside"; beside: Beside[] }
 /** A track whose notes a player gives, on the clip it plays or on the song. One that a player keeps silent is here too. `late`:
  *  what's written plays, because the player's loop isn't ready yet, and it keeps its place. */
 export interface Given { track: Id; player: Id; late?: true }
@@ -884,6 +894,7 @@ export type FromDawai =
   | RecordingNow
   | TempoTakenNow
   | TurnedOnNow
+  | BesideNow
   | GivenNow
   | NotLoadedNow
   | FailedNow
