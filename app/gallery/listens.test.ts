@@ -52,13 +52,13 @@ test("a device that follows a track says which, and Change…, Remove and Sidech
   await name(page, "Drums").click();
   await which.getByRole("menuitem", { name: "Kick" }).click();
   await page.getByRole("button", { name: "Sidechain: Drums: Kick, Compressor" }).waitFor();
-  assert.equal(await page.locator(".about-bar.ask").count(), 0);
+  await page.locator(".about-bar.ask").waitFor({ state: "detached" });
   // All of Drums, and then what dawai refuses is said in the bar, and the picking goes on.
   await change(page, "Compressor");
   await name(page, "Drums").click();
   await page.getByRole("menuitem", { name: "All of Drums" }).click();
   await page.getByRole("button", { name: "Sidechain: Drums, Compressor" }).waitFor();
-  assert.equal(await page.locator(".about-bar.ask").count(), 0);
+  await page.locator(".about-bar.ask").waitFor({ state: "detached" });
   await change(page, "Compressor");
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle: Bass > Drums > Bass" }; });
   await name(page, "Drums").click();
