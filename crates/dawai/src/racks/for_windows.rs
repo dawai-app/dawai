@@ -79,15 +79,14 @@ impl Racks {
                         Ok(to_save) => to_save,
                         Err(Refusal { wrong, fix, .. }) => return no(wrong, &fix),
                     };
-                    let name = to_save.rack.name.clone();
-                    match racks.save(to_save) {
+                    match racks.save_or_say(to_save) {
                         Ok(went) => SongsWent::Saved(link::RackSaved {
                             number: went.number,
                             name: went.name,
                             beside: went.beside,
                             without: went.without,
                         }),
-                        Err(why) => no(format!("{name} isn't saved: {why}"), what_helps(&why)),
+                        Err(tools::Refusal { wrong, fix }) => no(wrong, &fix),
                     }
                 })
             }
@@ -126,6 +125,15 @@ impl Racks {
                 Err(why) => not_done(why, "replaced"),
             }),
         }
+    }
+
+    /// [Saves](Self::save) one. If that fails, this is what whoever asked is told, a person or an agent.
+    pub(super) fn save_or_say(&self, to_save: RackToSave) -> Result<IsSaved, tools::Refusal> {
+        let name = to_save.rack.name.clone();
+        let went = self.save(to_save);
+        went.map_err(|why| {
+            tools::Refusal::new(format!("{name} isn't saved: {why}"), what_helps(&why))
+        })
     }
 
     /// Gets one ready to come into a song. It's quick.

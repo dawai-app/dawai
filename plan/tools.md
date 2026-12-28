@@ -257,7 +257,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 ### Saved racks
 
-Agents find the racks that a person saved and add them (#1913). They can't save, rename, replace or remove one.
+Agents find the racks that are saved and add them (#1913), and save new ones (#1914). They never rename, replace or remove one, not even their own: no tool has a way to.
 
 - **`saved` is a name or a number.** A text is always the whole name, whatever is in it, such as a slash. One that's written exactly alike comes first, then capitals don't matter. If two still fit, it's refused with the number of each. A number is always a number.
 - **It's the window's own way.** The recordings are copied, and checked, on the thread that reads files for agents. Then one ordinary edit uses them, with one undo, that waits or lands as any other.
@@ -408,12 +408,15 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them. It also names the running players, because the file only has what they gave where that was kept |
 | `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export of its own that's still going. The person can cancel anyone's, and then the reply to whoever asked for it says so, and `list` too |
+| `save rack` | `name`, the rack, such as `bass/growl` | A new saved rack, with the agent's name on it |
 
 - **The song that's opened is open for everyone,** paused, and silent until the person presses Play there, also if they had pressed it in the song before. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
 - **The person can do the same in the window,** by the same rules, but for the two that keep an agent from it: they may always.
 - **The song before is saved first.** If it can't be, it stays open, and the reply says why.
 - **If the song changes while it's being copied,** the copy isn't opened. The reply says that it's there and what it's called. Otherwise somebody's last change would seem to vanish.
+- **`save rack` puts a copy of a rack in the browser,** for every song, by the same code as "Save to browser" in the window ([song-format.md](song-format.md#a-saved-rack)). It isn't an edit: the song doesn't change, and `undo` doesn't take it back. So an agent does it only if the person asked for it or agreed. A name that's taken gets a number, and the reply says which name it got and what stayed behind.
+- **The rack is saved first, then its line in History.** Without a rack there's no line. If another song was opened meanwhile, the rack stays without a line, and the reply says so. If only the line can't be written, it shows all the same and is tried again, and the person sees that the disk has trouble. A person's own save gets no line.
 - **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.
 - **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.

@@ -98,6 +98,11 @@ fn every_project_call_in_the_help_works() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
+    // The page "rack" saves this one.
+    fern.does(
+        "edit",
+        json!({"steps": [{"group": ["bass/duck"], "name": "Growl"}]}),
+    );
     let mut tried = 0;
     for page in tools::pages() {
         for example in page.examples() {

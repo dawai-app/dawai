@@ -270,6 +270,14 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(move |is_wanted| comes.for_an_agent(is_wanted)))
     }
 
+    fn saves_rack(&self, rack: Id, name: &str) -> Result<tools::SavesRack, tools::Refusal> {
+        self.saves_rack(rack, name)
+    }
+
+    fn a_rack_was_saved(&mut self, who: &Who, rack: &str) {
+        self.a_rack_was_saved(who, rack);
+    }
+
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.reads_files()?.ask(job);
         Ok(())

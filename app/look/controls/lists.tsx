@@ -247,7 +247,7 @@ export function Blank({ title, children, action, more, failed, aloud = failed, w
     <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={aloud ? "alert" : undefined}>
       <h3>{title}</h3>
       {children && <div className="dim">{children}</div>}
-      {(action || more) && <span className="buttons">{[action ?? []].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}{more}</span>}
+      {(action || more) && <span className="buttons">{[action ?? []].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} label={a.label} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}{more}</span>}
     </div>
   );
 }
