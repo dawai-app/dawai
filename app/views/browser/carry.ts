@@ -9,7 +9,7 @@ import { channels, type Song, type Track } from "../model.ts";
  *  for one that's to be made. */
 export interface Drop { to?: string; instead?: boolean; place?: Place; row?: string }
 
-export type Sort = "effect" | "sample" | "instrument";
+export type Sort = "effect" | "sample" | "instrument" | `rack ${"effect" | "control" | "instrument"}`;
 
 /** It has no sound of its own, and others play through it. */
 const playsOthers = (t: Track) => !t.free && !t.nodes.some((n) => n.holds || !n.takes);
@@ -17,7 +17,8 @@ const playsOthers = (t: Track) => !t.free && !t.nodes.some((n) => n.holds || !n.
 export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }, drop: (at: Drop) => void): Aim {
   const under = document.elementFromPoint(pointer.x, pointer.y);
   if (!under) return {};
-  const effect = sort === "effect";
+  // A rack of effects, or of only controls, goes where an effect does. An instrument rack goes where an instrument does.
+  const rack = sort.startsWith("rack "), effect = sort === "effect" || sort === "rack effect" || sort === "rack control";
   const button = under.closest("button");
   if (button && ["+ Track", "Add a track"].includes(button.textContent!)) {
     return effect ? { says: "Effects need a track", cannot: true, over: button } : { says: "New track", over: button, go: () => drop({}) };
@@ -31,7 +32,14 @@ export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }
   // left, so it's marked by itself.
   const columns = !patch && !named.matches(".mx-to") && named.closest(".clips, .mx");
   const mark: Aim = columns ? { around: around(columns, named, track.id) } : { over: named };
+  // It has no place in the sound, so no line is shown.
+  if (sort === "rack control") return { says: `To ${track.name}`, ...mark, go: () => drop({ to: track.id }) };
   if (effect) {
+    // A rack can't go into a Notes box or another rack: the line stands before or after it.
+    if (rack) {
+      const nearest = graph && nearestPlace(graph, track, NEW, pointer, false, undefined, true);
+      return { says: `To ${track.name}`, ...(nearest ? { line: nearest.line, over: nearest.ground } : mark), go: () => drop({ to: track.id, place: nearest?.place }) };
+    }
     // An open rack is drawn as a frame with its devices beside it, so there are places between them.
     const open = (rack: string) => !!graph!.querySelector(`[data-rack][data-box-id="${CSS.escape(rack)}"]:not([data-part])`);
     const nearest = graph && nearestPlace(graph, track, NEW, pointer, false, open);
@@ -42,7 +50,11 @@ export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }
   // An empty slot gets the sample and a clip that plays it.
   const slot = sort === "sample" && free ? under.closest<HTMLElement>(".clips [data-slot]") : null, r = Number(slot?.dataset.slot!.split(":")[1]);
   if (slot && !clips[r] && !lingering?.some((l) => l.slot === r)) return { says: `New clip on ${track.name}`, over: slot, go: () => drop({ to: track.id, row: song.rows?.[r]?.id ?? "new" }) };
-  return { says: free ? `To ${track.name}` : `Replaces the sound on ${track.name}`, ...mark, go: () => drop({ to: track.id, instead: !free }) };
+  // An instrument rack takes the place of the rack that the sound is in, with its effects, and of every other sound.
+  const sounds = track.nodes.filter((n) => !n.inside && (n.holds || !n.takes)), within = rack ? sounds.find((n) => n.rack !== undefined)?.rack : undefined;
+  const old = song.racks?.find((r) => r.id === within)?.name, more = new Set(sounds.filter((n) => n.rack !== within).map((n) => n.rack ?? n.id)).size;
+  const replaces = old === undefined ? "the sound" : `${old}${more ? ` and ${more} more` : ""}`;
+  return { says: free ? `To ${track.name}` : `Replaces ${replaces} on ${track.name}`, ...mark, go: () => drop({ to: track.id, instead: !free }) };
 }
 
 /** The room a track's column takes, as far as it's seen: what has scrolled away, or given way in a low window, isn't

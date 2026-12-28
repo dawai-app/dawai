@@ -1,5 +1,5 @@
 // The saved racks in the browser: a row for each, under what kind it is.
-import { Icon, Row, type RefusalProps } from "../../look/index.ts";
+import { Icon, Row, type Action, type RefusalProps } from "../../look/index.ts";
 import type { SavedRack } from "../../link/messages.ts";
 import { begins, isShort } from "../short.ts";
 
@@ -21,19 +21,24 @@ export function headings(all: readonly SavedRack[]): [string, SavedRack[]][] {
   ] as [string, SavedRack[]][]).filter(([, rows]) => rows.length);
 }
 
-export function RackRow({ rack, searching, chosen, refusal, onMenu }: { rack: SavedRack; searching: boolean; chosen: boolean; refusal?: RefusalProps; onMenu: () => void }) {
+/** `coming`: it's on its way into the song. */
+export function RackRow({ rack, searching, chosen, coming, refusal, actions }: { rack: SavedRack; searching: boolean; chosen: boolean; coming: boolean; refusal?: RefusalProps; actions: Action[] }) {
   const name = rackName(rack), holds = rack.holds?.join(", "), kind = rack.sort === "instrument" ? "Instrument rack" : "Effect rack";
+  // Why it can't be used may be cut short in the row, so the bar at the bottom says it whole.
+  const cant = rack.wrong === "newer" ? "Needs a newer dawai" : rack.wrong && "Can’t be read";
   return (
-    <Row id={`sound-rack-${rack.saved}`} flat title="" past={rack.wrong === "newer"} hint={name} refusal={refusal}
+    <Row id={`sound-rack-${rack.saved}`} flat title="" past={rack.wrong === "newer"} hint={cant ?? name} refusal={refusal}
       what={<>
         <Icon name="rack" />
-        <span className="name" data-hint={name}>{name}</span>
-        {rack.wrong === "newer" ? <span className="dim">Needs a newer dawai</span>
-          : rack.wrong ? <span className="cant">Can’t be read</span>
+        <span className="name" data-hint={cant ?? name}>{name}</span>
+        {cant ? <span className={rack.wrong === "newer" ? "dim" : "cant"} data-hint={cant}>{cant}</span>
+          : coming ? <span className="dim coming">Adding…</span>
           : <span className="dim holds" data-hint={holds}>{searching ? `${kind} · ${holds}` : holds}</span>}
-        {rack.by !== undefined && !rack.wrong && <span className="dim by">by {rack.by}</span>}
+        {/* Left out while it comes: there's no room for both, and "by Moss" is never cut. */}
+        {rack.by !== undefined && !cant && !coming && <span className="dim by">by {rack.by}</span>}
         {chosen && <i data-chosen hidden />}
+        {coming && <i data-coming hidden />}
       </>}
-      actions={[{ name: "⋯", label: `${name} menu`, onPress: onMenu }]} />
+      actions={actions} />
   );
 }
