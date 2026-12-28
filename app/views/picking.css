@@ -1,8 +1,0 @@
-/* While picking what’s connected to what. */
-/* While picking: what can't be moved has its dial faded, and its words stay readable. Why a pick was refused stands under
-   what's asked. */
-.frame.picking .knob[data-pick="cannot"] { opacity: 1; }
-.frame.picking .knob[data-pick="cannot"] .face, .frame.picking .knob.holds > * { color: var(--dim); }
-.frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
-.view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
-.pickbar .refused { display: block; font-weight: 400; }
