@@ -449,9 +449,15 @@ test("a rack's knob is pinned from its menu, is in the track's colour in Pinned,
 test("with a rack or a device in one chosen, the views change and the rack goes, and the window stays", async () => {
   type Ids = typeof ids;
   const goes = (page: Page, view: string) => page.getByRole("tab", { name: view, exact: true }).click().then(() => settled(page));
+  /** A newer browser answers this with a promise. Here it does in any. */
+  const promises = (page: Page) => page.evaluate(() => {
+    const was = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how?: boolean | ScrollIntoViewOptions) { was.call(this, how); return Promise.resolve(); } as typeof was;
+  });
   /** A view with the rack asked for by "Show its rack", which chooses it below or in the graph. */
   const shown = async (view: string) => {
     const opened = await gallery.open(`view=${view}&pretend=racks&selected=${ids.bass}`), { page } = opened;
+    await promises(page);
     const knob = page.getByRole("region", { name: "Pinned" }).locator(`.macro[data-macro="${ids.dirt}"]`).getByRole("slider");
     await page.evaluate((dirt) => (window as unknown as Its).pretend.by("a2", { set: dirt, field: "pinned", now: true }), ids.dirt);
     await knob.click({ button: "right" });
@@ -479,6 +485,20 @@ test("with a rack or a device in one chosen, the views change and the rack goes,
     await name(page, ids.eq).click();
     for (const to of [...views, ...views].filter((v) => v !== from)) await goes(page, to);
     await stays(at, `a device inside, from ${from}`);
+  }
+  // From its card in "Whole song", and away three ways.
+  for (const [how, leaves] of [
+    ["to Clips", (page: Page) => goes(page, "Clips")],
+    ["to Song", (page: Page) => goes(page, "Song")],
+    ["to another track", (page: Page) => page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name: /^Bass(,|$)/ }).click()],
+  ] as const) {
+    const at = await gallery.open("view=Sound&pretend=racks"), { page } = at;
+    await promises(page);
+    await page.getByRole("tab", { name: "Whole song" }).click();
+    await page.locator(`.song-card [data-box-id="${ids.glue}"] [data-item]`).click();
+    await rack(page, ids.glue).waitFor();
+    await leaves(page);
+    await stays(at, `from its card, ${how}`);
   }
   const takenApart = ({ eq, echo, dirt, space, growl }: Ids) => {
     const p = (window as unknown as Its).pretend, free = [eq, echo, dirt, space].map((id) => ({ set: id, field: "rack", was: growl, now: undefined }));
