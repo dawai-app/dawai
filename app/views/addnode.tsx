@@ -6,7 +6,7 @@ import { begins, isShort } from "./short.ts";
 import type { Act, Channel, Master, Module, Node, PlaceFor, Song } from "./model.ts";
 
 const WHOLE = "The whole track";
-const GROUPS = [["source", "Makes sound"], ["effect", "Changes sound"], ["control", "Moves settings"]] as const;
+const GROUPS = [["source", "Instruments"], ["effect", "Effects"], ["control", "Modulation"]] as const;
 
 /** The box that another takes the place of, what it is, and the Notes box it's in. */
 export interface Changing { id: string; name: string; is: string; kind: Module["kind"]; inside?: string }

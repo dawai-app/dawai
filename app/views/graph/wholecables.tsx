@@ -54,13 +54,16 @@ function find(all: HTMLElement, song: Song, channels: readonly Channel[], heard:
   for (const t of channels) {
     const from = cards.get(t.id);
     if (!from) continue;
+    // With no output, a send is all that's heard of it, so it's drawn as one.
+    const output = t.goes?.some((g) => !g.send);
     for (const g of t.goes ?? []) {
+      const send = !!g.send && !!output;
       const to = cards.get(g.to);
       if (!to) continue;
       const hub = from.column > 0, y = (from.name.top + from.name.bottom) / 2, end = hub ? from.box.right : places[0]!.right;
-      const x = to.box.left, at = (to.name.top + to.name.bottom) / 2 + (g.send ? 7 : 0);
+      const x = to.box.left, at = (to.name.top + to.name.bottom) / 2 + (send ? 7 : 0);
       // A send leaves a few pixels under the output and runs beside it, so that both can be followed.
-      const out = g.send ? y + SEND : y;
+      const out = send ? y + SEND : y;
       let d = `M${hub ? from.box.right : from.name.left + 20} ${out}H${end}`;
       const between = places.slice(from.column + 1, to.column), under = Math.max(0, ...between.map((p) => p.bottom));
       if (between.length && y < under) {
@@ -70,7 +73,7 @@ function find(all: HTMLElement, song: Song, channels: readonly Channel[], heard:
         const pull = Math.max(30, Math.min(60, Math.abs(x - end) / 2));
         d += `C${end + pull} ${out} ${x - pull} ${at} ${x} ${at}`;
       }
-      found.push({ kind: g.send ? "send" : "out", from: t.id, to: g.to, d, colour: t.colour, idle: !heard.has(t.id), waits: waits(t) || waits(by.get(g.to)) });
+      found.push({ kind: send ? "send" : "out", from: t.id, to: g.to, d, colour: t.colour, idle: !heard.has(t.id), waits: waits(t) || waits(by.get(g.to)) });
     }
   }
   // Who listens to whom, from the name down the left edge and between the rows.

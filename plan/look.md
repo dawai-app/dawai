@@ -115,7 +115,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **Song is zoomed and scrolled** under its names and ruler, which stay put. The Grid is beside the ruler and never moves, and "Show all" shows after it while there's more to see. While the playhead is out of view, "‹ Bar 17" or "Bar 17 ›" at the ruler's edge leads back to it. There are always 8 empty bars after the end, and the playhead turns the page. A clip that runs past the edge has no corners there, and a small mark at its foot is where it repeats. One that's waiting to land has a dashed edge.
 - **Clips:** a column for each track, with its clips, Stop, Output, sends, pan, level, Mute and Solo, and "+ Track" after the last. The scenes are named at the left, with "+ Scene" and "Stop all", and read aloud as "Launch scene 2". Master is a column at the right. Names stay at the top, scenes at the left, and stops and levels at the bottom, however far it scrolls.
 - **Sound:** the tracks' names at the left, with "+ Track" and Master at the foot, and the chosen track's graph. It ends in "Level": level, pan, Mute, Solo, sends and Output; Master's ends in "Output", with its level and loudness. A send is a knob there and in the mixer, not a device. "Automation…" on a knob, level, pan or send here goes to Song, with the track's panel open at Automation, the lane in sight and the keyboard on it. The song plays on, the timeline doesn't jump, and `3` leads back to the same track's graph. Above the graph: "Track" or "Whole song", the name, "+ Add", "Group into rack" and the zoom.
-  - **Whole song** is every track's devices in a row, on the way to its bus, its sends and Master. A thick cable is the output, a thin one a send.
+  - **Whole song** is every track's devices in a row, on the way to its bus, its sends and Master. A thick cable is the output, a thin one a send, but a send that's a track's only way out is drawn as its output. The line above starts where it does under "Track". A rack with some devices new has its edge whole and a small dashed square after its name, and one that's all new is dashed all round.
   - **Under a device** that follows another track stands "Sidechain: Kick".
   - **Pointing at a pinned knob,** or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest.
   - **Devices side by side** that no sound goes between have no cable and a gap. One that isn't joined up says "Not connected" and comes last, with a gap and no cable, or inside the Notes frame after what's joined up there. When no sound gets to a track's level, no thick cable goes there.
@@ -242,6 +242,7 @@ The names, where they differ from what the app said before this design, or are n
 | Connect to… | **Connect…** |
 | (new) the panel under the view | the chosen track’s name, and **Mixer** |
 | (new) the two graphs in Sound | **Track**, **Whole song** |
+| Makes sound, Changes sound, Moves settings (the groups under "+ Add") | **Instruments**, **Effects**, **Modulation** |
 | Your songs | **Songs** |
 | Pick where {device}’s sound should go | **Output of {device}: click a device or Level** |
 | Pick what {name} should move | **Map {name}: click a knob** |
