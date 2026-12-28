@@ -48,6 +48,7 @@ html { overscroll-behavior: none; }
 
 .view { grid-area: view; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; }
 /* A selected track's name has the solid pale edge of everything that's selected. */
-button:is(.track-name, .mx-name)[data-selected][data-selected] { box-shadow: inset 0 0 0 2px var(--ink); border-radius: 5px; }
+button:is(.track-name, .mx-name)[data-selected][data-selected][data-selected] { box-shadow: inset 0 0 0 2px var(--ink); border-radius: 5px; }
 /* Where a name has no room around its letters, the edge stands just off them, and they don't move. */
 .head button.track-name[data-selected], button.mx-name[data-selected] { margin-inline: -5px; padding-inline: 5px; }
+.clips .names button[data-selected] { margin-inline: -3px; padding-inline: 5px; }

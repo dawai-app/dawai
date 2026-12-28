@@ -52,6 +52,13 @@ for (const [view, parts] of [["Song", [".head", ".mx"]], ["Clips", [".clips .nam
       await name("Bass", part).click();
       assert.deepEqual(await selected(page), [], "a plain press on a selected name");
     }
+    // The chosen track, the first, has a mark of its own, which gives way to the selected edge.
+    for (const part of parts) {
+      const first = name("Drums", part);
+      await shift(first);
+      assert.match(await first.evaluate((e) => getComputedStyle(e).boxShadow), / 0px 0px 0px 2px inset$/, `${part}: the chosen one, selected`);
+      await page.keyboard.press("Escape");
+    }
     assert.deepEqual(await edits(page), [], "selecting changes nothing");
     await shift(name("Bass", parts[0]));
     await shift(name("Perc", parts[0]));
