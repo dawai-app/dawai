@@ -168,10 +168,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
    *  rises on one track counts together. It's measured from what's heard. */
   const tooLoud = (steps: readonly Step[]) => {
     const rises = new Map<string, { name: string; by: number; off?: true }>();
+    let loudness = 0; // how many of them are levels or in dB
     for (const step of steps) {
       if (!("set" in step)) continue;
       const node = nodeOf(step.set), s = dawai.known().nodes.find((n) => n.id === node?.is)?.settings.find((x) => `set.${x.id}` === step.field);
       if (!node || !s || (s.unit !== "level" && s.unit !== "db")) continue;
+      loudness++;
       const to = asNumber(s, step.now as Value)!, from = dawai.moving(node.id, s.id) ?? asNumber(s, node.set?.[s.id] ?? s.start)!;
       // Off is as far down as a level goes, and from there any way up is a jump.
       const off = (x: number) => s.unit === "level" && x <= (s.low ?? 0);
@@ -185,7 +187,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     if (no.length > 1) return `Not reset: ${no.length} tracks ${no.every((r) => r.off) ? "are off" : `would be more than ${MOST_LOUDER} dB louder`}.`;
     // Rounded up, so it never says "6 dB" of what's more than that.
     const why = first.off ? `${first.name} is off` : `${first.name} would be ${Math.ceil(first.by - 1e-6)} dB louder`;
-    return `Not reset: ${why}.${steps.length === 1 ? " Type a value instead." : ""}`;
+    return `Not reset: ${why}.${loudness === 1 ? " Type a value instead." : ""}`;
   };
   /** The others that a hand on this one moves along, if it's one of several selected. */
   const movedAlong = (group: string, set: Id, field: string, to: number) => {
