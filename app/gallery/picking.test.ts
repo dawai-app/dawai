@@ -1,0 +1,116 @@
+// Picking what an LFO or a macro moves, and which macro moves a knob: the cable, what's outlined, what Tab reaches, and
+// what the bar at the bottom says.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { theGallery } from "./open.ts";
+import { answered, pretend, type Its } from "./pretending.ts";
+
+const gallery = theGallery();
+const bar = (page: Page) => page.locator(".about-bar.ask");
+const says = (page: Page, text: string) => bar(page).locator("b", { hasText: text }).waitFor();
+const links = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).length);
+const patch = (page: Page) => page.locator(".graph-main .patch");
+const slider = (page: Page, name: string) => patch(page).getByRole("slider", { name, exact: true }).first();
+const cable = (page: Page) => page.locator("svg.hand path").getAttribute("d");
+/** The filter's Cutoff has Energy on it already, and its Resonance nothing. */
+const fromEnergy = async (page: Page) => {
+  await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).click();
+  await page.getByRole("button", { name: "+ Map to…" }).click();
+  await bar(page).waitFor();
+};
+
+test("by mouse: a cable to the pointer, the rest dim, and the bar says what a click does", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend");
+  await fromEnergy(page);
+  await says(page, "Map Energy: click a knob.");
+  assert.equal(await bar(page).locator("p > span").textContent(), "⇧-click for several.");
+  assert.ok(await page.locator("[data-to]").count(), "something is outlined");
+  assert.ok(await page.locator(".topbar [data-dim]").count(), "the rest is dim");
+  assert.equal(await page.locator(".macro [data-from]").count(), 1, "the source has a solid edge");
+  assert.equal(await page.locator(".pickbar").count(), 0);
+  const to = (await slider(page, "Resonance").boundingBox())!;
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+  await says(page, "Energy → Resonance on Filter");
+  assert.match((await cable(page))!, /^M/);
+  await slider(page, "Cutoff").hover();
+  await says(page, "Disconnect Energy from Cutoff on Filter");
+  assert.deepEqual(await problems(page), []);
+  // Shift connects and goes on, and the same knob then takes it off again.
+  await fromEnergy(page);
+  const before = await links(page);
+  await slider(page, "Resonance").click({ modifiers: ["Shift"] });
+  await answered(page);
+  assert.equal(await links(page), before + 1);
+  await bar(page).getByRole("button", { name: "Done" }).waitFor();
+  await slider(page, "Resonance").hover();
+  await says(page, "Disconnect Energy from Resonance on Filter");
+  await slider(page, "Resonance").click();
+  await answered(page);
+  assert.equal(await links(page), before + 2);
+  await bar(page).waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-to], [data-dim], [data-from], [data-shut]").count(), 0, "nothing stays marked");
+  assert.deepEqual(faults, []);
+});
+
+test("by keyboard: Tab and the arrows go only to what can be picked, and Return picks", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend");
+  await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).press("Enter");
+  await page.getByRole("button", { name: "+ Map to…" }).press("Enter");
+  await bar(page).waitFor();
+  const at = () => page.evaluate(() => { const e = document.activeElement!; return e.closest("[data-to]") ? "target" : e.closest(".track-name, .about-bar, .rack-fold, .back, .topbar [role=tablist]") ? "way" : e === document.body ? "page" : e.outerHTML.slice(0, 80); });
+  await page.waitForFunction(() => !!document.activeElement?.closest("[data-to]"));
+  for (let i = 0; i < 40; i++) { await page.keyboard.press("Tab"); assert.match(await at(), /^(target|way|page)$/); }
+  await slider(page, "Resonance").focus();
+  for (let i = 0; i < 12; i++) { await page.keyboard.press(i < 8 ? "ArrowRight" : "ArrowLeft"); assert.equal(await at(), "target"); }
+  await slider(page, "Resonance").focus();
+  await says(page, "Energy → Resonance on Filter");
+  const before = await links(page);
+  await page.keyboard.press("Enter");
+  await answered(page);
+  assert.equal(await links(page), before + 1);
+  await bar(page).waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
+test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned opens for it", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend");
+  const start = async (knob: string) => {
+    await slider(page, knob).focus();
+    await page.keyboard.press("Meta+Enter");
+    await page.getByRole("menuitem", { name: "Map to macro…" }).press("Enter");
+    await bar(page).waitFor();
+  };
+  await page.getByRole("button", { name: /^Pinned/ }).click();
+  await page.locator(".pinned").waitFor({ state: "detached" });
+  await start("Resonance");
+  await says(page, "Map Resonance: click a macro.");
+  assert.equal(await page.getByRole("menu").count(), 0, "no list");
+  await page.waitForFunction(() => !!document.activeElement?.closest(".pinned .macro"));
+  await says(page, "Energy → Resonance on Filter");
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
+  await page.locator(".pinned").waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Resonance");
+  // A new one: made, mapped, and its name is typed next.
+  await start("Resonance");
+  await page.getByRole("button", { name: "Add a macro", exact: true }).hover();
+  await says(page, "New macro → Resonance on Filter");
+  assert.deepEqual(await problems(page), []);
+  await start("Resonance");
+  await page.getByRole("button", { name: "Add a macro", exact: true }).click({ modifiers: ["Shift"] });
+  await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
+  await answered(page);
+  assert.equal(await bar(page).count(), 0);
+  // With no macros left, the bar says so.
+  await page.keyboard.press("Enter");
+  await answered(page);
+  await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "macro" ? [{ remove: x.id as never }] : []))));
+  await answered(page);
+  await start("Resonance");
+  await says(page, "Map Resonance: click + Macro.");
+  await page.waitForFunction(() => !!document.activeElement?.closest(".add-macro"));
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});

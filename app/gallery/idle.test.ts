@@ -34,7 +34,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
 
   await alone.getByRole("button", { name: "Wobble, Not mapped" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Connect…" }).click();
-  await page.getByText("Pick what Wobble should move").waitFor();
+  await page.getByText("Map Wobble: click a knob.").waitFor();
   await settled(page);
   assert.deepEqual(await problems(page), []);
   const compressor = patch.locator("[data-part=chain]", { hasText: "Compressor" });
@@ -46,7 +46,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   await page.locator(".box-panel .back button").click();
   await alone.nth(1).waitFor({ state: "detached" });
   assert.equal(await patch.getByRole("button", { name: "Wobble", exact: true }).count(), 1);
-  assert.equal(await page.getByText("Pick what").count(), 0);
+  assert.equal(await page.locator(".about-bar.ask").count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);
   // The other one can be removed from its menu, like any control. The stand-in can't take a box out, so this is what's asked.

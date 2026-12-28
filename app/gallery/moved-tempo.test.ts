@@ -160,7 +160,7 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   await picks.waitFor();
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
-  await page.locator(".pickbar").waitFor({ state: "detached" });
+  await page.locator(".about-bar.ask").waitFor({ state: "detached" });
   await says(page, /120 bpm 4/);
   // By keyboard: it connects, and opens no panel.
   await pick();
@@ -189,7 +189,9 @@ test("a macro is given the tempo by picking it, and from the panel, and its row 
   // The other way round, from the panel.
   await button(page).click();
   await panel(page).getByRole("button", { name: "Map to macro…" }).click();
-  await page.getByRole("menuitem", { name: "Energy" }).click();
+  await page.locator(".pinned").getByRole("slider", { name: "Energy" }).click();
+  await answered();
+  await page.getByRole("button", { name: /^\d+ mappings?: Energy$/ }).click();
   await row.waitFor();
   await answered();
   assert.deepEqual((await edits()).at(-1), ["tempo", 10]);

@@ -127,9 +127,10 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
     await button(page, "Output of Perc: No output").click();
     await slider(page, "Perc to Echo").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Map to macro…" }).click();
-    await page.getByRole("menuitem", { name: from }).click();
+    // The other way round: the macro is pressed in Pinned, or "+ Macro".
+    await (from === "+ Macro" ? page.getByRole("button", { name: "Add a macro", exact: true }) : page.locator(".pinned").getByRole("slider", { name: from })).click();
   };
-  await move("A new macro");
+  await move("+ Macro");
   await page.getByRole("textbox", { name: "Name of Macro 1" }).waitFor();
   await answered(page);
   assert.deepEqual(await cables(), [["level", 6]], "a level by 6 dB at most");
@@ -139,7 +140,7 @@ test("a send's amount is connected to a macro from its menu, a new one and one t
   await answered(page);
   assert.deepEqual(await cables(), []);
   await move("Energy");
-  await page.getByRole("dialog", { name: "Mappings of Energy" }).getByRole("slider", { name: /Echo/ }).waitFor();
+  await page.locator(".about-bar.ask").waitFor({ state: "detached" });
   await answered(page);
   assert.deepEqual(await cables(), [["level", 6]]);
   assert.deepEqual(await problems(page), []);
