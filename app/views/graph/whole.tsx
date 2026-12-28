@@ -43,6 +43,8 @@ export function WholeSong({ part: { song, now, act, open }, keeping, tracks, sel
       </div>
       {moves.drawn}
     </div>
+    <i className="song-shade left" aria-hidden />
+    <i className="song-shade right" aria-hidden />
     </div>
   );
 }
