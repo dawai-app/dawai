@@ -199,7 +199,7 @@ test("+ Knob makes a knob, and knobs inside the rack are then mapped to it, by k
   await page.locator(".graph-end [role=slider]").first().click({ force: true });
   await bar(page).getByText("Only knobs in this rack.").waitFor();
   // The first one mapped names the knob, and picking goes on.
-  await page.keyboard.press("Enter");
+  await device(page, ids.filter).getByRole("slider", { name: "Cutoff" }).press("Enter");
   await answered(page);
   await bar(page).getByText("Pick what Cutoff should move").waitFor();
   await growl.getByRole("slider", { name: "Cutoff" }).first().waitFor();
