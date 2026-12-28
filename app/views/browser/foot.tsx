@@ -26,7 +26,7 @@ export function Foot({ hint, listened, cannot, onPreview, onStop, children }: {
         <b title={name}>{name}</b>
         {children}
       </div>
-      <div className="shape">{wave && <Shape wave={wave} plays={plays} />}</div>
+      <div className="heard-wave">{wave && <Shape wave={wave} plays={plays} />}</div>
     </div>
   );
 }

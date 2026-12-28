@@ -37,7 +37,7 @@
 .sounds-foot .first b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sounds-foot .first .icon-button { min-width: 28px; padding: 0 6px; }
 .sounds-foot .first .icon { fill: currentColor; }
-.sounds-foot .shape { position: relative; height: 26px; }
-.sounds-foot .shape canvas { display: block; width: 100%; height: 100%; }
-.sounds-foot .shape i { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: var(--ink); }
-.sounds-foot .shape i[data-at="0"] { margin-left: 0; }
+.sounds-foot .heard-wave { position: relative; height: 26px; }
+.sounds-foot .heard-wave canvas { display: block; width: 100%; height: 100%; }
+.sounds-foot .heard-wave i { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: var(--ink); }
+.sounds-foot .heard-wave i[data-at="0"] { margin-left: 0; }
