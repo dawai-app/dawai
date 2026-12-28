@@ -15,7 +15,7 @@ const says = async (page: Page, readings?: Readings) => {
   await frames(page);
 };
 const tile = (page: Page, name: string) => page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name, exact: true });
-const device = (page: Page, name: string) => page.locator(".graph-main [data-box-id] > .node", { has: page.getByRole("button", { name }) }).first();
+const device = (page: Page, name: string) => page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name }) }).first();
 const id = async (page: Page, name: string) => (await device(page, name).locator("xpath=..").getAttribute("data-box-id"))!;
 /** The device is asked for. */
 const watched = (page: Page, device: string) => page.waitForFunction((id) => (window as unknown as Its).pretend.watched.includes(id), device);
@@ -29,7 +29,7 @@ const cut = async (page: Page, of: string, like: [number, number]) => page.waitF
 const meter = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".box-panel .turns-down-meter .words b")?.textContent === words, words);
 
 test("a compressor says how far it turns down: on its picture, in the bar at the bottom and in its panel", async () => {
-  const { page, faults } = await gallery.open("graph&pretend=pictures");
+  const { page, faults } = await gallery.open("view=Sound&pretend=pictures");
   await tile(page, "Bass").click();
   await device(page, "Compressor").waitFor();
   const comp = await id(page, "Compressor");
@@ -46,9 +46,6 @@ test("a compressor says how far it turns down: on its picture, in the bar at the
   await bar(page, "CompressorGain reduction −12.0 dB");
 
   // The keyboard hears it once, when it arrives.
-  await name(page, "Compressor").focus();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowRight");
   await name(page, "Compressor").focus();
   const heard = await name(page, "Compressor").getAttribute("aria-description");
   await says(page, { [comp]: { turned_down: [1, 3] } });
@@ -70,7 +67,7 @@ test("a compressor says how far it turns down: on its picture, in the bar at the
 });
 
 test("a gate is open or closed, a limiter shows the most, and one that's off says so and has no bar", async () => {
-  const { page, faults } = await gallery.open("graph&pretend=pictures");
+  const { page, faults } = await gallery.open("view=Sound&pretend=pictures");
   await tile(page, "Drums").click();
   await device(page, "Gate").waitFor();
   const gate = await id(page, "Gate"), limiter = await id(page, "Limiter");
