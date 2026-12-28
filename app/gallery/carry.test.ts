@@ -120,3 +120,73 @@ test("Add a track takes an instrument as a new track, and no effect", async () =
   assert.deepEqual(await asked(page), [{ do: "add_sound", as: "?new", sound: instrument.id }]);
   assert.deepEqual(faults, []);
 });
+
+const box = async (of: Locator) => (await of.boundingBox())!;
+
+test("the outline round a track in Clips stays round what's seen of its column", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend=large");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  const name = (n: number) => page.locator(".clips .names [data-track-name]", { hasText: new RegExp(`^Track ${n}$`) });
+  // The panel is open, so the mixer under the clips has given way.
+  await name(2).press("Enter");
+  await page.locator(".clips.gave").waitFor();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  const row = await rowOf(page, "effect");
+  await row.waitFor();
+  await settled(page);
+  await hold(page, row, name(1));
+  let around = await box(page.locator(".move-around")), head = await box(name(1));
+  assert.ok(Math.abs(around.x - head.x) < 1 && Math.abs(around.width - head.width) < 1 && Math.abs(around.y - head.y) < 1, JSON.stringify({ around, head }));
+  await clean(page, "over a track in a low window");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  // The last one that's seen at all, scrolled so that only part of it is.
+  const clips = page.locator(".clips"), seen = await box(clips);
+  const cut = await page.evaluate((edge) => [...document.querySelectorAll(".clips .names [data-track-name]")].findIndex((e) => e.getBoundingClientRect().right > edge) + 1, seen.x + seen.width);
+  await clips.evaluate((e, by) => { e.scrollLeft += by; }, (await box(name(cut))).x - (seen.x + seen.width - 80));
+  await settled(page);
+  head = await box(name(cut));
+  assert.ok(head.x + head.width > seen.x + seen.width, "it's cut off at the right");
+  await hold(page, row, name(cut), 20 / head.width);
+  around = await box(page.locator(".move-around"));
+  assert.ok(Math.abs(around.x + around.width - (seen.x + seen.width)) < 1, JSON.stringify({ around, seen }));
+  assert.ok(around.x + around.width <= (await box(page.locator(".clips-master"))).x, "it stays off Master");
+  await clean(page, "over a track that's cut off");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  // And at the left, where the scenes stand over it.
+  await clips.evaluate((e, by) => { e.scrollLeft += by; }, (await box(name(cut))).x - seen.x);
+  await settled(page);
+  const scenes = await box(page.locator(".clips .corner.top"));
+  head = await box(name(cut));
+  assert.ok(head.x < scenes.x + scenes.width, "it's partly under the scenes");
+  await hold(page, row, name(cut), (scenes.x + scenes.width + 40 - head.x) / head.width);
+  around = await box(page.locator(".move-around"));
+  assert.ok(Math.abs(around.x - (scenes.x + scenes.width)) < 1, JSON.stringify({ around, scenes }));
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.deepEqual(faults, []);
+});
+
+test("in the mixer a send's column is outlined by itself, and its name at the left by itself", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=mixing");
+  await page.getByRole("button", { name: "Mixer", exact: true }).click();
+  await page.getByRole("button", { name: "Browser", exact: true }).click();
+  const row = await rowOf(page, "effect"), send = page.locator(".mx-to").first();
+  await row.waitFor();
+  await send.waitFor();
+  await settled(page);
+  const strip = page.locator(`.mx-strip[data-drop-track="${await send.getAttribute("data-drop-track")}"]`);
+  await strip.evaluate((e) => e.scrollIntoView({ inline: "nearest", block: "nearest" }));
+  await hold(page, row, strip.locator(".mx-pan"));
+  const around = await box(page.locator(".move-around")), column = await box(strip);
+  assert.ok(around.width <= column.width + 1 && around.x >= column.x - 1, JSON.stringify({ around, column }));
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await hold(page, row, send);
+  await page.locator(`.mx-to[data-moving-over="can"]`).waitFor();
+  assert.equal(await page.locator(".move-around").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.deepEqual(faults, []);
+});

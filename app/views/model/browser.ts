@@ -1,6 +1,5 @@
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Setting } from "./graph.ts";
-import type { Place } from "../graph/places.ts";
 import type { PickedFolder, SoundInFolder } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
 
@@ -90,7 +89,7 @@ export interface FoldersActs {
   pick: () => void;
   unpickedClosed: () => void;
   refusedClosed: () => void;
-  add: (sound: number, name: string, to?: string, instead?: boolean, place?: Place) => Promise<{ id?: string } | void>;
+  add: (sound: number, name: string, to?: string, instead?: boolean) => Promise<{ id?: string } | void>;
   close: (sound: number) => void;
 }
 export type FoldersHere = FoldersState & FoldersActs;

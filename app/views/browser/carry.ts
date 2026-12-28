@@ -23,9 +23,10 @@ export function aimFor(song: Song, effect: boolean, pointer: { x: number; y: num
   const found = trackAt(under), id = graph?.dataset.graph ?? found?.id, track = id === undefined ? undefined : channels(song).find((t) => t.id === id);
   if (!track) return {};
   const named = patch ?? found!.at;
-  // A column of Clips or of the mixer is drawn as several things, one under another.
-  const columns = !patch && named.closest(".clips, .mx");
-  const mark: Aim = columns ? { around: around([...columns.querySelectorAll(`[data-drop-track="${CSS.escape(track.id)}"]`), named]) } : { over: named };
+  // A column of Clips or of the mixer is drawn as several things, one under another. A send's name stands apart at the
+  // left, so it's marked by itself.
+  const columns = !patch && !named.matches(".mx-to") && named.closest(".clips, .mx");
+  const mark: Aim = columns ? { around: around(columns, named, track.id) } : { over: named };
   if (effect) {
     // An open rack is drawn as a frame with its devices beside it, so there are places between them.
     const open = (rack: string) => !!graph!.querySelector(`[data-rack][data-box-id="${CSS.escape(rack)}"]:not([data-part])`);
@@ -37,8 +38,18 @@ export function aimFor(song: Song, effect: boolean, pointer: { x: number; y: num
   return { says: free ? `To ${track.name}` : `Replaces the sound on ${track.name}`, ...mark, go: () => drop({ to: track.id, instead: !free }) };
 }
 
-/** The room that all of them take together. */
-function around(all: readonly Element[]) {
-  const boxes = all.map((e) => e.getBoundingClientRect()), left = Math.min(...boxes.map((b) => b.left)), top = Math.min(...boxes.map((b) => b.top));
-  return { left, top, width: Math.max(...boxes.map((b) => b.right)) - left, height: Math.max(...boxes.map((b) => b.bottom)) - top };
+/** The room a track's column takes, as far as it's seen: what has scrolled away, or given way in a low window, isn't
+ *  outlined over what stands beside it. */
+function around(columns: Element, named: Element, track: string) {
+  const all = [...columns.querySelectorAll(`[data-drop-track="${CSS.escape(track)}"]:not(.mx-to)`), named];
+  // What isn't shown measures nothing, at the window's corner.
+  const boxes = all.filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+  const views = [columns, named.closest(".mx-tracks") ?? columns].map((e) => e.getBoundingClientRect());
+  // Clips keeps its scenes at the left, over whatever scrolls under them.
+  const scenes = columns.querySelector(".corner")?.getBoundingClientRect();
+  const left = Math.max(Math.min(...boxes.map((b) => b.left)), ...views.map((v) => v.left), scenes?.right ?? 0);
+  const top = Math.max(Math.min(...boxes.map((b) => b.top)), ...views.map((v) => v.top));
+  const right = Math.min(Math.max(...boxes.map((b) => b.right)), ...views.map((v) => v.right));
+  const bottom = Math.min(Math.max(...boxes.map((b) => b.bottom)), ...views.map((v) => v.bottom));
+  return { left, top, width: right - left, height: bottom - top };
 }

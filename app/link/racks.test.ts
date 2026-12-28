@@ -63,3 +63,30 @@ test("a device that's moved out of its rack says which knob lost it", async () =
   await act.box(ids.bass, ids.eq, "earlier");
   assert.equal(said.at(-1)!.text, "Moved EQ. Dirt no longer moves EQ bass.");
 });
+
+test("devices are grouped into a rack, a Notes box's as the whole box", async () => {
+  const { pretend, act, asked, said, ids } = await start();
+  pretend.acts = { did: [{ made: { id: "k900", kind: "rack", in: ids.bass, name: "Rack" } }], ids: { "?rack": "k900" } };
+  assert.equal(await act.group!([ids.saw, ids.filter]), "k900");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "group", as: "?rack", nodes: [ids.saw, ids.filter] }] });
+  assert.equal(said.at(-1)!.text, "2 devices grouped into a rack.");
+  const before = asked().length;
+  await act.group!([]);
+  assert.equal(asked().length, before);
+  assert.equal(said.at(-1)!.text, "Select devices first: Shift-click them.");
+});
+
+test("ungrouping says which knobs aren't pinned any more, and a knob that's left stands on the track", async () => {
+  const { pretend, act, said, music, track, ids } = await start();
+  pretend.by("a1", { set: ids.dirt, field: "pinned", now: true });
+  await settled();
+  assert.deepEqual(music().macros.map((m) => m.name).sort(), ["Dirt", "Energy"]);
+  const cleared = (id: Id, field: string, was: unknown) => ({ set: id, field, was, now: undefined });
+  const gone = (id: Id) => ({ gone: pretend.song.get(id)! });
+  pretend.acts = { did: [cleared(ids.dirt, "pinned", true), ...[ids.dirt, ids.eq, ids.echo].map((id) => cleared(id, "rack", ids.growl)), gone(ids.space), gone(ids.growl)] as never };
+  assert.equal(await act.rack!(ids.growl, "ungroup"), ids.eq);
+  assert.equal(said.at(-1)!.text, "Ungrouped Growl. Dirt isn’t pinned any more.");
+  await settled();
+  assert.deepEqual(music().macros.map((m) => m.name), ["Energy"]);
+  assert.deepEqual(track(ids.bass).controls.map((k) => [k.name, k.is, k.settings.length, k.moves && track(ids.bass).nodes[k.moves.node]!.name]), [["Dirt", "macro", 1, "EQ"]]);
+});

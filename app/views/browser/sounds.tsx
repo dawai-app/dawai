@@ -80,7 +80,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     };
     if (i.file) {
       // It's read first. Why it didn't come stands under its row, and the folders keep that.
-      const got = await folders!.add(i.file.sound, i.name, at, instead, drop?.place);
+      const got = await folders!.add(i.file.sound, i.name, at, instead);
       if (got?.id) landed(got.id);
       return;
     }

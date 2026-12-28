@@ -73,7 +73,7 @@ test("it doesn't come or go while the mouse is down, nor within a second of a cl
   const after = (what: "came" | "went") => page.evaluate((what) => { const w = window as unknown as Record<string, number>; return w[what]! - w.let!; }, what);
   /** Holds the button down, on nothing, for longer than a click would hold the strip back. */
   const held = async () => {
-    await page.mouse.move(5, 890);
+    await page.mouse.move(5, 5); // on the top bar, which the strip doesn't move
     await page.mouse.down();
     const from = await page.evaluate(() => performance.now());
     return () => page.waitForFunction((from) => performance.now() > from + 1500, from);
@@ -118,8 +118,42 @@ test("launches alone don't bring it, so the grid stays where it is for the next 
   assert.equal(await asked(), 2);
 
   // Once it's there for a change, they're on it too.
+  await page.mouse.move(5, 5);
   await pretend(page, (p) => p.say({ is: "waiting", waiting: [...p.waiting, { number: 452, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", lands: { at: 56, running: 56 }, held: false, needs: [], loading: [] }] }));
   await comes(page);
   await page.waitForFunction(() => document.querySelectorAll(".road .waiting-label").length === 3);
+  assert.deepEqual(faults, []);
+});
+
+test("nor while the pointer is over what it would move", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=mixing");
+  const mute = page.getByRole("button", { name: /^Mute / }).first(), where = async () => (await mute.boundingBox())!.y;
+  await mute.waitFor();
+  const was = await where(), listed = page.locator(".side").getByText("open the filter");
+  await mute.hover();
+  // It starts to wait and lands, with nothing clicked.
+  await waits(page);
+  await listed.waitFor();
+  await settled(page);
+  assert.deepEqual([await strip(page).count(), await where()], [0, was]);
+  await waits(page, false);
+  await listed.waitFor({ state: "detached" });
+  await settled(page);
+  assert.deepEqual([await strip(page).count(), await where()], [0, was]);
+  // With another waiting, they come once the pointer is on the top bar, also while the keyboard is in the view.
+  await waits(page);
+  await mute.focus();
+  await page.mouse.move(5, 5);
+  await comes(page);
+  // With nothing left in them they stay under a resting pointer, and go when it leaves.
+  const low = await where();
+  await mute.hover();
+  await waits(page, false);
+  await listed.waitFor({ state: "detached" });
+  await settled(page);
+  assert.deepEqual([await strip(page).count(), await where()], [1, low]);
+  await page.mouse.move(5, 5);
+  await goes(page);
+  assert.equal(await where(), was);
   assert.deepEqual(faults, []);
 });

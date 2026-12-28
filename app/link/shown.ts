@@ -489,7 +489,8 @@ export class Shown {
     const mixes = mixing.at(-1) ?? -1, alsoMixes = mixing.slice(0, -1).map((i) => heard[i]!.id as string);
     // Sound from another track goes straight on to the mixer, unless something here takes it first.
     const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && (w.into ?? "sound") === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
-    const moving = inOrder.filter((n) => info(n)?.gives === "control" && n.is !== "macro");
+    // A rack's knobs are on the rack. A macro that's on the track and in none, such as one left by "Ungroup", is a control here.
+    const moving = inOrder.filter((n) => info(n)?.gives === "control" && !(n.is === "macro" && this.#rackOf(n)));
     const named = [...nodes, ...moving.map((n) => ({ id: n.id as string, name: nameOf(n, info(n)) }))];
     const controls: Control[] = moving.map((n) => {
       const cables = from.get(n.id) ?? [], links = [...cables].sort(byAge).flatMap((w) => this.#link(w, t.id, named) ?? []);
@@ -779,14 +780,15 @@ export class Shown {
     return box ? this.#trackOf(box) : at;
   }
 
-  /** The song's macros, and each rack with its own. A rack's knob is in Pinned only once it's pinned. */
+  /** The song's macros, and each rack with its own. A rack's knob is in Pinned only once it's pinned, and a macro that's on a
+   *  track is in that track's graph. */
   #knobs(was: Music | undefined, changed: boolean): Pick<Music, "macros" | "racks"> {
     if (!changed) return { macros: was!.macros, ...(was!.racks && { racks: was!.racks }) };
     const all = this.#macros(), racked = new Map<string, Macro[]>(), pinned: Macro[] = [];
     for (const m of all) {
       const n = this.#held.is(m.id as Ref, "node")!, rack = this.#rackOf(n);
       if (rack) racked.set(rack.id, [...(racked.get(rack.id) ?? []), m]);
-      if (!rack || n.pinned) pinned.push(m);
+      if (rack ? n.pinned : n.in === "song") pinned.push(m);
     }
     const racks = this.#held.all("rack").map((r): Rack => ({ id: r.id, track: r.in as string, name: r.name, ...(r.on === false && { off: true as const }), knobs: racked.get(r.id) ?? [] }));
     return { macros: pinned, ...(racks.length && { racks: same(was?.racks, racks) }) };

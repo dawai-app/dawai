@@ -5,7 +5,6 @@ import type { Brought } from "./bring.ts";
 import type { Clock, Dawai, Line } from "./dawai.ts";
 import { VERSION, type AskOfFolders, type AsksOfFolders, type HelloFolders, type OfFolders, type PickedFolder, type SoundInFolder } from "./messages.ts";
 import type { FromAFolder, FoldersActs, FoldersState, FromFolder, Picking } from "../views/model.ts";
-import type { Place } from "../views/graph/places.ts";
 
 /** How many sounds one answer has at most. */
 const PAGE = 200;
@@ -20,7 +19,7 @@ type Reply = Extract<OfFolders, { is: "answer" | "sounds" | "refused" }>;
 
 export interface World {
   /** One edit that adds it, and says so. It answers as `addSound` does. */
-  land: (what: FromFolder, to?: string, instead?: boolean, place?: Place) => Promise<{ id?: string; wrong?: string } | void> | void;
+  land: (what: FromFolder, to?: string, instead?: boolean) => Promise<{ id?: string; wrong?: string } | void> | void;
   /** A notice. */
   say: (id: string, text: string) => void;
   /** The Mac's own dialog, in the Mac app only. */
@@ -242,7 +241,7 @@ export class Folders {
     this.#tell({ coming });
   }
   /** Adds a sound to the song: dawai reads it, and then one edit uses it. One at a time, as dawai takes them. */
-  add = (sound: number, name: string, to?: string, instead?: boolean, place?: Place): Promise<{ id?: string } | void> => {
+  add = (sound: number, name: string, to?: string, instead?: boolean): Promise<{ id?: string } | void> => {
     const now = this.#state.coming.get(sound);
     if (now && now.wrong === undefined) return Promise.resolve();
     const stop = new AbortController(), songs = this.#dawai.songs;
@@ -260,7 +259,7 @@ export class Folders {
       if (!here()) return got.is === "read" ? got.done() : undefined;
       if (got.is === "no") return this.#coming(sound, { name, wrong: `${curly(reason(got))} Nothing was ${instead ? "changed" : "added"}.` });
       this.#coming(sound, { name, done: 1, landing: true });
-      const made = await this.#world.land({ file: got.file, name: got.name, same: got.same }, to, instead, place);
+      const made = await this.#world.land({ file: got.file, name: got.name, same: got.same }, to, instead);
       got.done();
       if (made?.wrong) return this.#coming(sound, { name, wrong: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
       this.#coming(sound, undefined);
