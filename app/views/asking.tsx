@@ -46,8 +46,8 @@ function mark(asking: Asking) {
   };
   dim(root);
   for (const e of root.querySelectorAll<HTMLElement>(PRESSABLE)) {
-    // A field that's being typed in keeps the keyboard.
-    if (e.closest(pressed) || e.querySelector(pressed) || e.inert || (e === document.activeElement && e.matches("input, textarea"))) continue;
+    // "/" still goes to the search field, and one that's being typed in keeps the keyboard.
+    if (e.closest(pressed) || e.querySelector(pressed) || e.inert || e.matches("input[type=search]") || (e === document.activeElement && e.matches("input, textarea"))) continue;
     e.inert = true;
     e.setAttribute("data-shut", "");
   }
@@ -88,8 +88,6 @@ export function AskBar({ asking }: { asking: Asking }) {
     };
     /** The arrows go over what can be picked, and nowhere else. */
     const arrows = (e: KeyboardEvent) => {
-      // "/" still goes to the search field.
-      if (e.key === "/") document.querySelectorAll<HTMLElement>("input[data-shut]").forEach((x) => { x.inert = false; x.removeAttribute("data-shut"); });
       const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
       if (!step || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).matches("input, textarea, select") || (e.target as Element).closest("[role=menu], :popover-open")) return;
       const all = reachable(), now = all.indexOf(document.activeElement as HTMLElement);
@@ -110,7 +108,8 @@ export function AskBar({ asking }: { asking: Asking }) {
     addEventListener("focusin", reached, true);
     addEventListener("keydown", arrows, true);
     // Started by keyboard, it starts where the keyboard is.
-    if (document.activeElement?.matches(":focus-visible")) { at = document.activeElement; set(at); }
+    // The bar still says what to do: what a press does is said once the keyboard moves.
+    if (document.activeElement?.matches(":focus-visible")) at = document.activeElement;
     draw();
     return () => {
       changed.disconnect();

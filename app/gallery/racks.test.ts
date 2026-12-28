@@ -468,7 +468,7 @@ test("a rack's knob is pinned from its menu, is in the track's colour in Pinned,
   await page.getByRole("button", { name: "+ Map to…" }).click();
   assert.equal(await pinned.locator(".knob").getAttribute("data-pick"), "cannot");
   const before = (await asked(page)).length;
-  await pinned.getByRole("slider", { name: "Dirt" }).click();
+  await pinned.getByRole("slider", { name: "Dirt" }).click({ force: true }); // it's out of the way while picking
   await answered(page);
   assert.equal((await asked(page)).length, before, JSON.stringify((await asked(page)).at(-1)));
   await page.keyboard.press("Escape");

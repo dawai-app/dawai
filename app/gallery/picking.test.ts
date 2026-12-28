@@ -34,6 +34,8 @@ test("by mouse: a cable to the pointer, the rest dim, and the bar says what a cl
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
   await says(page, "Energy → Tune on Saw");
   assert.match((await cable(page))!, /^M/);
+  // The pointer goes, or the check couldn't tell the focus from it.
+  await page.mouse.move(0, 0);
   assert.deepEqual(await problems(page), []);
   // Shift connects and goes on, and the same knob then takes it off again.
   await fromEnergy(page);
@@ -86,6 +88,9 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
   await says(page, "Map Tune: click a macro.");
   assert.equal(await page.getByRole("menu").count(), 0, "no list");
   await page.waitForFunction(() => !!document.activeElement?.closest(".pinned .macro"));
+  // To "+ Macro" and back, and the bar says what Return does.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft");
   await says(page, "Energy → Tune on Saw");
   await page.keyboard.press("Escape");
   await bar(page).waitFor({ state: "detached" });
