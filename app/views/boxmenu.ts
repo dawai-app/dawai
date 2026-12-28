@@ -1,7 +1,7 @@
 // What can be done with a box in a track's sound: one menu, for its row in Sound and for the Sound tab.
 import { useLayoutEffect, useState, type RefObject } from "react";
 import { failed, type MenuItem } from "../look/index.ts";
-import { notYet, type Act, type Channel, type Node, type Song } from "./model.ts";
+import { notYet, type Act, type Channel, type Node, type RackDoes, type Song } from "./model.ts";
 import type { Taking } from "./taking.tsx";
 
 type Does = Parameters<Act["box"]>[2];
@@ -56,13 +56,13 @@ export function useBoxActs(act: Act, track: string, within: RefObject<HTMLElemen
     }
   }, [want]);
   /** `does`: what's in a box's menu, or in a rack's with "rack " before it. */
-  return (box: string, does: Does | "rack duplicate" | "rack remove") => {
+  return (box: string, does: Does | `rack ${RackDoes}`) => {
     const all = [...(within.current?.querySelectorAll<HTMLElement>("[data-box-id]") ?? [])].map((x) => x.dataset.boxId!), at = all.indexOf(box);
-    const asked = does === "rack duplicate" ? act.rack?.(box, "duplicate") : does === "rack remove" ? act.rack?.(box, "remove") : act.box(track, box, does);
+    const asked = does.startsWith("rack ") ? act.rack?.(box, does.slice(5) as RackDoes) : act.box(track, box, does as Does);
     void Promise.resolve(asked).then((copy) => {
       if (does === "remove" || does === "rack remove") set({ ids: [...all.slice(0, at).reverse(), ...all.slice(at + 1)] });
       else if ((does === "duplicate" || does === "rack duplicate") && copy) set({ ids: [copy] });
-      else if (does !== "switch" && does !== "restart") set({ ids: [box] });
+      else if (does !== "switch" && does !== "rack switch" && does !== "restart") set({ ids: [box] });
     });
   };
 }

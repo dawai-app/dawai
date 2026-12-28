@@ -69,7 +69,7 @@ function Card({ song, act, track: channel, hub, chosen, playing, kept, onGraph, 
       <div key={rack.id} data-box data-box-id={rack.id} data-rack data-holds={t.nodes.flatMap((n, at) => (n.rack === rack.id ? [at] : [])).join(" ")} inert={!!why}>
         <Box selected={chosen && box === rack.id} name={rack.name} hint={`Rack: ${names}`} label={[rack.name, "rack", state, `with ${names}`].filter(Boolean).join(", ")} track={t.colour} state={state} bad={bad} coming={coming}
           moved={inside.some((n) => knobs.some((m) => m.moves.some((v) => v.track === t.id && t.nodes[v.node]?.id === n.id)))}
-          menu={rackMenu(() => rename(rack.id), (what) => run(rack.id, `rack ${what}`))} onPress={() => onDevice(rack.id)} onOpen={() => onDevice(rack.id)}
+          menu={rackMenu(rack, () => rename(rack.id), (what) => run(rack.id, `rack ${what}`))} onPress={() => onDevice(rack.id)} onOpen={() => onDevice(rack.id)}
           onRename={renaming === rack.id ? (to) => closes(to && to !== rack.name ? act.renameRack?.(rack.id, to) : undefined, () => rename(undefined)) : undefined} />
       </div>
     );

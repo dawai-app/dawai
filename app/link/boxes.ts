@@ -260,6 +260,10 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
       const r = song.is(rack as Ref, "rack");
       if (!r) return;
       const id = r.id as Id, name = r.name, { nodes } = dawai.known(), in_ = song.naming(r.id, "node").filter((n) => n.rack === r.id && n.is !== "macro");
+      if (does === "switch") {
+        const on = r.on === false, o = await change([{ do: "switch_rack", id, on }]);
+        return void tell(o, { name, done: on ? "switched on" : "switched off", doing: "switching" });
+      }
       if (does === "remove") {
         const held = in_.reduce((sum, n) => sum + 1 + inside(n.id), 0), o = await change([{ do: "take_out_rack", id }]);
         if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
