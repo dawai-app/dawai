@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Blank, Choices, cannotYet, trackVars, useArrows } from "../../look/index.ts";
 import { useKept } from "../kept.ts";
-import { cancelItem, saidLeaving, useLeavingMenu } from "../leaving.tsx";
+import { cancelItem, saidLeaving } from "../leaving.tsx";
 import { lettersOf } from "../mixer/letters.ts";
 import { Lettered } from "../mixer/sends.tsx";
 import { drawn, notYet, whyLeaving, type Channel, type Track } from "../model.ts";
@@ -11,6 +11,7 @@ import { Guard } from "../row.tsx";
 import type { Opened, TabPart } from "../slot.ts";
 import { Sound } from "../tabs/sound.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
+import { useNameMenu } from "../trackselect.ts";
 import { NoTracks, type ViewProps, type WithEditor } from "../views.tsx";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
 import { heard } from "./wholeplaces.ts";
@@ -93,9 +94,9 @@ function Rail({ part: { song, act }, tracks, chosen, onChoose }: ViewProps & { t
 }
 
 function RailTrack({ act, track: t, letter, chosen, onPress }: { act: ViewProps["part"]["act"]; track: Track; letter?: string; chosen: boolean; onPress: () => void }) {
-  const { props, menu } = useLeavingMenu(act, t);
+  const { props, menu, press } = useNameMenu(act, t);
   return (<>
-    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={[letter, nameAloud(t), t.leaving && saidLeaving(t.leaving)].filter(Boolean).join(", ")} style={trackVars(t.colour)} onClick={onPress} {...props}><Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered></button>
+    <button type="button" className={"track-name" + (t.leaving ? " leaving" : t.coming?.whole ? " coming" : "")} data-item data-chosen={chosen} data-track-name={t.id} data-drop-track={t.id} aria-pressed={chosen} aria-label={[letter, nameAloud(t), t.leaving && saidLeaving(t.leaving)].filter(Boolean).join(", ")} style={trackVars(t.colour)} onClick={(e) => press(e, onPress)} {...props}><Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered></button>
     {menu}
   </>);
 }

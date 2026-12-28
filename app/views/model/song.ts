@@ -157,6 +157,8 @@ export interface TrackActs {
   duplicateTrack: (id: string) => Promise<void> | void;
   moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
   removeTrack: (id: string) => Promise<void> | void;
+  /** All of them, as one change. */
+  removeTracks: (ids: readonly string[]) => Promise<void> | void;
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 

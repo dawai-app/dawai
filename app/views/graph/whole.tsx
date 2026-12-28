@@ -7,13 +7,14 @@ import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
 import { useChangeTo } from "../changeto.tsx";
 import { useConnects } from "../connecting.tsx";
 import type { Kept } from "../kept.ts";
-import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "../leaving.tsx";
+import { Goes, GoesBox, saidLeaving } from "../leaving.tsx";
 import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, type Act, type Channel, type Node, type Rack, type Song, type Track } from "../model.ts";
 import { useTaking } from "../taking.tsx";
 import { openSound, useBox } from "../tabs/sound.tsx";
 import { lettersOf } from "../mixer/letters.ts";
 import { Lettered } from "../mixer/sends.tsx";
 import { nameAloud, TrackName } from "../trackname.tsx";
+import { useNameMenu } from "../trackselect.ts";
 import type { ViewProps } from "../views.tsx";
 import { Cables, usePointing } from "./wholecables.tsx";
 import { columns, heardTracks } from "./wholeplaces.ts";
@@ -75,7 +76,7 @@ function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGr
 }) {
   const t = channel as Track, main = t.id === "main"; // Master is one without a colour
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
-  const why = whyLeaving(t), leaving = useLeavingMenu(act, t);
+  const why = whyLeaving(t), named = useNameMenu(act, t);
   const arrows = useArrows<HTMLDivElement>(hub ? "list" : "row"), line = arrows.ref, name = useRef<HTMLButtonElement>(null);
   const run = useBoxActs(act, t.id, line), swaps = useChangeTo(song, t, act, line, (id) => onDevice(id)), taking = useTaking(song, t.id, act, line);
   // A plain send's `feed` has no device, unless there's something to see on it. It's the thin cable.
@@ -107,7 +108,7 @@ function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGr
       <div className="song-head">
         {/* "track-name": it's where a press still goes while something is being picked. */}
         <button ref={name} type="button" className={"track-name" + (playing !== undefined ? " playing" : "")} aria-pressed={chosen} aria-label={said}
-          onClick={() => { choose({}); onGraph(); }} {...(!main && leaving.props)}>
+          onClick={(e) => named.press(e, () => { choose({}); onGraph(); })} {...(!main && named.props)}>
           <Lettered letter={letter} colour={t.colour}>{t.changed ? <TrackName track={t} /> : <span className="cut">{t.name}</span>}</Lettered>
           {main && song.master?.clipped ? <span className="clipped-word">clipped</span> : null}
         </button>
@@ -131,7 +132,7 @@ function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGr
       </div>
       {swaps.panel}
       {taking.menu}
-      {!main && leaving.menu}
+      {!main && named.menu}
     </section>
   );
 }

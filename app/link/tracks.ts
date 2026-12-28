@@ -18,8 +18,8 @@ const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, 
 /** "Bass and Chords lost their trigger." */
 const each = (names: readonly string[], one: string, more: string) => (names.length ? ` ${and(names)} ${names.length === 1 ? one : more}` : "");
 
-export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[]) =>
-  `Removed ${name}${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
+export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[], whose = "its") =>
+  `Removed ${name}${clips ? ` and ${whose} ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
 
 /** What a copy of a track or a clip says of the players it didn't get. */
 export const notCopied = (players: readonly string[], clips = 1) => {
@@ -147,6 +147,17 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
       const lost = [...new Set((o.outcome?.lost_trigger ?? []).flatMap((x) => trackOf(x)?.name ?? []))];
       notice("deleted track", curly(deleted(name, clips, lost, (o.outcome?.go_nowhere ?? []).map(nameOf))), o.number);
+    },
+    removeTracks: async (ids) => {
+      // Without those that someone else has removed meanwhile.
+      const there = ids.filter((id) => song.is(id as Ref, "track")), [first] = there;
+      if (!first) return;
+      const name = there.length === 1 ? nameOf(first) : `${there.length} tracks`;
+      const clips = there.reduce((n, id) => n + song.naming(id as Ref, "clip").filter((c) => c.in === id).length, 0), o = await change(there.map((id) => ({ remove: id as Id })));
+      if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
+      const lost = [...new Set((o.outcome?.lost_trigger ?? []).flatMap((x) => trackOf(x)?.name ?? []))];
+      const nowhere = (o.outcome?.go_nowhere ?? []).filter((id) => !there.includes(id)).map(nameOf);
+      notice("deleted track", curly(deleted(name, clips, lost, nowhere, there.length === 1 ? "its" : "their")), o.number);
     },
     lostTrack: (id, name) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id);
