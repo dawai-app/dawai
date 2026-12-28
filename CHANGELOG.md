@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- Pulling a sound's cable onto a device, an instrument or a knob sends that sound there, and Disconnect on a sound's cable removes it. Master's last cable can't be removed, since that would silence everything. ([#1994](https://github.com/dawai-app/dawai/pull/1994))
+- For building dawai: a saved rack can be renamed, or can take the place of an older one and bring it back. No window uses this yet. ([#1993](https://github.com/dawai-app/dawai/pull/1993))
 - Several clips can be selected in Clips and moved, copied, pasted or removed together, each as one change with one Undo. ([#1965](https://github.com/dawai-app/dawai/pull/1965))
 - A long agent name ends in "…" in the Agents panel, and its full name shows when pointed at, so Cancel and Undo stay in view. ([#1979](https://github.com/dawai-app/dawai/pull/1979))
 - For building dawai: the plan sets a polish pass and a short session for the new window, once more. Plan only. ([#1977](https://github.com/dawai-app/dawai/pull/1977))
