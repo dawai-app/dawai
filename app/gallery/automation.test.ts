@@ -26,8 +26,8 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   await settled(page);
   assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level"]);
   await menu(page, "Add a lane");
-  await choose(page, "Master limiter: Push");
-  assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level", "Master limiter: Push"]);
+  await choose(page, "Dirt");
+  assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Level", "Dirt"]);
   // Bass's clip has a line of its own, so it starts on that one.
   const which = page.getByRole("radiogroup", { name: "Which Filter: Cutoff line to show" });
   assert.equal(await which.getByRole("radio", { name: "Clip" }).getAttribute("aria-checked"), "true");
@@ -35,7 +35,7 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   // One with no line in the clip has the choice too, to draw one there, and starts on the song's.
   const level = page.getByRole("radiogroup", { name: "Which Level line to show" });
   assert.equal(await level.getByRole("radio", { name: "Song" }).getAttribute("aria-checked"), "true");
-  assert.equal(await page.getByRole("radiogroup", { name: "Which Master limiter: Push line to show" }).count(), 0, "a shared setting has none");
+  assert.equal(await page.getByRole("radiogroup", { name: "Which Dirt line to show" }).count(), 0, "a macro has none");
 
   await page.getByRole("tab", { name: "Clips" }).click();
   await settled(page);
@@ -46,7 +46,7 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   await choose(page, "Filter: Reso");
   await page.getByRole("tab", { name: "Song" }).click();
   await settled(page);
-  assert.deepEqual(await lanes(page), ["Filter: Reso", "Level", "Master limiter: Push"], "only that one changed");
+  assert.deepEqual(await lanes(page), ["Filter: Reso", "Level", "Dirt"], "only that one changed");
   assert.deepEqual(faults, []);
 });
 
@@ -417,8 +417,8 @@ test("a level's menu in Song opens the panel with its lane in sight, and asks da
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("2"); // Master's level is in Clips
   await show(page, page.getByRole("slider", { name: "Master level", exact: true }));
-  assert.deepEqual(await lanes(page), ["Master: Level"], "below, on the selected track");
-  await page.getByRole("region", { name: "Bass editor" }).waitFor();
+  assert.deepEqual(await lanes(page), ["Level"], "below, on Master");
+  await page.getByRole("region", { name: "Master editor" }).waitFor();
   assert.equal(await pretend(page, (p) => p.changes.length), 0);
   assert.deepEqual(faults, []);
 });

@@ -58,15 +58,13 @@ const FIXED = "This can be set, but not moved.";
 const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .box-panel .back, .rack-fold";
 const nodesOf = (song: Song) => channels(song).flatMap((t) => [...t.nodes, ...t.controls]);
 
-/** The track a setting is on. A macro and Master are on none, and every track shows their lanes: the selected one, or the first. */
+/** The track a setting is on, or Master. A macro is on none, and every one shows its lane: the selected one, or the first. */
 function trackFor(song: Song, to: MoveTarget, selected?: string) {
   if ("tempo" in to) return undefined;
   const on = "box" in to
     ? channels(song).find((t) => [...t.nodes, ...t.controls].some((n) => n.id === to.box) || t.goes?.some((g) => g.send?.node === to.box))
-    : song.tracks.find((t) => t.id === to.track);
-  // Master has no lanes of its own to open: what's shared shows under any track.
-  const at = on ?? song.tracks.find((t) => t.id === selected);
-  return (at && at.id !== "main" ? at : song.tracks[0])?.id;
+    : channels(song).find((t) => t.id === to.track);
+  return (on ?? channels(song).find((t) => t.id === selected) ?? song.tracks[0])?.id;
 }
 
 /** The top bar's button for tempo, signature and key, but not the way back beside it, nor its panel. */

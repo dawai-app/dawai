@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Actions, Button, Choices, Drawing, colours, drawGrid, drawLine, drawPlayhead, drawPoint, letters, mix, reads, trackPaint, type MenuItem } from "../../look/index.ts";
 import { corners, covered, places, repeated, said, yOf, type Corner, type Repeats } from "../automation.ts";
 import { useKept, useOpened } from "../kept.ts";
-import { notYet, SHARED, wayBack, type Automates, type Point } from "../model.ts";
+import { MACROS, notYet, wayBack, type Automates, type Point } from "../model.ts";
 import { drafted, usePoints } from "../points.tsx";
 import { LaneRow } from "../row.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
@@ -41,7 +41,7 @@ function useLanes(p: TabPart) {
 /** What a place without a lane says. */
 const without = (all: readonly Automates[]) => (all.some(hasLine) ? "No lane is open." : "Nothing is automated yet. Add a lane to draw how a knob moves.");
 
-/** "Has automation" first, then the track, each box, the sends and what's shared. */
+/** "Has automation" first, then the track or Master, each box, the sends and the macros. */
 function menu(all: readonly Automates[], now: string | undefined, choose: (id: string) => void): MenuItem[] {
   const has = all.filter(hasLine), rest = all.filter((a) => !hasLine(a));
   const item = (a: Automates, heading?: string): MenuItem => ({ name: a.name, ...(now !== undefined && { ticked: a.id === now }), ...(heading && { heading }), onPress: () => choose(a.id) });
@@ -112,7 +112,7 @@ function One(p: TabPart) {
 
 /** Which of the two lines shows. The clip that's shown can have one for any of its track's own settings: `clip` is its id. */
 function useWhich({ inClip, kept }: TabPart, a: Automates) {
-  const clip = a.group === SHARED ? undefined : inClip && (inClip.clip.id ?? inClip.id);
+  const clip = a.group === MACROS ? undefined : inClip && (inClip.clip.id ?? inClip.id);
   const has = clip === undefined ? undefined : a.clips?.get(clip);
   const [chosen, show] = useKept<"Song" | "Clip" | undefined>(kept, `which ${a.id}`, undefined);
   const which = chosen ?? (has ? "Clip" : "Song");
@@ -136,7 +136,7 @@ function Head({ p, a, items, onClose }: { p: TabPart; a: Automates; items: MenuI
 function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }) {
   const ref = useRef<HTMLDivElement>(null), { alongSong, inSong, inClip, track } = p, { clip, has, onClip } = useWhich(p, a);
   const { line, at } = onClip ? inClip! : inSong;
-  const grey = a.group === SHARED, paint = grey ? { colour: colours.dim, tint: mix(colours.dim, colours.ground, 0.16) } : trackPaint(track.colour); // a shared one belongs to no track
+  const grey = track.id === "main" || a.group === MACROS, paint = grey ? { colour: colours.dim, tint: mix(colours.dim, colours.ground, 0.16) } : trackPaint(track.colour); // Master has no colour, and a macro belongs to no track
   const shape: Repeats | undefined = inClip && { from: inClip.from, until: inClip.until, into: inClip.into, every: inClip.clip.beats };
   const points = (onClip ? has : a.song) ?? NONE;
   // The other one is faint behind. Below Clips and Sound the two don't share their beats, so there it can't be.

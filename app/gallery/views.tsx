@@ -9,7 +9,7 @@ import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
 import type { Person } from "../look/index.ts";
 import type { MacroLink, Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View, Volume } from "../views/model.ts";
-import { placedAt, SHARED, sounding } from "../views/model.ts";
+import { MACROS, placedAt, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
 import { Window } from "../views/window.tsx";
@@ -70,9 +70,8 @@ const settingsOf = (t: Track): Automates[] => [
 ];
 const lines = (t: Track, by: Record<string, Partial<Automates>>): Track => ({ ...t, automation: settingsOf(t).map((a) => ({ ...a, ...by[a.name] })) });
 const shared: Automates[] = [
-  automates("energy value", "Energy", SHARED, { song: [point(0, 0.2, "hold"), point(64, 0.2), point(96, 0.85), point(128, 0.35)] }),
-  automates("dirt value", "Dirt", SHARED),
-  automates("limiter push", "Master limiter: Push", SHARED),
+  automates("energy value", "Energy", MACROS, { song: [point(0, 0.2, "hold"), point(64, 0.2), point(96, 0.85), point(128, 0.35)] }),
+  automates("dirt value", "Dirt", MACROS),
 ];
 const pad = tune("0,8,15.5 0,11,15.5 0,15,15.5 0,18,15.5");
 const usual: Track[] = [
@@ -121,7 +120,7 @@ function heard(song: Song): Song {
 }
 
 /** As a new song has it: a limiter after its level. */
-const MASTER: NonNullable<Song["master"]> = { id: "main", name: "Master", level: 0.85, levelText: "0.0 dB", clips: [], placed: [], fills: [], controls: [], late: 0, nodes: [{ ...n("Limiter", s("Push", 1 / 3, "0 dB"), s("Ceiling", 0.9, "−1 dB")), id: "master limiter", is: "limiter" }] };
+const MASTER: NonNullable<Song["master"]> = { id: "main", name: "Master", level: 0.85, levelText: "0.0 dB", clips: [], placed: [], fills: [], controls: [], automation: [automates("main level", "Level", "Master"), automates("main pan", "Pan", "Master"), automates("main mute", "Mute", "Master", { steps: true }), automates("limiter push", "Limiter: Push", "Limiter")], late: 0, nodes: [{ ...n("Limiter", s("Push", 1 / 3, "0 dB"), s("Ceiling", 0.9, "−1 dB")), id: "master limiter", is: "limiter" }] };
 
 const base: Song = {
   noteTools: NOTE_TOOLS, shared, master: MASTER, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,

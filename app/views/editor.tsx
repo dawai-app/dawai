@@ -9,7 +9,7 @@ import { cancelItem } from "./leaving.tsx";
 import { lettersOf } from "./mixer/letters.ts";
 import { Lettered } from "./mixer/sends.tsx";
 import { playedOf } from "./notes.ts";
-import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Channel, type Clip, type Tall, type Track } from "./model.ts";
+import { channels, nearest, placedAt, runs, sounding, unheard, whyLeaving, type Channel, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard, LaneRow } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
 import { PAUSE, useScrolling, zoomKey } from "./scroll.ts";
@@ -87,11 +87,26 @@ export function useEscape(open: boolean, escape: (at: Element) => void) {
   }, [open]);
 }
 
+/** Master has no notes and nothing to stutter, and neither has a send or a bus without a clip of its own. */
+function tabsFor(tabs: Slots["tabs"], song: Part["song"], channel: Channel) {
+  const track = channel as Track;
+  const bare = track.id === "main" || (!!track.noNotes && !track.placed.length && !track.clips.some(Boolean) && song.tracks.some((t) => t.goes?.some((g) => g.to === track.id)));
+  const all = forTrack(tabs, track);
+  return bare ? all.filter((t) => t.id !== "notes" && t.id !== "fills") : all;
+}
+/** The one that was chosen, or else the first: the choice stays for a track that has it. */
+const openOf = (mine: Slots["tabs"], tab: string) => mine.find((t) => t.id === tab) ?? mine[0]!;
+/** The id of the tab that shows for the selected track. */
+export function shownTab(tabs: Slots["tabs"], song: Part["song"], selected: string | undefined, tab: string) {
+  const track = channels(song).find((t) => t.id === selected);
+  return track ? openOf(tabsFor(tabs, song, track), tab).id : tab;
+}
+
 /** In Clips it edits the clip that's open, in Sound whatever is playing, and in Song the clip that was asked for, or else that. */
 export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, opened, tall, inSong, panel, onMixer, keeps: wants = 0 }: { part: Omit<Part, "track" | "kept">; tabs: Slots["tabs"]; keeping: Keeping; track?: Channel; clip?: Clip; tab: string; onTab: (tab: string) => void; opened?: Opened; tall: Tall; inSong?: InSong; panel?: AsPanel;
   onMixer?: () => void; // "Mixer", in Song and in Sound
   keeps?: number }) { // what the view above wants to be whole. In a low window the editor begins lower for it
-  // Master is given only to Sound, which asks for no colour: the other tabs say what it hasn't got.
+  // Master has no colour, and no tab of its own asks for one.
   const track = channel as Track | undefined, main = track?.id === "main";
   const { song, now } = part, lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100), [usual, setUsual] = useState(USUAL);
   const [barEnd, setBarEnd] = useState<Element | null>(null);
@@ -147,7 +162,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
       </section>
     );
   }
-  const mine = forTrack(tabs, track), names = mine.map((t) => t.name(track)), on = mine.find((t) => t.id === tab) ?? mine[0]!;
+  const mine = tabsFor(tabs, song, track), names = mine.map((t) => t.name(track)), on = openOf(mine, tab);
   const placed = inSong && shown ? track.placed.find((p) => p.clip === shown) : undefined;
   const along = inSong && on.along !== undefined ? { line: inSong.line, at: now.beat } : undefined;
   const p: TabPart = {
@@ -184,8 +199,7 @@ export function Editor({ part, tabs, keeping, track: channel, clip, tab, onTab, 
         {!panel && <span className="bar-end" ref={setBarEnd} />}
         {hide}
       </div>
-      {main && on.id !== "sound" ? <Blank title={WITHOUT[on.id] ?? "Master has none of these."} />
-      : along ? (
+      {along ? (
         <AlongSong key={`${on.id} ${track.id}`} id={on.id} line={along.line}>
           {on.Rows ? <Guard name={name}><on.Rows {...p} /></Guard>
             : <LaneRow name={on.along!} head={<><h3>{on.along}</h3>{on.Tools && <Guard small name="Tools"><on.Tools {...p} /></Guard>}</>}><on.Show {...p} /></LaneRow>}
@@ -210,9 +224,6 @@ function ClipName({ name }: { name: string }) {
   }, [name]);
   return <span ref={ref} className="clip-name" title={name}>{name}</span>;
 }
-
-/** What the other tabs say while it's Master that's selected. */
-const WITHOUT: Record<string, string> = { notes: "Master has no notes.", fills: "Master has no stutters.", automation: "Master’s automation is in Song, under “Shared by the whole song”." };
 
 /** What runs along the song, below Song: as wide as the lanes above, and scrolled and zoomed with them. */
 function AlongSong({ id, line, children }: { id: string; line: Timeline; children: ReactNode }) {
