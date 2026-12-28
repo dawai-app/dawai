@@ -13,6 +13,9 @@ import "./mixer.css";
 /** As many as fit. With more, the last place says how many aren't shown. */
 const FIT = 4;
 
+/** Which of the tracks that are sent to have a place, and which are behind "+2". */
+export const fitted = (all: readonly string[]) => (all.length > FIT ? { shown: all.slice(0, FIT - 1), hidden: all.slice(FIT - 1) } : { shown: all, hidden: [] as readonly string[] });
+
 /** Something is sent, or moves it, or is about to: then it isn't unused, though it may stand at nothing. */
 const inUse = (level?: Setting) => !!level && (level.value > 0 || !!level.movedBy || !!level.moved || !!level.mover?.() || !!level.coming?.() || (level.at?.() ?? 0) > 0);
 /** The send from `t` to `to`, or the plain connection there. */
@@ -43,12 +46,11 @@ export const Sidechains = ({ song, track: t, onListens }: { song: Song; track: T
  *  follows another track. */
 export function Sends({ chosen, onListens, ...p }: Given & { chosen?: boolean; onListens?: (box: string) => void }) {
   const { song, act, track: t } = p, at = useRef<HTMLDivElement>(null);
-  const letters = lettersOf(song), all = [...letters.keys()], shown = all.length > FIT ? all.slice(0, FIT - 1) : all;
+  const letters = lettersOf(song), all = [...letters.keys()], { shown, hidden } = fitted(all);
   usePointed(at, t.id);
   if (t.leaving) return null;
   const track = (id: string) => song.tracks.find((o) => o.id === id)!;
   const cell = (to: string, named?: boolean) => <Send key={to} {...p} to={track(to)} letter={letters.get(to)!} named={named} />;
-  const hidden = all.slice(shown.length);
   const panel = (
     <>
       {/* Only where some have no place under the track, and there each has its track's name. */}
@@ -62,12 +64,36 @@ export function Sends({ chosen, onListens, ...p }: Given & { chosen?: boolean; o
       {all.length > 0 && (
         <div className="send-knobs" role="group" aria-label={`Sends of ${t.name}`}>
           {shown.map((to) => cell(to))}
-          {hidden.length > 0 && <span className={"send-more" + (hidden.some((to) => inUse(goesTo(t, to)?.send?.level)) ? "" : " idle")}>
-            <Button small kind="quiet" label={`+${hidden.length} more sends of ${t.name}`} title={hidden.map((to) => { const level = goesTo(t, to)?.send?.level; return `${letters.get(to)} ${track(to).name}${inUse(level) ? ` ${level!.text}` : ""}`; }).join(", ")}
+          {hidden.length > 0 && <span className={"send-more" + (anyUsed(t, hidden) ? "" : " idle")}>
+            <Button small kind="quiet" label={`+${hidden.length} more sends of ${t.name}`} title={namesOf(song, t, hidden)}
               onPress={() => at.current?.querySelector<HTMLElement>(".where > button")?.click()}>+{hidden.length}</Button>
           </span>}
         </div>
       )}
+    </div>
+  );
+}
+
+const anyUsed = (t: Track, to: readonly string[]) => to.some((id) => inUse(goesTo(t, id)?.send?.level));
+/** "E Tape -12 dB, F Room": what's behind "+2". */
+const namesOf = (song: Song, t: Track, to: readonly string[]) => {
+  const letters = lettersOf(song);
+  return to.map((id) => { const level = goesTo(t, id)?.send?.level; return `${letters.get(id)} ${song.tracks.find((o) => o.id === id)!.name}${inUse(level) ? ` ${level!.text}` : ""}`; }).join(", ");
+};
+
+/** A track's row in Song: a knob for each, under the letters that stand once above the tracks. "+2" opens them all. */
+export function SongSends({ song, act, track: t, onOpen }: Given) {
+  const letters = lettersOf(song), all = [...letters.keys()], { shown, hidden } = fitted(all);
+  if (t.leaving) return null;
+  const cell = (to: string, named?: boolean) => <Send key={to} song={song} act={act} track={t} onOpen={onOpen} to={song.tracks.find((o) => o.id === to)!} letter={letters.get(to)!} named={named} bare={!named} />;
+  return (
+    <div className="song-sends" role="group" aria-label={`Sends of ${t.name}`}>
+      {shown.map((to) => cell(to))}
+      {hidden.length > 0 && <span className={"send-more" + (anyUsed(t, hidden) ? "" : " idle")}>
+        <WhereItGoes song={song} act={act} track={t} more={{ button: `+${hidden.length}`, label: `+${hidden.length} more sends of ${t.name}`, hint: namesOf(song, t, hidden) }}>
+          <div className="send-knobs all" role="group" aria-label={`All sends of ${t.name}`}>{all.map((to) => cell(to, true))}</div>
+        </WhereItGoes>
+      </span>}
     </div>
   );
 }
@@ -86,8 +112,8 @@ function usePointed(ref: { current: HTMLElement | null }, track: string) {
 }
 
 /** One track's send to another, with its letter. `amount`: its amount stands beside it instead, for where the letters
- *  stand once for all tracks. `named`: the track's name stands after the letter. */
-export function Send({ song, act, track: t, to, letter, amount, named, onOpen }: Given & { to: Track; letter: string; amount?: boolean; named?: boolean }) {
+ *  stand once for all tracks. `named`: the track's name stands after the letter. `bare`: only the knob. */
+export function Send({ song, act, track: t, to, letter, amount, named, bare, onOpen }: Given & { to: Track; letter: string; amount?: boolean; named?: boolean; bare?: boolean }) {
   const connects = useConnects(), name = `${t.name} to ${to.name}`;
   const goes = goesTo(t, to.id), send = goes?.send, level = send?.level;
   // A hand that began where there was no send goes on making it, also once it's there: so it's all one thing to undo.
@@ -109,7 +135,7 @@ export function Send({ song, act, track: t, to, letter, amount, named, onOpen }:
       ) : (
         <RoundKnob colour={to.colour} unused name={name} value={unsent.value} text={unsent.text} onTurn={(v) => turn(v)} onType={typing(unsent.read, (v, exact) => turn(v, exact))} />
       )}
-      {amount ? <span className="send-amount" aria-hidden>{!why && level?.text}</span>
+      {bare ? null : amount ? <span className="send-amount" aria-hidden>{!why && level?.text}</span>
         : <button type="button" className="send-letter" style={trackVars(to.colour)} aria-label={`${letter}: open ${to.name}`} title={to.name} onClick={() => onOpen(to.id)}>{letter}{named && <span>{to.name}</span>}</button>}
     </span>
   );

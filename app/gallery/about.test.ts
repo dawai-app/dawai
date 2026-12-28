@@ -65,7 +65,7 @@ test("changed by an agent: shown at once, or beside what's typed and not saved, 
   await agents(page).click();
   await says(page, "What you typed in About isn’t saved.");
   assert.deepEqual(await sent(page), []);
-  await page.getByRole("button", { name: "Show it" }).click();
+  await page.getByRole("button", { name: "Show it", exact: true }).click();
   assert.equal(await box.inputValue(), "Mine.");
   await page.getByRole("button", { name: "Keep mine" }).click();
   await answered(page);

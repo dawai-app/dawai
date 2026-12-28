@@ -89,7 +89,7 @@ export function MasterStrip({ song, now, act, master: m, selected, open, device,
   );
 }
 
-const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
+export const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
 
 /** Master's devices as a list. With more than fit, "+3 more" scrolls it, red if one of those isn't working. */
 function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: Act; master: Master; chosen?: string; onPress: (device: string) => void }) {
@@ -140,7 +140,7 @@ function Devices({ song, act, master: m, chosen, onPress }: { song: Song; act: A
 }
 
 /** A device that's removed and still heard: looked at, and cancelled. */
-function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
+export function Gone({ act, box: { node, leaving } }: { act: Act; box: NonNullable<Master["lingeringBoxes"]>[number] }) {
   const why = whyLeaving({ name: node.name, leaving })!, { props, menu } = useMenu(node.name, [cancelItem(act, leaving)]);
   return (<><button type="button" className="going" title={why} aria-label={`${node.name}, ${why}`} {...props}><b>{node.name}</b><span>{leaving.words}</span></button>{menu}</>);
 }

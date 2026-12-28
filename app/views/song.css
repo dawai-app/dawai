@@ -1,6 +1,12 @@
 /* Song. */
 .song { flex: 1; scroll-padding-top: 52px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
-.pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
+/* What the sends add to a track's head: their columns, 24 and 2 between, and the 8 before them. The lanes below Song line up
+   with the song's, so it's set on the view that holds both. */
+.view:has(> .song[data-sends="1"]) { --song-sends: 32px; }
+.view:has(> .song[data-sends="2"]) { --song-sends: 58px; }
+.view:has(> .song[data-sends="3"]) { --song-sends: 84px; }
+.view:has(> .song[data-sends="4"]) { --song-sends: 110px; }
+.pair-row { display: grid; grid-template: minmax(0, 1fr) / calc(196px + var(--song-sends, 0px)) minmax(0, 1fr); gap: 12px; }
 .timeline { position: relative; }
 .timeline canvas { position: absolute; inset: 0; }
 .rename-clip { position: absolute; top: 2px; z-index: 1; margin-left: 3px; }
@@ -43,6 +49,19 @@
 .mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
 .head .track-name { touch-action: none; user-select: none; }
 .head .rename { width: 100%; }
+.song[data-sends] .head { grid-template-columns: minmax(0, 1fr) 24px auto calc(var(--song-sends) - 8px); }
+.song[data-sends] .head > .mix { grid-column: 1 / 4; }
+.song-sends { grid-area: 1 / 4 / span 2; display: flex; gap: 2px; align-items: center; justify-content: start; }
+.song-sends > * { flex: none; width: 24px; }
+.song-sends .send-more > .where > .button { min-width: 24px; min-height: 24px; padding: 0; }
+.song-sends .send-more.idle > .where > .button { color: var(--dim); } /* none of those is used */
+/* One with nothing in it is out of sight until its track is pointed at, chosen or has the keyboard. It's still reached. */
+.song-sends > .send.empty { opacity: 0; }
+.song-track:is(.selected, :hover, :focus-within) .song-sends > .send.empty { opacity: 1; }
+.song-track[data-brought] .track-name { outline: 1.5px solid var(--track); outline-offset: 2px; }
+/* The letters, over their columns. */
+.send-names { display: flex; gap: 2px; margin-left: auto; }
+.send-names > * { flex: none; width: 24px; }
 /* its room is always kept */
 .more-button { opacity: 0; }
 .more-button .button { width: 24px; padding: 0; }
@@ -59,7 +78,7 @@
 .two .button { flex: 1 1 auto; min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
 /* What runs along the song, in the panel below Song: its lanes are as wide as the song's, and start where they do. */
 .along-song { flex: 1; display: flex; flex-direction: column; gap: 8px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; overflow-x: hidden; }
-.along-song .pair-row { flex: none; grid-template-columns: 196px var(--wide); }
+.along-song .pair-row { flex: none; grid-template-columns: calc(196px + var(--song-sends, 0px)) var(--wide); }
 .along-song h3 { font-size: var(--text-body); padding: 4px 0 6px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }

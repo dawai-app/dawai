@@ -20,12 +20,13 @@ export function useKeeps(there: boolean, to: () => HTMLElement) {
 }
 
 /** Beside the ruler. "Whole song" is there while there's more to see, after the Grid, so that one never moves. */
-export function Corner({ line, snap }: { line: Timeline; snap: Snap }) {
+export function Corner({ line, snap, children }: { line: Timeline; snap: Snap; children?: React.ReactNode }) {
   const zoomed = useSeen(line, () => line.zoomed), corner = useRef<HTMLDivElement>(null), keeps = useKeeps(zoomed, () => corner.current!.querySelector("button")!);
   return (
     <div className="corner-tools" ref={corner} {...keeps}>
       <GridMenu {...snap} line={line} />
       {zoomed && <Button small onPress={() => line.whole()}>Show all</Button>}
+      {children}
     </div>
   );
 }
