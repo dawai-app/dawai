@@ -93,11 +93,11 @@ test("the panel says which bars were measured and when, and offers to measure ag
 });
 
 test("one that was there when the window opened says its bars and no time", async () => {
-  const { page, faults } = await gallery.own("view=Song&pretend", (page) => page.addInitScript(() => {
+  const { page, faults } = await gallery.own("view=Song&pretend", async (page) => { await page.addInitScript(() => {
     // Before the window has connected: dawai already has a measurement.
     let it: unknown;
     Object.defineProperty(window, "pretend", { get: () => it, set: (p) => { it = p; p.measured = { measuring: 1, what: "song", bars: { first: 1, last: 8 }, after: 1e9, how: "done", found: { loudness: -9.4, peak: -1, over: 0, balance: [null, null, null, null, null, null], tracks: [] } }; } });
-  }));
+  }); });
   const part = (await loudness(page)).locator(".mastering");
   await part.getByText("Bars 1–8", { exact: true }).waitFor();
   assert.deepEqual(faults, []);
