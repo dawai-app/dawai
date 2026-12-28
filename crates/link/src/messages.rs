@@ -2938,6 +2938,7 @@ mod tests {
         let turn = Step::set(node, "set.cutoff", 950.0);
         stage.edit(vec![turn], person()).unwrap();
         let now = Now {
+            racks: Arc::new(example["racks"].clone()),
             moved: moved(&stage.settings()),
             ..Now::default()
         };

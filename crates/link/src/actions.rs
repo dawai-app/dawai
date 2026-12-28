@@ -5,10 +5,10 @@ use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
-    AddSample, AddSend, AddTrack, Along, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends,
-    Hold, HoldSwitch, Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote,
-    Order, Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed,
-    Value, Why,
+    AddSend, AddTrack, Along, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold,
+    HoldSwitch, Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order,
+    Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
+    Why,
 };
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;

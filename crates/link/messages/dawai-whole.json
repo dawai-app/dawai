@@ -71,6 +71,7 @@
   "moved": [], "tempo_taken": null, "taken": [], "recording": null, "turned_on": [], "keeps": [{"number": 410, "bars": 8}],
   "exports": [],
   "louder": null, "measuring": null,
+  "racks": {"how": "reading"},
   "given": [],
   "not_loaded": [], "failed": [],
   "players": [],
