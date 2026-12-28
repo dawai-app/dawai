@@ -173,6 +173,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     onKeyUp: keyUp,
     onBlur: keyUp,
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
+      keepsBack(e); // also one that's switched off
       if (s.disabled || (e.metaKey && !e.key.startsWith("Arrow")) || e.ctrlKey || e.altKey) return;
       const d = drag.current;
       if (e.key === "Escape" && d) {
@@ -199,6 +200,11 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     },
   };
   return { props, typing, turning, startTyping: () => setTyping(true), stopTyping: () => setTyping(false) };
+}
+
+/** Cmd with Left or Right is Back and Forward in Chrome. On a control with a value it's a fine step, and never leaves it. */
+export function keepsBack(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "preventDefault">) {
+  if (e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) e.preventDefault();
 }
 
 /** The keys that move it from where it is. */

@@ -44,17 +44,24 @@ test("Tune is turned finely with Cmd, and Shift takes it back to 0", async () =>
   assert.ok(!Number.isInteger(await number(tune)), await shown(tune));
   await press(page, tune, "Shift+ArrowDown");
   assert.equal(await shown(tune), "+1 st");
+  const pan = page.getByRole("slider", { name: / pan$/ }).first();
+  await press(page, pan, "Delete");
+  await press(page, pan, "Shift+ArrowRight");
+  assert.equal(await shown(pan), "5 % right");
+  // In Chrome, Cmd with Left or Right is Back and Forward, so a knob keeps it from the browser.
+  await page.evaluate(() => addEventListener("keydown", (e) => { if (e.key.startsWith("Arrow")) (window as unknown as { last: Event }).last = e; }, true));
+  const kept = () => page.evaluate(() => (window as unknown as { last: Event }).last.defaultPrevented);
+  for (const key of ["Meta+ArrowLeft", "Meta+ArrowRight"]) {
+    await press(page, tune, key);
+    assert.ok(await kept(), key);
+  }
   assert.deepEqual(faults, []);
 });
 
-test("a level, a pan and the tempo each have their steps, and several selected keep their distance", async () => {
+test("a level and the tempo each have their steps, and several selected keep their distance", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   const level = (name: string) => page.getByRole("slider", { name: `${name} level`, exact: true }).first();
   await level("Bass").waitFor();
-  const pan = page.getByRole("slider", { name: "Bass pan", exact: true }).first();
-  await press(page, pan, "Shift+ArrowRight");
-  assert.equal(await shown(pan), "5 % right");
-
   // Low is left between two whole dB, so it shows that it moved by the same amount and didn't go to a step of its own.
   await drag(page, level("Low"), "Meta", [-37, 0]);
   for (const name of ["Bass", "Low"]) await level(name).click({ modifiers: ["Shift"] });
@@ -86,6 +93,10 @@ test("an EQ's point goes to a round pitch and a whole dB with Shift", async () =
   await drag(page, point, "Shift", [37, -17]);
   const knob = (name: string) => page.locator(".box-panel .all").getByRole("slider", { name, exact: true });
   await whole(knob("Low mid"));
+  // And a point, which Cmd alone does nothing to, keeps it from the browser too.
+  await page.evaluate(() => addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") (window as unknown as { last: Event }).last = e; }, true));
+  await point.press("Meta+ArrowLeft");
+  assert.ok(await page.evaluate(() => (window as unknown as { last: Event }).last.defaultPrevented));
   assert.match(await shown(knob("Low mid at")), /^(1|1\.2|1\.5|2|2\.5|3|4|5|6|8)0* (Hz|kHz)$|^(120|150|250|1\.2|1\.5|2\.5) (Hz|kHz)$/);
   assert.deepEqual(faults, []);
 });

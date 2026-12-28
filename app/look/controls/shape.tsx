@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { Drawing, drawLine } from "../draw.tsx";
 import { colours, letters, trackPaint, trackVars } from "../tokens.ts";
-import type { Round } from "../dial.ts";
+import { keepsBack, type Round } from "../dial.ts";
 import { Type } from "./dials.tsx";
 import { keyName } from "./basic.tsx";
 import type { Point } from "./music.tsx";
@@ -107,6 +107,7 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   };
 
   function keyDown(e: KeyboardEvent<HTMLElement>) {
+    keepsBack(e); // a point is a value too
     const s = of((e.target as HTMLElement).dataset.spot), i = all.findIndex((o) => o === s), key = keyName(e);
     if (e.key === "Escape" && drag.current) {
       e.preventDefault(); // nothing round it takes it too
