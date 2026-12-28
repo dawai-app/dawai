@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cannotYet } from "./basic.tsx";
 import { hinted } from "../hinted.ts";
 
@@ -31,7 +32,7 @@ export const Icon = ({ name }: { name: IconName }) => <svg className="icon" view
  *  `word`: beside the icon while there's room. `count`: a number beside it, and `counted`: what a screen reader says of it.
  *  `pressed`: makes it an on/off button, which looks pressed rather than bright. `tone`: `lit` asks to be pressed, `rest` has
  *  nothing to do just now but still answers, and `record` is red while it's on. */
-export function IconButton({ icon, label, hint, word, count, counted, pressed, tone, cannot, onPress }: { icon: IconName; label: string; hint: string; word?: string; count?: number; counted?: string; pressed?: boolean; tone?: "lit" | "rest" | "record"; cannot?: string; onPress: () => void }) {
+export function IconButton({ icon, label, hint, word, count, counted, pressed, tone, cannot, onPress }: { icon: IconName; label: string; hint: string; word?: ReactNode; count?: number; counted?: string; pressed?: boolean; tone?: "lit" | "rest" | "record"; cannot?: string; onPress: () => void }) {
   return (
     <button type="button" className={"button icon-button" + (tone ? ` ${tone}` : "")} aria-label={label} aria-pressed={pressed} {...hinted(hint, label)} {...(counted && { "aria-description": counted })} {...cannotYet(cannot, onPress)}>
       <Icon name={icon} />
