@@ -492,7 +492,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     {replacing && control && <ActionsAt at={replacing} label={`${control.name} → ${goesTo(replacing.to.into)}`} onClose={() => askOutput(undefined)}
       items={[...(control.ways ?? []).flatMap((w) => (w.knob || w.stays ? [] : [{ name: `Instead of ${goesTo(w.to)}`, onPress: () => send(replacing.to, false, w.id) }])), { name: "Add send", onPress: () => send(replacing.to, false, undefined) }]
         .map((item, i) => ({ ...item, ...(!i && { heading: `${control.name} → ${goesTo(replacing.to.into)}` }) }))} />}
-    {box && source && <ActionsAt at={boxAt} label={`What ${source.name} should move on ${box.name}`} onClose={() => ask(undefined)}
+    {box && source && <ActionsAt at={boxAt} label={`${source.name} → ${box.name}`} onClose={() => ask(undefined)}
       items={box.settings.length
         // One it already moves says so: choosing it takes the mapping off, as a click on its knob does.
         ? box.settings.map((s, i) => ({ name: picking && linkOf(song, picking.from, { box: box.id, setting: i }) !== undefined ? `Disconnect ${s.name}` : s.name, cannot: s.fixed ? FIXED : undefined, onPress: () => connect({ box: box.id, setting: i }, boxAt.more) }))
@@ -564,7 +564,9 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
     if (picking.sound) {
       // There's only one output, so changing it ends after one pick.
       const added = picking.sound.was === undefined;
-      const words = picking.pulled ? `Output of ${name}: drop on a device, Level or a knob.` : `${added ? "Send from" : "Output of"} ${name}: click a device or Level.`;
+      // In a Notes box, sound doesn't go to the level.
+      const { mixer } = places(song, from);
+      const words = picking.pulled ? `Output of ${name}: drop on a device${mixer ? ", Level" : ""} or a knob.` : `${added ? "Send from" : "Output of"} ${name}: click a device${mixer ? " or Level" : ""}.`;
       return { ...shared, words, more: added && !picking.pulled ? "⇧-click for several." : undefined, at: sounds, cable: "sound",
         from: () => document.querySelector(`[data-box-id="${f}"] .node`) };
     }
