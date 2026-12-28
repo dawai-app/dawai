@@ -326,7 +326,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       } finally {
         const steps = gathered;
         gathered = undefined;
-        if (steps.length) void edit({ name: `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
+        if (steps.length) void edit({ name: steps.length === 1 ? "1 setting" : `${steps.length} settings`, done: "changed", doing: "changing" }, steps);
       }
     },
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
