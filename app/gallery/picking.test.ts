@@ -137,6 +137,24 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
   assert.deepEqual(faults, []);
 });
 
+test("what stays put while others scroll under it isn't see-through while picking, and the selected track's mark stays", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await fromEnergy(page);
+  const corner = page.locator(".clips .corner.stop[data-dim]");
+  await corner.waitFor();
+  assert.equal(await corner.evaluate((e) => getComputedStyle(e).filter), "none");
+  assert.notEqual(await corner.locator("> *").first().evaluate((e) => getComputedStyle(e).filter), "none", "what's on it still steps back");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Song" }).click();
+  await fromEnergy(page);
+  // The mark is placed by the row's head unless something in between holds it.
+  const launches = page.locator(".song-track.selected .head .launches[data-dim]");
+  await launches.waitFor({ state: "attached" });
+  assert.equal(await launches.evaluate((e) => getComputedStyle(e).filter), "none");
+  assert.deepEqual(faults, []);
+});
+
 test("a device’s sound: “Change…” takes one click, “+ Add send…” several, and the level is picked as a whole", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
   const saw = page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Saw" });

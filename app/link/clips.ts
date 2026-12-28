@@ -98,6 +98,51 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     else sayLeftOut(copy ? "Copied" : "Moved", o, [track], 1, lost);
     return o;
   };
+  /** A clip's track and row in the grid, both from 0. */
+  const cellOf = (c: { in: string; row?: string }) => [dawai.known().music?.tracks.findIndex((t) => t.id === c.in) ?? -1, rows().findIndex((r) => r.id === c.row)] as const;
+  /** Several clips of the grid, so that they keep their places to each other wherever they're pasted. On a timeline they come
+   *  a scene after another, each as long as its longest loop. */
+  const takeSlots = (ids: readonly string[]): Copied | undefined => {
+    const found = ids.flatMap((id) => { const c = song.is(id as Ref, "clip"); return c?.row === undefined ? [] : [{ c, at: cellOf(c) }]; });
+    if (found.length !== ids.length) return undefined;
+    found.sort((a, b) => a.at[1] - b.at[1] || a.at[0] - b.at[0]);
+    const left = Math.min(...found.map((x) => x.at[0])), top = found[0]!.at[1], after = new Map<number, number>();
+    let long = 0;
+    for (const row of new Set(found.map((x) => x.at[1]))) {
+      after.set(row, long);
+      long += Math.max(...found.filter((x) => x.at[1] === row).map((x) => x.c.loop));
+    }
+    const clips = found.map(({ c, at: [track, row] }): CopiedClip => ({ track: c.in, down: track - left, rows: row - top, after: after.get(row)!, name: c.name, loop: c.loop, from: c.from, long: c.loop, ...(c.top !== undefined && { top: c.top, bottom: c.bottom }), ...inside(c.id) }));
+    return { song: dawai.songs, long, clips };
+  };
+  /** A clip put in a slot of the grid, with all that was copied of it. */
+  const putIn = (c: CopiedClip, from: number, to: { in: Ref; row: Ref | "new" }, as: MadeUp): Step => {
+    const signature = c.top !== undefined ? { top: c.top, bottom: c.bottom } : unlikeFirst(c.there);
+    return { do: "put_clip", as, name: c.name, loop: c.loop, from: c.from, notes: c.notes, ...curvesIn(c, from), ...signature, to };
+  };
+  const overWords = (over: readonly string[]) => (over.length > 3 ? `Replaced ${over.length} clips.` : `Replaced ${and(over.map((n) => `“${n}”`))}.`);
+  /** Copies of grid clips pasted from one slot on, keeping their places to each other. */
+  const pasteSeveral = async ({ clips, song: from }: Copied, track: string, slot: number) => {
+    const tracks = dawai.known().music?.tracks.map((t) => t.id) ?? [], left = tracks.indexOf(track), all = rows();
+    const there = clips.filter((c) => left >= 0 && left + c.down < tracks.length);
+    if (!there.length) return;
+    // Scenes that aren't there yet are made, in the same edit.
+    const made = newRows(Math.max(...there.map((c) => slot + c.rows!)) + 1 - all.length);
+    const rowAt = (i: number): Ref => all[i]?.id ?? (`?row${i - all.length}` as MadeUp);
+    const over = there.flatMap((c) => inSlot(tracks[left + c.down]!, all[slot + c.rows!]?.id) ?? []);
+    const as = there.map((_, i): MadeUp => `?clip${i}`);
+    const o = await does([...made, ...there.map((c, i) => putIn(c, from, { in: tracks[left + c.down] as Ref, row: rowAt(slot + c.rows!) }, as[i]!))], there.map((c) => c.name), "pasted", "pasting");
+    if (!o) return undefined;
+    const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
+    const said = [
+      there.length < clips.length && `Pasted ${there.length} of ${clips.length} clips. There’s no track after “${trackOf(tracks.at(-1)!)}” for the rest.`,
+      over.length && overWords(over.map((c) => c.name)),
+      lost.length && leftOut(lost, there.length),
+    ].filter(Boolean).join(" ");
+    if (said) notice("grid", curly(said), o.number);
+    return as.flatMap((name) => o.ids?.[name] ?? []);
+  };
+
   /** The clips with some of them in these bars. */
   const within = ({ tracks, from, to }: Bars) => tracks.map((t) => song.naming(t as Ref, "clip").filter((c) => c.in === t && c.at !== undefined && c.at < to && c.at + c.for > from));
 
@@ -196,6 +241,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
 
   const takeClips = (what: readonly string[] | Bars) => {
     const all = dawai.known().music?.tracks.map((t) => t.id) ?? [];
+    if (!("from" in what) && what.length > 1 && song.is(what[0] as Ref, "clip")?.row !== undefined) return takeSlots(what);
     let clips: CopiedClip[], start: number, end: number;
     const one = "from" in what || what.length !== 1 ? undefined : song.is(what[0] as Ref, "clip");
     if (one && one.row !== undefined) {
@@ -366,11 +412,32 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const name = nameOf(id), o = await does([{ remove: id as Id }], [name], "removed", "removing");
       if (o) notice("grid", curly(`${cut ? "Cut" : "Removed"} “${name}”.`), o.number);
     },
-    pasteSlot: async ({ clips, song: from }, track, slot) => {
+    slotClips: async (to, copy) => {
+      const all = rows(), moves = to.flatMap(({ id, track, slot }) => { const c = song.is(id as Ref, "clip"), row = all[slot]?.id; return c && row ? [{ c, id: c.id, to: { in: track as Ref, row } }] : []; });
+      if (!moves.length) return undefined;
+      const names = moves.map((m) => m.c.name), going = new Set<string>(copy ? [] : moves.map((m) => m.id)), curves = curvesOf(moves.map((m) => m.id));
+      const over = moves.flatMap((m) => { const there = inSlot(m.to.in, m.to.row); return there && !going.has(there.id) ? [there.name] : []; });
+      const as = moves.map((_, i): MadeUp => `?copy${i}`), steps = moves.map(({ id, to }) => ({ id, to }));
+      const o = await does([copy ? { do: "copy_clips", as, copies: steps } : { do: "move_clips", moves: steps }], names, copy ? "copied" : "moved", copy ? "copying" : "moving");
+      if (!o) return undefined;
+      const lost = (o.outcome?.left_out ?? []).flatMap((x) => curves.get(x) ?? []);
+      if (over.length) notice("grid", curly(`${overWords(over)}${lost.length ? ` ${leftOut(lost, moves.length)}` : ""}`), o.number);
+      else sayLeftOut(copy ? "Copied" : "Moved", o, moves.map((m) => m.to.in as string), moves.length, lost);
+      return copy ? as.flatMap((name) => o.ids?.[name] ?? []) : undefined;
+    },
+    removeSlots: async (ids, cut) => {
+      const there = ids.filter((id) => song.is(id as Ref, "clip")), names = there.map(nameOf);
+      if (!there.length) return;
+      const o = await does(there.map((id) => ({ remove: id as Id })), names, "removed", "removing");
+      if (o) notice("grid", curly(`${cut ? "Cut" : "Removed"} ${names.length > 1 ? `${names.length} clips` : `“${names[0]}”`}.`), o.number);
+    },
+    pasteSlot: async (copied, track, slot) => {
+      const { clips, song: from } = copied;
+      if (clips.length > 1 && clips.every((c) => c.rows !== undefined)) return pasteSeveral(copied, track, slot);
       const [c] = clips, row = rows()[slot]?.id, over = inSlot(track, row);
       if (!c) return;
-      const { name, loop, notes, top, bottom } = c, signature = top !== undefined ? { top, bottom } : unlikeFirst(c.there);
-      const o = await does([{ do: "put_clip", as: "?clip", name, loop, from: c.from, notes, ...curvesIn(c, from), ...signature, to: { in: track as Ref, row: row ?? "new" } }], [name], "pasted", "pasting");
+      const { name } = c;
+      const o = await does([putIn(c, from, { in: track as Ref, row: row ?? "new" }, "?clip")], [name], "pasted", "pasting");
       if (!o) return;
       const lost = (o.outcome?.no_place ?? []).map((x) => settingOf(x.node, x.setting));
       const more = `${clips.length > 1 ? ` A slot takes one of the ${clips.length} clips.` : ""}${lost.length ? ` ${leftOut(lost, 1)}` : ""}`;
@@ -433,11 +500,21 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
   }
   /** A row at the bottom of the grid, with the next free name. */
   function newRow() {
+    const all = rows(), name = sceneName(all.length + 1, new Set(all.map((r) => r.name)));
+    return { name, step: { make: { id: "?row", kind: "row", name, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
+  }
+  /** So many of them, as "?row0", "?row1" and so on. */
+  function newRows(many: number): Step[] {
     const all = rows(), names = new Set(all.map((r) => r.name));
-    let n = all.length + 1;
-    // Older songs call their scenes "Row 1", which takes the number too.
-    while (names.has(`Scene ${n}`) || names.has(`Row ${n}`)) n++;
-    return { name: `Scene ${n}`, step: { make: { id: "?row", kind: "row", name: `Scene ${n}`, order: (all.at(-1)?.order ?? 0) + 1 } } satisfies Step };
+    return Array.from({ length: Math.max(0, many) }, (_, i): Step => {
+      const name = sceneName(all.length + 1 + i, names);
+      names.add(name);
+      return { make: { id: `?row${i}`, kind: "row", name, order: (all.at(-1)?.order ?? 0) + 1 + i } };
+    });
+  }
+  // Older songs call their scenes "Row 1", which takes the number too.
+  function sceneName(n: number, names: ReadonlySet<string>): string {
+    return names.has(`Scene ${n}`) || names.has(`Row ${n}`) ? sceneName(n + 1, names) : `Scene ${n}`;
   }
   function words(bars: Bars) { const { music } = dawai.known(); return music ? inWords(music, bars) : "those bars"; }
 }
