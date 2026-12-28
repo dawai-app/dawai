@@ -1,16 +1,15 @@
-// The page never scrolls, up or sideways: only the panels in it do. On every view, with the browser and each tab at the right.
+// The page never scrolls, up or sideways: only the panels in it do. On every view, with the browser, the Agents panel and the Loudness panel.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
-import { answered, frames, type Its } from "./pretending.ts";
+import { loudness, answered, frames, type Its } from "./pretending.ts";
 import type { Measured, Measuring } from "../link/messages.ts";
 import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
 // The second is as small as the window is tried: there the panels hold far more than they show.
 const SIZES = [{ width: 1440, height: 900 }, { width: 1080, height: 600 }];
-const TABS = ["Agents", "Master"];
 
 /** The page is no bigger than the window, and wheeling over the top bar moves nothing. */
 async function still(page: Page, where: string) {
@@ -28,7 +27,7 @@ async function still(page: Page, where: string) {
   assert.deepEqual(found, { wider: 0, taller: 0, scrolled: [0, 0, 0, 0], culprits: [] }, where);
 }
 
-/** dawai has measured, with clashes, so the Master tab holds as much as it can. */
+/** dawai has measured, with clashes, so the Loudness panel holds as much as it can. */
 async function measure(page: Page) {
   await page.getByRole("button", { name: "Measure", exact: true }).click();
   await page.getByRole("progressbar", { name: "Measuring" }).waitFor();
@@ -47,7 +46,7 @@ test("with everything measured, going to the last of it moves the panel and not 
   const { page, faults } = await gallery.open("view=Song&pretend");
   for (const size of SIZES) {
     await page.setViewportSize(size);
-    await page.getByRole("tab", { name: "Master" }).click();
+    await loudness(page);
     await measure(page);
     await still(page, `measured, ${size.height} high`);
     await page.locator(".measurements").getByRole("button", { name: "Compare with this" }).scrollIntoViewIfNeeded();
@@ -65,11 +64,14 @@ test("on every view, with each tab open", async () => {
       await page.setViewportSize(size);
       await settled(page); // a narrow window shuts one of the two
       const panel = (name: string) => page.getByRole("button", { name, exact: true });
-      for (const tab of TABS) {
-        if ((await panel("Agents").getAttribute("aria-pressed")) !== "true") await panel("Agents").click();
-        await page.getByRole("tab", { name: tab }).click();
+      if ((await panel("Agents").getAttribute("aria-pressed")) !== "true") await panel("Agents").click();
+      await settled(page);
+      await still(page, `${ask}, Agents, ${size.height} high`);
+      if (await page.locator(".button.lufs:visible").count()) {
+        await loudness(page);
         await settled(page);
-        await still(page, `${ask}, ${tab}, ${size.height} high`);
+        await still(page, `${ask}, Loudness, ${size.height} high`);
+        await page.keyboard.press("Escape");
       }
       if ((await panel("Browser").getAttribute("aria-pressed")) !== "true") await panel("Browser").click();
       await settled(page);

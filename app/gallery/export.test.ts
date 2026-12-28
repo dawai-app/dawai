@@ -1,4 +1,4 @@
-// Export in the Master tab, against a program that stands in for dawai: what's asked for is what the form says, and each
+// Export in the Loudness panel, against a program that stands in for dawai: what's asked for is what the form says, and each
 // file's end is said.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -7,12 +7,12 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import type { Step } from "../link/messages.ts";
 import type { Id } from "../link/records.ts";
-import { answered, pretend, type Its } from "./pretending.ts";
+import { loudness, answered, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = async () => {
   const shown = await gallery.open("view=Song&pretend");
-  await shown.page.getByRole("tab", { name: "Master" }).click();
+  await loudness(shown.page);
   return shown;
 };
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "export" || m.is === "cancel_export"));

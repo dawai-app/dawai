@@ -304,8 +304,10 @@ export class Pretend {
   }
   /** How often Master has clipped, for the next `place`. */
   clipped = 0;
+  /** The mix's loudness, for the next `place`. */
+  loud?: number;
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, moving, movers, ...(waits && { waits }) } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }) } satisfies PlaceNow)); }
 
   /** What has the tempo, and what's heard of it. */
   #tempo(taken: TempoTaken | null, heard?: number) {

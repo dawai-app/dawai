@@ -42,7 +42,7 @@ test("with no macros it says so, and has \"+ Macro\"", async () => {
   const { page, faults } = await gallery.open("view=Song&state=empty");
   await page.evaluate(() => (window as unknown as { agent: (f: () => object) => void }).agent(() => ({ macros: [] })));
   const row = page.getByRole("region", { name: "Pinned" });
-  await row.getByText("Nothing pinned.").waitFor();
+  await row.getByText("Nothing pinned. Right-click a rack’s knob to pin it.", { exact: true }).waitFor();
   assert.equal(await row.getByRole("button", { name: "Add a macro" }).count(), 1);
   assert.equal((await row.boundingBox())!.height, 55, "as high as with a knob in it: 54 and the line under it");
   assert.deepEqual(await problems(page), []);

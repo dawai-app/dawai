@@ -1,18 +1,17 @@
-// Loudness at the top of the Master tab, and the limiter in Master's Sound tab, against a program that stands in for dawai.
+// Loudness at the top of the Loudness panel, and the limiter in Master's Sound tab, against a program that stands in for dawai.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, says, type Its } from "./pretending.ts";
+import { loudness, answered, says, type Its } from "./pretending.ts";
 import type { FindingPush, FoundPush, Measuring } from "../link/messages.ts";
 
 const gallery = theGallery();
 /** `view`: Master’s sound is reached from Clips and Sound, not from Song. */
 const open = async (scene: string, view = "Song") => {
   const shown = await gallery.open(`view=${view}&pretend${scene}`);
-  await shown.page.getByRole("tab", { name: "Master" }).click();
-  await shown.page.getByRole("heading", { name: "Loudness" }).waitFor();
+  await loudness(shown.page);
   return shown;
 };
 const heard = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [JSON.stringify(m.steps)] : m.is === "turn" || m.is === "let_go" ? m.all.map((s) => `${s.set} ${s.field}`) : [])));
@@ -28,6 +27,7 @@ const measured = async (page: Page, loudness: number) => {
 
 /** The limiter's own box, in Master's Sound tab beside the panel. */
 const shows = async (page: Page) => {
+  await page.keyboard.press("Escape"); // or the panel lies over what's pressed
   await page.getByRole("button", { name: "Master: show its sound" }).click();
   await page.locator(".editor").getByRole("tab", { name: "Sound", exact: true }).click();
   await page.locator(".editor .patch").waitFor();
@@ -68,7 +68,7 @@ test("the aim is the song's, the whole song is told against it, and the limiter 
   assert.deepEqual(faults, []);
 });
 
-test("nothing in the Master tab is wider than the panel, with a target set", async () => {
+test("nothing in the Loudness panel is wider than it, with a target set", async () => {
   const { page, faults } = await open("=master"), part = page.locator(".mastering");
   await part.getByRole("combobox", { name: "Target" }).selectOption("−14 LUFS, streaming");
   await answered(page);
@@ -76,7 +76,7 @@ test("nothing in the Master tab is wider than the panel, with a target set", asy
     await page.setViewportSize({ width, height });
     await page.getByRole("button", { name: "Export stems…" }).waitFor();
     await settled(page);
-    const past = await page.locator(".side > .scrolls").evaluate((panel) => {
+    const past = await page.locator(".loudness-panel").evaluate((panel) => {
       const end = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
       return [...panel.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > end + 0.5).map((e) => `${e.tagName} ${e.getAttribute("class") ?? ""} ${e.textContent}`);
     });
@@ -89,6 +89,7 @@ const START = "Match −9 LUFS", FINDING = "Finding Push for −9";
 const sets = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "set_push").length);
 /** Asks for −9 and presses the button. dawai is then at the second try. */
 const finding = async (page: Page) => {
+  await loudness(page);
   await page.locator(".mastering").getByRole("combobox", { name: "Target" }).selectOption("−9 LUFS, club");
   await page.getByRole("button", { name: START }).click();
   await page.getByRole("progressbar", { name: FINDING }).waitFor();
@@ -115,6 +116,7 @@ test("Match finds the Push for the aim, sets it as one edit, and says how near i
   await notice.getByRole("button", { name: "Undo" }).click();
   await answered(page);
   assert.equal(await push.getAttribute("aria-valuetext"), was);
+  await loudness(page);
 
   assert.equal(await part.getByRole("button", { name: START }).getAttribute("title"), "Turns Push on the Limiter.");
   await finding(page);
@@ -149,6 +151,7 @@ test("Push isn't set once it's cancelled, or if the song has changed meanwhile",
   await says(page, "Push wasn’t set. The song has changed meanwhile. Try again.");
   await answered(page);
   assert.equal(await push.getAttribute("aria-valuetext"), was);
+  await loudness(page);
   const match = page.locator(".mastering").getByRole("button", { name: START, disabled: true });
   await match.waitFor();
   assert.equal(await match.getAttribute("title"), "The Limiter is off.");
