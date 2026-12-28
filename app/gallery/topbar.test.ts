@@ -159,7 +159,7 @@ test("your name is under \"You\": Return and leaving save it, Escape puts it bac
   await field.press("Escape");
   assert.equal(await field.inputValue(), "Robin");
   assert.equal(await panel.isVisible(), true);
-  assert.deepEqual(await asked(), ["  Robin "]);
+  assert.deepEqual(await asked(), ["Robin"]);
   // Another window's change shows, but not over what's being typed.
   const elsewhere = (name: string) => page.evaluate((n) => { const p = (window as unknown as Its).pretend; p.say({ is: "your_name", your_name: (p.yourName = n) }); }, name);
   await elsewhere("Kim");
