@@ -235,10 +235,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
-  /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
   /** Changes the name that goes with the person's songs: see `your_name`. Gives back the words for under the field if it
    *  wasn't changed. */
   yourName?: (name: string) => Promise<string | void>;
+  /** A new key for agents, or why there's none and the old one goes on. Nothing if dawai doesn't answer: then it may have been made. */
   newKey?: () => Promise<Connection | { wrong: string } | undefined>;
   connect?: () => Promise<Connection | { wrong: string } | undefined>; // or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
