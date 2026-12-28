@@ -143,6 +143,11 @@ fn every_example_works(has_calls: bool, listens: bool) {
             {
                 continue;
             }
+            // It needs a rack that was saved: from_window/for_agents.rs tries these.
+            if matches!(&example, Example::Edit(steps) if steps.iter().any(|step| step.contains("\"saved\":")))
+            {
+                continue;
+            }
             // Something has to be heard first.
             if matches!(&example, Example::Edit(steps) if steps.iter().any(|step| step.contains("\"keep\":")))
             {

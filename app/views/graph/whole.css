@@ -1,5 +1,11 @@
 /* The whole song: see whole.tsx. The cables are behind the cards, so a card has no ground of its own unless it's a hub. */
+.song-frame { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .song-graph { flex: 1; min-height: 0; overflow: auto; }
+/* A shade at a side that has more. It's an element of its own, so that what's read under it can still be judged. */
+.song-shade { position: absolute; top: 0; bottom: 0; z-index: 2; width: 32px; pointer-events: none; display: none; }
+.song-shade.left { left: 0; background: linear-gradient(to left, transparent, var(--ground)); }
+.song-shade.right { right: 0; background: linear-gradient(to right, transparent, var(--ground)); }
+.song-frame[data-more-left] > .left, .song-frame[data-more-right] > .right { display: block; }
 .song-cards { position: relative; display: flex; align-items: flex-start; min-width: max-content; min-height: 100%; padding: 12px 10px 24px 24px; }
 .song-rows { flex: 1 1 0; min-width: 380px; display: grid; gap: 7px; margin-right: 100px; }
 .song-hubs { flex: 0 0 164px; display: grid; gap: 6px; margin-right: 42px; }
@@ -50,3 +56,6 @@
 /* A rack is one device with a ring, which says it has more inside. */
 .song-devices [data-rack] > .node { box-shadow: inset 0 0 0 1.5px var(--edge); }
 .song-devices [data-rack] > .node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+/* Some of what's in a rack is new: a small dashed square after its name. A rack that's all new is dashed all round. */
+.song-devices [data-some-new] > .node b { position: relative; padding-right: 13px; }
+.song-devices [data-some-new] > .node b::after { content: ""; position: absolute; right: 0; top: 50%; width: 6px; height: 6px; margin-top: -4px; border: 1.5px dashed var(--ink); }

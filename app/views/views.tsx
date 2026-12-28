@@ -5,7 +5,7 @@ import {
   Blank, Button, Stop, trackVars,
 } from "../look/index.ts";
 import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
-import { AROUND, Editor, heightIn, LEAST, ShutPanel, useEscape } from "./editor.tsx";
+import { AROUND, Editor, heightIn, OPENS, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
 import { saidLeaving, useLeavingMenu } from "./leaving.tsx";
 import { drawn, notYet, type Act, type Song, type Tall, type Track } from "./model.ts";
@@ -40,7 +40,7 @@ const rowAndAHalf = (foot: number) => 34 + 64 + 6 + 32 + 30 + foot + 10;
 const FOOT = 138, FOOT_WITH_SENDS = 192;
 /** What the next 8 bars take from the views: their row in `.frame`. */
 const NEXT = 80;
-/** Whether the mixer gives way to the panel below: with the panel as low as it goes, or as high as the person has dragged it,
+/** Whether the mixer gives way to the panel below: with the panel as low as it opens, or as high as the person has dragged it,
  *  `need` pixels wouldn't be left above it. Only the room decides, never what the mixer holds or a value in it. The next 8
  *  bars give way first: `noNext`, they would take the room the mixer has. */
 function useGivesWay(view: RefObject<HTMLElement | null>, open: boolean, tall: number | undefined, need: number) {
@@ -48,7 +48,7 @@ function useGivesWay(view: RefObject<HTMLElement | null>, open: boolean, tall: n
   useLayoutEffect(() => {
     const around = view.current?.parentElement;
     if (!around || !open) { setGives(false); setNoNext(false); return; }
-    const short = (high: number) => high - AROUND - heightIn(high, tall ?? LEAST) < need;
+    const short = (high: number) => high - AROUND - heightIn(high, tall ?? OPENS) < need;
     const measure = () => {
       const next = around.closest(".frame")?.querySelector(":scope > .road.next");
       const without = around.clientHeight + (next?.checkVisibility() ? NEXT : 0);
@@ -63,7 +63,8 @@ function useGivesWay(view: RefObject<HTMLElement | null>, open: boolean, tall: n
   return [gives, noNext] as const;
 }
 
-/** Where the mixer has given way, the panel begins low enough for every clip and the row of Stop buttons. */
+/** Where the mixer has given way, the panel begins low enough for every clip and the row of Stop buttons, or else as low
+ *  as it opens, and the clips scroll. */
 const allClips = (rows: number) => 34 + rows * 64 + 32 + 32 + 10;
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
@@ -109,11 +110,11 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   /** A clip that's opened: its notes, if the panel was shut. */
   const openClip = () => { if (!open) p.onTab("notes"); onOpen(true); };
   const below = track ?? tracks[0]!;
-  /** Its sound, with the keyboard on what it listens to. That's there a frame or two later. */
+  /** Its sound, with the keyboard on its sidechain. That's there a frame or two later. */
   const showTrigger = (t: Track, box: string) => {
     onSelect(t.id);
     openSound(p.part.open, t.id, { box });
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.editor [data-listens="${CSS.escape(box)}"] select`)?.focus()));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.editor [data-listens="${CSS.escape(box)}"] button`)?.focus()));
   };
   return (
     <>

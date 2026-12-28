@@ -62,7 +62,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     inSong: { line: keeping.near(song, now.beat()), at: now.beat },
   };
   return (<>
-    <div className="graph-bar">
+    <div className={whole ? "graph-bar whole" : "graph-bar"}>
       <Choices tabs label="Show" options={SHOWS} value={whole ? "Whole song" : "Track"} onChoose={onShow} />
       {!whole && <b className="track-name" style={main ? undefined : trackVars(t.colour)}>{main ? track.name : <Lettered letter={lettersOf(song).get(t.id)} colour={t.colour}>{track.name}</Lettered>}</b>}
       {whole && <span className="dim">Thick: output. Thin: sends.</span>}

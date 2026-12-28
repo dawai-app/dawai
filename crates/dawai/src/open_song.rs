@@ -10,7 +10,7 @@ use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
 use crate::memory::{Full, Memory, Still};
-use crate::racks::{RackToSave, Racks};
+use crate::racks::{Comes, RackToSave, Racks};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
@@ -635,6 +635,33 @@ impl OpenSong {
     /// called that saves it, if it's one. The song isn't changed.
     pub fn rack_to_save(&self, rack: Id, by: Option<&str>) -> Result<RackToSave, Refusal> {
         RackToSave::new(self.stage.song().records(), self.samples.clone(), rack, by)
+    }
+
+    /// The saved racks, for an agent.
+    pub(crate) fn saved_racks(&self) -> tools::SavedRacks {
+        let racks = self.racks.as_ref();
+        racks.map_or(tools::SavedRacks::Nowhere, Racks::for_agents)
+    }
+
+    /// Gets a saved rack ready to come in, for a window or an agent. `instead`: the track whose sound it takes the place of, once
+    /// these steps are done.
+    pub(crate) fn rack_comes(
+        &mut self,
+        saved: u64,
+        instead: Option<(Id, &[Step])>,
+    ) -> Result<Comes, link::NotTaken> {
+        let racks = self.racks.clone().ok_or_else(|| {
+            let wrong = "This dawai has no saved racks";
+            link::NotTaken::new(link::Cant::Gone, wrong, "Quit dawai and open it again")
+        })?;
+        let mut comes = racks.comes(saved)?;
+        if comes.has_files() {
+            comes.fresh = Some(self.takes_in("a rack with samples")?);
+        }
+        if let Some((track, before)) = instead {
+            comes.compares = Some(self.to_compare(saved, &comes.rack, track, before)?);
+        }
+        Ok(comes)
     }
 
     /// From here on a person can use the racks they saved.
@@ -2924,17 +2951,7 @@ impl link::Dawai for OpenSong {
         saved: u64,
         instead: Option<Id>,
     ) -> Result<Box<dyn link::BringsRack>, link::NotTaken> {
-        let racks = self.racks.clone().ok_or_else(|| {
-            let wrong = "This dawai has no saved racks";
-            link::NotTaken::new(link::Cant::Gone, wrong, "Quit dawai and open it again")
-        })?;
-        let mut comes = racks.comes(saved)?;
-        if comes.has_files() {
-            comes.fresh = Some(self.takes_in("a rack with samples")?);
-        }
-        if let Some(track) = instead {
-            comes.compares = Some(self.to_compare(saved, &comes.rack, track)?);
-        }
+        let comes = self.rack_comes(saved, instead.map(|track| (track, &[][..])))?;
         self.came.insert(line, comes.came.clone());
         Ok(Box::new(comes))
     }
