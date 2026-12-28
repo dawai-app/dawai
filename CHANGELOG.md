@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- For building dawai: History can keep a line that isn't a change to the song, in a file beside the song's log. Nothing writes one yet, and nothing shows it yet. ([#2020](https://github.com/dawai-app/dawai/pull/2020))
 - You can change the name that goes with your songs, under "You" in the top bar. ([#2025](https://github.com/dawai-app/dawai/pull/2025))
 - Notices in Clips sit over the clips, not on the Stop buttons, and several notices fold into "2 more" that opens them. The Agents panel and History are polished. ([#2024](https://github.com/dawai-app/dawai/pull/2024))
 - Saved racks in the browser can be renamed, replaced by a new one of the same name, and played with a press before they're used. ([#2023](https://github.com/dawai-app/dawai/pull/2023))
