@@ -30,7 +30,9 @@ export function usePointed(graph: RefObject<HTMLElement | null>, song: Song, tra
       for (const e of rail()) e.toggleAttribute("data-unmoved", !tracks.has(e.dataset.trackName!));
       const lit: Element[] = [];
       const on = (e: Element | null | undefined) => { if (e) lit.push(e); };
-      const part = (id: string) => lane.querySelector(`[data-part][data-box-id="${CSS.escape(id)}"]`);
+      const drawn = (id: string) => lane.querySelector(`[data-part][data-box-id="${CSS.escape(id)}"]`);
+      // What's in a folded rack shows as the rack.
+      const part = (id: string) => drawn(id) ?? drawn([...track.nodes, ...track.controls].find((n) => n.id === id)?.rack ?? "");
       for (const m of macros) for (const to of m.moves) if (to.track === track.id && track.nodes[to.node]) on(part(track.nodes[to.node]!.id));
       for (const l of links) {
         if (l.to === track.id && (l.setting === "level" || l.setting === "pan")) {
@@ -41,9 +43,11 @@ export function usePointed(graph: RefObject<HTMLElement | null>, song: Song, tra
         }
         const node = [...track.nodes, ...track.controls].find((n) => n.id === l.to), name = node?.settings.find((s) => s.id === l.setting)?.name;
         const box = node && part(node.id);
+        // A folded rack's knob of the same name isn't the one that's moved.
+        const own = !!node && !!drawn(node.id);
         if (!box) continue;
         on(box);
-        if (name !== undefined) on(box.querySelector(`.knob .face[aria-label="${CSS.escape(name)}"]`)?.closest(".knob"));
+        if (name !== undefined && own) on(box.querySelector(`.knob .face[aria-label="${CSS.escape(name)}"]`)?.closest(".knob"));
       }
       if (!lit.length) return;
       lane.dataset.pointed = "";

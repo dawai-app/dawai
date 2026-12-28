@@ -1,7 +1,13 @@
-Look up nodes, this song's samples, and help
-also: search list available
+Look up nodes, this song's samples, help, and the person's own sound files
+also: search list available folder folders files disk mac browser
 
 An exact name gives all there is about it. Other words give the best ten for each search, in a line each. Then ask again by name.
 
 find {"for": ["filter", "something for vibrato"]}
 find {"kind": "help"}
+
+The person can add folders of their own sounds to the browser in dawai's window. With the kind "folder" you look through those, and only when you ask for that kind:
+
+find {"for": ["kick"], "kind": "folder"}
+
+Every word has to be in the file's name or in that of the folder it's in. Without "for" it lists the folders. Each sound has a number, and `sound file` says how to use one. A folder is only looked through once the person has had it read. You can't do that for them, or add a folder.

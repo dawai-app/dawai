@@ -248,6 +248,36 @@ export function small() {
   return { song: w.song, bass: bass.track, filter };
 }
 
+/** For racks: Bass has Saw and Filter, then the rack "Growl" with an EQ and an Echo, then a Compressor. "Dirt" is one of the
+ *  rack's knobs and moves the EQ, and "Space" moves nothing yet. Drums has the rack "Kit glue" round its box and compressor. */
+export function racked() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const drums = w.track("Drums", 1), bass = w.track("Bass", 3);
+  const glue = w.add("rack", "k", { in: drums.track, name: "Kit glue" }), box = w.node(drums.track, "notes", { name: "Kit", rack: glue }), hit = w.node(box, "sampler", { name: "Kick" }), press = w.node(drums.track, "compressor", { name: "Press", rack: glue });
+  w.cable(hit, box, "out"); w.cable(box, press); w.cable(press, drums.mute); main(drums.track);
+  const saw = w.node(bass.track, "sampler", { name: "Saw" }), filter = w.node(bass.track, "filter", { name: "Filter", set: { cutoff: 420 } });
+  const growl = w.add("rack", "k", { in: bass.track, name: "Growl" }), eq = w.node(bass.track, "eq", { name: "EQ", rack: growl }), echo = w.node(bass.track, "echo", { name: "Echo", rack: growl });
+  const duck = w.node(bass.track, "compressor", { name: "Duck" });
+  [saw, filter, eq, echo, duck, bass.mute].reduce((from, to) => (w.cable(from, to), to));
+  main(bass.track);
+  const dirt = w.node(bass.track, "macro", { name: "Dirt", rack: growl, x: 0, set: { value: 52 } }), space = w.node(bass.track, "macro", { name: "Space", rack: growl, x: 1, set: { value: 35 } });
+  w.cable(dirt, eq, "bass", { amount: 6 });
+  const energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  w.cable(energy, filter, "cutoff", { amount: 24 });
+  w.clip(bass.track, "Answer", { at: 0, for: 64, loop: 4 }, [[0.5, 33], [1.5, 33], [2.75, 36]]);
+  return { song: w.song, bass: bass.track, drums: drums.track, saw, filter, eq, echo, duck, box, press, dirt, space, growl, glue };
+}
+
+/** A nearly empty song with one rack. */
+export function oneRack() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const kick = w.track("Kick", 1), saw = w.node(kick.track, "sampler", { name: "Saw" }), rack = w.add("rack", "k", { in: kick.track, name: "Rack" }), eq = w.node(kick.track, "eq", { name: "EQ", rack });
+  w.cable(saw, eq); w.cable(eq, kick.mute); main(kick.track);
+  return { song: w.song, kick: kick.track };
+}
+
 /** The small song, with an EQ on Master and the limiter a new song has after its level. */
 export function mastered<S extends { song: Thing[] } = ReturnType<typeof small>>(s = small() as unknown as S) {
   const own = (is: string) => s.song.find((x) => x.kind === "node" && x.in === "main" && x.is === is)!.id as Id;

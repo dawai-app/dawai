@@ -1,10 +1,14 @@
-// Macros, and in time racks: what one knob moves.
+// Macros and racks: what one knob moves, and the devices a name is round.
 import type { Coming as Later } from "../../look/index.ts";
 import type { AmountScale } from "../../link/units.ts";
 import type { Setting, WayBack } from "./graph.ts";
 import type { Wrong } from "./song.ts";
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; links: MacroLink[]; ramp?: { to: number; text: string }; back?: WayBack }
+
+/** A name round some of a track's devices, with knobs of its own. Its devices are those of the track's `nodes` and `controls`
+ *  that have its id as their `rack`. `off`: the whole rack is switched off. */
+export interface Rack { id: string; track: string; name: string; off?: true; knobs: Macro[] }
 
 /** What a macro can be asked to move: a setting of a box or a macro, by its name's place among them or its id, or a
  *  track's own level or pan. Master is the track "main". Only a macro moves the tempo. */
@@ -23,6 +27,9 @@ export interface MacroLink { note?: string; id: string; says: string; to?: strin
 
 /** What a person does to macros. */
 export interface RackActs {
+  /** `remove` takes out the rack with all that's in it. `duplicate` answers with the copy's id. */
+  rack?: (rack: string, does: "duplicate" | "remove") => Promise<string | undefined | void>;
+  renameRack?: (rack: string, name: string) => Wrong | Promise<Wrong>;
   macro: (id: string, value: number, exact?: number) => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   addMacro: () => Promise<NewMacro | void> | void;

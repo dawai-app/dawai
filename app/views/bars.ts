@@ -22,6 +22,9 @@ export const through = (song: Timed, beat: number) => {
 /** "21.2": bar 21, its second beat. */
 export const position = (song: Timed, beat: number) => `${barAt(song, beat)}.${Math.floor(song.time.beatAt(ticks(beat)))}`;
 
+/** How long after the song's start, by its tempos. */
+export const seconds = (song: Timed, beat: number) => song.time.seconds(ticks(beat));
+
 /** So many bars at a time, always the same ones: with 4, bars 1 to 4, then 5 to 8. */
 export const page = (song: Timed, beat: number, bars: number): [number, number] => {
   const first = Math.floor((barAt(song, beat) - 1) / bars) * bars + 1;

@@ -51,7 +51,7 @@ After each answer about macOS: **[Apple]** its documentation says so, **[others]
 - **`folders.json` beside `person.json`,** readable only by this user: each folder's number, name and path. Never in a song. dawai looks at none of them when it starts. Each goes through the refusals of part 4 again whenever it's read, and a link that has come in its place isn't followed, because nobody picked that. If the file is broken it's set aside as `folders.json.damaged`, and dawai begins with an empty list and says so. What's in a folder isn't saved: it's read again.
 - **The window gets** the first 200 rows and how many there are, and more as you scroll. So 50,000 names never go over the connection. For each file: a number, its name, which folder it's in (also a number), whether it's only online, and a length once known. Numbers of files last until dawai quits, and are never used twice. A file that's still there after "Look again" keeps its own.
 - **Length:** only for rows on the screen, and only WAV, AIFF and FLAC, which say it at their start. Some MP3s must be read through, so they have none until they're played.
-- **Agents aren't in the first step.** They come second (#1813), after #1810: the owner said "Yes, as a second step". They see only folders you've added, by name and never by path, and only read. They can't add a folder, or have one read that isn't read yet. `find` asks the same search as the window.
+- **Agents came second** (#1813, see [tools.md](../../tools.md#find)): the owner said "Yes, as a second step". They see only folders you've added, by name and never by path, and only read. They can't add a folder, or have one read that isn't read yet. `find` asks the same search as the window.
 
 ## 6. Looking through them
 
