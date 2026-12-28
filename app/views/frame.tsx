@@ -21,7 +21,7 @@ function SidePanel({ side, name, onEscape, children }: { side: "browser" | "side
 }
 
 /** Puts the parts in their places. */
-export function Frame({ top, browser, pinned, road, side, open, about, notices, bar, panel, onHideAbout, off, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onHideAbout: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, browser, pinned, road, side, open, about, notices, bar, foot, panel, onHideAbout, off, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; foot?: ReactNode; panel: Panel; onHideAbout: () => void; off?: boolean; children: ReactNode }) {
   return (
     <div className={"frame" + (bar ? " picking" : "") + (browser ? " has-browser" : "") + (open ? " has-side" : "")}>
       {top}
@@ -34,7 +34,7 @@ export function Frame({ top, browser, pinned, road, side, open, about, notices, 
         <div className={"scrolls" + (panel === "About" ? " about-panel" : "")} {...switchedOff(off)}>{panel === "Agents" ? side : about}</div>
       </SidePanel>}
       {notices}
-      <AboutBar />
+      {foot || <AboutBar />}
     </div>
   );
 }

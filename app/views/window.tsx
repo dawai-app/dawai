@@ -192,7 +192,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const showInSong = useCallback((at: InSong) => shown.current!(at), []);
   const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf, unsent: live.act.unsent } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
-  const { connecting: connects, bar, menus } = useConnecting({ song, act, over: !!trouble, open: openTab, selected, onNamed: (made) => { setPinned(true); setAddedMacro(made); }, onFade: openFade, onList: (macro, link) => { setPinned(true); setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })); } });
+  const { connecting: connects, bar, ask: askBar, menus } = useConnecting({ song, act, pinned, onPinned: setPinned, over: !!trouble, open: openTab, selected, onNamed: (made) => { setPinned(true); setAddedMacro(made); }, onFade: openFade, onList: (macro, link) => { setPinned(true); setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })); } });
 
   const openClip = useSelected({ song, act, view, open, selected, select, keeping });
   useKeptFocus(trouble);
@@ -270,6 +270,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   return (
     <PressedLoudness value={pressedLoudness}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><Frame
       bar={bar}
+      foot={askBar}
       top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={{ ...sides, agents: sides.agents && panel !== "About" }} onSide={onSide} onExport={showExport} onAbout={showAbout} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}

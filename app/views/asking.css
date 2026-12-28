@@ -1,0 +1,30 @@
+/* While something is picked. The bar at the bottom is lit, what can be picked is outlined, and the rest steps back. */
+.about-bar.ask { gap: 10px; border-color: var(--ink); background: var(--ink); }
+.about-bar.ask p, .about-bar.ask b, .about-bar.ask p > span { color: var(--ground); }
+.about-bar.ask .button { flex: none; min-height: 24px; background: var(--ground); color: var(--ink); }
+.about-bar.ask .button kbd { color: var(--dim); }
+
+/* Over the whole window, and nothing is pressed on it. */
+.pick-cable { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: visible; pointer-events: none; z-index: 20; }
+.pick-cable path { fill: none; stroke-width: 2; }
+
+/* It's dim, and can't be pressed meanwhile. A filter, so that the words keep their colours. */
+[data-dim] { filter: opacity(0.35); }
+
+/* The marks the knobs and boxes have by themselves give way to these. */
+.frame [data-can][data-pick], .frame [data-can] [data-pick] { outline: none; }
+[data-can] { cursor: pointer; }
+[data-can], [data-can] * { cursor: pointer !important; }
+.frame [data-can] { outline: 1.5px solid var(--ink); outline-offset: 1px; border-radius: var(--size-radius); }
+.frame [data-can]:is(:hover, :focus-visible) { outline-width: 4px; }
+.frame [data-can].knob { outline: none; opacity: 1; }
+.frame [data-can].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
+.frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
+/* The keyboard's ring stands off, so it isn't taken for the pointer's. */
+.frame [data-can]:focus-visible { outline-offset: 3px; }
+.frame [data-can].knob .face:focus-visible { outline-offset: 2px; }
+.frame [data-source] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
+.frame .face[data-source] { border-radius: 50%; }
+
+/* The dimming is done once, by asking.css. */
+.frame:has(> .about-bar.ask) [data-pick="cannot"] { opacity: 1; }
