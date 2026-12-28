@@ -9,13 +9,17 @@
 //! like any other. If its key is up by then, or another was pressed, it isn't played.
 use super::OpenSong;
 use crate::browser::{Beginning, Browser, CantHear, Reading};
+use crate::render::Renders;
 use engine::NodeId;
-use link::{NotHeard, Of, SOUNDS, Silent, Sort, TriedInFolder, TryInFolder, TrySound};
+use link::{NotHeard, Of, SOUNDS, Silent, Sort, TriedInFolder, TryInFolder, TrySound, Waveform};
 use song::{
     AddSample, By, Id, Kind, Record, Recording, Records, Refusal, Song, SongDraft, Step, Value, Who,
 };
 use std::sync::{Arc, Weak};
 use translator::{Guest, Recordings, is_guests};
+use waveform::Picture;
+
+mod waveform;
 
 /// So many seconds after the last key is up it goes with the next plan.
 const STAYS: i64 = 30;
@@ -41,6 +45,10 @@ pub(super) struct Guests {
     reads: Option<Pressed>,
     /// What came of those, for the windows.
     tried: Vec<TriedInFolder>,
+    /// Where waveforms are worked out, one at a time. Nothing until a sound is tried.
+    draws: Option<Renders>,
+    /// The waveforms that are there and that no window has been told of, each with the press it's for.
+    drawn: Vec<((u64, u64), Waveform)>,
 }
 
 struct Pressed {
@@ -60,6 +68,7 @@ struct Now {
     is_in: bool,
     /// How many samples the player had been asked for when a key was last down.
     down_at: i64,
+    picture: Picture,
 }
 
 /// Which sound: from the list, or a recording that's in the song, or a slice of one, or one from a folder, with what was read.
@@ -175,6 +184,7 @@ impl OpenSong {
         self.can_play()?;
         self.lets_go_of_a_note(by);
         self.guests.reads_no_more(|_| true);
+        self.guests.nobody_waits_for_a_waveform();
         self.may_be_tried()?;
         let of = match sound.of {
             Of::Sound(id) => TriedSound::Listed(id.into()),
@@ -200,6 +210,7 @@ impl OpenSong {
         self.can_play()?;
         self.lets_go_of_a_note(by);
         self.guests.reads_no_more(|_| true);
+        self.guests.nobody_waits_for_a_waveform();
         self.may_be_tried()?;
         if let Some(read) = self.guests.has_read(sound.sound) {
             let went = self.plays_what_was_read(by, sound, read);
@@ -267,6 +278,10 @@ impl OpenSong {
         self.guests.is_asked_for = true;
         let done = self.plays_the_guest(by, pitch, velocity);
         self.guests.is_asked_for = false;
+        // Only now, so the sound never waits for it.
+        if done.is_ok() && pitch.is_none() {
+            self.guests.wants_a_waveform(by, velocity);
+        }
         done
     }
 
@@ -344,9 +359,13 @@ impl OpenSong {
         };
         let is = Guest::new(small.records(), track, recordings, self.guests.count)
             .map_err(|_| "that sound can't be played by itself")?;
+        let key = its_key(small.records()).unwrap_or(MIDDLE_C);
+        let cuts = recording.as_ref().map_or(&[][..], |(_, cuts)| cuts);
+        let picture = Picture::new(small.records().clone(), recordings, track, key, cuts);
         self.guests.goes();
         self.guests.now = Some(Now {
-            key: its_key(small.records()).unwrap_or(MIDDLE_C),
+            key,
+            picture,
             is,
             of,
             recording,

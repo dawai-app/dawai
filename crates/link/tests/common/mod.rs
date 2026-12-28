@@ -57,6 +57,7 @@ pub struct Program {
     /// Those that are tried from a folder, and what came of them.
     pub in_folders: Vec<((u64, u64), link::TryInFolder)>,
     pub read: Vec<link::TriedInFolder>,
+    pub waveforms: Vec<((u64, u64), link::Waveform)>,
     /// What's said of a note that's tried.
     pub silent: Result<Option<link::Silent>, String>,
     pub run: u64,
@@ -162,6 +163,9 @@ impl Dawai for Program {
     }
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
         std::mem::take(&mut self.read)
+    }
+    fn waveforms(&mut self) -> Vec<((u64, u64), link::Waveform)> {
+        std::mem::take(&mut self.waveforms)
     }
     fn let_go_note(&mut self, by: (u64, u64)) {
         self.held.retain(|(its, _)| *its != by);
@@ -391,6 +395,7 @@ impl Desk {
                 held: vec![],
                 in_folders: vec![],
                 read: vec![],
+                waveforms: vec![],
                 held_sounds: vec![],
                 silent: Ok(None),
                 run: 0,

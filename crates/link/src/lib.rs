@@ -120,6 +120,15 @@ pub struct NotHeard {
 /// What came of one: the number of the window's connection with the window's own for the note, and whether it's heard.
 pub type TriedInFolder = ((u64, u64), Result<Option<Silent>, NotHeard>);
 
+/// The shape of a sound that's tried, for a window to draw.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waveform {
+    /// How much of the sound it covers, from its beginning.
+    pub seconds: f64,
+    /// How loud each part of that is, from 0 to 1. The loudest is always 1.
+    pub parts: Vec<f32>,
+}
+
 /// Why nobody hears a note that was tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Silent {
@@ -220,6 +229,11 @@ pub trait Dawai {
     /// What came of those since this was last asked, each with its `by`. If its key was up or another sound was pressed before it
     /// was read, nobody hears it, and it's [`Silent::NotLoaded`].
     fn tried_in_folder(&mut self) -> Vec<TriedInFolder> {
+        vec![]
+    }
+    /// The waveforms that came since this was last asked, each with the `by` of its press: of a sound that's heard, and was pressed
+    /// without a pitch. Nothing waits for one, so it comes some time after the press, or never.
+    fn waveforms(&mut self) -> Vec<((u64, u64), Waveform)> {
         vec![]
     }
     /// The key is up. Nothing happens if the note has ended already.

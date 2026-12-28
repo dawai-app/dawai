@@ -56,7 +56,9 @@ async function stuck(page: Page) {
         c.drawImage(picture, 0, 0);
         return c.getImageData(0, 0, picture.width, picture.height).data;
       }));
-      return a!.length !== b!.length || a!.some((v, i) => Math.abs(v - b![i]!) > 1);
+      // A colour is read with its transparency divided out, so on a faint pixel one step reads as several. Compared as seen.
+      const seen = (p: Uint8ClampedArray, i: number) => (i % 4 === 3 ? p[i]! : Math.round((p[i]! * p[i | 3]!) / 255));
+      return a!.length !== b!.length || a!.some((_, i) => Math.abs(seen(a!, i) - seen(b!, i)) > 1);
     };
     all.forEach((e) => e.dispatchEvent(new Event("contextrestored"))); // as after the graphics chip was away: nothing kept counts
     for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);

@@ -19,7 +19,7 @@ use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
-use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound};
+use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound, Waveform};
 use serde_json::{Map, Value as Json, json};
 use song::{AddSample, By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
@@ -1169,12 +1169,33 @@ impl Windows {
     /// Answers those who asked for everything to be saved, once the disk has it, or it's known that it won't have it soon. And
     /// those who asked about other songs, once that has taken too long. And those who wait for a sound from a folder.
     /// Everything new has to be handed to the disk before this. It never waits, so call it again while
-    /// [`wait_for_the_disk`](Self::wait_for_the_disk) says so.
+    /// [`wait_for_the_disk`](Self::wait_for_the_disk) says so. The waveforms that have come are told here too.
     pub fn tell_who_waits(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
-        if !self.wait_for_the_disk() {
-            return;
+        if self.wait_for_the_disk() {
+            self.answer_who_waits(dawai);
         }
+        // After those, so a press is always answered before its waveform comes.
+        for (by, waveform) in dawai.waveforms() {
+            self.tell_waveform(by, &waveform, dawai);
+        }
+    }
+
+    /// Only the window that pressed. If it has another connection by now, it goes without.
+    fn tell_waveform(&mut self, (line, note): (u64, u64), its: &Waveform, dawai: &impl Dawai) {
+        let Some(window) = self.windows.iter().position(|w| w.line == line) else {
+            return;
+        };
+        let Some(to) = &self.windows[window].to else {
+            return;
+        };
+        let text = Text::new(messages::waveform(note, its).into());
+        if to.say(text).is_err() {
+            self.start_again(window, dawai);
+        }
+    }
+
+    fn answer_who_waits(&mut self, dawai: &mut impl Dawai) {
         for (note, went) in dawai.tried_in_folder() {
             self.was_read(note, went, dawai);
         }
