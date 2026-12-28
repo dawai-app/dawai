@@ -9,5 +9,5 @@
 .frame:has(> .about-bar.ask) .pull-ring { visibility: hidden; }
 
 /* Where a cable that's pulled can't go. */
-.frame [data-cannot], .frame [data-cannot].knob .face { outline: 2px solid var(--alarm); outline-offset: 1px; }
-.frame [data-cannot].knob { outline: none; }
+.frame [data-nogo], .frame [data-nogo].knob .face { outline: 2px solid var(--alarm); outline-offset: 1px; }
+.frame [data-nogo].knob { outline: none; }

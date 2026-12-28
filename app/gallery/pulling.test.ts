@@ -12,7 +12,7 @@ const bar = (page: Page) => page.locator(".about-bar.ask");
 const barSays = (page: Page, text: string) => bar(page).locator("b", { hasText: text }).waitFor();
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? (m.steps as object[]) : [])));
 const box = (page: Page, id: string) => page.locator(`[data-box-id="${id}"][data-part]`);
-const marked = (page: Page) => page.locator("[data-can], [data-dim], [data-source], [data-shut], [data-cannot], svg.pick-cable").count();
+const marked = (page: Page) => page.locator("[data-can], [data-dim], [data-source], [data-shut], [data-nogo], svg.pick-cable").count();
 const middle = async (on: Locator) => { const r = (await on.boundingBox())!; return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
 /** Presses the ring and takes it to the middle of `to`, without letting go. */
 const pull = async (page: Page, ring: Locator, to: Locator) => {
@@ -31,16 +31,16 @@ test("a cable pulled from an LFO's ring to a knob connects it, and a second one 
   const { page, faults } = await graph();
   await ring(page).waitFor();
   const before = (await asked(page)).length;
-  await pull(page, ring(page), knob(page, ids.filter, "Resonance"));
-  await barSays(page, "LFO → Resonance on Filter");
+  await pull(page, ring(page), knob(page, ids.saw, "Tune"));
+  await barSays(page, "LFO → Tune on sampler");
   assert.match((await page.locator("svg.pick-cable path").getAttribute("d"))!, /^M/);
   await page.mouse.up();
   await bar(page).waitFor({ state: "detached" });
   await answered(page);
   const after = await asked(page);
-  assert.ok(after.length > before && JSON.stringify(after.at(-1)).includes(ids.filter), "it asked for a cable");
+  assert.ok(after.length > before && JSON.stringify(after.at(-1)).includes(ids.saw), "it asked for a cable");
   assert.equal(await marked(page), 0, "nothing stays marked");
-  await pull(page, ring(page), knob(page, ids.filter, "Resonance"));
+  await pull(page, ring(page), knob(page, ids.saw, "Tune"));
   await barSays(page, "Already connected.");
   await page.mouse.up();
   await says(page, "Already connected.");
@@ -62,7 +62,7 @@ test("let go on a device it asks which setting, on nothing the cable is gone, an
   await pull(page, ring(page), page.locator(".topbar"));
   await page.mouse.up();
   await bar(page).waitFor({ state: "detached" });
-  await pull(page, ring(page), knob(page, ids.filter, "Resonance"));
+  await pull(page, ring(page), knob(page, ids.saw, "Tune"));
   await page.keyboard.press("Escape");
   await bar(page).waitFor({ state: "detached" });
   await page.mouse.up();
@@ -104,16 +104,16 @@ test("a thin cable that's pressed can be taken off, and so can the knob's mappin
 test("under a rack's knob too: pulled to a device in its rack it connects, and outside it can't", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=racks");
   await page.getByRole("button", { name: "Open Growl" }).click();
-  const under = page.locator(`[data-pull="${inRack.dirt}"]`);
+  const under = page.locator(`[data-pull="${inRack.space}"]`);
   await under.waitFor();
-  await pull(page, under, knob(page, inRack.filter, "Resonance"));
+  await pull(page, under, knob(page, inRack.filter, "Cutoff"));
   await barSays(page, "Only knobs in this rack.");
-  assert.equal(await page.locator(".knob[data-cannot]").count(), 1, "where it can't go is red");
+  assert.equal(await page.locator(".knob[data-nogo]").count(), 1, "where it can't go is red");
   await page.mouse.move(0, 0);
   await page.mouse.up();
   await bar(page).waitFor({ state: "detached" });
   const before = (await asked(page)).length;
-  await pull(page, under, box(page, inRack.echo).getByRole("slider").first());
+  await pull(page, under, knob(page, inRack.eq, "Bass"));
   await page.mouse.up();
   await bar(page).waitFor({ state: "detached" });
   await answered(page);

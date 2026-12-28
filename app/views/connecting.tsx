@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
 import { AskBar, type Asking, type Spot } from "./asking.tsx";
 import type { AskFade } from "./fade.tsx";
-import { followPull } from "./pulling.tsx";
+import { followPull, useRings } from "./pulling.tsx";
 import { channels, everyMacro, notYet, type Act, type MoveTarget, type MacroLink, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
@@ -25,9 +25,8 @@ export interface Connecting {
   menu: (target: MoveTarget, fixed?: boolean, at?: () => { x: number; y: number }) => MenuItem[]; // `at`: where a menu it opens stands, if it isn't at the press
   start: (from: string, stays?: boolean) => void; // `stays`: it goes on for more, without Shift
   disconnect: (of: readonly { link: string; name: string }[], at?: () => { x: number; y: number }) => MenuItem[];
-  pull: (from: string, at: { x: number; y: number }) => void; // a cable is pulled from its ring, by the press that's at `at`
 }
-const NOT_HERE: Connecting = { takes: () => false, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {}, disconnect: () => [], pull: () => {} };
+const NOT_HERE: Connecting = { takes: () => false, knob: () => "cannot", mixer: () => undefined, send: () => {}, menu: () => [], start: () => {}, disconnect: () => [] };
 export const Connects = createContext<Connecting>(NOT_HERE);
 export const useConnects = () => useContext(Connects);
 
@@ -344,7 +343,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
         const spot = on && latest.current.spot(on);
         // Let go on nothing that could be picked: the cable is gone.
         if (!spot?.to) return latest.current.stop();
-        picks(on!.closest(".knob") ? on! : (on!.closest(".node")?.querySelector(":scope > [data-item]") ?? on!), false);
+        setTimeout(() => picks(on!.closest(".knob") ? on! : (on!.closest(".node")?.querySelector(":scope > [data-item]") ?? on!), false));
       },
     });
     const all = ["pointerdown", "mousedown", "click", "dblclick", "contextmenu", "keydown", "keyup"];
@@ -404,12 +403,12 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
       // A pinned knob's rack may be out of sight: its track's graph is shown, where the rack then opens.
       if (of && !document.querySelector(`section[data-rack][data-box-id="${CSS.escape(of.id)}"]`)) openSound(open, of.track, { box: of.id });
     },
-    pull: (id, at) => {
-      connecting.start(id);
-      pick((p) => p && { ...p, pulled: at });
-    },
     disconnect: (of, at = () => where.current) => (of.length ? [{ name: "Disconnect", onPress: () => (of.length === 1 ? void act.unlink(of[0]!.link) : listCuts({ ...at(), of })) }] : []),
   };
+  useRings((from, at) => {
+    connecting.start(from);
+    pick((p) => p && { ...p, pulled: at });
+  });
   const box = boxAt && nodesOf(song).find((n) => n.id === boxAt.box);
   const menus = !over && (<>
     {moving && <ActionsAt at={moving} label="Mappings" onClose={() => listMovers(undefined)}
