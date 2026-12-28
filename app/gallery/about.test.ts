@@ -147,7 +147,7 @@ test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide o
   await side.waitFor({ state: "detached" });
   await about(page);
   await keyboard(page, "Hide");
-  assert.equal(await page.getByRole("tab", { name: "Agents" }).count(), 0, "no tabs over it");
+  assert.equal(await page.getByRole("list", { name: "History" }).count(), 0, "only About is in it");
   assert.equal(await agents(page).getAttribute("aria-pressed"), "false");
   assert.deepEqual(await problems(page), []);
   // The panel was shut, so it's shut again.
@@ -155,16 +155,15 @@ test("it takes the panel at the right: the keyboard goes to \"Hide\", and Hide o
   await side.waitFor({ state: "detached" });
   await keyboard(page, was);
   await agents(page).click();
-  await page.getByRole("tab", { name: "Master" }).click();
   await about(page);
   await box.click();
   await page.keyboard.press("Escape");
   await keyboard(page, was);
-  assert.equal(await page.getByRole("tab", { name: "Master" }).getAttribute("aria-selected"), "true");
+  await page.getByRole("list", { name: "History" }).waitFor();
   // Agents, pressed while it shows, is Agents.
   await about(page);
   await agents(page).click();
-  await page.getByRole("tab", { name: "Agents", selected: true }).waitFor();
+  await page.getByRole("list", { name: "History" }).waitFor();
   assert.deepEqual(faults, []);
 });
 
@@ -188,7 +187,7 @@ test("\"Export…\" in the song's menu shows Export, with the keyboard on it", a
   const { page, faults } = await gallery.open("view=Song&pretend");
   await page.locator(".song-name > .button").click();
   await page.getByRole("dialog", { name: "Songs" }).getByRole("button", { name: "Export…" }).click();
-  await page.getByRole("tab", { name: "Master", selected: true }).waitFor();
+  await page.getByRole("dialog", { name: "Loudness" }).waitFor();
   await keyboard(page, "Export WAV…");
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);

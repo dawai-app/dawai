@@ -10,6 +10,7 @@ import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, t
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { lettersOf } from "./letters.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
+import { LoudnessButton } from "../loudness.tsx";
 import "./panel.css";
 
 interface Given { song: Song; now: Now; act: Act; /** A track was pressed, or with `device` one of its devices. */ onPress: (track: string, device?: string) => void }
@@ -85,6 +86,7 @@ export function MasterStrip({ song, now, act, master: m, selected, open, device,
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
       <div className="mx-level"><Level name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
       <Devices song={song} act={act} master={m} chosen={device} onPress={(id) => onPress("main", id)} />
+      <div className="mx-read"><LoudnessButton now={now} /></div>
     </div>
   );
 }

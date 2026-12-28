@@ -1,4 +1,4 @@
-// Export, in the Master tab: two buttons, a form in their place, and under them how each file that was asked for went.
+// Export, in the Loudness panel: two buttons, a form in their place, and under them how each file that was asked for went.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Field, Heading, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
 import type { Asks, Bars, Depth, Exporting } from "../link/messages.ts";

@@ -92,6 +92,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
     peaks: (track) => known.peaks[track],
+    loudness: dawai.loudness,
     tempo: dawai.tempo,
   }), [dawai, playback.playing, playback.would_be_heard, silent, level, known.peaks]);
 

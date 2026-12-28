@@ -1,4 +1,4 @@
-// Measurements in the Master tab, against a program that stands in for dawai, which says what was found.
+// Measurements in the Loudness panel, against a program that stands in for dawai, which says what was found.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -6,12 +6,12 @@ import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import type { Measured, Measuring } from "../link/messages.ts";
 import type { Id } from "../link/records.ts";
-import type { Its } from "./pretending.ts";
+import { loudness, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = async () => {
   const shown = await gallery.open("view=Song&pretend");
-  await shown.page.getByRole("tab", { name: "Master" }).click();
+  await loudness(shown.page);
   return shown;
 };
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "measure" || m.is === "cancel_measure"));
@@ -48,9 +48,9 @@ test("the numbers, then with “was” beside them, and Show goes to the clash",
   assert.deepEqual(await problems(page), []);
   await button(page, `Show ${all[0]!.name} and ${all[1]!.name}`).click();
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "jump" && m.at === 4));
-  // While another tab is shown it's all kept.
-  await page.getByRole("tab", { name: "Agents" }).click();
-  await page.getByRole("tab", { name: "Master" }).click();
+  // Show shut the panel, and it's all kept.
+  await page.getByRole("dialog", { name: "Loudness" }).waitFor({ state: "hidden" });
+  await loudness(page);
   await part.getByText("was −12.1", { exact: true }).waitFor();
   assert.deepEqual(faults, []);
 });
@@ -68,6 +68,7 @@ test("Cancel stops it, and one that fails names the track", async () => {
   await button(page, `Show ${dust.name}`).click();
   await settled(page);
   assert.equal(await page.locator(`[data-track-name="${dust.id}"]`).count() > 0, true);
+  await loudness(page);
   await part.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("alert").waitFor({ state: "detached" });
   assert.deepEqual(faults, []);

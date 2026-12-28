@@ -9,6 +9,7 @@ import { settled, theGallery } from "./open.ts";
 import { cut, focused, seen, shows } from "./seeing.ts";
 import { wholeSong } from "./wholesong.ts";
 
+import { loudness } from "./pretending.ts";
 const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
 
@@ -50,7 +51,7 @@ test("only edits can be undone", async () => {
 
 test("a waiting change on the strip shows its own row, whichever panel is open", async () => {
   const { page } = await open("view=Song");
-  await page.getByRole("tab", { name: "Master" }).click();
+  await loudness(page);
   await page.getByRole("button", { name: /Hats: open the filter/ }).click();
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
@@ -409,11 +410,11 @@ test("the sound is lost partway: launched clips go dark, a drag stops counting, 
   // Once more, but the keyboard moves on meanwhile: it isn't pulled back.
   await cut(page, "stopped");
   await settled(page);
-  await page.getByRole("tab", { name: "Master" }).focus();
+  await page.getByRole("button", { name: "Browser", exact: true }).focus();
   await cut(page);
   await page.locator(".landing").first().waitFor();
   await settled(page);
-  assert.equal((await focused(page)).name, "Master");
+  assert.equal((await focused(page)).name, "Browser");
   assert.deepEqual(faults, []);
 });
 

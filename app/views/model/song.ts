@@ -107,6 +107,7 @@ export interface Now {
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
+  loudness?: () => number | undefined; // the mix's over the last 3 seconds, in LUFS. Nothing while paused, at first and in silence
   tempo?: () => number | undefined; // the tempo that's heard, while it's moved away from the song's own
   peaks?: (track: string) => string | undefined; // "peaks at +2.1 dB", for one that has been over 0 dB since the song last started
 }

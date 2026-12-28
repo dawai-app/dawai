@@ -99,7 +99,7 @@ test("in a narrow window a song with one track or none starts with the browser o
   assert.deepEqual(faults, []);
 });
 
-test("Agents says how many changes are upcoming, and Clipped beside it opens the Master tab", async () => {
+test("Agents says how many changes are upcoming", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=coming&layout=first");
   const rows = page.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem");
   await button(page, "Agents").waitFor();
@@ -110,12 +110,8 @@ test("Agents says how many changes are upcoming, and Clipped beside it opens the
   assert.equal(await button(page, "Agents").innerText(), String(upcoming));
   await button(page, "Agents").click();
   assert.equal(await button(page, "Agents").innerText(), String(upcoming), "also while it's shut");
-  const clipped = page.getByRole("button", { name: "Clipped on Master. Show it" });
-  assert.equal(await clipped.count(), 0);
-  await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.clipped = 1; p.place(0, 0, undefined, { main: [1.2, 1.2] }); });
-  await clipped.click();
+  await button(page, "Agents").click();
   assert.equal(await open(page), "Browser and Agents");
-  assert.equal(await page.getByRole("tab", { name: "Master clipped" }).getAttribute("aria-selected"), "true");
   await clean(page);
   await page.setViewportSize(SMALL);
   await clean(page);

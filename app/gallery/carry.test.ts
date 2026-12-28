@@ -197,3 +197,13 @@ test("in the mixer a send's column is outlined by itself, and its name at the le
   await page.mouse.up();
   assert.deepEqual(faults, []);
 });
+
+test("Master's whole row in Song takes an effect, not only its name", async () => {
+  const { page, faults } = await open("Song");
+  await hold(page, await rowOf(page, "effect"), page.locator(".master-row .master-line"), 0.9);
+  assert.match(await ghost(page).innerText(), /To Master/);
+  await page.mouse.up();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ do: "add_sound", as: "?new", sound: (await sound(page, "effect")).id, to: "main" }]);
+  assert.deepEqual(faults, []);
+});

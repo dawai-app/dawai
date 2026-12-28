@@ -48,3 +48,12 @@ test("what setting Push did is never rounded to look like the aim", () => {
   assert.equal(says({ push: 3.1, loudness: -8.8, reached: false }), "Push is +3.1 dB now. The nearest to −9 that was found is −8.8 LUFS.");
   assert.equal(says({ push: 24, loudness: -9.04, reached: false, end: "up" }), "With Push all the way up, the song reaches −9.04 LUFS, not −9.");
 });
+
+test("the whole song's number has a time only if this window saw it come", () => {
+  let state = told(NOTHING_MEASURED, "0 a", done(1, "song"));
+  assert.equal(state.songAt, undefined, "it was there before");
+  state = told(state, "0 a", done(2, "song"));
+  assert.equal(state.songAt?.measuring, 2);
+  state = told(state, "0 a", done(3, "4 bars"));
+  assert.equal(state.songAt?.measuring, 2);
+});

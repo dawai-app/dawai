@@ -50,7 +50,7 @@ function Page() {
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
-    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} agents connecting={false} onConnecting={() => {}} sides={{ browser: false, agents: true }} onSide={() => {}} onClipped={() => {}} pinned={false} onPinned={() => {}} onExport={() => {}} onAbout={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} agents onConnect={() => {}} />} open panel="Agents" onPanel={() => {}} onHideAbout={() => {}}>
+    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} agents connecting={false} onConnecting={() => {}} sides={{ browser: false, agents: true }} onSide={() => {}} pinned={false} onPinned={() => {}} onExport={() => {}} onAbout={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} agents onConnect={() => {}} />} open panel="Agents" onHideAbout={() => {}}>
       {ask.get("view") === "Clips" ? <Below all={all} beat={beat} song={song} now={now} act={act} /> : <Timeline time={time} beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} onMark={() => {}} />}
     </Frame><TimesSaid /></>
   );
