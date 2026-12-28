@@ -20,7 +20,7 @@ export function aimFor(song: Song, sort: Sort, pointer: { x: number; y: number }
   // A rack of effects, or of only controls, goes where an effect does. An instrument rack goes where an instrument does.
   const rack = sort.startsWith("rack "), effect = sort === "effect" || sort === "rack effect" || sort === "rack control";
   const button = under.closest("button");
-  if (button && ["+ Track", "Add a track"].includes(button.textContent!)) {
+  if (button && button.textContent === "+ Track") {
     return effect ? { says: "Effects need a track", cannot: true, over: button } : { says: "New track", over: button, go: () => drop({}) };
   }
   // A graph of one track: the whole of it stands for that track, and an effect goes in exactly where it's let go.

@@ -29,7 +29,7 @@ export interface WithEditor { tabs: Slots["tabs"]; tab: string; onTab: (tab: str
 export interface MixerBelow { shown: boolean; last: boolean; show: () => void; hide: () => void; press: (track: string, device?: string) => void }
 
 export const NoTracks = ({ act }: { act: Act }) => (
-  <Blank title="No tracks yet" action={[{ name: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Search sounds", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
+  <Blank title="No tracks yet" action={[{ name: "+ Track", label: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Search sounds", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
 );
 
 /* ---- Clips ---- */

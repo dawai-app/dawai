@@ -125,7 +125,7 @@ test("with no sections and with many it can be read and reached", async () => {
   const empty = await open();
   await pretend(empty.page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "section" ? [{ remove: x.id }] : []))));
   await empty.row.focus();
-  await empty.reads("Double-click to name a part of the song");
+  await empty.reads("Double-click to add a section");
   const many = await open("state=big", 308);
   await many.page.mouse.click(many.at(30), many.y);
   for (const { page, faults } of [empty, many]) {

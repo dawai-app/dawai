@@ -1,7 +1,7 @@
 // The named parts of a song, in a row of their own over the bar numbers. Each lasts until the next one starts. A click here
 // chooses a place and never jumps: "Go to" in its menu does. The ruler's canvas is over this one, so the playhead crosses the names.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key, type MouseEvent, type PointerEvent as Press } from "react";
-import { Drawing, Rename, colours, drawPlace, drawSelected, letters, useMenu, type MenuItem } from "../look/index.ts";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
+import { Drawing, Rename, colours, drawPlace, drawSelected, letters, useMenu, type Area, type MenuItem } from "../look/index.ts";
 import { barAt, startOf } from "./bars.ts";
 import { follow } from "./drag.ts";
 import { bandOf, nearestLine } from "./loop.ts";
@@ -20,14 +20,15 @@ type Naming = { id: string; at: number; was: string } | { id?: undefined; at: nu
 
 const EDGE = 6; // pixels on each side of a start that take it
 const ANSWER = 500; // milliseconds until a section that was moved isn't shown there any more, if dawai says nothing
-const EMPTY = "Double-click to name a part of the song";
+const EMPTY = "Double-click to add a section";
 
 /** In order, with the one that's being dragged where it is now. */
 const inOrder = (sections: readonly Section[], draft?: Draft) => (draft ? sections.map((s) => (s.id === draft.id ? { ...s, at: draft.at } : s)).sort((a, b) => a.at - b.at) : sections);
 /** The one that starts in this bar. Of two in one place, the later one, which is the one that shows. */
 const starting = (song: Song, bar: number) => song.sections.findLast((s) => barAt(song, s.at) === bar);
 
-export function Sections({ song, now, act, line, picked }: { song: Song; now: { beat: () => number }; act: Act; line: Timeline; picked: Picked }) {
+/** `names`: where the words were drawn, for the ruler, whose playhead passes behind them. */
+export function Sections({ song, now, act, line, picked, names }: { song: Song; now: { beat: () => number }; act: Act; line: Timeline; picked: Picked; names: RefObject<Area[]> }) {
   const [place, setPlace] = useState<Place>(), [focused, setFocused] = useState(false), [naming, setNaming] = useState<Naming>();
   const row = useRef<HTMLDivElement>(null), drawn = useRef<Drawn[]>([]), draft = useRef<Draft>(undefined), stop = useRef<() => void>(undefined), dragged = useRef(false);
   const latest = useRef({ song, act });
@@ -163,7 +164,7 @@ export function Sections({ song, now, act, line, picked }: { song: Song; now: { 
   const fieldAt = useSeen(line, () => (naming ? Math.max(0, Math.min(line.wide - 140, line.x(find(naming.id)?.at ?? naming.at))) : 0));
   return (<>
     <div className="sections-drawn">
-      <Drawing moves={() => [draft.current, ...line.moves()]} draw={(c, w, h) => { drawn.current = drawSections(c, w, h, song, line, inOrder(song.sections, draft.current), at); }} />
+      <Drawing moves={() => [draft.current, ...line.moves()]} draw={(c, w, h) => { const words: Area[] = []; drawn.current = drawSections(c, w, h, song, line, inOrder(song.sections, draft.current), words, at); names.current = words; }} />
     </div>
     <div ref={row} className="sections-row" role="slider" tabIndex={0} aria-label="Sections" aria-valuemin={1} aria-valuemax={line.last} aria-valuenow={barAt(song, at?.at ?? now.beat())} aria-valuetext={spoken}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPointerDown={press}
@@ -185,12 +186,13 @@ export function Sections({ song, now, act, line, picked }: { song: Song; now: { 
 }
 
 /** Each from its start to the next one's, and the last to the end of the song, or past it when it starts there. `at`: the place. */
-function drawSections(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, sections: readonly Section[], at?: Place): Drawn[] {
+function drawSections(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, sections: readonly Section[], words: Area[], at?: Place): Drawn[] {
   const end = startOf(song, song.bars + 1), drawn: Drawn[] = [];
   c.font = `${letters.strong} 12px ${letters.font}`;
   if (!sections.length) {
     c.fillStyle = colours.dim;
     c.fillText(EMPTY, 6, 16);
+    words.push({ x: 6, y: 4, w: c.measureText(EMPTY).width, h: 16 });
   }
   sections.forEach((s, i) => {
     const until = sections[i + 1]?.at ?? (s.at < end ? end : line.end), l = line.x(s.at), r = line.x(until);
@@ -200,7 +202,10 @@ function drawSections(c: CanvasRenderingContext2D, w: number, h: number, song: S
     // It starts out of view: its name waits at the edge.
     const from = Math.max(0, l), name = fitted(c, s.name, r - from - 10);
     c.fillStyle = colours.ink;
-    if (name) c.fillText(name, from + 6, 16);
+    if (name) {
+      c.fillText(name, from + 6, 16);
+      words.push({ x: from + 6, y: 4, w: c.measureText(name).width, h: 16 });
+    }
     drawn.push({ id: s.id, edge: l, from, to: name ? Math.min(r, from + 10 + c.measureText(name).width) : from });
     if (at?.id === s.id) drawSelected(c, { x: l, y: 0, w: Math.max(4, r - l - 1), h });
   });
