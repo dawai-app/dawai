@@ -95,11 +95,10 @@ test("a level, pan or send of a selected track moves those of all selected, as o
     assert.equal((await selected(page)).length, 2, `${slider}: they stay selected`);
   }
   // Delete puts back the one that has the keyboard, and no other: like a double-click, it isn't a hand's move.
-  const before = (await edits(page)).length;
   // Not the level: the drag took it down by more than Delete may raise it again.
   await page.getByRole("slider", { name: "Bass pan", exact: true }).first().press("Delete");
   await answered(page);
-  assert.deepEqual((await edits(page)).slice(before).map((e) => e.map((s) => [s.field, s.now])), [[["set.pan", 0]]]);
+  assert.deepEqual((await drags(page)).slice(count).map((e) => e.map((s) => [s.field, s.now])), [[["set.pan", 0]]]);
   assert.equal((await selected(page)).length, 2);
   assert.deepEqual(faults, []);
 });
