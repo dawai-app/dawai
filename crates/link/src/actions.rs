@@ -1,5 +1,6 @@
 //! The larger actions a step of an edit can ask for, such as `{"do": "move_clips", …}`. What each comes to is worked out by the
 //! song: here is only which fields it has. They have the names of the functions of [`SongDraft`], and messages.ts lists them.
+use crate::files::Brought;
 use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
@@ -45,8 +46,8 @@ pub struct Doing<'a> {
     pub group: Option<u64>,
     /// How many notes the note tools have been given so far.
     pub shaped: usize,
-    /// What a sample of the file would be that the window has just brought.
-    pub brought: Option<AddSample>,
+    /// What the window has just brought.
+    pub brought: Option<Brought>,
     pub uses_file: bool,
     /// The sounds that have files.
     pub ready: &'a [song::saving::Sound],
@@ -509,8 +510,11 @@ fn way(records: &Records, from: Id, to: Id) -> Option<Id> {
 /// The file that this window brought, as a recording of the song's. One that the song has already isn't made again.
 fn add_sample(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let file = fields.text("file")?;
-    let brought = doing.brought.as_ref().filter(|one| one.of.file == file);
-    let Some(brought) = brought.cloned() else {
+    let brought = match &doing.brought {
+        Some(Brought::File(one)) if one.of.file == file => Some(one.clone()),
+        _ => None,
+    };
+    let Some(brought) = brought else {
         return Err(No::Here(sounds::Not {
             why: Why::NotThere,
             id: None,
@@ -544,15 +548,17 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let sound = fields.may("sound", |fields, field| fields.text(field))?;
     let sample = fields.may("sample", |fields, field| fields.id(field))?;
     let to = fields.may("to", |fields, field| fields.id(field))?;
-    let of = match (&sound, sample) {
-        (Some(sound), None) => Of::Sound(sound),
-        (None, Some(sample)) => Of::Recording(sample),
-        _ => return Err(wrong_field("it takes `sound` or `sample`, one of them").into()),
-    };
+    let saved = fields.may("saved", |fields, field| fields.read(field, Json::as_u64))?;
     if to.is_some_and(|to| to.kind() != Kind::Track) {
         return Err(wrong_field("`to` is a track").into());
     }
     let instead = fields.is_on("instead")?;
+    let of = match (&sound, sample, saved) {
+        (Some(sound), None, None) => Of::Sound(sound),
+        (None, Some(sample), None) => Of::Recording(sample),
+        (None, None, Some(saved)) => return add_saved(doing, saved, to, instead),
+        _ => return Err(wrong_field("it takes `sound`, `sample` or `saved`, one of them").into()),
+    };
     let (draft, ready) = (&mut doing.draft, doing.ready);
     let track = match (to, instead) {
         (Some(to), true) => sounds::use_sound(draft, ready, of, to),
@@ -561,6 +567,37 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     };
     let track = track.map_err(not_added)?;
     Ok(Made::One(track))
+}
+
+/// The saved rack that this window brought. Gives the new rack.
+fn add_saved(doing: &mut Doing, saved: u64, to: Option<Id>, instead: bool) -> Result<Made, No> {
+    let no = |why, wrong: &str, fix| {
+        Err(No::Here(sounds::Not {
+            why,
+            id: None,
+            name: None,
+            wrong: wrong.into(),
+            fix,
+        }))
+    };
+    if instead {
+        let wrong = "a saved rack can't take the place of a sound yet";
+        return no(Why::NotAllowed, wrong, "Take the old sound out first");
+    }
+    let brought = match &doing.brought {
+        Some(Brought::Rack(one)) if one.number == saved => one.rack.clone(),
+        _ => {
+            return no(
+                Why::NotThere,
+                "that rack isn't here any more",
+                "Add it again",
+            );
+        }
+    };
+    doing.uses_file = true;
+    let (rack, lower) = sounds::add_saved(&mut doing.draft, &brought, to).map_err(not_added)?;
+    turned_down(doing, rack, lower);
+    Ok(Made::One(rack))
 }
 
 fn not_added(no: NotAdded) -> No {

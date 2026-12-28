@@ -176,8 +176,6 @@ fn run() -> Result<(), Ended> {
         say(std::io::stderr(), &said.join(" "));
     }
     let windows = dawai::windows(new_secret(6)?, &you);
-    // It reads them on a thread of its own. Nobody asks for them yet.
-    Racks::start(&folder)?;
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
     let most = mac::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);
@@ -263,6 +261,12 @@ fn run() -> Result<(), Ended> {
     if let Some(damaged) = damaged {
         say(std::io::stderr(), &format!("dawai: {damaged}"));
     }
+    // It reads them on a thread of its own. Windows are told once it has: anything that's asked of the song's thread is news.
+    let has_read = owner.clone();
+    let racks = Racks::start(&folder, move || {
+        let _ = has_read.ask(|_| ()); // without the thread, dawai is stopping
+    })?;
+    owner.ask(move |song| song.has_racks(racks))?;
     // It reads nothing until a person opens one of them in a window.
     let browser = Browser::new(picked, Library::start()?);
     let hears = browser.clone();

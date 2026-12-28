@@ -1,6 +1,6 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
-use link::{CutInto, OfSongs, SongsWent, WantsExport};
+use link::{CutInto, OfRacks, OfSongs, RackSaved, RacksNow, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
 use song::saving::{Sound, Trouble};
@@ -9,6 +9,7 @@ use song::{
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
 use stage::{Ask, Stage, Things, When};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
@@ -3122,4 +3123,61 @@ fn a_window_hears_how_loading_goes_now_and_then_and_always_how_it_ended() {
             .len(),
         2
     );
+}
+
+/// Whoever saved it finds it in the list when the answer comes. Until they've been read, nobody is told that there are none.
+#[test]
+fn a_saved_rack_is_in_the_list_before_the_answer() {
+    let desk = Desk::new();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    let reading = json!({"how": "reading"});
+    assert_eq!(one.greet(SECRET, None).1["racks"], reading);
+    assert_eq!(two.greet(SECRET, None).1["racks"], reading);
+    let none = json!({"is": "racks", "racks": {"how": "read", "racks": []}});
+    desk.does(|dawai| dawai.racks = (2, RacksNow::Read(vec![])));
+    assert_eq!(one.hears("racks"), none);
+
+    let save = one.asks(common::example("window-save_rack"));
+    // One at a time for each window, whatever it is.
+    let busy = one.asks(common::example("window-remove_rack"));
+    let busy = one.until(busy).pop().unwrap()["wrong"].to_string();
+    assert!(busy.contains("busy with the last rack"), "{busy}");
+    let asked = desk.songs().remove(0);
+    let rack = Id::new(Kind::Rack, 1);
+    assert_eq!(asked.wants, OfSongs::Racks(OfRacks::Save(rack)));
+    let row = link::SavedRow {
+        number: 3,
+        name: "Growl".into(),
+        by: None,
+        has: Err(link::CantUse::Newer),
+    };
+    let went = RackSaved {
+        number: 3,
+        name: "Growl".into(),
+        beside: None,
+        without: vec![],
+    };
+    // As when it's saved on another thread: nobody has said yet that the list is another one.
+    desk.answers_with(asked, SongsWent::Saved(went), move |dawai| {
+        dawai.racks = (3, RacksNow::Read(vec![Arc::new(row)]));
+    });
+    assert_eq!(are(&one.until(save)), ["racks", "answer"]);
+    two.hears("racks");
+    assert_eq!(two.hears("racks")["racks"]["racks"][0]["saved"], 3);
+
+    let remove = one.asks(common::example("window-remove_rack"));
+    let no = SongsWent::NotDone {
+        wrong: "It can't".into(),
+        fix: "Don't".into(),
+    };
+    desk.answers(desk.songs().remove(0), no);
+    let no = one.until(remove).remove(0);
+    let words = (&no["is"], &no["wrong"], &no["fix"]);
+    assert_eq!(
+        words,
+        (&json!("refused"), &json!("It can't"), &json!("Don't"))
+    );
+    let back = one.asks(common::example("window-bring_back_rack"));
+    desk.answers(desk.songs().remove(0), SongsWent::Done);
+    assert_eq!(one.until(back).remove(0)["is"], "answer");
 }

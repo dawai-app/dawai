@@ -1,6 +1,7 @@
 //! Putting a node or a whole rack somewhere else, also on another track. The song joins it up. What it's called and how loud it
 //! is there isn't the song's to know, and it's the same for agents and windows, so both go through this.
 use crate::levels::{self, Heard};
+use song::saving::SavedRack;
 use song::{CopyRack, Id, Kind, NodeInfo, Place, Record, Records, Refusal, SongDraft, Step};
 
 /// What's different for a node or a rack that has come to another track.
@@ -115,6 +116,29 @@ pub fn copy_rack(
         came.lower = levels::comes_beside(draft, &all, None)?;
     }
     Ok((copy, came))
+}
+
+/// Puts a saved rack there, by the same rules as a copy that comes from another track.
+pub fn put_rack(
+    draft: &mut SongDraft,
+    rack: &SavedRack,
+    place: Place,
+) -> Result<(Id, CameAcross), Refusal> {
+    let (Place::In(on) | Place::After(on)) = place;
+    let records = draft.records();
+    let track = records.track_of(on);
+    let comes_beside = track.is_some_and(|track| has_a_source(records, track));
+    let name = records.free_name(on, &rack.name);
+    let new = draft.put_rack(rack, place, &name)?;
+    let all = with_what_is_in_it(draft.records(), new);
+    let mut came = CameAcross::default();
+    if let Some(track) = track {
+        came.renamed = with_free_names(draft, track, &all)?;
+    }
+    if comes_beside {
+        came.lower = levels::comes_beside(draft, &all, None)?;
+    }
+    Ok((new, came))
 }
 
 /// Gives each of these that shares its name with something else on the track the next free one. Gives those, and what each was

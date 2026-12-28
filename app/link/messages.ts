@@ -936,7 +936,7 @@ export interface Read { is: "read"; file: string; name: string; same?: Id }
  *  than sound. `memory`, `disk`: no room there, or it couldn't be written. `stopped`: nothing came for a minute. `busy`: the
  *  window's last one is still there. `no_folder`: this song isn't kept in a folder. The others are only about a sound from a
  *  folder or a saved rack. `gone`: it isn't there now, or not listed any more. `not_answering`: its disk isn't. `failed`: it can't be read for
- *  another reason, or it changed meanwhile. */
+ *  another reason, or it changed meanwhile. For a rack from a newer dawai it's `unsupported`, and for a damaged one `damaged`. */
 export type CantBring = "not_sound" | "unsupported" | "damaged" | "memory" | "disk" | "stopped" | "busy" | "no_folder" | "gone" | "not_allowed" | "only_online" | "not_answering" | "failed";
 /** Instead of `ready`, `took` or `read`, and then the connection closes. `wrong` and `fix` are as in `refused`. */
 export interface NoFile extends No { why: CantBring }

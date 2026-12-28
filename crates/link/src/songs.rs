@@ -2,6 +2,7 @@
 //! agents. The disk is slow, so whoever has the song does it elsewhere, and the answer comes later. The rules are there too: here
 //! it's only read, and nobody waits for more than one thing at a time.
 use crate::Address;
+use crate::racks::{OfRacks, RackSaved};
 use serde_json::{Map, Value as Json};
 use song::{Id, Kind};
 use std::sync::{Arc, Weak};
@@ -38,6 +39,8 @@ pub enum OfSongs {
     },
     /// For agents, in place of the one they have. It isn't about a song, but waits for the disk too.
     NewKey,
+    /// The racks that are saved for every song.
+    Racks(OfRacks),
 }
 
 /// Where a sample is to be cut.
@@ -133,6 +136,22 @@ impl OfSongs {
                     .map(|(sample, into)| OfSongs::Cut { sample, into });
                 Some(wants.ok_or("it doesn't say what to cut, or how"))
             }
+            "save_rack" => {
+                let rack = ask.get("id").and_then(Json::as_str);
+                let rack = rack.and_then(|rack| rack.parse::<Id>().ok());
+                let rack = rack.filter(|rack| rack.kind() == Kind::Rack);
+                let wants = rack.map(|rack| OfSongs::Racks(OfRacks::Save(rack)));
+                Some(wants.ok_or("it doesn't say which rack"))
+            }
+            is @ ("remove_rack" | "bring_back_rack") => {
+                let does = match is {
+                    "remove_rack" => OfRacks::Remove,
+                    _ => OfRacks::BringBack,
+                };
+                let saved = ask.get("saved").and_then(Json::as_u64);
+                let wants = saved.map(|saved| OfSongs::Racks(does(saved)));
+                Some(wants.ok_or("it doesn't say which rack"))
+            }
             "show_export" => {
                 let export = ask.get("export").and_then(Json::as_u64);
                 let wants = export.map(OfSongs::ShowExport);
@@ -154,6 +173,10 @@ impl OfSongs {
             OfSongs::Cut { .. } => "That took too long, so nothing was cut.".into(),
             // It may still get there.
             OfSongs::NewKey => "The disk isn't answering, so the old one still works. The new one may still come later: open these steps again to see.".into(),
+            // The list says how it is, whenever that is.
+            OfSongs::Racks(OfRacks::Save(_)) => "The disk isn't answering. The rack may still turn up in the browser later.".into(),
+            OfSongs::Racks(OfRacks::Remove(_)) => "The disk isn't answering. The rack may still go from the browser later.".into(),
+            OfSongs::Racks(OfRacks::BringBack(_)) => "The disk isn't answering. The rack may still come back later.".into(),
             // It may just have been made.
             OfSongs::New(name) | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
         }
@@ -205,6 +228,12 @@ pub enum SongsWent {
     Shown,
     /// Where agents connect from now on.
     NewKey(Address),
+    /// The rack was saved.
+    Saved(RackSaved),
+    /// It was removed, or is back.
+    Done,
+    /// What's wrong and what to do about it, for a person.
+    NotDone { wrong: String, fix: String },
     /// In whole sentences, for a person. `field`: what of the request it's about, if it's about one thing.
     Refused {
         wrong: String,

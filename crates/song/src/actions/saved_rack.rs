@@ -36,6 +36,27 @@ impl StaysBehind {
     }
 }
 
+/// What a rack is to whoever puts it somewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RackSort {
+    /// Something in it makes sound by itself.
+    Instrument,
+    Effect,
+    /// It only has controls, so it has no place in the sound.
+    Control,
+}
+
+impl RackSort {
+    /// As a message has it.
+    pub fn word(self) -> &'static str {
+        match self {
+            RackSort::Instrument => "instrument",
+            RackSort::Effect => "effect",
+            RackSort::Control => "control",
+        }
+    }
+}
+
 /// The cable that says where sound comes in from the track, or goes out to it.
 fn way(from: Id, to: Id) -> Record {
     let mut cable = Record::default();
@@ -91,6 +112,55 @@ impl SavedRack {
         let name = records.name(rack).unwrap_or_default();
         let saved = SavedRack::new(name, by, saved);
         Ok((saved, stayed_behind(records, &whole)))
+    }
+}
+
+impl SavedRack {
+    /// Whether it makes sound, and the names of the devices in it, in the order the sound goes. Then come the controls. Macros are only
+    /// there if there's nothing else.
+    pub fn about(&self, nodes: &Nodes) -> (RackSort, Vec<&str>) {
+        let on_the_track = self.records().iter().filter_map(|(id, record)| {
+            let info = nodes.get(record.get("is")?.text()?)?;
+            let is_on_it = id.kind() == Kind::Node && record.owner() == Some(SavedRack::TRACK);
+            is_on_it.then(|| (*id, (role(info), info.knob.is_some(), record)))
+        });
+        let on_the_track: BTreeMap<Id, _> = on_the_track.collect();
+        let sort = match Shape::role(on_the_track.values().map(|(role, ..)| *role)) {
+            Role::Source => RackSort::Instrument,
+            Role::Effect => RackSort::Effect,
+            Role::Control => RackSort::Control,
+        };
+        let cables = self.records().iter().filter_map(|(id, record)| {
+            let end = |field| record.get(field).and_then(Value::id);
+            let (from, to) = (end("from")?, end("to")?);
+            (id.kind() == Kind::Cable && from != to).then_some((from, to))
+        });
+        let cables: Vec<(Id, Id)> = cables.collect();
+        let mut left = on_the_track.clone();
+        left.retain(|_, (role, ..)| *role != Role::Control);
+        let mut order = vec![];
+        // The first that nothing left goes into. Where it goes round there's none, and then simply the first.
+        while let Some(first) = left.keys().next().copied() {
+            let waits = |id: &Id| {
+                let mut into = cables.iter().filter(|(_, to)| to == id);
+                into.any(|(from, _)| left.contains_key(from))
+            };
+            let next = left.keys().find(|id| !waits(id));
+            let next = next.copied().unwrap_or(first);
+            left.remove(&next);
+            order.push(next);
+        }
+        let controls = |knobs| {
+            let its = on_the_track.iter();
+            its.filter(move |(_, (role, knob, _))| *role == Role::Control && *knob == knobs)
+                .map(|(id, _)| *id)
+        };
+        order.extend(controls(false));
+        if order.is_empty() {
+            order.extend(controls(true));
+        }
+        let name = |id: &Id| on_the_track[id].2.get("name").and_then(Value::text);
+        (sort, order.iter().filter_map(name).collect())
     }
 }
 

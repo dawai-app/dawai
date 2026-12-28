@@ -1,11 +1,12 @@
 //! An edit that a window asks for, put together in a draft of the song: plain steps and larger actions in turn, each on the
 //! song as the ones before left it. What comes out are plain steps for one change.
 use crate::actions::{self, Doing, No};
+use crate::files::Brought;
 use crate::sounds;
 use crate::steps::{self, MadeUp, Wrong};
 use serde_json::Value as Json;
 use song::saving::Sound;
-use song::{AddSample, Id, Outcome, Refusal, Song, SongDraft, Step, Who};
+use song::{Id, Outcome, Refusal, Song, SongDraft, Step, Who};
 
 pub struct Edit {
     pub steps: Vec<Step>,
@@ -14,7 +15,7 @@ pub struct Edit {
     pub new: MadeUp,
     /// Nothing if the song won't take it. Then whoever hands it the steps is told why.
     pub told: Option<Told>,
-    /// It uses the file that the window brought.
+    /// It uses what the window brought.
     pub uses_file: bool,
 }
 
@@ -81,12 +82,12 @@ fn begin<'a>(song: &'a mut Song, group: InGroup) -> Result<SongDraft<'a>, Refusa
     }
 }
 
-/// `brought`: what a sample of the file would be that this window has just brought. `ready`: the sounds that have files.
+/// `brought`: the file or the saved rack that this window has just brought. `ready`: the sounds that have files.
 pub fn put_together(
     song: &mut Song,
     steps: Vec<Json>,
     group: InGroup,
-    brought: Option<AddSample>,
+    brought: Option<Brought>,
     ready: &[Sound],
 ) -> Result<Edit, Not> {
     let new = steps::new_names(&steps)?.into_iter();
@@ -123,7 +124,7 @@ fn with_actions(
     steps: Vec<Json>,
     mut new: MadeUp,
     group: InGroup,
-    brought: Option<AddSample>,
+    brought: Option<Brought>,
     ready: &[Sound],
 ) -> Result<Edit, Not> {
     let (mut of, mut refused, mut not_here) = (vec![], None, None);
