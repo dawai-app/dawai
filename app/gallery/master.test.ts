@@ -109,7 +109,7 @@ test("Master has Sound and Automation and no others, and a track's Notes is ther
   // A point put there goes to Master's own level, in the song's line.
   const box = (await lane.boundingBox())!, level = own("level");
   await pretend(page, (p) => { p.acts = { did: [] }; });
-  await page.mouse.dblclick(box.x + box.width / 3, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width / 3, box.y + box.height / 2);
   await answered(page);
   const sent = (await changes(page)).at(-1)!;
   assert.ok(sent.includes(level) && sent.includes('"level"') && !sent.includes('"in"'), sent);
