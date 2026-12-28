@@ -30,6 +30,15 @@ test("it says what's pointed at or reached, and why it can't be pressed", async 
   assert.deepEqual(faults, []);
 });
 
+test("a button that's switched off says why too", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&tab=notes"), quantize = page.getByRole("button", { name: "Quantize", exact: true });
+  await page.getByRole("button", { name: /^Grid: / }).first().waitFor();
+  await quantize.evaluate((e: HTMLButtonElement) => { e.disabled = true; e.setAttribute("data-hint", "The grid is off"); });
+  await quantize.hover({ force: true });
+  await says(page, "QuantizeThe grid is off");
+  assert.deepEqual(faults, []);
+});
+
 test("a knob's number moves in it while the knob does", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend"), face = knob(page), box = (await face.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
   const shown = () => face.locator("xpath=..").locator(".reads").textContent();
