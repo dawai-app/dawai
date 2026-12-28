@@ -1,11 +1,12 @@
-//! Puts another node in a node's place, or another instrument or ready-made sound on a track. The song keeps what still fits;
+//! Puts another node in a node's place, or another instrument, ready-made sound or saved rack on a track. The song keeps what still fits;
 //! here are the words around that, and what an agent could ask that the song would only refuse in its own.
 use super::add::{Role, all_that_are, fill, kind_of, ready_sound, role, settings, within};
 use super::remove::what_moved_it;
 use super::step::{Fields, maybe, needed, only, with_article};
-use super::{Making, from_draft};
+use super::{Making, from_draft, saved};
 use crate::Refusal;
 use crate::about::{capital, few, info, kind_name, listed, track_of};
+use crate::find::folders::in_quotes;
 use crate::look::values::Reading;
 use crate::names::Thing;
 use crate::places::{Rows, plain};
@@ -19,7 +20,7 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(
         fields,
         "swap",
-        &["swap", "is", "sound", "name", "set", "inside"],
+        &["swap", "is", "sound", "saved", "name", "set", "inside"],
     )?;
     let id = {
         let reading = draft.reading();
@@ -31,8 +32,15 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         }
         id
     };
-    let has_sound = fields.get("sound").is_some_and(|sound| !sound.is_null());
+    let has_sound = saved::is_given(fields, "sound");
+    let is_saved = saved::is_given(fields, "saved");
     match id.kind() {
+        Kind::Track if is_saved => with_saved(draft, fields, id),
+        _ if is_saved => {
+            let wrong = "A \"saved\" rack takes the place of a track's whole instrument";
+            let fix = "Name the track in \"swap\". To put it behind this, use {\"add\": \"rack\"} with \"after\"";
+            Err(Refusal::new(wrong, fix))
+        }
         Kind::Track if has_sound => with_sound(draft, fields, id),
         _ if has_sound => {
             let wrong = "A ready-made \"sound\" takes the place of a track's whole instrument";
@@ -480,14 +488,14 @@ impl Before {
 fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
     if let Some(other) = ["is", "name", "set", "inside"]
         .into_iter()
-        .find(|field| fields.get(*field).is_some_and(|value| !value.is_null()))
+        .find(|field| saved::is_given(fields, field))
     {
         let wrong = format!("A ready-made sound comes as it is, so it can't have \"{other}\"");
         let fix = format!("Leave \"{other}\" out. Change what's in the sound in a later step");
         return Err(Refusal::new(wrong, fix));
     }
-    let ready = draft.ready;
-    let sound = ready_sound(ready, maybe(fields, "sound")?.unwrap_or_default())?;
+    let shelf = draft.shelf;
+    let sound = ready_sound(&shelf.ready, maybe(fields, "sound")?.unwrap_or_default())?;
     from_draft(draft, |draft| draft.takes_sources(track))?;
     let (on, before) = {
         let reading = draft.reading();
@@ -512,6 +520,50 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         says.push_str(&format!(
             ". It comes {lowered} dB lower than by itself, as the old one was turned down"
         ));
+    }
+    let rows = Rows::of_track(reading.song, track).said();
+    if !rows.is_empty() {
+        says.push_str(&format!(". Its notes have names: {}", few(&rows)));
+    }
+    Ok(says)
+}
+
+/// A saved rack in place of a track's instrument, as the window's Add does it: no louder than what was heard there.
+fn with_saved(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
+    if let Some(other) = ["is", "sound", "name", "set", "inside"]
+        .into_iter()
+        .find(|field| saved::is_given(fields, field))
+    {
+        let wrong = format!("A saved rack comes as it is, so it can't have \"{other}\"");
+        let fix = format!("Leave \"{other}\" out, and change what's in the rack afterwards");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let (rack, name, measured) = saved::to_swap(draft)?;
+    from_draft(draft, |draft| draft.takes_sources(track))?;
+    let (on, before) = {
+        let reading = draft.reading();
+        let on = reading.names.name(track);
+        (on, Before::of(&reading, track))
+    };
+    let (new, lower) = from_draft(draft, |draft| {
+        stage::use_rack(draft, &rack, track, measured)
+    })?;
+    let reading = draft.reading();
+    let mut says = format!(
+        "{on} has the saved rack {} now: {}, with {} in it",
+        in_quotes(&name),
+        reading.names.with_id(new),
+        saved::in_it(&reading, new)
+    );
+    let all = before.nodes.iter().map(|(id, _)| *id);
+    let went: Vec<Id> = all.filter(|id| reading.song.get(*id).is_none()).collect();
+    says.push_str(&before.gone(&reading, went.iter()));
+    if lower > 0.0 {
+        says.push_str(&format!(". It's {lower} dB lower than it was saved, "));
+        says.push_str(match measured {
+            Some(_) => "to be no louder than what was there",
+            None => "no louder than a new sound, as there was nothing to measure",
+        });
     }
     let rows = Rows::of_track(reading.song, track).said();
     if !rows.is_empty() {

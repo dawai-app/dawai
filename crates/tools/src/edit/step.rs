@@ -4,7 +4,7 @@ use super::add;
 use super::notes::{self, How};
 use super::{
     Making, Wanted, bars, connect, copy, curve, double, files, from_draft, keep, lists, marks,
-    node, players, rack, record, remove, shape, slices, swap, values,
+    node, players, rack, record, remove, saved, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
@@ -18,7 +18,7 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, \
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, add a saved rack, \
 double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 16] = [
@@ -45,7 +45,7 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 
 pub type Fields = Map<String, Json>;
 
-/// What this step needs first, if it isn't there yet: the hits of a sample, a recording or a sound file.
+/// What this step needs first, if it isn't there yet: the hits of a sample, a recording, a sound file or a saved rack.
 pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let Some(fields) = step.as_object() else {
         return Ok(None);
@@ -53,6 +53,9 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
     if files::asks_for_one(step).is_some() {
         return Ok(files::wants(draft, fields));
+    }
+    if let Some(wanted) = saved::wants(draft, fields)? {
+        return Ok(Some(wanted));
     }
     if word == Some("add") && fields["add"] == "sample" {
         return record::wants(draft, fields);
@@ -110,6 +113,7 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
                 Some(on) => rack::add_macro(draft, fields, on).map(said),
                 None => add::a_macro(draft, fields).map(said),
             },
+            "rack" => saved::add(draft, fields).map(said),
             "row" => add::row(draft, fields).map(said),
             "player" => players::add(draft, fields, by).map(said),
             "section" => add::section(draft, fields).map(said),

@@ -1,6 +1,8 @@
 //! Racks that are saved for every song: from a window's "Save to browser" to one in another song.
 use super::*;
 
+mod for_agents;
+
 impl Desk {
     /// Asks for something that isn't an edit. All that's said until its answer, and with it.
     fn asks(&mut self, what: Value) -> Vec<Value> {

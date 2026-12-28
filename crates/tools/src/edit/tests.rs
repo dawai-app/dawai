@@ -22,6 +22,7 @@ mod marks;
 mod move_clip;
 mod node;
 mod racks;
+mod saved;
 mod sections;
 mod shape;
 mod tempo;
@@ -33,6 +34,9 @@ struct Pretend {
     tries: crate::Tries,
     /// Without one no file can come in.
     reads: Option<files::Reads>,
+    racks: crate::SavedRacks,
+    /// The numbers of those that were asked for.
+    brought: Vec<u64>,
 }
 
 impl Dawai for Pretend {
@@ -89,6 +93,19 @@ impl Dawai for Pretend {
         Some(Box::new(self.reads.clone()?))
     }
 
+    fn saved_racks(&self) -> crate::SavedRacks {
+        self.racks.clone()
+    }
+
+    fn brings_rack(
+        &mut self,
+        number: u64,
+        instead: Option<crate::InPlaceOf>,
+    ) -> Result<crate::BringsRack, Refusal> {
+        self.brought.push(number);
+        saved::brings(&self.racks, number, instead)
+    }
+
     fn render(
         &mut self,
         _: song::Records,
@@ -123,6 +140,8 @@ fn desk() -> Pretend {
         seen,
         tries: crate::Tries::default(),
         reads: None,
+        racks: crate::SavedRacks::Nowhere,
+        brought: vec![],
     }
 }
 
@@ -757,7 +776,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     };
     let steps = std::slice::from_ref(step);
     match in_song(&mut call, |song| {
-        put_together(song, steps, &[], &[], ("Juniper", false))
+        put_together(song, steps, &[], &Shelf::default(), ("Juniper", false))
     })
     .unwrap()
     {

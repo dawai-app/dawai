@@ -4,7 +4,7 @@ use crate::about::{counted, plain_spaces, slices, track_of};
 use crate::edit::{Role, role};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
-use crate::{MOST, Refusal, pages};
+use crate::{MOST, Refusal, SavedRacks, pages};
 use serde_json::{Map, Value};
 use song::saving::{Sound, SoundSort};
 use song::{Id, Kind, Part as TrackPart, Record, Records, Song};
@@ -32,7 +32,7 @@ const NAMES_LONG: usize = 500;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
-const HEADINGS: [(Is, &str, &str); 7] = [
+const HEADINGS: [(Is, &str, &str); 8] = [
     (Is::Node(Sort::Source), "Sources:", "a source"),
     (Is::Node(Sort::Effect), "Effects:", "an effect"),
     (
@@ -54,6 +54,11 @@ const HEADINGS: [(Is, &str, &str); 7] = [
         Is::Sound,
         "Ready-made sounds. Each is a whole track:",
         "a ready-made sound",
+    ),
+    (
+        Is::SavedRack,
+        "Saved racks, there for every song:",
+        "a saved rack",
     ),
     (Is::Sample, "Samples in this song:", "a sample"),
 ];
@@ -91,13 +96,14 @@ pub fn find(
     ready: &[Sound],
     fields: &Map<String, Value>,
 ) -> Result<String, Refusal> {
-    find_beside(song, ready, 0, fields)
+    find_beside(song, ready, &SavedRacks::Nowhere, 0, fields)
 }
 
-/// The same, where the person has added so many folders of their own. What's in those is in [`folders`].
+/// The same with the racks that are saved for every song, where the person has added so many folders of their own. What's in those is in [`folders`].
 pub(crate) fn find_beside(
     song: &Records,
     ready: &[Sound],
+    racks: &SavedRacks,
     added: usize,
     fields: &Map<String, Value>,
 ) -> Result<String, Refusal> {
@@ -109,9 +115,11 @@ pub(crate) fn find_beside(
     let help = pages().map(|page| Item::help(&page.name, page.about, page.also));
     things.all.extend(ready.iter().map(Item::sound));
     things.all.extend(help);
+    things.all.extend(racks.items(song.nodes()));
     let kind = fields.get("kind").and_then(Value::as_str);
     let theirs = match kind {
-        None => folders::are_there(added),
+        None => racks.not_there() + &folders::are_there(added),
+        Some("sound") => racks.not_there(),
         Some(_) => String::new(),
     };
     if let Some(kind) = kind {
@@ -152,6 +160,7 @@ pub(crate) fn find_beside(
                     (Is::NoteTool, _) => tool().map(tool_in_full),
                     (Is::Help, _) => Some(page_in_full(item)),
                     (Is::Sound, _) => sound(ready, item).map(|one| sound_in_full(song, one)),
+                    (Is::SavedRack, _) => racks.in_full(item, song.nodes()),
                     (Is::Sample, None) => None,
                 };
                 let short = line(song, ready, item, true);
@@ -337,6 +346,7 @@ fn name_of(song: &Records, item: &Item) -> String {
         Some(id) => Reading::of(song).short(id),
         // As an edit has it.
         None if matches!(item.is, Is::NoteTool | Is::Sound) => item.name.clone(),
+        None if item.is == Is::SavedRack => crate::saved::called(&item.name),
         None => item.id.clone(),
     }
 }

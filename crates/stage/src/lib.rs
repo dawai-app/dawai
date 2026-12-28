@@ -69,7 +69,9 @@ pub use log::{
 };
 pub use looping::{Looping, Loops, bars_in_words};
 pub use loops_in_line::{MORE_BARS, NextBar};
-pub use moving::{CameAcross, copy_rack, in_a_rack, move_node, move_rack, put_rack, use_rack};
+pub use moving::{
+    CameAcross, add_saved, copy_rack, in_a_rack, move_node, move_rack, put_rack, use_rack,
+};
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };

@@ -1792,7 +1792,7 @@ impl Windows {
 /// What a window's menu shows it under: instruments, effects, recordings, or none of them.
 fn sort_shown(is: Is) -> usize {
     match is {
-        Is::Node(Sort::Source) | Is::Sound => 0,
+        Is::Node(Sort::Source) | Is::Sound | Is::SavedRack => 0,
         Is::Node(Sort::Effect) => 1,
         Is::Sample => 2,
         Is::Node(Sort::Control) | Is::NoteTool | Is::Help => 3,

@@ -114,10 +114,11 @@ What the song itself can't show, in at most 2,000 characters: see [the song form
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample`, `help` or `folder`. `sound` is a ready-made one that comes with dawai |
+| `kind` | `sound`, `node`, `note tool`, `sample`, `help` or `folder`. `sound` is a ready-made one that comes with dawai, or a rack that's saved for every song |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **A ready-made sound** is listed with what it's made of, and its exact name gives the nodes on the track it makes.
+- **A saved rack** (#1913) is found by its name, beside the ready-made sounds, with what it is and the names of what's in it. Its exact name gives the steps that use it. One from a newer dawai or a damaged one is listed as that. The list is the one in memory, so nothing waits for the disk. Until it has been read, or if it can't be, the reply says so. Names can hold anything, so they stand in quotes and are cut to a length.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
 - **`folder` looks through the folders of sounds that the person added to the browser** (#1813), and nothing else does. Any other search only says that there are some. The search is the window's own, with 20 sounds for each. Without `for` it lists the folders and how each is.
   - **Only what the person had read.** An agent can't add a folder or take one out, and can't have one read or tried again. The reply says how many aren't read, and that only the person can have them read, by opening them in the browser. If one is gone, not allowed, only online or its disk doesn't answer, it says that too. So macOS never asks anything because of an agent.
@@ -158,6 +159,7 @@ All the steps below are there. Anything else is refused, and the reply says so. 
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
 | `clear` | `bars`, always | A list of tracks, or `true` for every track. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
+| `add: "rack"` | `saved`, and `to` or `after` | A copy of a rack that's [saved for every song](song-format.md#a-saved-rack), on a track or right after a device. See [saved racks](#saved-racks) |
 | `add: "bars"`, `remove: "bars"` | `at` and `for`, or `bars` | Puts empty bars in, or takes bars out, in the whole song, and everything after them moves. Later steps go by the new bar numbers. The others are told in their next reply, and a call that goes by bar numbers and was sent before that is refused once. `find` has the page `add bars` |
 | `disconnect` | `from` | The same names as `connect` took |
 | `copy` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for`. One from the grid plays its loop once. It keeps its name without `name`. `move` takes the same, and with only `to` the clip keeps its bars or its row |
@@ -252,6 +254,17 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
   - With both, nothing new begins after the last bar on any track, what's held there ends, and automation goes on. It ends once it's quiet. What still sounds after 30 seconds, such as Noise straight on a track, fades out there with `keep`, and the reply says so. With `wrap` it's refused, because so much of it on top of itself would be far louder than the track.
   - **A fold can be louder than the track was,** also over 0 dB. It's kept as it is, and the reply gives its peak. Over 0 dB a person is told too. After a compressor or a distortion it's close and not exact: there the end and the start went through one after the other.
 - **Not there yet:** recording in a private try, which then hears the try and not the song. Until then it's refused.
+
+### Saved racks
+
+Agents find the racks that a person saved and add them (#1913). They can't save, rename, replace or remove one.
+
+- **`saved` is a name or a number.** A text is always the whole name, whatever is in it, such as a slash. One that's written exactly alike comes first, then capitals don't matter. If two still fit, it's refused with the number of each. A number is always a number.
+- **It's the window's own way.** The recordings are copied, and checked, on the thread that reads files for agents. Then one ordinary edit uses them, with one undo, that waits or lands as any other.
+- **How loud it is** goes by the rules for a person ([core.md](core.md)). `swap` with `saved` puts an instrument in the place of a track's sound, and is measured first, against the song as the steps before it leave it. It's measured once, also if someone changes the old sound meanwhile. If that takes too long, it's refused and nothing comes in. `add` beside another sound comes in no louder than new sources would, as a copied rack does.
+- **What was copied goes again** if the edit is refused or given up. Once the edit is made the recordings stay in the song's folder, also while it waits to land and after an undo, because the history needs them. So it is with `file`.
+- **At most four in an edit,** and one `swap`, because measuring can take ten seconds.
+- **In a private try and in `hear`'s `steps`** only `add` works, and only for a rack without recordings: the rest takes work of its own first.
 
 ### Private tries
 

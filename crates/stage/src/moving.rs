@@ -121,14 +121,47 @@ pub fn copy_rack(
 /// Puts a saved rack there. Its name and the names of its devices are free ones, as with a copy that comes from another track. How
 /// loud it is stays as it was saved, so it's not for one with an instrument beside another sound.
 pub fn put_rack(draft: &mut SongDraft, rack: &SavedRack, place: Place) -> Result<Id, Refusal> {
+    put(draft, rack, place).map(|(new, _)| new)
+}
+
+/// The same, also beside another sound: then one with an instrument comes in no louder than new sources would, as with
+/// [`copy_rack`]. Its own name is never among those that were taken.
+pub fn add_saved(
+    draft: &mut SongDraft,
+    rack: &SavedRack,
+    place: Place,
+) -> Result<(Id, CameAcross), Refusal> {
+    let (Place::In(on) | Place::After(on)) = place;
+    let records = draft.records();
+    let track = records.track_of(on);
+    let comes_beside = track.is_some_and(|track| has_a_source(records, track));
+    let (new, renamed) = put(draft, rack, place)?;
+    let mut came = CameAcross {
+        renamed,
+        lower: 0.0,
+    };
+    if comes_beside {
+        let all = in_a_rack(draft.records(), new);
+        came.lower = levels::comes_beside(draft, &all, None)?;
+    }
+    Ok((new, came))
+}
+
+/// Gives what's in it that's called something else now, too.
+fn put(
+    draft: &mut SongDraft,
+    rack: &SavedRack,
+    place: Place,
+) -> Result<(Id, Vec<(Id, String)>), Refusal> {
     let (Place::In(on) | Place::After(on)) = place;
     let name = draft.records().free_name(on, &rack.name);
     let new = draft.put_rack(rack, place, &name)?;
+    let mut renamed = vec![];
     if let Some(track) = draft.records().track_of(on) {
         let all = with_what_is_in_it(draft.records(), new);
-        with_free_names(draft, track, &all)?;
+        renamed = with_free_names(draft, track, &all)?;
     }
-    Ok(new)
+    Ok((new, renamed))
 }
 
 /// Puts a saved rack with an instrument in the place of all that makes a track's sound. Each rack with some of that in it goes whole.
