@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- A rack can have knobs: "+ Knob" makes one, clicking a knob inside the rack maps it, and thin cables show what it moves. Fold and On/Off stand beside the rack's name. ([#1921](https://github.com/dawai-app/dawai/pull/1921))
+- A sound or effect can be dragged out of the browser into the song, and dropped between devices or on a track. A click still previews it. ([#1905](https://github.com/dawai-app/dawai/pull/1905))
+- In Song, each track's sends show as knobs under their letters, and Master is the last row, always in sight, with its level, its devices and "+ Add". ([#1918](https://github.com/dawai-app/dawai/pull/1918))
 - Master has its own Automation tab, next to Sound, so its lanes can be drawn like a track's: Level, Pan, Mute, each device on Master, and Macros. ([#1906](https://github.com/dawai-app/dawai/pull/1906))
 - For building dawai: when a sound is listened to in the browser, the window also gets its waveform; nothing shows it yet. ([#1900](https://github.com/dawai-app/dawai/pull/1900))
 - Agents can use racks: group devices into one, add macros to it, put devices in or out, and switch the whole rack off and on. ([#1800](https://github.com/dawai-app/dawai/pull/1800))
