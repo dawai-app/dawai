@@ -55,6 +55,8 @@ export interface Track {
   levelSays?: Setting["says"];
   levelMover?: Setting["mover"];
   levelComing?: Setting["coming"];
+  levelCabled?: Setting["cabled"];
+  panCabled?: Setting["cabled"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
   levelBack?: WayBack;
   panBack?: WayBack;

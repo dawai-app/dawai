@@ -1,6 +1,6 @@
 // The EQ's panel: its curve, with a point for the low cut and for each band. A drag turns the same settings as the knobs do.
 import { useRef } from "react";
-import { Shape, type Point, type Spot } from "../look/index.ts";
+import { middle, Shape, type Point, type Spot } from "../look/index.ts";
 import { EQ, eqDb, eqValues, type EqId } from "../link/eq.ts";
 import type { PanelPart } from "../views/panel.ts";
 import type { Setting } from "../views/model.ts";
@@ -14,7 +14,8 @@ const across = (hz: number) => Math.log(hz / 20) / Math.log(1000);
 const up = (db: number) => 0.5 + db / 30;
 const MARKS = [{ x: across(100), text: "100 Hz" }, { x: across(1000), text: "1 kHz" }, { x: across(10000), text: "10 kHz" }, { y: 0.5, text: "0 dB" }];
 
-const heard = (s: Setting) => s.at?.() ?? s.live ?? s.value;
+// Where a cable swings it, the middle of that.
+const heard = (s: Setting) => { const swing = s.cabled?.at(); return swing ? middle(swing) : s.at?.() ?? s.live ?? s.value; };
 const line = (at: (id: EqId) => number): Point[] => {
   const v = eqValues(at);
   return Array.from({ length: 241 }, (_, i) => ({ x: i / 240, y: up(eqDb(v, 20 * 1000 ** (i / 240))) }));
@@ -66,7 +67,7 @@ export default function Eq({ colour, node, turn, together, reset }: PanelPart) {
   return (
     // What a hand has turned is forgotten when it lets go, and when a new one begins. `onDone` says nothing of a drag or a held
     // key that ends where it began, or with Escape.
-    <div className="eq-panel" data-off={node.off || undefined} onPointerDownCapture={() => sent.current.clear()} onPointerUp={() => sent.current.clear()} onKeyUp={() => sent.current.clear()}>
+    <div className="eq-panel" data-watch={node.settings.find((s) => s.cabled)?.cabled!.of} data-off={node.off || undefined} onPointerDownCapture={() => sent.current.clear()} onPointerUp={() => sent.current.clear()} onKeyUp={() => sent.current.clear()}>
       <Shape label={node.name} track={colour} level={0.5} marks={MARKS} points={points}
         line={() => line(now)} left={() => (moved() ? line(left) : undefined)} moves={() => (Object.keys(EQ) as EqId[]).flatMap((id) => [now(id), left(id)])}
         onMove={move} onType={type} onReset={back} />
