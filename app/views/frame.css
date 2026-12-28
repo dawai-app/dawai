@@ -1,8 +1,9 @@
 /* The frame the parts stand in, and what every part uses. */
 /* The page never scrolls, nor bounces on a Mac: only the panels in it do. */
 html { overscroll-behavior: none; }
-.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px auto 80px minmax(0, 1fr) auto 28px / var(--browser-wide) minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top" "pinned pinned pinned" "browser road side" "browser view side" "browser view notices" "foot foot foot"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
-.frame:has(> .road.grows) { grid-template-rows: 54px auto minmax(80px, auto) minmax(0, 1fr) auto 28px; } /* a long message, with nothing below it */
+/* The bar at the bottom stands under the frame, not in one of its rows, so whoever changes the rows needn't know of it. */
+.frame { height: calc(100vh - 28px); min-width: 1080px; display: grid; grid-template: 54px auto 80px minmax(0, 1fr) auto / var(--browser-wide) minmax(0, 1fr) var(--side-wide); grid-template-areas: "top top top" "pinned pinned pinned" "browser road side" "browser view side" "browser view notices"; overflow: clip; } /* clip: or the keyboard's place could still scroll it */
+.frame:has(> .road.grows) { grid-template-rows: 54px auto minmax(80px, auto) minmax(0, 1fr) auto; } /* a long message, with nothing below it */
 /* What each panel takes, while it's open. The small window's browser is narrower. */
 .frame { --browser-wide: 0px; --side-wide: 0px; }
 .frame.has-browser { --browser-wide: 256px; }
@@ -17,7 +18,7 @@ html { overscroll-behavior: none; }
 .scrolls, .pins, .box-panel { position: relative; }
 /* The bar at the bottom. One line about what's pointed at. When it's too long the name gives way first, then the hint or the
    reason. The value stays. */
-.about-bar { grid-area: foot; display: flex; align-items: center; min-width: 0; padding: 0 12px; border-top: 1px solid var(--line); font-size: var(--text-small); }
+.about-bar { position: fixed; inset: auto 0 0; box-sizing: border-box; height: 28px; background: var(--ground); display: flex; align-items: center; min-width: 0; padding: 0 12px; border-top: 1px solid var(--line); font-size: var(--text-small); }
 .about-bar p { display: flex; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dim); }
 .about-bar p > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .about-bar p > :empty { display: none; }
