@@ -333,7 +333,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay, gesture } }),
     ...noteActs({ dawai, ask, change, tell, say, unsay, notice }),
     ...browserActs({ dawai, ask, change, tell, notice, rename }),
-    ...(savesRacks(takes) && savedRackActs({ dawai, ask, tell, say, unsay })),
+    ...(savesRacks(takes) && savedRackActs({ dawai, ask, tell, say, unsay, elsewhere })),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
