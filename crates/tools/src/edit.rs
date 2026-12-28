@@ -9,6 +9,7 @@
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect,
 //!   and `connect_tempo` is a macro on the tempo.
 //! - `node` is `copy` and `move` for a node.
+//! - `rack` is what's done with a rack.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
 //! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
@@ -30,6 +31,7 @@ use crate::slow::{self, Turn};
 use crate::{BroughtIn, Call, Refusal, heard, tempo};
 use act::Act;
 pub(crate) use players::refused as code_refused;
+pub(crate) use rack::{is_macro, members, rack_of};
 use serde_json::Value as Json;
 use song::saving::Sound as Ready;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
@@ -60,6 +62,7 @@ mod notes;
 mod now;
 pub(crate) mod players;
 pub(crate) mod private;
+mod rack;
 mod record;
 mod remove;
 mod send;

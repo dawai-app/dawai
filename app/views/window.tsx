@@ -23,7 +23,7 @@ import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
 import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
-import { type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
+import { everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -163,10 +163,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const [pinned, setPinned] = usePinned();
   const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>();
-  const macroNames = useMemo(() => new Set(live.song.macros.map((m) => m.name)), [live.song.macros]);
+  const macroNames = useMemo(() => new Set(everyMacro(live.song).map((m) => m.name)), [live.song.macros, live.song.tracks, live.song.master]);
 
   const { song, now, busy } = useAtRest({ live, trouble, none, line });
-  const road = useSteady(hasRoad(song));
+  const road = useSteady(hasRoad(song), view !== "Sound");
   const { addTrack, addClip } = useAdding({ act: live.act, view, select, setSlot, setNaming });
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.

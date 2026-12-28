@@ -1,0 +1,34 @@
+Put devices next to each other in a rack, with knobs of its own
+also: group ungroup combine bundle together macro knob pin pinned chain switch off bypass copy move remove
+
+A rack is one name round devices that stand next to each other on a track, in the sound. It changes nothing you hear. `bass/growl` is the rack and `bass/dirt` its knob. What's in it keeps its name, so `bass/tone` stays `bass/tone`. No rack is in a rack, and what's in a Notes box can't be grouped without the box.
+
+{"add": "node", "is": "filter", "name": "Tone", "to": "bass"}
+{"add": "node", "is": "drive", "to": "bass"}
+{"group": ["bass/tone", "bass/drive"], "name": "Growl"}
+{"add": "macro", "name": "Dirt", "to": "bass/growl"}
+{"connect": "bass/dirt", "to": "bass/tone.cutoff", "by": "+24 st"}
+{"connect": "bass/dirt", "to": "bass/drive.amount", "by": "+12 dB"}
+
+A rack's knob only moves what's in its rack. Turn it, or pin it, so the person has it beside the song's own macros:
+
+{"set": {"bass/dirt": "40 %", "bass/dirt.pinned": true}}
+
+`look` at the track shows its racks, and `look` at `bass/growl` what's in one and what each knob moves.
+
+`"to": "bass/growl"` puts a device last in the rack, and `"after"` with the rack's name puts it right after it. A device moved between two of a rack's own joins it, and one moved anywhere else leaves it:
+
+{"add": "node", "is": "compressor", "to": "bass/growl"}
+{"move": "bass/compressor", "after": "bass/growl"}
+
+The whole rack can be switched off and on. Each device keeps its own switch:
+
+{"set": {"bass/growl.on": "off"}}
+
+{"set": {"bass/growl.on": "on"}}
+
+A rack is copied or moved as one, to a track with "to" or behind a device with "after". Ungrouping takes only the rack away, and `remove` all that's in it too:
+
+{"copy": "bass/growl", "to": "drums"}
+{"ungroup": "bass/growl"}
+{"remove": "drums/growl"}

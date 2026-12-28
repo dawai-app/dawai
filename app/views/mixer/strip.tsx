@@ -2,7 +2,7 @@
 import { Amount, BackButton, Level, Mute, Solo, trackVars } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { Goes } from "../leaving.tsx";
-import { notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Now, type Song, type Track } from "../model.ts";
+import { everyMacro, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, type Now, type Song, type Track } from "../model.ts";
 import { Sends } from "./sends.tsx";
 
 /** `onOpen`: a send's letter was pressed. `onListens`: shows the box that follows another track, from the output's panel. */
@@ -23,7 +23,7 @@ export function Strip({ song, now, act, track: t, chosen, onOpen, onListens }: {
         <div {...stays(t.panStill, "pan")}><div className="stands" inert={t.panStill}><Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} says={t.panSays} mover={t.panMover} coming={t.panComing} text={t.panText ?? "Centre"} movedBy={t.panBy} back={wayBack(act, t.panBack)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} onType={typing(t.panRead, (v, exact) => act.pan(t.id, v, exact))} menu={why ? undefined : connects.menu({ track: t.id, setting: "pan" })} /></div></div>
         {/* The third line: "Held, go back" has it until it's pressed. */}
         {t.levelBack && <BackButton name={`Overridden, go back: ${t.name} level, ${t.levelBack.held === undefined ? "automation off" : `to ${t.levelBack.held}`}`} words="Overridden, go back" back={wayBack(act, t.levelBack)!} home=".strip" />}
-        {!why && t.levelBy && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `${song.macros.some((m) => m.name === t.levelBy) ? "Mapped" : "Moved"}: ${t.levelBy}`}</span>}
+        {!why && t.levelBy && !t.levelBack && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `${everyMacro(song).some((m) => m.name === t.levelBy) ? "Mapped" : "Moved"}: ${t.levelBy}`}</span>}
       </div>
     </div>
   );

@@ -29,6 +29,7 @@ export function rackMenu(rack: Rack, rename: () => void, run: (does: RackDoes) =
     { name: "Rename", keys: "⌘R", onPress: rename },
     { name: rack.off ? "Switch on" : "Switch off", keys: "0", onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", onPress: () => run("duplicate") },
+    { name: "Ungroup", onPress: () => run("ungroup") },
     { name: "Remove", keys: "⌫", onPress: () => run("remove") },
   ];
 }

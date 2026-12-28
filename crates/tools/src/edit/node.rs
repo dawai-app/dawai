@@ -3,13 +3,13 @@
 use super::add::{Role, holder, kind_of, node_after, place, role};
 use super::step::{Fields, maybe, only};
 use super::swap::{Kept, all_it_has, lost};
-use super::{Making, from_draft};
+use super::{Making, from_draft, rack};
 use crate::Refusal;
 use crate::about::{few, info, inside, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
 use song::{CopyNode, Id, Kind, Place, Record, Records, Step, Value};
-use stage::MACRO;
+use stage::{CameAcross, MACRO};
 
 fn owner(records: &Records, id: Id) -> Id {
     records.get(id).and_then(Record::owner).unwrap_or(id)
@@ -27,7 +27,7 @@ fn target(reading: &Reading, node: Id, fields: &Fields) -> Result<Id, Refusal> {
 
 /// Whether something that isn't the sound going through it goes with these nodes: what moves them or they move, their
 /// triggers, curves and players.
-fn has_more(records: &Records, all: &[Id]) -> bool {
+pub(super) fn has_more(records: &Records, all: &[Id]) -> bool {
     let mut cables = records.of(Kind::Cable);
     let tied = cables.any(|(_, cable)| {
         let end = |field| cable.get(field).and_then(Value::id);
@@ -188,7 +188,7 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
         };
         let place = place(&reading, kind, &was, into, after)?;
         let lands = match place {
-            Place::In(holder) => holder,
+            Place::In(holder) => rack::on_the_track(song, holder),
             Place::After(after) => owner(song, after),
         };
         let own_name = shown_name(song, node);
@@ -242,6 +242,13 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
     if !gone.is_empty() {
         says.push_str(&format!(". It couldn't keep {}", few(&gone)));
     }
+    says.push_str(&came_says(&reading, &came));
+    Ok(says)
+}
+
+/// What's to be told of something that has come to another track.
+pub(super) fn came_says(reading: &Reading, came: &CameAcross) -> String {
+    let mut says = String::new();
     if !came.renamed.is_empty() {
         let renamed = came.renamed.iter();
         let renamed = renamed.map(|(id, was)| format!("{was} is {}", reading.names.name(*id)));
@@ -257,5 +264,5 @@ pub fn move_it(draft: &mut Making, fields: &Fields, node: Id) -> Result<String, 
             came.lower
         ));
     }
-    Ok(says)
+    says
 }

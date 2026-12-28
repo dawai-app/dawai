@@ -11,6 +11,10 @@ export type Channel = Omit<Track, "colour"> & { colour?: number };
  *  has been over 0 dB, and stays said until it's cleared. */
 export type Master = Channel & { clipped?: boolean; limited?: boolean };
 
+/** Every macro: those in Pinned, and those that stand on a track as a small device in its graph. */
+export const everyMacro = (song: Pick<Song, "macros" | "tracks" | "master">): readonly { id: string; name: string }[] =>
+  [...song.macros, ...channels(song).flatMap((t) => t.controls.filter((k) => k.is === "macro"))];
+
 /** Every track, and then Master: for what goes by a box or by a track's sound. */
 export const channels = ({ tracks, master }: Pick<Song, "tracks" | "master">): readonly Channel[] => (master ? [...tracks, master] : tracks);
 
