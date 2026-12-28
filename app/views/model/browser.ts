@@ -1,3 +1,4 @@
+import type { Place } from "../graph/places.ts";
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Wave } from "../../link/listen.ts";
 import type { Setting } from "./graph.ts";
@@ -33,6 +34,17 @@ export type Heard = Given | { in_folder: number };
 /** A sound file that dawai has just brought in from a folder: one edit puts it in the song. `same`: the recording that has it
  *  already. `name`: what it would be called. */
 export interface FromFolder { file: string; name: string; same?: string }
+/** A saved rack that dawai has copied into the song: one edit puts it in. */
+export interface FromRack { saved: number; name: string; sort: "instrument" | "effect" | "control" }
+/** The saved racks on their way into the song, by their numbers. `wrong`: why one didn't come. `landing`: it's too late to
+ *  cancel it. */
+export interface RacksAdding {
+  coming: ReadonlyMap<number, { wrong?: string; landing?: true }>;
+  /** `to`: a track, or without one a new track. `instead`: in place of the sound that `to` has. */
+  add: (what: FromRack, to?: string, instead?: boolean, place?: Place) => Promise<{ id?: string } | void>;
+  /** Cancels one that's on its way, or takes away why one didn't come. */
+  close: (saved: number) => void;
+}
 
 /** A sound file on its way in. `waits`: for those before it. `done`: how much dawai has of it, from 0 to 1. `landing`: the
  *  edit that puts it in the song is on its way, so it can't be cancelled. `refused`: why it didn't come in. `unsure`: the connection broke, so nobody knows whether it did. */

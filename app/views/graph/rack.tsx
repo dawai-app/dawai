@@ -102,7 +102,7 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
     <span ref={home} hidden />
     {rack.knobs.map((m, i) => (
       <span key={m.id} className="rack-knob" data-rack-knob={m.id}>
-        <Knob size="small" name={m.name} value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0}
+        <Knob size="small" select={`knob:${m.id} value`} name={m.name} value={m.value} at={m.at} says={m.says} mover={m.mover} coming={m.coming} live={m.live} text={m.text} movedBy={m.movedBy} changed={song.justSet?.get(`${m.id} value`)} ramp={m.ramp} start={0}
           back={wayBack(act, m.back)} onTurn={(v) => act.macro(m.id, v)} onType={typing(m.read, (v, exact) => act.macro(m.id, v, exact))}
           pick={connects.picking !== undefined && connects.picking !== m.id ? "cannot" : undefined}
           onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
