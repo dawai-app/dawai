@@ -23,7 +23,12 @@ export function CableCuts({ cables, act }: { cables: readonly Drawn[]; act: Act 
       if ((e.target as Element).closest(TAKES)) return undefined;
       return [...svg.querySelectorAll("path")].find((p) => p.isPointInStroke(new DOMPoint(e.clientX, e.clientY).matrixTransform(p.getScreenCTM()!.inverse())));
     };
+    // A press that began on a device or a ring isn't a cable's, though it ends over one: a cable that's pulled and let go.
+    let beside = false;
+    const down = (e: PointerEvent) => { beside = !(e.target as Element).closest(TAKES); };
+    addEventListener("pointerdown", down, true);
     const press = (e: MouseEvent) => {
+      if (!beside) return;
       const at = under(e)?.dataset.cable, cut = at === undefined ? undefined : latest.current[Number(at)]?.cut;
       if (cut) ask({ x: e.clientX, y: e.clientY, cut });
     };
@@ -39,7 +44,7 @@ export function CableCuts({ cables, act }: { cables: readonly Drawn[]; act: Act 
     graph.addEventListener("click", press);
     graph.addEventListener("pointermove", move);
     graph.addEventListener("pointerleave", out);
-    return () => { graph.removeEventListener("click", press); graph.removeEventListener("pointermove", move); graph.removeEventListener("pointerleave", out); };
+    return () => { removeEventListener("pointerdown", down, true); graph.removeEventListener("click", press); graph.removeEventListener("pointermove", move); graph.removeEventListener("pointerleave", out); };
   }, []);
   const title = ({ by, on, links }: Cut) => (links.length === 1 ? `${by} → ${links[0]!.setting} on ${on}` : `${by} → ${on}`);
   return (<>

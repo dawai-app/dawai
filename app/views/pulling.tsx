@@ -27,27 +27,30 @@ export function useRings(pull: (from: string, at: { x: number; y: number }) => v
 }
 
 /** Until the pointer is let go: what it's over that can't be picked is red, and `drop` hears where it was let go, or
- *  nothing for a press that never moved. Gives back how to stop listening. */
+ *  nothing for a press that never moved. It's heard once, and then the pointer moves as it likes: the picking may go on,
+ *  in a menu that asks which setting. Gives back how to stop listening before that. */
 export function followPull(from: { x: number; y: number }, { spot, drop }: { spot: (on: Element) => Spot | undefined; drop: (on?: Element) => void }) {
   let moved = false;
   const clear = () => document.querySelectorAll("[data-nogo]").forEach((e) => e.removeAttribute("data-nogo"));
   const under = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY) ?? undefined;
   const move = (e: PointerEvent) => {
-    if (!(e.buttons & 1)) return drop(); // it was let go where that couldn't be seen
+    if (!(e.buttons & 1)) return end(); // it was let go where that couldn't be seen
     moved ||= Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4;
     const on = under(e), here = on && spot(on);
     clear();
     if (here && !here.to) (on!.closest(".knob, .tempo > .button") ?? on!.closest(".node"))?.setAttribute("data-nogo", "");
   };
-  const up = (e: PointerEvent) => drop(moved ? under(e) : undefined);
-  const gone = () => drop();
-  addEventListener("pointermove", move, true);
-  addEventListener("pointerup", up, true);
-  addEventListener("pointercancel", gone, true);
-  return () => {
+  const up = (e: PointerEvent) => end(moved ? under(e) : undefined);
+  const gone = () => end();
+  const off = () => {
     clear();
     removeEventListener("pointermove", move, true);
     removeEventListener("pointerup", up, true);
     removeEventListener("pointercancel", gone, true);
   };
+  const end = (on?: Element) => { off(); drop(on); };
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", gone, true);
+  return off;
 }

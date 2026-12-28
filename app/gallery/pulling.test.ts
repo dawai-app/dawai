@@ -56,7 +56,12 @@ test("let go on a device it asks which setting, on nothing the cable is gone, an
   const before = (await asked(page)).length;
   await pull(page, ring(page), box(page, ids.filter).locator(".node > [data-item]"));
   await page.mouse.up();
-  await page.getByRole("menu", { name: "What LFO should move on Filter" }).waitFor();
+  const which = page.getByRole("menu", { name: "What LFO should move on Filter" });
+  await which.waitFor();
+  // The mouse goes on to the menu, and it stays.
+  await (await which.getByRole("menuitem").first()).hover();
+  await answered(page);
+  assert.equal(await which.count(), 1, "the menu stays while the pointer moves to it");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await bar(page).waitFor({ state: "detached" });
@@ -86,8 +91,15 @@ test("a thin cable that's pressed can be taken off, and so can the knob's mappin
     return undefined;
   });
   assert.ok(at, "some of the cable can be pressed");
-  await page.mouse.click(at.x, at.y);
   const menu = page.getByRole("menu", { name: "LFO → Cutoff on Filter" });
+  // A cable that's pulled and let go on it doesn't press it.
+  await pull(page, ring(page), cable);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.up();
+  await bar(page).waitFor({ state: "detached" });
+  await answered(page);
+  assert.equal(await menu.count(), 0, "letting a cable go on it asks nothing");
+  await page.mouse.click(at.x, at.y);
   await menu.waitFor();
   await page.mouse.move(0, 0);
   assert.deepEqual(await problems(page), []);
