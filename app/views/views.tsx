@@ -109,11 +109,11 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   /** A clip that's opened: its notes, if the panel was shut. */
   const openClip = () => { if (!open) p.onTab("notes"); onOpen(true); };
   const below = track ?? tracks[0]!;
-  /** Its sound, with the keyboard on what it listens to. That's there a frame or two later. */
+  /** Its sound, with the keyboard on its sidechain. That's there a frame or two later. */
   const showTrigger = (t: Track, box: string) => {
     onSelect(t.id);
     openSound(p.part.open, t.id, { box });
-    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.editor [data-listens="${CSS.escape(box)}"] select`)?.focus()));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.editor [data-listens="${CSS.escape(box)}"] button`)?.focus()));
   };
   return (
     <>

@@ -12,23 +12,60 @@ const gallery = theGallery();
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const steps = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])));
 
-test("a box with a trigger says what it listens to, and its menu changes only that one", async () => {
+/** The "Sidechain: …" rows that show, by the device each is of. */
+const rows = (page: Page) => page.locator("[data-listens] button").evaluateAll((all) => all.map((b) => (b as HTMLElement).innerText));
+const bar = (page: Page) => page.locator(".about-bar.ask [role=status] b");
+const name = (page: Page, track: string) => page.locator(".graph-rail").getByRole("button", { name: track, exact: true });
+/** Picks "Change…" on a device's sidechain. */
+const change = async (page: Page, device: string) => {
+  await page.getByRole("button", { name: new RegExp(`^Sidechain: .*, ${device}$`) }).click();
+  await page.getByRole("menuitem", { name: "Change…" }).click();
+  await bar(page).getByText(`Sidechain of ${device}: click a track.`).waitFor();
+};
+
+test("a device that follows a track says which, and Change…, Remove and Sidechain… change only that one", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes&open=bass");
-  const menus = page.getByRole("combobox", { name: /^Sidechain of / }), chosen = () => menus.evaluateAll((all) => all.map((m) => (m as HTMLSelectElement).value));
-  const choose = async (at: number, what: string) => { await menus.nth(at).selectOption(what); await answered(page); };
-  assert.deepEqual(await chosen(), ["Drums"]);
-  assert.deepEqual(await menus.locator("option").allTextContents(), ["Its own sound", "Drums", "Drums: Kick", "Drums: Hats", "Drums: Clap"]);
+  await page.getByRole("button", { name: "Sidechain: Drums, Compressor" }).waitFor();
+  assert.deepEqual(await rows(page), ["Sidechain: Drums"]);
   assert.deepEqual(await problems(page), []);
-  await choose(0, "Its own sound");
-  assert.deepEqual([await chosen(), (await steps(page)).at(-1)!.map((s) => Object.keys(s))], [["Its own sound"], [["remove"]]]);
+  await page.getByRole("button", { name: "Sidechain: Drums, Compressor" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await answered(page);
+  assert.deepEqual([await rows(page), (await steps(page)).at(-1)!.map((s) => Object.keys(s))], [[], [["remove"]]]);
+  // With none, it's in the device's menu. Drums has three Notes boxes, so its name asks which.
+  await page.locator(".patch .node > [data-item]", { hasText: "compressor" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Sidechain…" }).click();
+  await bar(page).getByText("Sidechain of Compressor: click a track.").waitFor();
+  assert.equal(await name(page, "Bass").getAttribute("data-can"), null, "it has one Notes box, so it can't follow itself");
+  await name(page, "Drums").hover();
+  await bar(page).getByText("Compressor sidechain: Drums").waitFor();
   assert.deepEqual(await problems(page), []);
-  await choose(0, "Drums: Kick");
-  assert.deepEqual(await chosen(), ["Drums: Kick"]);
+  await name(page, "Drums").click();
+  const which = page.getByRole("menu", { name: "Compressor sidechain" });
+  await which.waitFor();
+  assert.deepEqual(await which.getByRole("menuitem").allInnerTexts().then((all) => all.map((x) => x.trim())), ["All of Drums", "Kick", "Hats", "Clap"]);
   assert.deepEqual(await problems(page), []);
-  await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle: Bass > Drums > Bass" }; });
-  await choose(0, "Drums");
-  await page.getByRole("alert").getByText("That goes round in a circle: Bass > Drums > Bass.").waitFor();
-  assert.deepEqual(await chosen(), ["Drums: Kick"]);
+  // Escape goes back to the picking.
+  await page.keyboard.press("Escape");
+  await which.waitFor({ state: "hidden" });
+  await bar(page).getByText("Sidechain of Compressor: click a track.").waitFor();
+  await name(page, "Drums").click();
+  await which.getByRole("menuitem", { name: "Kick" }).click();
+  await page.getByRole("button", { name: "Sidechain: Drums: Kick, Compressor" }).waitFor();
+  assert.equal(await page.locator(".about-bar.ask").count(), 0);
+  // Chords has no Notes box to choose among, so it's picked at once.
+  await change(page, "Compressor");
+  await name(page, "Chords").click();
+  await page.getByRole("button", { name: "Sidechain: Chords, Compressor" }).waitFor();
+  assert.equal(await page.locator(".about-bar.ask").count(), 0);
+  // What dawai refuses is said in the bar, and the picking goes on.
+  await change(page, "Compressor");
+  await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle: Bass > Lead > Bass" }; });
+  await name(page, "Lead").click();
+  await bar(page).getByText("That goes round in a circle: Bass > Lead > Bass.").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".about-bar.ask").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Sidechain: Chords, Compressor" }).waitFor();
   assert.deepEqual(await problems(page), []);
   // An agent adds a second one, and connects two things to the first.
   await page.evaluate(() => {
@@ -37,13 +74,14 @@ test("a box with a trigger says what it listens to, and its menu changes only th
     p.by("a2", { make: { id: "?c", kind: "node", in: node.in, is: "compressor", name: "Squash", on: true, x: 0, y: 0 } },
       { make: { id: "?w", kind: "cable", from: duck, to: "?c" } }, { make: { id: "?t", kind: "cable", from: drums.id as never, to: duck, into: "trigger", tap: "before" } });
   });
-  await settled(page);
-  assert.deepEqual(await chosen(), ["Drums: Kick and Drums", "Its own sound"]);
+  await page.getByRole("button", { name: "Sidechain: Chords and Drums, Compressor" }).waitFor();
+  assert.deepEqual(await rows(page), ["Sidechain: Chords and Drums"]);
   assert.deepEqual(await problems(page), []);
-  await choose(1, "Drums");
-  assert.deepEqual(await chosen(), ["Drums: Kick and Drums", "Drums"]);
-  await choose(0, "Drums: Clap");
-  assert.deepEqual(await chosen(), ["Drums: Clap", "Drums"]);
+  await page.locator(".patch .node > [data-item]", { hasText: "Squash" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Sidechain…" }).click();
+  await name(page, "Drums").click();
+  await page.getByRole("menuitem", { name: "All of Drums" }).click();
+  await page.getByRole("button", { name: "Sidechain: Drums, Squash" }).waitFor();
   // In its panel, where the track's sound is taken, and that a muted one is still heard.
   await page.getByRole("button", { name: /^Squash/ }).dblclick();
   const panel = page.getByRole("group", { name: "Squash" }), taps = panel.getByRole("radiogroup");
@@ -76,7 +114,7 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   for (const name of ["Pump", "Jitter"]) {
     const box = editor.getByRole("button", { name: new RegExp(`^${name}(, |$)`) }), panel = page.getByRole("group", { name, exact: true }), taps = panel.getByRole("radiogroup");
     await box.dblclick();
-    assert.equal(await panel.getByRole("combobox", { name: `Sidechain of ${name}` }).inputValue(), "Drums");
+    await panel.getByRole("button", { name: `Sidechain: Drums, ${name}` }).waitFor();
     assert.equal(await taps.getByRole("radio", { checked: true }).textContent(), "Ignore mute");
     assert.ok((await panel.getByRole("slider").count()) > 0);
     assert.deepEqual(await problems(page), []);
@@ -93,7 +131,8 @@ test("a control that listens, a Follow or a Random, has a panel with the same ch
   const row = page.getByRole("group", { name: "Bass: sound" }); // its card, in the whole song
   await editor.getByRole("button", { name: /^Pump(, in |$)/ }).dblclick();
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
-  await page.getByRole("group", { name: "Pump" }).getByRole("combobox").selectOption("Drums: Kick");
+  await page.getByRole("group", { name: "Pump" }).getByRole("button", { name: "Sidechain: Drums, Pump" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
   await page.getByRole("alert").getByText("That goes round in a circle.").waitFor();
   await wholeSong(page);
   await row.getByRole("button", { name: /^Compressor/ }).press("Enter");

@@ -3,6 +3,7 @@
 // the bottom says what to do. What can be picked, and the words, come from whoever asks. See connecting.tsx.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, cablePath } from "../look/index.ts";
+import { NAMES } from "./picktrack.ts";
 import "./asking.css";
 
 /** What something on the screen is while picking: `to`, what's outlined, if it can be picked, and `say`, what a click does
@@ -18,14 +19,14 @@ export interface Asking {
   done?: boolean; // something was picked, and it stays on
   refused?: string;
   at: (on: Element) => Spot | undefined;
-  tracks?: boolean; // the track names stay, to get to another track
+  tracks?: boolean | "all"; // the track names stay, to get to another track. "all": the mixer's too
   keys: boolean; // it was started by keyboard, so the keyboard goes to the first thing that can be picked
   first?: string; // which that is, if not the first one in the view
   onStop: () => void;
 }
 
 /** Everything that could ever be picked. Each is asked about. */
-const CANDIDATES = ".knob, .node > [data-item], .graph-end > header > [data-item], .tempo > .button, .add-macro button, .track-name";
+const CANDIDATES = ".knob, .node > [data-item], .graph-end > header > [data-item], .tempo > .button, .add-macro button, .track-name, .mx-name, .mx-to";
 /** What stays bright and can be pressed, beside what can be picked: the ways to get somewhere else, and what's on top. */
 const STAYS = ".about-bar, .pick-cable, .notices, [popover], dialog, [role=menu], .topbar [role=tablist], .rack-fold, .box-panel .back";
 const PRESSABLE = "button, input, select, textarea, a[href], summary, [tabindex], [role=slider]";
@@ -37,7 +38,7 @@ function mark(asking: Asking) {
   for (const e of root.querySelectorAll(CANDIDATES)) asking.at(e)?.to?.setAttribute("data-can", "");
   asking.from()?.setAttribute("data-source", "");
   // The source stays bright too, but it isn't picked, so Tab passes it.
-  const pressed = `[data-can], ${STAYS}${asking.tracks ? ", .track-name" : ""}`, stays = `${pressed}, [data-source]`;
+  const pressed = `[data-can], ${STAYS}${asking.tracks ? `, ${asking.tracks === "all" ? NAMES : ".track-name"}` : ""}`, stays = `${pressed}, [data-source]`;
   const dim = (e: Element) => {
     for (const child of e.children) {
       if (child.matches(stays) || child.matches("style, script")) continue;
