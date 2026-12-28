@@ -311,6 +311,12 @@ fn name(fingerprint: &str, ending: Ending) -> String {
     format!("{fingerprint}.{}", ending.text())
 }
 
+/// Whether a recording can be called this in a song's folder: a fingerprint, and one of our endings. Any other name in a
+/// sample's `file` is no recording's, and leads nowhere.
+pub fn is_a_recording(file: &str) -> bool {
+    fingerprint_in(file).is_some()
+}
+
 /// The fingerprint in a recording's name. Nothing, if we wouldn't call one that.
 fn fingerprint_in(name: &str) -> Option<&str> {
     let (its, ending) = name.split_once('.')?;

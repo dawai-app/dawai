@@ -50,7 +50,7 @@ pub mod testing;
 
 pub use disk::Disk;
 pub use rack::SavedRack;
-pub use samples::{Ending, Found, Glance, Samples};
+pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
 use write::Writer;
 
