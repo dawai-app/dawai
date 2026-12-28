@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Channel, Node } from "../model.ts";
-import { placeOf, places } from "./places.ts";
+import { NEW, placeOf, places } from "./places.ts";
 
 const node = (id: string, more: Partial<Node> = {}): Node => ({ id, name: id, settings: [], takes: true, ...more });
 const source = (id: string, more: Partial<Node> = {}): Node => ({ ...node(id, more), takes: undefined });
@@ -24,6 +24,11 @@ test("on Master a device can stand either side of the level", () => {
   const master = { id: "main", name: "Master", late: 2, nodes: [node("eq"), node("drive"), node("limiter")] } as unknown as Channel;
   assert.deepEqual(said(master, "eq"), ["main:drive", "main:end", "late main:limiter", "late main:end"]);
   assert.deepEqual(placeOf(master, "limiter"), { on: "main", before: undefined, late: true });
+});
+
+test("a new effect has the places a moved one would, though it's on no track yet", () => {
+  const track = { id: "t", name: "Bass", nodes: [source("box", { holds: true }), source("saw", { inside: "box" }), node("eq")] } as unknown as Channel;
+  assert.deepEqual(said(track, NEW), ["box:end", "t:eq", "t:end"]);
 });
 
 test("there's no place inside a folded rack, and there is inside an open one", () => {

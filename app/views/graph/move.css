@@ -18,4 +18,6 @@
 .move-line { position: fixed; z-index: 19; border-radius: 2px; background: var(--ink); pointer-events: none; }
 [data-moving-over="can"]:not(.graph-main, .notes-ground) { outline: 2px solid var(--ink); outline-offset: -2px; }
 [data-moving-over="cannot"] { outline: 2px dashed var(--alarm); outline-offset: -2px; }
+.move-around { position: fixed; z-index: 18; border: 2px solid var(--ink); border-radius: 4px; pointer-events: none; }
+.move-around.cannot { border: 2px dashed var(--alarm); }
 .patch .notes-ground[data-moving-over] { border: 1px dashed var(--ink); }

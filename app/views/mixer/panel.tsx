@@ -80,7 +80,7 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
 export function MasterStrip({ song, now, act, master: m, selected, open, device, onPress }: Given & { master: Master; selected: boolean; open?: boolean; device?: string }) {
   const connects = useConnects();
   return (
-    <div className="mx-column mx-master">
+    <div className="mx-column mx-master" data-drop-track="main">
       <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
       <div className="mx-level"><Level name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
