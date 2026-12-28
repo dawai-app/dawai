@@ -130,7 +130,7 @@ fn every_refusal_says_what_to_do_next() {
         ),
         (
             add(json!(8)),
-            "The file of A rack without a name is damaged. Use another, or",
+            "The file of a rack without a name is damaged. Use another, or",
         ),
         (add(json!("")), "There's no saved rack called \"\""),
         (
@@ -218,7 +218,7 @@ fn find_has_them_by_name_and_says_how_to_use_them() {
         "  \"Growl\": an effect, with Tone and Drive in it",
         "  \"WIDE\": an effect, with Tone and Drive in it. Its number is 3",
         "  \"Later\": saved by a newer dawai, so it can't be used here",
-        "  A rack without a name: its file is damaged, so it can't be used. Its number is 8",
+        "  a rack without a name: its file is damaged, so it can't be used. Its number is 8",
     ] {
         assert!(all.lines().any(|one| one == line), "{line}\n{all}");
     }

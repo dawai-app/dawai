@@ -8,7 +8,7 @@ use super::node::came_says;
 use super::rack::{members, place};
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by, in_step, too_late};
-use crate::about::{few, info, track_of};
+use crate::about::{capital, few, info, track_of};
 use crate::find::folders::in_quotes;
 use crate::look::values::Reading;
 use crate::places::plain;
@@ -142,7 +142,7 @@ pub(crate) fn bring_in(
     let brings = call.dawai.brings_rack(number, instead);
     let brings = brings.map_err(|no| in_step(step, all, no))?;
     let busy = Refusal::new(
-        format!("{} wasn't ready within 50 seconds", called(&name)),
+        capital(&format!("{} wasn't ready within 50 seconds", called(&name))),
         "Try again when the Mac is less busy",
     );
     slow::read_files(call, found, busy, move |is_wanted| {

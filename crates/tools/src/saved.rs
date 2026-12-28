@@ -3,7 +3,7 @@
 //!
 //! **A name can hold anything,** and so can those of the devices in a rack. They stand in quotes or go through [`from_outside`],
 //! and are cut to a length.
-use crate::about::{few, from_outside, shortened};
+use crate::about::{capital, few, from_outside, shortened};
 use crate::find::folders::in_quotes;
 use crate::places::plain;
 use crate::{Imported, Refusal};
@@ -70,7 +70,7 @@ pub type BringsRack = Box<dyn FnOnce(&dyn Fn() -> bool) -> Result<RackHere, Refu
 /// A rack's name in a sentence.
 pub(crate) fn called(name: &str) -> String {
     match name.trim().is_empty() {
-        true => "A rack without a name".into(),
+        true => "a rack without a name".into(),
         false => in_quotes(name),
     }
 }
@@ -85,7 +85,7 @@ impl Saved {
         let name = called(&self.name);
         self.rack.as_ref().map_err(|why| match why {
             CantUse::Newer => Refusal::new(
-                format!("{name} was saved by a newer dawai"),
+                capital(&format!("{name} was saved by a newer dawai")),
                 "Ask the person to update dawai, or use another",
             ),
             CantUse::Damaged => Refusal::new(
@@ -174,7 +174,7 @@ impl SavedRacks {
         let named = |is: &dyn Fn(&str) -> bool| -> Vec<&Saved> {
             all.iter().filter(|one| is(&one.name)).collect()
         };
-        let mut found = named(&|its| its == name);
+        let mut found = named(&|its| its == name && !its.trim().is_empty());
         if found.len() != 1 {
             found = named(&|its| !its.trim().is_empty() && plain(its) == plain(name));
         }
