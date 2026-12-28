@@ -45,7 +45,7 @@ pub(crate) fn begin(asked: SongsAsked, song: &OpenSong, back: Back) {
     };
     // As the rack is now, not as it is once the disk has time.
     let racks = match &asked.wants {
-        OfSongs::Racks(wants) => song.does_to_racks(*wants),
+        OfSongs::Racks(wants) => song.does_to_racks(wants.clone()),
         _ => None,
     };
     let thread = thread::Builder::new().name("songs".into());
