@@ -238,26 +238,29 @@ fn it_stops_once_nobody_wants_it() {
 
 #[test]
 fn it_goes_down_until_its_no_louder() {
-    let tries = |old: f64, new: &dyn Fn(f64) -> f64| {
+    let tries = |old: f64, room: Option<f64>, new: &dyn Fn(f64) -> f64| {
         let mut times = 0;
-        let by = finds(old, |by| {
+        let by = finds(old, room, |by| {
             times += 1;
             Some(new(by))
         });
         (by.unwrap(), times)
     };
     // It's quiet enough, or each dB does as much as it says.
-    assert_eq!(tries(-20.0, &|by| -19.5 - by), (0.0, 1));
-    assert_eq!(tries(-20.0, &|by| -12.0 - by), (8.0, 2));
+    assert_eq!(tries(-20.0, None, &|by| -19.5 - by), (0.0, 1));
+    assert_eq!(tries(-20.0, None, &|by| -12.0 - by), (8.0, 2));
     // A ceiling that's 6 dB over what comes.
-    let (by, times) = tries(-20.0, &|by| -12.0 - (by - 6.0).max(0.0));
+    let (by, times) = tries(-20.0, None, &|by| -12.0 - (by - 6.0).max(0.0));
     assert!(times <= RENDERS);
     assert!(-12.0 - (by - 6.0).max(0.0) <= -19.0, "{by}");
+    // The limiter at the end of the song held it back for the first dB.
+    let (by, _) = tries(-25.5, None, &|by| (1.7 - by).min(0.5));
+    assert!((26.2..28.2).contains(&by), "{by}");
     // The ceiling goes down by 23 dB. Then its sources have to go down by so many more before anything happens.
     for held in [0.0, 12.0, 24.0, 36.0, 48.0] {
         let under = |by: f64| -5.0 - by.min(23.0) - (by - 23.0 - held).max(0.0);
         for old in [-24.0, -28.5, -29.5, -33.0, -37.5, -45.0] {
-            let (by, times) = tries(old, &under);
+            let (by, times) = tries(old, Some(23.0), &under);
             assert!(
                 times <= RENDERS && (under(by) - old).abs() <= 1.01,
                 "{held}, {old}: {by}"
@@ -265,6 +268,6 @@ fn it_goes_down_until_its_no_louder() {
         }
     }
     // Whatever it does, nothing happens: then it's the furthest that was tried.
-    assert!(tries(-20.0, &|_| -10.0).0 > 10.0);
-    assert_eq!(finds(-20.0, |_| None), None);
+    assert!(tries(-20.0, None, &|_| -10.0).0 > 10.0);
+    assert_eq!(finds(-20.0, None, |_| None), None);
 }

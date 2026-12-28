@@ -18,8 +18,6 @@ const NEAR: f64 = 1.0;
 const RENDERS: usize = 4;
 /// How long all of it takes at most, once it's its turn. After that the quietest that was tried counts.
 const MOST: Duration = Duration::from_secs(2);
-/// How far a limiter's ceiling can go down from where it starts. What's left after that is up to its sources.
-const CEILING: f64 = 23.0;
 /// How far sources can go down under a limiter and nothing is quieter: 24 dB of push and a ceiling at -24 dB.
 const MOST_LOST: f64 = 48.0;
 /// How often it looks whether the window still wants it.
@@ -129,6 +127,7 @@ impl ToCompare {
             velocity: 100,
             long: Ticks::from_quarters(2.0),
         };
+        let room = stage::levels::room_of_ceiling(&new, &self.all);
         [old.what.clone(), note].into_iter().find_map(|what| {
             let render = Render {
                 song: was.clone(),
@@ -140,7 +139,7 @@ impl ToCompare {
                 let (loud, off) = render.loudness_of(song, &goes_on).ok()??;
                 loud.filter(|_| off.is_empty())
             };
-            finds(loud(was.clone())?, |by| {
+            finds(loud(was.clone())?, room, |by| {
                 let steps = stage::levels::turned_down(&new, &self.all, by);
                 loud(new.clone().with(steps).ok()?)
             })
@@ -162,8 +161,9 @@ fn without_the_others(song: &Records, track: Id) -> Option<Records> {
     song.clone().with(steps).ok()
 }
 
-/// By how many dB the new one goes down, in whole tenths, for it to be as loud as `old`. `new` says how loud it is then.
-fn finds(old: f64, mut new: impl FnMut(f64) -> Option<f64>) -> Option<f64> {
+/// By how many dB the new one goes down, in whole tenths, for it to be as loud as `old`. `new` says how loud it is then, and `room` how
+/// far down a limiter's ceiling can go, if it has one that hides what its sources do.
+fn finds(old: f64, room: Option<f64>, mut new: impl FnMut(f64) -> Option<f64>) -> Option<f64> {
     let first = new(0.0)?;
     if first <= old + NEAR {
         return Some(0.0);
@@ -193,7 +193,8 @@ fn finds(old: f64, mut new: impl FnMut(f64) -> Option<f64>) -> Option<f64> {
         // What it went down by without being quieter, and how much each of the last dB did.
         let lost = by - (first - heard);
         let slope = (loud.1 - heard) / (by - loud.0);
-        let is_held = slope < 0.5 || lost > 0.4 * by || (by > CEILING && lost > 0.5);
+        let is_held =
+            slope < 0.5 || lost > 0.4 * by || (lost > 0.5 && room.is_some_and(|room| by > room));
         loud = (by, heard);
         by = match fine {
             Some(fine) => (by + fine) / 2.0,
