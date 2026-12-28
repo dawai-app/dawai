@@ -2502,7 +2502,7 @@ mod tests {
             field: Some("name"),
         };
         let not_renamed = SongsWent::NotRenamed {
-            wrong: "There's a Growl already".into(),
+            wrong: "“Growl” is taken already".into(),
             fix: "Choose another name".into(),
             beside: Some(3),
         };

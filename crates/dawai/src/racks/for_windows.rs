@@ -109,7 +109,7 @@ impl Racks {
             OfRacks::Rename(number, name) => Box::new(move || match racks.rename(number, &name) {
                 Ok(()) => SongsWent::Done,
                 Err(NotDone::Taken(beside, its)) => SongsWent::NotRenamed {
-                    wrong: format!("There's a {its} already"),
+                    wrong: format!("“{its}” is taken already"),
                     fix: "Choose another name".into(),
                     beside: Some(beside),
                 },
