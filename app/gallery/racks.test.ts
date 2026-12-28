@@ -435,6 +435,10 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     await below.waitFor();
     await below.locator('.rack-name[aria-pressed="true"]').waitFor();
     assert.equal(await broke.getAttribute("aria-pressed"), "true");
+    // The graph goes away with the rack chosen in it, and the window stays.
+    await page.getByRole("tab", { name: view === "Song" ? "Clips" : "Song", exact: true }).click();
+    await settled(page);
+    await list.waitFor();
     assert.deepEqual(faults, []);
   }
 });

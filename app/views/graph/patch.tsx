@@ -195,7 +195,9 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       const name = box.current!.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(chosen)}"] [data-item]`);
       if (take.current) name?.focus({ preventScroll: true });
       take.current = false;
-      return name?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      // Nothing goes back from here: a browser may answer with a promise, which React would call when the graph goes.
+      name?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
     }
     const at = track.nodes.findIndex((n) => n.id === chosen);
     if (at < 0) return;
