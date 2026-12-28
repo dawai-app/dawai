@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
-import { settled, theGallery } from "./open.ts";
+import { theGallery } from "./open.ts";
 import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = racked();
@@ -43,8 +43,7 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
   assert.match(await row(page, 9).innerText(), /Can’t be read/);
   assert.deepEqual(await problems(page), []);
   await page.getByRole("searchbox", { name: "Search sounds" }).fill("lfo");
-  await settled(page);
-  assert.match(await row(page, 5).innerText(), /Effect rack · LFO, Speed/);
+  await row(page, 5).filter({ hasText: "Effect rack · LFO, Speed" }).waitFor();
   assert.equal(await row(page, 3).count(), 0);
   await page.getByRole("searchbox", { name: "Search sounds" }).fill("");
   await pretend(page, (p) => p.racksSaved([]));
