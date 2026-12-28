@@ -375,3 +375,27 @@ test("ungrouping leaves a knob as a small device, with the menu it had in Pinned
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("on a rack wider than the window, Fold and On/Off stand beside its name", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const growl = rack(page, ids.growl);
+  await growl.waitFor();
+  // Eight more devices in it, after Echo, and it's off, with a long name.
+  await page.evaluate(({ bass, echo, duck, growl }) => {
+    const p = (window as unknown as Its).pretend, cable = [...p.song.values()].find((t) => t.kind === "cable" && t.from === echo && t.to === duck)!;
+    const more = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `?${n}` as const), row = [echo, ...more, duck];
+    p.by("a2", { remove: cable.id }, ...more.map((id, n) => ({ make: { id, kind: "node" as const, in: bass, is: "eq", name: `EQ ${n + 2}`, on: true, rack: growl } })),
+      ...row.slice(1).map((to, n) => ({ make: { id: `?c${n}` as const, kind: "cable" as const, from: row[n]!, to } })), { set: growl, field: "on", now: false }, { set: growl, field: "name", now: "Growl with a very long name that goes on and on" });
+  }, ids);
+  await growl.locator(".rack-fold").click();
+  await settled(page);
+  assert.ok((await growl.boundingBox())!.width > 1280);
+  const name = (await growl.locator(".rack-name").boundingBox())!, fold = (await growl.locator(".rack-fold").boundingBox())!, power = (await growl.locator(".rack-switch").boundingBox())!;
+  assert.ok(fold.x - (name.x + name.width) < 16, "Fold is right after the name");
+  assert.ok(power.x - (fold.x + fold.width) < 16 && power.x + power.width < 1280, "On/Off is right after Fold, in sight");
+  assert.equal(await growl.locator(".rack-switch").innerText(), "Off");
+  assert.ok(name.width < 230, "a long name gives way");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
