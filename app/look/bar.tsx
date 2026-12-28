@@ -47,7 +47,7 @@ export function AboutBar() {
     <footer ref={bar} className="about-bar">
       {many && (
         <div className="several" role="group" aria-label="Selected">
-          <b role="status">{keys.length} {many.what} selected</b>
+          <b>{keys.length} {many.what} selected</b>
           {many.remove && <Button small onPress={many.remove}>Remove</Button>}
           <Button small onPress={store!.clear}>Deselect</Button>
         </div>
