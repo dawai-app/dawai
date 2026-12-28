@@ -26,7 +26,9 @@ export function Listens({ song, node, act, always }: { song: Song; node: Node; a
   const remove = async () => {
     setNo(undefined);
     const why = await act.listen(node.id);
-    if (why) setNo({ why, at: from.join() });
+    if (why) return setNo({ why, at: from.join() });
+    // The row is gone from the graph with what it followed: the keyboard goes to the device.
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(node.id)}"] > .node > [data-item]`)?.focus();
   };
   const press = () => {
     if (!from.length) return connects.pickTrack(node.id, "sidechain");

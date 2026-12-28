@@ -63,7 +63,7 @@ test("a sidechain's track is picked in another view too, and one that would go r
   await page.getByRole("button", { name: "Sidechain: Drums, Duck" }).click();
   await page.getByRole("menuitem", { name: "Change…" }).click();
   await bar(page).getByText("Sidechain of Duck: click a track.").waitFor();
-  await page.getByRole("tab", { name: "Song" }).click();
+  await page.getByRole("tab", { name: "Song", exact: true }).click();
   const names = await outlined(page);
   assert.ok(names.includes("Drums") && !names.includes("Chords") && !names.includes("Master"), names.join());
   await page.locator(".song-track [data-track-name]", { hasText: "Chords" }).hover();
