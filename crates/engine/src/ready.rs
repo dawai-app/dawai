@@ -576,6 +576,7 @@ impl Make {
             });
             let moved: Vec<_> = moved.collect();
             let reads = self.reads(&node, inside, &moved);
+            let wires = &self.wiring.wires[inside];
             let shared = shared.into_iter();
             let (own, back) = split(comes(wires, Goes::Sound, true));
             parts.inside.push(Inside {
