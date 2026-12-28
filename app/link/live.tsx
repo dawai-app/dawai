@@ -80,7 +80,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     if (person) Object.assign(all, { aboutBy: person });
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording]);
-  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet }), [allButPeople, here, justSet]); // each call of an agent's changes only `people`
+  const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet, yourName: known.yourName }), [allButPeople, here, justSet, known.yourName]); // each call of an agent's changes only `people`
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -359,7 +359,7 @@ function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>
   by.current = who.get(playback.stopped_by ?? "")?.name;
   useEffect(() => {
     if (!on || !there) return unsay("stopped"); // while the connection is broken nobody would hear of "Stay quiet"
-    say({ id: "stopped", stays: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
+    say({ id: "stopped", stays: true, folds: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
   }, [on, there]);
 }
 

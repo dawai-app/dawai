@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-28
 
+- You can change the name that goes with your songs, under "You" in the top bar. ([#2025](https://github.com/dawai-app/dawai/pull/2025))
+- Notices in Clips sit over the clips, not on the Stop buttons, and several notices fold into "2 more" that opens them. The Agents panel and History are polished. ([#2024](https://github.com/dawai-app/dawai/pull/2024))
+- Saved racks in the browser can be renamed, replaced by a new one of the same name, and played with a press before they're used. ([#2023](https://github.com/dawai-app/dawai/pull/2023))
+- Each device in Sound has On/Off at its top, its menu is in a clearer order, and a selected knob has room under its value. ([#2022](https://github.com/dawai-app/dawai/pull/2022))
+- For building dawai: where an LFO, an envelope or a macro moves a knob now reaches the window, for the devices it has in sight. Core only; nothing is drawn from it yet. ([#2015](https://github.com/dawai-app/dawai/pull/2015))
+- Clips is polished: Master's name lines up with the tracks', Mute and Solo have more room, a level's value shows only while it's dragged, and a send with no output says what to do. ([#2017](https://github.com/dawai-app/dawai/pull/2017))
 - Shift-click several track names to select them, then Mute, Solo, Remove or Deselect them together. Mute and Remove are one change, undone with one Undo. ([#2000](https://github.com/dawai-app/dawai/pull/2000))
 - The EQ panel draws its curve, with a point for the low cut and for each band. Drag a point to change its pitch and level, and one Undo puts it back. ([#2009](https://github.com/dawai-app/dawai/pull/2009))
 - An agent can play a saved rack before it's in the song, and the song stays the same. ([#1998](https://github.com/dawai-app/dawai/pull/1998))

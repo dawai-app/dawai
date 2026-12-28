@@ -130,7 +130,7 @@ export function RackFrame({ far, rack, open, onFold, onSwitch, selected, state, 
   const { props, menu } = useMenu(rack.name, items);
   const inside = names.length ? names.join(", ") : "Nothing in it";
   return (<>
-    <section className={"rack " + (open ? "open" : "folded node") + (selected ? " selected" : "") + (bad ? " failed" : "") + (coming ? " coming" : "")} aria-label={`${rack.name}, rack`}
+    <section className={"rack " + (open ? "open" : "folded node") + (rack.off ? " off" : "") + (selected ? " selected" : "") + (bad ? " failed" : "") + (coming ? " coming" : "")} aria-label={`${rack.name}, rack`}
       data-box-id={rack.id} data-rack {...(!open && { "data-part": "chain" })} style={track === undefined ? undefined : trackVars(track)}>
       <header>
         {renaming ? <Rename label={`Name of ${rack.name}`} name={rack.name} onDone={onRename} /> : (

@@ -6,8 +6,8 @@ import { Popover } from "./basic.tsx";
 
 const MOST = 4, GAP = 2;
 
-/** `about` is what a name's panel says. `add` is one button after the names. It never gives way: the names do. */
-export function Names({ people, about, add }: { people: Person[]; about: (who: Person) => ReactNode; add?: ReactNode }) {
+/** `about` is what a name's panel says. `says` is what the bar at the bottom says of a name. `add` is one button after the names. It never gives way: the names do. */
+export function Names({ people, about, says, add }: { people: Person[]; about: (who: Person) => ReactNode; says?: (who: Person) => string | undefined; add?: ReactNode }) {
   const arrows = useArrows<HTMLDivElement>("row"), row = arrows.ref, inMore = useArrows<HTMLDivElement>("list"), [fit, setFit] = useState(MOST);
   // While a panel is open the order it had then holds, because moving a name would close its panel. Newcomers go last.
   const held = useRef<{ names: string[]; fit: number }>(undefined), [, look] = useState(0), was = (p: Person) => { const i = held.current?.names.indexOf(p.name) ?? 0; return i < 0 ? Infinity : i; };
@@ -48,7 +48,7 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
     return () => watch.disconnect();
   }, [all.length, first.map((p) => p.name).join("\n")]);
 
-  const panel = (who: Person, item: boolean) => <Popover item={item} kind="quiet" button={<Who who={who} presence />} label={who.name}><div className="about">{about(who)}</div></Popover>;
+  const panel = (who: Person, item: boolean) => <Popover item={item} kind="quiet" button={<Who who={who} presence />} label={who.name} says={says?.(who)}><div className="about">{about(who)}</div></Popover>;
   return (
     <>
       <div className="people" role="group" aria-label="Who’s here" {...arrows} onToggle={toggled}>

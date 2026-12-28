@@ -1261,3 +1261,45 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         assert_eq!(open.clipped(), 2, "nothing was played since");
     }
 }
+
+/// An agent's saved rack has a line in History, which is no change: undo passes over it. It's there again with the song.
+#[test]
+fn a_saved_rack_has_a_line_that_undo_passes_over() {
+    let folder = std::env::temp_dir().join(format!("dawai-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let song = folder.join("Song.dawai");
+    let made = song::saving::make(&song, translator::nodes()).unwrap();
+    let mut open = OpenSong::opened(made, Moves::Steps, You::nobody());
+    let moss = Who::new("a7");
+    open.joins(&moss, "Moss");
+    let you = open.you.who.clone();
+    let person = || Ask::person(By::new(&you, 0, 1));
+    let named = vec![Step::set(Id::SONG, "name", "One")];
+    let number = open.edit(named, person()).unwrap().unwrap().number;
+    open.a_rack_was_saved(&moss, "Growl 2");
+    let song_is = |open: &OpenSong| open.stage.song().since(0).count();
+    assert_eq!((open.newest(), song_is(&open)), (number, 1));
+    assert_eq!(open.stage.song().next_undo(&you).0, Some(number));
+    open.undo(number, person()).unwrap();
+    assert_eq!(song_is(&open), 2);
+
+    let line = |open: &OpenSong| {
+        let lines: Vec<_> = open.beside.lines().map(|(_, line)| line.clone()).collect();
+        let [line] = &lines[..] else {
+            panic!("it's one: {lines:?}");
+        };
+        line.clone()
+    };
+    let before = line(&open);
+    assert_eq!(
+        (before.after, before.name.as_deref()),
+        (number, Some("Moss"))
+    );
+    assert_eq!(before.did, Did::SavedRack("Growl 2".into()));
+    open.close().unwrap();
+    let opened = song::saving::open(&song, translator::nodes()).unwrap();
+    let mut open = OpenSong::opened(opened, Moves::Steps, You::nobody());
+    assert_eq!(line(&open), before);
+    open.close().unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+}

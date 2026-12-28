@@ -131,6 +131,8 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
           <div className="corner foot dim" aria-hidden><span>Output</span>{letters.size > 0 && <span>Sends</span>}</div>
           <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} chosen={selected === t.id} onOpen={openSend} onListens={(box) => showTrigger(t, box)} />)}</div>
         </div>
+        {/* Where the Stop buttons stick, for the notices. What sticks can't be anchored to: its place as if it didn't is given. */}
+        <i className="stops-at" style={{ bottom: gave ? 32 : foot + 30 }} />
         {/* Beside what scrolls, so it's always in sight. */}
         {song.master && <div className="mx clips-master">
           <MasterStrip {...{ song, now, act }} master={song.master} selected={selected === "main"} open={open && selected === "main"} device={open && selected === "main" ? box : undefined} onPress={(_, device) => pressMaster(device)} />
