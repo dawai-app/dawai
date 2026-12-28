@@ -44,6 +44,7 @@ mod measures;
 mod presence;
 mod recording;
 mod runs;
+mod swings;
 mod tempo;
 #[cfg(test)]
 mod tests;
@@ -259,6 +260,8 @@ pub struct OpenSong {
     pub(crate) chosen: Option<(link::Chosen, Instant)>,
     /// The nodes whose numbers the windows show. Every player is told.
     watched: Vec<NodeId>,
+    /// Where cables last had the settings of those, as far as it's known: the least and the most.
+    swung: BTreeMap<(Id, &'static str), [f32; 2]>,
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
@@ -577,6 +580,7 @@ impl OpenSong {
             is_seen: false,
             chosen: None,
             watched: vec![],
+            swung: BTreeMap::new(),
             #[cfg(test)]
             refuses: None,
         }
@@ -3237,18 +3241,14 @@ impl link::Dawai for OpenSong {
 
     fn watches(&mut self, nodes: &BTreeSet<Id>) {
         self.watched = nodes.iter().copied().map(node_id).collect();
+        self.swung.retain(|(node, _), _| nodes.contains(node));
         if let Some(heard) = &mut self.heard {
             heard.remote.watch(&self.watched);
         }
     }
 
-    fn readings(&mut self) -> Vec<link::Reading> {
-        let Some(heard) = &mut self.heard else {
-            return vec![];
-        };
-        let all = heard.remote.readings().into_iter();
-        all.filter_map(|(node, id, span)| Some((song_id(node)?, id, span)))
-            .collect()
+    fn readings(&mut self) -> link::Readings {
+        self.read_the_watched()
     }
 
     fn clipped(&self) -> u64 {

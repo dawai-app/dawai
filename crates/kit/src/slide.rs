@@ -143,6 +143,15 @@ impl Setting {
             x
         }
     }
+
+    /// The other way round: the value that a node gets this number for.
+    pub fn from_got(&self, got: f32) -> f32 {
+        if self.unit == Unit::Level {
+            (20.0 * got.log10()).clamp(self.lowest, self.highest)
+        } else {
+            got
+        }
+    }
 }
 
 /// Goes this much further, and stops at 0.

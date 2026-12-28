@@ -246,6 +246,7 @@ fn keep(
             || windows.wait_for_the_disk();
         match wakes {
             true => WAKES,
+            false if windows.may_swing() => Windows::EVERY,
             // None of these needs anything of the song. Only the windows want to know how far it is.
             false if windows.watch_far() || windows.owes_loading() => Windows::WATCHES,
             false => LOOKS,
@@ -301,6 +302,7 @@ fn keep(
             || told_where.elapsed() >= Windows::EVERY;
         // After a pause something can still ring, and a jump or an edit can put a setting elsewhere.
         let changes = song.stage().is_playing() || windows.may_ring() || windows.owes_places();
+        let changes = changes || windows.may_swing();
         if is_time && windows.want_places() && changes {
             windows.tell_place(song);
             told_where = Instant::now();
