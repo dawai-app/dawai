@@ -2,7 +2,7 @@
 use super::act::Act;
 use super::ends::goes_to;
 use super::step::{Fields, needed, only, with_article};
-use super::{Making, from_draft, marks};
+use super::{Making, from_draft, marks, rack};
 use crate::Refusal;
 use crate::about::{counted, few, info, listed, shown_name, time_in};
 use crate::look::values::Reading;
@@ -12,10 +12,16 @@ use time::Ticks;
 pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     only(fields, "remove", &["remove"])?;
     let example = "Use {\"remove\": \"bass/filter\"}";
+    let id = {
+        let names = draft.reading().names;
+        names.find(needed(fields, "remove", example)?)?.id
+    };
+    if id.kind() == Kind::Rack {
+        return rack::remove(draft, id).map(Act::Said);
+    }
     let (id, says) = {
         let reading = draft.reading();
         let names = &reading.names;
-        let id = names.find(needed(fields, "remove", example)?)?.id;
         can_go(&reading, id)?;
         if [Kind::Tempo, Kind::Signature].contains(&id.kind()) {
             (id, Act::Mark(marks::removed(&reading, id)))
@@ -24,6 +30,9 @@ pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
             let says = format!("Removed the section {name} ({id}). No clip was changed");
             (id, Act::Said(says))
         } else {
+            // A rack goes with the last thing in it.
+            let last_of = rack::rack_of(reading.song, id)
+                .filter(|on| rack::members(reading.song, *on) == [id]);
             let says = match with(&reading, id) {
                 with if with.is_empty() => format!("Removed {}", names.with_id(id)),
                 with => format!("Removed {}, and with it {}", names.with_id(id), few(&with)),
@@ -37,6 +46,13 @@ pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
             let says = match &moved[..] {
                 [] => says,
                 some => format!("{says}. It moved {}", listed(some)),
+            };
+            let says = match last_of {
+                Some(rack) => format!(
+                    "{says}. The rack {} had nothing else, so it's gone too",
+                    names.name(rack)
+                ),
+                None => says,
             };
             (id, Act::Said(says))
         }

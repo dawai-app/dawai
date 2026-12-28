@@ -21,7 +21,7 @@ pub fn now(reading: &Reading, cables: &[Id]) -> Vec<String> {
 
 fn one(reading: &Reading, FeedsBack { nodes, way }: &FeedsBack) -> String {
     let song = reading.song;
-    let is_on = |id: Id| song.value(id, "on") != Some(Value::Switch(false));
+    let is_on = |id: Id| song::is_on(song, id);
     let name = |id: Id| shown_name(song, id);
     let known = nodes.iter().filter_map(|id| Some((*id, info(song, *id)?)));
     let (delays, others): (Vec<_>, Vec<_>) = known.partition(|(_, info)| info.late_on_purpose);
@@ -115,7 +115,7 @@ pub fn tracks(records: &Records) -> Vec<Id> {
                 let info = info(records, **id);
                 info.is_some_and(|info| info.late_on_purpose)
             });
-            delays.all(|id| records.value(*id, "on") != Some(Value::Switch(false)))
+            delays.all(|id| song::is_on(records, *id))
         })
     };
     let nodes = records.of(Kind::Node).map(|(id, _)| id);

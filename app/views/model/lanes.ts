@@ -38,8 +38,8 @@ export interface PointActs {
 /** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
 export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
 
-/** The group of what no track owns: macros and Master. */
-export const SHARED = "Shared by the whole song";
+/** The group of what no track owns. */
+export const MACROS = "Macros";
 
 /** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
  *  `clips`: by the clip's id. */

@@ -6,7 +6,9 @@ use crate::picks::CantPick;
 use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume};
+use crate::{
+    Address, Busy, Failed, NotHeard, NotHere, Playback, Saving, Silent, VERSION, Volume, Waveform,
+};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -99,6 +101,15 @@ pub fn read(file: &str, name: &str, same: Option<Id>) -> Vec<u8> {
         read["same"] = same.to_string().into();
     }
     text(&read)
+}
+
+/// The shape of a sound that a window tried. `note`: that window's own number for the press.
+pub fn waveform(note: u64, waveform: &Waveform) -> Vec<u8> {
+    let round = |x: f64, by: f64| (x * by).round() / by;
+    let parts = waveform.parts.iter();
+    let parts: Vec<f64> = parts.map(|part| round((*part).into(), 100.0)).collect();
+    let seconds = round(waveform.seconds, 1_000.0);
+    text(&json!({"is": "waveform", "note": note, "seconds": seconds, "parts": parts}))
 }
 
 /// How it came that this song is open.
@@ -3706,6 +3717,17 @@ mod tests {
         let fix = "Look whether it's connected, and then try again";
         let no = NotTaken::new(crate::Cant::NotAnswering, wrong, fix);
         assert_eq!(json(no_file(&no)), example("dawai-no-sound"));
+    }
+
+    #[test]
+    fn a_waveform_is_the_example() {
+        // It dies away evenly, with more digits than are told.
+        let part = |n: u8| 1.0 - f32::from(n) / 120.0;
+        let sound = Waveform {
+            seconds: 0.480_4,
+            parts: (0..120).map(part).collect(),
+        };
+        assert_eq!(json(waveform(8, &sound)), example("dawai-waveform"));
     }
 
     #[test]

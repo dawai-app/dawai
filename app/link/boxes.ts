@@ -39,7 +39,7 @@ export const changed = (name: string, is: string, gone: readonly string[], moved
     : gone.length ? ` ${moved.length ? `${gone.join(", ")} and what moved ${moved.length < gone.length ? and(moved) : gone.length > 1 ? "them" : "it"}` : and(gone)} ${gone.length > 1 || moved.length ? "are" : "is"} gone.` : "")
   + (more ? " Some of what was connected is gone." : "");
 
-export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "rack" | "sendSound" | "boxIs" | "swapNode" | "moveBox"> {
+export function boxActs({ dawai, ask, change, tell, named, notice, say }: With): Pick<Act, "box" | "rack" | "group" | "sendSound" | "boxIs" | "swapNode" | "moveBox"> {
   const { song } = dawai;
   const inside = (box: string): number => song.naming(box as Ref, "node").filter((n) => n.in === box).reduce((sum, n) => sum + 1 + inside(n.id), 0);
   /** The track a box is in, however deep. */
@@ -256,10 +256,33 @@ export function boxActs({ dawai, ask, change, tell, named, notice, say }: With):
         await moved(id, name, [step]);
       }
     },
+    group: async (devices) => {
+      const all = devices.filter((id) => song.is(id as Ref, "node")) as Id[];
+      if (!all.length) return void say({ id: "select first", text: "Select devices first: Shift-click them." });
+      const o = await change([{ do: "group", as: "?rack", nodes: all }]);
+      if (o.is !== "done") return void tell(o, { name: "The rack", done: "made", doing: "making", bare: true });
+      const rack = o.ids?.["?rack"];
+      notice("grouped", `${all.length === 1 ? "1 device" : `${all.length} devices`} grouped into a rack.`, o.number, { name: (rack && song.is(rack as Ref, "rack")?.name) ?? "Rack" });
+      return rack;
+    },
     rack: async (rack, does) => {
       const r = song.is(rack as Ref, "rack");
       if (!r) return;
       const id = r.id as Id, name = r.name, { nodes } = dawai.known(), in_ = song.naming(r.id, "node").filter((n) => n.rack === r.id && n.is !== "macro");
+      if (does === "ungroup") {
+        const { music } = dawai.known(), first = music && channels(music).flatMap((t) => [...t.nodes, ...t.controls]).find((n) => n.rack === r.id)?.id;
+        // Only a rack's knob can be pinned, so ungrouping takes a pin away.
+        const pinned = song.naming(r.id, "node").filter((n) => n.rack === r.id && n.pinned).map((n) => n.name);
+        const o = await change([{ do: "ungroup", id }]);
+        if (o.is !== "done") return tell(o, { name, done: "ungrouped", doing: "ungrouping" });
+        const lost = pinned.length ? ` ${and(pinned)} ${pinned.length === 1 ? "isn't" : "aren't"} pinned any more.` : "";
+        notice("ungrouped", curly(`Ungrouped ${name}.${lost}`), o.number, { name });
+        return first;
+      }
+      if (does === "switch") {
+        const on = r.on === false, o = await change([{ do: "switch_rack", id, on }]);
+        return void tell(o, { name, done: on ? "switched on" : "switched off", doing: "switching" });
+      }
       if (does === "remove") {
         const held = in_.reduce((sum, n) => sum + 1 + inside(n.id), 0), o = await change([{ do: "take_out_rack", id }]);
         if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });

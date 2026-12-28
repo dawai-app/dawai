@@ -2,8 +2,18 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-28
+
+- For building dawai: when a sound is listened to in the browser, the window also gets its waveform; nothing shows it yet. ([#1900](https://github.com/dawai-app/dawai/pull/1900))
+- Agents can use racks: group devices into one, add macros to it, put devices in or out, and switch the whole rack off and on. ([#1800](https://github.com/dawai-app/dawai/pull/1800))
+- A rack can be made from devices picked together with Shift-click, with Group into rack or Cmd G, and taken apart with Ungroup. ([#1899](https://github.com/dawai-app/dawai/pull/1899))
+- The next 8 bars don't come or go while the pointer is over what they'd move, so a button doesn't slide away from a resting pointer. ([#1901](https://github.com/dawai-app/dawai/pull/1901))
+- In Clips, Master stands at the right, with its name, its level and its devices, and "+ Add" to add one. ([#1898](https://github.com/dawai-app/dawai/pull/1898))
+- A whole rack can be switched off and on with a button at its top, or with Switch off and Switch on in its menu. ([#1894](https://github.com/dawai-app/dawai/pull/1894))
+
 ## 2026-12-27
 
+- The window shows racks: a rack is a frame in the graph with its name, its knobs and its devices, and it can be folded. ([#1884](https://github.com/dawai-app/dawai/pull/1884))
 - The song's name opens a Songs menu with Export and About this song, and the top bar shows the time under the bars and beats. ([#1887](https://github.com/dawai-app/dawai/pull/1887))
 - Agents can look through the folders you added in the browser, and copy a sound from one into the song. They can't add or remove folders. ([#1888](https://github.com/dawai-app/dawai/pull/1888))
 - The graph zooms, devices can be dragged by name to another place or track, and pointing at a pinned macro marks the knobs it moves. ([#1886](https://github.com/dawai-app/dawai/pull/1886))

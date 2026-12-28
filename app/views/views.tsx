@@ -2,19 +2,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import {
-  Blank, Button, Level, Stop, trackVars,
+  Blank, Button, Stop, trackVars,
 } from "../look/index.ts";
 import { ClipGrid, gridRows, RowHeads } from "./clipgrid.tsx";
-import { useConnects } from "./connecting.tsx";
 import { AROUND, Editor, heightIn, LEAST, ShutPanel, useEscape } from "./editor.tsx";
 import type { Keeping } from "./kept.ts";
 import { saidLeaving, useLeavingMenu } from "./leaving.tsx";
-import { drawn, notYet, typing, wayBack, type Act, type Song, type Tall, type Track } from "./model.ts";
+import { drawn, notYet, type Act, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
-import { openSound } from "./tabs/sound.tsx";
+import { openSound, useBox } from "./tabs/sound.tsx";
 import { GraphView } from "./graph/large.tsx";
 import { MixerPanel, ShutMixer } from "./mixer/below.tsx";
 import { lettersOf } from "./mixer/letters.ts";
+import { MasterStrip } from "./mixer/panel.tsx";
 import { Lettered } from "./mixer/sends.tsx";
 import { Strip } from "./mixer/strip.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
@@ -38,20 +38,29 @@ export const NoTracks = ({ act }: { act: Act }) => (
 const rowAndAHalf = (foot: number) => 34 + 64 + 6 + 32 + 30 + foot + 10;
 /** How high the mixer under the clips is: with something sent, the send knobs stand under each track's output. */
 const FOOT = 138, FOOT_WITH_SENDS = 192;
+/** What the next 8 bars take from the views: their row in `.frame`. */
+const NEXT = 80;
 /** Whether the mixer gives way to the panel below: with the panel as low as it goes, or as high as the person has dragged it,
- *  `need` pixels wouldn't be left above it. Only the room decides, never what the mixer holds or a value in it. */
+ *  `need` pixels wouldn't be left above it. Only the room decides, never what the mixer holds or a value in it. The next 8
+ *  bars give way first: `noNext`, they would take the room the mixer has. */
 function useGivesWay(view: RefObject<HTMLElement | null>, open: boolean, tall: number | undefined, need: number) {
-  const [gives, setGives] = useState(false);
+  const [gives, setGives] = useState(false), [noNext, setNoNext] = useState(false);
   useLayoutEffect(() => {
     const around = view.current?.parentElement;
-    if (!around || !open) return setGives(false);
-    const measure = () => setGives(around.clientHeight - AROUND - heightIn(around.clientHeight, tall ?? LEAST) < need);
+    if (!around || !open) { setGives(false); setNoNext(false); return; }
+    const short = (high: number) => high - AROUND - heightIn(high, tall ?? LEAST) < need;
+    const measure = () => {
+      const next = around.closest(".frame")?.querySelector(":scope > .road.next");
+      const without = around.clientHeight + (next?.checkVisibility() ? NEXT : 0);
+      setGives(short(without));
+      setNoNext(!short(without) && short(without - NEXT));
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(around);
     return () => watch.disconnect();
   }, [view, open, tall, need]);
-  return gives;
+  return [gives, noNext] as const;
 }
 
 /** Where the mixer has given way, the panel begins low enough for every clip and the row of Stop buttons. */
@@ -59,10 +68,11 @@ const allClips = (rows: number) => 34 + rows * 64 + 32 + 32 + 10;
 
 export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot: (slot: number) => void }) {
   const { part: { song, now, act }, selected, onSelect, openSlot, open, onOpen } = p;
-  const connects = useConnects();
+  // The device of Master's that's chosen.
+  const [{ box }] = useBox(p.keeping.of("sound", "main"));
   const rows = gridRows(song), letters = lettersOf(song), foot = letters.size ? FOOT_WITH_SENDS : FOOT;
   const tracks = drawn(song), page = useRef<HTMLDivElement>(null);
-  const gave = useGivesWay(page, open && !!tracks.length, p.tall.tall, rowAndAHalf(foot));
+  const [gave, noNext] = useGivesWay(page, open && !!tracks.length, p.tall.tall, rowAndAHalf(foot));
   const nameOf = (track: string) => page.current?.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(track)}"]`);
   const close = () => {
     flushSync(() => onOpen(false));
@@ -82,10 +92,19 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
     onSelect(id); // also when it's the chosen one already: now the person has chosen it
     onOpen(!(open && selected === id));
   };
-  const showMaster = () => {
-    flushSync(() => { if (!(open && selected === "main")) p.onTab("sound"); openOn("main"); });
-    // In a low window the mixer has gone, with the name that had the keyboard.
+  /** A send's letter opens its track below, and never shuts the panel. */
+  const openSend = (id: string) => {
+    document.querySelector<HTMLElement>(".strip .popover:popover-open")?.hidePopover(); // a letter is pressed in one too
+    flushSync(() => { onSelect(id); onOpen(true); });
+    // In a low window the mixer has gone, with the letter that had the keyboard.
     if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
+  };
+  /** Master's name does as a track's does. It opens on its sound, as its button says. */
+  const pressMaster = (device?: string) => {
+    if (device !== undefined) return openSound(p.part.open, "main", { box: device });
+    // Notes and Stutter it hasn't got, so those stay chosen for the next track.
+    if (!(open && selected === "main") && p.tab === "automation") p.onTab("sound");
+    openOn("main");
   };
   /** A clip that's opened: its notes, if the panel was shut. */
   const openClip = () => { if (!open) p.onTab("notes"); onOpen(true); };
@@ -98,15 +117,22 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   };
   return (
     <>
-      <div ref={page} className={"clips scrolls" + (gave ? " gave" : "")} data-mixer-view style={{ "--rows": rows, "--tracks": tracks.length, "--foot": `${foot}px`, "--top": letters.size ? "78px" : "24px" } as Record<string, number | string>}>
-        <div className="corner top" />
-        <NamesRow {...{ song, act, letters, selected, open }} onPress={openOn} />
-        <RowHeads song={song} act={act} />
-        <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} onShow={openClip} />
-        <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
-        <div className="stops">{tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
-        <div className="corner foot">{song.master && <><button type="button" className="master-name" data-track-name="main" aria-expanded={open && selected === "main"} aria-pressed={selected === "main"} aria-label="Master: show its sound" onClick={showMaster}>Master</button><Level name="Master level" value={song.master.level} at={song.master.levelAt} says={song.master.levelSays} mover={song.master.levelMover} coming={song.master.levelComing} text={song.master.levelText} movedBy={song.master.levelBy} back={wayBack(act, song.master.levelBack)} meter={now.meter?.("main")} clipped={song.master.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(song.master.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></>}</div>
-        <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} chosen={selected === t.id} onOpen={onSelect} onListens={(box) => showTrigger(t, box)} />)}</div>
+      <div ref={page} className={"clips-area" + (noNext ? " no-next" : "")}>
+        <div className={"clips scrolls" + (gave ? " gave" : "")} data-mixer-view style={{ "--rows": rows, "--tracks": tracks.length, "--foot": `${foot}px`, "--top": letters.size ? "78px" : "24px" } as Record<string, number | string>}>
+          <div className="corner top" />
+          <NamesRow {...{ song, act, letters, selected, open }} onPress={openOn} />
+          <RowHeads song={song} act={act} />
+          <ClipGrid song={song} now={now} act={act} selected={selected} openSlot={openSlot} onSelect={onSelect} onSlot={p.onSlot} onShow={openClip} />
+          <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
+          <div className="stops">{tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
+          {/* What the mixer's rows are. Each button and knob says it itself to a screen reader. */}
+          <div className="corner foot dim" aria-hidden><span>Output</span>{letters.size > 0 && <span>Sends</span>}</div>
+          <div className="strips">{tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} chosen={selected === t.id} onOpen={openSend} onListens={(box) => showTrigger(t, box)} />)}</div>
+        </div>
+        {/* Beside what scrolls, so it's always in sight. */}
+        {song.master && <div className="mx clips-master">
+          <MasterStrip {...{ song, now, act }} master={song.master} selected={selected === "main"} open={open && selected === "main"} device={open && selected === "main" ? box : undefined} onPress={(_, device) => pressMaster(device)} />
+        </div>}
       </div>
       {open ? <Editor {...p} track={track} clip={track?.clips[openSlot]} keeps={gave ? allClips(rows) : rowAndAHalf(foot)} panel={{ onHide: close, onName: () => onOpen(false), ...(gave && { onMixer: close }) }} />
         : <ShutPanel track={below} onOpen={() => { onSelect(below.id); onOpen(true); }} />}

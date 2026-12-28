@@ -32,7 +32,9 @@ test("a track that others play through says who, and one that nothing goes into 
   // The cables have no `into`, as dawai's own to a track have none. Nothing reaches the spare one's level, so it's dim. The others are not.
   assert.deepEqual([await row("Spare").locator(".level.muted").count(), await row("Room").locator(".level.muted").count()], [1, 0]);
   await row("Bus").locator(".track-name").click();
-  await page.locator(".editor").getByText("Drums plays through this track.").waitFor();
+  // A bus without a clip of its own has no notes to show: the panel is on its sound.
+  await page.locator(".editor").getByRole("tab", { name: "Sound", selected: true }).waitFor();
+  assert.deepEqual(await page.locator(".editor").getByRole("tab").allTextContents(), ["Sound", "Automation"]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

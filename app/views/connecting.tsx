@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ActionsAt, PickBar, type MenuItem, type Picked } from "../look/index.ts";
 import type { AskFade } from "./fade.tsx";
-import { channels, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
+import { channels, everyMacro, notYet, type Act, type MoveTarget, type NewMacro, type Node, type Song, type SoundTo } from "./model.ts";
 import type { Open } from "./slot.ts";
 import { openAutomation } from "./tabs/automation.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -31,7 +31,8 @@ export const pickable = (node: Node, connects: Connecting) => (knob: string): Pi
 
 /** A control moves only what's on its own track: the boxes sound goes through, and the other controls. */
 const reaches = (song: Song, from: string, box: string) => {
-  const track = channels(song).find((t) => t.controls.some((k) => k.id === from));
+  // A macro moves anything, wherever it stands.
+  const track = channels(song).find((t) => t.controls.some((k) => k.id === from && k.is !== "macro"));
   return box !== from && (!track || [...track.nodes, ...track.controls].some((n) => n.id === box));
 };
 
@@ -70,15 +71,13 @@ const FIXED = "This can be set, but not moved.";
 const GOES = ".topbar, .pickbar, .notices, [role=tablist], [role=menu], .track-name, .box-panel .back, .rack-fold";
 const nodesOf = (song: Song) => channels(song).flatMap((t) => [...t.nodes, ...t.controls]);
 
-/** The track a setting is on. A macro and Master are on none, and every track shows their lanes: the selected one, or the first. */
+/** The track a setting is on, or Master. A macro is on none, and every one shows its lane: the selected one, or the first. */
 function trackFor(song: Song, to: MoveTarget, selected?: string) {
   if ("tempo" in to) return undefined;
   const on = "box" in to
     ? channels(song).find((t) => [...t.nodes, ...t.controls].some((n) => n.id === to.box) || t.goes?.some((g) => g.send?.node === to.box))
-    : song.tracks.find((t) => t.id === to.track);
-  // Master has no lanes of its own to open: what's shared shows under any track.
-  const at = on ?? song.tracks.find((t) => t.id === selected);
-  return (at && at.id !== "main" ? at : song.tracks[0])?.id;
+    : channels(song).find((t) => t.id === to.track);
+  return (on ?? channels(song).find((t) => t.id === selected) ?? song.tracks[0])?.id;
 }
 
 /** The top bar's button for tempo, signature and key, but not the way back beside it, nor its panel. */
@@ -286,13 +285,18 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
   const moveWith = (from: string | undefined, target: MoveTarget) => void Promise.resolve(act.connectMacro(from, target)).then((is) => {
     if (!is || "refused" in is) return;
     if (is.group !== undefined) onNamed({ id: is.macro, group: is.group });
-    else onList(is.macro, is.link);
+    else toList(is.macro, is.link); // a small device has its list in its own panel
   });
+  /** A rack's knob is offered only once it's pinned, and only for what's in its own rack. */
+  const offered = (macro: string, to: MoveTarget) => {
+    const of = rackOfKnob(song, macro), box = "box" in to ? to.box : undefined;
+    return !of || (song.macros.some((m) => m.id === macro) && nodesOf(song).find((n) => n.id === box)?.rack === of.id);
+  };
   const box = boxAt && nodesOf(song).find((n) => n.id === boxAt.box);
   const menus = !over && (<>
     {choosing && <ActionsAt at={choosing} label="Map to macro" onClose={() => choose(undefined)}
       items={[
-        ...song.macros.filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).filter((m) => { const of = rackOfKnob(song, m.id), to = "box" in choosing.target ? choosing.target.box : undefined; return !of || nodesOf(song).find((n) => n.id === to)?.rack === of.id; }).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
+        ...everyMacro(song).filter((m) => !("box" in choosing.target) || m.id !== choosing.target.box).filter((m) => offered(m.id, choosing.target)).map((m) => ({ name: m.name, onPress: () => moveWith(m.id, choosing.target) })),
         { name: "A new macro", onPress: () => moveWith(undefined, choosing.target) },
       ]} />}
     {moving && <ActionsAt at={moving} label="Mappings" onClose={() => listMovers(undefined)}

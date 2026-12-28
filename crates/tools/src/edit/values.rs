@@ -109,7 +109,8 @@ fn is_fixed(id: Id, field: &str) -> bool {
         Kind::Song | Kind::Tempo | Kind::Signature | Kind::Section => false,
         Kind::Track | Kind::Row => false,
         Kind::Clip | Kind::Note => field == "in",
-        Kind::Node => !["name", "on", "x", "y"].contains(&field),
+        Kind::Node => !["name", "on", "x", "y", "pinned"].contains(&field),
+        Kind::Rack => !["name", "on"].contains(&field),
         Kind::Sample => !["name", "source", "root", "beats"].contains(&field),
         Kind::Player => !["name", "code"].contains(&field),
         _ => true,
@@ -141,6 +142,17 @@ fn of_field(reading: &Reading, id: Id, field: &'static str, text: &str) -> Resul
     let between = |low: &dyn std::fmt::Display, high: &dyn std::fmt::Display| {
         cant(&format!("It can be from {low} to {high}"))
     };
+    // Left out is the other way round: a macro that isn't pinned, and a rack that's on.
+    if let Hold::Own | Hold::Off = info.holds {
+        let kept = info.holds == Hold::Own;
+        let value = match words.as_str() {
+            "on" => Some(true),
+            "off" => Some(false),
+            _ => return Err(cant("It can be on or off")),
+        };
+        let value = value.filter(|on| *on == kept).map(Value::from);
+        return Ok(vec![(field.into(), value)]);
+    }
     let value = match info.holds {
         Hold::Time { .. } => time(reading, id, field, text)
             .map_err(|no| cant(&no.fix))?
@@ -296,7 +308,11 @@ pub fn written(reading: &Reading, thing: Thing) -> String {
                 let unit = unit(field).replace("lufs", "LUFS");
                 format!("{value} {unit}").trim_end().to_string()
             }
-            (None, _) => NONE.into(),
+            (None, _) => match field {
+                "on" if id.kind() == Kind::Rack => "on".into(),
+                "pinned" => "off".into(),
+                _ => NONE.into(),
+            },
         },
         Some(Of::List(_)) | None => String::new(),
     }
@@ -309,6 +325,6 @@ pub fn can_be_called(reading: &Reading, id: Id, name: &str) -> Result<(), Refusa
         return Ok(());
     }
     let on = crate::about::track_of(reading.song, id);
-    let on = on.filter(|_| [Kind::Node, Kind::Clip].contains(&id.kind()));
+    let on = on.filter(|_| [Kind::Node, Kind::Clip, Kind::Rack].contains(&id.kind()));
     reading.names.can_call(Some(id), on, name)
 }

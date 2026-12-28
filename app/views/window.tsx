@@ -13,6 +13,7 @@ import { Frame, type Panel } from "./frame.tsx";
 import { Pinned } from "./racks/pinned.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import { useChosen, type Choice } from "./chosen.ts";
+import { shownTab } from "./editor.tsx";
 import { Export, NO_EXPORT } from "./export.tsx";
 import { Mastering } from "./mastering.tsx";
 import { Measure } from "./measure.tsx";
@@ -23,7 +24,7 @@ import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
 import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
-import { type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
+import { everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -88,7 +89,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [picked] = useState(() => new Picked());
   const [line] = useState(() => first.line ?? new Timeline(live.song, live.now.beat()));
   const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
-  const chose = useChosen({ song: live.song, view, open, tab, selected, slot, picked, keeping }, onChosen);
+  const showsTab = shownTab(slots.tabs, live.song, selected, tab); // not the chosen one on a track that hasn't got it
+  const chose = useChosen({ song: live.song, view, open, tab: showsTab, selected, slot, picked, keeping }, onChosen);
   const pick = useCallback((track: string) => { chose("track"); select(track); }, [chose]);
   const openTab = useCallback<Open>((what) => {
     chose("track", ...(what.tab === "sound" && (what.at as AtBox | undefined)?.box ? ["box" as const] : []));
@@ -136,7 +138,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const { searched, findSound, back } = useSearch(setSide);
   // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
   const effectAdded = (track: string, box: string) => {
-    if (view === "Sound" || (tab === "sound" && open && (view !== "Song" || selected === track))) openSound(openTab, track, { box });
+    if (view === "Sound" || (showsTab === "sound" && open && (view !== "Song" || selected === track))) openSound(openTab, track, { box });
     else keeping.of("sound", track).set("box", { box });
   };
   // Runs once the Agents panel is showing.
@@ -163,10 +165,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const [pinned, setPinned] = usePinned();
   const [addedMacro, setAddedMacro] = useState<NewMacro>(), [showLink, setShowLink] = useState<ShowLink>();
-  const macroNames = useMemo(() => new Set([...live.song.macros, ...(live.song.racks ?? []).flatMap((r) => r.knobs)].map((m) => m.name)), [live.song.macros, live.song.racks]);
+  const macroNames = useMemo(() => new Set(everyMacro(live.song).map((m) => m.name)), [live.song.macros, live.song.racks, live.song.tracks, live.song.master]);
 
   const { song, now, busy } = useAtRest({ live, trouble, none, line });
-  const road = useSteady(hasRoad(song));
+  const road = useSteady(hasRoad(song), view !== "Sound");
   const { addTrack, addClip } = useAdding({ act: live.act, view, select, setSlot, setNaming });
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
@@ -223,7 +225,6 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       if (device !== undefined) keeping.of("sound", track).set("box", { box: device });
     } else if (device !== undefined) openSound(openTab, track, { box: device });
     else {
-      if (track === "main") setTab("sound"); // Master has no notes
       setMixer("Song", false);
     }
   };
@@ -266,7 +267,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={(to) => { chose("track", "tile"); setSlot(to); }} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame>
-      {listing && <Shortcuts view={view} soundTab={view === "Sound" || (tab === "sound" && open)} onClose={() => list(false)} />}
+      {listing && <Shortcuts view={view} soundTab={view === "Sound" || (showsTab === "sound" && open)} onClose={() => list(false)} />}
       {held && <div className={"drop-over" + (held.box ? " on-track" : "")} style={held.box}><DropHere text={held.text} /></div>}
     </Connects></Tools></Selected></MappedNames>
   );

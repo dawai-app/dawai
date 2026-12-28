@@ -1039,7 +1039,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             json!({"move": "bass", "to": "drums"}),
-            "dawai can only move a clip or a node. An edit can",
+            "dawai can only move a clip, a node or a rack. An edit can",
         ),
         (
             json!({"move": "bass/filter"}),

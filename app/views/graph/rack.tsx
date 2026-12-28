@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Button, Icon, Knob, Mark, Rename, failed, trackVars, useMenu, type MenuItem, type Point, type Waiting } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { useKept, type Kept } from "../kept.ts";
-import { closes, typing, wayBack, type Act, type Node, type Rack, type Song } from "../model.ts";
+import { closes, typing, wayBack, type Act, type Node, type Rack, type RackDoes, type Song } from "../model.ts";
 import "./rack.css";
 
 /** Which racks of a track are open. They start folded. */
@@ -71,11 +71,13 @@ export function knobCables(within: HTMLElement, rack: Rack, devices: readonly No
 }
 
 /** A rack's menu. `fold`: nothing where a rack has no frame to open, as in the whole song. */
-export function rackMenu(rename: () => void, run: (does: "duplicate" | "remove") => void, fold?: { open: boolean; to: (open: boolean) => void; addKnob: () => void }): MenuItem[] {
+export function rackMenu(rack: Rack, rename: () => void, run: (does: RackDoes) => void, fold?: { open: boolean; to: (open: boolean) => void; addKnob: () => void }): MenuItem[] {
   return [
     ...(fold ? [{ name: fold.open ? "Fold" : "Open", keys: "↩", onPress: () => fold.to(!fold.open) }, { name: "Add a knob", onPress: fold.addKnob }] : []),
     { name: "Rename", keys: "⌘R", onPress: rename },
+    { name: rack.off ? "Switch on" : "Switch off", keys: "0", onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", onPress: () => run("duplicate") },
+    { name: "Ungroup", onPress: () => run("ungroup") },
     { name: "Remove", keys: "⌫", onPress: () => run("remove") },
   ];
 }
@@ -115,8 +117,8 @@ export function RackKnobs({ rack, song, act }: { rack: Rack; song: Song; act: Ac
 export interface Waits { id: string; name: string; who: Waiting }
 
 /** `far`: from 60 %, where devices are only names. */
-export function RackFrame({ far, rack, open, onFold, selected, state, bad, coming, waits, names, menu: items, onPress, renaming, onRename, track, knobs, onAddKnob, children }: {
-  far?: boolean; rack: Rack; open: boolean; onFold: (open: boolean) => void; selected: boolean; state?: string; bad?: boolean; coming?: boolean;
+export function RackFrame({ far, rack, open, onFold, onSwitch, selected, state, bad, coming, waits, names, menu: items, onPress, renaming, onRename, track, knobs, onAddKnob, children }: {
+  far?: boolean; rack: Rack; open: boolean; onFold: (open: boolean) => void; onSwitch: () => void; selected: boolean; state?: string; bad?: boolean; coming?: boolean;
   waits: readonly Waits[]; names: readonly string[]; menu: MenuItem[]; onPress: () => void; renaming: boolean; onRename: (name: string | undefined) => void | Promise<string | void> | string; track?: number; knobs: ReactNode; onAddKnob: () => void; children?: ReactNode;
 }) {
   const { props, menu } = useMenu(rack.name, items);
@@ -131,8 +133,9 @@ export function RackFrame({ far, rack, open, onFold, selected, state, bad, comin
             <Icon name="rack" /><b>{rack.name}</b>
           </button>
         )}
-        {state && <span className="state">{state}</span>}
+        {(bad || far) && state && <span className="state">{state}</span>}
         <button type="button" className="rack-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Open"} ${rack.name}`} title={open ? "Fold" : "Open"} onClick={() => onFold(!open)}><Icon name={open ? "down" : "right"} /></button>
+        {!far && <button type="button" className="rack-switch" aria-pressed={!rack.off} aria-label={`${rack.name} on`} onClick={onSwitch}>{rack.off ? "Off" : "On"}</button>}
       </header>
       {!far && (open || rack.knobs.length > 0) && <div className="knobs">{knobs}{open && <span className="add-knob"><Button small label="Add a knob" title="Add a knob to this rack." onPress={onAddKnob}>+ Knob</Button></span>}</div>}
       {!far && !open && <p className="rack-inside">{inside}</p>}

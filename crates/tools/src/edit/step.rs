@@ -4,7 +4,7 @@ use super::add;
 use super::notes::{self, How};
 use super::{
     Making, Wanted, bars, connect, copy, curve, double, files, from_draft, keep, lists, marks,
-    node, players, record, remove, shape, slices, swap, values,
+    node, players, rack, record, remove, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
@@ -19,9 +19,9 @@ use time::Ticks;
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
 disconnect, swap, add or remove a track, a node, a macro, a clip, a row, a section, a tempo, a signature, a sample or a player, \
-double a clip's loop, copy a clip, bars, a track or a node, move a clip or a node, clear bars, add bars or take them out, and keep what was heard";
+double a clip's loop, group or ungroup devices as a rack, copy a clip, bars, a track, a node or a rack, move a clip, a node or a rack, clear bars, add bars or take them out, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
-pub(crate) const WORDS: [&str; 14] = [
+pub(crate) const WORDS: [&str; 16] = [
     "add",
     "notes",
     "shape",
@@ -35,6 +35,8 @@ pub(crate) const WORDS: [&str; 14] = [
     "copy",
     "double",
     "move",
+    "group",
+    "ungroup",
     "keep",
 ];
 const NOTES: &str = "Use {\"notes\": \"bass/Answer\", \"are\": \"1|1 C2 .5 v96\"}";
@@ -104,7 +106,10 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
             "bars" => bars::add(draft, fields),
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
-            "macro" => add::a_macro(draft, fields).map(said),
+            "macro" => match rack::called_by_to(&draft.reading(), fields.get("to")) {
+                Some(on) => rack::add_macro(draft, fields, on).map(said),
+                None => add::a_macro(draft, fields).map(said),
+            },
             "row" => add::row(draft, fields).map(said),
             "player" => players::add(draft, fields, by).map(said),
             "section" => add::section(draft, fields).map(said),
@@ -134,6 +139,8 @@ fn does(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> 
         }
         Some("clear") => copy::clear(draft, fields),
         Some("move") => moves(draft, fields),
+        Some("group") => rack::group(draft, fields).map(said),
+        Some("ungroup") => rack::ungroup(draft, fields).map(said),
         Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None if fields.keys().any(|name| volume::is_meant(name)) => Err(volume::cant()),
@@ -174,8 +181,11 @@ fn moves(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
             node::move_it(draft, fields, id).map(|says| vec![Act::Said(says)])
         }
         Some((Kind::Clip, id)) => copy::move_clip(draft, fields, id),
+        Some((Kind::Rack, id)) => {
+            rack::move_it(draft, fields, id).map(|says| vec![Act::Said(says)])
+        }
         _ => Err(Refusal::new(
-            "dawai can only move a clip or a node",
+            "dawai can only move a clip, a node or a rack",
             THERE_IS,
         )),
     }

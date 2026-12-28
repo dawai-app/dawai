@@ -1,7 +1,7 @@
 //! Adds a track, a node, a macro, a row of the grid or a section of the song. The song's own draft joins the sound up; here are the words around that.
 use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
-use super::{Making, from_draft, lists, values};
+use super::{Making, from_draft, lists, rack, values};
 use crate::Refusal;
 use crate::about::{
     capital, few, info, inside, kind_name, no_such_setting, shown_name, time_in, track_of,
@@ -257,7 +257,7 @@ pub(super) fn holder(reading: &Reading, to: &str) -> Result<Id, Refusal> {
     let names = &reading.names;
     let Thing { id, part } = names.find_one_of(to, &[Kind::Track])?;
     let is_box = info(reading.song, id).is_some_and(|info| info.holds_nodes);
-    if part.is_none() && (is_box || id.kind() == Kind::Track) {
+    if part.is_none() && (is_box || [Kind::Track, Kind::Rack].contains(&id.kind())) {
         return Ok(id);
     }
     let name = names.name(id);
@@ -307,9 +307,10 @@ pub(super) fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<I
             .find(&format!("{track}/{after}"))
             .map_or(track, |thing| thing.id),
     };
-    if found.kind() != Kind::Node {
+    if ![Kind::Node, Kind::Rack].contains(&found.kind()) {
         let wrong = format!("There's no \"{after}\" on {}", reading.names.name(track));
-        return Err(Refusal::new(wrong, reading.sound_goes(holder)));
+        let on = rack::on_the_track(song, holder);
+        return Err(Refusal::new(wrong, reading.sound_goes(on)));
     }
     Ok(found)
 }
@@ -351,6 +352,13 @@ pub(super) fn place(
         }
         let is_in = song.get(node).and_then(song::Record::owner);
         let is_in = is_in.unwrap_or(holder);
+        if holder.kind() == Kind::Rack {
+            if rack::rack_of(song, node) != Some(holder) {
+                let wrong = format!("{} isn't in {}", shown_name(song, node), names.name(holder));
+                return Err(Refusal::new(wrong, "Leave \"to\" or \"after\" out"));
+            }
+            holder = is_in;
+        }
         // The track is enough: a node in a box is on it too.
         if is_in != holder && track_of(song, is_in) != Some(holder) {
             let wrong = format!(

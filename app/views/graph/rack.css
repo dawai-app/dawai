@@ -9,6 +9,10 @@
 .rack-fold { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; padding: 0; background: none; border-radius: 3px; }
 .rack-fold:hover, .rack-name:hover { background: var(--lifted); }
 .rack-fold .icon { width: 15px; height: 15px; }
+/* The whole rack's switch: quiet while it's on, and bright when it's off, as in the drawing. */
+.rack-switch { flex: none; min-width: 32px; min-height: 24px; margin-left: -4px; padding: 0 4px; font-size: var(--text-small); color: var(--dim); background: none; border-radius: 3px; }
+.rack-switch:hover { background: var(--lifted); color: var(--ink); }
+.rack-switch[aria-pressed="false"] { background: var(--ink); color: var(--dark); }
 .rack > .knobs { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 6px 6px; }
 .rack-knob { display: flex; }
 .add-knob { display: flex; align-self: center; padding: 0 4px; }
