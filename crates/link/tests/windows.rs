@@ -1092,11 +1092,19 @@ fn every_window_hears_the_persons_new_name() {
     assert_eq!(one.until(ask).remove(0)["is"], "refused");
 
     let first = one.asks(json!({"is": "your_name", "name": "Ana"}));
+    // Two connections have no order, so the other asks once this is there.
+    let since = std::time::Instant::now();
+    let asked = loop {
+        if let Some(asked) = desk.songs().pop() {
+            break asked;
+        }
+        assert!(since.elapsed() < Duration::from_secs(20), "it never came");
+        std::thread::sleep(Duration::from_millis(2));
+    };
     // One at a time, whichever window asks.
     let ask = two.asks(json!({"is": "your_name", "name": "Eve"}));
     let wrong = two.until(ask).remove(0)["wrong"].to_string();
     assert!(wrong.contains("being changed already"), "{wrong}");
-    let asked = desk.songs().remove(0);
     assert_eq!(asked.wants, link::OfSongs::YourName("Ana".into()));
     desk.answers_with(asked, SongsWent::Done, |dawai| {
         dawai.your_name = "Ana".into();
