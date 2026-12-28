@@ -205,7 +205,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     else showMixer(view);
   };
   const toggleMaster = useToMaster({
-    view, selected, tab, open, below: view !== "Sound" && below[view], mixer: view !== "Clips" && mixer[view], showsSound: showsTab === "sound", box: keeping.of("sound", "main"),
+    view, selected, tab, open, below: view !== "Sound" && below[view], mixer: view !== "Clips" && mixer[view], showsSound: showsTab === "sound", box: keeping.of("sound", "main"), graph: keeping.of("graph", ""),
     openTab, setTab, setBelow, setMixer, select, pick,
   });
   /** `Shift M`. With no tracks there's no panel to show it in. */

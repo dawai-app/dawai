@@ -132,9 +132,15 @@ test("in Clips it's the panel below, and in Sound it's Master's graph", async ()
     await has(page, bass);
     assert.equal(await bass.getAttribute("aria-pressed"), "true");
   }
-  // From the whole song too.
-  await page.getByRole("tab", { name: "Whole song" }).click();
+  // From the whole song too, and back to it, with the keyboard on the same card's button.
+  const whole = page.getByRole("tab", { name: "Whole song" });
+  await whole.click();
+  const inCard = page.locator(".graph-main").getByRole("button", { name: "Perc: Backbeat" }).first();
+  await inCard.focus();
   await page.keyboard.press("Shift+M");
   await has(page, first(page));
+  await page.keyboard.press("Escape");
+  await has(page, inCard);
+  assert.equal(await whole.getAttribute("aria-selected"), "true");
   assert.deepEqual(faults, []);
 });

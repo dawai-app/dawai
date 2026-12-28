@@ -7,7 +7,7 @@ import type { Open } from "../slot.ts";
 import type { View } from "../model.ts";
 
 /** What was there, to go back to. */
-interface Went { view: View; selected?: string; tab: string; below: boolean; mixer: boolean; box: unknown; at?: Place }
+interface Went { view: View; selected?: string; tab: string; below: boolean; mixer: boolean; box: unknown; whole: boolean; at?: Place }
 /** Where the keyboard was. What holds it may be drawn anew, so it's also found by where it was in the page, or by its name. */
 interface Place { element: HTMLElement; path: number[] }
 
@@ -31,7 +31,7 @@ function find({ element, path }: Place): HTMLElement | undefined {
 const soon = (then: () => void) => requestAnimationFrame(() => requestAnimationFrame(then));
 const focus = (e?: HTMLElement | null) => e?.focus({ focusVisible: true } as FocusOptions);
 
-export function useToMaster({ view, selected, tab, open, below, mixer, showsSound, box, openTab, setTab, setBelow, setMixer, select, pick }: {
+export function useToMaster({ view, selected, tab, open, below, mixer, showsSound, box, graph, openTab, setTab, setBelow, setMixer, select, pick }: {
   view: View;
   selected?: string;
   tab: string;
@@ -40,6 +40,7 @@ export function useToMaster({ view, selected, tab, open, below, mixer, showsSoun
   mixer: boolean; // and for the mixer
   showsSound: boolean; // the tab that shows is Sound
   box: Kept; // where the chosen one of Master's devices is kept
+  graph: Kept; // and whether Sound shows the whole song
   openTab: Open;
   setTab: (tab: string) => void;
   setBelow: (view: "Song" | "Clips", open: boolean) => void;
@@ -64,6 +65,7 @@ export function useToMaster({ view, selected, tab, open, below, mixer, showsSoun
     going.current = false;
     flushSync(() => {
       box.set("box", was.box);
+      graph.set("whole", was.whole);
       setTab(was.tab);
       if (was.view !== "Sound") setBelow(was.view, was.below);
       if (was.view !== "Clips") setMixer(was.view, was.mixer);
@@ -77,7 +79,7 @@ export function useToMaster({ view, selected, tab, open, below, mixer, showsSoun
     });
   };
   const goThere = () => {
-    const was: Went = { view, selected, tab, below, mixer, box: box.get<unknown>("box", {}), at: placeOf(document.activeElement) };
+    const was: Went = { view, selected, tab, below, mixer, box: box.get<unknown>("box", {}), whole: graph.get("whole", false), at: placeOf(document.activeElement) };
     going.current = true;
     flushSync(() => openTab({ track: "main", tab: "sound", at: {} }));
     went.current = was;
