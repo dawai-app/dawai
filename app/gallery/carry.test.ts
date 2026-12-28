@@ -122,6 +122,78 @@ test("Add a track takes an instrument as a new track, and no effect", async () =
   assert.deepEqual(faults, []);
 });
 
+type Given = { id: string; kind: string; name?: string; at?: number; bpm?: number; order?: number };
+const things = (page: Page) => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()] as Given[]);
+/** A track with no sound, and two recordings: one of 2.5 seconds, and one that's a sample longer than one bar of 4/4. */
+async function voice(page: Page) {
+  const bpm = (await things(page)).find((t) => t.kind === "tempo")!.bpm!, bar = Math.round((48000 * 4 * 60) / bpm) + 1;
+  await page.evaluate((bar) => (window as unknown as Its).pretend.by("a2",
+    { make: { id: "?t", kind: "track", name: "Vox", colour: 3, order: 9 } },
+    { make: { id: "?a", kind: "sample", name: "Chant", file: "a.wav", rate: 48000, frames: 120000, channels: 2, root: 57 } },
+    { make: { id: "?b", kind: "sample", name: "Break", file: "b.wav", rate: 48000, frames: bar, channels: 2 } } as never), bar);
+  await settled(page);
+  const all = await things(page), named = (name: string) => all.find((t) => t.name === name)!.id;
+  return { bpm, vox: named("Vox"), chant: named("Chant"), brk: named("Break"), rows: all.filter((t) => t.kind === "row").sort((a, b) => a.order! - b.order!).map((t) => t.id) };
+}
+const slot = (page: Page, track: string, row: number) => page.locator(`.clips [data-slot][data-drop-track="${track}"]`).nth(row);
+type Edit = { group?: string; steps?: { do?: string; loop?: number; to?: unknown; notes?: unknown }[] };
+const edits = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.changes as unknown as Edit[]);
+
+test("a sample on an empty slot of a track with no sound gives the track the sample and a clip that plays it once", async () => {
+  const { page, faults } = await open("Clips");
+  const { bpm, vox, chant, brk, rows } = await voice(page);
+  const empty = slot(page, vox, 0);
+  await hold(page, panel(page).locator(`#sound-${chant}`), empty);
+  assert.match(await ghost(page).innerText(), /New clip on Vox/);
+  await page.locator(`.clips [data-slot][data-moving-over="can"]`).waitFor();
+  assert.equal(await page.locator(".move-around").count(), 0, "the slot is outlined, not the column");
+  await clean(page, "a sample over an empty slot");
+  await page.mouse.up();
+  await answered(page);
+  const [add, clip, ...more] = await edits(page), beats = Math.round((2.5 * bpm * 960) / 60) / 960;
+  assert.deepEqual(more, []);
+  assert.deepEqual(add!.steps, [{ do: "add_sound", as: "?new", sample: chant, to: vox }]);
+  assert.equal(clip!.group, add!.group, "one undo takes both back");
+  assert.ok(add!.group);
+  assert.deepEqual(clip!.steps, [{ do: "put_clip", as: "?clip", name: "Chant", loop: 4 * Math.ceil(beats / 4), from: 0, notes: [{ at: 0, pitch: 57, len: beats, vel: 96 }], to: { in: vox, row: rows[0] ?? "new" } }]);
+  await empty.getByText("Chant").waitFor();
+  // A length that's a hair over one bar is one bar.
+  await hold(page, panel(page).locator(`#sound-${brk}`), empty);
+  // It has a sound now.
+  assert.match(await ghost(page).innerText(), /Replaces the sound on Vox/);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.deepEqual(faults, []);
+});
+
+test("a sample that's a hair over a bar gets one bar, and it takes no clip where there's a sound or for an instrument", async () => {
+  const { page, faults } = await open("Clips");
+  const { vox, brk, rows } = await voice(page);
+  const bass = await track(page, "Bass"), instrument = await sound(page, "instrument");
+  await hold(page, await rowOf(page, "instrument"), slot(page, vox, 0));
+  assert.match(await ghost(page).innerText(), /To Vox/);
+  await page.locator(".move-around").waitFor();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, bass, rows.length ? rows.length - 1 : 0));
+  assert.match(await ghost(page).innerText(), /Replaces the sound on Bass/);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await settled(page);
+  assert.deepEqual(await asked(page), []);
+  await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, vox, 0));
+  await page.mouse.up();
+  await answered(page);
+  const [, clip] = await edits(page);
+  assert.equal(clip!.steps![0]!.loop, 4);
+  await page.evaluate(() => { (window as unknown as Its).pretend.heard.length = 0; });
+  await hold(page, await rowOf(page, "instrument"), slot(page, bass, 0));
+  await page.mouse.up();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ do: "add_sound", as: "?new", sound: instrument.id, to: bass, instead: true }]);
+  assert.deepEqual(faults, []);
+});
+
 const box = async (of: Locator) => (await of.boundingBox())!;
 
 test("the outline round a track in Clips stays round what's seen of its column", async () => {
@@ -195,77 +267,5 @@ test("in the mixer a send's column is outlined by itself, and its name at the le
   assert.equal(await page.locator(".move-around").count(), 0);
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  assert.deepEqual(faults, []);
-});
-
-type Given = { id: string; kind: string; name?: string; at?: number; bpm?: number; order?: number };
-const things = (page: Page) => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()] as Given[]);
-/** A track with no sound, and two recordings: one of 2.5 seconds, and one that's a sample longer than one bar of 4/4. */
-async function voice(page: Page) {
-  const bpm = (await things(page)).find((t) => t.kind === "tempo")!.bpm!, bar = Math.round((48000 * 4 * 60) / bpm) + 1;
-  await page.evaluate((bar) => (window as unknown as Its).pretend.by("a2",
-    { make: { id: "?t", kind: "track", name: "Vox", colour: 3, order: 9 } },
-    { make: { id: "?a", kind: "sample", name: "Chant", file: "a.wav", rate: 48000, frames: 120000, channels: 2, root: 57 } },
-    { make: { id: "?b", kind: "sample", name: "Break", file: "b.wav", rate: 48000, frames: bar, channels: 2 } } as never), bar);
-  await settled(page);
-  const all = await things(page), named = (name: string) => all.find((t) => t.name === name)!.id;
-  return { bpm, vox: named("Vox"), chant: named("Chant"), brk: named("Break"), rows: all.filter((t) => t.kind === "row").sort((a, b) => a.order! - b.order!).map((t) => t.id) };
-}
-const slot = (page: Page, track: string, row: number) => page.locator(`.clips [data-slot][data-drop-track="${track}"]`).nth(row);
-type Edit = { group?: string; steps?: { do?: string; loop?: number; to?: unknown; notes?: unknown }[] };
-const edits = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.changes as unknown as Edit[]);
-
-test("a sample on an empty slot of a track with no sound gives the track the sample and a clip that plays it once", async () => {
-  const { page, faults } = await open("Clips");
-  const { bpm, vox, chant, brk, rows } = await voice(page);
-  const empty = slot(page, vox, 0);
-  await hold(page, panel(page).locator(`#sound-${chant}`), empty);
-  assert.match(await ghost(page).innerText(), /New clip on Vox/);
-  await page.locator(`.clips [data-slot][data-moving-over="can"]`).waitFor();
-  assert.equal(await page.locator(".move-around").count(), 0, "the slot is outlined, not the column");
-  await clean(page, "a sample over an empty slot");
-  await page.mouse.up();
-  await answered(page);
-  const [add, clip, ...more] = await edits(page), beats = Math.round((2.5 * bpm * 960) / 60) / 960;
-  assert.deepEqual(more, []);
-  assert.deepEqual(add!.steps, [{ do: "add_sound", as: "?new", sample: chant, to: vox }]);
-  assert.equal(clip!.group, add!.group, "one undo takes both back");
-  assert.ok(add!.group);
-  assert.deepEqual(clip!.steps, [{ do: "put_clip", as: "?clip", name: "Chant", loop: 4 * Math.ceil(beats / 4), from: 0, notes: [{ at: 0, pitch: 57, len: beats, vel: 96 }], to: { in: vox, row: rows[0] ?? "new" } }]);
-  await empty.getByText("Chant").waitFor();
-  // A length that's a hair over one bar is one bar.
-  await hold(page, panel(page).locator(`#sound-${brk}`), empty);
-  // It has a sound now.
-  assert.match(await ghost(page).innerText(), /Replaces the sound on Vox/);
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  assert.deepEqual(faults, []);
-});
-
-test("a sample that's a hair over a bar gets one bar, and it takes no clip where there's a sound or for an instrument", async () => {
-  const { page, faults } = await open("Clips");
-  const { vox, brk, rows } = await voice(page);
-  const bass = await track(page, "Bass"), instrument = await sound(page, "instrument");
-  await hold(page, await rowOf(page, "instrument"), slot(page, vox, 0));
-  assert.match(await ghost(page).innerText(), /To Vox/);
-  await page.locator(".move-around").waitFor();
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, bass, rows.length ? rows.length - 1 : 0));
-  assert.match(await ghost(page).innerText(), /Replaces the sound on Bass/);
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  await settled(page);
-  assert.deepEqual(await asked(page), []);
-  await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, vox, 0));
-  await page.mouse.up();
-  await answered(page);
-  const [, clip] = await edits(page);
-  assert.equal(clip!.steps![0]!.loop, 4);
-  await page.evaluate(() => { (window as unknown as Its).pretend.heard.length = 0; });
-  await hold(page, await rowOf(page, "instrument"), slot(page, bass, 0));
-  await page.mouse.up();
-  await answered(page);
-  assert.deepEqual(await asked(page), [{ do: "add_sound", as: "?new", sound: instrument.id, to: bass, instead: true }]);
   assert.deepEqual(faults, []);
 });
