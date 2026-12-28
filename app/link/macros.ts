@@ -110,7 +110,7 @@ export function macroActs({ dawai, change, tell, notice, turn, rename, window: {
       const id = by?.id ?? o.ids?.["?macro"], link = o.ids?.["?cable"];
       if (!id || !link) return;
       const music = dawai.known().music;
-      const source = music && [...music.macros, ...channels(music).flatMap((t) => t.controls)].find((x) => x.id === id), says = source?.links?.find((l) => l.id === link)?.says;
+      const source = music && [...music.macros, ...(music.racks ?? []).flatMap((r) => r.knobs), ...channels(music).flatMap((t) => t.controls)].find((x) => x.id === id), says = source?.links?.find((l) => l.id === link)?.says;
       notice("connected macro", curly(`${name} moves ${says ?? "it"}.`), o.number, { name });
       return { macro: id, link, ...(fresh && { group: fresh.group }) };
     },

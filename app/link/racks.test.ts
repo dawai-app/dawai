@@ -71,7 +71,7 @@ test("a rack's new knob takes its name from the first thing it's mapped to", asy
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "add_macro", as: "?knob", in: ids.growl, name: "Knob 1" }] });
   await act.connectMacro(knob, { box: ids.filter, setting: "cutoff" });
   assert.deepEqual((asked().at(-1) as { steps: object[] }).steps.at(-1), { set: knob, field: "name", now: "Cutoff" });
-  assert.match(said.at(-1)!.text, /^Cutoff moves /);
+  assert.match(said.at(-1)!.text, /^Cutoff moves .*cutoff\.$/i);
   // It has its name now: the next thing doesn't change it.
   await act.connectMacro(knob, { box: ids.eq, setting: "bass" });
   assert.equal((asked().at(-1) as { steps: object[] }).steps.length, 1);
