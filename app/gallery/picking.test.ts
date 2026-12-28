@@ -137,3 +137,19 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("what stays put while others scroll under it isn't see-through while picking, and the selected track's mark stays", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await fromEnergy(page);
+  const corner = page.locator(".clips .corner.stop[data-dim]");
+  await corner.waitFor();
+  assert.equal(await corner.evaluate((e) => getComputedStyle(e).filter), "none");
+  assert.notEqual(await corner.locator("> *").first().evaluate((e) => getComputedStyle(e).filter), "none", "what's on it still steps back");
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Song" }).click();
+  await fromEnergy(page);
+  const head = page.locator(".song-track.selected .head");
+  assert.deepEqual(await head.evaluate((e) => [getComputedStyle(e, "::after").width, getComputedStyle(e.querySelector(".launches")!, "::after").content]), ["3px", "none"]);
+  assert.deepEqual(faults, []);
+});

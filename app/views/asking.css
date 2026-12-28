@@ -10,6 +10,9 @@
 
 /* It's dim, and can't be pressed meanwhile. A filter, so that the words keep their colours. */
 [data-dim] { filter: opacity(0.35); }
+/* What stays put while others scroll under it keeps its ground, or they'd show through: only what's on it steps back. */
+:is(.ruler, .master-row, .graph-rail .master, .sounds-top, .sounds-foot, .clips :is(.names, .stops, .strips, .corner))[data-dim] { filter: none; }
+:is(.ruler, .master-row, .graph-rail .master, .sounds-top, .sounds-foot, .clips :is(.names, .stops, .strips, .corner))[data-dim] > * { filter: opacity(0.35); }
 
 /* The marks the knobs and boxes have by themselves give way to these. */
 .frame [data-can][data-pick], .frame [data-can] [data-pick] { outline: none; }
