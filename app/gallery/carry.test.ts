@@ -85,6 +85,13 @@ test("where it can't go, it says why, and nothing is asked", async () => {
   await clean(page, "one that can't");
   await page.mouse.up();
   await ghost(page).waitFor({ state: "detached" });
+  // All of Master's column takes an effect, as Add does.
+  await hold(page, await rowOf(page, "effect"), page.locator(".mx-master .mx-level"));
+  assert.match(await ghost(page).innerText(), /To Master/);
+  await page.mouse.up();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ do: "add_sound", as: "?new", sound: (await sound(page, "effect")).id, to: "main" }]);
+  await page.evaluate(() => { (window as unknown as Its).pretend.heard.length = 0; });
   // Over a track's name the whole column is outlined.
   const name = page.locator(".clips .names [data-track-name]", { hasText: "Bass" });
   await hold(page, await rowOf(page, "effect"), name);

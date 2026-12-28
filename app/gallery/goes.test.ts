@@ -167,7 +167,8 @@ test("nowhere says so, and thirty tracks fit", async () => {
   assert.deepEqual(await problems(page), []);
   for (const view of ["Clips", "Sound"]) {
     const full = await gallery.open(`view=${view}&state=full`);
-    await full.page.setViewportSize({ width: 1080, height: 720 });
+    // In Clips the mixer gives way only in a window this low: in a higher one the next 8 bars give way first.
+    await full.page.setViewportSize({ width: 1080, height: view === "Clips" ? 600 : 720 });
     if (view === "Sound") await full.page.getByRole("button", { name: "Mixer", exact: true }).click(); // there a track’s output is in the mixer
     if (view === "Clips") {
       await full.page.locator(".clips.gave").waitFor();

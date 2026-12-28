@@ -30,3 +30,11 @@ test("a new effect has the places a moved one would, though it's on no track yet
   const track = { id: "t", name: "Bass", nodes: [source("box", { holds: true }), source("saw", { inside: "box" }), node("eq")] } as unknown as Channel;
   assert.deepEqual(said(track, NEW), ["box:end", "t:eq", "t:end"]);
 });
+
+test("there's no place inside a folded rack, and there is inside an open one", () => {
+  const track = { id: "t", name: "Bass", nodes: [source("saw"), node("eq", { rack: "r" }), node("echo", { rack: "r" }), node("duck")] } as unknown as Channel;
+  assert.deepEqual(said(track, "duck"), ["t:eq", "t:end"]);
+  assert.deepEqual(places(track, "duck", () => true).map((p) => p.before ?? "end"), ["eq", "echo", "end"]);
+  // One in an open rack can be moved in it and out of it.
+  assert.deepEqual(places(track, "eq", () => true).map((p) => p.before ?? "end"), ["echo", "duck", "end"]);
+});

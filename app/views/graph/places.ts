@@ -13,16 +13,18 @@ const sources = (row: readonly Node[]) => { const first = row.findIndex((n) => n
 /** A device that isn't on a track yet: an effect out of the browser. */
 export const NEW = "?new";
 
-/** Every place the device can be asked to go, in the order they're seen. dawai has the last word. */
-export function places(track: Channel, id: string): Place[] {
+/** Every place the device can be asked to go, in the order they're seen. dawai has the last word. `open`: which racks are. There's
+ *  no place inside a folded one, so a device goes past it. */
+export function places(track: Channel, id: string, open: (rack: string) => boolean = () => false): Place[] {
   const moved: Pick<Node, "takes" | "holds"> | undefined = id === NEW ? { takes: true } : track.nodes.find((n) => n.id === id);
   if (!moved) return [];
   const rest = others(track, id), top = rest.filter((n) => !n.inside && !isLate(track, n)), out: Place[] = [];
   const from = (row: readonly Node[]) => (moved.takes && !moved.holds ? sources(row) : 0);
   for (let k = 0; k <= top.length; k++) {
     const next = top[k];
+    if (next?.rack !== undefined && top[k - 1]?.rack === next.rack && !open(next.rack)) continue;
     if (k >= from(top)) out.push({ on: track.id, before: next?.id });
-    if (!next?.holds || moved.holds) continue;
+    if (!next?.holds || moved.holds || (next.rack !== undefined && !open(next.rack))) continue;
     const inner = rest.filter((n) => n.inside === next.id);
     for (let i = from(inner); i <= inner.length; i++) out.push({ on: next.id, before: inner[i]?.id });
   }

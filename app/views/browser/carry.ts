@@ -27,7 +27,9 @@ export function aimFor(song: Song, effect: boolean, pointer: { x: number; y: num
   const columns = !patch && named.closest(".clips, .mx");
   const mark: Aim = columns ? { around: around([...columns.querySelectorAll(`[data-drop-track="${CSS.escape(track.id)}"]`), named]) } : { over: named };
   if (effect) {
-    const nearest = graph && nearestPlace(graph, track, NEW, pointer);
+    // An open rack is drawn as a frame with its devices beside it, so there are places between them.
+    const open = (rack: string) => !!graph!.querySelector(`[data-rack][data-box-id="${CSS.escape(rack)}"]:not([data-part])`);
+    const nearest = graph && nearestPlace(graph, track, NEW, pointer, false, open);
     return { says: `To ${track.name}`, ...(nearest ? { line: nearest.line, over: nearest.ground } : mark), go: () => drop({ to: track.id, place: nearest?.place }) };
   }
   if (track.id === "main" || playsOthers(track as Track)) return { says: `Only effects can go on ${track.name}`, cannot: true, ...mark };

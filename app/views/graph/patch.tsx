@@ -1,17 +1,19 @@
 // A track's patch: its boxes in their places and the cables between them.
-import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Box, Button, Cable, Holds, Knob, PickIn, failed, type Point } from "../../look/index.ts";
 import { AddPanel } from "../addnode.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
 import { useTaking } from "../taking.tsx";
+import type { Kept } from "../kept.ts";
 import { useChangeTo } from "../changeto.tsx";
 import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
 import { Picture, Pictured } from "./picture.tsx";
+import { RackFrame, RackKnobs, rackMenu, rackState, useOpenRacks, type Waits } from "./rack.tsx";
 import { useMoves, type Placed } from "./move.tsx";
 import { useFar, useWheelZoom, Zoom } from "./zoom.tsx";
 import { usePointed } from "./pointed.ts";
@@ -39,7 +41,7 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
 /** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
-export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd, placed, onPlaced, onMoved }: { placed: Placed; onPlaced: (to: Placed) => void; onMoved: (to: string, box: string) => void; barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
+export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd, placed, onPlaced, onMoved, kept }: { kept: Kept; placed: Placed; onPlaced: (to: Placed) => void; onMoved: (to: string, box: string) => void; barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
   const connects = useConnects(), end = useContext(EndOfGraph), pictured = useContext(Pictured);
   // To pick a knob, the knobs have to be there.
   const far = useFar() && connects.picking === undefined && !connects.sending, lane = useRef<HTMLDivElement>(null);
@@ -48,6 +50,11 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const box = useRef<HTMLDivElement>(null), run = useBoxActs(act, track.id, box), [renaming, rename] = useState<string>(), [cables, setCables] = useState<Wire[]>([]), [spots, setSpots] = useState<Record<string, { left: number; top: number }>>({}), [pointed, point] = useState<string>(), [grounds, setGrounds] = useState<{ id: string; left: number; top: number; width: number; height: number }[]>([]);
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
   const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = track.late ?? (first < 0 ? track.nodes.length : first), place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
+  // The track's racks. A device in one that's folded isn't drawn by itself: the rack stands where it would.
+  const racks = new Map((song.racks ?? []).filter((r) => r.track === track.id).map((r) => [r.id, r])), opens = useOpenRacks(kept);
+  const [renamingRack, renameRack] = useState<string>();
+  const foldedIn = (n?: Node) => (n?.rack !== undefined && racks.has(n.rack) && !opens.open(n.rack) ? n.rack : undefined);
+  const folds = [...racks.keys()].map((id) => `${id} ${opens.open(id)}`).join();
   // Each cable back, the shortest nearest the boxes. `stopped`: why nothing goes round just now.
   const [goesBack, hold] = useUnheld(track.goesBack);
   const rounds = (goesBack ?? []).flatMap((g) => {
@@ -59,7 +66,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   }).sort((a, b) => place(a.from) - place(a.to) - (place(b.from) - place(b.to)));
   /** It takes the cable away at once, and the keyboard goes to the box it went into. */
   const remove = (cable: string, from: Node, to: Node) => {
-    box.current!.querySelector<HTMLElement>(`[data-part="chain"][data-box-id="${CSS.escape(to.id)}"] [aria-pressed]`)?.focus();
+    box.current!.querySelector<HTMLElement>(`[data-part="chain"][data-box-id="${CSS.escape(foldedIn(to) ?? to.id)}"] [aria-pressed]`)?.focus();
     act.stopSending(cable, `${from.name} back to ${to.name}`);
   };
   useEffect(() => { if (back) box.current!.querySelector<HTMLElement>("[aria-pressed=true]")?.focus(); }, []);
@@ -68,13 +75,18 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
       const e = box.current;
       if (!e) return;
       // How far the ground behind a Notes box reaches beyond it and all that's in it.
-      const BEYOND = 10, links = [...e.querySelectorAll<HTMLElement>('[data-part="chain"]')];
-      const home = e.getBoundingClientRect(), of = (part: string) => [...e.querySelectorAll(`[data-part="${part}"]`)].map((x) => x.getBoundingClientRect());
-      const chain = of("chain"), out: typeof cables = [];
+      const BEYOND = 10, drawn = (id: string) => e.querySelector<HTMLElement>(`[data-part="chain"][data-box-id="${CSS.escape(id)}"]`)!;
+      // What each place in the row is drawn as, in the order the sound goes, which a rack may not stand in.
+      const links: HTMLElement[] = [];
+      track.nodes.forEach((n, i) => { links[place(i)] = drawn(foldedIn(n) ?? n.id); });
+      links[mixer] = e.querySelector<HTMLElement>("[data-mixer]")!;
+      const home = e.getBoundingClientRect();
+      const chain = links.map((x) => x.getBoundingClientRect()), out: typeof cables = [];
       const under = [...e.querySelectorAll<HTMLElement>('[data-part="control"]')].map((x) => ({ id: x.dataset.boxId, rect: x.getBoundingClientRect() }));
       const at = (r: DOMRect, x: number, y: number) => ({ x: r.left - home.left + r.width * x, y: r.top - home.top + (y < 0 ? 18 : r.height * y) });
       // Two that play side by side, such as Notes boxes, have no cable between them. One that isn't joined up is passed over, along the top.
       const join = (i: number, j: number) => {
+        if (links[i] === links[j]) return; // both in one folded rack
         const from = at(chain[i]!, 1, -1), to = at(chain[j]!, 0, -1), aside = 12;
         // Past a ground, it runs clear of the ground's top line.
         const top = at(chain[j]!, 0, 0).y - (links.slice(i + 1, j + 1).some((x) => x.closest("[data-in]")) ? BEYOND + 4 : 8);
@@ -106,10 +118,11 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
         const heard = node.hears!.from[0], from = e.querySelector(`[data-listens="${CSS.escape(node.id)}"]`)?.getBoundingClientRect();
         if (heard === undefined || !from) continue;
         const control = e.querySelector(`[data-part="control"][data-box-id="${CSS.escape(node.id)}"]`)?.getBoundingClientRect();
-        out.push({ kind: "trigger", from: at(from, control ? 0.5 : 0.7, 0), to: control ? at(control, 0.5, 1) : at(chain[place(n)]!, 0.7, 1), track: heardAt(song, heard).track?.colour });
+        const rack = foldedIn(node);
+        out.push({ kind: "trigger", from: at(from, control ? 0.5 : 0.7, 0), to: control ? at(control, 0.5, 1) : at(rack ? drawn(rack).getBoundingClientRect() : chain[place(n)]!, 0.7, 1), track: heardAt(song, heard).track?.colour });
       }
       const to: typeof spots = {};
-      rounds.forEach((g, i) => {
+      rounds.filter((g) => links[place(g.from)] !== links[place(g.to)]).forEach((g, i) => {
         const from = at(chain[place(g.from)]!, 1, -1), into = at(chain[place(g.to)]!, 0, -1), line = at(chain[place(g.to)]!, 0, 0).y - LINE * (i + 1), aside = 12;
         out.push({ kind: "sound", from, to: into, track: track.colour, back: g.id, by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: line }, { x: into.x - aside, y: line }, { x: into.x - aside, y: into.y }] });
         to[g.id] = { left: into.x - 4, top: line };
@@ -128,13 +141,13 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     const watch = new ResizeObserver(measure);
     watch.observe(box.current!);
     return () => watch.disconnect();
-  }, [track, song.tracks, goesBack, far, placed]);
+  }, [track, song.tracks, song.racks, goesBack, folds, renamingRack, far, placed]);
   // An LFO or envelope stays within the graph: what's to the left of it or above it can't be scrolled to.
   const putAt = (id: string, by: { x: number; y: number }) => {
     const at = box.current!.querySelector<HTMLElement>(`[data-part="control"][data-box-id="${CSS.escape(id)}"]`)!.getBoundingClientRect(), home = box.current!.getBoundingClientRect(), was = placed[id] ?? { x: 0, y: 0 };
     onPlaced({ ...placed, [id]: { x: was.x + Math.max(by.x, home.left - at.left), y: was.y + Math.max(by.y, home.top - at.top) } });
   };
-  const moves = useMoves(box, { song, track, act, onMoved, place: putAt });
+  const moves = useMoves(box, { song, track, act, onMoved, place: putAt, open: opens.open });
   const tidies = track.controls.some((k) => placed[k.id]);
   // "+ Add" and what it made. That's chosen once it's here, the keyboard goes to it, and for a control, picking starts.
   const [adding, setAdding] = useState<HTMLElement>(), [added, setAdded] = useState<{ id: string; control: boolean }>(), plus = useRef<HTMLSpanElement>(null);
@@ -159,18 +172,29 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     add();
   };
   const plusButton = adds && <span ref={plus}><Button small keys="A" onPress={add}>+ Add</Button></span>;
+  const target = [...track.nodes, ...track.controls].find((n) => n.id === chosen), hidden = foldedIn(target), showed = useRef(0);
+  // What was chosen from outside is in a folded rack: that opens, and then it's shown.
+  useLayoutEffect(() => { if (shows && hidden) opens.fold(hidden, true); }, [shows]);
   useLayoutEffect(() => {
-    const at = shows ? track.nodes.findIndex((n) => n.id === chosen) : -1;
+    if (!shows || hidden || showed.current === shows) return;
+    showed.current = shows;
+    if (chosen !== undefined && racks.has(chosen)) {
+      const name = box.current!.querySelector<HTMLElement>(`[data-box-id="${CSS.escape(chosen)}"] [data-item]`);
+      if (take.current) name?.focus({ preventScroll: true });
+      take.current = false;
+      return name?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    const at = track.nodes.findIndex((n) => n.id === chosen);
     if (at < 0) return;
     if (take.current) box.current!.querySelector<HTMLElement>('[data-part="chain"] [aria-pressed=true]')?.focus({ preventScroll: true });
     take.current = false;
     // Sideways, and no further than it takes. A Notes box with all that's in it, from its left when that's too wide.
-    const chain = box.current!.querySelectorAll('[data-part="chain"]'), last = track.nodes.findLastIndex((n) => n.id === chosen || n.inside === chosen);
+    const of = (i: number) => box.current!.querySelector(`[data-part="chain"][data-box-id="${CSS.escape(track.nodes[i]!.id)}"]`)!, last = track.nodes.findLastIndex((n) => n.id === chosen || n.inside === chosen);
     const lane = box.current!.parentElement!, all = lane.getBoundingClientRect(), room = 20;
-    const left = chain[place(at)]!.getBoundingClientRect().left - room - all.left, right = chain[place(last)]!.getBoundingClientRect().right + room - all.left - lane.clientWidth;
+    const left = of(at).getBoundingClientRect().left - room - all.left, right = of(last).getBoundingClientRect().right + room - all.left - lane.clientWidth;
     if (left < 0) lane.scrollLeft += left;
     else if (right > 0) lane.scrollLeft += Math.min(left, right);
-  }, [shows]);
+  }, [shows, hidden]);
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
     s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
@@ -184,27 +208,71 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   /** The name of the Notes box that a box is in. */
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
   const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}><Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} pick={connects.sending && connects.takes(k.id) ? "can" : undefined} name={k.name} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={chosen === k.id} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} track={track} node={k} act={act} />}</Fragment>;
+  /** The labels of the cables that go back into one of the nodes, but for those from its own folded rack. */
+  const returns = (n: Node, i: number) => rounds.filter((g) => g.to === i && (foldedIn(n) === undefined || foldedIn(track.nodes[g.from]) !== foldedIn(n))).map((g) => { const from = track.nodes[g.from]!; return (
+    <span key={g.id} className="back-label" style={spots[g.id]} title={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
+      <span className={g.stopped ? "dim" : undefined}>Return from {from.name}</span>
+      <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
+    </span>
+  ); });
+  const listens = (n: Node) => n.hears && <Listens key={n.id} song={song} track={track} node={n} act={act} />;
   // One that moves nothing has a place of its own: after its Notes box's boxes, or else at the end of the row.
-  const row = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, is: (
+  // A control under a node of a rack that it isn't in stands under the rack.
+  const outside = (k: Control) => { const under = k.moves && track.nodes[k.moves.node]; return !!under && under.rack !== undefined && racks.has(under.rack) && k.rack !== under.rack; };
+  type Item = { id: string; rack?: string; el: ReactNode };
+  const row: Item[] = track.nodes.map((n, i) => { const here = knobs(i, false); return { id: n.id, rack: n.rack, el: (
     <div key={n.id} data-in={n.holds ? n.id : n.inside} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
-      {rounds.filter((g) => g.to === i).map((g) => { const from = track.nodes[g.from]!; return (
-        <span key={g.id} className="back-label" style={spots[g.id]} title={g.stopped} onPointerEnter={() => point(g.id)} onPointerLeave={() => point(undefined)} onFocus={() => point(g.id)} onBlur={() => point(undefined)}>
-          <span className={g.stopped ? "dim" : undefined}>Return from {from.name}</span>
-          <Button small kind="quiet" title={g.stopped} label={`Remove: ${from.name} back into ${n.name}`} onPress={() => remove(g.id, from, n)}>Remove</Button>
-        </span>
-      ); })}
+      {returns(n, i)}
       <div data-part="chain" data-box-id={n.id}><Box {...does(n, { open: () => onBox(n.id, true) })} pick={connects.sending && connects.takes(n.id) ? "can" : undefined} name={n.name} within={boxName(n.inside)} hint={n.lack?.why ?? whyLoose(n)} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} bad={n.lack?.wrong} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} coming={track.coming?.boxes.get(n.id)} state={n.state} progress={n.progress} more={far ? 0 : n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{marked(n, false, here)}</Box></div>
-      {track.controls.map((k, c) => k.moves?.node === i && control(k, c))}
-      {n.hears && <Listens song={song} track={track} node={n} act={act} />}
+      {track.controls.map((k, c) => k.moves?.node === i && !outside(k) && control(k, c))}
+      {listens(n)}
     </div>
-  ) }; }).toSpliced(mixer, 0, { id: "mixer", is: <div key="mixer" data-part="chain" data-mixer>{end ? end(connects.mixer(track.id)) : <Box name="Mixer" pick={connects.mixer(track.id)} />}</div> });
+  ) }; });
+  row.splice(mixer, 0, { id: "mixer", el: <div key="mixer" data-part="chain" data-mixer>{end ? end(connects.mixer(track.id)) : <Box name="Mixer" pick={connects.mixer(track.id)} />}</div> });
   track.controls.forEach((k, c) => {
     if (k.moves) return;
     const last = row.findLastIndex((x) => x.id === k.inside || track.nodes.some((n) => n.id === x.id && n.inside === k.inside));
     let at = k.inside && last >= 0 ? last + 1 : row.length;
     while (at < row.length && track.controls.some((o) => o.id === row[at]!.id)) at++;
-    row.splice(at, 0, { id: k.id, is: <div key={k.id} data-in={k.inside} className="stack alone">{control(k, c)}</div> });
+    row.splice(at, 0, { id: k.id, rack: k.rack, el: <div key={k.id} data-in={k.inside} className="stack alone">{control(k, c)}</div> });
   });
+  const all = withGone(row.map((x) => ({ id: x.id, is: x })), track.lingeringBoxes ?? [], (b): Item => ({ id: b.node.id, rack: b.node.rack, el: <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div> }));
+  /** A rack with what's in it: `items` are its places in the row, which show while it's open. */
+  const rackStack = (id: string, items: Item[]) => {
+    const rack = racks.get(id)!, open = opens.open(id), coming = track.coming?.boxes;
+    const inside: Node[] = [...track.nodes, ...track.controls].filter((n) => n.rack === id), isNew = inside.length > 0 && inside.every((n) => coming?.has(n.id));
+    const waits: Waits[] = open ? [] : [
+      ...(isNew ? inside.slice(0, 1) : inside).flatMap((n) => { const who = coming?.get(n.id); return who ? [{ id: n.id, name: isNew ? rack.name : n.name, who }] : []; }),
+      ...(track.lingeringBoxes ?? []).filter((b) => b.node.rack === id).map((b) => ({ id: b.node.id, name: b.node.name, who: { who: b.leaving.who, text: b.leaving.words } })),
+    ];
+    return (
+      <div key={id} className="rack-stack">
+        <RackFrame far={far} rack={rack} open={open} onFold={(to) => opens.fold(id, to)} selected={chosen === id} {...rackState(rack, inside, open)} coming={isNew} waits={waits} track={track.colour}
+          names={inside.filter((n) => !track.nodes.some((box) => box.id === n.inside)).map((n) => n.name)}
+          menu={rackMenu(rack, () => renameRack(id), (what) => run(id, `rack ${what}`), { open, to: (to) => opens.fold(id, to) })} onPress={() => onBox(id)}
+          onSwitch={() => run(id, "rack switch")}
+          renaming={renamingRack === id} onRename={(name) => closes(name && name !== rack.name ? act.renameRack?.(id, name) : undefined, () => renameRack(undefined))}
+          knobs={<RackKnobs rack={rack} song={song} act={act} />}>
+          {items.map((x) => x.el)}
+        </RackFrame>
+        {track.controls.map((k, c) => outside(k) && track.nodes[k.moves!.node]!.rack === id && control(k, c))}
+        {!open && track.nodes.map((n, i) => n.rack === id && <Fragment key={n.id}>{returns(n, i)}{listens(n)}</Fragment>)}
+        {!open && track.controls.map((k) => k.rack === id && listens(k))}
+      </div>
+    );
+  };
+  const boxes: ReactNode[] = [], done = new Set<Item>(), seen = new Set<string>();
+  all.forEach((x, i) => {
+    if (done.has(x)) return;
+    if (x.rack === undefined || !racks.has(x.rack)) return void boxes.push(x.el);
+    // All from its first place to its last, but for what's in another rack.
+    const items = all.slice(i, all.findLastIndex((y) => y.rack === x.rack) + 1).filter((y) => y.rack === x.rack || y.rack === undefined);
+    items.forEach((y) => done.add(y));
+    seen.add(x.rack);
+    boxes.push(rackStack(x.rack, items));
+  });
+  // One with no device left may still have knobs.
+  for (const id of racks.keys()) if (!seen.has(id)) boxes.push(rackStack(id, []));
   return (
     <div ref={lane} className={"lane patch" + (connects.sending ? " sending" : "")} data-far={far || undefined} onKeyDown={plusKey}>
       {track.free && <p className="no-sound">This track has no sound yet. <Button small onPress={act.findSound}>Search sounds</Button> {plusButton}</p>}
@@ -220,7 +288,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
         {grounds.map(({ id, ...at }) => <i key={id} className="notes-ground" data-ground={id} style={at} aria-hidden />)}
         <svg className="cables" aria-hidden>{cables.map(({ back: id, ...k }, i) => { const g = rounds.find((x) => x.id === id); return <Cable key={i} {...k} state={g && (g.stopped ? (pointed === id ? "silent high" : "silent") : pointed === id ? "high" : undefined)} />; })}</svg>
         <div className="chain">
-          {withGone(row, track.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="stack"><GoesBox box={b} track={track.colour} act={act} /></div>)}
+          {boxes}
         </div>
       </div>
     </div>

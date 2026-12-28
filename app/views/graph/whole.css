@@ -32,7 +32,7 @@
 .song-devices .node:has(.renaming) { min-width: 160px; }
 /* What the macro that's pointed at moves. */
 .song-devices > [data-moved] > .node { outline: 2px solid var(--ink); outline-offset: 0; }
-.song-cards.macro .song-devices > [data-node]:not([data-moved]) { opacity: 0.4; }
+.song-cards.macro .song-devices > :is([data-node], [data-holds]):not([data-moved]) { opacity: 0.4; }
 
 .song-cables { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; pointer-events: none; }
 .song-cables path { stroke: var(--track, var(--ink)); stroke-linecap: round; }
@@ -47,3 +47,6 @@
 .song-cables circle { fill: var(--track, var(--ink)); }
 .song-cards.pointing .song-cables :is(path, circle):not(.near) { opacity: 0.1; }
 .song-cards.pointing .song-cables path.near { opacity: 1; }
+/* A rack is one device with a ring, which says it has more inside. */
+.song-devices [data-rack] > .node { box-shadow: inset 0 0 0 1.5px var(--edge); }
+.song-devices [data-rack] > .node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }

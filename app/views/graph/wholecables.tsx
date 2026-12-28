@@ -81,7 +81,7 @@ function find(all: HTMLElement, song: Song, channels: readonly Channel[], heard:
       for (const id of hears.from) {
         const of = heardAt(song, id).track, source = of && cards.get(of.id), node = lineOf(t, at);
         if (!of || of.id === t.id || !source || drawn.has(`${of.id} ${node}`)) continue;
-        const device = cards.get(t.id)?.card.querySelector(`[data-node="${node}"]`);
+        const device = cards.get(t.id)?.card.querySelector(`[data-node="${node}"], [data-holds~="${node}"]`);
         if (!device) continue;
         drawn.add(`${of.id} ${node}`);
         const q = box(device), x = 16 - (sides++ % 3) * 5, over = q.top - 4, down = q.left + 14;
@@ -124,11 +124,11 @@ export function usePointing(content: RefObject<HTMLDivElement | null>, song: Son
       const lit = new Set<Element>();
       for (const m of song.macros.filter((m) => moving.has(m.id))) for (const to of m.moves) {
         const t = to.track === "main" ? song.master : song.tracks.find((o) => o.id === to.track);
-        const device = t && all.querySelector(`.song-card[data-track="${CSS.escape(to.track)}"] [data-node="${lineOf(t, to.node)}"]`);
+        const device = t && all.querySelector(`.song-card[data-track="${CSS.escape(to.track)}"] :is([data-node="${lineOf(t, to.node)}"], [data-holds~="${lineOf(t, to.node)}"])`);
         if (device) lit.add(device);
       }
       all.classList.toggle("macro", lit.size > 0);
-      for (const e of all.querySelectorAll(".song-devices > [data-node]")) e.toggleAttribute("data-moved", lit.has(e));
+      for (const e of all.querySelectorAll(".song-devices > :is([data-node], [data-holds])")) e.toggleAttribute("data-moved", lit.has(e));
     };
     const over = (e: globalThis.PointerEvent) => { under = macro(e.target); look(); };
     const out = (e: globalThis.PointerEvent) => { if (!e.relatedTarget) { under = undefined; look(); } }; // it left the window

@@ -74,13 +74,14 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
   );
 }
 
-/** Master has no output, sends, pan or Solo: those places stay empty, so its level stands level with the others. Its devices
- *  stand beside it. */
-function MasterStrip({ song, now, act, master: m, selected, device, onPress }: Given & { master: Master; selected: boolean; device?: string }) {
+/** Master's column, here and at the right of Clips. It has no output, sends, pan or Solo: those places stay empty, so its
+ *  level stands level with the others. Its devices stand beside it. `open`: in Clips, where its name opens and shuts the
+ *  panel, whether it's open on Master. */
+export function MasterStrip({ song, now, act, master: m, selected, open, device, onPress }: Given & { master: Master; selected: boolean; open?: boolean; device?: string }) {
   const connects = useConnects();
   return (
-    <div className="mx-column mx-master">
-      <button type="button" className="mx-name" aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
+    <div className="mx-column mx-master" data-drop-track="main">
+      <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
       <div className="mx-level"><Level name="Master level" value={m.level} at={m.levelAt} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
       <Devices song={song} act={act} master={m} chosen={device} onPress={(id) => onPress("main", id)} />

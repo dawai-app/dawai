@@ -51,7 +51,7 @@ export function Sound(p: TabPart) {
     if (document.activeElement === document.body) shown.current?.querySelector<HTMLElement>("[data-item]")?.focus();
   });
   if (node) return <BoxPanel song={song} track={track} node={node} act={act} take={moves.current} chooses={chooses.current} first={asked.current} onClose={() => { moves.current = true; asked.current = undefined; choose({ box }); }} />;
-  return <div ref={shown} style={{ display: "contents" }}><Patch barEnd={p.barEnd} placed={placed} onPlaced={setPlaced} onMoved={(to, box) => openSound(p.open, to, { box, keys: true })} song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel, choosing) => { chooses.current = !!choosing; moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
+  return <div ref={shown} style={{ display: "contents" }}><Patch barEnd={p.barEnd} kept={p.kept} placed={placed} onPlaced={setPlaced} onMoved={(to, box) => openSound(p.open, to, { box, keys: true })} song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel, choosing) => { chooses.current = !!choosing; moves.current = !!panel; asked.current = undefined; choose({ box, panel }); }} /></div>;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */

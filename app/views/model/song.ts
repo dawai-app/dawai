@@ -5,7 +5,7 @@ import type { TimeMap } from "../../time/map.ts";
 import type { NoteActs } from "../notes.ts";
 import type { ClipActs, Put } from "../picked.ts";
 import type { NoteTool, Module, PlaceFor, GraphActs } from "./graph.ts";
-import type { Macro, MoveTarget, RackActs } from "./racks.ts";
+import type { Macro, MoveTarget, RackActs, Rack } from "./racks.ts";
 import type { Master, MixerActs } from "./mixer.ts";
 import type { Sample, Sound, FromFolder, Given, Tail, BrowserActs } from "./browser.ts";
 import type { Clip, Track, Changed } from "./track.ts";
@@ -63,6 +63,7 @@ export interface Song {
   rows?: { id: string; name: string }[]; // of the Clips grid, top first
   master?: Master;
   macros: Macro[];
+  racks?: readonly Rack[];
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;

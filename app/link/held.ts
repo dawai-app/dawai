@@ -159,7 +159,7 @@ export type Heard = Pick<Moved, "set" | "field" | "now">;
 /** A request that got its answer, and what its new things are called now. */
 export interface Answered { ask: number; ids?: Record<MadeUp, Id> }
 
-const NAMES = ["in", "row", "from", "to", "node", "on"]; // the fields that can hold another record's id
+const NAMES = ["in", "row", "from", "to", "node", "on", "rack"]; // the fields that can hold another record's id
 const id = (x: unknown): x is Ref => typeof x === "string" && /^(\?.*|main|song|[a-z]\d+)$/.test(x);
 
 /** The records that this one names. A clip's `from` is a time, and a player's or a node's `on` can be yes or no. What a
