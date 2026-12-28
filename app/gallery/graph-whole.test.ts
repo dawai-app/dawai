@@ -49,7 +49,7 @@ test("tracks that others go into stand to their right, Master last, with thick o
   await title(page, "Room").focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
-  assert.deepEqual((await cables(page)).filter((c) => c.endsWith("bright")), ["out Room>Master bright", "out Perc>Room bright", "send Bass>Room bright"]);
+  assert.deepEqual((await cables(page)).filter((c) => c.endsWith("bright")), ["out Perc>Room bright", "out Room>Master bright", "send Bass>Room bright"]);
   // Arrows go along a track's devices.
   await title(page, "Perc").focus();
   await page.keyboard.press("Tab");
