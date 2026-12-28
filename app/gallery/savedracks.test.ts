@@ -37,7 +37,8 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
   await showBrowser(page);
   await racksTab(page).click();
   await row(page, 3).waitFor();
-  assert.deepEqual(await headings(page), ["Instruments", "Effects", "Can’t be used"]);
+  // Under Effects, where Add would put one is said too.
+  assert.deepEqual((await headings(page)).map((h) => h.split("\n")[0]), ["Instruments", "Effects", "Can’t be used"]);
   assert.match(await row(page, 4).innerText(), /Wide echo\s*Delay, Width.*by Moss/s);
   assert.match(await row(page, 8).innerText(), /Needs a newer dawai/);
   assert.match(await row(page, 9).innerText(), /Can’t be read/);
@@ -154,19 +155,19 @@ test("a rack held over the song says where it would go, and a drop between two d
   assert.match(await ghost(page).innerText(), /To Master/);
   await letGo(page);
   // Its sound is in the rack now: the whole rack goes.
-  await pretend(page, (p) => { const saw = [...p.song.values()].find((t) => t.kind === "node" && t.is === "saw")!, rack = [...p.song.values()].find((t) => t.kind === "rack")!; p.by("a2", { set: saw.id, field: "rack", now: rack.id }); });
+  await page.evaluate(({ saw, growl }) => (window as unknown as Its).pretend.by("a2", { set: saw, field: "rack", now: growl }), ids);
   await hold(page, 3, page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name: "Bass", exact: true }));
   await ghost(page).filter({ hasText: "Replaces Growl on Bass" }).waitFor();
   await letGo(page);
-  await pretend(page, (p) => { const saw = [...p.song.values()].find((t) => t.kind === "node" && t.is === "saw")!; p.by("a2", { set: saw.id, field: "rack" }); });
+  await page.evaluate(({ saw }) => (window as unknown as Its).pretend.by("a2", { set: saw, field: "rack" }), ids);
   assert.deepEqual(await steps(page), [], "nothing is sent while it's held, or let go with Escape");
   // Before the Filter, so after the Saw.
-  const filter = page.locator(`.patch [data-part="chain"][data-box-id="${ids.filter}"] > .node`), saw = await pretend(page, (p) => [...p.song.values()].find((t) => t.kind === "node" && t.is === "saw")!.id);
+  const filter = page.locator(`.patch [data-part="chain"][data-box-id="${ids.filter}"] > .node`);
   await hold(page, 4, filter, 0.1);
   await page.locator(".move-line").waitFor();
   assert.match(await ghost(page).innerText(), /To Bass/);
   await page.mouse.up();
   await answered(page);
-  assert.deepEqual(await steps(page), [{ do: "add_sound", saved: 4, as: "?new", to: ids.bass }, { do: "move_rack", id: "?new", after: saw }]);
+  assert.deepEqual(await steps(page), [{ do: "add_sound", saved: 4, as: "?new", to: ids.bass }, { do: "move_rack", id: "?new", after: ids.saw }]);
   assert.deepEqual(faults, []);
 });
