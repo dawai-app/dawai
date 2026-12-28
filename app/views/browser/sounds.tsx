@@ -80,11 +80,11 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     };
     if (i.file) {
       // It's read first. Why it didn't come stands under its row, and the folders keep that.
-      const got = await folders!.add(i.file.sound, i.name, at, instead);
+      const got = await folders!.add(i.file.sound, i.name, at, instead, drop?.row);
       if (got?.id) landed(got.id);
       return;
     }
-    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at, instead, drop?.place);
+    const made = await act.addSound(i.what as Exclude<Heard, { in_folder: number }>, at, instead, drop?.place, drop?.row);
     if (made?.wrong) setRefused({ row, text: `${made.wrong} Nothing was ${instead ? "changed" : "added"}.` });
     else if (made?.id) landed(made.id);
   };
@@ -101,7 +101,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     if (!i || i.file?.only_online || row.querySelector("[data-coming]")) return;
     carry(e, {
       name: i.name, begin: () => now.current.hush(),
-      aim: (pointer) => aimFor(now.current.song, i.group === "Effects", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
+      aim: (pointer) => aimFor(now.current.song, i.group === "Effects" ? "effect" : i.group === "This song" || i.file ? "sample" : "instrument", pointer, (drop) => void now.current.add(i, drop.instead, drop)),
     });
   };
   const asked = act.find && text.trim() ? text : undefined;
