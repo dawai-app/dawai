@@ -234,7 +234,7 @@ test("a sample on an empty slot of a track with no sound gives the track the sam
   assert.deepEqual(clip!.steps, [{ do: "put_clip", as: "?clip", name: "Chant", loop: 4 * Math.ceil(beats / 4), from: 0, notes: [{ at: 0, pitch: 57, len: beats, vel: 96 }], to: { in: vox, row: rows[0] ?? "new" } }]);
   await empty.getByText("Chant").waitFor();
   // A length that's a hair over one bar is one bar.
-  await hold(page, panel(page).locator(`#sound-${brk}`), slot(page, vox, 1));
+  await hold(page, panel(page).locator(`#sound-${brk}`), empty);
   // It has a sound now.
   assert.match(await ghost(page).innerText(), /Replaces the sound on Vox/);
   await page.keyboard.press("Escape");
