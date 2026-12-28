@@ -185,6 +185,8 @@ test("with two outputs a menu asks which it's instead of", async () => {
   await page.evaluate(({ saw, duck }) => (window as unknown as Its).pretend.by("a2", { make: { id: "n950", kind: "cable", from: saw, to: duck, into: "sound" } } as never), inRack);
   await answered(page);
   const before = (await asked(page)).length;
+  // The stand-in gives the new cable an id of its own.
+  const toDuck = await page.evaluate(({ saw, duck }) => [...(window as unknown as Its).pretend.song.values()].find((t) => t.kind === "cable" && t.from === saw && t.to === duck)!.id, inRack);
   await pull(page, soundRing(page), page.locator("[data-mixer]"));
   await page.mouse.up();
   const menu = page.getByRole("menu").filter({ hasText: "Add send" });
@@ -195,7 +197,7 @@ test("with two outputs a menu asks which it's instead of", async () => {
   await menu.getByRole("menuitem", { name: "Instead of Duck" }).press("Enter");
   await answered(page);
   const steps = (await asked(page)).slice(before);
-  assert.ok(steps.some((s) => (s as { remove?: string }).remove === "n950"));
+  assert.ok(steps.some((s) => (s as { remove?: string }).remove === toDuck));
   assert.deepEqual(faults, []);
 });
 
