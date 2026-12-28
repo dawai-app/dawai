@@ -71,12 +71,13 @@ export function knobCables(within: HTMLElement, rack: Rack, devices: readonly No
 }
 
 /** A rack's menu. `fold`: nothing where a rack has no frame to open, as in the whole song. */
-export function rackMenu(rack: Rack, rename: () => void, run: (does: RackDoes) => void, fold?: { open: boolean; to: (open: boolean) => void; addKnob: () => void }): MenuItem[] {
+export function rackMenu(rack: Rack, rename: () => void, run: (does: RackDoes) => void, fold?: { open: boolean; to: (open: boolean) => void; addKnob: () => void }, save?: () => void): MenuItem[] {
   return [
     ...(fold ? [{ name: fold.open ? "Fold" : "Open", keys: "↩", onPress: () => fold.to(!fold.open) }, { name: "Add a knob", onPress: fold.addKnob }] : []),
     { name: "Rename", keys: "⌘R", onPress: rename },
     { name: rack.off ? "Switch on" : "Switch off", keys: "0", onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", onPress: () => run("duplicate") },
+    ...(save ? [{ name: "Save to browser", onPress: save }] : []),
     { name: "Ungroup", onPress: () => run("ungroup") },
     { name: "Remove", keys: "⌫", onPress: () => run("remove") },
   ];
