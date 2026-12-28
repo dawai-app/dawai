@@ -52,6 +52,9 @@ export interface BrowserActs {
   renameSample?: (id: string, name: string) => Wrong | Promise<Wrong>;
   /** Takes a recording out of the song. `wrong`: why it stays, such as what plays it. `gone`: it's out. */
   removeSample?: (id: string) => Promise<{ wrong?: string; gone?: boolean } | void>;
+  /** "Save to browser", and taking a saved rack out again. Only from a dawai that saves racks. */
+  saveRack?: (rack: string) => void;
+  removeSavedRack?: (saved: number) => Promise<{ wrong?: string; gone?: boolean } | void>;
 }
 
 /** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that

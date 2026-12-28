@@ -28,7 +28,7 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   assert.equal(await panel.getByRole("button", { name: /^Remove / }).count(), 0);
   await panel.getByRole("button", { name: "+ Map to…" }).focus();
   await page.keyboard.press("Enter");
-  await page.locator(".pickbar", { hasText: "Pick what LFO should move" }).waitFor();
+  await page.locator(".about-bar.ask", { hasText: "Map LFO: click a knob." }).waitFor();
   await threshold.focus();
   await page.keyboard.press("Enter");
   await answered(page);
