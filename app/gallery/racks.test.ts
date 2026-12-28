@@ -541,7 +541,8 @@ test("with a rack or a device in one chosen, the views change and the rack goes,
     await page.locator(`.song-card [data-box-id="${ids.glue}"] [data-item]`).click();
     await rack(page, ids.glue).waitFor();
     await leaves(page);
-    await rack(page, ids.glue).waitFor({ state: "detached" });
+    // The graph that was asked for the rack is gone: the large one, or with another track that rack.
+    await (how === "to another track" ? rack(page, ids.glue) : page.locator(".graph-main")).waitFor({ state: "detached" });
     await stays(at, `from its card, ${how}`);
   }
   const takenApart = ({ eq, echo, dirt, space, growl }: Ids) => {
