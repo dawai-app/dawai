@@ -107,12 +107,13 @@ impl OpenSong {
         let racks = racks.ok_or("this dawai has no saved racks")?;
         let nodes = self.stage.song().records().nodes().clone();
         let comes = racks.comes(sound.sound).map_err(not_heard);
-        let comes = comes.and_then(|comes| match comes.rack.about(&nodes).0 {
-            RackSort::Instrument => Ok(comes),
-            _ => Err(no(
-                "This rack makes no sound by itself",
-                "Add it to a track to hear it",
-            )),
+        let comes = comes.and_then(|comes| {
+            let sort = comes.rack.about(&nodes).0;
+            let not = "This rack makes no sound by itself";
+            match sort {
+                RackSort::Instrument => Ok(comes),
+                _ => Err(no(not, "Add it to a track to hear it")),
+            }
         });
         let comes = match comes {
             Ok(comes) => comes,

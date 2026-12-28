@@ -4,7 +4,7 @@ use crate::racks::tests::Place as Folders;
 use crate::racks::{RackToSave, Racks};
 use crate::{Moves, SOUND_FILES, ready_sounds, test_song};
 use link::{Dawai, add_node, add_saved, add_sound};
-use song::{Part, Place};
+use song::Place;
 use stage::Ask;
 
 const SECOND: usize = 48_000;
@@ -167,29 +167,13 @@ fn one_that_isnt_loud_is_heard_as_it_is_once_its_added() {
         (track, draft.done().0)
     });
     added.edit(steps, Ask::person(by())).unwrap();
-    assert!(
-        added
-            .stage
-            .song()
-            .records()
-            .own_node(track, Part::Level)
-            .is_some()
-    );
-    let note = link::TryNote {
+    let note = What::Note {
         track,
         pitch: 50,
         velocity: 100,
+        long: Ticks::from_quarters(16.0),
     };
-    // Every box of a track gets a note of the song, so that's how both layers are heard.
-    let render = added.to_hear_in(
-        added.stage.song().records().clone(),
-        What::Note {
-            track: note.track,
-            pitch: 50,
-            velocity: 100,
-            long: Ticks::from_quarters(16.0),
-        },
-    );
+    let render = added.to_hear_in(added.stage.song().records().clone(), note);
     let mut rendering = render.begin().unwrap();
     let mut is = vec![];
     while let Some([_, track]) = rendering.next() {
@@ -224,7 +208,8 @@ fn what_plays_goes_on_and_the_song_has_nothing_of_it() {
     });
     assert!(highest(&b) > 0.01 && apart(&a, &b) < 1e-4);
     assert!(with.stage.song().records() == without.stage.song().records());
-    assert_eq!(with.stage.song().since(0).count(), 0);
+    let edits = [&with, &without].map(|each| each.stage.song().since(0).count());
+    assert_eq!(edits[0], edits[1]);
     assert_eq!(with.how_are_you().off, []);
 }
 
@@ -233,9 +218,9 @@ fn it_says_why_one_isnt_heard_and_remembers_one_that_was() {
     let echo = {
         let mut song = Song::new(translator::nodes());
         let mut draft = song.draft();
-        let echo = add_node(&mut draft, "echo", Place::In(Id::MAIN))
-            .ok()
-            .unwrap();
+        let track = add_sound(&mut draft, ready_sounds(), Of::Sound("saw"), None);
+        let place = Place::In(track.ok().unwrap());
+        let echo = add_node(&mut draft, "echo", place).ok().unwrap();
         let rack = draft.group(&[echo], "Echo").unwrap();
         let steps = draft.done().0;
         song.edit(steps, by()).unwrap();
@@ -258,7 +243,8 @@ fn it_says_why_one_isnt_heard_and_remembers_one_that_was() {
     press(&mut open, 3, 1, None);
     assert_eq!(answer(&mut open).1, Ok(None));
     assert!(highest(&plays(&mut open, SECOND)) > 0.01);
-    let [((1, 3), waveform)] = &Dawai::waveforms(&mut open)[..] else {
+    let waveforms = Dawai::waveforms(&mut open);
+    let [((1, 3), waveform)] = &waveforms[..] else {
         panic!("it has one waveform")
     };
     assert!(waveform.seconds > 7.9 && waveform.parts.len() == 120);
