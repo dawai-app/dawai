@@ -114,6 +114,7 @@ const TAKES = [
   "racks",
   "chosen",
   "here",
+  "your_name",
 ];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
@@ -126,6 +127,9 @@ export class Pretend {
   version = 1;
   run = "run 1";
   takes = TAKES;
+  yourName = "Ana";
+  /** Why the name can't be written, if it can't. */
+  nameUnwritten: string | undefined;
   /** It can't be reached. */
   down = false;
   secret = "secret";
@@ -429,6 +433,7 @@ export class Pretend {
       is: "whole",
       number,
       recording: this.recording,
+      your_name: this.yourName,
       song: [...this.song.values()],
       people,
       waiting,
@@ -538,6 +543,11 @@ export class Pretend {
     if (m.is === "record") {
       this.records(m.set === "on" ? { by: "p1", writing: [] } : null);
       return this.say(done({ is: "answer", ask: m.ask, ...(m.set === "off" && { recorded: [], ...this.wrote }) }));
+    }
+    if (m.is === "your_name") {
+      if (this.nameUnwritten) return this.say(done({ is: "refused", ask: m.ask, wrong: this.nameUnwritten }));
+      if (m.name.trim() !== this.yourName) this.say({ is: "your_name", your_name: (this.yourName = m.name.trim()) });
+      return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));

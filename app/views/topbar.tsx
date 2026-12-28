@@ -11,6 +11,7 @@ import { drawn, notYet, type Act, type Now, type Saved, type Song, type Track, t
 import { Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";
 import { Volume } from "./volume.tsx";
+import { YourName } from "./yourname.tsx";
 
 /** Where it is, in bars and beats, and the time from the song's start to there by its own tempos. */
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -61,7 +62,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       <span className="spacer" />
       {!none && volume && <span className="listening" {...switchedOff(off)}><Volume volume={volume} act={act} /></span>}
-      <Names people={song.people} about={(who) => <About who={who} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} />
+      <Names people={song.people} says={(who) => (who.shape === 0 ? "Your name in songs" : undefined)} about={(who) => <About who={who} name={song.yourName} off={off} save={act.yourName} onConnect={act.connect && song.people.some((p) => p.oldKey && p.name === who.name) ? () => onConnecting(true) : undefined} />} />
       <span className="agent-icons">
         {act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />}
         {!none && <span className="autoback" {...switchedOff(off)}><AllBack off={song.off ?? []} onPress={act.allBack} /></span>}
@@ -232,10 +233,10 @@ const NotHeard = ({ playing }: { playing: boolean }) => (
   </Popover>
 );
 
-/** What a name in the top bar opens. */
-/** `onConnect`: it can't reach dawai since you made a new key. */
-function About({ who, onConnect }: { who: Person; onConnect?: () => void }) {
+/** What a name in the top bar opens. `name`: the one that goes with your songs. `onConnect`: it can't reach dawai since you made a new key. */
+function About({ who, name, off, save, onConnect }: { who: Person; name?: string; off: boolean; save: Act["yourName"]; onConnect?: () => void }) {
   if (onConnect) return <><Who who={who} /><span>Can’t reach dawai since you made a new key.</span><Button small onPress={onConnect}>Connect again</Button></>;
-  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
+  if (who.shape === 0) return <><Who who={who} />{name !== undefined && <YourName name={name} off={off} save={save} />}</>;
+  const now = { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
   return <><Who who={who} /><span>{now}</span></>;
 }

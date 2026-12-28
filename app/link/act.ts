@@ -572,6 +572,16 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       } }),
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
     }),
+    // The name from the news, which comes before the answer: dawai takes spaces off both ends.
+    ...(takes.has("your_name") && { yourName: (name: string) => {
+      const was = dawai.known().yourName;
+      return ask("your_name", { name }).then((o) => {
+        if (o.is === "refused") return `${o.why.field === "name" ? "" : "Your name wasn’t changed. "}${curly(reason(o.why))}`;
+        const now = dawai.known().yourName;
+        if (o.is !== "done") tell(o, { name: "Your name", done: "changed", doing: "changing" });
+        else if (now !== was) say({ id: "your name", text: `Your name is now “${now}”. Other songs get it when you open them.` });
+      });
+    } }),
     ...(takes.has("new_key") && { newKey: () => ask("new_key", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };

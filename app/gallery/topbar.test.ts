@@ -133,3 +133,57 @@ test("under the bars and beats, the time there by the song's own tempos: after a
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("your name is under \"You\": Return and leaving save it, Escape puts it back, and what couldn't be saved stays typed", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  const panel = page.getByRole("dialog", { name: "You" }), field = panel.getByRole("textbox", { name: "Your name" });
+  const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "your_name" ? [m.name] : [])));
+  const you = page.locator(".people").getByRole("button", { name: "You" });
+  assert.equal(await you.getAttribute("data-hint"), "Your name in songs");
+  await you.press("Enter");
+  await field.and(page.locator(":focus")).waitFor();
+  assert.equal(await field.inputValue(), "Ana");
+  // What dawai calls it, without the spaces, is what's said.
+  await field.fill("  Robin ");
+  await field.press("Enter");
+  await page.locator(".notice", { hasText: "Your name is now “Robin”. Other songs get it when you open them." }).waitFor();
+  assert.equal(await field.inputValue(), "Robin");
+  // The same again, an empty one and Escape ask nothing.
+  await field.fill("Robin ");
+  await field.press("Enter");
+  await field.fill(" ");
+  await field.press("Enter");
+  await panel.getByText("Type a name.").waitFor();
+  assert.deepEqual(await problems(page), []);
+  await field.focus();
+  await field.press("Escape");
+  assert.equal(await field.inputValue(), "Robin");
+  assert.equal(await panel.isVisible(), true);
+  assert.deepEqual(await asked(), ["  Robin "]);
+  // Another window's change shows, but not over what's being typed.
+  const elsewhere = (name: string) => page.evaluate((n) => { const p = (window as unknown as Its).pretend; p.say({ is: "your_name", your_name: (p.yourName = n) }); }, name);
+  await elsewhere("Kim");
+  await page.waitForFunction(() => document.querySelector<HTMLInputElement>(".your-name input")!.value === "Kim");
+  await field.fill("Sam");
+  await elsewhere("Lou");
+  await settled(page);
+  assert.equal(await field.inputValue(), "Sam");
+  // It can't be written: leaving saves too.
+  await pretend(page, (p) => { p.nameUnwritten = "The disk is full"; });
+  await field.press("Tab");
+  await panel.getByText("Your name wasn’t changed. The disk is full.").waitFor();
+  assert.equal(await field.inputValue(), "Sam");
+  assert.equal((await asked()).at(-1), "Sam");
+  // Not reached: the field is off.
+  await pretend(page, (p) => { p.cut(true); });
+  await panel.locator(".your-name[inert]").waitFor();
+  assert.deepEqual(faults.filter((f) => !/ERR_|connect/i.test(f)), []);
+  await gallery.done(page);
+  // A dawai that can't change it: only shown.
+  const old = await gallery.open("view=Song&pretend");
+  await pretend(old.page, (p) => { p.takes = p.takes.filter((t) => t !== "your_name"); p.cut(); });
+  await old.page.locator(".people").getByRole("button", { name: "You" }).press("Enter");
+  await old.page.getByRole("dialog", { name: "You" }).getByText("Ana", { exact: true }).waitFor();
+  assert.equal(await old.page.getByRole("textbox", { name: "Your name" }).count(), 0);
+  await gallery.done(old.page);
+});
