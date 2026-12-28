@@ -58,18 +58,20 @@ test("Shift-click selects and lets go, a drag with Shift turns finely, and Escap
   assert.deepEqual(await selected(page), [], "and a press on what isn't selected let all go");
   await shift(energy);
   await shift(dirt);
+  assert.equal((await selected(page)).length, 2);
   await page.keyboard.press("Escape");
-  assert.deepEqual(await selected(page), []);
+  assert.deepEqual(await selected(page), [], "Escape");
   await shift(energy);
   await shift(dirt);
   await page.locator(".about-bar").click({ position: { x: 1200, y: 14 } });
   assert.equal((await selected(page)).length, 2, "the bar is where Remove and Deselect are");
-  await page.locator(".road, main.view").first().click({ position: { x: 5, y: 5 } });
-  assert.deepEqual(await selected(page), []);
+  await page.locator("main.view").click({ position: { x: 5, y: 5 } });
+  assert.deepEqual(await selected(page), [], "a click elsewhere");
   await shift(energy);
   await shift(dirt);
+  await page.mouse.move(700, 500);
   await bar(page).getByRole("button", { name: "Deselect" }).click();
-  assert.deepEqual(await selected(page), []);
+  assert.deepEqual(await selected(page), [], "Deselect");
   assert.deepEqual(faults, []);
 });
 
@@ -139,6 +141,10 @@ test("by keyboard, with \"Select\" in the menu, and \"Remove 2\" there deletes a
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await page.mouse.move(700, 500);
   assert.deepEqual(await problems(page), []);
+  // The check presses Escape, among other keys, and that lets all go.
+  await page.keyboard.press("Escape");
+  await choose(pinned, "Select");
+  await choose(energy, "Select");
   const before = (await asked(page)).length;
   await choose(energy, "Remove 2");
   const since = (await asked(page)).slice(before);
