@@ -62,9 +62,10 @@ test("Remove takes it out at once, and Undo in the notice puts it back", async (
   await says(page, "Removed Wide echo from the browser.");
   await answered(page);
   assert.equal(await row(page, 4).count(), 0);
-  assert.deepEqual(await problems(page), []);
+  // Before `problems`, which closes a notice.
   await page.locator(".notice").getByRole("button", { name: "Undo" }).click();
   await row(page, 4).waitFor();
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual((await asked(page)).filter((is) => is.endsWith("_rack")), ["remove_rack", "bring_back_rack"]);
   // A refusal stands under the row.
   await pretend(page, (p) => { p.refusal = { wrong: "The disk is full", fix: "Make room" }; });
