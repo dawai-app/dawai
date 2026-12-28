@@ -4,11 +4,11 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { theGallery } from "./open.ts";
-import { answered, pretend, says, type Its } from "./pretending.ts";
+import { answered, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 /** The values of each change that's been asked for. */
-const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps.map((s) => ("set" in s ? s.now : s))] : m.is === "turn" || m.is === "let_go" ? [m.all.map((s) => s.now)] : []))) as Promise<unknown[][]>;
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps.map((s) => ("set" in s ? s.now : s))] : m.is === "turn" || m.is === "let_go" ? [m.all.map((s) => ("now" in s ? s.now : s))] : []))) as Promise<unknown[][]>;
 /** An agent sets the level of each of these tracks, in dB. */
 const levels = async (page: Page, set: Record<string, number>) => {
   await page.evaluate((set) => {
