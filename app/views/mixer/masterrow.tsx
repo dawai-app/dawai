@@ -16,7 +16,7 @@ export function MasterRow({ part: { song, now, act }, master: m, selected, open,
   part: Pick<Part, "song" | "now" | "act">; master: Master; selected: boolean; open: boolean; chosen?: string; onOpen: (device?: string) => void }) {
   const connects = useConnects();
   return (
-    <section className={"song-master" + (selected ? " selected" : "")} aria-label="Master">
+    <section className={"master-row" + (selected ? " selected" : "")} aria-label="Master">
       <div className="pair-row">
         <div className="master-head">
           {selected && <i className="master-mark" />}

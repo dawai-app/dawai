@@ -10,7 +10,7 @@ import { answered, pretend } from "./pretending.ts";
 const gallery = theGallery(), ids = mixing();
 const open = async (more = "lowmixing") => {
   const it = await gallery.open(`view=Song&pretend=${more}`);
-  await it.page.locator(".song-master").waitFor();
+  await it.page.locator(".master-row").waitFor();
   await answered(it.page);
   return it;
 };
@@ -100,9 +100,10 @@ test("Master is the last row, stays in sight, and opens below from its name or a
   const { page, faults } = await open();
   await page.setViewportSize({ width: 1080, height: 600 });
   await answered(page);
-  const row_ = page.locator(".song-master"), name = button(page, "Master: show its sound"), panel = page.locator(".editor");
+  const row_ = page.locator(".master-row"), name = button(page, "Master: show its sound"), panel = page.locator(".editor");
   const inSight = () => row_.evaluate((e) => { const a = e.getBoundingClientRect(), b = e.closest(".song")!.getBoundingClientRect(); return Math.round(b.bottom - a.bottom); });
   assert.equal(await inSight(), 0);
+  assert.equal(await row_.evaluate((e) => e.getBoundingClientRect().height), 57, "a line high, under its edge");
   await page.locator(".song").evaluate((e) => (e.scrollTop = e.scrollHeight));
   await settled(page);
   assert.equal(await inSight(), 0);
