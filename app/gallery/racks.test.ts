@@ -418,9 +418,9 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     await settled(page);
     assert.deepEqual(await problems(page), []);
 
-    await page.evaluate(() => (window as unknown as Its).pretend.by("a2", { set: "k950" as never, field: "on", now: false as never }));
+    await page.evaluate((glue) => (window as unknown as Its).pretend.by("a2", { set: glue, field: "on", now: false }), glue);
     await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
-    await page.evaluate(() => (window as unknown as Its).pretend.fails("n950" as never));
+    await page.evaluate((filter) => (window as unknown as Its).pretend.fails(filter), filter);
     const broke = list.getByRole("button", { name: "Warm glue, rack, Failed, switched off, with EQ, Filter", exact: true });
     await broke.waitFor();
     assert.equal(await broke.getAttribute("class"), "bad");
@@ -428,7 +428,7 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     assert.deepEqual(await problems(page), []);
 
     await broke.click();
-    const below = page.locator(`.editor section[data-rack][data-box-id="k950"]`);
+    const below = page.locator(`.editor section[data-rack][data-box-id="${glue}"]`);
     await below.waitFor();
     await below.locator('.rack-name[aria-pressed="true"]').waitFor();
     assert.equal(await broke.getAttribute("aria-pressed"), "true");
