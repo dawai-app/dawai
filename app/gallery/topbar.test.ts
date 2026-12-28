@@ -154,8 +154,8 @@ test("your name is under \"You\": Return and leaving save it, Escape puts it bac
   await field.fill(" ");
   await field.press("Enter");
   await panel.getByText("Type a name.").waitFor();
-  assert.deepEqual(await problems(page), []);
-  await field.focus();
+  assert.deepEqual(await problems(page), []); // it shuts the panel
+  await you.press("Enter");
   await field.press("Escape");
   assert.equal(await field.inputValue(), "Robin");
   assert.equal(await panel.isVisible(), true);
@@ -174,6 +174,10 @@ test("your name is under \"You\": Return and leaving save it, Escape puts it bac
   await panel.getByText("Your name wasn’t changed. The disk is full.").waitFor();
   assert.equal(await field.inputValue(), "Sam");
   assert.equal((await asked()).at(-1), "Sam");
+  await pretend(page, (p) => { p.nameUnwritten = undefined; });
+  await field.press("Enter");
+  await page.locator(".notice", { hasText: "Your name is now “Sam”." }).waitFor();
+  assert.equal(await panel.locator(".problem").count(), 0);
   // Not reached: the field is off.
   await pretend(page, (p) => { p.cut(true); });
   await panel.locator(".your-name[inert]").waitFor();

@@ -18,6 +18,7 @@ export function YourName({ name, off, save }: { name: string; off: boolean; save
     if (to === name) return type(undefined);
     if (sending.current === to) return; // Return, and then leaving before the answer
     sending.current = to;
+    setProblem(undefined);
     void Promise.resolve(save(to)).then((wrong) => {
       sending.current = undefined;
       // What was typed since stays.
