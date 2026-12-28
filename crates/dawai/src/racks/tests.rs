@@ -43,7 +43,7 @@ impl Place {
         let folder = folder::open(&self.0.join("own")).unwrap();
         let racks = Racks::new(&folder, free);
         assert_eq!(racks.list(), None);
-        let _ = racks.0.disk();
+        drop(racks.0.disk());
         (racks, folder)
     }
 
