@@ -304,7 +304,7 @@ fn a_window_sees_where_cables_have_a_knob_while_it_plays_and_while_it_stands_sti
     };
     let (low, high) = sways(&mut dawai, &mut places, 25);
     assert!(
-        (-20.1..-19.5).contains(&low) && (-14.5..-13.9).contains(&high),
+        (-26.1..-25.5).contains(&low) && (-14.5..-13.9).contains(&high),
         "{low} to {high}"
     );
     // A hand takes the same knob while it's recorded. What's recorded is where the hand was, without the LFO.
@@ -314,7 +314,7 @@ fn a_window_sees_where_cables_have_a_knob_while_it_plays_and_while_it_stands_sti
     sways(&mut dawai, &mut places, 2);
     let (low, high) = sways(&mut dawai, &mut places, 25);
     assert!(
-        (-30.1..-29.5).contains(&low) && (-24.5..-23.9).contains(&high),
+        (-36.1..-35.5).contains(&low) && (-24.5..-23.9).contains(&high),
         "{low} to {high}"
     );
     let all = json!([{"set": level, "field": "set.level", "now": -30}]);

@@ -3328,7 +3328,7 @@ fn where_cables_have_settings_is_told_once_each_time_it_changes_while_the_song_s
         desk.does(move |dawai| dawai.swings = swings);
         desk.sounds(&[])
     };
-    let told = |hz: f64| json!({"n5": {"cutoff": [640.2, hz]}, "n6": {"pan": [0.0, 0.06254]}});
+    let told = |hz: f64| json!({"n5": {"cutoff": [640.2, hz]}, "n6": {"pan": [0.0, 0.0625]}});
     // It takes a moment until the second connection is known.
     while !desk.sounds(&[(Id::new(Kind::Track, 10), [0.5; 2])]) {}
     looks(2_209.6);

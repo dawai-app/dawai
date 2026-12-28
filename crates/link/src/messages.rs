@@ -1240,10 +1240,11 @@ pub fn readings(all: &[Reading]) -> Map<String, Json> {
     by_node(all, |x| (x * 10.0).round() / 10.0 + 0.0)
 }
 
-/// `{"n5": {"cutoff": [640.2, 2210]}}`, to four digits: a cutoff has thousands, and a length in beats can be 0.06.
+/// `{"n5": {"cutoff": [640.2, 2210]}}`, to four digits, and at most four behind the point: a cutoff has thousands, and a
+/// length in beats can be 0.0625.
 pub fn swings(all: &[Reading]) -> Map<String, Json> {
     by_node(all, |x| {
-        let digits = x.abs().max(0.001).log10().floor() as i32;
+        let digits = x.abs().max(0.1).log10().floor() as i32;
         let each = 10f64.powi(3 - digits);
         (x * each).round() / each + 0.0
     })
