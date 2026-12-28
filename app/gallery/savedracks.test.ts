@@ -182,6 +182,8 @@ test("a press on an instrument rack plays it for as long as its waveform says, a
   await row(page, 3).locator(".says", { hasText: "Playing" }).waitFor();
   await answered(page);
   assert.deepEqual(await heard(page), [3]);
+  const said = (await row(page, 3).locator(".says").boundingBox())!, add = (await row(page, 3).getByRole("button", { name: "Add Growl" }).boundingBox())!;
+  assert.ok(said.x + said.width <= add.x, "“Playing” is whole, left of the buttons");
   assert.deepEqual(await problems(page), []);
   await pretend(page, (p) => {
     const note = p.heard.flatMap((m) => (m.is === "try_sound" ? [m.note] : [])).at(-1)!;
