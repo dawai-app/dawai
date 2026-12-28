@@ -25,7 +25,6 @@ use std::thread;
 
 mod for_agents;
 mod for_windows;
-pub(crate) use for_windows::Comes;
 
 const RACKS: &str = "racks";
 /// In each rack's own folder.
