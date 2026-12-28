@@ -1203,6 +1203,16 @@ fn several_numbers_of_one_sort_are_told_as_that() {
     };
     let macros = ["Energy", "Dark"].map(|name| node(Place::In(Id::SONG), "hand", name));
     let devices = [0, 1].map(|i| node(Place::In(tracks[i]), "wobbler", "It"));
+    let sends = [0, 1, 2].map(|i| {
+        let send = AddSend {
+            from: tracks[i],
+            to: tracks[3],
+            name: "Echo".into(),
+            level: Some(-12.0),
+            tap: None,
+        };
+        draft.send(send).unwrap().unwrap()
+    });
     let steps = draft.done().0;
     song.edit(steps, by("anna")).unwrap();
     let levels = tracks.map(|track| song.records().own_node(track, Part::Level).unwrap());
@@ -1225,6 +1235,11 @@ fn several_numbers_of_one_sort_are_told_as_that() {
     assert_eq!(says(&four), "changed 4 levels");
     let title = says(&macros.map(|id| (id, "set.value", 20.0)));
     assert_eq!(title, "changed 2 macros: Energy and Dark");
+    let title = says(&[(sends[0], level, -6.0), (sends[1], level, -7.0)]);
+    assert_eq!(title, "changed 2 sends: Bass Echo and Drums Echo");
+    let title = says(&sends.map(|id| (id, level, -8.0)));
+    let three = "changed 3 sends: Bass Echo, Drums Echo and Keys Echo";
+    assert_eq!(title, three);
     let title = says(&devices.map(|id| (id, "set.depth", 50.0)));
     assert_eq!(title, "changed 2 settings on Bass and Drums");
     let title = says(&[(devices[0], "set.depth", 60.0), (levels[0], level, -5.0)]);
@@ -1234,4 +1249,69 @@ fn several_numbers_of_one_sort_are_told_as_that() {
         (macros[0], "set.value", 30.0),
     ]);
     assert_eq!(title, "changed 2 settings");
+}
+
+/// What a person takes out of the window's Pinned in one go.
+#[test]
+fn macros_removed_and_knobs_unpinned_are_both_told() {
+    let mut song = Song::new(common::nodes_with_a_macro());
+    let mut draft = song.draft();
+    let add = AddTrack {
+        name: "Bass".into(),
+        ..AddTrack::default()
+    };
+    let bass = draft.add_track(add).unwrap();
+    let mut node = |place, is: &str, name: &str| {
+        let add = AddNode {
+            place,
+            is: is.into(),
+            name: name.into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        draft.add_node(add).unwrap().node
+    };
+    let device = node(Place::In(bass), "wobbler", "It");
+    let macros = ["Energy", "Dark", "Air", "Heat", "Mist", "Rain"];
+    let all = macros.map(|name| node(Place::In(Id::SONG), "hand", name));
+    for id in all {
+        let cable = draft.new_id(Kind::Cable);
+        let fields = [
+            ("from", Value::Id(id)),
+            ("to", device.into()),
+            ("into", "speed".into()),
+            ("amount", 5.0.into()),
+        ];
+        draft.step(Step::make(cable, fields)).unwrap();
+    }
+    let rack = draft.group(&[device], "Growl").unwrap();
+    let knobs = ["Dirt", "Bite", "Grit"].map(|name| {
+        let knob = draft.add_macro(rack, name).unwrap();
+        draft.step(Step::set(knob, "pinned", true)).unwrap();
+        knob
+    });
+    let steps = draft.done().0;
+    song.edit(steps, by("anna")).unwrap();
+    let [energy, dark, air, heat, mist, rain] = all;
+    let [dirt, bite, grit] = knobs;
+
+    // The knobs are pinned again after each.
+    let mut says = |removed: &[Id], unpinned: &[Id]| {
+        let unpin = unpinned.iter().map(|id| Step::clear(*id, "pinned"));
+        let steps = removed.iter().map(|id| Step::Remove(*id)).chain(unpin);
+        let number = song.edit(steps.collect(), by("anna")).unwrap().unwrap();
+        let title = song.change(number).unwrap().title.clone();
+        let pin = unpinned.iter().map(|id| Step::set(*id, "pinned", true));
+        if !unpinned.is_empty() {
+            song.edit(pin.collect(), by("anna")).unwrap();
+        }
+        title
+    };
+    assert_eq!(says(&[energy], &[dirt]), "removed Energy, unpinned Dirt");
+    assert_eq!(says(&[], &knobs), "unpinned 3 knobs");
+    let title = says(&[dark], &[bite, grit]);
+    assert_eq!(title, "removed Dark, unpinned 2 knobs");
+    assert_eq!(says(&[air, heat], &[]), "removed 2 macros");
+    let title = says(&[mist, rain], &knobs);
+    assert_eq!(title, "removed 2 macros, unpinned 3 knobs");
 }
