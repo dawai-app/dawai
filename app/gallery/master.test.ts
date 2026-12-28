@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, type Its } from "./pretending.ts";
+import { frames, pretend, type Its } from "./pretending.ts";
 import { mastered } from "../link/songs.ts";
 import { graphOf } from "./wholesong.ts";
 
@@ -108,6 +108,7 @@ test("Master has Sound and Automation and no others, and a track's Notes is ther
 
   // A point put there goes to Master's own level, in the song's line.
   const box = (await lane.boundingBox())!, level = own("level");
+  await pretend(page, (p) => { p.acts = { did: [] }; });
   await page.mouse.dblclick(box.x + box.width / 3, box.y + box.height / 2);
   await answered(page);
   const sent = (await changes(page)).at(-1)!;
