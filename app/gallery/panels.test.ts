@@ -164,26 +164,36 @@ test("with Agents shut a notice floats above the editor's panel, and with it ope
   }
 });
 
+/** Nothing is pushed past the edge of Agents, a short word on when is on one line and a long one on two at most. */
+async function fits(page: Page) {
+  await settled(page);
+  assert.ok(await panel(page, "Agents").locator(".scrolls").evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is pushed past the panel's edge");
+  const tall = await panel(page, "Agents").locator(".line:not(.single) .when").evaluateAll((all) => all.map((e) => ({ words: e.textContent!, lines: (() => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; })() })).filter((w) => w.lines > (w.words.length > 12 ? 2 : 1)));
+  assert.deepEqual(tall, []);
+}
+
 test("a long word on when a change lands leaves every button in Agents in sight", async () => {
   // "bar 57, not while looping", the longest there is.
   const { page, faults } = await gallery.open("view=Song&loop=waiting");
   await page.setViewportSize(SMALL);
   await panel(page, "Agents").getByText("bar 57, not while looping").waitFor();
-  await settled(page);
-  assert.ok(await panel(page, "Agents").locator(".scrolls").evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is pushed past the panel's edge");
+  await fits(page);
   assert.deepEqual(faults, []);
 });
 
 test("a long agent's name gives way in Agents, so every button stays in sight, and pointing at it tells it whole", async () => {
   const name = "Claude Code reviewer of the second take"; // names go up to 40
-  const { page, faults } = await gallery.open(`view=Song&pretend=later&called=${encodeURIComponent(name)}`);
-  await page.setViewportSize(SMALL);
-  const who = panel(page, "Agents").locator(".who b", { hasText: name }).first();
-  await who.waitFor();
-  await settled(page);
-  assert.ok(await panel(page, "Agents").locator(".scrolls").evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is pushed past the panel's edge");
-  assert.ok(await who.evaluate((e) => e.scrollWidth > e.clientWidth), "it ends in “…”");
-  await who.hover();
-  assert.equal(await who.getAttribute("data-hint"), name);
-  assert.deepEqual(faults, []);
+  // A change in History, and one that waits and says who undid it.
+  for (const scene of ["later", "undone"]) {
+    const { page, faults } = await gallery.open(`view=Song&pretend=${scene}&called=${encodeURIComponent(name)}`);
+    await page.setViewportSize(SMALL);
+    const who = panel(page, "Agents").locator(".who b", { hasText: name }).first();
+    await who.waitFor();
+    await fits(page);
+    assert.ok(await who.evaluate((e) => e.scrollWidth > e.clientWidth), "it ends in “…”");
+    await who.hover();
+    assert.equal(await who.getAttribute("data-hint"), name);
+    assert.deepEqual(faults, []);
+    await gallery.done(page);
+  }
 });
