@@ -147,11 +147,21 @@ export function drawPoint(c: CanvasRenderingContext2D, x: number, y: number, sel
 
 /** The playhead: pale, with a dark edge so it shows on a sounding clip as well.
  *  `dim`: the song plays with the sound off. */
-export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number, dim = false) {
-  c.fillStyle = colours.dark;
-  c.fillRect(x - 1, y, 4, h);
-  c.fillStyle = dim ? colours.dim : colours.ink;
-  c.fillRect(x, y, 2, h);
+export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number, dim = false, words: readonly Area[] = []) {
+  const piece = (from: number, until: number) => {
+    if (until <= from) return;
+    c.fillStyle = colours.dark;
+    c.fillRect(x - 1, from, 4, until - from);
+    c.fillStyle = dim ? colours.dim : colours.ink;
+    c.fillRect(x, from, 2, until - from);
+  };
+  // It passes behind the words: it breaks off above one it would cross, and goes on below.
+  let top = y;
+  for (const a of words.filter((a) => x + 3 > a.x && x - 1 < a.x + a.w).sort((a, b) => a.y - b.y)) {
+    piece(top, Math.min(a.y, y + h));
+    top = Math.max(top, a.y + a.h);
+  }
+  piece(top, y + h);
 }
 
 /** Round something drawn that's selected. Solid, so it can't be taken for waiting. */

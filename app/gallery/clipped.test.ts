@@ -48,7 +48,7 @@ test("Sound says Master clipped by its name, and Clear in the Loudness panel tak
   await page.setViewportSize({ width: 1080, height: 600 });
   const onLevel = page.getByRole("button", { name: "Clipped: Master level. Clear the mark" }), named = page.getByRole("button", { name: "Master clipped" }), clear = page.getByRole("button", { name: "Clear", exact: true });
   const clips = (count: number) => page.evaluate((count) => { const p = (window as unknown as Its).pretend; p.clipped = count; p.place(0, 0, undefined, { main: [1.2, 1.2] }); }, count);
-  await page.getByRole("button", { name: "Master: show its sound" }).waitFor();
+  await page.getByRole("button", { name: "Master: open its panel" }).waitFor();
   await clips(1);
   await onLevel.waitFor();
   assert.equal(await page.getByRole("dialog", { name: "Loudness" }).isVisible(), false, "it never opens by itself");

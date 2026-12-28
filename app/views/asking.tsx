@@ -2,7 +2,7 @@
 // keyboard is, what can be picked is outlined, the rest of the window goes dim and is out of Tab's way, and the bar at
 // the bottom says what to do. What can be picked, and the words, come from whoever asks. See connecting.tsx.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, cablePath } from "../look/index.ts";
+import { Button, cablePath, cableRoute, type Point } from "../look/index.ts";
 import { NAMES } from "./picktrack.ts";
 import "./asking.css";
 
@@ -37,8 +37,10 @@ function mark(asking: Asking) {
   unmark();
   for (const e of root.querySelectorAll(CANDIDATES)) asking.at(e)?.to?.setAttribute("data-can", "");
   asking.from()?.setAttribute("data-source", "");
-  // The source stays bright too, but it isn't picked, so Tab passes it.
-  const pressed = `[data-can], ${STAYS}${asking.tracks ? `, ${asking.tracks === "all" ? NAMES : ".track-name"}` : ""}`, stays = `${pressed}, [data-source]`;
+  // While a track is picked, a name that can't be is dim like the rest, and can still be pointed at, which says why.
+  // Otherwise the names stay bright, to get to another track. The source stays bright too, but it isn't picked, so Tab passes it.
+  const pressed = `[data-can], ${STAYS}${asking.tracks === "all" ? `, :is(${NAMES}):not(.add)` : asking.tracks ? ", .track-name" : ""}`;
+  const stays = `${asking.tracks === "all" ? `[data-can], ${STAYS}` : pressed}, [data-source]`;
   const dim = (e: Element) => {
     for (const child of e.children) {
       if (child.matches(stays) || child.matches("style, script")) continue;
@@ -67,9 +69,21 @@ const reachable = () => [...document.querySelectorAll<HTMLElement>("[data-can]")
 
 /** A cable that leaves to the left and comes in from the right. */
 const leftward = (a: { x: number; y: number }, b: { x: number; y: number }) => { const by = Math.max(14, Math.abs(b.x - a.x) / 2); return `M${a.x} ${a.y}C${a.x - by} ${a.y} ${b.x + by} ${b.y} ${b.x} ${b.y}`; };
+/** A cable to something left of its source goes over the devices and their names, as a finished one does. Nothing outside a
+ *  graph. */
+function over(source: Element, a: Point, b: Point): string | undefined {
+  const graph = source.closest(".patch .inner");
+  if (!graph || b.x >= source.getBoundingClientRect().left) return undefined;
+  // Over a device that can be picked, it comes in at its left side, as a cable to it will.
+  const target = [...graph.querySelectorAll(".node[data-can]")].map((e) => e.getBoundingClientRect()).find((r) => b.x > r.left && b.x < r.right && b.y > r.top && b.y < r.bottom);
+  if (target && !graph.querySelector(".knob[data-can]:hover")) b = { x: target.left, y: target.top + 14 };
+  const tops = [...graph.querySelectorAll(".node, .rack, .notes-ground")].flatMap((e) => { const r = e.getBoundingClientRect(); return r.right > b.x && r.left < a.x ? [r.top - (e.matches(".notes-ground") ? 4 : 8)] : []; });
+  const top = Math.min(b.y - 8, a.y - 8, ...tops), aside = 12;
+  return cableRoute([a, { x: a.x + aside, y: a.y }, { x: a.x + aside, y: top }, { x: b.x - aside, y: top }, { x: b.x - aside, y: b.y }, b]);
+}
 /** The bar while picking, and the cable. */
 export function AskBar({ asking }: { asking: Asking }) {
-  const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), jumping = useRef(false), line = useRef<SVGPathElement>(null);
+  const [on, set] = useState<Element>(), latest = useRef(asking), went = useRef<string>(undefined), jumping = useRef(false), line = useRef<SVGPathElement>(null), nogo = useRef<SVGRectElement>(null);
   latest.current = asking;
   // After every draw, and when the page changes by itself.
   useLayoutEffect(() => {
@@ -89,8 +103,11 @@ export function AskBar({ asking }: { asking: Asking }) {
     changed.observe(document.body, { childList: true, subtree: true });
     // Where the cable ends: at the pointer, or at what the keyboard is on.
     let pointer: { x: number; y: number } | undefined, at: Element | undefined, frame = 0;
-    const moved = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY }; at = undefined; };
-    const over = (e: PointerEvent) => set(e.target as Element);
+    // While the pointer is in use, what the keyboard was on last isn't marked strongly: only what's pointed at is.
+    const by = (hand: boolean) => document.querySelector(".frame")?.toggleAttribute("data-pointing", hand);
+    const moved = (e: PointerEvent) => { pointer = { x: e.clientX, y: e.clientY }; at = undefined; by(true); };
+    const keyed = () => by(false);
+    const pointed = (e: PointerEvent) => set(e.target as Element);
     const reached = (e: FocusEvent) => {
       if (!(e.target as Element).matches(":focus-visible")) return;
       at = e.target as Element;
@@ -106,19 +123,28 @@ export function AskBar({ asking }: { asking: Asking }) {
       e.stopImmediatePropagation();
       all[now < 0 ? 0 : (now + step + all.length) % all.length]!.focus({ focusVisible: true } as FocusOptions);
     };
+    /** The red outline where a pulled cable can't go: drawn over everything, so it isn't dim with what it's round. */
+    const refusing = () => {
+      const on = document.querySelector("[data-nogo]"), face = on?.matches(".knob") ? on.querySelector(".face") : undefined, r = (face ?? on)?.getBoundingClientRect(), box = nogo.current;
+      if (!box) return;
+      box.setAttribute("visibility", r ? "visible" : "hidden");
+      if (r) for (const [name, value] of Object.entries({ x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, rx: face ? r.width / 2 + 2 : 5 })) box.setAttribute(name, String(value));
+    };
     const draw = () => {
       frame = requestAnimationFrame(draw);
-      const from = latest.current.from()?.getBoundingClientRect(), to = at?.isConnected ? (at.closest("[data-can]") ?? at).getBoundingClientRect() : undefined;
+      refusing();
+      const source = latest.current.from(), from = source?.getBoundingClientRect(), to = at?.isConnected ? (at.closest("[data-can]") ?? at).getBoundingClientRect() : undefined;
       // Sound goes from side to side, anything else from the top or the bottom.
       // A track's name stands to the left.
       const across = latest.current.cable === "sound", back = latest.current.cable === "track";
       const end = to ? { x: back ? to.right : across ? to.left : to.left + to.width / 2, y: to.top + Math.min(14, to.height / 2) } : pointer;
       const start = from && (back ? { x: from.left, y: from.top + 30 } : across ? { x: from.right, y: from.top + 14 } : { x: from.left + from.width / 2, y: latest.current.up ? from.top : from.bottom });
-      const d = from?.width && start && end ? (back ? leftward(start, end) : cablePath(start, end, !across)) : "";
+      const d = from?.width && start && end ? (back ? leftward(start, end) : (across && over(source!, start, end)) || cablePath(start, end, !across)) : "";
       if (line.current && line.current.getAttribute("d") !== d) line.current.setAttribute("d", d);
     };
     addEventListener("pointermove", moved, true);
-    addEventListener("pointerover", over, true);
+    addEventListener("pointerover", pointed, true);
+    addEventListener("keydown", keyed, true);
     addEventListener("focusin", reached, true);
     addEventListener("keydown", arrows, true);
     // Started by keyboard, it starts where the keyboard is.
@@ -129,16 +155,18 @@ export function AskBar({ asking }: { asking: Asking }) {
       changed.disconnect();
       cancelAnimationFrame(frame);
       removeEventListener("pointermove", moved, true);
-      removeEventListener("pointerover", over, true);
+      removeEventListener("pointerover", pointed, true);
+      removeEventListener("keydown", keyed, true);
       removeEventListener("focusin", reached, true);
       removeEventListener("keydown", arrows, true);
+      by(false);
       unmark();
     };
   }, []);
   // What's said is asked anew at each draw: what a click does changes once it's been done.
   const spot = on?.isConnected ? asking.at(on) : undefined;
   return (<>
-    <svg className="pick-cable" aria-hidden><path ref={line} className="cable control drawing" /></svg>
+    <svg className="pick-cable" aria-hidden><path ref={line} className="cable control drawing" /><rect ref={nogo} className="nogo" visibility="hidden" /></svg>
     <footer className="about-bar ask">
       <Button small keys="Esc" onPress={asking.onStop}>{asking.done ? "Done" : "Cancel"}</Button>
       <p role="status"><b>{spot?.say ?? asking.refused ?? asking.words}</b>{!spot && !asking.refused && asking.more && <span>{asking.more}</span>}</p>

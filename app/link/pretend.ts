@@ -23,6 +23,7 @@ import type {
   NotLoaded,
   Taken,
   TurnedOn,
+  Beside,
   Exporting,
   Failed,
   Fault,
@@ -208,6 +209,7 @@ export class Pretend {
   notLoaded: NotLoaded[] = []; // the samples that can't be heard. Say a new list as `not_loaded`
   tempoTaken: TempoTaken | null = null;
   turnedOn: TurnedOn[] = [];
+  beside: Beside[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   gone: Whole["gone"]; // and of the tracks that are gone, the same
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
@@ -350,6 +352,13 @@ export class Pretend {
     this.say({ is: "turned_on", turned_on: [one] });
   }
 
+  /** An agent saved a rack to the browser. The line stays with the song, so it's still there after `restart`. */
+  savesRack(by: string, saved_rack: string, name?: string) {
+    const one = { id: this.beside.length + 1, by, ...(name && { name }), after: this.number, date: Date.now(), saved_rack };
+    this.beside = [...this.beside, one];
+    this.say({ is: "beside", beside: [one] });
+  }
+
   /** Which nodes failed and are off now. */
   fails(...failed: Id[]) { this.say({ is: "failed", failed: (this.failed = failed.map((node) => this.failed.find((f) => f.node === node) ?? { node, nth: ++this.#failures })) }); }
   #failures = 0;
@@ -457,6 +466,7 @@ export class Pretend {
       taken,
       tempo_taken: tempoTaken,
       turned_on: this.turnedOn,
+      beside: this.beside,
       players: this.players,
       not_loaded: this.notLoaded,
       failed: this.failed,

@@ -10,6 +10,7 @@ import { drawn, notYet, reachesNothing, typing, wayBack, whyLeaving, type Act, t
 import { nameAloud, TrackName } from "../trackname.tsx";
 import { useNameMenu } from "../trackselect.ts";
 import { lettersOf } from "./letters.ts";
+import { useMasterMenu } from "./mastermenu.ts";
 import { onMaster } from "./onmaster.ts";
 import { Lettered, Send, Sidechains } from "./sends.tsx";
 import { LoudnessButton } from "../loudness.tsx";
@@ -61,7 +62,7 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
     return says ? { "data-hint": says, role: "group", "aria-label": says } : {};
   };
   return (
-    <div className={"mx-column mx-strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} style={trackVars(t.colour)}>
+    <div className={"mx-column mx-strip" + (why ? " leaving" : t.coming?.whole ? " coming" : "")} data-drop-track={t.id} data-chosen={selected || undefined} style={trackVars(t.colour)}>
       <Name act={act} track={t} letter={letters.get(t.id)} selected={selected} onPress={() => onPress(t.id)} />
       <div className="mx-out">{why ? <Goes track={t} act={act} /> : <WhereItGoes song={song} act={act} track={t} arrow><Sidechains song={song} track={t} onListens={(box) => onPress(t.id, box)} /></WhereItGoes>}</div>
       {sends.map((to) => <div key={to.id} className="mx-send">{!why && <Send song={song} act={act} track={t} to={to} letter={letters.get(to.id)!} amount onOpen={onPress} />}</div>)}
@@ -81,10 +82,11 @@ function Strip({ song, now, act, track: t, sends, letters, selected, onPress }: 
  *  level stands level with the others. Its devices stand beside it. `open`: in Clips, where its name opens and shuts the
  *  panel, whether it's open on Master. */
 export function MasterStrip({ song, now, act, master: m, selected, open, device, onPress }: Given & { master: Master; selected: boolean; open?: boolean; device?: string }) {
-  const connects = useConnects();
+  const connects = useConnects(), named = useMasterMenu(song);
   return (
     <div className="mx-column mx-master" data-drop-track="main">
-      <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: show its sound" onClick={() => onPress("main")}>Master</button>
+      <button type="button" className="mx-name" data-track-name="main" aria-expanded={open} aria-pressed={selected} aria-label="Master: open its panel" onClick={() => onPress("main")} {...named.props}>Master</button>
+      {named.menu}
       {m.muted && <div className="mx-mute"><Mute track="Master" on back={wayBack(act, m.muteBack)} coming={m.muteComing} onPress={() => act.mute("main")} /></div>}
       <div className="mx-level"><Level select="level:main" name="Master level" value={m.level} start={m.levelStart} at={m.levelAt} cabled={m.levelCabled} says={m.levelSays} mover={m.levelMover} coming={m.levelComing} text={m.levelText} movedBy={m.levelBy} back={wayBack(act, m.levelBack)} meter={now.meter?.("main")} muted={m.muted || m.hushed} clipped={m.clipped} onSeen={act.clearClipped} onTurn={(v) => act.level("main", v)} onType={typing(m.levelRead, (v, exact) => act.level("main", v, exact))} menu={connects.menu({ track: "main", setting: "level" })} /></div>
       <Devices song={song} now={now} act={act} master={m} chosen={device} onPress={(id) => onPress("main", id)} />
@@ -125,7 +127,7 @@ function Devices({ song, now, act, master: m, chosen, onPress }: { song: Song; n
         <div ref={list} className="mx-list" role="group" aria-label="Master’s devices" onScroll={measure}>
           {items.map((x) => (
             <button key={x.id} type="button" data-device={x.id} data-holds={x.holds.join(" ")} className={(x.bad ? "bad" : "") + (x.coming ? " coming" : "")} aria-pressed={!!chosen && x.holds.includes(chosen)}
-              aria-label={x.label} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
+              aria-label={x.label} data-some-new={x.someNew} {...hinted(x.title, x.label)} onClick={() => onPress(x.id)}>
               {x.rack && <Icon name="rack" />}<b>{x.name}</b>{x.state && <span>{x.state}</span>}
             </button>
           ))}

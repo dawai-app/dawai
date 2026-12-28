@@ -12,6 +12,8 @@ const rail = (page: Page, track: string) => page.locator(".graph-rail").getByRol
 const device = (page: Page, text: string) => page.locator(".patch [data-part] .node > [data-item]", { hasText: text }).first();
 /** The names that are outlined. */
 const outlined = (page: Page) => page.locator("button[data-can]").evaluateAll((all) => [...new Set(all.map((b) => (b as HTMLElement).innerText.trim().split("\n").at(-1)!))]);
+/** The names in the list of tracks that are dim. */
+const dim = (page: Page) => page.locator(".graph-rail [data-dim]").allInnerTexts();
 const moves = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.changes.flatMap((m) => ("steps" in m ? m.steps : [])).filter((s) => "do" in s && s.do === "move_node").length);
 const askMove = async (page: Page, what: string) => {
   await device(page, what).click({ button: "right" });
@@ -24,6 +26,8 @@ test("Move to… outlines the tracks that can take the device, and one click mov
   await bar(page).getByText("Move Compressor: click a track.").waitFor();
   const names = await outlined(page);
   assert.ok(names.includes("Drums") && names.includes("Master") && !names.includes("Bass"), names.join());
+  const gone = await dim(page);
+  assert.ok(gone.includes("Bass") && gone.includes("+ Track") && !gone.includes("Drums"), gone.join());
   assert.deepEqual(await problems(page), []);
   await rail(page, "Drums").hover();
   await bar(page).getByText("Compressor → Drums").waitFor();
@@ -40,6 +44,7 @@ test("a Notes box can't go on Master, a press elsewhere moves nothing, and Retur
   await askMove(page, "Notes box");
   await bar(page).getByText("Move Notes box: click a track.").waitFor();
   assert.ok(!(await outlined(page)).includes("Master"));
+  assert.ok((await dim(page)).includes("Master"), "what can't be picked steps back");
   await rail(page, "Master").hover();
   await bar(page).getByText("Only effects can go on Master.").waitFor();
   await rail(page, "Bass").click();

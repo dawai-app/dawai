@@ -29,7 +29,7 @@ export interface WithEditor { tabs: Slots["tabs"]; tab: string; onTab: (tab: str
 export interface MixerBelow { shown: boolean; last: boolean; show: () => void; hide: () => void; press: (track: string, device?: string) => void }
 
 export const NoTracks = ({ act }: { act: Act }) => (
-  <Blank title="No tracks yet" action={[{ name: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Search sounds", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
+  <Blank title="No tracks yet" action={[{ name: "+ Track", label: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Search sounds", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
 );
 
 /* ---- Clips ---- */
@@ -101,11 +101,9 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
     // In a low window the mixer has gone, with the letter that had the keyboard.
     if (!document.activeElement?.checkVisibility()) document.querySelector<HTMLElement>("button[data-panel=name]")?.focus();
   };
-  /** Master's name does as a track's does. It opens on its sound, as its button says. */
+  /** Master's name does as a track's does: the tab that's open stays. Where Master hasn't got it, it shows its sound. */
   const pressMaster = (device?: string) => {
     if (device !== undefined) return openSound(p.part.open, "main", { box: device });
-    // Notes and Stutter it hasn't got, so those stay chosen for the next track.
-    if (!(open && selected === "main") && p.tab === "automation") p.onTab("sound");
     openOn("main");
   };
   /** A clip that's opened: its notes, if the panel was shut. */

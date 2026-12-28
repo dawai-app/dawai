@@ -79,7 +79,7 @@ test("an instrument over a track with a sound takes its place, and a click or Es
 
 test("where it can't go, it says why, and nothing is asked", async () => {
   const { page, faults } = await open("Clips");
-  const master = page.getByRole("button", { name: "Master: show its sound" });
+  const master = page.getByRole("button", { name: "Master: open its panel" });
   await hold(page, await rowOf(page, "instrument"), master);
   assert.match(await ghost(page).innerText(), /Only effects can go on Master/);
   await page.locator(".move-around.cannot").waitFor();

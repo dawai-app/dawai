@@ -67,7 +67,7 @@ pub use hear::{
 pub use help::{Example, Page, pages};
 pub use key::{Key, Lock};
 pub use look::{Chosen, has_something_going, look};
-pub use project::{NoExport, OtherSong, WantsExport, begin_export};
+pub use project::{NoExport, OtherSong, RackSaved, SavesRack, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
 pub use saved::{BringsRack, CantUse, InPlaceOf, RackHere, Saved as SavedOne, SavedRacks};
@@ -250,6 +250,17 @@ pub trait Dawai {
             "Build it from nodes instead",
         ))
     }
+    /// What saves this rack to the browser as it is now, beside those that are there. `name` is what the agent is called. The song
+    /// isn't changed. An error says why it can't be saved.
+    fn saves_rack(&self, _rack: Id, _name: &str) -> Result<SavesRack, Refusal> {
+        Err(Refusal::new(
+            "This dawai has no saved racks",
+            "Tell the person that it isn't saved",
+        ))
+    }
+    /// Puts a line in History that this agent saved a rack, which the browser has as `rack`. Only once it's on disk, and in the
+    /// song that it came from.
+    fn a_rack_was_saved(&mut self, _who: &Who, _rack: &str) {}
     /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
     /// until they answer, nothing else that's asked for here gets done.
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {

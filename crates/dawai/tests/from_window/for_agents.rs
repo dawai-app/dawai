@@ -1,4 +1,4 @@
-//! What a person saved, found and added by an agent.
+//! What a person saved, found and added by an agent, and what an agent saves.
 use super::*;
 
 /// The steps with `saved` on the page "rack", as an agent reads them there.
@@ -93,4 +93,103 @@ fn an_agent_finds_a_saved_rack_and_adds_it_with_its_recording() {
         names(third.join("samples")).is_empty()
     });
     assert_eq!(desk.whole(), before);
+}
+
+impl Desk {
+    /// The lines in History that are no change, as somebody new hears them.
+    fn lines(&self) -> Value {
+        let mut other = Window::at(self.dawai.window, None).expect("it's let in");
+        other.greet(&secret(&self.place), None).1["beside"].take()
+    }
+
+    /// The saved racks there are, each by its number, with the whole file.
+    fn racks_on_disk(&self) -> Vec<(String, String)> {
+        let at = self.place.at("data/racks");
+        let numbers = names(at.clone()).into_iter();
+        let numbers = numbers.filter(|name| name.parse::<u64>().is_ok());
+        numbers
+            .map(|one| {
+                let file = at.join(&one).join("rack.jsonl");
+                (one, fs::read_to_string(file).unwrap())
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn an_agent_saves_a_rack_beside_the_others_and_history_has_a_line() {
+    let mut desk = Desk::new();
+    let old = desk.dawai.song();
+    let (track, rack, file) = desk.has_a_rack();
+    let agent = Agent::joins(&desk.place, &desk.dawai);
+    let save = |name: &Value| json!({"do": "save rack", "name": name});
+
+    // A person's own save has no line.
+    desk.saves(&rack);
+    assert_eq!(desk.lines(), json!([]));
+    let (first, song) = (desk.racks_on_disk(), desk.whole());
+    let no = agent.refused("project", save(&track));
+    assert!(no.contains("isn't a rack"), "{no}");
+
+    // It never takes a name that's there, not even its own agent's.
+    for name in ["Break 2", "Break 3"] {
+        let says = agent.does("project", save(&rack));
+        let begins = format!(
+            "\"{name}\" is saved to the browser, for every song. There was \"Break\" already"
+        );
+        assert!(says.starts_with(&begins), "{says}");
+    }
+    let all = desk.racks_on_disk();
+    assert_eq!(
+        (all.len(), &all[0]),
+        (3, &first[0]),
+        "the first is as it was"
+    );
+    for ((_, text), name) in all[1..].iter().zip(["Break 2", "Break 3"]) {
+        let line: Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+        assert_eq!(
+            (&line["name"], &line["by"]),
+            (&json!(name), &json!(agent.name))
+        );
+    }
+    assert_eq!(desk.whole(), song, "the song is as it was");
+    let lines = desk.lines();
+    let line = |at: usize| (&lines[at]["saved_rack"], &lines[at]["name"]);
+    assert_eq!(line(0), (&json!("Break 2"), &json!(agent.name)));
+    assert_eq!(line(1), (&json!("Break 3"), &json!(agent.name)));
+    assert_eq!(lines.as_array().unwrap().len(), 2);
+
+    // Once its recording is gone it can't be saved: nothing of it is there, and no line says it is.
+    let recording = old.join("samples").join(&file);
+    let kept = fs::read(&recording).unwrap();
+    fs::remove_file(&recording).unwrap();
+    let no = agent.refused("project", save(&rack));
+    assert!(no.contains("isn't saved: its sample"), "{no}");
+    assert_eq!((desk.racks_on_disk(), desk.lines()), (all, lines.clone()));
+    fs::write(&recording, kept).unwrap();
+
+    // In another song it's found and added, and that song has no line of it.
+    let new = desk.has_a_new_song("Another");
+    let agent = Agent::joins(&desk.place, &desk.dawai);
+    let found = agent.does("find", json!({"for": ["break 2"]}));
+    assert!(
+        found.contains("\"Break 2\", a saved rack: an instrument"),
+        "{found}"
+    );
+    let steps = json!([{"add": "track", "name": "Bass"}, {"add": "rack", "saved": "Break 2", "to": "bass"}]);
+    agent.does("edit", json!({"steps": steps}));
+    assert_eq!(of(&desk.whole(), "rack").len(), 1);
+    assert_eq!(names(new.join("samples")), [file]);
+    assert_eq!(desk.lines(), json!([]));
+
+    // The lines are there again with their own song.
+    desk.starts_again(&old);
+    let again = desk.lines();
+    let says = |lines: &Value| -> Vec<Value> {
+        let lines = lines.as_array().unwrap().iter();
+        lines
+            .map(|one| json!([one["after"], one["date"], one["name"], one["saved_rack"]]))
+            .collect()
+    };
+    assert_eq!(says(&again), says(&lines));
 }
