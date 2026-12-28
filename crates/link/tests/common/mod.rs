@@ -73,6 +73,7 @@ pub struct Program {
     pub measurement: Option<link::Measurement>,
     /// The saved racks, by how often they have changed.
     pub racks: (u64, link::RacksNow),
+    pub your_name: String,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
     /// How many of those are over.
@@ -340,6 +341,9 @@ impl Dawai for Program {
         one.map(|one| one.how = link::MeasurementIs::Cancelled)
             .is_some()
     }
+    fn your_name(&self) -> &str {
+        &self.your_name
+    }
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
         (self.racks.0 != known).then(|| self.racks.clone())
     }
@@ -422,6 +426,7 @@ impl Desk {
                 failed: vec![],
                 measurement: None,
                 racks: (1, link::RacksNow::Reading),
+                your_name: "Sam".into(),
                 takes: None,
                 over: 0,
                 here: 0,
