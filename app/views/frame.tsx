@@ -21,20 +21,20 @@ function SidePanel({ side, name, onEscape, children }: { side: "browser" | "side
 }
 
 /** Puts the parts in their places. */
-export function Frame({ top, browser, pinned, road, side, open, about, notices, bar, panel, onHideAbout, off, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; about?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onHideAbout: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, browser, pinned, road, side, open, about, notices, foot, panel, onHideAbout, off, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; about?: ReactNode; notices?: ReactNode; foot?: ReactNode; panel: Panel; onHideAbout: () => void; off?: boolean; children: ReactNode }) {
   return (
-    <div className={"frame" + (bar ? " picking" : "") + (browser ? " has-browser" : "") + (open ? " has-side" : "")}>
+    <div className={"frame" + (browser ? " has-browser" : "") + (open ? " has-side" : "")}>
       {top}
       {pinned}
       {browser && <SidePanel side="browser" name="Browser"><div className="scrolls" {...switchedOff(off)}>{browser}</div></SidePanel>}
       {road}
-      <main className="view" {...switchedOff(off)}>{bar}{children}</main>
+      <main className="view" {...switchedOff(off)}>{children}</main>
       {open && <SidePanel key={panel} side="side" name={panel === "About" ? "About this song" : "Agents"} onEscape={panel === "About" ? onHideAbout : undefined}>
         {panel === "About" && <div className="about-head"><h2>About this song</h2><Button kind="quiet" small onPress={onHideAbout}>Hide</Button></div> /* its head stays usable in a fault, when what's under it isn't */}
         <div className={"scrolls" + (panel === "About" ? " about-panel" : "")} {...switchedOff(off)}>{panel === "Agents" ? side : about}</div>
       </SidePanel>}
       {notices}
-      <AboutBar />
+      {foot || <AboutBar />}
     </div>
   );
 }

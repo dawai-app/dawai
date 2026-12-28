@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Id } from "../link/records.ts";
-import { mastered, racked } from "../link/songs.ts";
+import { mastered, racked, unjoined } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { answered, says, type Its } from "./pretending.ts";
@@ -213,7 +213,7 @@ test("at 60 % a folded rack is only its name, and an open one's devices are", as
   assert.deepEqual(faults, []);
 });
 
-const bar = (page: Page) => page.locator(".pickbar");
+const bar = (page: Page) => page.locator(".about-bar.ask");
 const cables = (page: Page) => page.locator(".patch .cables path.control").count();
 /** What dawai comes to when it's asked for a knob. */
 const makesKnob = (page: Page, knob: Id) => page.evaluate(({ knob, bass, growl }) => {
@@ -234,28 +234,28 @@ test("+ Knob makes a knob, and knobs inside the rack are then mapped to it, by k
   // "Add a knob" in a folded rack's menu opens it.
   await makesKnob(page, "n901");
   await menu(page, growl.locator(".rack-name"), "Add a knob");
-  await bar(page).getByText("Pick what Knob 1 should move").waitFor();
+  await bar(page).getByText("Map Knob 1: click a knob.").waitFor();
   assert.equal(await growl.getByRole("button", { name: "Fold Growl" }).count(), 1);
-  await bar(page).getByRole("button", { name: "Stop" }).click();
+  await bar(page).getByRole("button", { name: "Cancel" }).click();
   assert.equal(await bar(page).count(), 0);
   const was = await cables(page);
   await page.evaluate(() => (window as unknown as Its).pretend.by("a2", { remove: "n901" }));
   // By keyboard, from "+ Knob": the keyboard goes to a knob that can be picked.
   await makesKnob(page, "n902");
   await growl.getByRole("button", { name: "Add a knob" }).press("Enter");
-  await bar(page).getByText("Pick what Knob 1 should move").waitFor();
+  await bar(page).getByText("Map Knob 1: click a knob.").waitFor();
   await answered(page);
   assert.equal(await focused(page), ids.filter);
   assert.equal(await device(page, ids.duck).locator(".knob[data-pick=can]").count(), 0);
   assert.equal(await growl.locator(`[data-rack-knob="${ids.dirt}"] .knob`).getAttribute("data-pick"), "cannot");
   assert.deepEqual(await problems(page), []);
   // Outside the rack, it says why not.
-  await page.locator(".graph-end [role=slider]").first().click({ force: true });
+  await page.locator(".graph-end .level .slot").first().click({ force: true });
   await bar(page).getByText("Only knobs in this rack.").waitFor();
   // The first one mapped names the knob, and picking goes on.
   await device(page, ids.filter).getByRole("slider", { name: "Cutoff" }).press("Enter");
   await answered(page);
-  await bar(page).getByText("Pick what Cutoff should move").waitFor();
+  await bar(page).getByText("Map Cutoff: click a knob.").waitFor();
   await growl.getByRole("slider", { name: "Cutoff" }).first().waitFor();
   await device(page, ids.eq).getByRole("slider", { name: "Bass" }).press("Enter");
   await answered(page);
@@ -281,7 +281,8 @@ test("+ Knob makes a knob, and knobs inside the rack are then mapped to it, by k
   await answered(page);
   assert.deepEqual((await asked(page)).at(-1), { set: "n902", field: "name", now: "Bite" });
   await menu(page, knob, "Map to…");
-  await bar(page).getByText("Pick what Bite should move").waitFor();
+  await page.mouse.move(0, 0); // over a knob the bar says what a click does
+  await bar(page).getByText("Map Bite: click a knob.").waitFor();
   // One pick ends it.
   await device(page, ids.eq).getByRole("slider", { name: "Bass" }).click();
   await answered(page);
@@ -364,13 +365,14 @@ test("ungrouping leaves a knob as a small device, with the menu it had in Pinned
   await page.getByRole("menuitem", { name: "Fade to…" }).press("Enter");
   assert.equal(await page.locator(".fade input").first().inputValue(), "90");
   await page.keyboard.press("Escape");
-  // "Map to macro…" on another knob, then this one: its own panel shows the list, since it isn't in Pinned.
+  // "Map to macro…" on another knob, then this one, which is pressed where it stands in the graph.
   await device(page, ids.filter).getByRole("slider", { name: "Cutoff" }).focus();
   await page.keyboard.press("Meta+Enter");
   await page.getByRole("menuitem", { name: "Map to macro…" }).press("Enter");
-  await page.getByRole("menuitem", { name: "Dirt" }).press("Enter");
+  await dirt.getByRole("slider").press("Enter");
   await answered(page);
-  await page.getByRole("group", { name: "Dirt" }).and(page.locator(".box-panel")).waitFor();
+  assert.equal(await bar(page).count(), 0);
+  assert.ok((await asked(page)).some((step) => { const made = (step as { make?: { from?: string; to?: string } }).make; return made?.from === ids.dirt && made.to === ids.filter; }));
   // Last, since it presses Escape, which shuts what's below.
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
@@ -420,6 +422,15 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     assert.deepEqual(await list.getByRole("button").allTextContents(), ["Warm glue", "Limiter"]);
     await settled(page);
     assert.deepEqual(await problems(page), []);
+    // A change that waits and only adds a device to the rack marks its button, until it lands.
+    assert.equal(await rack.getAttribute("class"), "");
+    await page.evaluate((filter) => {
+      const p = (window as unknown as Its).pretend, lands = { at: 76, running: p.playback.place.running + 35.5 };
+      p.say({ is: "waiting", waiting: (p.waiting = [{ number: p.number, who: "a2", title: "added Filter to Master", tracks: ["main"], makes: [filter], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+    }, filter);
+    await list.locator("button.coming", { hasText: "Warm glue" }).waitFor();
+    await page.evaluate(() => { const p = (window as unknown as Its).pretend; p.say({ is: "waiting", waiting: (p.waiting = []) }); });
+    await list.locator("button:not(.coming)", { hasText: "Warm glue" }).waitFor();
 
     await page.evaluate((glue) => (window as unknown as Its).pretend.by("a2", { set: glue, field: "on", now: false }), glue);
     await list.getByRole("button", { name: "Warm glue, rack, Off, with EQ, Filter", exact: true }).waitFor();
@@ -441,6 +452,36 @@ test("on Master a rack is one button with its name, in Song's row and in Clips, 
     await list.waitFor();
     assert.deepEqual(faults, []);
   }
+});
+
+test("a rack with a device that isn't joined up stops its frame before the track's level, folded and open", async () => {
+  const { bass, duck, added } = unjoined();
+  const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), level = page.locator(".patch [data-mixer]");
+  await device(page, added).waitFor();
+  const made = await page.evaluate(({ bass, duck, added }) => {
+    const p = (window as unknown as Its).pretend;
+    p.by("a2", { make: { id: "?r", kind: "rack", in: bass, name: "Glue" } });
+    const glue = [...p.song.values()].find((t) => t.kind === "rack" && t.name === "Glue")!.id as Id;
+    p.by("a2", { set: duck, field: "rack", now: glue }, { set: added, field: "rack", now: glue });
+    return glue;
+  }, { bass, duck, added });
+  const frame = rack(page, made);
+  await frame.getByRole("button", { name: "Glue, rack, with Duck, New filter", exact: true }).waitFor();
+  await settled(page);
+  assert.equal(await level.count(), 1, "folded, the level is still there");
+  assert.equal(await device(page, added).count(), 0, "folded, it's inside");
+  assert.deepEqual(await problems(page), []);
+  await frame.getByRole("button", { name: "Open Glue" }).click();
+  await device(page, added).waitFor();
+  await settled(page);
+  assert.equal(await frame.locator('[data-part="chain"]').count(), 1, "only what's joined up is in the frame");
+  const box = async (of: ReturnType<typeof frame.locator>) => (await of.boundingBox())!;
+  const [around, mixer, aside] = [await box(frame), await box(level), await box(device(page, added))];
+  assert.ok(around.x + around.width <= mixer.x, "the frame ends before the level");
+  assert.ok(aside.x > mixer.x, "the other stands after the level, outside the frame");
+  await device(page, added).getByRole("button", { name: /^New filter, Not connected, in Glue/ }).waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
 });
 
 test("a rack's knob is pinned from its menu, is in the track's colour in Pinned, shows its rack and is unpinned there", async () => {
@@ -467,7 +508,7 @@ test("a rack's knob is pinned from its menu, is in the track's colour in Pinned,
   await page.getByRole("button", { name: "+ Map to…" }).click();
   assert.equal(await pinned.locator(".knob").getAttribute("data-pick"), "cannot");
   const before = (await asked(page)).length;
-  await pinned.getByRole("slider", { name: "Dirt" }).click();
+  await pinned.getByRole("slider", { name: "Dirt" }).click({ force: true }); // it's out of the way while picking
   await answered(page);
   assert.equal((await asked(page)).length, before, JSON.stringify((await asked(page)).at(-1)));
   await page.keyboard.press("Escape");

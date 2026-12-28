@@ -16,7 +16,7 @@ export function Low({ song, now, act, trouble, said = [], onSaid = () => {}, fir
   const [keeping] = useState(() => new Keeping()), [barEnd, setBarEnd] = useState<Element | null>(null);
   const open = useCallback<Open>((what) => { select(what.track); setOpened({ ...what }); }, []);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]);
-  const { connecting, bar, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
+  const { connecting, ask: lit, menus } = useConnecting({ song, act, over: !!trouble, open, selected, onList() {}, onNamed() {}, onFade() {} });
   const tracks = drawn(song);
   const track = ((selected === "main" ? song.master : tracks.find((t) => t.id === selected)) ?? tracks[0]) as Track | undefined;
   const tab: TabPart | undefined = track && {
@@ -26,7 +26,7 @@ export function Low({ song, now, act, trouble, said = [], onSaid = () => {}, fir
   return (
     <Connects value={connecting}>
       <div className="low-page">
-        <main className="view">{bar}</main>
+        <main className="view" />
         <section className="low-panel" aria-label={track?.name ?? "Track"}>
           <div className="low-bar">
             {[...tracks, ...(song.master ? [song.master] : [])].map((t) => <button type="button" key={t.id} aria-pressed={t.id === track?.id} onClick={() => select(t.id)}>{t.name}</button>)}
@@ -36,7 +36,7 @@ export function Low({ song, now, act, trouble, said = [], onSaid = () => {}, fir
         </section>
       </div>
       <Notices messages={said} onGone={onSaid} />
-      {menus}
+      {lit}{menus}
     </Connects>
   );
 }

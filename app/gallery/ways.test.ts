@@ -11,10 +11,10 @@ const gallery = theGallery();
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const rows = (page: Page) => page.locator(".ways .move .what").allInnerTexts();
 const edits = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps.map((s) => ("make" in s ? "make" : "remove" in s ? "remove" : "other"))] : [])));
-const bar = (page: Page) => page.locator(".pickbar");
+const bar = (page: Page) => page.locator(".about-bar.ask");
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const focused = (page: Page, label: string) => page.waitForFunction((label) => document.activeElement?.getAttribute("aria-label") === label, label);
-const send = async (page: Page) => { await page.getByRole("button", { name: "+ Add send…" }).press("Enter"); await bar(page).getByText("Pick where Saw’s sound should go").waitFor(); };
+const send = async (page: Page) => { await page.getByRole("button", { name: "+ Add send…" }).press("Enter"); await bar(page).getByText("Send from Saw: click a device or Level.").waitFor(); };
 
 test("sent to a box and to a knob, changed, removed, and a circle that's refused", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
@@ -54,8 +54,10 @@ test("sent to a box and to a knob, changed, removed, and a circle that's refused
   await focused(page, "Change: Saw goes to The mixer");
   await answered(page);
   await send(page);
-  await page.getByRole("slider", { name: "Depth" }).press("Enter");
-  await bar(page).getByText("Only an LFO or envelope can move this.").waitFor();
+  // The LFO takes no sound, so it's passed by. A knob of a box that does says why it can't be picked.
+  assert.equal(await page.locator('[data-part="control"] [data-shut]').count() > 0, true);
+  await page.getByRole("slider", { name: "Kind" }).press("Enter");
+  await bar(page).getByText("This can be set, but not moved.").waitFor();
   await pretend(page, (p) => { p.refusal = { wrong: "That goes round in a circle" }; });
   await page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Filter" }).press("Enter");
   await bar(page).getByText("That goes round in a circle.").waitFor();

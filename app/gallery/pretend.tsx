@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import type { Fault, MadeUp, PickedFolder, Ref, Saving, SoundInFolder, Step } from "../link/messages.ts";
+import { SHOWN } from "../link/saved-racks.ts";
+import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
@@ -39,6 +40,14 @@ const picks = (p: Pretend) => async () => {
   p.picks([...p.picked, { folder, name: "Snares", how: "not_read" }]);
   return { folder };
 };
+/** The list of saved racks, with one of each kind. */
+const SAVED_RACKS: SavedRack[] = [
+  { saved: 3, name: "Growl", sort: "instrument", holds: ["Saw", "Filter", "Echo"] },
+  { saved: 4, name: "Wide echo", by: "Moss", sort: "effect", holds: ["Delay", "Width", "Filter", "EQ", "Reverb"] },
+  { saved: 5, name: "Wobble", sort: "control", holds: ["LFO", "Speed"] },
+  { saved: 8, name: "Choir", wrong: "newer" },
+  { saved: 9, name: "", wrong: "unreadable" },
+];
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
 const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you silence it or quit dawai. Then open dawai again" }; // as in crates/link/messages
@@ -51,6 +60,7 @@ const LOST: Clock = { now: () => performance.now(), later: (run, after) => { con
 
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
+  savedracks: (p) => p.racksSaved(SAVED_RACKS),
   folders: (p) => { p.inFolders = IN_FOLDERS; p.picks(FOLDERS); },
   going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20
   goingclip: (p) => { // Moss removed the bass's first clip in the grid and its first on the timeline, for bar 20
@@ -100,8 +110,9 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {}) {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "racks" ? racked().song : scene === "onerack" ? oneRack().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : song, scene === "pictures" ? WITH_DEVICES : NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "master" ? mastered().song : scene === "boxes" ? boxed().song : scene === "racks" || scene === "savedracks" ? racked().song : scene === "onerack" ? oneRack().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "samples" ? sampled().song : scene === "filled" ? filled() : scene === "covered" ? covered() : scene === "sends" ? sending().song : scene === "mixing" ? mixing().song : scene === "lowmixing" ? mastered(mixing()).song : scene === "pictures" ? pictured().song : song, scene === "pictures" ? WITH_DEVICES : NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
+    if (scene === "savedracks") SHOWN.racks = true; // nothing shows in the app until saving racks works whole
     if (scene === "master") p.louder = { set: mastered().limiter, field: "set.push" };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
@@ -116,5 +127,5 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
   const [pick] = useState(() => (ask.has("mac") ? () => picks((window as unknown as { pretend: Pretend }).pretend)() : undefined));
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
   const view = (ask.get("view") as View) ?? "Song";
-  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "racks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Live as={as} pick={pick} dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} onAgain={ask.has("quit") || STUCK[scene ?? ""] ? () => setStuck(undefined) : undefined} quit={ask.has("quit") ? "To quit dawai, press Cmd Q." : undefined} first={{ view, selected: ask.get("selected") ?? (scene === "pictures" ? pictured().bass : scene === "boxes" ? boxed().bass : scene === "racks" || scene === "savedracks" ? racked().bass : scene === "onerack" ? oneRack().kick : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : scene === "samples" ? sampled().drums.track : scene === "coming" ? song.find((x) => x.kind === "track" && x.name === "Chords")!.id : bass), open: view === "Song" && ask.get("open") === "bass" ? bass : undefined, tab: ask.get("tab")?.toLowerCase() }} />;
 }

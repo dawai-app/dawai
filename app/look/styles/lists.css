@@ -10,7 +10,10 @@
 .line .on > span { flex: 1 1 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--track); }
 .line .on > .several, .line.past .on > span { color: var(--dim); }
 .line .on > .plain { color: var(--ink); }
-.line .when { color: var(--dim); font-size: var(--text-small); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* A long one, such as "bar 57, not while looping", goes onto a second line rather than push the button out. */
+.line .when { color: var(--dim); font-size: var(--text-small); text-align: right; font-variant-numeric: tabular-nums; }
+.line .top > .who:first-child { min-width: min-content; }
+.line.flat .when { white-space: nowrap; }
 .line .what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .line.opened .what { display: block; }
 .line > .buttons { margin-top: 5px; }
@@ -77,8 +80,6 @@
 .setting { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .setting .control { display: grid; justify-items: center; }
 .setting .button { margin-left: -8px; }
-.pickbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 0 12px; background: var(--lifted); border-radius: var(--size-radius); font-weight: 560; }
-.pickbar .button { background: var(--ground); }
 .drophere { display: grid; place-items: center; min-height: 90px; padding: 20px; background: var(--raised); outline: 2px dashed var(--ink); outline-offset: -8px; border-radius: var(--size-radius); font-size: 16px; font-weight: var(--weight-strong); text-align: center; }
 .drophere.refused { outline: 2px solid var(--alarm); }
 

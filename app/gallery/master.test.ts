@@ -217,7 +217,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   // A macro moves the limiter's Push, as it moves a knob on a track.
   await patch.getByRole("slider", { name: "Push" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Map to macro…" }).click();
-  await page.getByRole("menuitem", { name: "Energy" }).click();
+  await page.locator(".pinned").getByRole("slider", { name: "Energy" }).click();
   await answered(page);
   assert.match((await changes(page)).at(-1)!, /"cable"/);
   await settled(page);

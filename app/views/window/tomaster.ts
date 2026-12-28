@@ -98,7 +98,7 @@ export function useToMaster({ view, selected, tab, open, below, mixer, showsSoun
   const escape = useRef<(e: KeyboardEvent) => void>(undefined);
   escape.current = (e) => {
     if (e.key !== "Escape" || e.defaultPrevented || !went.current || !shows || !there()) return;
-    if ((e.target as Element).matches("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
+    if ((e.target as Element).matches("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .about-bar.ask")) return;
     e.preventDefault();
     comeBack();
   };
