@@ -16,8 +16,8 @@ export function GraphEnd({ song, now, act, track: channel, pick }: { song: Song;
   const name = main ? "Master level" : `${t.name} level`;
   const at = useStaysOpen();
   return (
-    <section ref={at} className="graph-end" aria-label={main ? "Master: level" : `${t.name}: level, pan and output`}>
-      <header data-pick={pick}>
+    <section ref={at} className="graph-end" data-whole aria-label={main ? "Master: level" : `${t.name}: level, pan and output`}>
+      <header>
         {pick ? <button type="button" data-item>Level</button> : <b>Level</b>}
         <span className="dim">{t.levelText}</span>
       </header>

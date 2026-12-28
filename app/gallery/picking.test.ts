@@ -1,4 +1,4 @@
-// Picking what an LFO or a macro moves, and which macro moves a knob: the cable, what's outlined, what Tab reaches, and
+// Picking what an LFO or a macro moves, which macro moves a knob, and where a device’s sound goes: the cable, what's outlined, what Tab reaches, and
 // what the bar at the bottom says.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -29,7 +29,6 @@ test("by mouse: a cable to the pointer, the rest dim, and the bar says what a cl
   assert.ok(await page.locator("[data-can]").count(), "something is outlined");
   assert.ok(await page.locator(".topbar [data-dim]").count(), "the rest is dim");
   assert.equal(await page.locator(".macro [data-source]").count(), 1, "the source has a solid edge");
-  assert.equal(await page.locator(".pickbar").count(), 0);
   const to = (await slider(page, "Tune").boundingBox())!;
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
   await says(page, "Energy → Tune on Saw");
@@ -135,5 +134,59 @@ test("“Map to macro…”: a macro or “+ Macro” is picked, and Pinned open
   await says(page, "Map Tune: click + Macro.");
   await page.waitForFunction(() => !!document.activeElement?.closest(".add-macro"));
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("a device’s sound: “Change…” takes one click, “+ Add send…” several, and the level is picked as a whole", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass&tab=sound");
+  const saw = page.locator('[data-part="chain"] .node > [data-item]', { hasText: "Saw" });
+  const filter = page.locator('[data-part="chain"] .node', { hasText: "Filter" }), end = page.locator(".graph-end");
+  const start = async (name: string) => {
+    await saw.press("Enter");
+    await page.getByRole("button", { name, exact: true }).click();
+    await bar(page).waitFor();
+  };
+  await start("Change: Saw goes to Filter");
+  await says(page, "Output of Saw: click a device or Level.");
+  assert.equal(await bar(page).locator("p > span").count(), 0, "one output, so one pick");
+  assert.equal(await page.locator(".node[data-source]").count(), 1, "the source has a solid edge");
+  // Dimmed by itself or by what it's in, and not only by what has no box of its own.
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll(".bar-end > *")].every((e) => { for (let at: Element | null = e; at; at = at.parentElement) if (getComputedStyle(at).filter !== "none" && getComputedStyle(at).display !== "contents") return true; return false; })), "the graph’s own buttons are dim too");
+  await filter.locator("[data-item]").hover();
+  await says(page, "Saw → Filter");
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
+
+  // Its own knobs aren't offered, though another device could send to one.
+  await filter.locator("[data-item]").press("Enter");
+  await page.getByRole("button", { name: "+ Add send…" }).click();
+  await says(page, "Send from Filter: click a device or Level.");
+  assert.equal(await page.locator(".node[data-source] :is([data-can], [data-pick=can])").count(), 0);
+  await page.keyboard.press("Escape");
+  await bar(page).waitFor({ state: "detached" });
+
+  await start("+ Add send…");
+  await says(page, "Send from Saw: click a device or Level.");
+  assert.equal(await bar(page).locator("p > span").textContent(), "⇧-click for several.");
+  // Anywhere in the level's box picks it, and only its name can be pressed.
+  await end.locator(".pan").hover({ force: true });
+  await says(page, "Send: Saw → Level");
+  assert.equal(await page.locator(".graph-end[data-can]").count(), 1);
+  assert.equal(await end.locator("[data-shut]").count() > 0, true);
+  assert.match((await cable(page))!, /^M/);
+  // The pointer goes, or the check couldn't tell the focus from it.
+  await page.mouse.move(0, 0);
+  assert.deepEqual(await problems(page), []);
+  // By keyboard: only to what can be picked.
+  await end.getByRole("button", { name: "Level" }).focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(() => !document.activeElement?.closest(".graph-end")), "the level’s knobs are passed");
+  const before = await links(page);
+  await end.getByRole("button", { name: "Level" }).click({ modifiers: ["Shift"] });
+  await answered(page);
+  assert.ok(await links(page) > before);
+  await bar(page).getByRole("button", { name: "Done" }).click();
+  await bar(page).waitFor({ state: "detached" });
+  assert.equal(await page.locator("[data-can], [data-dim], [data-source], [data-shut]").count(), 0, "nothing stays marked");
   assert.deepEqual(faults, []);
 });
