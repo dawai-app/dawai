@@ -22,15 +22,16 @@ async function open(view: string) {
   await (await rowOf(page, "effect")).waitFor();
   return opened;
 }
-/** Takes hold of a row and holds it over another thing. `side`: how far along that, 0 to 1. */
-async function hold(page: Page, what: Locator, over: Locator, side = 0.5) {
+/** Takes hold of a row and holds it over another thing. `side`: how far along that, 0 to 1. `steps`: with 1 the pointer
+ *  is nowhere in between, so nothing near an edge on the way goes on. */
+async function hold(page: Page, what: Locator, over: Locator, side = 0.5, steps = 4) {
   // In the middle of its list: at the top, what stays there stands over it.
   await what.evaluate((e) => e.scrollIntoView({ block: "center" }));
   const from = (await what.boundingBox())!;
   await page.mouse.move(from.x + 30, from.y + from.height / 2);
   await page.mouse.down();
   const to = (await over.boundingBox())!;
-  await page.mouse.move(to.x + to.width * side, to.y + to.height / 2, { steps: 4 });
+  await page.mouse.move(to.x + to.width * side, to.y + to.height / 2, { steps });
   await ghost(page).waitFor();
 }
 const lane = (page: Page, name: string) => page.locator("section.song-track", { has: page.locator(`[data-track-name]`, { hasText: name }) });
@@ -150,7 +151,7 @@ test("the outline round a track in Clips stays round what's seen of its column",
   await settled(page);
   head = await box(name(cut));
   assert.ok(head.x + head.width > seen.x + seen.width, "it's cut off at the right");
-  await hold(page, row, name(cut), 20 / head.width);
+  await hold(page, row, name(cut), 20 / head.width, 1);
   around = await box(page.locator(".move-around"));
   assert.ok(Math.abs(around.x + around.width - (seen.x + seen.width)) < 1, JSON.stringify({ around, seen }));
   assert.ok(around.x + around.width <= (await box(page.locator(".clips-master"))).x, "it stays off Master");
@@ -163,7 +164,7 @@ test("the outline round a track in Clips stays round what's seen of its column",
   const scenes = await box(page.locator(".clips .corner.top"));
   head = await box(name(cut));
   assert.ok(head.x < scenes.x + scenes.width, "it's partly under the scenes");
-  await hold(page, row, name(cut), (scenes.x + scenes.width + 40 - head.x) / head.width);
+  await hold(page, row, name(cut), (scenes.x + scenes.width + 40 - head.x) / head.width, 1);
   around = await box(page.locator(".move-around"));
   assert.ok(Math.abs(around.x - (scenes.x + scenes.width)) < 1, JSON.stringify({ around, scenes }));
   await page.keyboard.press("Escape");
