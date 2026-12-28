@@ -22,7 +22,7 @@ test("from Play to the panels, in order, with the words beside icons only in a w
   assert.deepEqual(await words(), [false, false]);
   assert.equal(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth), true);
   await bar.locator(".record button").press("Enter");
-  await bar.getByRole("button", { name: "Recording" }).waitFor();
+  await bar.getByRole("button", { name: "Ready to record" }).waitFor();
   await settled(page);
   assert.deepEqual(await words(), [true, false], "red means recording, so the word stays beside the dot");
   assert.deepEqual(await problems(page), []);
@@ -79,6 +79,21 @@ test("with all that can stand in it at once, at 1080, the bar doesn't run over a
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
+});
+
+test("in the fullest bar at 1080 it still doesn't run over while Record automation is on, ready or recording", async () => {
+  for (const [paused, name] of [["&paused", "Ready to record"], ["", "Recording"]] as const) {
+    const { page, faults } = await gallery.open(`view=Song&state=tempo-agent&loop=on&soloed=bass&launched&unheard&unsaved=failing&connect&songs${paused}`);
+    await page.setViewportSize({ width: 1080, height: 600 });
+    const bar = page.locator(".topbar");
+    await bar.locator(".record button").press("Enter");
+    await bar.getByRole("button", { name, exact: true }).waitFor();
+    await settled(page);
+    assert.equal(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth), true, name);
+    assert.deepEqual(await problems(page), [], name);
+    assert.deepEqual(faults, [], name);
+    await gallery.done(page);
+  }
 });
 
 test("\"Not saved\" stands the bar's gap from \"Clear solo\"", async () => {

@@ -316,13 +316,20 @@ fn sync_names(folder: &Path) -> io::Result<()> {
 /// Opens the song in this folder. Refused, with the reason, if there's none, if it's open already, if it's from a newer
 /// dawai, or if the song itself can't be read. Then nothing in the folder has changed.
 pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, CantOpen> {
-    open_on(folder, nodes, |disk| disk)
+    open_on(folder, nodes, false, |disk| disk)
+}
+
+/// The same for a person who has changed their name, and may not want the old one passed on. A list of the people that can't be
+/// read is thrown away, and so are those that were kept beside it before.
+pub fn open_renamed(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, CantOpen> {
+    open_on(folder, nodes, true, |disk| disk)
 }
 
 /// `disk`: what's put between the song and its folder, for tests.
 fn open_on<D: Disk + 'static>(
     folder: &Path,
     nodes: Arc<Nodes>,
+    renamed: bool,
     disk: impl FnOnce(disk::Folder) -> D,
 ) -> Result<Opened, CantOpen> {
     let whole = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
@@ -374,7 +381,7 @@ fn open_on<D: Disk + 'static>(
     };
     let there = disk::Folder::new(real, in_use);
     let samples = Samples::new(there.another());
-    let mut begun = begin(disk(there), nodes).map_err(|why| why.told(whole))?;
+    let mut begun = begin(disk(there), nodes, renamed).map_err(|why| why.told(whole))?;
     let people = begun.writer.people().clone();
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
     let saver = saver.map_err(|e| couldnt(Because::CantSave, &e.to_string()))?;
@@ -409,14 +416,21 @@ struct Begun<D> {
     on_disk: io::Result<Numbers>,
 }
 
-fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, CantOpen> {
-    let read = read::read(&mut disk, nodes)?;
+fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>, renamed: bool) -> Result<Begun<D>, CantOpen> {
+    let mut read = read::read(&mut disk, nodes, renamed)?;
     let mut writer = Writer::new(disk, read.start);
     let aside = read.song.given().plus(LOT);
     let on_disk = writer.mend().and_then(|()| writer.set_aside(aside));
     if on_disk.is_ok() {
         // If this fails, it's tried again once the song is open.
         let _ = writer.write_people();
+        // This isn't, before it's opened the next time. The person should know, because they may pass the song on.
+        if renamed && let Err(e) = writer.remove_unread_people() {
+            let says = format!(
+                "A name you had before may still be in the song's folder: a file there whose name starts with people-unread can't be removed ({e})."
+            );
+            read.notes.push(Note::new(Trouble::Other, says));
+        }
     }
     Ok(Begun {
         song: read.song,

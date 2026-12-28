@@ -8,7 +8,7 @@ use std::path::PathBuf;
 const ONLY_THIS_USER: u32 = 0o600;
 
 /// Got from [`Folder::keeps`](crate::folder::Folder::keeps).
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Kept {
     folder: PathBuf,
     name: &'static str,

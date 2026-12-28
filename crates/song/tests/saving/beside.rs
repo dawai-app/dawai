@@ -90,6 +90,79 @@ fn lost_people_dont_stop_the_song() {
     }
 }
 
+/// Whether this is in any file on the disk, whatever the file is called.
+fn is_anywhere(disk: &mut Pretend, text: &str) -> bool {
+    disk.files("").iter().any(|name| {
+        let all = String::from_utf8_lossy(disk.file(name)).into_owned();
+        all.contains(text)
+    })
+}
+
+/// They may not want it passed on. An agent's go on working, and so does the name of anyone else.
+#[test]
+fn a_persons_old_name_goes_when_the_song_is_opened() {
+    let (song, _, mut disk) = with_people();
+    let ben = r#""before":["Old Ben"],"is":"person"},"#;
+    let ben = format!("{{\"id\":\"person\",\"name\":\"Ben\",{ben}");
+    let mut all = lines(&mut disk, PEOPLE);
+    all[1] = [ben.as_bytes(), b"\n"].concat(); // as an older dawai left it
+    *disk.file(PEOPLE) = all.concat();
+    assert!(is_anywhere(&mut disk, "Old Ben"));
+    let (opened, mut steps, notes) = open(disk).unwrap();
+    assert_eq!(notes, []);
+    is_same(&song, &opened);
+    assert!(!is_anywhere(steps.disk(), "Old Ben"));
+    assert_eq!(steps.people.get(&Who::new("person")).unwrap().name, "Ben");
+    let one = steps.people.agent_called("Juniper").unwrap();
+    assert_eq!(one.before, ["Juniper", "Moss"]);
+}
+
+/// Also what's in a list that can't be read, one that was kept beside it before, and one that a crash left half written. Wherever
+/// a crash comes, the song opens, and then it's gone.
+#[test]
+fn once_a_person_is_renamed_no_damaged_list_has_their_old_name() {
+    const OLD: &str = "Old Ana";
+    let (song, _, mut disk) = with_people();
+    let damaged = format!("{{\"id\":\"person\",\"name\":\"{OLD}\",?");
+    *disk.file(PEOPLE) = damaged.clone().into_bytes();
+    for name in [
+        "people.json.new",
+        "people-unread-1.json",
+        "people-unread-12.json",
+        "people-unread-2.json.new",
+        "people-unread-mine.json",
+    ] {
+        let text = match name {
+            "people-unread-mine.json" => "someone put it there",
+            _ => &damaged,
+        };
+        disk.write(name, text.as_bytes()).unwrap();
+        disk.sync(name).unwrap();
+    }
+    disk.sync_names("").unwrap();
+
+    // For anyone else all is as it was.
+    let (_, mut steps, _) = open(disk.clone()).unwrap();
+    assert!(steps.disk().has("people-unread-12.json"));
+    assert!(is_anywhere(steps.disk(), OLD));
+
+    let renamed = |disk| Steps::open_as(disk, crate::common::all_nodes(), true).unwrap();
+    let (opened, mut steps, notes) = renamed(disk.recording());
+    is_same(&song, &opened);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].says.contains("is removed"), "{notes:?}");
+    assert!(!is_anywhere(steps.disk(), OLD));
+    assert!(steps.disk().has("people-unread-mine.json"));
+    let mut looked = 0;
+    crashes(&mut steps, |_, disk| {
+        let (opened, mut steps, _) = renamed(disk);
+        is_same(&song, &opened);
+        assert!(!is_anywhere(steps.disk(), OLD));
+        looked += 1;
+    });
+    assert!(looked > 10, "{looked}");
+}
+
 /// Whoever is only in a part of the history that can't be kept is still known, so nobody gets their id.
 #[test]
 fn whoever_was_in_a_lost_part_is_still_there() {

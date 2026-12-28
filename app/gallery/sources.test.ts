@@ -52,11 +52,11 @@ test("a second thing is connected, typed, removed and undone from the keyboard, 
   await clean(page);
   await reopen();
 
-  // Back in the patch, it still has "Connect…", and a cable to each of the two.
+  // Back in the patch, it still has "Map to…", and a cable to each of the two.
   await panel.locator(".back button").click();
   await page.waitForFunction(() => document.querySelectorAll(".patch .cable.control").length === 2);
   await lfo.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Connect…" }).waitFor();
+  await page.getByRole("menuitem", { name: "Map to…" }).waitFor();
   await page.keyboard.press("Escape");
   await clean(page);
   // A knob's own menu opens what moves it: a control's panel, or a macro's list.

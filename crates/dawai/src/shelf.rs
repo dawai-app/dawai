@@ -10,6 +10,7 @@ use crate::folder::Folder;
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
 use crate::songs::{ENDS, LAST, Then, remember, why};
+use crate::{Kept, PERSON, you};
 use song::saving::{self, Opened, Samples};
 use song::{By, Id, Song, Step, Who, folders};
 use std::fs;
@@ -26,12 +27,14 @@ pub struct Shelf {
     open: Vec<PathBuf>,
     /// How many bytes the recordings of one song may take.
     memory: u64,
+    /// Says whether the person has changed their name.
+    person: Kept,
     remembers: Arc<Mutex<Remembers>>,
 }
 
 /// Says in dawai's own folder which song was open last.
 struct Remembers {
-    kept: crate::Kept,
+    kept: Kept,
     /// Which of the songs since dawai started that was.
     newest: u64,
 }
@@ -43,6 +46,7 @@ impl Shelf {
             songs,
             open: vec![open],
             memory,
+            person: own.keeps(PERSON),
             remembers: Arc::new(Mutex::new(Remembers {
                 kept: own.keeps(LAST),
                 newest: 0,
@@ -67,6 +71,7 @@ impl Shelf {
             songs: self.songs.clone(),
             open: self.open.clone(),
             memory: self.memory,
+            person: self.person.clone(),
             copies,
         }
     }
@@ -106,6 +111,7 @@ pub struct There {
     songs: Option<PathBuf>,
     open: Vec<PathBuf>,
     memory: u64,
+    person: Kept,
     copies: Option<(Song, Samples, u64)>,
 }
 
@@ -167,7 +173,7 @@ impl Songs for There {
 
     fn opens(&self, at: &Path) -> Result<Other, Cant> {
         let at = folders::ours(at)?;
-        let opened = saving::open(&at, translator::nodes()).map_err(|cant| {
+        let opened = you::open_song(&at, &self.person).map_err(|cant| {
             let exactly = cant.details.clone();
             Cant {
                 why: exactly,

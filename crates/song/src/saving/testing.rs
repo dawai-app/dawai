@@ -37,12 +37,21 @@ impl<D: Disk> Steps<D> {
 
     /// The song, and what was wrong with it.
     pub fn open(disk: D, nodes: Arc<Nodes>) -> Result<(Song, Steps<D>, Vec<Note>), String> {
+        Steps::open_as(disk, nodes, false)
+    }
+
+    /// The same, as [`open_renamed`](super::open_renamed) does it if the person is `renamed`.
+    pub fn open_as(
+        disk: D,
+        nodes: Arc<Nodes>,
+        renamed: bool,
+    ) -> Result<(Song, Steps<D>, Vec<Note>), String> {
         let Begun {
             song,
             writer,
             notes,
             on_disk,
-        } = begin(disk, nodes)?;
+        } = begin(disk, nodes, renamed)?;
         let aside = on_disk.map_err(|e| e.to_string())?;
         let people = writer.people().clone();
         let steps = Steps {
@@ -116,7 +125,7 @@ pub fn open_slowly(
     holds: Arc<Mutex<()>>,
 ) -> Result<Opened, CantOpen> {
     let full = Arc::default();
-    open_on(folder, nodes, |disk| Slow { disk, holds, full })
+    open_on(folder, nodes, false, |disk| Slow { disk, holds, full })
 }
 
 /// The same on a disk that, for as long as this says so, has room for what's added to the history and for no whole file.
@@ -126,7 +135,7 @@ pub fn open_nearly_full(
     full: Arc<AtomicBool>,
 ) -> Result<Opened, CantOpen> {
     let holds = Arc::default();
-    open_on(folder, nodes, |disk| Slow { disk, holds, full })
+    open_on(folder, nodes, false, |disk| Slow { disk, holds, full })
 }
 
 struct Slow<D> {

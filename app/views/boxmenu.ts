@@ -20,7 +20,7 @@ export function boxMenu(act: Act, n: Node, { control, open, connect, send, chang
     { name: "Duplicate", keys: "⌘D", cannot: control ? "A copy would move nothing yet." : notYet(act, "duplicate"), onPress: () => run("duplicate") },
     ...(racks && act.group ? [{ name: "Group into rack", keys: "⌘G", cannot: racks.cannot, onPress: racks.group }] : []),
     ...(pickTrack && n.hears ? [{ name: "Sidechain…", onPress: () => pickTrack("sidechain") }] : []),
-    ...(connect ? [{ name: n.is === "macro" ? "Map to…" : "Connect…", onPress: connect }] : []),
+    ...(connect ? [{ name: "Map to…", onPress: connect }] : []),
     ...(send ? [{ name: "Add send…", onPress: send }] : []),
     ...(n.order ? [move("Move earlier", "earlier", "It’s first already."), move("Move later", "later", "It’s last already.")] : []),
     ...across,
