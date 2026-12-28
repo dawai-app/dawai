@@ -448,7 +448,7 @@ test("a rack's knob is pinned from its menu, is in the track's colour in Pinned,
 // A graph that was asked to show a rack has to be able to go, however it goes: the window once went blank.
 test("with a rack or a device in one chosen, the views change and the rack goes, and the window stays", async () => {
   type Ids = typeof ids;
-  const goes = (page: Page, view: string) => page.getByRole("tab", { name: view, exact: true }).click().then(() => settled(page));
+  const goes = (page: Page, view: string) => page.locator(".topbar").getByRole("tab", { name: view, exact: true }).click().then(() => settled(page));
   /** A newer browser answers this with a promise. Here it does in any. */
   const promises = (page: Page) => page.evaluate(() => {
     const was = Element.prototype.scrollIntoView;
