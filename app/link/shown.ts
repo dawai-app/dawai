@@ -627,11 +627,13 @@ export class Shown {
     return out;
   }
 
-  /** A send that's drawn as a device says where it goes, not "Feed", unless a person named it. Only what's shown: songs and
-   *  agents have it as it is. */
+  /** A send that's drawn as a device says where it goes, unless a person named it. dawai names one after its track, and a
+   *  plain "Feed" has no name of its own. Only what's shown: songs and agents have it as it is. */
   #sendName(n: Of<"node">) {
-    if (n.is !== "feed" || !/^(feed( \d+)?)?$/i.test(n.name)) return undefined;
+    if (n.is !== "feed") return undefined;
     const to = this.#held.naming(n.id, "cable").find((w) => w.from === n.id), track = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
+    const own = n.name.replace(/ \d+$/, "").toLowerCase(); // a second one of the same name has a number
+    if (!["", "feed", track?.toLowerCase()].includes(own) && n.name !== track) return undefined;
     return track ? `Send to ${track}` : "Send";
   }
 
