@@ -235,7 +235,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     addEventListener("dawai-master", asked);
     return () => removeEventListener("dawai-master", asked);
   }, []);
-  const several = useSelecting({ song, act, picking: connects.picking !== undefined, off: !!trouble || none });
+  const several = useSelecting({ song, act, picking: connects.picking !== undefined || !!connects.onto, off: !!trouble || none });
   useKeys({ go: goto.go, act, selected, trouble, fault, view, line, song, now, picked, setView, list, findSound, setPinned, mixer: toggleMixer, master: () => toMaster.current() });
   const held = useDrop({ song, importing, onDrop, trouble, setSide });
 
