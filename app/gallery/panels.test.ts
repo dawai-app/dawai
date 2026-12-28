@@ -173,3 +173,17 @@ test("a long word on when a change lands leaves every button in Agents in sight"
   assert.ok(await panel(page, "Agents").locator(".scrolls").evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is pushed past the panel's edge");
   assert.deepEqual(faults, []);
 });
+
+test("a long agent's name gives way in Agents, so every button stays in sight, and pointing at it tells it whole", async () => {
+  const name = "Claude Code reviewer of the second take"; // names go up to 40
+  const { page, faults } = await gallery.open(`view=Song&pretend=later&called=${encodeURIComponent(name)}`);
+  await page.setViewportSize(SMALL);
+  const who = panel(page, "Agents").locator(".who b", { hasText: name }).first();
+  await who.waitFor();
+  await settled(page);
+  assert.ok(await panel(page, "Agents").locator(".scrolls").evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing is pushed past the panel's edge");
+  assert.ok(await who.evaluate((e) => e.scrollWidth > e.clientWidth), "it ends in “…”");
+  await who.hover();
+  assert.equal(await who.getAttribute("data-hint"), name);
+  assert.deepEqual(faults, []);
+});

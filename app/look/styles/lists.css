@@ -11,8 +11,10 @@
 .line .on > .several, .line.past .on > span { color: var(--dim); }
 .line .on > .plain { color: var(--ink); }
 /* A long one, such as "bar 57, not while looping", goes onto a second line rather than push the button out. */
-.line .when { color: var(--dim); font-size: var(--text-small); text-align: right; font-variant-numeric: tabular-nums; }
-.line .top > .who:first-child { min-width: min-content; }
+.line .when { flex-shrink: 100; /* before the name does */ color: var(--dim); font-size: var(--text-small); text-align: right; font-variant-numeric: tabular-nums; }
+/* A long name gives way too, so that no button is ever pushed out. */
+.line .top > .who:first-child { flex-basis: auto; flex-shrink: 1; min-width: 0; }
+.line .top > .who b { overflow: hidden; text-overflow: ellipsis; }
 .line.flat .when { white-space: nowrap; }
 .line .what { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .line.opened .what { display: block; }
