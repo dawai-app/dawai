@@ -39,7 +39,7 @@ export function about(at: Element): About {
   // Each thing once.
   if (hint && name.endsWith(`: ${hint}`)) name = name.slice(0, -hint.length - 2);
   if (value && hint.startsWith(value)) hint = hint.slice(value.length).replace(/^[,.:]?\s*/, "");
-  if (name && hint.startsWith(`${name}: `)) hint = hint.slice(name.length + 2);
+  if (name && hint.startsWith(`${name}: `)) hint = hint.charAt(name.length + 2).toUpperCase() + hint.slice(name.length + 3);
   if (hint === name || hint === value) hint = "";
   return { name, value: value === name ? "" : value, hint };
 }
