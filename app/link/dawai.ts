@@ -6,7 +6,7 @@ import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
 import { heard, justChanged, type Lately, clipsIn } from "./changed.ts";
 import { Held, made, needs, renamed, withField, type Heard } from "./held.ts";
-import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Beside, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording, type WaveformNow, type Racks, type SavedWithout } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Beside, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording, type WaveformNow, type Racks, type SavedWithout, type Watches } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay, withMade } from "./going.ts";
@@ -112,6 +112,7 @@ const CATCH_UP = 300, JUMP = 0.25; // milliseconds, and seconds: further off tha
 const KEPT = 200; // of what happened
 const HERE = 30_000; // milliseconds. dawai is told no more often that the person is at this window
 const STAYS = 300; // milliseconds. Until something that's chosen is told
+const STEP = 100; // milliseconds. A hand that a cable swings takes no longer than this to the next place
 const NOTHING_CHOSEN = JSON.stringify({ is: "chosen", ids: [] } satisfies Chose);
 
 /** One setting, to one number. */
@@ -128,6 +129,9 @@ interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; m
 
 const addressIn = ({ address, key, new_key, made, instructions }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }), ...(made !== undefined && { made }), ...(instructions && { instructions }) } : undefined);
 
+/** A setting on its way from where its hand was to where it swings now, over `long` milliseconds. */
+interface Swing { from: readonly [number, number]; to: readonly [number, number]; since: number; long: number }
+
 export class Dawai {
   readonly #connect: Connect;
   readonly #clock: Clock;
@@ -141,6 +145,12 @@ export class Dawai {
   #lufs?: number;
   #moving: PlaceNow["moving"] = {};
   #movers: PlaceNow["movers"] = {};
+  /** Where cables have the watched settings. The hand goes there from where it was, over the time since the message before. */
+  #swings = new Map<string, Swing>();
+  #swungAt = 0;
+  /** The devices whose controls are in sight, and what this connection was told. */
+  #watched: readonly string[] = [];
+  #toldWatched = "[]";
   #waits: NonNullable<PlaceNow["waits"]> = {};
   #gone: Gone[] = []; // the tracks that are kept, see going.ts
   #clipsGone: GoneClip[] = [];
@@ -440,6 +450,42 @@ export class Dawai {
     return next && !this.#held.isTaken(node, field) ? next : undefined;
   };
 
+  /** The least and the most that cables have a setting at just now, in its own unit. Only for what's watched. Asked on every
+   *  frame, to draw it, and never to set anything by. */
+  swing = (node: Ref, setting: string): readonly [number, number] | undefined => {
+    const s = this.#swings.get(`${node} ${setting}`);
+    if (!s) return undefined;
+    const t = s.long ? Math.min(1, (this.#clock.now() - s.since) / s.long) : 1;
+    return t === 1 ? s.to : [s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t];
+  };
+
+  /** A `place` with the field has every setting that swings. */
+  #swung(swings: NonNullable<PlaceNow["swings"]>) {
+    const now = this.#clock.now(), long = Math.min(STEP, now - this.#swungAt), next = new Map<string, Swing>();
+    this.#swungAt = now;
+    for (const [node, settings] of Object.entries(swings)) for (const [setting, to] of Object.entries(settings)) {
+      const was = this.#swings.get(`${node} ${setting}`), here = was && this.swing(node as Ref, setting)!;
+      // One that stands still stays the same, so nothing is drawn for it.
+      next.set(`${node} ${setting}`, here && (here[0] !== to[0] || here[1] !== to[1]) ? { from: here, to, since: now, long } : { from: to, to, since: now, long: 0 });
+    }
+    this.#swings = next;
+  }
+
+  /** The devices whose controls are in sight, the ones that matter most first. */
+  watches(nodes: readonly string[]) {
+    this.#watched = nodes;
+    this.#sayWatched();
+  }
+
+  #sayWatched() {
+    const nodes = JSON.stringify(this.#watched);
+    if (!this.#line || !this.#ready || nodes === this.#toldWatched || !(this.#known.takes.has("swings") || this.#known.takes.has("readings"))) return;
+    this.#toldWatched = nodes;
+    // What isn't asked for any more would be old when it comes into sight again.
+    for (const key of this.#swings.keys()) if (!this.#watched.includes(key.slice(0, key.indexOf(" ")))) this.#swings.delete(key);
+    this.#line.send(JSON.stringify({ is: "watches", nodes: this.#watched as Watches["nodes"] } satisfies Watches));
+  }
+
   /** The tempo that's heard, in quarter notes a minute, while it's moved away from the song's own. Asked on every frame. */
   tempo = () => this.#from.place.tempo;
 
@@ -535,6 +581,7 @@ export class Dawai {
     this.#ready = this.#greeted = false;
     this.#toldHere = -Infinity; // it may be another dawai
     this.#toldChosen = NOTHING_CHOSEN; // it went with the last connection
+    this.#toldWatched = "[]";
     let over = false;
     const closed = () => {
       if (over) return;
@@ -606,7 +653,7 @@ export class Dawai {
       case "waveform": return this.waveform?.(m); // it changes nothing that's drawn from `known`
       case "nodes":
         if (this.#shown && JSON.stringify([m.nodes, m.note_tools, m.sounds]) === JSON.stringify([this.#known.nodes, this.#known.noteTools, this.#known.sounds])) return; // so nothing is drawn again
-        this.#shown = new Shown(this.#held, m.nodes, this.moving, this.mover, this.next);
+        this.#shown = new Shown(this.#held, m.nodes, this.moving, this.mover, this.next, this.swing);
         this.#takes();
         return this.#tell({ nodes: m.nodes, noteTools: m.note_tools, sounds: m.sounds ?? [] });
       case "whole": return this.#whole(m);
@@ -741,6 +788,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#ready = true;
     if (this.#chosen !== this.#toldChosen) this.#tellChosen();
+    this.#sayWatched(); // a new connection is told again
     // The clocks are stopped, so what only waited for one of them goes now.
     const stays = (g: { number: number }) => m.waiting.some((w) => w.number === g.number);
     this.#gone = this.#gone.filter(stays);
@@ -779,6 +827,7 @@ export class Dawai {
   #noPlace() {
     this.#lufs = undefined;
     this.#levels = this.#moving = this.#movers = this.#waits = {};
+    this.#swings.clear();
     if (this.#held.waits([])) this.#tell({});
   }
   #watchPlace() {
@@ -792,6 +841,7 @@ export class Dawai {
         this.#moving = m.moving;
         this.#movers = m.movers;
         this.#waits = m.waits ?? {};
+        if (m.swings) this.#swung(m.swings); // without the field it all stays as it's drawn
         if (this.#held.waits(stillHeard(m, (id) => !!this.#held.is(id, "cable")))) this.#tell({});
         if (m.turn === turn) {
           if (playing) this.#at(m.place, true);
