@@ -7,7 +7,7 @@ import "./pulling.css";
 /** The ring on top of an LFO or envelope, `below` a rack's knob, or at the right of a device for its `sound`. The keyboard
  *  has "Map to…", "Change…" and "+ Add send…" instead. */
 export function Ring({ from, below, sound }: { from: string; below?: boolean; sound?: boolean }) {
-  return <span className={"pull-ring" + (below ? " below" : sound ? " side" : "")} data-pull={from} data-sound={sound || undefined} aria-hidden />;
+  return <span className={"pull-ring" + (below ? " below" : sound ? " of-sound" : "")} data-pull={from} data-sound={sound || undefined} aria-hidden />;
 }
 
 /** A press on a ring begins a pull. `pull` hears whose ring, and where it was pressed. */
