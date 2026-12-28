@@ -12,7 +12,7 @@
 use super::VERSION;
 use super::read::read_start;
 use super::text::{Line, NotRead, Reader, as_text, put_record, read_record};
-use crate::{AddTrack, By, Id, Kind, Nodes, Record, Song, Who};
+use crate::{AddTrack, By, Id, Kind, Nodes, Record, Refusal, Song, SongDraft, Who};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -72,7 +72,10 @@ impl Sound {
             sound.records.push(one);
             found.push(n);
         }
-        sound.fits(nodes).map_err(|(id, why)| {
+        let fits = fits(&sound.name, nodes, |draft, track, ids| {
+            draft.put_records(&sound.records, track, ids)
+        });
+        fits.map_err(|(id, why)| {
             // The last of them, for one that's there twice.
             let line = sound.records.iter().rposition(|(one, _)| Some(*one) == id);
             line.map_or(why.clone(), |line| at(found[line], why))
@@ -101,30 +104,6 @@ impl Sound {
 
     pub(crate) fn records(&self) -> &[(Id, Record)] {
         &self.records
-    }
-
-    /// Whether a new song takes it. If not, which record is wrong, if it's one of them.
-    fn fits(&self, nodes: &Arc<Nodes>) -> Result<(), (Option<Id>, String)> {
-        let mut song = Song::new(nodes.clone());
-        let mut draft = song.draft();
-        let mut ids = BTreeMap::new();
-        let track = draft.add_track(AddTrack {
-            name: self.name.clone(),
-            ..AddTrack::default()
-        });
-        let put = track.and_then(|track| draft.put_records(&self.records, track, &mut ids));
-        let steps = draft.done().0;
-        let done = put.and_then(|()| song.edit(steps, By::new(&Who::new("p1"), 0, 1)));
-        done.map(drop).map_err(|no| {
-            // Once something is made, it's the song's own ids that are named.
-            let here = no.id.and_then(|id| match ids.is_empty() {
-                true => Some(id),
-                false => ids.iter().find(|(_, new)| **new == id).map(|(id, _)| *id),
-            });
-            let field = no.field.map(|field| format!("{field}: "));
-            let field = field.unwrap_or_default();
-            (here, format!("{field}{}. {}", no.wrong, no.fix))
-        })
     }
 
     /// The whole file, as [`Sound::read`] takes it.
@@ -159,4 +138,33 @@ impl Sound {
             records,
         }
     }
+}
+
+/// Whether a new song takes this on a track. If not, which of the file's records is wrong, if it's one of them. `put` says what
+/// became what.
+pub(super) fn fits(
+    name: &str,
+    nodes: &Arc<Nodes>,
+    put: impl FnOnce(&mut SongDraft, Id, &mut BTreeMap<Id, Id>) -> Result<(), Refusal>,
+) -> Result<(), (Option<Id>, String)> {
+    let mut song = Song::new(nodes.clone());
+    let mut draft = song.draft();
+    let mut ids = BTreeMap::new();
+    let track = draft.add_track(AddTrack {
+        name: name.into(),
+        ..AddTrack::default()
+    });
+    let put = track.and_then(|track| put(&mut draft, track, &mut ids));
+    let steps = draft.done().0;
+    let done = put.and_then(|()| song.edit(steps, By::new(&Who::new("p1"), 0, 1)));
+    done.map(drop).map_err(|no| {
+        // Once something is made, it's the song's own ids that are named.
+        let here = no.id.and_then(|id| match ids.is_empty() {
+            true => Some(id),
+            false => ids.iter().find(|(_, new)| **new == id).map(|(id, _)| *id),
+        });
+        let field = no.field.map(|field| format!("{field}: "));
+        let field = field.unwrap_or_default();
+        (here, format!("{field}{}. {}", no.wrong, no.fix))
+    })
 }

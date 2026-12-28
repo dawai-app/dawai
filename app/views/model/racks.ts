@@ -38,6 +38,7 @@ export interface RackActs {
   macro: (id: string, value: number, exact?: number) => void;
   renameMacro: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   addMacro: () => Promise<NewMacro | void> | void;
+  addKnob: (rack: string) => Promise<string | void> | void; // a knob in a rack, that moves nothing yet. It answers with its id
   /** The macro moves that from now on, and without `macro` a new one does. `quiet`: whoever asks shows why it was refused. */
   connectMacro: (macro: string | undefined, to: MoveTarget, quiet?: boolean) => Promise<Connected | void> | void;
   laneOf?: (to: MoveTarget) => string | undefined; // the `Automates.id` of that setting, if a line can move it

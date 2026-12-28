@@ -25,6 +25,15 @@ fn moves_outside(records: &Records, track: Id, id: Id, inside: &BTreeSet<Id>) ->
     ends.find(|to| on_the_track(records, track, *to).is_none_or(|on| !inside.contains(&on)))
 }
 
+/// What's in this rack.
+pub(super) fn in_rack(records: &Records, rack: Id) -> Result<Vec<Id>, Refusal> {
+    if rack.kind() != Kind::Rack || records.get(rack).is_none() {
+        let wrong = format!("there's no rack {rack}");
+        return refuse(wrong, "Name a rack that's there", Why::NotThere, rack);
+    }
+    Ok(records.naming_of(rack, Kind::Node).collect())
+}
+
 impl SongDraft<'_> {
     /// Makes a rack of these nodes, which are next to each other on one track. Controls there that move only what's in it
     /// come along.
@@ -147,13 +156,8 @@ impl SongDraft<'_> {
         Ok(())
     }
 
-    /// What's in this rack.
-    pub(super) fn in_rack(&self, rack: Id) -> Result<Vec<Id>, Refusal> {
-        if rack.kind() != Kind::Rack || self.records().get(rack).is_none() {
-            let wrong = format!("there's no rack {rack}");
-            return refuse(wrong, "Name a rack that's there", Why::NotThere, rack);
-        }
-        Ok(self.records().naming_of(rack, Kind::Node).collect())
+    fn in_rack(&self, rack: Id) -> Result<Vec<Id>, Refusal> {
+        in_rack(self.records(), rack)
     }
 
     /// Takes only the rack away. What's in it stays on the track as it is, but for a macro that moves nothing. If the rack

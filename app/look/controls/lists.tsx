@@ -262,7 +262,7 @@ export function SettingRow({ name, help, control, movedBy }: { name: string; hel
 }
 
 /** Says what to do while everything that can be picked is outlined and the rest fades. Escape stops it. */
-export function PickBar({ children, onStop }: { children: ReactNode; onStop: () => void }) {
+export function PickBar({ children, done, onStop }: { children: ReactNode; done?: boolean; onStop: () => void }) { // `done`: something was picked, and it stays on
   const stop = useRef(onStop);
   stop.current = onStop;
   useEffect(() => {
@@ -270,7 +270,7 @@ export function PickBar({ children, onStop }: { children: ReactNode; onStop: () 
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);
   }, []);
-  return <div className="pickbar" role="status"><span>{children}</span><Button small keys="Esc" onPress={onStop}>Stop</Button></div>;
+  return <div className="pickbar" role="status"><span>{children}</span><Button small keys="Esc" onPress={onStop}>{done ? "Done" : "Stop"}</Button></div>;
 }
 
 /** Covers a place while a file is dragged over it. */
