@@ -1,5 +1,5 @@
 Put devices next to each other in a rack, with knobs of its own
-also: saved save browser own library ungroup combine bundle together macro knob pin pinned chain switch off bypass copy move remove
+also: saved save browser own library group ungroup combine bundle together macro knob pin pinned chain switch off bypass copy move remove
 
 A rack is one name round devices that stand next to each other on a track, in the sound. It changes nothing you hear. `bass/growl` is the rack and `bass/dirt` its knob. What's in it keeps its name, so `bass/tone` stays `bass/tone`. No rack is in a rack, and what's in a Notes box can't be grouped without the box.
 

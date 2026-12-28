@@ -842,6 +842,15 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert!(found.contains("  transpose, a note tool: "), "{found}");
     }
 
+    /// Words that aren't in its name or its first line. One that only ends like it, such as "ungroup", doesn't count.
+    #[test]
+    fn the_page_about_racks_is_found_by_other_words() {
+        for asked in ["group", "saved"] {
+            let found = said(&[asked]);
+            assert!(found.contains("rack, help"), "{asked}: {found}");
+        }
+    }
+
     #[test]
     fn what_nobody_adds_to_a_track_says_why() {
         let list = said(&[]);
