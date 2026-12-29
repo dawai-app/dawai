@@ -235,11 +235,7 @@ impl Seen {
             .map(|(id, slice)| (id, at(slice)))
             .collect();
         // A slice that's gone can't be shown, so all of them count as one thing: the sample, or its slices.
-        let after = match self.forgotten {
-            0 => self.listed,
-            _ => 0,
-        };
-        let changes = song.others_since(me, after).rev();
+        let changes = song.others_since(me, self.all_told_up_to()).rev();
         let unseen = changes.filter(|c| self.is_unseen(me, sample, SLICES, c));
         let mut all = vec![];
         for change in unseen {
@@ -274,7 +270,17 @@ impl Seen {
         }
     }
 
-    fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {
+    /// Every change up to this one counts as seen, whatever it did.
+    pub(crate) fn all_told_up_to(&self) -> u64 {
+        match self.forgotten {
+            0 => self.listed,
+            _ => 0,
+        }
+    }
+
+    /// Whether this change to a field is someone else's and this agent hasn't seen it. An empty field is the record being
+    /// there or not.
+    pub(crate) fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {
         if (id, field) == (Id::SONG, ABOUT) {
             return change.by.who != *me && self.about != Some(change.number);
         }
