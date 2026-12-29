@@ -73,6 +73,15 @@ test("it starts our program, says where that is, and stops it once it has saved"
   assert.ok(!readFileSync(join(data, LOG), "utf8").includes("made anew"), "the secret isn't written down");
 });
 
+test("only the owner's app lets our program be heard, and always says so", async () => {
+  const { data, started } = given(), at = { ...places({ tries: null }, "/home"), data, songs: "/songs", agents: 0 }, p = new Program(process.execPath, at, [standIn]);
+  assert.equal(at.muted, false);
+  await p.start();
+  await until(() => p.where().status === 200);
+  assert.ok(started()[0]!.endsWith("--songs /songs --aloud"), started()[0]);
+  await p.stop();
+});
+
 test("the last song can't be opened: it says why, and starts with First song when asked", async () => {
   const { program, started } = given({ damaged: true }), p = program();
   await p.start();
