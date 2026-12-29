@@ -157,6 +157,8 @@ pub(crate) struct At {
     running: AtomicI64,
     /// Goes up by two each time. While it's odd, they're being written.
     count: AtomicU64,
+    /// For how many samples the final mix has been quiet. It's read by itself.
+    quiet: AtomicI64,
 }
 
 impl At {
@@ -175,6 +177,11 @@ impl At {
         self.tick.store(next.tick.0, Relaxed);
         self.running.store(next.running.0, Relaxed);
         self.count.store(count + 2, Release);
+    }
+
+    /// And this.
+    pub fn is_quiet_for(&self, samples: i64) {
+        self.quiet.store(samples, Relaxed);
     }
 
     fn read(&self) -> Next {
@@ -654,6 +661,12 @@ impl Remote {
     /// Whether there are plans that haven't been handed back and freed yet.
     pub fn has_some_away(&self) -> bool {
         self.away > 0
+    }
+
+    /// For how many samples in a row, up to the last ones that were asked for, the final mix has been under -60 dB on both
+    /// sides. That's after everything in the plan, so before anybody's volume. It also counts while the song stands still.
+    pub fn quiet(&self) -> i64 {
+        self.at.quiet.load(Relaxed)
     }
 
     /// How many samples later than written everything is heard with the last plan, as [`Player::late`](crate::Player::late).

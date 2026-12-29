@@ -131,6 +131,42 @@ test("a notice says which agent started or stopped the music: one at a time, wit
   assert.deepEqual(faults, []);
 });
 
+test("the song stops by itself: after its end it's only read aloud and Play begins at the start, and after 5 silent minutes a notice stays until it plays", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice"), aloud = page.getByRole("status").filter({ hasText: "The song has ended." });
+  const stops = async (stopped: "ended" | "silent", at: number) => {
+    await page.evaluate(([stopped, at]) => {
+      const { pretend: p } = window as unknown as Its;
+      p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, by: undefined, stopped_by: undefined, stopped, place: { ...p.playback.place, at } };
+      p.say({ is: "playback", playback: p.playback });
+    }, [stopped, at] as const);
+    await page.locator(".topbar .button.main:enabled").filter({ hasText: "Play" }).waitFor();
+  };
+  const seen = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".clip")].slice(0, 5).map((e) => Math.round(e.getBoundingClientRect().left)));
+  await music(page, true, "p1");
+  await answered(page);
+  const before = await seen();
+  await stops("ended", 0);
+  await aloud.waitFor({ state: "attached" });
+  await page.waitForFunction(() => document.querySelector(".position")!.textContent === "1.1");
+  await answered(page);
+  assert.equal(await notice.count(), 0);
+  assert.deepEqual(await seen(), before, "the view stays where it was");
+  await music(page, true, "p1");
+  await aloud.waitFor({ state: "detached" });
+  await stops("silent", 40);
+  await says(page, "Stopped after 5 minutes without sound.");
+  await page.waitForFunction(() => document.querySelector(".position")!.textContent === "11.1");
+  assert.equal(await aloud.count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await music(page, true, "p1");
+  await notice.waitFor({ state: "detached" });
+  // Closed, it stays away.
+  await stops("silent", 40);
+  await notice.getByRole("button", { name: "Close" }).click();
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
 test("play and pause, the place in the bar, and the ruler", async () => {
   const { page } = await open(), place = page.locator(".position");
   assert.equal(await place.innerText(), "11.1");

@@ -44,6 +44,8 @@ pub struct Player {
     stands_at: Option<Ticks>,
     /// How many samples have been played.
     played: i64,
+    /// For how many of them, up to now, the final mix has been quiet.
+    quiet: i64,
     /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
     places: Vec<Box<[Place]>>,
     /// The last block, and how much of it has been handed over.
@@ -113,6 +115,7 @@ impl Player {
             tries: tries::Tries::new(),
             stands_at: None,
             played: 0,
+            quiet: 0,
             places,
             sound: [Stereo::SILENCE; BLOCK],
             handed: BLOCK,
@@ -148,6 +151,7 @@ impl Player {
         self.line
             .at
             .say(self.way.next(self.played - waiting as i64));
+        self.line.at.is_quiet_for(self.quiet);
     }
 
     /// Takes in everything that has been asked for.
@@ -358,6 +362,10 @@ impl Player {
         }
         self.sound = [Stereo::SILENCE; BLOCK];
         add_up(&mut self.sound, heard, outs, gates);
+        self.quiet = match is_quiet(&self.sound) {
+            true => self.quiet + BLOCK as i64,
+            false => 0,
+        };
         levels.iter().for_each(|level| level.hear(outs));
         for fade in fades.iter_mut().filter(|fade| !fade.told) {
             fade.told = fade.gate.is_there() && self.line.over.push(fade.serial).is_ok();
@@ -368,6 +376,15 @@ impl Player {
         self.played += BLOCK as i64;
         self.let_go();
     }
+}
+
+/// The most the final mix can have for nobody to hear it: -60 dB.
+const QUIET: f32 = 0.001;
+
+/// What isn't a number isn't quiet. In a loud block it's mostly the first sample that says so.
+fn is_quiet(sound: &Sound<1>) -> bool {
+    let mut all = sound.iter().flat_map(|sample| sides(*sample));
+    all.all(|side| side.abs() < QUIET)
 }
 
 /// What comes round to a Delay in this block.

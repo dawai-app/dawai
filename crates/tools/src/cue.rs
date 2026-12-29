@@ -8,10 +8,11 @@ use crate::names::Names;
 use crate::performed::together;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
-use crate::{Call, Failed, Later, Refusal, heard, volume};
+use crate::{Call, Failed, Later, Refusal, StoppedItself, heard, volume};
 use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told, When};
+use time::Ticks;
 
 mod became;
 mod in_step;
@@ -549,7 +550,9 @@ pub fn news(call: &mut Call) -> String {
     let all = call.dawai.told(call.by);
     let mut says = vec![];
     let tried = call.dawai.tried(call.by);
+    let stopped = call.dawai.stopped_itself(call.by);
     let stage = call.dawai.stage();
+    says.extend(stopped.map(|how| stopped_itself(stage, how)));
     says.extend(tried.iter().flat_map(|one| restarting::told(stage, one)));
     let is_first = |(_, what): &&(u64, Told)| matches!(what, Told::PersonFirst);
     let numbers: Vec<u64> = all
@@ -568,6 +571,22 @@ pub fn news(call: &mut Call) -> String {
     }));
     let says = says.into_iter().map(|one| one + "\n\n");
     says.collect()
+}
+
+fn stopped_itself(stage: &Stage, how: StoppedItself) -> String {
+    let bars = Bars::of_song(stage.sound());
+    let start = bars.place(Ticks(0));
+    match how {
+        StoppedItself::Ended if stage.now().song == Ticks(0) => {
+            format!("The song ended and stands at {start} again.")
+        }
+        // A person has gone elsewhere since.
+        StoppedItself::Ended => "The song ended, and stopped by itself.".into(),
+        StoppedItself::Silent { at } => format!(
+            "The song was silent for 5 minutes, so it stopped at {}.",
+            bars.place(at)
+        ),
+    }
 }
 
 fn person_first(numbers: &[u64]) -> Option<String> {

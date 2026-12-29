@@ -216,7 +216,15 @@ impl tools::Dawai for OpenSong {
     }
 
     fn has_to_tell(&mut self, who: &Who) -> bool {
-        self.has_to_tell(who)
+        self.has_to_tell(who) || self.has_to_tell_that_it_stopped(who)
+    }
+
+    fn stopped_itself(&mut self, who: &Who) -> Option<tools::StoppedItself> {
+        let (how, at) = self.tells_that_it_stopped(who)?;
+        Some(match how {
+            link::StoppedItself::Ended => tools::StoppedItself::Ended,
+            link::StoppedItself::Silent => tools::StoppedItself::Silent { at },
+        })
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {

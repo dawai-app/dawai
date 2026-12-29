@@ -20,6 +20,7 @@
 //! - `find` is the one search, for agents and the window.
 //! - `levels` is how loud a source begins, also in place of another.
 //! - `moving` puts a node somewhere else, also on another track, for agents and the window.
+//! - `ends` says whether the song has played to its end, and what could still begin.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
@@ -29,6 +30,7 @@
 mod about;
 mod asking;
 mod clock;
+mod ends;
 mod find;
 mod keep;
 mod landing;

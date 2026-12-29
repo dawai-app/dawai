@@ -144,6 +144,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const failedClosed = useFailed(dawai, act, setSaid);
   useHeardLater(known, who, say, unsay);
   useMusic(known, say, unsay);
+  const aloud = useStoppedItself(known, say, unsay);
   useRinging(dawai, known, act, say, unsay);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
@@ -164,7 +165,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   if (ended && known.state === "opening") return <><NoDrops /><Stopped again={onAgain} /></>;
   if (known.state === "opening") return <><NoDrops /><NotYet there={known.there} quit={quit} /></>;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} folders={folders} rackAdds={rackAdds} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers>;
+  return <><p className="unseen" role="status">{aloud}</p><Movers value={names}><Arrivals value={arrives}><Shown key={known.songs} songs={known.songs} about={about} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={ended && known.state !== "on" && known.state !== "stopped" ? "stopped" : troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} volume={volume} unheard={playback.unheard} said={inTurn(said)} onSaid={(id) => { failedClosed(id); unsay(id); }} importing={importing} folders={folders} rackAdds={rackAdds} onChosen={dawai.choose} first={known.songs ? undefined : first} /></Arrivals></Movers></>;
 }
 
 /** Who last changed the text about the song, or took such a change back, of what this window saw happen. */
@@ -354,6 +355,22 @@ function useMusic({ state, songs, playback, people, you }: Known, say: (m: Said)
     if (!before || !there || before.songs !== songs || !id || id === you || who?.person) return unsay("music");
     say({ id: "music", text: `${who?.name ?? "An agent"} ${playing ? "started" : "stopped"} the music.` });
   }, [there, songs, playing]);
+}
+
+/** Says when the song has just stopped by itself. After 5 minutes without a sound that's a notice, until it's closed or the song plays
+ *  again. That it has ended is only read aloud, because that's what anybody expects. Gives those words. */
+function useStoppedItself({ state, songs, playback }: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+  const { playing, stopped } = playback, there = state === "on", last = useRef<{ songs: number; playing: boolean }>(undefined), [aloud, setAloud] = useState("");
+  useEffect(() => {
+    const before = last.current;
+    if (!there) return void (last.current = undefined);
+    last.current = { songs, playing };
+    const isNews = before?.songs === songs && before.playing;
+    setAloud(isNews && stopped === "ended" ? "The song has ended." : "");
+    if (playing || (before && before.songs !== songs)) unsay("silent");
+    else if (isNews && stopped === "silent") say({ id: "silent", text: "Stopped after 5 minutes without sound.", stays: true, folds: true });
+  }, [there, songs, playing]);
+  return aloud;
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */

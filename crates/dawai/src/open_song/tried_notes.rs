@@ -61,6 +61,11 @@ impl Held {
         self.all.iter().any(|note| note.is_guests && !note.is_up)
     }
 
+    /// Whether any key is down, also one that hasn't sounded yet.
+    pub(super) fn has_a_key(&self) -> bool {
+        self.all.iter().any(|note| !note.is_up)
+    }
+
     fn next(&mut self) -> u64 {
         self.count += 1;
         self.count

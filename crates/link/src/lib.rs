@@ -52,7 +52,9 @@ pub use songs::{CutInto, OfSongs, SongsAnswer, SongsAsked, SongsWent, WantsExpor
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_saved, add_sound, swap_node, use_sound,
 };
-pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Windows};
+pub use windows::{
+    Busy, Failed, HowBusy, NotHere, Playback, Saving, StoppedItself, Volume, Windows,
+};
 
 use song::saving::Trouble;
 use song::{Id, Song, Step, Who};
