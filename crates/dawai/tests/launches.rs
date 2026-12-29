@@ -608,9 +608,9 @@ fn a_persons_launch_starts_the_music_on_the_bar_line() {
     same(&played(&mut open, long), &played(&mut twin, long), "Play");
 }
 
-/// While it goes round some bars, the music starts inside them.
+/// A loop further on takes it nowhere: the music starts at the bar the song stands in, and plays on into the loop.
 #[test]
-fn a_persons_launch_before_the_bars_that_go_round_starts_with_them() {
+fn a_persons_launch_before_the_bars_that_go_round_starts_where_the_song_stands() {
     let song = a_song(8);
     let (grid, clips) = with_a_row(&song);
     let mut open = open(&grid);
@@ -620,7 +620,8 @@ fn a_persons_launch_before_the_bars_that_go_round_starts_with_them() {
     open.cue("loop", vec![Act::Loop(round)], person()).unwrap();
     let acts = launch(&clips[..1]);
     open.performs("launch", acts, None, someone()).unwrap();
-    assert_eq!(open.sounding().at, from);
+    assert_eq!(open.sounding().at, Ticks(0));
+    assert_eq!(open.stage().course().goes_round(), Some((from, to)));
 }
 
 /// While the song plays it's the next bar line, or the moment they say. A stop and the way back are the same acts.
