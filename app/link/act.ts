@@ -1,5 +1,5 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
-import { exportActs } from "./exports.ts";
+import { exportActs, type ExportFolder } from "./exports.ts";
 import { measureActs } from "./measuring.ts";
 import { barAt, startOf } from "../views/bars.ts";
 import { channels, type Act, type Said, type Song, type Way } from "../views/model.ts";
@@ -39,7 +39,7 @@ import { sampleActs } from "./samples.ts";
  *  wrong. `startAgain`: starts dawai, once it has stopped. `before`: what's down now went down in the song before this one. */
 export interface Window {
   /** The code of the ready-made players. */
-  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string; startAgain?: () => void; copies?: (copy?: Copying) => void }
+  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string; startAgain?: () => void; copies?: (copy?: Copying) => void; saveIn?: ExportFolder }
 
 /** A copy of the song that this window has asked for. */
 export interface Copying { name: string; hadChanges: boolean }
@@ -134,7 +134,7 @@ export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeo
     say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...(folds !== undefined && { folds }), ...(lane && { lane }), ...way });
   };
 
-export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, startAgain, ready, copies = () => {} }: Window): Act {
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, startAgain, ready, copies = () => {}, saveIn }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
@@ -409,7 +409,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...sampleActs({ dawai, ask, tell, named, notice, say, unsay }),
     ...keepActs({ dawai, ask, tell, say, unsay }),
     ...recordActs({ dawai, ask, tell, notice }),
-    ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
+    ...(takes.has("export") && exportActs({ dawai, ask, saveIn, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
     ...(takes.has("measure") && measureActs({ dawai, ask, notice: (text, number, stays) => notice("push", text, number, { name: "Push", stays }), tell: (o) => tell(o, { name: "Push", done: "set", doing: "setting" }), reason: (why) => curly(reason(why)), say: (text) => say({ id: "not measured", stays: true, text }) })),
     play: () => {
       if (!here()) return;
