@@ -363,7 +363,7 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
     // What's kept after a set end is only heard once that's taken away. Then the clips that were there before are heard too.
     let mut song = jam.song();
     // What only played the timeline isn't written, also if it was edited since. Another end is such an edit, so only what lies
-    // before every end there has been has to be as it was heard.
+    // before every end there has been has to be as it was heard. [`leaves_the_rest`] looks at the rest.
     let ends = song.since(0).flat_map(|change| &change.facts);
     let ends = ends.filter_map(|fact| match fact {
         Fact::Set {
@@ -446,6 +446,54 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
         }
     }
     count
+}
+
+/// What's written on a track's timeline: where from and until when, how long it goes round, how far in it begins, and its notes.
+type Written = Vec<([i64; 4], Vec<String>)>;
+
+fn timeline(song: &Song, track: Id) -> Written {
+    let records = song.records();
+    let clips = records.of(Kind::Clip);
+    let clips = clips.filter(|(_, clip)| clip.owner() == Some(track));
+    let all = clips.filter_map(|(id, clip)| {
+        let time = |field| clip.get(field).and_then(Value::time).map(|at| at.0);
+        let notes = records.of(Kind::Note);
+        let notes = notes.filter(|(_, note)| note.owner() == Some(id));
+        let notes = notes.map(|(_, note)| {
+            let fields = ["at", "len", "pitch", "vel"].map(|field| note.get(field));
+            format!("{fields:?}")
+        });
+        let mut notes: Vec<String> = notes.collect();
+        notes.sort();
+        let at = time("at")?;
+        let place = [at, at + time("for")?, time("loop")?, time("from")?];
+        Some((place, notes))
+    });
+    all.collect()
+}
+
+/// Everywhere that Keep doesn't say it writes, the timeline is as it was: the same notes, as far into the same loop. So also where
+/// it leaves a track that only played what's written, and what was heard there can't tell.
+fn leaves_the_rest(before: &Song, jam: &Jam, keep: &Keep, tracks: [Id; 2], what: &str) {
+    for track in tracks {
+        let (was, is) = (timeline(before, track), timeline(&jam.song(), track));
+        let end = was.iter().chain(&is).map(|(place, _)| place[1]).max();
+        let writes = keep.writes_on(track);
+        for place in (0..end.unwrap_or(0)).step_by(20) {
+            if writes.iter().any(|(a, b)| (a.0..b.0).contains(&place)) {
+                continue;
+            }
+            let [was, is] = [&was, &is].map(|all| {
+                let on = all
+                    .iter()
+                    .find(|([at, until, ..], _)| (*at..*until).contains(&place));
+                on.map(|([at, _, long, from], notes)| {
+                    (long, (place - at + from).rem_euclid(*long), notes)
+                })
+            });
+            assert_eq!(is, was, "{what}: {track} isn't as it was at {place}");
+        }
+    }
 }
 
 fn random_notes(dice: &mut Dice, repeats: i64) -> Vec<NewNote> {
@@ -947,6 +995,7 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
         let before = jam.song();
         let number = jam.keeps(&keep);
         ticks += compares(&jam, &keep, tracks, !has_edits(seed), &what);
+        leaves_the_rest(&before, &jam, &keep, tracks, &what);
         let many = |song: &Song| song.records().of(Kind::Curve).count();
         curves += many(&jam.song()).saturating_sub(many(&before));
         left_out += keep.left_out.len();
