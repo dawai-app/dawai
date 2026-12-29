@@ -29,7 +29,7 @@ impl Two {
         let place = Place::new();
         let dawai = Dawai::stepped(&place, "data", 1);
         let juniper = Agent::joins(&place, &dawai);
-        let steps = json!([{"set": {"song.tempo": 300}}, clip("High")]);
+        let steps = json!([{"set": {"song.tempo": 300, "song.end": "200|1"}}, clip("High")]);
         juniper.does("edit", json!({"steps": steps}));
         let marlow = Agent::joins(&place, &dawai);
         Two {

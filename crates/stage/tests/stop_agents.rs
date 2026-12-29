@@ -280,6 +280,11 @@ fn a_ramp_out_of_sight_ends_too() {
 #[test]
 fn what_a_persons_edit_or_cue_needs_stays_and_still_lands() {
     let mut t = tried(false);
+    edit(
+        &mut t.stage,
+        Step::set(Id::SONG, "end", Ticks(1_000 * BAR)),
+        person(When::Now),
+    );
     t.stage.play_to(100);
     // They would be heard before their moment, so all of them wait.
     let later = When::AtBar(13);

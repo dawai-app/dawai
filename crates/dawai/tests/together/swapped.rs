@@ -18,7 +18,7 @@ fn a_number_on_a_node_that_waits_to_be_swapped_is_named_in_its_unit() {
     let juniper = Agent::joins(&place, &dawai);
     let node = |name: &str| json!({"add": "node", "is": "multiply", "name": name, "to": "main", "set": {"amount": "50 %"}});
     let steps = [
-        json!({"set": {"song.tempo": 300}}),
+        json!({"set": {"song.tempo": 300, "song.end": "200|1"}}),
         node("Hand"),
         node("Ramp"),
         node("Plain"),
