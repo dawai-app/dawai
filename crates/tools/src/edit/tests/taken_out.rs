@@ -47,7 +47,7 @@ fn a_point_that_someone_took_away_is_not_brought_back_unasked() {
     let who = format!("#{number} Fern: ");
     let parts = [
         who.as_str(),
-        "\n    Points of Bass/filter.cutoff in the song: gone 2|1 900 Hz\n",
+        "\n    Points of Bass/Filter.cutoff in the song: gone 2|1 900 Hz\n",
         "is automated in the song",
         "replaces Fern's work",
     ];
