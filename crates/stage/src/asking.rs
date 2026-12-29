@@ -165,6 +165,7 @@ impl Stage {
         }
         let tracks = self.tracks_of(&acts);
         self.can_loop(&acts)?;
+        let does = self.loops_before_it_plays(&acts);
         let asked = match ask.person {
             true => ask.when.unwrap_or(self.usual_for_a_person(&acts)),
             false => ask.moment(),
@@ -196,7 +197,7 @@ impl Stage {
             next_time: self.has_gone_by(asked),
             cue: Some(Cue {
                 title: title.into(),
-                acts: acts.clone(),
+                acts: does,
                 spares,
                 units,
             }),

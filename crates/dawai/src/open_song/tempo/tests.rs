@@ -129,7 +129,7 @@ fn session(seed: u64) -> usize {
             19 => {
                 // Another player, which has to begin with the tempo as it is.
                 let next = open.heard.as_ref().unwrap().next();
-                let at = open.stage.inside(next.tick);
+                let at = open.stage.goes_on_from(next.tick);
                 open.start_from(at, next).unwrap();
                 true
             }

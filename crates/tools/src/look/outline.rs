@@ -464,8 +464,16 @@ fn looping(room: &Room, reading: &Reading) -> Vec<String> {
     let bars = |band| bars_in_words(stage.time_map(), band);
     let now = stage.looping().map(|now| {
         let (bars, by) = (bars((now.from, now.to)), (room.name_of)(&now.by));
+        let goes_round = || stage.goes_round_now().is_some();
         match now.is_on {
-            true => format!("Looping {bars}, set by {by}."),
+            true if goes_round() => format!("Looping {bars}, set by {by}."),
+            true => {
+                let is = match stage.course().goes_round() {
+                    Some(_) => "before",
+                    None => "after",
+                };
+                format!("The loop of {bars} is on, set by {by}. The song is {is} it.")
+            }
             false => format!("The loop of {bars} is off. {by} set it."),
         }
     });

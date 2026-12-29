@@ -51,8 +51,9 @@ fn says(stage: &Stage, stopped: &StoppedAgents) -> String {
     if stage.is_playing() {
         said.push("The song plays on.".into());
     }
-    let looping = stage.looping().filter(|looping| looping.is_on);
-    let looping = looping.map(|on| bars_in_words(stage.time_map(), (on.from, on.to)));
+    // Not one that the song is past.
+    let looping = stage.course().goes_round();
+    let looping = looping.map(|bars| bars_in_words(stage.time_map(), bars));
     let plays = |line: TrackPlays| matches!(line.plays, OnTrack::Clip { .. }) && !line.is_gone;
     let has_clips = away(stage).into_iter().any(plays);
     match looping {

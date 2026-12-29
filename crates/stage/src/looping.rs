@@ -2,8 +2,9 @@
 //! the song, also while it's off, and is never saved in it, undone or exported. "Looping some bars" in plan/core.md has the
 //! rules.
 //!
-//! While it's on, the song's place is always inside it. That's seen to here, in the clock, so that whatever moves the song
-//! keeps to it. `loops_in_line` has what becomes of a loop that's still waiting.
+//! **It stays on until somebody turns it off,** also with the song outside it. From before it the song plays into it and goes round,
+//! and from after it on to the end. So whether it's on is one question, and whether the song goes round now is another:
+//! [`Clock::goes_round_now`]. `loops_in_line` has what becomes of a loop that's still waiting.
 use crate::clock::Clock;
 use song::Who;
 use time::{BarBeat, Line, Ticks, TimeMap};
@@ -39,7 +40,7 @@ pub struct Looping {
     pub is_on: bool,
     /// Who chose these bars.
     pub by: Who,
-    /// Who last turned it on or off. Nobody, if it went off because the song went to a place outside it.
+    /// Who last turned it on or off. Nobody, if it went off because a new tempo made it too short.
     pub switched_by: Option<Who>,
 }
 
@@ -93,13 +94,19 @@ impl Clock {
         whole_bars(self.map(), kept.chosen)
     }
 
-    /// The bars that go round, while the loop is on.
+    /// The loop's bars, while it's on. The song can be outside them.
     pub fn band(&self) -> Option<(Ticks, Ticks)> {
         let kept = self.kept.as_ref().filter(|kept| kept.is_on)?;
         Some(self.whole(kept))
     }
 
-    /// The loop's bars have moved away from the song, and it still has to go there.
+    /// The bars that go round with the song in them now. Not if it only plays towards them.
+    pub fn goes_round_now(&self) -> Option<(Ticks, Ticks)> {
+        let round = self.course().goes_round();
+        round.filter(|(from, _)| *from <= self.to_come())
+    }
+
+    /// The loop's bars have moved away from under the song, and it still has to go there. What went round goes on until then.
     pub fn is_outside(&self) -> bool {
         let band = self.band();
         band.is_some() && self.round() != band
@@ -133,8 +140,8 @@ impl Clock {
                     person,
                     switched_by: Some(by.clone()),
                 };
-                let band = Some(self.whole(&kept));
-                if self.band() == band && self.round() == band {
+                let band = self.whole(&kept);
+                if self.band() == Some(band) && self.is_there(band) {
                     // The same bars now, but not always by another signature, and the newest is what was meant.
                     self.kept
                         .iter_mut()
@@ -146,7 +153,7 @@ impl Clock {
                 self.takes_the_band()
             }
             Loops::On => {
-                let is_there = self.round() == self.band();
+                let is_there = self.band().is_some_and(|band| self.is_there(band));
                 let Some(kept) = &mut self.kept else {
                     return Went::No;
                 };
@@ -167,8 +174,13 @@ impl Clock {
         }
     }
 
+    /// Nothing is left to do for these bars to go round: the song is in them, or stands still.
+    fn is_there(&self, band: (Ticks, Ticks)) -> bool {
+        self.round() == Some(band) && (!self.playing || self.stays_in(band))
+    }
+
     /// The song stays where it is and plays on. Right where it would go back, it doesn't any more.
-    pub fn goes_off(&mut self, by: Option<&Who>) -> Went {
+    fn goes_off(&mut self, by: Option<&Who>) -> Went {
         let Some(kept) = self.kept.as_mut().filter(|kept| kept.is_on) else {
             return Went::No;
         };
@@ -177,30 +189,41 @@ impl Clock {
         Went::Round
     }
 
-    /// Goes round the loop's bars from now on. If the song isn't in them it goes to the first.
+    /// Goes round the loop's bars from now on. If the song plays elsewhere it goes to the first. If it stands still it stays
+    /// where it is.
     fn takes_the_band(&mut self) -> Went {
         let Some(band) = self.band() else {
             return Went::No;
         };
-        let went = if self.stays_in(band) {
-            self.go_round(Some(band));
-            Went::Round
-        } else {
+        if !self.is_long_enough() {
+            return Went::Round;
+        }
+        if self.playing && !self.stays_in(band) {
             self.jump(band.0, Some(band));
-            Went::Elsewhere
-        };
-        self.is_long_enough();
-        went
+            return Went::Elsewhere;
+        }
+        self.go_round(Some(band));
+        Went::Round
     }
 
-    /// The song goes to its start, whatever went round before.
-    pub fn goes_there(&mut self) -> bool {
-        self.takes_the_band() == Went::Elsewhere
+    /// The loop's bars go round once the song comes there, and it stays where it is. After them it never does.
+    pub fn stays_here(&mut self) -> Went {
+        let was = self.round();
+        self.is_long_enough();
+        let band = self.band();
+        if self.round() != band {
+            self.go_round(band);
+        }
+        match self.round() == was {
+            true => Went::No,
+            false => Went::Round,
+        }
     }
 
     /// What's too short never goes round, so the song would leave it. Then it goes off.
     pub fn is_long_enough(&mut self) -> bool {
-        let is = self.course().goes_round().is_some();
+        let band = self.band();
+        let is = band.is_none_or(|band| self.course().is_long_enough(band, self.map()));
         if !is {
             self.goes_off(None);
         }
@@ -212,45 +235,40 @@ impl Clock {
         let Some(band) = self.band() else {
             return Went::No;
         };
+        if !self.is_long_enough() {
+            return Went::Round;
+        }
         let goes_back = self.is_going_back();
-        let went = if self.round() == Some(band) {
-            return match self.is_long_enough() {
-                true => Went::No,
-                false => Went::Round,
-            };
+        if self.round() == Some(band) {
+            Went::No
+        } else if self.goes_round_now().is_none() {
+            // Nothing went round here, so nothing takes the song elsewhere.
+            self.stays_here()
         } else if goes_back && self.round().is_some_and(|(_, to)| to != band.1) {
             // It still goes back here, and not on to where the last bar ends now.
             self.jump(band.0, Some(band));
             Went::Elsewhere
         } else if goes_back || self.to_come() < band.1 {
             // It can be a little before the first of them. Then it's there within a bar, as long as the bars were.
-            self.go_round(Some(band));
-            Went::Round
+            self.stays_here()
         } else {
-            return Went::Outside;
-        };
-        self.is_long_enough();
-        went
-    }
-
-    /// What goes round if the song goes to this place. Outside the loop, nothing does.
-    pub fn round_from(&self, at: Ticks) -> Option<(Ticks, Ticks)> {
-        self.band().filter(|band| has(*band, at))
-    }
-
-    /// Goes to another place in the song. If that's outside the loop, the loop goes off.
-    pub fn goes_to(&mut self, to: Ticks) {
-        let round = self.round_from(to);
-        if round.is_none() {
-            self.goes_off(None);
+            Went::Outside
         }
-        self.jump(to, round);
     }
 
-    /// The same place, or the loop's start if it's outside.
-    pub fn inside(&self, at: Ticks) -> Ticks {
+    /// Goes to another place in the song. The loop stays as it is: from before it the song plays into it, and from after it on to
+    /// the end.
+    pub fn goes_to(&mut self, to: Ticks) {
+        self.jump(to, self.band());
+    }
+
+    /// Where the song goes on if it was heard up to here. Right where it goes back, that's the loop's start. That's also so if the
+    /// loop's bars have moved away from under it.
+    pub fn goes_on_from(&self, at: Ticks) -> Ticks {
+        let goes = self.course().goes_round();
         match self.band() {
-            Some(band) if !has(band, at) => band.0,
+            Some(band) if self.is_outside() && !has(band, at) => band.0,
+            Some(band) if goes == Some(band) && at == band.1 => band.0,
             _ => at,
         }
     }

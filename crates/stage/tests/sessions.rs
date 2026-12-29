@@ -135,6 +135,8 @@ fn many_sessions_go_right_and_try_everything() {
         "refused: gone by",
         "its bar didn't come again",
         "goes round",
+        "plays towards the loop",
+        "is past the loop",
         "its bars moved away from the song",
         "the next bars come by something that waits",
         "landed with the list unfinished",
@@ -561,8 +563,10 @@ struct Session {
     were: Vec<(Id, PlayerIs)>,
     /// The files that are loaded.
     loaded: BTreeSet<String>,
-    /// The place that was last chosen to loop, and whether it's on, unless a jump has turned it off since.
+    /// The place that was last chosen to loop, and whether it's on.
     chosen: Option<((Ticks, Ticks), bool)>,
+    /// Somebody took the song out of the loop, or chose one while it stood still. Otherwise it's in it while it plays, or goes there.
+    is_free: bool,
     /// What asked for a bar that had gone by, and that comes round again.
     again: BTreeSet<u64>,
     /// The cues that have landed. The stage can make one itself, so that the song goes back into the loop.
@@ -769,6 +773,7 @@ impl Session {
             were: vec![],
             loaded: BTreeSet::new(),
             chosen: None,
+            is_free: true,
             again: BTreeSet::new(),
             did: BTreeSet::new(),
             launched: Launched::new(),
@@ -1211,6 +1216,7 @@ impl Session {
     fn goes(&mut self, to: Ticks) {
         let was = self.was();
         self.stage.jump(to);
+        self.is_free = true;
         assert_eq!(self.stage.now().song, to);
         self.moved_right(&was);
     }
@@ -1237,12 +1243,14 @@ impl Session {
         }
     }
 
-    /// While it's on, the song is in the bars it's out to, or gets there within a bar, as long as the bars were. Or something waits to take it there.
-    fn keeps_to_the_loop(&self, counts: &mut Counts) {
+    /// While it's on and nobody took the song out of it, the song is in the bars it's out to, or gets there within a bar, as long as
+    /// the bars were. Or something waits to take it there. Out of them it goes round only if it comes to them.
+    fn keeps_to_the_loop(&mut self, counts: &mut Counts) {
         let (course, map) = (self.stage.course(), self.stage.time_map());
         let now = self.stage.looping();
         assert_eq!(now.is_some(), self.chosen.is_some());
         let Some((now, (chosen, on))) = now.zip(self.chosen) else {
+            self.is_free = true;
             return assert_eq!(course.round(), None);
         };
         // One bar after the other, until there's one that ends late enough.
@@ -1253,16 +1261,24 @@ impl Session {
         let first = (1..).find(|bar| start(bar + 1) > chosen.0).unwrap();
         let last = (first..).find(|bar| start(bar + 1) >= chosen.1).unwrap();
         assert_eq!((now.from, now.to), (start(first), start(last + 1)));
-        assert!(on || !now.is_on);
+        // Every one here is long enough, so only somebody turns it off.
+        assert_eq!(on, now.is_on);
         if !now.is_on {
+            self.is_free = true;
             return assert_eq!(course.round(), None);
         }
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let song = self.stage.now().song;
         if course.round() == Some((now.from, now.to)) {
-            assert!(song < now.to && course.goes_round().is_some());
-            assert!(song.0 >= now.from.0 - self.longest, "{song:?} {now:?}");
-            count("goes round");
+            assert_eq!(course.goes_round().is_some(), song < now.to);
+            let is_in = song < now.to && song.0 >= now.from.0 - self.longest;
+            assert!(is_in || self.is_free, "{song:?} {now:?}");
+            count(match () {
+                _ if is_in => "goes round",
+                _ if song < now.from => "plays towards the loop",
+                _ => "is past the loop",
+            });
+            self.is_free = !is_in || !self.stage.is_playing();
         } else {
             self.goes_there_by_the_next_bar();
             count("its bars moved away from the song");
@@ -1349,6 +1365,7 @@ impl Session {
     /// What should be sounding, and whether it is.
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let Some(now) = landed else { return };
+        self.is_free |= !self.stage.is_playing();
         self.keeps_what_was_said(now, counts);
         self.waited_for_their_swaps(&self.landed, &now.edits, counts);
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
@@ -1501,8 +1518,9 @@ impl Session {
         let by = who.clone();
         for act in acts {
             match *act {
-                Act::Play { .. }
-                | Act::Stop
+                // After a stop, what's done for the same moment leaves it where it is.
+                Act::Play { from: Some(_) } | Act::Stop => self.is_free = true,
+                Act::Play { from: None }
                 | Act::GiveBack { .. }
                 | Act::AutomationOn { .. }
                 | Act::Ramp { .. }
@@ -1517,7 +1535,9 @@ impl Session {
                 | Act::Solo { .. }
                 | Act::Unsolo { .. }
                 | Act::Restart { .. } => {}
-                Act::Loop(Loops::These { from, to }) => self.chosen = Some(((from, to), true)),
+                Act::Loop(Loops::These { from, to }) => {
+                    self.chosen = Some(((from, to), true));
+                }
                 Act::Loop(Loops::Remove) => self.chosen = None,
                 Act::Loop(what) => {
                     let on = what == Loops::On;
@@ -2060,7 +2080,7 @@ impl Session {
             let is_there = self.stage.course().goes_round() == Some((now.from, now.to))
                 && song < now.to
                 && song.0 >= now.from.0 - self.longest;
-            if !is_there {
+            if !is_there && !self.is_free {
                 self.goes_there_by_the_next_bar();
             }
             *counts
@@ -3026,6 +3046,7 @@ impl Session {
     /// take the bars away from under the song.
     fn at_the_loops_end(&mut self, (start, end): (Ticks, Ticks), counts: &mut Counts) {
         self.goes(Ticks(end.0 - 32));
+        self.is_free = !self.stage.is_playing();
         if self.dice.one_in(2) {
             let bar = self.stage.time_map().bar_beat(start).bar;
             let ask = Ask::agent(By::new(&self.people[1], 0, 1)).at(When::AtBar(bar));

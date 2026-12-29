@@ -314,7 +314,7 @@ impl Stage {
     /// The course the song would have if it began again here, on this running tick: with the tempo as it is.
     pub fn course_from(&self, at: Ticks, running: Ticks) -> Course {
         let mut clock = self.clock.clone();
-        clock.begin(at, clock.round_from(at), running);
+        clock.begin(at, clock.band(), running);
         *clock.course()
     }
 

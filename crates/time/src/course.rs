@@ -335,15 +335,10 @@ impl Course {
     /// `did`: it went round before too, so it can be past the last tick of what goes round, with only the way back left.
     fn going_round(mut self, did: bool, map: &TimeMap) -> Course {
         let exact = |at| map.seconds(at).0 * self.rate;
-        // In seconds, so that it's the same whatever the rate is.
-        let lasts = |from: Ticks, to: Ticks| match &self.moved {
-            Some(moved) => moved.shortest(to.0 - from.0),
-            None => map.seconds(to).0 - map.seconds(from).0,
-        };
         self.goes = self.round.and_then(|(from, to)| {
             let gets_there = self.next < to || did && self.next == to;
             let long = exact(to) - exact(from);
-            let goes = from < to && gets_there && lasts(from, to) >= SHORTEST_ROUND.0;
+            let goes = gets_there && self.is_long_enough((from, to), map);
             goes.then(|| Round {
                 from,
                 to,
@@ -354,6 +349,17 @@ impl Course {
             })
         });
         self
+    }
+
+    /// Whether this can go round at its tempo, wherever the song is.
+    pub fn is_long_enough(&self, (from, to): (Ticks, Ticks), map: &TimeMap) -> bool {
+        // In seconds, so that it's the same whatever the rate is.
+        let lasts = match &self.moved {
+            _ if from >= to => return false,
+            Some(moved) => moved.shortest(to.0 - from.0),
+            None => map.seconds(to).0 - map.seconds(from).0,
+        };
+        lasts >= SHORTEST_ROUND.0
     }
 
     pub fn rate(&self) -> f64 {

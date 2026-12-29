@@ -147,6 +147,25 @@ fn bars_that_go_round_keep_it_going() {
     t.cue(vec![Act::Loop(Loops::Off)]);
     has_ended(&t.stage, after, now);
 
+    // The song comes to them before its end, or right at it.
+    for (first, last) in [(6, 7), (7, 12), (END + 1, END + 1)] {
+        let mut t = tried(false);
+        t.stage
+            .cue("loop", vec![bars(first, last)], person())
+            .unwrap();
+        t.stage.jump(start(2));
+        t.stage.play_to(30 * SAMPLES);
+        plays(&t.stage);
+        assert!(t.stage.goes_round_now().is_some());
+    }
+    // It doesn't come to those after it.
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    t.cue(vec![bars(11, 12)]);
+    t.stage.jump(start(8));
+    t.stage.play_to(20 * SAMPLES);
+    has_ended(&t.stage, 1.0 + 100.0 / SAMPLES as f64, start(9));
+
     // Somewhere else they don't.
     let mut t = tried(false);
     t.stage.play_to(100);

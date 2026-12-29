@@ -217,7 +217,7 @@ pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
     };
     let stage = call.dawai.stage();
     // A song that goes round, or elsewhere, is on another bar then.
-    let goes_on = stage.course().round().is_none()
+    let goes_on = stage.course().goes_round().is_none()
         && !looping::turns(acts)
         && !stage.waiting().iter().any(|one| looping::turns(&one.acts))
         && over.iter().all(|one| *one == over[0]);

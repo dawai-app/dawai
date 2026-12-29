@@ -154,7 +154,11 @@ pub(super) fn top(
     };
     let (newer, of) = rounds.iter().find_map(from_this_top)?;
     // While bars go round, the same ones can have been heard again by the time they're asked for.
-    let is_still = newer > 0 && then.course.round.is_none();
+    let goes_round = then
+        .course
+        .round
+        .is_some_and(|(from, _)| from <= then.song());
+    let is_still = newer > 0 && !goes_round;
     let newest = newest.filter(|_| is_still);
     Some(Top { of, newer, newest })
 }

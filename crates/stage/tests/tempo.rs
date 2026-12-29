@@ -750,7 +750,10 @@ fn session(seed: u64) {
     let end = (one.looping())
         .filter(|bars| bars.is_on && bars.from == one.now().song)
         .map_or(one.now().song, |bars| bars.to);
-    let near = [Ticks(end.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
+    let here = one.now().song;
+    // Or the song has only just come to it.
+    let near = [Ticks(end.0 - 1), Ticks((here.0 - 1).max(0)), here];
+    let near = near.map(|at| one.time_map().bpm(at));
     assert!(!one.course().is_moved(), "seed {seed}");
     assert!(
         near.contains(&one.tempo()),
