@@ -529,7 +529,7 @@ fn bars_that_agents_never_put_in_dont_move_the_loop_when_theyre_stopped() {
         let before = (is_looping(&stage), is_in(&stage), plays(&stage));
         assert_eq!(before.0, Some((5, 8, true)));
 
-        let stopped = stage.stop_agents(by("person"), false).unwrap();
+        let stopped = stage.stop_agents(by("person")).unwrap();
         let undo = stopped.undo.unwrap();
         let landed = stopped.landed.unwrap().edits;
         assert!(landed.contains(&theirs) && landed.contains(&undo));
@@ -564,7 +564,7 @@ fn bars_that_agents_didnt_get_to_take_out_stay_in_when_theyre_stopped() {
     let before = (is_looping(&stage), is_in(&stage), plays(&stage));
     assert_eq!(before.0, Some((7, 10, true)));
     stage.undo(bars, agent(When::AtBar(10))).unwrap();
-    let undo = stage.stop_agents(by("person"), false).unwrap().undo;
+    let undo = stage.stop_agents(by("person")).unwrap().undo;
     let now = (is_looping(&stage), is_in(&stage), plays(&stage));
     assert_eq!(now, before);
     let again = stage.undo(undo.unwrap(), person()).unwrap().number;

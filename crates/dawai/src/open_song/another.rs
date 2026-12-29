@@ -32,7 +32,6 @@ impl OpenSong {
         if !is_seen {
             self.records_no_more();
         }
-        self.may_be_silent_again();
     }
 
     /// A file of this song goes into the songs folder, also if the song lies somewhere else.
@@ -139,13 +138,13 @@ impl OpenSong {
         }
     }
 
-    /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused, and
-    /// silent until the person presses Play. Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
+    /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused.
+    /// Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
     /// this. What still rings of it goes on. `name`: what `by` is called.
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
-        // The person's wish to hear something was about this song. If it can't be paused, there's no player to stop.
+        // If it can't be paused, there's no player to stop.
         let _ = self.pause();
         let Ready { opened, reader, at } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);

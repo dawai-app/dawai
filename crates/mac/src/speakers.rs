@@ -101,8 +101,8 @@ impl Speakers {
     }
 
     /// See [`Hands::play`]. If the device was closed for a while, it's opened again.
-    pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
-        let heard = self.hands.play(player, rate, aloud)?;
+    pub fn play(&mut self, player: Player, rate: u32) -> Result<Heard, String> {
+        let heard = self.hands.play(player, rate)?;
         if let Some(look) = &self.look {
             let _ = look.send(()); // the thread is only gone after a mistake of its own
         }

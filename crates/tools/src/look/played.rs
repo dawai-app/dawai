@@ -1,4 +1,4 @@
-//! Which bars were played with the sound on since the agent's last change, so that it doesn't ask how something sounds that nobody
+//! Which bars were played since the agent's last change, so that it doesn't ask how something sounds that nobody
 //! can have heard.
 use super::Room;
 use song::Who;
@@ -26,10 +26,10 @@ fn says(number: u64, played: &PlayedSince) -> String {
         Since::Opened => "Since this song was opened".into(),
     };
     match &played.bars[..] {
-        [] => format!("{since}, no whole bar has been played with the sound on."),
-        [bar] => format!("{since}, this bar was played with the sound on: {bar}."),
+        [] => format!("{since}, no whole bar has been played."),
+        [bar] => format!("{since}, this bar was played: {bar}."),
         bars => format!(
-            "{since}, these bars were played with the sound on: {}.",
+            "{since}, these bars were played: {}.",
             in_stretches(bars)
         ),
     }
@@ -72,15 +72,15 @@ mod tests {
         };
         assert_eq!(
             line(Since::TooLongAgo, &[45]),
-            "As far back as dawai remembers, ten minutes of playing at most, this bar was played with the sound on: 45."
+            "As far back as dawai remembers, ten minutes of playing at most, this bar was played: 45."
         );
         assert_eq!(
             line(Since::Opened, &[1, 2]),
-            "Since this song was opened, these bars were played with the sound on: 1-2."
+            "Since this song was opened, these bars were played: 1-2."
         );
         assert_eq!(
             line(Since::Landed, &[]),
-            "Since your last change, #41, no whole bar has been played with the sound on."
+            "Since your last change, #41, no whole bar has been played."
         );
     }
 
