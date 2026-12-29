@@ -217,7 +217,7 @@
     },
     {
       "name": "project",
-      "description": "The songs in dawai, and exporting this one as sound files. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nexport: a WAV file of this song, or of `bars`, in the folder Exports in the songs folder.\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. So use them only if the person asked for it or agreed. Refused while the person listens.\n\nAn export is what the timeline plays, with every edit up to now.",
+      "description": "The songs in dawai. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nexport: a WAV file of this song, or of `bars`\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\nsave rack: a rack of this song, to the browser, for every song. `name` is the rack, such as \"bass/growl\"\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. Refused while the person listens. Use these and `save rack` only if the person asked for it or agreed.\n\nAn export is what the timeline plays, with every edit up to now.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -239,7 +239,8 @@
               "copy",
               "export",
               "stems",
-              "cancel"
+              "cancel",
+              "save rack"
             ],
             "description": "What to do"
           },
@@ -253,11 +254,11 @@
           },
           "as": {
             "type": "string",
-            "description": "For `export` and `stems`: \"24-bit\" (what you get without it), \"16-bit\" or \"32-bit float\". It's at 48 kHz unless \"44.1 kHz\" comes after: \"16-bit 44.1 kHz\""
+            "description": "For `export` and `stems`: \"24-bit\" (the default), \"16-bit\" or \"32-bit float\". At 48 kHz, or add \"44.1 kHz\": \"16-bit 44.1 kHz\""
           },
           "anyway": {
             "type": "boolean",
-            "description": "true opens it although others are here. Only if the person asked for this or agreed"
+            "description": "true opens it although others are here, only if the person agreed"
           }
         }
       }

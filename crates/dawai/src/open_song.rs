@@ -267,6 +267,9 @@ pub struct OpenSong {
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
+    /// For a test of what comes of comparing how loud a saved rack is, so it doesn't go by how fast the computer is.
+    #[cfg(test)]
+    times_to_compare: Option<[Duration; 2]>,
 }
 
 struct OpenedBy {
@@ -586,6 +589,8 @@ impl OpenSong {
             swung: BTreeMap::new(),
             #[cfg(test)]
             refuses: None,
+            #[cfg(test)]
+            times_to_compare: None,
         }
         .with(People::default())
     }
@@ -684,6 +689,21 @@ impl OpenSong {
     ) -> Option<Box<dyn FnOnce() -> link::SongsWent + Send>> {
         let racks = self.racks.as_ref()?;
         Some(racks.does(wants, |rack| self.rack_to_save(rack, None)))
+    }
+
+    /// The same for an agent that's called `by`, and it can only save a new one.
+    pub(crate) fn saves_rack(
+        &self,
+        rack: Id,
+        by: &str,
+    ) -> Result<tools::SavesRack, tools::Refusal> {
+        let racks = self.racks.clone().ok_or_else(|| {
+            let fix = "Ask the person to quit dawai and open it again";
+            tools::Refusal::new("This dawai has no saved racks", fix)
+        })?;
+        let to_save = self.rack_to_save(rack, Some(by));
+        let to_save = to_save.map_err(|no| tools::Refusal::new(no.wrong, no.fix))?;
+        Ok(Box::new(move || racks.saves_for_an_agent(to_save)))
     }
 
     /// Where a window's files go.

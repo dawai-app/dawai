@@ -15,6 +15,7 @@ export function AboutBar() {
       const says = at?.isConnected && at.checkVisibility() ? about(at) : NOTHING;
       // While several are selected the bar says how many, until it's about something that isn't one of them.
       footer.toggleAttribute("data-other", !!says.name && !at!.closest("[data-selected], .about-bar"));
+      value!.toggleAttribute("data-gives", !!says.gives);
       for (const [e, words] of [[name!, says.name], [value!, says.value], [hint!, says.hint]] as const) if (e.textContent !== words) e.textContent = words;
     };
     const follow = () => {

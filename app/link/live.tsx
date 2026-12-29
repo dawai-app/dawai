@@ -14,6 +14,7 @@ import { Imports } from "./imports.ts";
 import { REAL, type Dawai, type Known } from "./dawai.ts";
 import { Folders } from "./folders.ts";
 import { attend } from "./here.ts";
+import { watching } from "./watching.ts";
 import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, SOMEONE, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
@@ -52,6 +53,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
   }), [dawai]);
   useEffect(() => attend(dawai), [dawai]);
+  useEffect(() => watching(dawai), [dawai]);
   const gesture = useGesture(dawai);
   const copied = useRef<Copying>(undefined), copies = useCallback((copy?: Copying) => { copied.current = copy; }, []);
   const act = useMemo(() => acting(dawai, {

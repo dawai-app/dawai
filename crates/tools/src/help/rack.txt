@@ -41,4 +41,8 @@ An instrument goes beside the track's sound that way. To take its place, no loud
 
 {"swap": "bass", "saved": "Growl"}
 
-You can't save, rename or remove one: the person does that in dawai's window.
+To keep a rack for other songs, save it to the browser. It's there for every song from then on, so do it only if the person asked for it or agreed:
+
+project {"me": "your name", "do": "save rack", "name": "bass/growl"}
+
+A name that's taken gets a number, and the reply says which name it got. It isn't an edit, so `undo` doesn't take it back. You can't rename, replace or remove a saved one: the person does that in dawai's window.

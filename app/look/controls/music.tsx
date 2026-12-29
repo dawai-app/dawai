@@ -1,5 +1,5 @@
 import { hinted } from "../hinted.ts";
-import { useMemo, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial } from "../dial.ts";
 import { Drawing, type Note } from "../draw.tsx";
@@ -128,17 +128,43 @@ export interface BoxProps {
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
   onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
+  /** What the device says of itself as it plays, for the bar at the bottom. `of`: its id, to ask dawai for it. A screen reader
+   *  hears it once, when the keyboard comes to the name. */
+  reading?: { of: string; says: () => string };
+}
+
+/** For the name of a device that says something as it plays: see `reading`. */
+export function useReading(reading: BoxProps["reading"], hint: string | undefined) {
+  const element = useRef<HTMLButtonElement>(null);
+  const write = () => {
+    const e = element.current;
+    if (!e) return;
+    const words = reading?.says();
+    if (!words) e.removeAttribute("data-reading");
+    else if (e.getAttribute("data-reading") !== words) e.setAttribute("data-reading", words);
+  };
+  useFrame(write);
+  useLayoutEffect(write);
+  if (!reading) return { ref: element };
+  // Written when the keyboard arrives and not again, so it's not read out each time it changes.
+  const describe = (e: Element, words: string) => (words ? e.setAttribute("aria-description", words) : e.removeAttribute("aria-description"));
+  return {
+    ref: element, "data-watch": reading.of,
+    onFocus: (e: FocusEvent<Element>) => { if (e.target === e.currentTarget) describe(e.currentTarget, [hint, reading.says()].filter(Boolean).join(". ")); },
+    onBlur: (e: FocusEvent<Element>) => { if (e.target === e.currentTarget) describe(e.currentTarget, hint ?? ""); },
+  };
 }
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ on, onSwitch, name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
+export function Box({ on, onSwitch, name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
+  const named = useReading(reading, hint);
   return (<>
     <div className={"node" + (selected ? " selected" : "") + (onSwitch ? " switched" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
-      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} onClick={onPress} onDoubleClick={onOpen}
+      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} {...named} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
         aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
