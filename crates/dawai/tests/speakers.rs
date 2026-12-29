@@ -809,9 +809,10 @@ fn how_it_goes_can_be_read_while_it_plays() {
     let sound = health.sound.unwrap();
     assert_eq!((sound.level, sound.is_muted), (0.0, false));
     assert!(sound.song.is_some_and(|db| db < 0.0));
-    // An agent played it.
-    assert_eq!((sound.would_be, sound.given), (None, None));
-    assert_eq!(sound.after_play, [None; 20]);
+    assert!(sound.given.is_some_and(|db| db < 0.0));
+    assert_eq!(sound.given, sound.would_be, "it isn't muted");
+    assert!(sound.after_play[0].is_some());
+    assert_eq!(sound.after_play[1..], [None; 19]);
     assert!(matches!(
         health.device,
         Some(State::Playing(_) | State::Starting(_))
@@ -926,7 +927,7 @@ fn a_person_at_the_window_opens_a_resting_device_on_silence_and_play_is_instant(
         stayed_open(&[(&device, 2)])?;
         assert!(silence.as_flattened().iter().all(|x| x.to_bits() == 0));
 
-        // An agent's Play is as silent as it was.
+        // A Play from anywhere begins whole, and one from the window after that too.
         owner.ask(OpenSong::play).unwrap().unwrap();
         let theirs = ask(&device, 20_000);
         does(&mut window, json!({"is": "pause"}));
@@ -936,7 +937,7 @@ fn a_person_at_the_window_opens_a_resting_device_on_silence_and_play_is_instant(
         does(&mut window, json!({"is": "play"}));
         let heard = ask(&device, 5_000);
         stayed_open(&[(&device, 2)])?;
-        assert!(silent(&theirs));
+        assert!(theirs[..5_000] == song[..5_000]);
         assert!(heard[..] == song[..5_000], "the very next samples");
         Some(())
     });
@@ -1828,8 +1829,8 @@ fn a_play_while_a_note_is_tried_plays_beside_it() {
     };
     let (agents, persons, note) = (hear(Some(true)), hear(Some(false)), hear(None));
     assert!(agents == persons);
-    assert!(agents != note && agents[..] != song[..agents.len()]);
-    is_only_the_two(&agents, &note, &song[..agents.len()]);
+    // The song begins a moment after the press, and then there's exactly the two.
+    is_their_sum(&agents, &note, &song);
 }
 
 /// The echo rings on under it, and a Play after that goes on with the same player.
