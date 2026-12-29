@@ -45,12 +45,18 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.deepEqual(faults, []);
 });
 
-/** The music starts or stops, and this is who did it. */
-const music = (page: Page, playing: boolean, who?: string) => page.evaluate(([playing, who]) => {
-  const { pretend: p } = window as unknown as Its;
-  p.playback = { ...p.playback, playing, turn: p.playback.turn + 1, by: playing ? who : undefined, stopped_by: playing ? undefined : who };
-  p.say({ is: "playback", playback: p.playback });
-}, [playing, who] as const);
+/** The music starts or stops, and this is who did it. The window has shown how it was before that, and shows this after it: of
+ *  two that come while it draws, only the last would be news. */
+const music = async (page: Page, playing: boolean, who?: string) => {
+  const main = page.locator(".topbar .button.main:enabled");
+  await main.waitFor();
+  await page.evaluate(([playing, who]) => {
+    const { pretend: p } = window as unknown as Its;
+    p.playback = { ...p.playback, playing, turn: p.playback.turn + 1, by: playing ? who : undefined, stopped_by: playing ? undefined : who };
+    p.say({ is: "playback", playback: p.playback });
+  }, [playing, who] as const);
+  await main.filter({ hasText: playing ? "Pause" : "Play" }).waitFor();
+};
 
 test("an agent starts the music: the button says Pause, all is lit as for your own Play, and one press pauses", async () => {
   const { page, faults } = await open(), main = page.locator(".topbar .button.main"), pause = page.getByRole("button", { name: "Pause", exact: true });
