@@ -352,7 +352,14 @@ impl Jam {
 }
 
 /// The notes that a song plays from here on, for so many ticks.
-fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
+fn plays_from(mut song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
+    // Its end is far behind all of that, or it would stop by itself in there and begin again.
+    if song.records().set_end().is_none() {
+        edit(
+            &mut song,
+            vec![Step::set(Id::SONG, "end", Ticks(1_000 * BAR))],
+        );
+    }
     let mut jam = Jam::new(song);
     link::Dawai::jump(&mut jam.open, at, by()).unwrap();
     jam.plays();
