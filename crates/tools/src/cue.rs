@@ -253,9 +253,11 @@ fn carries_out(
         None if !turns => format!("#{} is done: {titles}.", asked.number),
         None => {
             let at = bars.place(call.dawai.stage().now().song);
-            let is = if will_play { "plays" } else { "has stopped" };
-            let from = if will_play { "from" } else { "at" };
-            let round = match will_play {
+            // Not what was asked: whoever goes past the song's end stops it there.
+            let plays = call.dawai.stage().is_playing();
+            let is = if plays { "plays" } else { "has stopped" };
+            let from = if plays { "from" } else { "at" };
+            let round = match plays {
                 true => the_loop.from_the_start(call.dawai.stage()),
                 false => String::new(),
             };
