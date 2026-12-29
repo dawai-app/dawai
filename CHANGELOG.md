@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- A compressor's or limiter's gain reduction number falls with its bar, on its panel, its picture and the bottom bar, and the meter's empty track is easier to see. ([#2068](https://github.com/dawai-app/dawai/pull/2068))
 - A device in Sound says what it is on a small line under its name, such as "Rack" or "Send". ([#2055](https://github.com/dawai-app/dawai/pull/2055))
 - Last polish of the window: Pinned's short macro names sit at the left of their button, "+ Add" for Master is dim in the mixer, and the browser's search and categories stay put when the list scrolls. ([#2058](https://github.com/dawai-app/dawai/pull/2058))
 - History and notices say the right thing in four places: an undone ungroup counts only the devices, a dropped sound is named, a dropped clip says where it went, and a taken rack name is quoted. ([#2051](https://github.com/dawai-app/dawai/pull/2051))
