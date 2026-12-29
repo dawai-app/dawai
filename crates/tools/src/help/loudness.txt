@@ -16,6 +16,6 @@ With `aim` the bars are played about six times over, so only a sixth as many fit
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "bars": "1-2", "steps": [{"set": {"main/limiter.push": "+5 dB"}}]}
 
-If they don't all fit even without `aim`, measure them in parts, every part with the same push. The loudness of all of them is the average of the parts' power, not of their numbers, each counted by how many bars it has: 10·log10 of the average of 10^(L/10). Two parts as long as each other at -12 and -8 LUFS make -9.5 LUFS. It's close, not exact.
+If they don't all fit even without `aim`, measure them in parts, every part with the same push. The loudness of all of them is the average of the parts' power, not of their numbers, each counted by how many bars it has: 10·log10 of the average of 10^(L/10). Two parts as long as each other at -12 and -8 LUFS make -9.6 LUFS. It's close, not exact.
 
 Setting it makes everything louder or quieter at once. If the person is listening, tell them first.
