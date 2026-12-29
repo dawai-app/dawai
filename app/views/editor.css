@@ -54,7 +54,7 @@
 .editor.mx-panel { height: 328px; gap: 7px; padding: 7px 0 0; }
 @media (width < 1200px), (height < 660px) { .editor.mx-panel { height: 292px; } }
 /* With no name before it, "Mixer" begins where a track's name does, which has 4 px less round it. */
-:is(.editor .bar, .panel-shut) > .panel-mixer:first-child { margin-left: -4px; }
+:is(.editor .bar, .panel-shut) > .panel-mixer:first-child { padding-left: 4px; }
 .editor .bar .track-name { color: var(--track); min-width: 40px; }
 .editor .bar > * { flex-shrink: 0; }
 .editor .bar .bar-end { display: contents; }
