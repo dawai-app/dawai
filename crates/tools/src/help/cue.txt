@@ -10,7 +10,7 @@ cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
 
 The song stops at its end and stands there. If the marker is there too, `play` begins at the start of the song. A launched clip, a player on the song or on a setting, or bars that go round keep it playing. A change that's waiting doesn't. Your next reply says that it came to its end.
 
-After a stop, echoes ring on. If one doesn't fade, or gets louder, send `{"stop": true}` once more when the song stands still. That cuts everything that rings, and the next play has none of it. The song stays as it is, so if the sound shouldn't grow like that again, turn down that echo's `feedback` before you play.
+After a stop, echoes ring on. If one doesn't fade, or gets louder, turn down its `feedback` or its track's level, or switch it off. That's heard at once, also while the song stands still.
 
 An `edit` and a `cue` with the same `when` happen together, the edit first. So something new can be there just as the song gets to it.
 

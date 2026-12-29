@@ -50,7 +50,7 @@ const SAVED_RACKS: SavedRack[] = [
 ];
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
-const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you silence it or quit dawai. Then open dawai again" }; // as in crates/link/messages
+const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you stop it or quit dawai. Then open dawai again" }; // as in crates/link/messages
 const QUIET: Fault = { ...FAULT, fix: "It's quiet now. Quit dawai and open it again", quiet: true };
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
