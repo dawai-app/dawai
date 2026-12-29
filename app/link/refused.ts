@@ -17,7 +17,7 @@ export const linesWith = (happened: readonly Happened[], n: number) => happened.
 /** One way to each change that's in the way, and to each thing in the song that's there without one. None for what the window
  *  has no line or thing for. */
 export function waysTo({ causes = [] }: Refused, dawai: Dawai): Way[] {
-  const { happened, people, you, music } = dawai.known(), who = peopleOf({ people, you }, new Shapes()); // only for the names
+  const { happened, people, you, music, history } = dawai.known(), who = peopleOf({ people, you }, new Shapes()); // only for the names
   const seen = new Set<number | string>();
   return causes.flatMap((c): Way[] => {
     const key = c.number ?? c.id;
@@ -31,7 +31,9 @@ export function waysTo({ causes = [] }: Refused, dawai: Dawai): Way[] {
       const h = linesWith(happened, n)[0]
         ?? happened.find(({ change: g }) => g.group && g.who === c.who && g.group.first <= n && n <= g.edit);
       const title = h && lineOf(h);
-      return h ? [{ text: `${name || title}${by}`, line: String(h.change.edit) }] : [];
+      if (h) return [{ text: `${name || title}${by}`, line: String(h.change.edit) }];
+      // One from before the oldest line can be asked for.
+      return history.more && n < (happened.at(-1)?.change.edit ?? 0) ? [{ text: `${name || "An earlier change"}${by}`, line: String(n) }] : [];
     }
     let thing = dawai.song.get(c.id as Ref);
     const clip = thing?.kind === "clip" ? thing.id : undefined;

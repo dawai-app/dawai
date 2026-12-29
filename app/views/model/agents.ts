@@ -23,6 +23,12 @@ export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; ways?: Way[]; keep?: number; newest?: true;
   on?: On; lines?: string[]; show?: InSong } // `ways`: what's in the way of the undo that was refused. `lines`: what it did, when the row is opened. `show`: where that is
 
+/** History beyond what came with the song, from a dawai that has older lines. `choices`: who the menu has, you first. `who`:
+ *  the one picked, by id. `theirs`: the lines shown in place of everyone's, which are `of` that one; until the picked one's have
+ *  come they're still those from before. `more`: there are older ones than are shown. `loading`: the first page of who's picked,
+ *  or an older one. `full`: no more are shown than these. `came`: one more for each page and each pick. */
+export interface Paged { choices: { id: string; name: string; you?: true }[]; who?: string; of?: { id: string; name: string; you?: true }; theirs?: Event[]; more: boolean; loading?: "first" | "older"; failed?: true; full?: true; came?: { n: number; count: number; older?: true } }
+
 /** Where to see what's in the way of an undo: a line of What's happened, by its id, or something in the song. `text`: what it
  *  is and who did it, such as "Bass Cutoff, by Pico". */
 export interface Way { text: string; line?: string; at?: InSong }

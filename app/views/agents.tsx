@@ -1,9 +1,9 @@
 // The Agents panel: upcoming changes, players and history.
 import { useRef, useState } from "react";
-import { ActionsAt, Button, Day, LiveList, PanelUnder, PastLine, Row } from "../look/index.ts";
+import { ActionsAt, Button, LiveList, PanelUnder, PastLine, Row } from "../look/index.ts";
 import { playerMenu } from "./clipmenu.ts";
 import { ConnectAgent } from "./connect.tsx";
-import { byDay } from "./days.ts";
+import { History } from "./history.tsx";
 import { notYet, type Act, type Change, type Event as Line, type Song, type Way } from "./model.ts";
 import { running } from "./upcoming.tsx";
 
@@ -21,7 +21,12 @@ export function toHappened(id: string) {
 
 /** Where "Show it" goes, or nothing if the line isn't in the list or the thing is gone. */
 export function goingTo(song: Song, act: Act, { line, at }: Way, onLine = toHappened): (() => void) | undefined {
-  if (line !== undefined) return song.happened.some((e) => e.id === line) ? () => onLine(line) : undefined;
+  if (line !== undefined) {
+    // With older lines to be had, it's everyone's list that's gone to, and the line may have to be loaded first.
+    const load = song.paged && act.showHistory;
+    if (load) return () => void load(line).then((found) => { if (found !== undefined) onLine(found); });
+    return song.happened.some((e) => e.id === line) ? () => onLine(line) : undefined;
+  }
   const track = at && song.tracks.find((t) => t.id === at.track), show = act.showInSong;
   return show && track && (at.clip === undefined || track.placed.some((p) => p.clip.id === at.clip)) ? () => show(at) : undefined;
 }
@@ -101,12 +106,10 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         </LiveList>
       </section>
       <section>
-        <LiveList heading="History" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
-          {byDay(song.happened).flatMap(({ day, line: e }) => [day && <Day key={day.key}>{day.name}</Day>, e.edit
+        <History song={song} act={act} row={(e) => (e.edit
             ? <Row key={e.id} id={happenedRow(e.id)} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={notUndone(e)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
               ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
-            : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>])}
-        </LiveList>
+            : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>)} />
       </section>
     </>
   );

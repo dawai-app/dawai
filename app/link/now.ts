@@ -1,10 +1,11 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Here, type InSong, type Leaving, type LeftOut, type Lingering, type Looping, type Module, type MovedTempo, type Player, type Song, type Track, type Way } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Here, type InSong, type Leaving, type LeftOut, type Lingering, type Looping, type Module, type MovedTempo, type Paged, type Player, type Song, type Track, type Way } from "../views/model.ts";
 import type { On, Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
+import { MOST } from "./history.ts";
 import { onTheirWay } from "./going.ts";
 import { backOnLine } from "./off.ts";
 import { backOf, playingOf } from "./plays.ts";
@@ -326,12 +327,37 @@ function leftOutOf(all: Known["players"], made: readonly Made[]): LeftOut[] {
   });
 }
 
+/** The menu and the lines of History, if this dawai has older ones. */
+function pagedOf(known: Known, who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, more: ReadonlyMap<string, More>): { paged: Paged } | undefined {
+  if (!known.takes.has("older")) return undefined;
+  const h = known.history, theirs = h.theirs;
+  const ids = new Set<string>([known.you, ...known.people.flatMap((p) => (p.is ? [p.id] : [])), ...known.happened.map((x) => x.change.who), ...known.looped.map((l) => l.who), ...known.turnedOn.map((t) => t.who), ...known.beside.map((b) => b.by), ...(h.who === undefined ? [] : [h.who]), ...(theirs ? [theirs.who] : [])]);
+  const one = (id: string) => ({ id, name: id === known.you ? "You" : who.get(id)?.name ?? "Someone", ...(id === known.you && { you: true as const }) });
+  const choices = [...ids].filter((id) => id && (who.has(id) || id === h.who)).map(one).sort((a, b) => Number(!!b.you) - Number(!!a.you) || a.name.localeCompare(b.name));
+  // Two of one name would be one line in the menu.
+  choices.forEach((c, i) => { const same = choices.slice(0, i).filter((x) => x.name.replace(/ \d+$/, "") === c.name).length; if (same) c.name = `${c.name} ${same + 1}`; });
+  const lines = theirs ? theirs.lines : known.happened, moreThere = theirs ? theirs.more : !!h.more;
+  return { paged: {
+    choices, more: moreThere, ...(h.who !== undefined && { who: h.who }), ...(h.asking && !h.asking.stale && { loading: h.asking.before === undefined ? "first" as const : "older" as const }),
+    ...(theirs && { of: choices.find((c) => c.id === theirs.who) ?? one(theirs.who), theirs: linesOfHistory(known, who, refused, more, theirs.lines, moreThere, theirs.who) }),
+    ...(h.failed && { failed: true as const }), ...(moreThere && lines.length >= MOST && { full: true as const }), ...(h.came && { came: h.came }),
+  } };
+}
+
+/** History's lines from the changes, with those that are none among them. One from before the oldest change that's shown is left
+ *  out while there are older ones, or it would stand below lines that are newer than it. `by`: only theirs. */
+function linesOfHistory(known: Known, who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>, more: ReadonlyMap<string, More>, lines: Known["happened"], older: boolean, by?: string): Event[] {
+  const oldest = older ? lines.at(-1)?.change.edit ?? Infinity : -Infinity;
+  const stays = (after: number, id: string) => after >= oldest && (by === undefined || id === by);
+  return happenedOf(lines, who, refused, known.looped.filter((l) => stays(l.after, l.who)), known.music, known.keeps, known.turnedOn.filter((t) => stays(t.after, t.who)), known.gone, more, (by === undefined ? known.beside : known.history.theirs!.beside).filter((b) => stays(b.after, b.by)));
+}
+
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, more: ReadonlyMap<string, More> = new Map(), changed?: ReadonlyMap<string, Changed>, names: RowNames = { setting: () => "a setting", track: () => "a track", held: () => undefined }): Song {
   const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   const lingering = (tracks: Track[]) => lingeringOn(withNew(tracks, known.waiting, coming, who, music), known, coming, who, music);
   const going = lingering(playingOf(goingOf(known, coming, who, music), known, coming, who, changed));
   return {
-    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), playerWaits: known.players.flatMap((p) => (p.state === "waiting" ? [p.player] : [])), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: happenedOf(known.happened, who, refused, known.looped, known.music, known.keeps, known.turnedOn, known.gone, more, known.beside), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
+    ...music, ...(going.length && { going }), ...(music.master && { master: lingering([music.master as Track])[0] }), tracks: lingering(playingOf(music.tracks, known, coming, who, changed)), people: hereOf(known, who), players: playersOf(known.players, music.made ?? [], who, { ...names, you: known.people.find((p) => p.id === known.you)?.name }), leftOut: leftOutOf(known.players, music.made ?? []), playerWaits: known.players.flatMap((p) => (p.state === "waiting" ? [p.player] : [])), noteTools: known.noteTools, sounds: known.sounds, modules: modulesOf(known.nodes), happened: linesOfHistory(known, who, refused, more, known.happened, !!known.history.more), ...pagedOf(known, who, refused, more), ...(loop && { loop }), ...(back && { back }), ...(known.recording && { recording: true as const }),
     coming: coming.map(({ about, ...c }): Change => { const on = about && onOf(about, music, known.gone); return { ...c, ...(on && { on }) }; }).map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: more.get(`cancel ${c.id}`)?.needs } : c)),
   };
 }
