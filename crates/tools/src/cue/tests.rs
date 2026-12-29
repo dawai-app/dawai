@@ -600,7 +600,7 @@ fn a_ramp_says_when_it_begins_and_where_it_arrives() {
     );
 
     let said = paused().cues(json!({"do": [ramp]}));
-    assert!(said.ends_with(WAITS_FOR_PLAY), "{said}");
+    assert!(said.ends_with(WAITS_AND_IS_HEARD), "{said}");
 }
 
 #[test]
