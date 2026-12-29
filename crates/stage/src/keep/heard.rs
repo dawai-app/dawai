@@ -276,7 +276,7 @@ pub(super) fn timeline(sound: &Records, track: Id) -> Vec<Placed> {
 }
 
 /// The clips that are written on a track's timeline, in order, also after the song's end.
-pub(super) fn written(sound: &Records, track: Id) -> Vec<Placed> {
+pub(super) fn on_the_timeline(sound: &Records, track: Id) -> Vec<Placed> {
     clips(sound, track, |_, clip| {
         let at = ticks(clip, "at")?;
         Some((at, at + ticks(clip, "for")?))

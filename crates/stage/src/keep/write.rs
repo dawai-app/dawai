@@ -1,5 +1,7 @@
 //! What a keep writes: for each stretch of a track that sounded different from the song, one clip that plays what was heard.
-use super::heard::{Begins, Moving, Sounded, Source, Span, There, moving, part, sounded, written};
+use super::heard::{
+    Begins, Moving, Sounded, Source, Span, There, moving, on_the_timeline, part, sounded,
+};
 use super::moves::{MovedOne, clips_own};
 use super::nodes::Nodes;
 use super::{ItsPlayer, Keep, Replaced, Which, players_on};
@@ -151,7 +153,7 @@ impl Keep {
 
     pub(super) fn says_what_it_replaces(&mut self, song: &Records) {
         for (track, ranges) in &self.over {
-            for clip in written(song, *track) {
+            for clip in on_the_timeline(song, *track) {
                 let hits = ranges.iter();
                 let hits = hits.filter(|(from, until)| from.0 < clip.until && until.0 > clip.at);
                 let gone = hits.map(|(from, until)| until.0.min(clip.until) - from.0.max(clip.at));
