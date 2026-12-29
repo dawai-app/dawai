@@ -1,5 +1,6 @@
 //! The running clock: how much has been played, and where in the song that is.
 use crate::looping::Kept;
+use crate::marker::Marker;
 use crate::moved_bars::MovedLoops;
 use crate::tempo::Tempo;
 use song::{Id, Kind, Records, Value};
@@ -32,8 +33,8 @@ pub(crate) struct Clock {
     /// The running tick on which somebody pressed Play, if it hasn't jumped since.
     pub began: Option<Ticks>,
     pub playing: bool,
-    /// Where Play begins. Only a person moves it, and it isn't in the song.
-    pub marker: Ticks,
+    /// Where Play begins. See `marker`.
+    pub marker: Marker,
     /// The bars that go round, or did. See `looping`.
     pub kept: Option<Kept>,
     /// What edits did to it by moving its bars. See `moved_bars`.
@@ -51,7 +52,7 @@ impl Clock {
             played: 0,
             began: None,
             playing: false,
-            marker: Ticks(0),
+            marker: Marker::default(),
             kept: None,
             moved_loops: MovedLoops::default(),
             tempo: Tempo::default(),

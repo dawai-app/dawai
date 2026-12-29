@@ -783,6 +783,11 @@ impl Stage {
         })
     }
 
+    /// Somebody's Play begins these tracks afresh. It isn't a player's doing, so the log knows it by what the tracks play.
+    pub(crate) fn afresh_by_hand(&mut self, tracks: Vec<Id>) {
+        self.players.by_hand.afresh.extend(tracks);
+    }
+
     /// The song was started, stopped or moved by hand, and that began or ended loops.
     pub(crate) fn players_were_moved(&mut self) {
         self.players.is_stale = true;

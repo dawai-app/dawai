@@ -148,18 +148,11 @@ impl Stage {
     }
 
     /// The same acts, so that a loop and a Play in one cue go together: the bars go round first, and then the song goes to its place,
-    /// also if that's before them. If it stood still and no place was asked for, it begins at the first of them.
+    /// also if that's before them.
     pub(crate) fn loops_before_it_plays(&self, acts: &[Act]) -> Vec<Act> {
-        let band = loops_in(acts).and_then(|loops| self.band_of(loops));
-        let Some((first, _)) = band else {
-            return acts.to_vec();
-        };
         let (mut all, others): (Vec<Act>, Vec<Act>) =
             (acts.iter().cloned()).partition(|act| matches!(act, Act::Loop(_)));
-        all.extend(others.into_iter().map(|act| match act {
-            Act::Play { from: None } if !self.is_playing() => Act::Play { from: Some(first) },
-            act => act,
-        }));
+        all.extend(others);
         all
     }
 
@@ -292,10 +285,18 @@ impl Stage {
     /// waiting. The one that plays now isn't in it, unless it begins right here. It ends where the song stops.
     pub fn next_bars(&self, count: usize) -> Vec<NextBar> {
         let mut clock = self.clock.clone();
-        // In a pause it's what Play would give.
-        clock.playing = true;
         let waiting = self.queue.values().filter(|item| !item.due && item.turns());
         let mut cues: Vec<Item> = waiting.cloned().collect();
+        if !clock.playing {
+            // It's what Play would give.
+            let before = clock.clone();
+            clock.goes_to(self.play_begins_at());
+            clock.playing = true;
+            let at = clock.now().running;
+            for item in &mut cues {
+                (item.moment, item.missed) = self.moment_again(item, &before, &clock, at);
+            }
+        }
         let mut bars: Vec<NextBar> = vec![];
         let mut from = clock.now().running;
         // What goes round only does so by a cue that's still waiting.

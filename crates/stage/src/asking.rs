@@ -206,6 +206,9 @@ impl Stage {
             due: asked == When::Now || come || at_once,
             ..Item::new(ask.by.who.clone())
         };
+        if item.person {
+            self.marks_the_loop(item.loops());
+        }
         let number = self.song.new_number();
         let asked = self.put_in_queue(number, item);
         self.goes_there_soon();
