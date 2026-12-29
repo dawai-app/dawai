@@ -1,9 +1,11 @@
 //! Which notes sounded on each track, from the log. It goes by the rules that the engine plays by: "The engine" in plan/core.md.
 use super::Which;
+use super::moves::value_at;
 use super::nodes::Nodes;
 use crate::log::{Did, Moves, Noted, Pass, Then};
+use crate::taken::setting;
 use crate::{LoopPlayed, OnTrack, Stage};
-use song::{Fact, Id, Kind, NewCurve, Record, Records, Timed, Value};
+use song::{Fact, Id, Kind, NewCurve, Record, Records, Setting, Timed, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use time::Ticks;
@@ -73,6 +75,27 @@ fn points(sound: &Records, curve: Id) -> Vec<Timed> {
     points
 }
 
+/// As the translator does: after an end that's set for the song, its automation stays at the value it has come to.
+fn stays_after(of: &Setting, points: &mut Vec<Timed>, end: Ticks) {
+    let before = points.partition_point(|point| point.at < end);
+    if before == points.len() {
+        return;
+    }
+    // Before its first point it has that one's value anyway.
+    if before > 0 {
+        let value = value_at(of, &points[..=before], end.0);
+        let arrives = value.filter(|_| points[before - 1].line);
+        points.truncate(before);
+        points.extend(arrives.map(|value| Timed {
+            at: end,
+            value,
+            line: false,
+        }));
+    } else {
+        points.truncate(1);
+    }
+}
+
 /// What the song says of a setting, besides its clips: the arrangement's curve, and what's stored.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Says {
@@ -88,8 +111,12 @@ impl Says {
                 curve.owner().is_none() && of == Some(id)
             })
         });
+        let mut curve = curves.next().map_or(vec![], |curve| points(sound, curve));
+        if let Some((end, of)) = sound.set_end().zip(setting(sound, *node, id)) {
+            stays_after(of, &mut curve, end);
+        }
         Says {
-            curve: curves.next().map_or(vec![], |curve| points(sound, curve)),
+            curve,
             stored: sound.value(*node, &format!("set.{id}")),
         }
     }
@@ -240,15 +267,34 @@ impl Placed {
     }
 }
 
-/// The clips of a track's timeline, in order.
+/// What a track plays of its timeline, in order. As the translator does it: nothing after an end that's set for the song.
 pub(super) fn timeline(sound: &Records, track: Id) -> Vec<Placed> {
+    clips(sound, track, |id, _| {
+        let (from, to) = sound.plays_at(id)?;
+        Some((from.0, to.0))
+    })
+}
+
+/// The clips that are written on a track's timeline, in order, also after the song's end.
+pub(super) fn written(sound: &Records, track: Id) -> Vec<Placed> {
+    clips(sound, track, |_, clip| {
+        let at = ticks(clip, "at")?;
+        Some((at, at + ticks(clip, "for")?))
+    })
+}
+
+fn clips(
+    sound: &Records,
+    track: Id,
+    place: impl Fn(Id, &Record) -> Option<(i64, i64)>,
+) -> Vec<Placed> {
     let clips = sound.naming_of(track, Kind::Clip).filter_map(|id| {
         let clip = sound.get(id).filter(|clip| clip.owner() == Some(track))?;
-        let at = ticks(clip, "at")?;
+        let (at, until) = place(id, clip)?;
         Some(Placed {
             id,
             at,
-            until: at + ticks(clip, "for")?,
+            until,
             repeats: ticks(clip, "loop")?,
             into: ticks(clip, "from")?,
         })
@@ -644,7 +690,13 @@ impl<'a> Walk<'a> {
         }
         let facts = noted.facts(self.stage)?;
         if !facts.is_empty() {
-            let touched = Touched::by(&self.then.sound, &facts);
+            let mut touched = Touched::by(&self.then.sound, &facts);
+            // Another end of the song can be about every clip, and about all automation.
+            let ends = |fact: &Fact| matches!(fact, Fact::Set { id: Id::SONG, field, .. } if field.to_string() == "end");
+            let another_end = facts.iter().any(ends);
+            if another_end {
+                touched.tracks.extend(&all);
+            }
             for track in &touched.tracks {
                 self.cut(*track, at, Begins::GoesOn);
                 self.timelines.remove(track);
@@ -664,7 +716,7 @@ impl<'a> Walk<'a> {
             self.nodes.become_others(at, before, &self.then.sound);
             if !self.settings.is_empty() {
                 nodes.extend(self.nodes_of(&facts));
-                self.reads(at, |node| nodes.contains(&node));
+                self.reads(at, |node| another_end || nodes.contains(&node));
             }
         }
         for did in &noted.did {

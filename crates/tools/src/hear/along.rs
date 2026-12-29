@@ -115,10 +115,8 @@ pub fn stretches(
     let clips: Vec<(&str, Vec<(Ticks, Ticks)>)> = tracks
         .iter()
         .map(|&(track, name)| {
-            let spans = timeline(records, track).into_iter().filter_map(|clip| {
-                let at = time_in(records, clip, "at")?;
-                Some((at, Ticks(at.0 + time_in(records, clip, "for")?.0)))
-            });
+            let clips = timeline(records, track).into_iter();
+            let spans = clips.filter_map(|clip| records.plays_at(clip));
             (name, spans.collect())
         })
         .collect();

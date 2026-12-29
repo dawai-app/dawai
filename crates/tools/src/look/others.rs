@@ -29,6 +29,10 @@ pub fn whole_song(reading: &Reading) -> Block {
     if let Some(aim) = song.value(Id::SONG, "aim") {
         head.push_str(&format!(", aiming for {aim} LUFS"));
     }
+    if let Some(end) = song.set_end() {
+        let end = reading.names.bars().place(end);
+        head.push_str(&format!(", with its end set at {end}"));
+    }
     let mut lines = vec![];
     let by_time = |kind| {
         let mut all: Vec<Id> = song.of(kind).map(|(id, _)| id).collect();

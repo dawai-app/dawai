@@ -418,20 +418,15 @@ pub fn grid(names: &Names, what: &[&str]) -> Result<Asked, Refusal> {
     }))
 }
 
-/// The bars from the first to the end of the last clip, such as `1-96`. Nothing for an empty timeline.
+/// The bars from the first to the song's end, such as `1-96`. Nothing for an empty timeline.
 fn whole_song(names: &Names) -> Option<String> {
     Some(written(1, last_bar(names.records, names.bars())?))
 }
 
-/// The bar in which the last clip ends. Nothing for an empty timeline.
+/// The bar in which the song ends. Nothing for an empty timeline.
 pub fn last_bar(records: &Records, bars: &places::Bars) -> Option<i64> {
-    let clips = records.of(Kind::Clip);
-    let ends = clips.filter_map(|(id, _)| {
-        let time = |field| time_in(records, id, field);
-        Some(time("at")?.0 + time("for")?.0)
-    });
-    let end = ends.max()?;
-    Some(bars.bar(Ticks(end - 1)))
+    let end = records.last_clip_ends().and(records.ends_at())?;
+    Some(bars.bar(Ticks(end.0 - 1)))
 }
 
 /// `-9 LUFS`, a plain `-9`, or `song` for the song's aim. It takes what `song.aim` takes.

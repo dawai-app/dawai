@@ -20,7 +20,7 @@
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
 //! - `private` is an agent's private tries: `try`, `apply` and `drop`.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
-use crate::about::plain_spaces;
+use crate::about::{few, plain_spaces};
 use crate::look::Room;
 use crate::look::landings;
 use crate::look::values::Reading;
@@ -36,7 +36,7 @@ use serde_json::Value as Json;
 use song::saving::Sound as Ready;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
 use stage::{Ask, Refused, When};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 use time::BarBeat;
@@ -390,6 +390,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             lines.insert(0, keep::NOT_YET.into());
         }
         lines.extend(told.more());
+        lines.extend(after_the_end(reading, &whole, &launched));
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
         if let Some(asked) = &asked {
@@ -413,6 +414,32 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         None => short(first, &lines),
     };
     Ok(Turn::Done(plain_spaces(&says)))
+}
+
+/// For clips that this put after an end that's set for the song. Not those that went along with bars, nor one that's launched.
+fn after_the_end(reading: &Reading, whole: &Whole, launched: &[Id]) -> Option<String> {
+    let put = whole.steps.iter().filter_map(|step| match step {
+        Step::Make { id, .. } => Some(*id),
+        Step::Set { id, field, .. } if field == "at" => {
+            Some(*id).filter(|id| !whole.moves.contains(&(*id, "at".into())))
+        }
+        _ => None,
+    });
+    let put = put.filter(|id| id.kind() == Kind::Clip && !launched.contains(id));
+    let put: BTreeSet<Id> = put
+        .filter(|id| reading.song.is_after_the_end(*id))
+        .collect();
+    let names: Vec<String> = put.into_iter().map(|id| reading.names.name(id)).collect();
+    match &names[..] {
+        [] => None,
+        [one] => Some(format!(
+            "{one}: It's after the song's end, so it isn't heard"
+        )),
+        all => Some(format!(
+            "{} are after the song's end, so they aren't heard",
+            few(all)
+        )),
+    }
 }
 
 /// Only a cue about looping gets this, so an edit or an undo never does.

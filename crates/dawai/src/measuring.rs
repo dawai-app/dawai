@@ -325,7 +325,8 @@ fn called(silence: Silence) -> &'static str {
         Silence::NoRecording => "no_recording",
         Silence::NotLoaded => "not_loaded",
         // If something broke, there are no numbers.
-        Silence::Broke(_) | Silence::Unclear => "unclear",
+        // The window has no words for an end that's set yet (#2074).
+        Silence::Broke(_) | Silence::AfterTheEnd | Silence::Unclear => "unclear",
     }
 }
 

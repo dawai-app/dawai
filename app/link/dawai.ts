@@ -449,7 +449,8 @@ export class Dawai {
   next = (node: Ref, setting: string): WillSet | undefined => {
     const field = this.#held.is(node, "cable") ? setting : `set.${setting}`;
     const next = this.#movers[node]?.[setting]?.next ?? this.#waits[node]?.[field]?.next;
-    return next && !this.#held.isTaken(node, field) ? next : undefined;
+    if (!next || this.#held.isTaken(node, field)) return undefined;
+    return { change: next.change, ...(next.to !== undefined && next.to !== null && { to: next.to }) }; // only the song's end can be taken away
   };
 
   /** The least and the most that cables have a setting at just now, in its own unit. Only for what's watched. Asked on every
@@ -998,7 +999,7 @@ const stillHeard = ({ moving, movers, waits = {} }: PlaceNow, isCable: (id: Id) 
     const now = moving[node]?.[setting];
     return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: isCable(node as Id) ? setting : `set.${setting}`, now }] : [];
   })),
-  ...Object.entries(waits).flatMap(([node, all]) => Object.entries(all).flatMap(([field, { is }]) => (field.startsWith("set.") || field === "bpm" || field === "tempo" ? [{ set: node as Id, field, now: is }] : []))),
+  ...Object.entries(waits).flatMap(([node, all]) => Object.entries(all).flatMap(([field, { is }]) => (is !== null && (field.startsWith("set.") || field === "bpm" || field === "tempo") ? [{ set: node as Id, field, now: is }] : []))),
 ];
 
 /** The request for these steps. */

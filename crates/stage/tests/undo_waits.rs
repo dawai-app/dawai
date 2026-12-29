@@ -721,7 +721,8 @@ fn it_goes_for_everything_with_a_value_and_brings_nothing_else() {
         };
         let is_told = |t: &Tried| {
             let its = what_waits(t).expect("it's told");
-            assert_eq!((&its.is, its.edit, &its.to), (was, waits, to));
+            assert_eq!(its.is.as_ref().zip(its.to.as_ref()), Some((was, to)));
+            assert_eq!(its.edit, waits);
         };
         let is_a_number = *field == "amount";
         assert_eq!(heard(&t, one), *was);
@@ -830,7 +831,8 @@ fn a_tempo_goes_like_a_knob_and_what_else_waits_keeps_its_bar() {
                 (heard.unwrap().number().unwrap(), told)
             };
             let agents = set(&mut stage, waits, agent(When::AtBar(5)));
-            let told = Some((field.to_string(), is.into(), agents, waits.into()));
+            let is_now = Some(is.into());
+            let told = Some((field.to_string(), is_now, agents, Some(waits.into())));
             let quieter = vec![Step::set(level, "set.level", -9.0)];
             stage.edit(quieter, agent(When::AtBar(4))).unwrap();
             assert_eq!(heard(&stage), (is, told.clone()));

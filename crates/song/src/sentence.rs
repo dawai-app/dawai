@@ -361,6 +361,13 @@ impl Items<'_> {
                 };
                 return format!("{did} the text about this song");
             }
+            (Kind::Song, "end") => {
+                return match (was, is) {
+                    (Some(was), Some(is)) => format!("moved the song's end from {was} to {is}"),
+                    (_, Some(is)) => format!("set the song's end to {is}"),
+                    (_, None) => "removed the song's end".into(),
+                };
+            }
             (Kind::Tempo, "bpm") | (Kind::Signature, _) => subject(),
             (Kind::Cable, "amount") => {
                 let [from, to] = sides.ends(After, id);
