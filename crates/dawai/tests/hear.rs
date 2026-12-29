@@ -158,9 +158,11 @@ fn silence_says_why() {
 fn after_an_end_that_is_set_it_is_silent_for_that_reason() {
     let mut desk = Desk::new();
     let one_note = json!({"what": ["bass"], "note": "C2 4"});
-    let note = desk.hears(one_note.clone());
+    // The first line says after which change it is.
+    let numbers = |said: String| said.split_once('\n').unwrap().1.to_string();
+    let note = numbers(desk.hears(one_note.clone()));
     desk.sets("song.end", json!("1|3"));
-    assert_eq!(desk.hears(one_note), note);
+    assert_eq!(numbers(desk.hears(one_note)), note);
     let said = desk.hears(json!({"bars": "2"}));
     let bass = line(&said, "Bass");
     let why =

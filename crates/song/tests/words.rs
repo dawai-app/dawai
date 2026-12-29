@@ -452,26 +452,6 @@ const EXAMPLES: &[(&str, &str)] = &[
          Song loudness target: nothing → -14 LUFS"#,
     ),
     (
-        r#"set song end=256q"#,
-        r#"set the song's end to bar 65
-         set the song's end to bar 65"#,
-    ),
-    (
-        r#"set song end=288q"#,
-        r#"moved the song's end from bar 65 to bar 73
-         moved the song's end from bar 65 to bar 73"#,
-    ),
-    (
-        r#"set song end=290q"#,
-        r#"moved the song's end from bar 73 to bar 73, beat 3
-         moved the song's end from bar 73 to bar 73, beat 3"#,
-    ),
-    (
-        r#"clear song end"#,
-        r#"removed the song's end
-         removed the song's end"#,
-    ),
-    (
         r#"set song about=A_quiet_one"#,
         r#"wrote the text about this song
          wrote the text about this song"#,
@@ -598,6 +578,36 @@ fn every_change_says_what_it_did() {
     for (steps, words) in EXAMPLES {
         let expected: Vec<_> = words.lines().map(str::trim).collect();
         assert_eq!(told.told(steps), expected, "{steps}");
+    }
+}
+
+/// At the start of the examples it's 4/4.
+#[test]
+fn a_change_of_the_songs_end_says_where_it_is() {
+    let mut told = song();
+    for (steps, title, line) in [
+        (
+            "set song end=256q",
+            "set the song's end to bar 65",
+            "Song end: nothing → bar 65",
+        ),
+        (
+            "set song end=288q",
+            "moved the song's end from bar 65 to bar 73",
+            "Song end: bar 65 → bar 73",
+        ),
+        (
+            "set song end=290q",
+            "moved the song's end from bar 73 to bar 73, beat 3",
+            "Song end: bar 73 → bar 73, beat 3",
+        ),
+        (
+            "clear song end",
+            "removed the song's end",
+            "Song end: bar 73, beat 3 → nothing",
+        ),
+    ] {
+        assert_eq!(told.told(steps), [title, line]);
     }
 }
 

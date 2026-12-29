@@ -266,6 +266,14 @@ pub fn is_silent(
             Fact::Set { field, .. } => field.to_string(),
             _ => String::new(),
         };
+        // What's before both ends, the old and the new, sounds the same with either.
+        if let (Fact::Set { was, now, .. }, "end") = (fact, field.as_str()) {
+            let heard = sound.get(id).and_then(|song| song.get("end"));
+            let ends = [was.as_ref(), now.as_ref(), heard].into_iter().flatten();
+            let first = ends.filter_map(Value::time).min();
+            let after = |end: Ticks| played.iter().any(|(_, to)| *to > end.0);
+            return moment.is_some() && !first.is_some_and(after);
+        }
         let quiet: &[&str] = match id.kind() {
             Kind::Song | Kind::Row | Kind::Section => return true,
             Kind::Track => &["name", "colour", "order"],

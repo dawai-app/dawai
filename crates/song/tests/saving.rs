@@ -1451,7 +1451,7 @@ fn a_song_without_an_end_is_saved_as_before_it_could_be_set() {
     // One that had an end is the same again.
     let end = Step::set(Id::SONG, "end", Ticks::from_quarters(256.0));
     does(&mut song, |draft| draft.step(end));
-    let own = r#"{"id":"song","kind":"song","name":"Night Bus","end":256.0}"#;
+    let own = r#"{"id":"song","kind":"song","name":"Night Bus","end":256}"#;
     assert_eq!(text(&song).lines().next(), Some(own));
     does(&mut song, |draft| draft.step(Step::clear(Id::SONG, "end")));
     assert_eq!(text(&song), before);
@@ -1461,7 +1461,8 @@ fn a_song_without_an_end_is_saved_as_before_it_could_be_set() {
 #[test]
 fn an_end_that_is_set_is_there_again_and_an_older_dawai_refuses_it_until_it_is_gone() {
     let (mut song, _) = on_a_track();
-    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let new = Song::new(nodes_with_a_macro());
+    let mut steps = Steps::make(Pretend::default(), &new).unwrap();
     let end = Ticks::from_quarters(256.0);
     does(&mut song, |draft| {
         draft.step(Step::set(Id::SONG, "end", end))

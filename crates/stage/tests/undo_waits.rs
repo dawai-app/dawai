@@ -1134,20 +1134,21 @@ fn the_songs_end_waits_and_is_undone_as_a_tempo_is() {
     };
     let one = |is: Option<Value>, to| vec![(Id::SONG, "end".to_string(), is, to)];
     let end = |t: &Tried| t.stage.sound().value(Id::SONG, "end");
-    let first = t.stage.edit(to(Some(bar(9))), agent(When::AtBar(3)));
+    // One that's before bar 3, or nobody could hear it before then and it would land at once.
+    let first = t.stage.edit(to(Some(bar(2))), agent(When::AtBar(3)));
     let first = first.unwrap().unwrap().number;
     assert_eq!((end(&t), t.waiting()), (None, vec![first]));
-    assert_eq!(waits(&t), one(None, Some(bar(9))));
+    assert_eq!(waits(&t), one(None, Some(bar(2))));
     // A person's is heard at once, and with its undo the other waits again.
     let by_hand = t.stage.edit(to(Some(bar(6))), person()).unwrap().unwrap();
     assert_eq!(end(&t), Some(bar(6)));
     t.undo(by_hand.number, person());
     assert_eq!(end(&t), None);
-    assert_eq!(waits(&t), one(None, Some(bar(9))));
+    assert_eq!(waits(&t), one(None, Some(bar(2))));
     t.stage.play_to(2 * SAMPLES + 100);
-    assert_eq!((end(&t), waits(&t)), (Some(bar(9)), vec![]));
+    assert_eq!((end(&t), waits(&t)), (Some(bar(2)), vec![]));
     t.stage.edit(to(None), agent(When::AtBar(5))).unwrap();
-    assert_eq!(waits(&t), one(Some(bar(9)), None));
+    assert_eq!(waits(&t), one(Some(bar(2)), None));
     t.stage.play_to(4 * SAMPLES + 100);
     assert_eq!((end(&t), waits(&t)), (None, vec![]));
     assert!(t.stage.sound() == t.stage.song().records());
