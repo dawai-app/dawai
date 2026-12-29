@@ -136,9 +136,9 @@ impl Session {
                     here: &[],
                     dawai: song,
                 };
-                tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
+                tool(&mut call).unwrap_or_else(|no| panic!("the agent was refused: {no}"));
             }
-            assert!(song.sounding().is_playing);
+            assert!(song.sounding().is_playing, "the agent's play did nothing");
         };
         self.owner.ask(plays).unwrap();
     }
