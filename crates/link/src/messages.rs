@@ -72,9 +72,9 @@ pub fn no_file(no: &NotTaken) -> Vec<u8> {
     text(&json!({"is": "no", "version": VERSION, "why": why.word(), "wrong": wrong, "fix": fix}))
 }
 
-/// The number a picked folder has from now on.
-pub fn picked(folder: u64) -> Vec<u8> {
-    text(&json!({"is": "picked", "folder": folder}))
+/// The number a picked folder has from now on, and what it's called.
+pub fn picked(folder: u64, name: &str) -> Vec<u8> {
+    text(&json!({"is": "picked", "folder": folder, "name": name}))
 }
 
 /// Instead of that.
@@ -1488,6 +1488,13 @@ impl Answer {
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
+            SongsWent::NoSuchFolder => {
+                let wrong = "That folder isn't known any more";
+                let mut refused = plain(ask, wrong, Some("Choose it again"));
+                refused["why"] = why(Why::NotThere).into();
+                refused["field"] = "folder".into();
+                refused
+            }
             SongsWent::Made {
                 sample,
                 number,
@@ -2577,6 +2584,10 @@ mod tests {
             (
                 "dawai-refused-rename",
                 json(Answer::songs(33, &not_renamed).text()),
+            ),
+            (
+                "dawai-refused-export-folder",
+                json(Answer::songs(22, &SongsWent::NoSuchFolder).text()),
             ),
             (
                 "dawai-answer-export",
@@ -3754,6 +3765,7 @@ mod tests {
             by: Who::new(by),
             by_name: "Moss".into(),
             bars: (number == 3).then_some((17, 32)),
+            folder: (number == 3).then(|| "Bounces".into()),
             apart: match number {
                 1 => Apart {
                     off: vec!["Bass cutoff".into(), "Lead level".into()],
@@ -3991,7 +4003,7 @@ mod tests {
 
     #[test]
     fn what_the_app_is_told_of_a_picked_folder_is_the_example() {
-        assert_eq!(json(picked(7)), example("dawai-picked"));
+        assert_eq!(json(picked(7, "Drums")), example("dawai-picked"));
         let no = not_picked(CantPick::AnotherApp);
         assert_eq!(json(no), example("dawai-no-folder"));
     }

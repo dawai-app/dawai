@@ -1,5 +1,5 @@
 //! The folders that a person picked in the Mac's own dialog. The Mac app brings each, and whoever asked for it only gets a
-//! number.
+//! number and what the folder is called.
 //!
 //! What a folder was picked for is its type. So one to look through can't be written to by mistake, nor the other way round,
 //! and a number that's good for one is good for nothing at the other.
@@ -35,8 +35,18 @@ impl PartialEq for ToBrowse {
 }
 
 /// A folder that exports may go in, and that isn't looked through.
-#[derive(PartialEq, Eq)]
-pub struct ForExports(PathBuf);
+pub struct ForExports {
+    name: String,
+    path: PathBuf,
+    /// The person's home folder.
+    home: PathBuf,
+}
+
+impl PartialEq for ForExports {
+    fn eq(&self, other: &ForExports) -> bool {
+        self.path == other.path
+    }
+}
 
 impl ToBrowse {
     /// As if it had been picked.
@@ -96,9 +106,27 @@ impl From<Cant> for CantPick {
 }
 
 impl ForExports {
-    /// Only for whoever writes the file. It never goes to a window, an agent, a song or a log.
+    /// For windows.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Where it was when it was picked. It never goes to a window, an agent, a song or a log. To write there, ask
+    /// `may_be_written`.
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
+    }
+
+    /// Where it is, if it may be written to now, by the same rules as when it was picked. It's never made: where a disk was that's
+    /// gone, that would be a folder on the Mac's own. Something else can have come in its place, also a link to elsewhere, and
+    /// that wasn't picked. It touches the disk, so never on the song's thread.
+    pub(crate) fn may_be_written(&self) -> Result<PathBuf, Cant> {
+        let real = may_be_read(&self.path, &self.home, PickFor::Exports)?;
+        let ours = folders::ours(&self.path).map_err(|_| Cant::May(CantPick::AnotherApp))?;
+        match real == self.path && ours == self.path {
+            true => Ok(real),
+            false => Err(Cant::May(CantPick::NotThere)),
+        }
     }
 }
 
@@ -187,18 +215,19 @@ impl Picked {
     }
 
     /// Looks at the folder, as long as its disk takes for that, and gives it a number. It opens nothing in it. The same folder
-    /// for the same thing keeps its number.
-    pub fn takes(&self, what: PickFor, asked: &Path) -> Result<u64, CantPick> {
+    /// for the same thing keeps its number. Beside that is what it's called, without where it is.
+    pub fn takes(&self, what: PickFor, asked: &Path) -> Result<(u64, String), CantPick> {
         let home = self.home.as_deref().ok_or(CantPick::NotThere)?;
         // Before the list is locked, so a disk that hangs holds up no other pick.
         let real = may_be_read(asked, home, what)?;
+        // It's told and kept as text. On a Mac every path is.
+        let name = real.file_name().and_then(|name| name.to_str());
+        let name = name.filter(|_| real.to_str().is_some());
+        let name = name.ok_or(CantPick::NotThere)?.to_string();
         let number = match what {
             PickFor::Browse => {
-                // It's kept as text. On a Mac every path is.
-                let name = real.file_name().and_then(|name| name.to_str());
-                let name = name.filter(|_| real.to_str().is_some());
                 let folder = ToBrowse {
-                    name: name.ok_or(CantPick::NotThere)?.into(),
+                    name: name.clone(),
                     home: home.into(),
                     path: real,
                 };
@@ -207,13 +236,17 @@ impl Picked {
             PickFor::Exports => {
                 // Reading in the other app's folders is allowed, and writing never is.
                 let real = folders::ours(&real).map_err(|_| CantPick::AnotherApp)?;
-                let folder = ForExports(real);
+                let folder = ForExports {
+                    name: name.clone(),
+                    home: home.into(),
+                    path: real,
+                };
                 self.with(|all| number(&mut all.last, &mut all.exports, folder))
             }
         };
         // Also for exports, so their numbers aren't given again later.
         self.save();
-        Ok(number)
+        Ok((number, name))
     }
 
     /// Those to look through, in the order they were picked.

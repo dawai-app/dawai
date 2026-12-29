@@ -772,6 +772,9 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
     if !makes_sound(&lines) && track != Id::MAIN {
         lines.push("Nothing on it makes a sound yet".into());
     }
+    if reading.waits_for_sound(track) {
+        lines.push("Nothing goes into it, so it's silent".into());
+    }
     lines
 }
 

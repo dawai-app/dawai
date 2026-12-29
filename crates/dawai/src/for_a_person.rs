@@ -118,6 +118,17 @@ fn exports(
     let Some(depth) = Depth::called(&wants.depth) else {
         return refused(format!("dawai can't export as {}.", wants.depth), None);
     };
+    if let Some(folder) = wants.folder {
+        let is_known = person.back.ask(move |open| {
+            let folders = open.folders();
+            folders.is_some_and(|folders| folders.for_exports(folder).is_some())
+        });
+        match is_known {
+            Ok(true) => {}
+            Ok(false) => return SongsWent::NoSuchFolder,
+            Err(why) => return refused(why, None),
+        }
+    }
     let begun = begin_export(
         person,
         tools::WantsExport {
@@ -126,6 +137,7 @@ fn exports(
             bars: wants.bars.map(|(first, last)| format!("{first}-{last}")),
             depth,
             rate: wants.rate,
+            folder: wants.folder,
         },
     );
     let export = match begun {
@@ -187,6 +199,11 @@ fn shows(person: &Person<impl Fn() -> bool + Send + Clone + 'static>, number: u6
             return Err("That took too long.".into());
         }
         mac::show_in_finder(file).map_err(|why| {
+            // Where a picked folder is isn't said, and the Mac's own words can have it.
+            if let Some(folder) = export.picked() {
+                say("Finder couldn't show an export in a folder that was picked.");
+                return format!("Finder couldn't show it. It's in {folder}.");
+            }
             say(&format!("Finder couldn't show {}: {why}", file.display()));
             let folder = file.parent().unwrap_or(file).display();
             format!("Finder couldn't show it. It's in {folder}.")

@@ -63,6 +63,8 @@ pub struct WantsExport {
     /// The numbers of the first bar and the last. All of the song without it.
     pub bars: Option<(i64, i64)>,
     pub stems: bool,
+    /// The number of a folder that was picked for exports. In `Exports` without it.
+    pub folder: Option<u64>,
 }
 
 impl WantsExport {
@@ -84,6 +86,10 @@ impl WantsExport {
             stems: match ask.get("stems") {
                 Some(given) => given.as_bool()?,
                 None => false,
+            },
+            folder: match ask.get("folder") {
+                Some(given) => Some(given.as_u64()?),
+                None => None,
             },
         })
     }
@@ -242,6 +248,8 @@ pub enum SongsWent {
     Listed(Vec<(String, bool)>),
     /// The number of the export that was taken on.
     Exports(u64),
+    /// No folder has the number that an export was to go in, or it wasn't picked for that.
+    NoSuchFolder,
     /// This sample is in the song, made by the change with this number. `notes`: what there is to say of it.
     Made {
         sample: Id,
