@@ -301,7 +301,7 @@ impl Jam {
     fn goes(&mut self, ticks: i64) {
         for _ in 0..ticks / STEP {
             // At an end that's nearer than usual it has stopped. The jam goes on.
-            if link::Dawai::playback(&self.open).stopped.is_some() {
+            if link::Dawai::playback(&self.open).has_ended {
                 self.plays();
             }
             let before = running(&self.open);
