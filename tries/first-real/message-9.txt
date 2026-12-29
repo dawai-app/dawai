@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A piece for the closing scene of a film, about four minutes long. It begins with one quiet, simple phrase at about 70 beats a minute. The phrase stays throughout while the music gathers around it: more voices, more movement, a stronger pulse. The pace slowly quickens to about 100. It reaches one clear, very large climax roughly three quarters through, much bigger than anything before it but not distorted or crowded. Then it falls away quickly, and the first phrase is left on its own, slower than at the start and changed by what happened.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

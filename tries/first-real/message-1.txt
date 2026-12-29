@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A dark, hypnotic techno loop, 8 bars long, at about 126 beats a minute. A deep, solid kick on every beat. A short, dry bass line that answers the kick rather than sitting on top of it. Crisp hats that push it forward, and one small metallic sound that turns up where you don't expect it. It has only a few parts, and each is easy to pick out. When it loops you can't hear a join, and you'd happily leave it on for five minutes.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

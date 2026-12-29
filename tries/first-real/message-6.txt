@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A gentle, slightly sad tune for a small group of plucked and bell-like instruments, about two minutes long, with seven beats in each bar. The seven should feel natural, like an uneven walk, and never like a mistake. One memorable tune is stated plainly, answered by a second instrument, then comes back with different harmony beneath it. The playing sounds human, with some notes softer and some leaning late. It ends as though it meant to.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

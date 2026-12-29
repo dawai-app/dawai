@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A piece about two and a half minutes long in which every sound comes from one single sound: a short, glassy ping. The drums, the bass, the chords and the background are all that ping, stretched, squashed, cut up, slowed or layered. It opens with the ping by itself, so the listener knows where everything came from. It then grows into a full, rhythmic piece with real low end. By the end it's hard to believe it was all one sound, yet every part still seems to belong with the others.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

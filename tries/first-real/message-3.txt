@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A slow piece with no drums and no obvious beat, about three minutes long. It starts almost from nothing. Wide, soft layers drift in and out so gradually that you only notice they've changed afterwards. Now and then a single clear note, like a distant bell, hangs in the space. About two thirds through it becomes fuller and warmer, then thins out to silence. It's calm but never stands still, and nothing in it is harsh or startling.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

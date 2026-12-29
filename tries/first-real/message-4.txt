@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A bright, warm house track, two to three minutes long, at about 122 beats a minute. Bouncy off-beat chords, a bass line you could hum, claps and open hats that swing. The chords and bass dip and breathe with each kick. The parts arrive one at a time. In the middle the drums drop away and leave the chords alone, the tension builds, and then everything comes back with one new thing added. That return is the best moment in the track.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

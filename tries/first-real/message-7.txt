@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+Fast, nervous electronic music, about two minutes long, at about 165 beats a minute. The drums are chopped, stuttering and constantly rearranged, yet you can always find the beat. Above them, a slow and rather beautiful chord line moves as if it hasn't noticed. Short bursts of repeats and broken sound lead into new sections. At one point everything stops dead for a moment. It feels wild but deliberate: the surprises land in the right places, and it isn't tiring to hear twice.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

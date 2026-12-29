@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A deep, spacious dub techno piece, about four minutes long, at about 118 beats a minute. One short, dark chord is the heart of it. It echoes away into the distance, and the echoes keep changing: brighter, duller, longer, closer. Under it are a soft, heavy kick and a bass you feel more than hear. Very few things happen, but no two passages are quite the same. Even with all those echoes, the low end stays clear and the kick never gets lost.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.
