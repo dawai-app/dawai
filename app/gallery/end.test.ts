@@ -118,3 +118,17 @@ test("the menus set and remove it, what's after it says so, and Export and a new
   assert.equal(await end(page), null);
   assert.deepEqual(faults, []);
 });
+
+test("an end that waits for its bar leaves the one that's heard, and Export says what's coming", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => {
+    p.by("a2", { set: "song", field: "end", now: 64 });
+    p.place(p.playback.place.at, p.playback.place.running, undefined, {}, {}, {}, { song: { end: { is: 96, next: { change: p.number, to: 64 } } } });
+  });
+  await chooseTab(page, 25);
+  await said(page, "End of the song, bar 25, set");
+  await shot(page, "end-pretend-waits");
+  await (await loudness(page)).getByRole("button", { name: "Export WAV…" }).click();
+  await page.getByText("It ends at bar 17, when the last echo has gone.").waitFor();
+  assert.deepEqual(faults, []);
+});
