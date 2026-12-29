@@ -362,8 +362,8 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
     let (from, to) = (keep.heard.0.0, keep.heard.1.0);
     // What's kept after a set end is only heard once that's taken away. Then the clips that were there before are heard too.
     let mut song = jam.song();
-    // What only played the timeline isn't written, also if it was edited since. Another end is such an edit, so only what lies
-    // before every end there has been has to be as it was heard. [`leaves_the_rest`] looks at the rest.
+    // What only played the timeline isn't written, also if it was edited since. Another end is such an edit. So from the first end
+    // there has been on, what isn't written may have been silent. Whatever was heard there has to be there, or Keep forgot it.
     let ends = song.since(0).flat_map(|change| &change.facts);
     let ends = ends.filter_map(|fact| match fact {
         Fact::Set {
@@ -390,13 +390,18 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
         // 5 ms, which is ten ticks.
         for tick in from + 12..to - 2 {
             let place = Ticks(tick - from + keep.at.0);
-            let all = all && first_end.is_none_or(|end| place < end);
-            if !all && !written.iter().any(|(a, b)| *a <= place && place < *b) {
+            let is_written = written.iter().any(|(a, b)| *a <= place && place < *b);
+            if !all && !is_written {
                 continue;
             }
             let Some(heard) = jam.heard.get(&tick) else {
                 continue;
             };
+            // A curve is less than this, and every note is more.
+            let after_an_end = !is_written && first_end.is_some_and(|end| end <= place);
+            if after_an_end && heard[side].abs() < 1e-6 {
+                continue;
+            }
             // Not while a note begins or fades, which is over in two ticks, nor while a setting slides to where a curve jumps. A
             // curve's line is slower than this.
             let is_steady = |at: i64| {
@@ -436,7 +441,9 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
                 continue;
             }
             count += 1;
-            let is_same = near.iter().any(|one| (one - heard[side]).abs() < 3e-8);
+            // Automation stays where it is at an end, and goes on where that's taken away: up to a curve's part.
+            let off = if after_an_end { 4.5e-7 } else { 3e-8 };
+            let is_same = near.iter().any(|one| (one - heard[side]).abs() < off);
             assert!(
                 is_same,
                 "{what}: {track} on {tick}, {} after the start: {} was heard, and {near:?} kept\n{keep:?}",
