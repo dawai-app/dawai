@@ -4,7 +4,7 @@ Agents here: me (you), Marlow
 
 Changed by others since you last looked:
 #48 Kim: Bass/Filter.kind: Low → High (undone by #49)
-#49 Kim: undid #48: changed Bass Kind from Low to High
+#49 Kim: undid #48: changed Bass Kind from Low to High. Bass/Filter.kind: High → Low
 #50 Robin: make room. Drums.level: 0 dB → -3 dB; Drums Pan: 0 % → 10 %; Drums colour: 1 → 5; Bass.level: 0 dB → -3 dB; Bass Pan: 0 % → 10 %; Bass colour: 1 → 5; Group.level: 0 dB → -3 dB; Group Pan: 0 % → 10 %; Group colour: 1 → 5; Hall.level: 0 dB → -3 dB; and 3 more
 
 Waiting to land:

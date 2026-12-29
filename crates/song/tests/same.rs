@@ -60,7 +60,7 @@ fn only_a_field_that_waits_is_kept_the_same() {
     ];
     let records = song.records().clone();
     for (step, waits, title, line) in [
-        (louder, waits[0], "set Bass Level to -6", "Bass Level: -6"),
+        (louder, waits[0], "set Bass's level to -6", "Bass Level: -6"),
         (muted.clone(), waits[1], "muted Bass", "Bass Mute: on"),
     ] {
         let same = set(&mut song, vec![step], &[waits]).unwrap();
