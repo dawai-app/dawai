@@ -9,6 +9,7 @@ import { Held, made, needs, renamed, withField, type Heard } from "./held.ts";
 import { VERSION, type Answer, type Ask, type Busy, type AskName, type Asks, type Chose, type Droppable, type Exporting, type Failed, type FindingPush, type Measuring, type Louder, type Fault, type Found, type FoundKind, type FromDawai, type ChangeableKeep, type Given, type Kept, type PlayerNow, type Hello, type HelloAgain, type Here, type Looping, type Solo, type SongName, type Stopped, type MadeUp, type Moved, type Mover, type NextBar, type NodeInfo, type NoteTool, type Older, type NotLoaded, type SoundInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Silent, type Someone, type Step, type Taken, type TempoTaken, type TurnedOn, type Beside, type Waiting, type WhatItDid, type Whole, type Volume, type Trouble, type Recorded, type Recording, type WaveformNow, type Racks, type SavedWithout, type Watches } from "./messages.ts";
 import type { Edit, Id, Past } from "./records.ts";
 import type { More } from "./off.ts";
+import { besides, KEPT, listed, MOST, Paging, theirsAfter, type History } from "./history.ts";
 import { boxesKeptOf, clipsKeptOf, keptOf, stillGoing, type Gone, type GoneBox, type GoneClip, onTheirWay, withMade } from "./going.ts";
 import { byOrder, Shown, type Music, type WillSet } from "./shown.ts";
 
@@ -92,6 +93,7 @@ export interface Known {
   troubles: readonly Trouble[]; // what's wrong with the song although it's open
   next: Next;
   happened: readonly Happened[]; // newest first, also from before this window opened
+  history: History; // what was asked for that's older, or one person's
   gone: Partial<Record<Id, string>>; // the names of tracks that have been removed
   last?: Edit; // the newest change
   lately: readonly Lately[]; // see changed.ts. Oldest first, and only what this window was there for
@@ -110,7 +112,6 @@ export interface Known {
 const MOMENT = 50;
 const BLINK = 500, RETRY = 250, SLOWEST = 2000, GIVE_UP = 10_000, TRY = 5000; // milliseconds. TRY: until the whole song is here
 const CATCH_UP = 300, JUMP = 0.25; // milliseconds, and seconds: further off than that, the place jumps
-const KEPT = 200; // of what happened
 const HERE = 30_000; // milliseconds. dawai is told no more often that the person is at this window
 const STAYS = 300; // milliseconds. Until something that's chosen is told
 const STEP = 100; // milliseconds. A hand that a cable swings takes no longer than this to the next place
@@ -231,7 +232,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", troubles: [], nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], beside: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], gone: {}, songs: 0, restarted: 0 };
+    this.#known = { state: "opening", troubles: [], nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], beside: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], history: {}, gone: {}, songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -351,6 +352,9 @@ export class Dawai {
     if (this.#ready) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // otherwise when it's back, if that's soon
     return p.until;
   }
+
+  /** History further back than what came with the song. */
+  readonly history = new Paging(() => this.#known, (part) => this.#tell(part), (more) => this.ask("older", more));
 
   /** Whoever last tried a sound and draws it. See `listen.ts`. */
   waveform?: (m: WaveformNow) => void;
@@ -687,7 +691,7 @@ export class Dawai {
         for (const { number, track } of kept) this.#kept.set(track.id, { number, name: track.name });
         const lost = soloed.filter((t) => !this.#held.get(t.id as Id) && !this.#gone.some((g) => g.track.id === t.id)); // one that's kept is still heard alone
         if (answer) this.#settle(answer.ask, undefined, { ...answer, number: change.edit });
-        this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), happened: listed(this.#known.happened, { change, together, tracks, clips }), ...(gone.length && { gone: { ...this.#known.gone, ...Object.fromEntries(gone) } }), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
+        this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), ...this.#listed({ change, together, tracks, clips }), ...(gone.length && { gone: { ...this.#known.gone, ...Object.fromEntries(gone) } }), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
       }
       case "people": this.#takes(undefined, m.people); return this.#tell({ people: this.#people(m.people) });
@@ -695,7 +699,10 @@ export class Dawai {
       case "recording": return this.#tell({ recording: m.recording ?? undefined });
       case "tempo_taken": return this.#tell({ tempoTaken: m.tempo_taken ?? undefined });
       case "turned_on": return this.#tell({ turnedOn: [...this.#turnedOn(m.turned_on), ...this.#known.turnedOn].slice(0, KEPT) });
-      case "beside": return this.#tell({ beside: [...m.beside].reverse().concat(this.#known.beside).slice(0, KEPT) });
+      case "beside": {
+        const { history } = this.#known, theirs = history.theirs, their = theirs && m.beside.filter((b) => b.by === theirs.who);
+        return this.#tell({ beside: [...m.beside].reverse().concat(this.#known.beside).slice(0, history.paged ? MOST : KEPT), ...(their?.length && { history: { ...history, theirs: { ...theirs!, beside: besides(theirs!.beside, their) } } }) });
+      }
       case "given": return this.#tell({ given: m.given });
       case "not_loaded": return this.#tell({ notLoaded: m.not_loaded });
       case "failed": return this.#tell({ failed: m.failed });
@@ -753,7 +760,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], recording: undefined, tempoTaken: undefined, given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], measuring: undefined, louder: undefined, loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], beside: [], bars: [], happened: [], gone: {}, last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], recording: undefined, tempoTaken: undefined, given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], measuring: undefined, louder: undefined, loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], beside: [], bars: [], happened: [], history: {}, gone: {}, last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#forget();
     this.#noHands();
@@ -784,7 +791,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], gone: {}, looped: [], turnedOn: [], beside: [], last: undefined, lately: [] }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { clipped: false, peaks: {}, before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], history: {}, gone: {}, looped: [], turnedOn: [], beside: [], last: undefined, lately: [] }) });
   }
 
   #whole(m: Whole) {
@@ -805,16 +812,33 @@ export class Dawai {
     this.#moment.clear();
     const lost = this.#soloWent(m.solo, m.waiting);
     const missed = m.number !== this.#number;
+    const older = this.#known.history, paged = !missed && (older.paged || older.theirs) && this.#known.happened.length > 0; // nothing has changed, so the older ones still stand
+    if (!paged && older.asking) older.asking.stale = true;
     this.#number = m.number;
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), beside: [...(m.beside ?? [])].reverse(), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, started: this.#hello?.started, ...(m.happened && { happened: this.#before(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
+    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), beside: paged ? this.#known.beside : [...(m.beside ?? [])].reverse(), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, started: this.#hello?.started, ...(m.happened && !paged && { ...this.#replaced(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     if (this.isAttended()) this.here();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
+  }
+
+  /** The list after a change, and one person's if that's picked. */
+  #listed(newest: Parameters<typeof listed>[1]): Pick<Known, "happened" | "history"> {
+    const { happened: all, history } = this.#known, most = history.paged ? MOST : KEPT, happened = listed(all, newest, most);
+    const cut = all.length === most && happened.length === most && happened[0]!.change === newest.change && this.#known.takes.has("older");
+    return { happened, history: { ...history, ...(cut && { more: true }), ...(history.theirs && { theirs: theirsAfter(history.theirs, all, newest) }) } };
+  }
+
+  /** The list anew, from dawai: older pages go, and whoever is picked is asked for again. Older ones are there if it gave all
+   *  it gives with a song, or doesn't begin at the first change. */
+  #replaced(all: NonNullable<Whole["happened"]>): Pick<Known, "happened" | "history"> {
+    const happened = this.#before(all), { who, asking, came } = this.#known.history;
+    const more = this.#known.takes.has("older") && all.length > 0 && (happened.length >= KEPT || all[0]!.change.edit > 1);
+    return { happened, history: { ...(more && { more }), ...(who !== undefined && { who }), ...(asking && { asking }), ...(came && { came }) } };
   }
 
   /** The same lines as if this window had been there for all of it. Of those it was there for, it keeps what it knows. */
@@ -1013,11 +1037,3 @@ function asked({ steps, group, again, turn }: Pending, ask: number): Ask {
 /** When the connection breaks, dawai lets go for a hand, with the last value that got there. */
 const notMade = ({ turn }: Pending) => (turn ? "unknown" : "not made");
 
-/** One line for each change, and one for a whole group. An undo isn't a line of its own: it marks what it undid. */
-function listed(all: readonly Happened[], newest: Pick<Happened, "change" | "together" | "tracks" | "clips">): Happened[] {
-  const { change } = newest, undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
-  const line = ({ change, together, tracks, clips }: typeof newest): Happened => ({ change, ...(together && { together }), ...(tracks && { tracks }), ...(clips?.length && { clips }) });
-  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { ...line(h), redone: change.edit } : here(h) ? { ...line(h), undone: { by: change.edit, who: change.who } } : h));
-  const { group } = change;
-  return [line(newest), ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
-}

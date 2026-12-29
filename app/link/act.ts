@@ -509,8 +509,19 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...macroActs({ dawai, change, tell, notice, turn, rename, window: { gesture } }),
     // A ramp under way is stopped where it is. What still waits is cancelled.
     cancel: (id) => (id.startsWith("ramp ") ? stopRamp(id) : void cancel(id)),
+    historyOf: (who) => { if (here()) dawai.history.pick(who); },
+    olderHistory: () => { if (here()) void dawai.history.older(); },
+    showHistory: async (line) => {
+      if (!here()) return undefined;
+      const found = await dawai.history.reveal(Number(line));
+      if (found !== undefined) return String(found);
+      if (here() && !dawai.known().history.failed) say({ id: "too far", text: "That change is too far back to show." });
+      return undefined;
+    },
     undo: (id) => {
-      const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
+      const { happened, history } = dawai.known(), at = (x: (typeof happened)[number]) => String(x.change.edit) === id;
+      // One person's list can go further back than everyone's.
+      const h = (history.who === undefined ? undefined : history.theirs?.lines.find(at)) ?? happened.find(at);
       if (h) void undo(`undo ${id}`, h);
     },
     back,
