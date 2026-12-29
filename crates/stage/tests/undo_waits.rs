@@ -644,7 +644,7 @@ fn with_nothing_waiting_or_for_an_agent_the_same_value_is_no_change() {
 
 /// The person set it too, so it's theirs now, and the agent can't take that back.
 #[test]
-fn what_a_by_handet_stays_when_the_agent_takes_its_own_back() {
+fn what_a_person_set_stays_when_the_agent_takes_its_own_back() {
     for cancels in [false, true] {
         let mut t = tried();
         t.turn(-30.0, person());

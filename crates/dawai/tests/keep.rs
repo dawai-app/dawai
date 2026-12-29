@@ -405,6 +405,18 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
             if tick >= to - 12 && high - low >= 1e-8 {
                 continue;
             }
+            // Before a written stretch the song can be another than was heard: somebody has edited it since, such as its end, and
+            // that edit stays. What's let go there now still fades for a few ticks in what's written.
+            let fades_in = |(at, _): &(Ticks, Ticks)| {
+                let into = place.0 - at.0;
+                let before = tick - into - 3;
+                let was = jam.heard.get(&before).zip(kept.get(&(before - from)));
+                let is_other = was.is_some_and(|(was, is)| (was[side] - is[side]).abs() >= 3e-8);
+                (0..12).contains(&into) && is_other
+            };
+            if written.iter().any(fades_in) {
+                continue;
+            }
             count += 1;
             let is_same = near.iter().any(|one| (one - heard[side]).abs() < 3e-8);
             assert!(
