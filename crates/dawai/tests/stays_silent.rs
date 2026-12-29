@@ -126,7 +126,7 @@ impl Session {
             let who = Who::new("agent");
             for (tool, fields) in [
                 (tools::look as fn(&mut tools::Call) -> _, json!({})),
-                (tools::cue, json!({"play": true})),
+                (tools::cue, json!({"do": [{"play": true}]})),
             ] {
                 let mut call = tools::Call {
                     by: &who,
