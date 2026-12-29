@@ -81,7 +81,6 @@ impl OpenSong {
         let Some(plays) = boxes(sound, note.track).next() else {
             return Ok(Some(Silent::NoInstrument));
         };
-        self.may_be_tried()?;
         if !self.stage.is_playing() {
             self.stands_ready()?;
         }
@@ -100,14 +99,6 @@ impl OpenSong {
             waits: None,
         });
         Ok(self.why_silent(note.track))
-    }
-
-    /// It goes through the same final mix, so it can't be heard without what an agent started.
-    pub(super) fn may_be_tried(&self) -> Result<(), String> {
-        match self.stage.is_playing() && !self.is_wanted() {
-            true => Err("the song plays with its sound off. Press \"Unmute\" first".into()),
-            false => Ok(()),
-        }
     }
 
     fn makes_room(&mut self) {
@@ -235,12 +226,9 @@ impl OpenSong {
     pub(super) fn stands_ready(&mut self) -> Result<(), String> {
         let is_right = self.heard.as_mut().is_some_and(|heard| {
             let may_be_heard = match (&heard.by, &self.moves) {
-                (PlayedBy::Device(device), Moves::Speakers(speakers)) => {
+                (PlayedBy::Device(_), Moves::Speakers(speakers)) => {
                     let rate = speakers.state().as_ref().and_then(State::device);
-                    // One that rang with its sound off stays silent, or a key would turn on what an agent played.
-                    device.is_aloud()
-                        && !speakers.is_let_go()
-                        && rate.is_some_and(|device| device.rate == heard.rate)
+                    !speakers.is_let_go() && rate.is_some_and(|device| device.rate == heard.rate)
                 }
                 (PlayedBy::Steps(..), _) => true,
                 (PlayedBy::Device(_), _) => false,

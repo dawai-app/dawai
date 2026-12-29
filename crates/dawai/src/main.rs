@@ -1,8 +1,8 @@
 //! The program. Starts everything and joins it up.
 //!
-//! `dawai --aloud --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
-//! the song that was open last: see [`songs`]. On a Mac it opens the sound device, on silence: nothing is heard until a
-//! person presses Play in the window. Anywhere else it can't play. Once everything is open it says so in one line on
+//! `dawai --stepped --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
+//! the song that was open last: see [`songs`]. With `--aloud` or `--muted` it opens a Mac's sound device, on silence, until
+//! somebody plays the song. Anywhere else it can't play then. Once everything is open it says so in one line on
 //! standard output, with the ports it got, the song's folder, and what was wrong with the song, if anything was:
 //!
 //! `{"agents_port":40123,"notes":[],"pid":4321,"ready":true,"song":"/songs/First song.dawai","window_port":40124}`
@@ -15,7 +15,7 @@
 //!
 //! Whoever starts it says whether it may be heard, with one of three words. Without one, or with two, it doesn't start, so
 //! one that's forgotten is never a sound. `--aloud` is for the person's own app alone. With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
-//! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
+//! [`outside`]. With `--muted` the device gets silence whoever starts the song, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, which nobody saves.
 //!
 //! `dawai render --first-song --to <file.wav>` makes a sound file of that song and stops, or of another with

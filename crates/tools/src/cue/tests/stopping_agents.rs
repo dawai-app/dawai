@@ -71,19 +71,6 @@ fn it_counts_what_ended_and_says_what_goes_on() {
 }
 
 #[test]
-fn a_song_that_nobody_asked_to_hear_stops_too() {
-    let mut song = playing();
-    song.is_wanted = false;
-    song.ramps("Fern");
-    let says = "Stopped 1 ramp. Stopped the song too. It was playing with the sound off.";
-    assert_eq!(stops(&mut song), says);
-    assert!(!song.stage().is_playing());
-    song.song.made.stage.play();
-    let says = "Stopped the song. It was playing with the sound off.";
-    assert_eq!(stops(&mut song), says);
-}
-
-#[test]
 fn it_names_what_stays_for_a_person() {
     let mut song = playing();
     let clip = song

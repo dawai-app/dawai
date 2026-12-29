@@ -170,7 +170,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
                   drawNotes(c, on, notes(w), view, [low, high], { ...paint.editor, note: paint.colour }, tallest);
                 }
                 drawChosen(c, w, h);
-                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h, track.silent);
+                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h);
               }} />
           </div>
         </div>

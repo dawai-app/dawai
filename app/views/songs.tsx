@@ -151,7 +151,7 @@ function Panel({ song, now, act, saved, onExport, onAbout }: { song: Song; now: 
 function Hints({ song, now, act }: { song: Song; now: Now; act: Act }) {
   const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name), launched = song.tracks.some((t) => typeof t.launched === "number");
   const all = [
-    now.playing && now.silent === undefined && "Opening another song stops playback.",
+    now.playing && "Opening another song stops playback.",
     launched && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first.",
     agents.length > 0 && `${agents.length > 1 ? `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)} come` : `${agents[0]} comes`} along.`,
   ].filter((x) => typeof x === "string");

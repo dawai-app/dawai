@@ -246,7 +246,7 @@ fn speakers_look_by_themselves_and_stop_when_dropped() {
     assert_eq!(speakers.numbers().callbacks, 1);
     until(State::Playing(A));
     let (player, _remote) = Player::new(make(48_000).unwrap(), Start::at(Ticks(0))).unwrap();
-    let heard = speakers.play(player, 48_000, true).unwrap();
+    let heard = speakers.play(player, 48_000).unwrap();
     let sound = device.ask(128, 2);
     assert_eq!(heard.samples(), 128);
     // It plays in this very callback, and it's muted.
@@ -334,7 +334,7 @@ fn stopping_doesnt_wait_for_ever_to_fade_out() {
     let device = Pretend::with(1, 48_000);
     let mut speakers = Speakers::open(device.clone(), ALOUD).unwrap();
     let (player, _remote) = Player::new(make(48_000).unwrap(), Start::at(Ticks(0))).unwrap();
-    speakers.play(player, 48_000, true).unwrap();
+    speakers.play(player, 48_000).unwrap();
     while !device.is_playing() {
         std::thread::sleep(Duration::from_millis(5));
     }

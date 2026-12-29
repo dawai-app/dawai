@@ -564,6 +564,28 @@ fn an_agent_is_told_what_the_player_refused() {
     assert!(!look(&mut open, "a1").contains("heard yet"));
 }
 
+/// An agent stops it, a person plays it again, and then dawai stops it because the player can't go on. That's nobody's stop.
+#[test]
+fn a_stop_by_itself_is_not_laid_on_who_stopped_it_before() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let person = || By::new(&Who::new("p1"), 0, 1);
+    let agent = Who::new("a1");
+    link::Dawai::play(&mut open, person()).unwrap();
+    open.go_on(48_000, |_| {}).unwrap();
+    let stop = Ask::agent(By::new(&agent, 0, 1)).at(When::Now);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
+    assert_eq!(link::Dawai::playback(&open).stopped_by, Some(agent));
+    link::Dawai::play(&mut open, person()).unwrap();
+    open.go_on(48_000, |_| {}).unwrap();
+    open.refuses = Some("too much");
+    assert!(open.jump(Ticks(960)).is_err());
+    let now = link::Dawai::playback(&open);
+    assert_eq!(
+        (now.is_playing, now.by, now.stopped_by),
+        (false, None, None)
+    );
+}
+
 /// As when a knob is dragged: far more edits than the player can take.
 #[test]
 fn quick_edits_never_queue_up_and_the_last_one_is_heard() {

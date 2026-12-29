@@ -57,6 +57,15 @@ const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by an
 /** Ten seconds never go by, so it stays lost, however long it's looked at. */
 const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
 
+/** Once the button in the top bar can be pressed and says this. */
+const onceItSays = (says: "Play" | "Pause", then: () => void) => {
+  const look = setInterval(() => {
+    if (document.querySelector(".topbar .button.main:enabled")?.textContent !== says) return;
+    clearInterval(look);
+    then();
+  }, 20);
+};
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   savedracks: (p) => p.racksSaved(SAVED_RACKS),
@@ -90,8 +99,9 @@ const SCENES: Record<string, (p: Pretend) => void> = {
     p.say({ is: "waiting", waiting: (p.waiting = [{ ...both, number: p.number + 1, who: "p1", title: said, undone_by: { number: p.number + 2, who: "a2" } }, { ...both, number: p.number + 2, who: "a2", title: `undid: ${said}` }]) });
   },
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
-  silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
-  quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard
+  // Only what comes after the window has shown how it was is news in it.
+  "agent-started": (p) => onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }),
+  "agent-stopped": (p) => { SCENES["agent-started"]!(p); onceItSays("Pause", () => { p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }); },
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },

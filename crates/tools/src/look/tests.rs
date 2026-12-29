@@ -69,9 +69,7 @@ fn read_with(
         tries: None,
         stage: &made.stage,
         is_playing,
-        is_silent: false,
         volume: None,
-        would_be_heard: false,
         while_playing,
         failed: &[],
         not_loaded: &[],
@@ -356,9 +354,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             tries: None,
             stage: &desk.song.made.stage,
             is_playing: false,
-            is_silent: false,
             volume: None,
-            would_be_heard: false,
             while_playing: true,
             failed: &[],
             not_loaded: &[],
@@ -407,9 +403,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         tries: None,
         stage: &made.stage,
         is_playing: false,
-        is_silent: false,
         volume: None,
-        would_be_heard: false,
         while_playing: true,
         failed: &[],
         not_loaded: &[],
@@ -612,9 +606,7 @@ fn samples_that_cant_be_heard_say_why() {
             tries: None,
             stage,
             is_playing: false,
-            is_silent: false,
             volume: None,
-            would_be_heard: false,
             while_playing: true,
             failed: &[],
             not_loaded,
@@ -1070,9 +1062,7 @@ fn it_says_which_nodes_failed_and_why() {
             tries: None,
             stage: &desk.song.made.stage,
             is_playing: true,
-            is_silent: false,
             volume: None,
-            would_be_heard: false,
             while_playing: true,
             failed: &failed,
             not_loaded: &[],
@@ -1113,32 +1103,31 @@ fn it_says_which_nodes_failed_and_why() {
     assert_eq!(says.matches(part).count(), 1, "{says}");
 }
 
-/// Whether anyone can have heard its last change: only bars that were played with the sound on count.
+/// Whether anyone can have heard its last change: only whole bars that were played count.
 #[test]
 fn it_says_which_bars_were_played_since_the_agents_last_change() {
     let mut desk = desk();
     let line = |desk: &mut Desk| {
         let text = desk.look(&[]);
         let third = text.lines().nth(2).unwrap().to_string();
-        third.contains("with the sound on").then_some(third)
+        third.starts_with("Since your last change").then_some(third)
     };
     assert_eq!(line(&mut desk), None, "it has changed nothing");
     let (filter, made) = (desk.song.filter, &mut desk.song.made);
     let number = made.set(filter, "set.cutoff", 400.0, "me");
     let says = format!("Since your last change, #{number}, ");
-    let none = says.clone() + "no whole bar has been played with the sound on.";
+    let none = says.clone() + "no whole bar has been played.";
     assert_eq!(line(&mut desk), Some(none.clone()));
 
     let stage = &mut desk.song.made.stage;
     stage.play();
-    stage.play_to(2 * 96_000);
-    assert_eq!(line(&mut desk), Some(none), "it was silent");
+    stage.play_to(48_000);
+    assert_eq!(line(&mut desk), Some(none), "half a bar");
     let stage = &mut desk.song.made.stage;
-    stage.sound_goes(stage.now().running, true);
-    stage.play_to(5 * 96_000);
-    let bars = says + "these bars were played with the sound on: 3-5.";
+    stage.play_to(3 * 96_000);
+    let bars = says + "these bars were played: 1-3.";
     assert_eq!(line(&mut desk), Some(bars));
-    assert!(!desk.look(&["bass"]).contains("with the sound on"));
+    assert!(!desk.look(&["bass"]).contains("Since your last change"));
 
     // It's told first that the player couldn't take it, and what played was without it.
     let stage = &desk.song.made.stage;
@@ -1148,9 +1137,7 @@ fn it_says_which_bars_were_played_since_the_agents_last_change() {
         tries: None,
         stage,
         is_playing: true,
-        is_silent: false,
         volume: None,
-        would_be_heard: false,
         while_playing: true,
         failed: &[],
         not_loaded: &[],
@@ -1180,9 +1167,7 @@ fn volume_has_a_line_of_its_own_at_the_top() {
             tries: None,
             stage: &made.stage,
             is_playing: false,
-            is_silent: false,
             volume,
-            would_be_heard: false,
             while_playing: true,
             failed: &[],
             not_loaded: &[],

@@ -337,7 +337,7 @@ fn what_is_taken_back_in_a_pause_leaves_the_song_going_to_the_bars_that_moved() 
     let mut stopped = outside(|stage| drop(loops(stage, bars(20, 21), agent(When::Bar))));
     assert_eq!(goes_there(&stopped), None);
     stopped.pause();
-    stopped.stop_agents(by("person"), false).unwrap();
+    stopped.stop_agents(by("person")).unwrap();
     for mut stage in [cancelled, stopped] {
         stage.play();
         assert!(goes_there(&stage).is_some() && is_on(&stage));

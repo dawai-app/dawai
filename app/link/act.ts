@@ -49,7 +49,7 @@ const MOST_LOUDER = 6;
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
-const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
+const lastPlay = new WeakMap<Dawai, { plays: boolean }>();
 /** How many clips were off a bar line before the change that the notice about them is for. */
 const fewest = new WeakMap<Dawai, number>();
 
@@ -414,20 +414,19 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.
-      // While it plays with the sound off, Play turns the sound on.
-      const { playing, silent } = dawai.known().playback, { heard } = lastPlay.get(dawai) ?? { heard: playing && !silent }, mine = { heard: !heard };
+      const { plays } = lastPlay.get(dawai) ?? { plays: dawai.known().playback.playing }, mine = { plays: !plays };
+      unsay?.("music");
       lastPlay.set(dawai, mine);
-      void ask(heard ? "pause" : "play", {}).then((o) => {
+      void ask(plays ? "pause" : "play", {}).then((o) => {
         if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai); // answered, refused or lost: dawai's answer counts again
-        if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${heard ? "pause" : "play"}. ${reason(o.why)}` });
+        if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${plays ? "pause" : "play"}. ${reason(o.why)}` });
       });
     },
-    stayQuiet: () => void ask("pause", {}).then((o) => { if (o.is === "refused") say({ id: "stay quiet", stays: true, text: `Agents can still start the music with sound. ${reason(o.why)}` }); }),
     // An emergency stop: it isn't about the song that was open when a key went down, so it's asked even then.
     silence: () => {
       unsay?.("ringing");
       unsay?.("not silenced");
-      const mine = { heard: false }; // a Play pressed after this is a Play, also before this is answered
+      const mine = { plays: false }; // a Play pressed after this is a Play, also before this is answered
       lastPlay.set(dawai, mine);
       quiet(dawai);
       void dawai.ask("silence", {}).then((o) => {
@@ -473,8 +472,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       }
       const o = await ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) });
       if (o.is !== "done") return void tell(o, WHAT);
-      const { playing, silent } = dawai.known().playback;
-      if (!playing || silent) tell(await ask("play", {}), WHAT); // with the sound off, this turns it on
+      if (!dawai.known().playback.playing) tell(await ask("play", {}), WHAT);
       return true;
     },
     ...mixerActs({ dawai, ask, change, tell, notice, say, window: { gesture, letGo }, edit, turn, own, sounds, left, cannot }),
@@ -579,8 +577,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
     // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {
-      const { playing, silent } = dawai.known().playback, tellStopped = (text: string, stays?: boolean) => say({ id: "stopped agents", text, ...(stays && { stays }) });
-      if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${playing && !silent ? " To stop the sound, press Pause." : ""}`);
+      const tellStopped = (text: string, stays?: boolean) => say({ id: "stopped agents", text, ...(stays && { stays }) });
+      if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}`);
       void dawai.ask("stop_agents", {}).then((o) => {
         // What still waits is going to be heard, so that notice waits to be closed.
         if (o.is === "done" && o.stopped) tellStopped(stoppedSays(o.stopped, dawai.known()), o.stopped.stays.length > 0);
