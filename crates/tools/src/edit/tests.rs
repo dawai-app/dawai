@@ -1232,7 +1232,7 @@ fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
     let track = json!({"add": "track", "name": "Hall"});
     let filter = json!({"add": "node", "is": "filter", "to": "hall"});
     let no = desk.refuses(json!([track]));
-    let first = r#"Step 1: Nothing would come out of Hall. In the same edit, connect another track to it, such as {"connect": "bass", "to": "hall", "by": "-12 dB"}, or add a source"#;
+    let first = r#"Nothing would come out of Hall. In the same edit, connect another track to it, such as {"connect": "bass", "to": "hall", "by": "-12 dB"}, or add a source"#;
     assert!(no.starts_with(first), "{no}");
     for more in [
         // Only a control.
@@ -1256,7 +1256,7 @@ fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
     }
     // Master isn't one that waits, though nothing goes into it in a song with no tracks.
     let mut bare = empty();
-    bare.does(json!([{"add": "node", "is": "filter", "to": "master"}]));
+    bare.does(json!([{"add": "node", "is": "filter", "to": "main"}]));
     let master = bare.look("Master");
     assert!(!master.contains("Nothing goes into it"), "{master}");
     // A private try goes by the same rule.
