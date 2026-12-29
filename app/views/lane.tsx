@@ -5,7 +5,7 @@ import { onRows, pitches, placedAt, reachesNothing, type Leaving, type Placed } 
 import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
-import { cutAt, drawEndLine } from "./end.ts";
+import { cutAt, dimAfter, drawEndLine } from "./end.ts";
 import type { Picked } from "./picked.ts";
 import { stepOf } from "./grid.tsx";
 import { stepLong } from "./snap.ts";
@@ -81,7 +81,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
                 c.fillText(words!, from + 7, 36);
               }
             }
-            if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
+            if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h, cut);
             if (p.waiting || p.leaving || t.leaving) {
               c.strokeStyle = p.waiting ? paint.colour : colours.ink; // on a clip that stays filled, its own colour wouldn't show
               c.lineWidth = 1.5;
@@ -138,6 +138,8 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
     c.font = `${letters.strong} 12px ${letters.font}`;
     if (wide > NARROW) c.fillText(fit(c, clip.name, wide - 12), left + 7, 15);
     if (clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
+    const cut = cutAt(song, line);
+    if (cut !== undefined) dimAfter(c, line.x(cut), w, h); // dragged past the end, it's seen to go dim
     c.restore();
     drawSelected(c, a);
   }
@@ -145,17 +147,20 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
   if (place?.track === t.id && !t.placed.some((p) => p.from === place.at && clips.has(p.clip.id!))) drawPlace(c, { x: line.x(place.at) + 7, y: 9, w: Math.max(6, stepLong(song, place.at, stepOf(grid, line.beat)) * line.beat - 14), h: h - 18 });
 }
 
-/** A mark at the foot of a clip wherever its loop starts again. */
-function drawRepeats(c: CanvasRenderingContext2D, p: Placed, line: Timeline, h: number) {
+/** A mark at the foot of a clip wherever its loop starts again. From where the song ends, `cut`, they're dim. */
+function drawRepeats(c: CanvasRenderingContext2D, p: Placed, line: Timeline, h: number, cut = Infinity) {
   const { beats } = p.clip, first = p.from - (p.into ?? 0) + beats, [from, to] = line.view;
-  c.beginPath();
+  const usual = c.globalAlpha;
   for (let at = first + Math.max(0, Math.floor((from - first) / beats)) * beats; at < Math.min(to, p.from + p.beats - 0.001); at += beats) {
     const x = line.x(at);
+    c.beginPath();
     c.moveTo(x - 3.5, h - 2);
     c.lineTo(x + 3.5, h - 2);
     c.lineTo(x, h - 7);
+    if (at >= cut - 0.001) c.globalAlpha = 0.4;
+    c.fill();
   }
-  c.fill();
+  c.globalAlpha = usual;
 }
 
 /** `text`, or as much of it as fits, with "…". How wide each length of it is gets measured once. */
