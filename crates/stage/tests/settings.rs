@@ -1705,6 +1705,11 @@ fn a_file_differs_from_what_a_hand_left_once_an_agent_sets_another_number() {
     assert_eq!(in_a_file(&stage), None);
     undo(&mut stage, undone);
     assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    // The hand comes back, and gives up.
+    stage.turns(filter, "cutoff", 310.0.into(), &hand());
+    assert_eq!(in_a_file(&stage), None);
+    stage.gives_up(filter, "cutoff");
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
     agent(&mut stage, 300.0);
     assert_eq!(in_a_file(&stage), None);
 

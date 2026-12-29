@@ -580,6 +580,12 @@ fn what_an_agent_sets_under_a_persons_hold_is_said_to_both() {
 
     sets("50 %");
     assert_eq!(taken(&mut window), json!([]), "the same again");
+
+    // "Back to 60 %".
+    sets("60 %");
+    assert_eq!(taken(&mut window)[0]["file"], "song");
+    window.asks(json!({"is": "give_back", "set": energy, "field": "set.value"}));
+    assert_eq!(taken(&mut window), json!([]), "given back");
 }
 
 #[test]
