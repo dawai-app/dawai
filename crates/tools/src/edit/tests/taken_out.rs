@@ -7,9 +7,8 @@ const POINTS: &str = "1|1 400 Hz\n2|1 900 Hz\n3|1 2000 Hz";
 /// Takes away the one of a kind with this in a field.
 fn takes(desk: &mut Pretend, kind: Kind, field: &str, is: Value, by: &str) -> u64 {
     let records = desk.song.made.song().records();
-    let mut found = records.of(kind);
-    let id = found.find(|(_, record)| record.get(field) == Some(&is));
-    let id = id.expect("there's one").0;
+    let is_it = |(id, record): (Id, &song::Record)| (record.get(field) == Some(&is)).then_some(id);
+    let id = records.of(kind).find_map(is_it).expect("there's one");
     desk.song.made.edit(vec![Step::Remove(id)], by).number
 }
 
