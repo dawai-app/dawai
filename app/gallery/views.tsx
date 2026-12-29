@@ -420,7 +420,7 @@ const SAID: Record<string, Said | Said[]> = {
   failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
   // Several at once: two that may fold, one about something that failed, and the newest.
   several: [
-    { id: "ringing", stays: true, folds: true, text: "Chords is still ringing.", actions: [{ name: "Silence it", onPress: () => {} }] },
+    { id: "late", stays: true, folds: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
     { id: "music", stays: true, folds: true, text: "Moss stopped the music." },
     { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
     { id: "added sound", text: "Vox now plays Chant.", actions: [UNDO] },
@@ -518,7 +518,7 @@ export function Views() {
     const back = (made: { song: Song; notice?: string }) => { set(moved(made.song)); if (made.notice) say({ id: "back", text: made.notice }); };
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), silence() {},
+      play: () => play((p) => !p), stopSound() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
        startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
         const no = what && notKept(what);

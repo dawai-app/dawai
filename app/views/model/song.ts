@@ -179,7 +179,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
-  silence: () => void; // pauses if it plays, and cuts everything that rings
+  stopSound: () => void; // after a fault in dawai: whatever still plays or rings ends, for good
   seek: (beat: number) => void; // goes there by hand: the play marker goes too
   setMarker?: (beat: number) => void; // only the play marker: nothing that's heard moves
   goOn?: () => void; // goes on from where it stopped, or stops
@@ -262,8 +262,8 @@ export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "othe
 /** What dawai says is wrong, and what to do. */
 export interface Fault { title: string; text: string; quiet?: boolean }
 
-/** Whether music may go on after a fault, and this window can still silence it. */
-export const canSilence = (act: Act, trouble?: Trouble, fault?: Fault) => trouble === "fault" && !!fault && !fault.quiet && !notYet(act, "silence");
+/** Whether music may go on after a fault, and this window can still stop it. */
+export const canStop = (act: Act, trouble?: Trouble, fault?: Fault) => trouble === "fault" && !!fault && !fault.quiet && !notYet(act, "stopSound");
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. `unsaid`: dawai
  *  hasn't told this window, so it says nothing about it. */

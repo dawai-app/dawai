@@ -33,7 +33,7 @@ test("the buttons and keys jump, and a field still takes a comma", async () => {
   await page.keyboard.press("1");
 
   const row = page.getByRole("slider", { name: "Sections" }), box = (await row.boundingBox())!;
-  // On the band, well past the name.
+  // On the band, past the name and before the end marker.
   await page.mouse.click(box.x + (27 / 40) * box.width, box.y + box.height / 2, { button: "right" });
   await page.getByRole("menuitem", { name: "Go to “Break”" }).click();
   assert.equal(await jumped(), 96);

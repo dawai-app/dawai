@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { Goto } from "../goto.tsx";
 import { pressLoop } from "../loop.ts";
-import { canSilence, type Act, type Fault, type Now, type Song, type Trouble, type View } from "../model.ts";
+import { canStop, type Act, type Fault, type Now, type Song, type Trouble, type View } from "../model.ts";
 import type { Picked } from "../picked.ts";
 import { zoomKey } from "../scroll.ts";
 import type { Timeline } from "../timeline.ts";
@@ -65,26 +65,27 @@ export function useKeys({ go, act, selected, trouble, fault, view, line, song, n
       e.preventDefault();
       act.back(e.shiftKey ? "redo" : "undo");
     };
-    // Shift Space goes on from where the song stopped, or stops it, whatever has the keyboard, except where a space is being
-    // typed. So it too comes before what has the keyboard. In a fault Space alone silences, while music may go on.
-    const stops = canSilence(act, trouble, fault);
-    const silence = (e: KeyboardEvent) => {
+    // After a fault in dawai Space stops the sound, as the button there does, while music may go on. Shift Space goes on from
+    // where the song stopped, or stops it. Both come before what has the keyboard, or that would take them for a Space. Where one
+    // is typed, it's typed.
+    const stops = canStop(act, trouble, fault);
+    const space = (e: KeyboardEvent) => {
       if (e.key !== " " || !(e.shiftKey || stops) || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
-      e.stopPropagation(); // or what has the keyboard would take it for a Space
+      e.stopPropagation();
       if (e.repeat) return;
-      if (!e.shiftKey) act.silence();
+      if (!e.shiftKey) act.stopSound();
       else if (!trouble) act.goOn?.();
     };
     addEventListener("keydown", stop, true);
-    addEventListener("keydown", silence, true);
+    addEventListener("keydown", space, true);
     addEventListener("keydown", press);
     addEventListener("keydown", back);
     addEventListener("keydown", add);
     addEventListener("keyup", release);
     return () => {
       removeEventListener("keydown", stop, true);
-      removeEventListener("keydown", silence, true);
+      removeEventListener("keydown", space, true);
       removeEventListener("keydown", press);
       removeEventListener("keydown", back);
       removeEventListener("keydown", add);

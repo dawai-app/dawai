@@ -14,10 +14,10 @@ use tools::Bell;
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
 const FAULT: Fault = Fault {
     wrong: GONE,
-    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+    fix: "Any music goes on until you stop it or quit dawai. Then open dawai again",
     quiet: false,
 };
-/// And once a person has silenced it.
+/// And once a person has stopped it.
 const QUIET: Fault = Fault {
     wrong: GONE,
     fix: "It's quiet now. Quit dawai and open it again",
@@ -25,7 +25,7 @@ const QUIET: Fault = Fault {
 };
 /// The answer if that went wrong too.
 const STILL: Fault = Fault {
-    wrong: "dawai couldn't silence it, because of another fault",
+    wrong: "dawai couldn't stop it, because of another fault",
     fix: "Quit dawai to stop it",
     quiet: false,
 };
@@ -150,14 +150,8 @@ impl Owner {
         self.cut.get()?.as_ref()
     }
 
-    /// Passes on what a window says, and doesn't wait. The emergency stop is heard at once, even if the song's thread is busy or
-    /// hangs. That thread still gets it, so the song stands still too.
+    /// Passes on what a window says, and doesn't wait.
     pub fn window(&self, heard: Heard) {
-        if heard.is_emergency()
-            && let Some(cut) = self.cut()
-        {
-            cut.now();
-        }
         let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
@@ -260,11 +254,7 @@ fn keep(
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => {
-                let was_cut = heard.is_emergency();
                 windows.heard(heard, song);
-                if was_cut {
-                    song.follows_a_cut();
-                }
                 song.has_window(windows.is_anyone_there());
                 for asked in windows.wants_songs() {
                     for_a_person::begin(asked, song, back.clone());
@@ -339,8 +329,7 @@ fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), Str
 }
 
 /// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it. Nothing is saved here any more,
-/// and nobody looks at the song. A person can still stop what plays, with Pause too, because that's what they press first.
-/// `cut` does it. The first fault can have come from there, so another is caught.
+/// and nobody looks at the song. A person can still stop what plays and rings: nothing can be turned down any more. `cut` does it. The first fault can have come from there, so another is caught.
 fn after_a_fault(
     song: &mut OpenSong,
     windows: &mut Windows,
@@ -419,10 +408,10 @@ mod tests {
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
-        // Silencing is all that's still done, and from then on everyone hears that it's quiet.
+        // Pausing is all that's still done, and from then on everyone hears that it's quiet.
         let example = include_str!("../../link/messages/dawai-fault-quiet.json");
         let example: serde_json::Value = serde_json::from_str(example).unwrap();
-        let ask = window.asks(json!({"is": "silence"}));
+        let ask = window.asks(json!({"is": "pause"}));
         assert_eq!(window.hears("answer")["ask"], ask);
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "pause"}));
@@ -438,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn a_second_fault_while_silencing_is_said_and_everyone_is_still_answered() {
+    fn a_second_fault_while_stopping_is_said_and_everyone_is_still_answered() {
         let (ask, asked) = channel::<Work>();
         let thread = thread::spawn(move || {
             let mut song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
@@ -457,8 +446,8 @@ mod tests {
         window.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
         window.hears("hello");
         window.hears("fault");
-        for is in ["silence", "pause", "silence"] {
-            let ask = window.asks(json!({ "is": is }));
+        for _ in 0..3 {
+            let ask = window.asks(json!({"is": "pause"}));
             let refused = window.hears("refused");
             assert_eq!(refused["ask"], ask);
             assert_eq!(refused["fix"], STILL.fix);

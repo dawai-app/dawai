@@ -17,7 +17,6 @@ import { attend } from "./here.ts";
 import { watching } from "./watching.ts";
 import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, SOMEONE, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
-import { useRinging } from "./ringing.ts";
 import type { PickFor } from "./messages.ts";
 import { ExportFolder, exportsOf } from "./exports.ts";
 import { measurementsOf } from "./measuring.ts";
@@ -43,11 +42,8 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known, stuck = ended === "ended" ? undefined : ended;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const [more, setMore] = useState<ReadonlyMap<string, More>>(new Map()); // what a refused Cancel or Undo is about
-  // The newest is last, but what rings goes above "stopped the music".
-  const say = useCallback((m: Said) => setSaid((all) => {
-    const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "music") : -1;
-    return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
-  }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // The newest is last.
+  const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
   useEffect(() => dawai.watch(() => {
     const undone = dawai.known().last?.undoes;
@@ -148,9 +144,8 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   useHeardLater(known, who, say, unsay);
   useMusic(known, say, unsay);
   const aloud = useEnded(known);
-  useRinging(dawai, known, act, say, unsay);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
-  useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
+  useEffect(() => { if (over) unsay("not stopped"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
   useLostSolo(dawai, known, say, unsay);
   useLooped(known, who, act, say, unsay);

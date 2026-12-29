@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- With the song stopped, a ringing echo follows every edit at once: switching it off, removing it or cutting its cable stops it straight away, and so does an agent's edit. ([#2109](https://github.com/dawai-app/dawai/pull/2109))
 - A "Song end" tab sets where a song ends: drag it, or use right-click, the keyboard or Delete. What's after the end is dimmed, with a thin line down the tracks. ([#2101](https://github.com/dawai-app/dawai/pull/2101))
 - A song left playing stops by itself after its last sound has died away, and stands at its start again. After five minutes of silence it stops in any case. ([#2100](https://github.com/dawai-app/dawai/pull/2100))
 - Exports can go to a folder you choose, with "Save in" and "Choose…" in both export forms, and a failed export offers "Choose folder…". ([#2096](https://github.com/dawai-app/dawai/pull/2096))

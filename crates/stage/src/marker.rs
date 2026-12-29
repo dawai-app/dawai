@@ -28,6 +28,14 @@ struct Went {
 }
 
 impl Marker {
+    /// A person puts it here. What moved it before is forgotten, or undoing that would take their place away.
+    fn is_put(&mut self, at: Ticks) {
+        *self = Marker {
+            at,
+            ..Marker::default()
+        };
+    }
+
     /// It goes along with the music at its place, as a loop's first bar does, and an undo takes it back to where it was. At the
     /// song's start it stays there: it's where the song begins, whatever is put in front.
     pub fn goes_along(&mut self, all: &[BarsMoved]) {
@@ -70,7 +78,7 @@ impl Stage {
 
     /// A person puts it here. The song stays where it is.
     pub fn moves_the_play_marker(&mut self, to: Ticks) {
-        self.clock.marker.at = to;
+        self.clock.marker.is_put(to);
     }
 
     /// Where the song would begin with Play now: at the marker, or at its start if it would stop at the marker right away.
@@ -127,7 +135,7 @@ impl Stage {
     pub(crate) fn marks_the_loop(&mut self, loops: Option<Loops>) {
         let chosen = loops.filter(|loops| matches!(loops, Loops::These { .. }));
         if let Some((first, _)) = chosen.and_then(|loops| self.band_of(loops)) {
-            self.clock.marker.at = first;
+            self.clock.marker.is_put(first);
         }
     }
 }

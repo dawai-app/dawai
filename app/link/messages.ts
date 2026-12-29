@@ -172,7 +172,6 @@ export interface Asks {
    *  that, `jump` too. It's no edit. A `loop` with bars moves it by itself. */
   play_marker: { at: number };
   pause: object; // what still rings goes on
-  silence: object; // it pauses if it plays, and cuts what rings. Like `pause`, nothing is heard until the next Play
   jump: { at: number };
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
    *  while nothing plays: then the song stays where it is. It stays on until somebody turns it off, also with the song outside it.
@@ -730,7 +729,7 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 /** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
  *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
  *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
- *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `folder`: what the folder is called that was picked for it, also if it fails, never where it is. Without it, it's `Exports`. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `folder`: what the folder is called that was picked for it, also if it fails, never where it is. Without it, it's `Exports`. `going`: `done` is how far it is, from 0 to 1. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
  *  got. `broke`: the names of what broke
  *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
@@ -894,7 +893,7 @@ export interface Cause { id?: Ref; name?: string; field?: string; number?: numbe
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
  *  knows any more what became of it. A window that connects later hears this after `hello`, instead of `nodes` and `whole`.
- *  `wrong` and `fix` are as in `refused`. Only `silence` and `pause` are still done, and both silence it for good: then every
+ *  `wrong` and `fix` are as in `refused`. Only `pause` is still done, and it ends all sound for good, what rings too: then every
  *  window hears this again, with `quiet`. */
 export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */

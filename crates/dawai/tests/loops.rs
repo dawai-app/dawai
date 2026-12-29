@@ -127,9 +127,12 @@ fn from_before_it_the_song_plays_into_it_and_a_jump_past_it_leaves_it_on() {
     let off = vec![Act::Loop(Loops::Off)];
     late.cue("off", off, person()).unwrap();
     let [one, other] = [&mut early, &mut late].map(|open: &mut OpenSong| {
+        // Until turning it off is heard, or the jump would come after that.
+        let mut sound = played(open, 5_000);
         let to = bar(open, 6);
         open.jump(to).unwrap();
-        played(open, 60_000)
+        sound.extend(played(open, 60_000));
+        sound
     });
     assert_eq!(differs(&one, &other), None);
     assert!(early.stage().looping().is_some_and(|now| now.is_on));

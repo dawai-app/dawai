@@ -280,7 +280,8 @@ fn a_busy_minute(alone: bool) -> (Vec<f32>, Vec<usize>) {
     then(&mut open, 5_000);
     open.play().unwrap();
     then(&mut open, 30_000);
-    open.silence();
+    open.pause().unwrap();
+    open.drops_its_player();
     open.play().unwrap();
     then(&mut open, 30_000);
     if alone {

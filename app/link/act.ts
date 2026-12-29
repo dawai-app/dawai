@@ -25,7 +25,6 @@ import { recordingActs } from "./recordings.ts";
 import { macroActs } from "./macros.ts";
 import { keepActs } from "./keep.ts";
 import { noteActs } from "./notes.ts";
-import { quiet } from "./listen.ts";
 import { trackActs } from "./tracks.ts";
 import { alongWith, MOST_TURNED, slides, type Stood } from "./several.ts";
 import { atPlace, signs, asValue, asNumber } from "./units.ts";
@@ -353,7 +352,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     : dawai.songs === songs ? { wrong: "dawai restarted, so that may not have happened." } : undefined));
   const cannot = new Set<string>();
   if (!startAgain) cannot.add("startSound"); // nobody here can
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["keep_notes", ["keepNotes"]], ["make_sample", ["sample", "sampleRound"]], ["cut", ["cutSample"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["restart", ["restart"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play", "stopSound"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["keep_notes", ["keepNotes"]], ["make_sample", ["sample", "sampleRound"]], ["cut", ["cutSample"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["restart", ["restart"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   /** Space, or with `goingOn` Shift Space: play begins where the song stopped, and not at the play marker. */
   const playOrStop = (goingOn?: boolean) => {
     if (!here()) return;
@@ -428,20 +427,15 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...(takes.has("measure") && measureActs({ dawai, ask, notice: (text, number, stays) => notice("push", text, number, { name: "Push", stays }), tell: (o) => tell(o, { name: "Push", done: "set", doing: "setting" }), reason: (why) => curly(reason(why)), say: (text) => say({ id: "not measured", stays: true, text }) })),
     play: () => playOrStop(),
     goOn: () => playOrStop(true),
-    // An emergency stop: it isn't about the song that was open when a key went down, so it's asked even then.
-    silence: () => {
-      unsay?.("ringing");
-      unsay?.("not silenced");
-      const mine = { plays: false }; // a Play pressed after this is a Play, also before this is answered
-      lastPlay.set(dawai, mine);
-      quiet(dawai);
-      void dawai.ask("silence", {}).then((o) => {
-        if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai);
+    // Only after a fault in dawai. There's no song any more, so it's asked whatever was open when a key went down.
+    stopSound: () => {
+      unsay?.("not stopped");
+      void dawai.ask("pause", {}).then((o) => {
         if (dawai.known().state === "stopped") return; // it was quit, so nothing plays any more
-        const quit = `Quit dawai to stop it.${how ? ` ${how}` : ""}`, fault = dawai.known().state === "fault";
-        const text = o.is === "refused" ? (fault ? `The music goes on.${sentence(o.why.wrong)} ${quit}` : `It’s still ringing. ${reason(o.why)}`)
+        const quit = `Quit dawai to stop it.${how ? ` ${how}` : ""}`;
+        const text = o.is === "refused" ? `The music goes on.${sentence(o.why.wrong)} ${quit}`
           : o.is === "not made" || o.is === "unknown" ? `The sound may go on, because the connection to dawai broke. ${quit}` : undefined;
-        if (text) say({ id: "not silenced", stays: true, text });
+        if (text) say({ id: "not stopped", stays: true, text });
       });
     },
     loop: (from, to) => loops({ from, to }),
@@ -598,7 +592,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     turnTempo: (bpm) => (here() ? ask("turn_tempo", { now: bpm }) : undefined),
     letGoTempo: () => { if (here()) void ask("let_go_tempo", {}); },
     giveTempoBack: () => { if (here()) void ask("give_tempo_back", {}).then((o) => tell(o, { name: "The tempo", done: "given back", doing: "giving back" })); },
-    // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
+    // An emergency stop. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {
       const tellStopped = (text: string, stays?: boolean) => say({ id: "stopped agents", text, ...(stays && { stays }) });
       if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the music, press Stop." : ""}`);

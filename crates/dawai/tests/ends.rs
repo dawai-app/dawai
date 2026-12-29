@@ -222,6 +222,38 @@ fn a_window_and_an_agent_are_told_that_it_ended() {
     assert!(!said.contains("came to its end"), "{said}");
 }
 
+/// Whoever goes past the end while the song plays stops it there, and the reply says so.
+#[test]
+fn an_agent_that_jumps_past_the_end_reads_that_the_song_has_stopped() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let agent = Agent::joins(&place, &dawai);
+    agent.does("cue", json!({"do": [{"play": true}]}));
+    dawai.does(r#"{"do":"go on","samples":100000}"#);
+    let jump = json!({"do": [{"play": "17|1"}], "when": "now"});
+    let said = agent.does("cue", jump);
+    let told = "The song came to its end and stands at 17.";
+    assert!(said.contains(told), "{said}");
+    assert!(said.contains(" is done. It has stopped at 17|1."), "{said}");
+    assert!(!said.contains("It plays"), "{said}");
+}
+
+/// A person's click there, by what's heard: it only rings out, and the playhead stands where they clicked.
+#[test]
+fn a_person_who_jumps_past_the_end_stops_it_there() {
+    let mut open = open();
+    open.play().unwrap();
+    let before = plays(&mut open, BAR);
+    assert!(before.iter().any(is_loud));
+    let there = Ticks(5 * 3_840);
+    link::Dawai::jump(&mut open, there, by()).unwrap();
+    let after = plays(&mut open, 5 * BAR);
+    let now = link::Dawai::playback(&open);
+    assert_eq!((now.has_ended, now.at), (true, there));
+    assert!(!open.sounding().is_playing);
+    assert!(!after[2 * BAR..].iter().any(is_loud), "it only rings out");
+}
+
 /// An agent's `look` that waits for its change ends when the song stops before that, and says why.
 #[test]
 fn a_look_that_waits_ends_when_the_song_stops() {

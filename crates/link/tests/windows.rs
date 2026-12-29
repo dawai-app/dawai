@@ -608,13 +608,6 @@ fn while_it_plays_the_place_alone_is_no_news() {
     let paused = window.plays(ask);
     assert_eq!(paused["playback"]["turn"], turn + 1);
     assert_eq!(paused["playback"]["place"], *place);
-    // With what rings, too, whether it plays or not.
-    let ask = window.asks(json!({"is": "play"}));
-    window.until(ask);
-    for _ in 0..2 {
-        let ask = window.asks(json!({"is": "silence"}));
-        assert_eq!(window.plays(ask)["playback"]["playing"], json!(false));
-    }
 }
 
 /// Paused, a ramp that's stopped stays right where it is, and only what the window is told of it is different.
@@ -2224,7 +2217,8 @@ fn a_window_moves_the_play_marker_and_every_window_is_told() {
     other.greet(SECRET, None);
     let ask = window.asks(json!({"is": "play_marker", "at": 64}));
     let all = window.until(ask);
-    assert_eq!(are(&all), ["play_marker", "answer"]);
+    // While nothing plays, the bars that come next are those that Play would give.
+    assert_eq!(are(&all), ["play_marker", "bars", "answer"]);
     assert_eq!(all[0]["play_marker"], json!({"at": 64.0}));
     assert_eq!(other.hears("play_marker"), all[0]);
     desk.does(|dawai| assert_eq!(dawai.stage.now().song, Ticks(0)));
@@ -2264,11 +2258,16 @@ fn a_window_loops_some_bars_and_is_told_what_comes() {
     let ask = window.asks(json!({"is": "loop", "from": 32, "to": 36}));
     let mut all = window.until(ask);
     assert_eq!(all.remove(0)["is"], "bars"); // the first one is under way
-    assert_eq!(are(&all), ["waiting", "loop", "bars", "answer"]);
+    assert_eq!(
+        are(&all),
+        ["waiting", "loop", "play_marker", "bars", "answer"]
+    );
     assert_eq!(all[0]["waiting"][0]["title"], "loop bar 9");
     assert_eq!(all[1]["loop"]["waiting"]["from"], 32.0);
-    assert_eq!(all[2]["bars"][0]["bar"], 9);
-    assert_eq!(all[2]["bars"][0]["waits"], true);
+    // Play begins with the bars that a person has chosen, from now on.
+    assert_eq!(all[2]["play_marker"], json!({"at": 32.0}));
+    assert_eq!(all[3]["bars"][0]["bar"], 9);
+    assert_eq!(all[3]["bars"][0]["waits"], true);
     let ask = window.asks(json!({"is": "loop", "set": "off"}));
     let all = window.until(ask);
     assert_eq!(all[1]["loop"]["now"]["on"], false);
