@@ -13,7 +13,8 @@ use link::Door;
 use mac::{Out, Speakers};
 use place::Place;
 use serde_json::{Value, json};
-use song::{Id, Kind, Who};
+use song::{By, Id, Kind, Step, Who};
+use stage::Ask;
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
 use window::Window;
@@ -258,6 +259,17 @@ fn what_rang_of_the_last_song_is_gone_once_another_is_open() {
     let place = Place::new();
     let mut it = Session::start(&place, started_with("--aloud"));
     it.hears(1);
+    // So that its notes ring on for seconds.
+    let long = |song: &mut OpenSong| {
+        let nodes = song.stage().song().records().of(Kind::Node);
+        let notes = nodes.filter(|(_, node)| node.get("is") == Some(&"notes".into()));
+        let steps: Vec<Step> = notes
+            .map(|(id, _)| Step::set(id, "set.release", 10_000.0))
+            .collect();
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        song.edit(steps, person).unwrap();
+    };
+    it.owner.ask(long).unwrap();
     it.does(json!({"is": "play"}));
     it.hears(3);
     it.does(json!({"is": "pause"}));
