@@ -1,7 +1,8 @@
 //! Songs as they sound, with the real nodes.
 use common::*;
+use engine::Start;
 use song::{Id, Kind, Part, Step};
-use translator::{ByPlayer, Given};
+use translator::{ByPlayer, Given, Plays};
 
 mod common;
 
@@ -458,4 +459,105 @@ fn what_a_player_gives_a_whole_track_is_heard_between_the_clips_around_it() {
         [16, 22, 23]
     );
     assert!([1, 2, 3, 5].iter().all(|n| all.contains(n)) && !all.contains(&0));
+}
+
+/// A tone from beat 1 to 9 in a song that ends at 5, of which the level slides down from beat 3 to 7.
+fn cut_at_five() -> (Tone, Vec<[f32; 2]>) {
+    let mut t = Tone::new();
+    let level = t.desk.own(t.track, Part::Level);
+    let points = [(3.0, 0.0, "line"), (7.0, -12.0, "hold")];
+    t.desk.curve(None, level, "level", &points);
+    let whole = t.desk.hear(0.0, 12 * BEAT);
+    t.desk.set(Id::SONG, "end", beats(5.0));
+    (t, whole)
+}
+
+/// Not one sample is different up to it. The note that's held there is let go, and later clips are silent.
+#[test]
+fn a_song_is_silent_after_its_end_and_the_same_up_to_it() {
+    let (mut t, whole) = cut_at_five();
+    let heard = t.desk.hear(0.0, 12 * BEAT);
+    // A setting slides to where it's going a little ahead, so the last few milliseconds may be on their way.
+    let same = 5 * BEAT - 480;
+    assert!(heard[..same] == whole[..same]);
+    near(at(&heard, 4.9), at(&whole, 4.9));
+    let silent = |heard: &[[f32; 2]]| heard.iter().all(|x| x[0].abs() < 1e-4);
+    assert!(silent(&heard[5 * BEAT + 2_400..]));
+    // From after it, and in bars after it that go round.
+    assert!(silent(&t.desk.hear(6.0, 4 * BEAT)));
+    let round = Start {
+        at: beats(6.0),
+        round: Some((beats(6.0), beats(8.0))),
+    };
+    assert!(silent(&hear(t.desk.plan(), round, 6 * BEAT)));
+    // Bars across it: a beat of sound and a beat of silence, each time.
+    let round = Start {
+        at: beats(4.0),
+        round: Some((beats(4.0), beats(6.0))),
+    };
+    let heard = hear(t.desk.plan(), round, 6 * BEAT);
+    for time in [0.0, 2.0, 4.0] {
+        assert!(at(&heard, time + 0.5).abs() > 0.2, "{time}");
+        assert!(at(&heard, time + 1.5).abs() < 1e-4, "{time}");
+    }
+    // One that begins later is silent too, and is there again once the end is taken away.
+    let later = t.desk.clip(t.track, 10.0, 2.0, 2.0, 0.0);
+    t.desk.notes(later, &[(0.0, 2.0, 60, 127)]);
+    assert!(silent(&t.desk.hear(9.5, 3 * BEAT)));
+    t.desk.edit(vec![Step::clear(Id::SONG, "end")]);
+    assert!(at(&t.desk.hear(9.5, 3 * BEAT), 1.0).abs() > 0.1);
+}
+
+/// What's launched and what a player gives a whole track go on, at the level that automation has come to at the end.
+#[test]
+fn after_the_end_automation_stays_and_what_is_launched_or_played_goes_on() {
+    let (mut t, _) = cut_at_five();
+    // Halfway from 0 dB to -12.
+    let stays = LEVEL * 10f32.powf(-6.0 / 20.0);
+    let row = t.desk.make(
+        Kind::Row,
+        &[("name", "Row 1".into()), ("order", 1.0.into())],
+    );
+    let grid = t.desk.make(
+        Kind::Clip,
+        &[
+            ("in", t.track.into()),
+            ("name", "Idea".into()),
+            ("loop", beats(4.0).into()),
+            ("from", beats(0.0).into()),
+            ("row", row.into()),
+        ],
+    );
+    t.desk.notes(grid, &[(0.0, 4.0, 60, 127)]);
+    let launched = Plays::Clip {
+        clip: grid,
+        since: beats(0.0),
+    };
+    t.desk.performed.tracks.insert(t.track, launched);
+    let heard = t.desk.hear(0.0, 12 * BEAT);
+    for beat in [5.5, 7.5, 9.5, 11.5] {
+        near(at(&heard, beat), stays);
+    }
+    t.desk.performed.tracks.clear();
+    let note = engine::Note {
+        at: beats(1.0),
+        long: beats(2.0),
+        key: 60,
+        velocity: 127,
+    };
+    let given = Given {
+        clip: None,
+        from: beats(6.0),
+        begins: beats(6.0),
+        long: beats(4.0),
+        notes: [note].into(),
+    };
+    let by = ByPlayer {
+        over: beats(6.0),
+        given: vec![given],
+    };
+    t.desk.performed.players.insert(t.track, by);
+    let heard = t.desk.hear(0.0, 12 * BEAT);
+    near(at(&heard, 8.5), stays);
+    assert!(at(&heard, 6.5).abs() < 1e-4);
 }

@@ -13,6 +13,7 @@ mod about;
 mod bars;
 mod copy;
 mod double;
+mod end;
 mod feeds_back;
 mod files;
 mod grid;
@@ -256,6 +257,9 @@ fn what_is_not_a_node_can_be_set_too() {
             json!("-9 LUFS"),
             "song.aim is -9 LUFS. It was none",
         ),
+        ("song.end", json!("65|1"), "song.end is 65|1. It was none"),
+        ("song.end", json!("73|3"), "song.end is 73|3. It was 65|1"),
+        ("song.end", json!("none"), "song.end is none. It was 73|3"),
         (
             "bass/answer.for",
             json!("400 bars"),

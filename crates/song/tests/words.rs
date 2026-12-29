@@ -452,6 +452,26 @@ const EXAMPLES: &[(&str, &str)] = &[
          Song loudness target: nothing → -14 LUFS"#,
     ),
     (
+        r#"set song end=256q"#,
+        r#"set the song's end to bar 65
+         set the song's end to bar 65"#,
+    ),
+    (
+        r#"set song end=288q"#,
+        r#"moved the song's end from bar 65 to bar 73
+         moved the song's end from bar 65 to bar 73"#,
+    ),
+    (
+        r#"set song end=290q"#,
+        r#"moved the song's end from bar 73 to bar 73, beat 3
+         moved the song's end from bar 73 to bar 73, beat 3"#,
+    ),
+    (
+        r#"clear song end"#,
+        r#"removed the song's end
+         removed the song's end"#,
+    ),
+    (
         r#"set song about=A_quiet_one"#,
         r#"wrote the text about this song
          wrote the text about this song"#,

@@ -26,7 +26,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 | Kind | Letter | Fields |
 |---|---|---|
-| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS), about (a [short text about the song](#the-text-about-the-song), or nothing) |
+| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS), about (a [short text about the song](#the-text-about-the-song), or nothing), end ([where the song ends](#the-songs-end), or nothing) |
 | **tempo** | b | at, bpm, then (`hold` or `line` to the next). A `line` is straight against beats, not time: halfway there in beats, the tempo is halfway too |
 | **signature** | g | at, top, bottom. It always starts a new bar, so the bar before may be short |
 | **section** | s | at, name. It lasts until the next |
@@ -51,6 +51,17 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 - **Empty means the field isn't there.** The tools and the window take it away when the text is empty or only spaces, and turn other line ends into `\n`.
 - **An older copy of dawai refuses a song that has one,** with the message that it's from a newer dawai, and changes nothing in it. A song that never had one opens there as before. Once the text is taken away and `song.jsonl` is saved without it, the song opens there again, but that copy can't undo those changes or anything before them.
 - **dawai never writes one by itself.** New songs and First song begin without one.
+
+### The song's end
+
+`end` is a place on the timeline that a person or an agent sets (#2074). Without one, the song ends where its last clip on the timeline does.
+
+- **Nothing on the timeline is played after it.** A clip that goes on past it is cut there, as if it ended there. [core.md](core.md#the-engine) has what that means for notes, automation, launched clips and players. The clips themselves aren't changed, so they're whole again once it's taken away.
+- **It's after the start of the song,** by at least one tick. It can be before the last clip ends, exactly there or later. A later one makes the song longer, with silence. An end alone doesn't make a song: with nothing on the timeline there's still nothing to export.
+- **It's one field, not there until somebody sets it,** and dawai never sets or moves it by itself. Undo, the log and saving work as for any other field. Its undo gives back what was heard, as for a tempo.
+- **It moves along with bars that are put in or taken out,** as what's written there does. If its own bar is taken out it's at the join, and if that's the start of the song it's gone.
+- **One function says where the song ends,** for exporting, measuring, `look` and whoever else asks: `Records::ends_at` in `song`. `Records::plays_at` says from where to where a clip is played. Where the last clip ends is a question of its own, `Records::last_clip_ends`.
+- **An older copy of dawai refuses a song that has one,** as it does one with [a text about it](#the-text-about-the-song), and changes nothing in it. Once it's taken away and the song is saved, it opens there again, without the history from before that. A song without one is saved byte for byte as it was before there were any.
 
 ### Racks
 
@@ -94,7 +105,7 @@ A rack is a name round nodes that are next to each other on one track. It's only
 - **In a file, `800.0` is a number and `800` is a count.** So a line of the history says what it holds even if the node it's about is gone. A field that holds something else than usual says what, such as `{"id":"a3"}` for the recording in a setting. When a song is read, a whole number is also taken where only a number fits.
 - Settings, amounts and curve values are rounded to six significant digits as they come in, so what's shown is what's stored. Times, counts and seeds are whole numbers and never rounded.
 - **Every song has a tempo and a signature at the start,** which can be changed but not removed. There's at most one of each at any time.
-- A curve holds its first value before its first point, and its last value after its last. The song ends where its last timeline clip ends.
+- A curve holds its first value before its first point, and its last value after its last. [The song's end](#the-songs-end) is where somebody set it, or where its last timeline clip ends.
 
 ## Tracks and patches
 
@@ -203,7 +214,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Empty bars hold the value from just before the place.** A line that goes across stops there, holds, and goes on after them. One that arrives exactly there gets a point there too. That's so for the tempo as well. A line between whole numbers is cut into its steps, so that each one still comes at its own moment.
 - **A fill is never held in empty bars,** also not one that ends exactly at the place. One that goes across ends there, and the rest of it goes. `song` doesn't know which switch is a fill, so whoever asks says it. Any other switch, such as a mute, holds as every line does.
 - **A clip across the place** is split, with its players on the first part, and that's told.
-- **When bars are taken out, what was in force where they end is in force at the join:** tempo, signature and section. So a section that begins in them and goes on keeps its name, and one that ends with them goes. A section also ends where the last clip does. If the first bars go, the first tempo and signature get those values.
+- **When bars are taken out, what was in force where they end is in force at the join:** tempo, signature and section. So a section that begins in them and goes on keeps its name, and one that ends with them goes. A section also ends where the last clip does, or at an end that's set for the song if that's later. If the first bars go, the first tempo and signature get those values.
 - **Automation at the join is a jump,** and so is the tempo: a `hold` one tick before. No point goes in where the value is the same.
 - **A fill that goes across all of the bars** goes on, shorter. One that began in them goes as a whole: it would catch another moment than it was made for. If one ends at the join and another begins there, it's pressed again.
 - **A clip whose beginning goes** is trimmed, and stays the same clip with its players. One that's cut in its middle becomes two.

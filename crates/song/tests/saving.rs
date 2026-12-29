@@ -1435,3 +1435,61 @@ fn a_song_where_a_rack_that_is_off_lets_sound_out_twice_still_opens() {
     does(&mut again, |draft| draft.switch_rack(rack, true));
     assert!(refused(&mut again).wrong.contains("twice"));
 }
+
+/// The song's own line and the line of its history, as dawai wrote them before a song's end could be set.
+#[test]
+fn a_song_without_an_end_is_saved_as_before_it_could_be_set() {
+    let (mut song, _) = on_a_track();
+    rename(&mut song, "Night Bus");
+    let text = |song: &Song| {
+        let records = lines(&mut saved(song), "song.jsonl").split_off(1);
+        String::from_utf8(records.concat()).unwrap()
+    };
+    let before = text(&song);
+    let own = r#"{"id":"song","kind":"song","name":"Night Bus"}"#;
+    assert_eq!(before.lines().next(), Some(own), "{before}");
+    // One that had an end is the same again.
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(256.0));
+    does(&mut song, |draft| draft.step(end));
+    let own = r#"{"id":"song","kind":"song","name":"Night Bus","end":256.0}"#;
+    assert_eq!(text(&song).lines().next(), Some(own));
+    does(&mut song, |draft| draft.step(Step::clear(Id::SONG, "end")));
+    assert_eq!(text(&song), before);
+}
+
+/// It's there again after a crash that comes before the song itself is written, and it can be undone then.
+#[test]
+fn an_end_that_is_set_is_there_again_and_an_older_dawai_refuses_it_until_it_is_gone() {
+    let (mut song, _) = on_a_track();
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let end = Ticks::from_quarters(256.0);
+    does(&mut song, |draft| {
+        draft.step(Step::set(Id::SONG, "end", end))
+    });
+    steps.add(&song).unwrap();
+    let crashed = steps.disk().clone();
+    let open = |disk: Pretend| Steps::open(disk, nodes_with_a_macro());
+    let (mut opened, ..) = open(crashed).unwrap();
+    is_same(&song, &opened);
+    assert_eq!(opened.records().set_end(), Some(end));
+    let last = opened.since(0).next_back().unwrap().number;
+    opened.undo(last, by("person")).unwrap();
+    assert_eq!(opened.records().set_end(), None);
+
+    // For a dawai from before, it's a word that it doesn't know.
+    let older = |disk: &Pretend| {
+        let mut disk = disk.clone();
+        for name in ["song.jsonl", HISTORY] {
+            let text = String::from_utf8(disk.file(name).clone()).unwrap();
+            let text = text.replace("\"end\"", "\"stops\"");
+            *disk.file(name) = text.into_bytes();
+        }
+        open(disk)
+    };
+    let why = older(&saved(&song)).err().expect("it's refused");
+    assert!(why.contains("a newer one"), "{why}");
+    does(&mut song, |draft| draft.step(Step::clear(Id::SONG, "end")));
+    rename(&mut song, "Without an end");
+    let (opened, ..) = older(&saved(&song)).unwrap();
+    assert!(opened.records() == song.records());
+}
