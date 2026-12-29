@@ -353,6 +353,12 @@ impl Stage {
     /// too is taken out, and they're told. Or the music would stop or jump a bar later, because of something asked before.
     /// One that also launches something goes as a whole: a cue is done in full or not at all.
     pub fn a_person_went_first(&mut self) {
+        self.takes_out_what_turns(&Told::PersonFirst);
+        self.was_moved();
+    }
+
+    /// Takes out what agents have waiting that would start, stop or move the song, and tells them this.
+    pub(crate) fn takes_out_what_turns(&mut self, told: &Told) {
         let agents = self.queue.iter().filter(|(_, item)| !item.person);
         let would = agents.filter(|(_, item)| {
             let mut acts = item.cue.iter().flat_map(|cue| &cue.acts);
@@ -360,10 +366,9 @@ impl Stage {
         });
         for number in would.map(|(number, _)| *number).collect::<Vec<_>>() {
             if let Some(item) = self.queue.remove(&number) {
-                self.tell(&item.who, number, Told::PersonFirst);
+                self.tell(&item.who, number, told.clone());
             }
         }
-        self.was_moved();
     }
 
     /// Takes back one thing that's still waiting, and nothing else, even if it's in a group. Nothing that can be heard

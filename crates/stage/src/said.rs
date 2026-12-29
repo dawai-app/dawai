@@ -310,6 +310,8 @@ pub enum Told {
     AgentsStopped { by: Who, yours: Yours },
     /// It would have started, stopped or moved the song, and a person did that first.
     PersonFirst,
+    /// The same, and the song came to its end before that.
+    SongEnded,
     /// It was for a bar inside the loop that had gone by, and that doesn't come round any more. So it lands on the next bar line.
     WentBy { bar: i64, to: Option<Place> },
     /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.
