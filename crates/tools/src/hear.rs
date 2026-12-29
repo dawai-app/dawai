@@ -872,7 +872,7 @@ fn too_long(bars: (i64, i64), ends: &[f64], fits: f64, aim: Option<&Aimed>) -> R
         true => {
             let all = written(bars.0, bars.1);
             format!(
-                r#"Find the push for all of them without "aim". hear "bars": "{all}" says how loud they are. {change}, try that with "steps": [{by_hand}], and again until it's near enough"#
+                r#"Find the push for all of them without "aim": hear them with "bars": "{all}" to get their loudness. {change}, try that with "steps": [{by_hand}], and again until it's near enough"#
             )
         }
         false => {

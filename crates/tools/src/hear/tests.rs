@@ -453,7 +453,7 @@ fn too_long_with_an_aim_says_how_to_find_the_push_for_all_of_it() {
     let says = |fits| too_long((1, 128), &ends, fits, Some(&aimed)).to_string();
     // A sixth of them fits with `aim`, so all of them fit without it.
     let all = says(50.0);
-    assert!(all.contains(r#"hear "bars": "1-128""#), "{all}");
+    assert!(all.contains(r#"them with "bars": "1-128""#), "{all}");
     assert!(all.contains("Master/Limiter.push is 0 dB now"), "{all}");
     assert!(all.contains("-9 LUFS"), "{all}");
     // Not even without it.
