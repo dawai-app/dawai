@@ -566,6 +566,8 @@ fn what_agents_had_waiting_waits_for_the_one_that_is_last_after_a_jump() {
     for (loud, quiet) in [(0.0, -30.0), (-30.0, 0.0)] {
         let mut t = tried();
         let note = t.note();
+        let end = Step::set(Id::SONG, "end", Ticks(1_000 * 3_840));
+        t.stage.edit(vec![end], person()).unwrap();
         t.turn(quiet, person());
         t.turn(loud, agent(When::FourBars));
         let steps = vec![Step::set(note, "vel", 120i64)];

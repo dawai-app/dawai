@@ -451,6 +451,28 @@ fn five_hundred_changes_are_all_told_in_the_end() {
     assert_eq!(told, all);
 }
 
+/// Where Play begins is said once the song stands somewhere else, and whose marker that is.
+#[test]
+fn where_play_would_start_is_the_persons_play_marker() {
+    let mut desk = desk();
+    let line = |desk: &mut Desk| {
+        let outline = desk.look(&[]);
+        let line = outline.lines().nth(1).unwrap();
+        line.split(" Its last clip").next().unwrap().to_string()
+    };
+    assert_eq!(line(&mut desk), "Not playing. It would start at 1|1.");
+    let bar = |bar: i64| Ticks((bar - 1) * 3_840);
+    desk.song.made.stage.moves_the_play_marker(bar(5));
+    let says = "Not playing. It stands at 1|1, and would start at 5|1, the person's play marker.";
+    assert_eq!(line(&mut desk), says);
+    desk.song.made.stage.jump(bar(5));
+    assert_eq!(line(&mut desk), "Not playing. It would start at 5|1.");
+    // After the end it's the song's start, and that isn't where the marker is.
+    desk.song.made.stage.moves_the_play_marker(bar(30));
+    let says = "Not playing. It stands at 5|1, and would start at 1|1.";
+    assert_eq!(line(&mut desk), says);
+}
+
 #[test]
 fn what_is_waiting_to_land() {
     let mut desk = desk();

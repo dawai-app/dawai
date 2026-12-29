@@ -250,7 +250,7 @@
           },
           "bars": {
             "type": "string",
-            "description": "For `export` and `stems`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song until its last echo is gone"
+            "description": "For `export` and `stems`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song, to its end"
           },
           "as": {
             "type": "string",

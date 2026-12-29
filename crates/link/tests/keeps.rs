@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 mod common;
 
-/// A track with a clip over the first 8 bars, a note in each, which has been played for 9.
+/// A track with a clip over the first 8 bars, a note in each, which has been played for 9: the song ends far behind it.
 fn played() -> (Desk, Window, Value) {
     let desk = Desk::new();
     let mut window = desk.window();
@@ -17,6 +17,7 @@ fn played() -> (Desk, Window, Value) {
         {"do": "add_track", "as": "?track"},
         {"do": "put_clip", "name": "Reply", "loop": 32, "from": 0, "to": {"in": "?track", "at": 0, "for": 32},
          "notes": notes},
+        {"set": "song", "field": "end", "now": 800},
     ]}));
     window.until(ask);
     // 120 a minute at 48,000 samples a second: a bar is 96,000.
