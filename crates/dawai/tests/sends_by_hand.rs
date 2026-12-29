@@ -220,16 +220,16 @@ fn an_agents_changes_are_told_the_same_and_it_still_reads_what_edit_takes() {
         [name, was, is].map(String::from)
     };
 
+    // An agent can't make a track that nothing comes out of.
+    let voice = json!({"add": "node", "is": "notes", "to": "place", "inside": [{"is": "saw"}]});
+    does(json!([{"add": "track", "name": "Place"}, voice]));
     let numbers = [
         does(json!([{"connect": "kick", "to": "drums", "by": "-12 dB"}])),
         does(json!([{"disconnect": "kick", "from": "drums"}])),
         does(sets("pad.level", "-7.5 dB")),
         does(sets("pad.pan", "-30 %")),
         does(json!([{"add": "node", "is": "compressor", "to": "pad"}])),
-        does(json!([
-            {"add": "track", "name": "Place"},
-            {"move": "pad/compressor", "to": "place"},
-        ])),
+        does(json!([{"move": "pad/compressor", "to": "place"}])),
     ];
     let told: Vec<String> = numbers.iter().map(|n| title(&dawai, &place, *n)).collect();
     assert_eq!(told, TITLES);
