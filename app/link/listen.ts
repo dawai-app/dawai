@@ -21,8 +21,8 @@ const UNHEARD: Readonly<Record<Silent, string>> = {
 /** What ends the one that's playing, for each dawai. */
 const playing = new WeakMap<Dawai, () => void>();
 
-/** A pause, or "Silence it", has ended it. */
-export const quiet = (dawai: Dawai) => playing.get(dawai)?.();
+/** Another sound is pressed. */
+const quiet = (dawai: Dawai) => playing.get(dawai)?.();
 
 /** dawai's waveform of what was heard. `since`: when its sound began, by `performance.now()`. */
 export interface Wave { seconds: number; parts: number[]; since: number }

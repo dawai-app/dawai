@@ -33,8 +33,9 @@ mod tests;
 
 const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"solo\": \"bass\"}, {\"unsolo\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415}, {\"stop_agents\": true} and {\"restart\": \"bass/phaser\"}";
 
-/// For a stop while the song stands still, when something may ring on from before. Nobody looks whether it does.
-const CUT: &str = "Whatever still rang is cut now.";
+/// For a stop while nothing plays. Nobody looks whether anything rings, so it always says what ends that.
+const NOTHING_PLAYS: &str = "Nothing is playing, so there was nothing to stop. If something still rings, turn down or switch off what makes it.";
+
 /// For a play that starts the music. The reply to one always says whether it's heard.
 const HEARD: &str = "The person hears it.";
 const WAITS_FOR_PLAY: &str =
@@ -216,10 +217,7 @@ fn carries_out(
     if !performs && !the_loop.does_something() && !turns {
         return Ok(match was_playing {
             true => "It plays already, so nothing was done.".into(),
-            false if call.dawai.lets_go() => {
-                format!("Nothing was playing. {CUT}")
-            }
-            false => "Nothing is playing, so there was nothing to stop.".into(),
+            false => NOTHING_PLAYS.into(),
         });
     }
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
@@ -288,11 +286,6 @@ fn carries_out(
             Some(_) => said += " Your next reply after that says whether it runs.",
             None => *waits = Some(restarts.waits(call, asked.number)),
         }
-    }
-    // The same as for a stop on its own.
-    let stops_again = !was_playing && !will_play && acts.contains(&Act::Stop);
-    if stops_again && call.dawai.lets_go() {
-        said += &format!(" {CUT}");
     }
     if asked.waiting.is_none()
         && !starts_with_play

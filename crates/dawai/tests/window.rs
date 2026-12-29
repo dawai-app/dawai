@@ -345,8 +345,6 @@ fn a_window_sees_where_cables_have_a_knob_while_it_plays_and_while_it_stands_sti
     }
     let stands = stands.expect("it stays");
     assert_eq!(stands[0], stands[1]);
-    let ask = window.asks(json!({"is": "silence"}));
-    window.until(ask);
     turn(&mut window, "turn", energy, "set.value", 0.0);
     let told = until(&mut places, &cutoff(500.0));
     assert_eq!(span(&told, level, "level"), Some(stands));

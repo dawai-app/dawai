@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import type { Dawai, Outcome } from "./dawai.ts";
-import { listening, quiet } from "./listen.ts";
+import { listening } from "./listen.ts";
 
 /** Stands in for the connection: what's asked, and what it says of the song playing. */
 const stand = (answer: Outcome = { is: "done" }) => {
@@ -36,7 +36,7 @@ test("one is heard at a time, with the same number to let it go by, and it's ove
   mock.timers.reset();
 });
 
-test("a pause, silence and a lost connection end it, and a Play doesn't", () => {
+test("a pause and a lost connection end it, and a Play doesn't", () => {
   const ends = (what: (s: ReturnType<typeof stand>) => void) => {
     const s = stand();
     let over = false;
@@ -48,7 +48,6 @@ test("a pause, silence and a lost connection end it, and a Play doesn't", () => 
   assert.equal(ends((s) => s.is({ playing: true, turn: 4 })), false, "Play");
   assert.equal(ends((s) => { s.is({ playing: true, turn: 4 }); s.is({ playing: false, turn: 5 }); }), true, "pause");
   assert.equal(ends((s) => s.is({ turn: 4 })), true, "stopped by someone while it stood still");
-  assert.equal(ends((s) => quiet(s.dawai)), true, "Silence it");
   assert.equal(ends((s) => s.is({}, "lost")), true);
   assert.equal(ends(() => {}), false);
 });
