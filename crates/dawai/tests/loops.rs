@@ -121,7 +121,7 @@ fn from_before_it_the_song_plays_into_it_and_a_jump_past_it_leaves_it_on() {
     // Both have gone round now, and only one of them still has a loop when it jumps.
     let off = vec![Act::Loop(Loops::Off)];
     late.cue("off", off, person()).unwrap();
-    let [one, other] = [&mut early, &mut late].map(|open| {
+    let [one, other] = [&mut early, &mut late].map(|open: &mut OpenSong| {
         let to = bar(open, 6);
         open.jump(to).unwrap();
         played(open, 60_000)
