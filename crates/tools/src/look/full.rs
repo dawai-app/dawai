@@ -51,7 +51,13 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             return Err(Refusal::new(wrong, fix));
         }
         _ => match reading.names.find(asked) {
-            Ok(thing) => in_full(reading, thing, bars)?,
+            Ok(thing) => {
+                let mut blocks = in_full(reading, thing, bars)?;
+                // The name alone meant the track, so it says what else has it.
+                let too = reading.names.track_and_sections(asked);
+                blocks.extend(too.map(|(_, sections)| said(&word, &reading.names.too(&sections))));
+                blocks
+            }
             Err(no) => vec![said(&word, &still_heard(reading, asked).ok_or(no)?)],
         },
     })

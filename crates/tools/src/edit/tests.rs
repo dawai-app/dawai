@@ -1016,8 +1016,8 @@ fn a_section_leaves_its_name_free_for_a_row() {
     assert!(no.starts_with("There's no row \"Hook\""), "{no}");
     desk.does(json!([{"add": "row", "name": "Hook"}]));
     desk.does(json!([{"copy": "bass/answer", "row": "Hook"}]));
-    let no = desk.refuses(json!([{"set": {"section@9.name": "Bass"}}]));
-    assert!(no.contains("There's already a track called Bass"), "{no}");
+    let no = desk.refuses(json!([{"set": {"section@9.name": "Energy"}}]));
+    assert!(no.contains("There's already a macro called Energy"), "{no}");
 }
 
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.
