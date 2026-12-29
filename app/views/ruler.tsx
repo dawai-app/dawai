@@ -52,6 +52,8 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picke
   );
 }
 
+const STRIP = 48; // pixels: `.ruler-strip` in song.css
+
 /** Click a bar to go to its start, or use the keys: a bar, a beat with Shift, or a section at a time. Drag along the numbers and
  *  those bars go round. */
 function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now: Now; act: Act; line: Timeline; strip: RefObject<HTMLDivElement | null>; covers: RefObject<number>; names: RefObject<Area[]> }) {
@@ -108,7 +110,8 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
   </>);
 }
 
-function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], draft?: Band) {
+function drawRuler(c: CanvasRenderingContext2D, w: number, tall: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], draft?: Band) {
+  const h = Math.min(tall, STRIP); // the canvas goes a little further down, for the play marker's flag only
   const { now, waiting } = song.loop ?? {}, bright = draft ?? (now?.on ? now : undefined);
   if (now && !draft) drawBand(c, h, line, now, now.on ? "on" : "off");
   if (waiting && !draft) drawBand(c, h, line, waiting, "waiting");
@@ -117,7 +120,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   const numbers = drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
   // Out of view, it waits at the edge.
   drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, [...names, ...numbers]);
-  drawMarkerFlag(c, line, h, song.playMarker); // over the playhead, which often stands right there
+  drawMarkerFlag(c, line, tall, song.playMarker); // over the playhead, which often stands right there
 }
 
 /** The numbers of those bars, with their feet at `y`: as many as there's room for. `bright`: those that aren't dim. Gives

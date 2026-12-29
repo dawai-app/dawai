@@ -5,16 +5,16 @@ import type { Stretch } from "./timeline.ts";
 
 export const MARKER_HINT = "Play starts here.";
 /** The flag, in pixels: how wide, and how far up from the foot it stands. */
-const WIDE = 8, TALL = 9;
+const WIDE = 8, TALL = 9, BELOW = 4; // `BELOW`: of it, how much is under the ruler's strip
 
 /** The playhead is somewhere else than where Play begins. */
 export const awayFrom = (marker: number | undefined, beat: number) => marker !== undefined && Math.abs(beat - marker) > 0.001;
 
-/** Whether the pointer, so many pixels from the ruler's left and above its foot, is on the flag. */
+/** Whether the pointer, so many pixels from the ruler's left and above its foot, is on the flag. It stands a little below it. */
 export const onFlag = (line: Stretch, marker: number | undefined, x: number, up: number) => {
   if (marker === undefined) return false;
   const from = x - line.x(marker);
-  return from >= -3 && from <= WIDE + 2 && up >= 0 && up <= TALL + 3;
+  return from >= -3 && from <= WIDE + 2 && up >= -BELOW && up <= TALL - BELOW + 3;
 };
 
 export function drawMarkerFlag(c: CanvasRenderingContext2D, line: Stretch, h: number, marker: number | undefined) {

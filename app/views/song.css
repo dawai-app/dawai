@@ -17,6 +17,8 @@
 .corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */
 .ruler-place { position: relative; min-width: 0; }
 .ruler-strip { position: relative; z-index: 1; height: 48px; cursor: pointer; }
+/* Down to the line under the bar numbers, so that the play marker's flag stands on it and joins its line in the tracks. */
+.ruler-strip canvas { position: absolute; top: 0; left: 0; width: 100%; height: 52px; }
 .sections-drawn, .sections-row { position: absolute; left: 0; right: 0; top: 0; height: 24px; } /* drawn under the ruler's canvas, and taken over it */
 .sections-drawn canvas { position: absolute; inset: 0; }
 .sections-row { z-index: 2; }
