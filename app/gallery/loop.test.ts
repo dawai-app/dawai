@@ -84,7 +84,7 @@ test("the ruler's keys and its menu", async () => {
   for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Alt+ArrowLeft");
   await reads(page, "Looping 17"); // never less than one
   await page.mouse.click(at(35.5), y, { button: "right" });
-  assert.deepEqual(await page.locator("[role=menu]:popover-open button").evaluateAll((all) => all.map((e) => [e.children[1]!.textContent, e.getAttribute("aria-checked")])), [["Loop “Break”, bars 33–40", null], ["Loop", "true"], ["Remove the loop", null]]);
+  assert.deepEqual(await page.locator("[role=menu]:popover-open button").evaluateAll((all) => all.map((e) => [e.children[1]!.textContent, e.getAttribute("aria-checked")])), [["Loop “Break”, bars 33–40", null], ["Loop", "true"], ["Remove the loop", null], ["End song here", null]]);
   await page.getByRole("menuitem", { name: "Loop “Break”, bars 33–40" }).click();
   await reads(page, "Looping 33–40");
   await page.mouse.click(at(35.5), y, { button: "right" });

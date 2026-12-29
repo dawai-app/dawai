@@ -59,13 +59,13 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
   useWide(strip, line);
   const { draft, dragged, start, step, point } = useBand(line, song, act), menuAt = useRef<number>(undefined), loop = song.loop, on = !!loop?.now?.on, inside = on && now.beat() >= loop!.now!.from && now.beat() < loop!.now!.to;
   // What it offers is about the place that was right-clicked, or by keyboard the playhead's.
-  const here = bandAt(song, menuAt.current ?? now.beat()), items: MenuItem[] | undefined = notYet(act, "loop") ? undefined : [
+  const here = bandAt(song, menuAt.current ?? now.beat()), items: MenuItem[] = notYet(act, "loop") ? [] : [
     { name: here.section === undefined ? `Loop ${inWords(song, here)}` : `Loop “${here.section}”, ${inWords(song, here)}`, onPress: () => act.loop(here.from, here.to) },
     ...(loop?.now || loop?.waiting ? [{ name: "Loop", keys: "L", ticked: on || !!loop.waiting, onPress: () => pressLoop(song, act, now.beat()) }] : []),
     ...(loop?.now ? [{ name: "Remove the loop", onPress: act.removeLoop }] : []),
   ];
   // The song ends at the start of the bar that was pressed, or by keyboard the playhead's.
-  items?.push(...endItems(song, act, startOf(song, barAt(song, Math.max(0, menuAt.current ?? now.beat())))));
+  items.push(...endItems(song, act, startOf(song, barAt(song, Math.max(0, menuAt.current ?? now.beat())))));
   const { props, menu } = useMenu("The ruler", items);
   return (<>
     <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}`}
