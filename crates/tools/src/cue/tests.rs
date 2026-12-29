@@ -265,7 +265,9 @@ fn what_makes_no_difference_is_said_and_not_refused() {
     let said = playing().cues(json!({"do": [{"play": true}]}));
     assert_eq!(said, "It plays already, so nothing was done.");
     let said = paused().cues(json!({"do": [{"stop": true}]}));
-    assert_eq!(said, "Nothing is playing, so there was nothing to stop.");
+    let says = "Nothing is playing, so there was nothing to stop. \
+        If something still rings, turn down or switch off what makes it.";
+    assert_eq!(said, says);
 }
 
 #[test]

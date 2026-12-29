@@ -558,7 +558,7 @@ fn more_stops_and_a_pause_after_a_stop_let_it_ring() {
         if pauses {
             link::Dawai::pause(&mut open, by()).unwrap();
             let said = cues(&mut open, stop("now")).unwrap();
-            assert_eq!(said, "Nothing is playing, so there was nothing to stop.");
+            assert!(said.starts_with("Nothing is playing"), "{said}");
         }
         played(&mut open, 48_000)
     };
