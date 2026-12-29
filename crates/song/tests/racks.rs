@@ -390,6 +390,20 @@ fn an_undone_ungroup_brings_the_rack_back_whole() {
 }
 
 #[test]
+fn a_racks_knob_is_not_counted_as_a_device() {
+    let mut line = line();
+    let rack = line.group(&[line.tape, line.one, line.two]);
+    // It moves something, so it stays on the track when the rack goes.
+    let knob = line.knob(rack, "Open", &[line.one]);
+    line.desk.does(|draft| draft.ungroup(rack));
+    assert!(line.desk.song.records().get(knob).is_some());
+    let ungrouped = line.desk.song.since(0).next_back().unwrap().number;
+    let back = line.desk.song.undo(ungrouped, by("anna")).unwrap();
+    let lines = &line.desk.song.change(back).unwrap().lines;
+    assert_eq!(lines[0], "grouped 3 devices into Growl");
+}
+
+#[test]
 fn a_swap_keeps_the_rack_and_only_a_macro_stays_pinned() {
     let mut line = line();
     let one = line.one;

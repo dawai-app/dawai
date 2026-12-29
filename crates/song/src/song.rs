@@ -3,8 +3,8 @@ use crate::aside::{Aside, Numbers};
 use crate::history::{History, UNDO_CHANGE};
 use crate::records::Draft;
 use crate::sentence::{
-    cut, full_name, what_an_undo_changed, what_changed, what_changed_then, what_was_done,
-    what_was_made,
+    cut, full_name, what_an_undo_changed, what_changed, what_changed_then, what_sound_and_clip,
+    what_was_done, what_was_made,
 };
 use crate::value::Field;
 use crate::{
@@ -958,15 +958,19 @@ impl Song {
     /// thing again: the words come from the song as it is now, so they'd say that value.
     pub fn group_in_words(&self, change: &Change) -> Option<String> {
         change.group.as_ref()?;
+        let all = self.history.with_its_group(change.number).iter();
+        let so_far = all.filter(|n| **n <= change.number && self.undone_by(**n).is_none());
+        let so_far: Vec<u64> = so_far.copied().collect();
+        if let Some(added) = self.sound_and_clip(&so_far) {
+            return Some(added);
+        }
         let Some(Fact::Set { id, field, .. }) = change.facts.last() else {
             return None;
         };
         if self.history.last_changed(*id, *field) != change.number {
             return None;
         }
-        let all = self.history.with_its_group(change.number).iter();
-        let so_far = all.filter(|n| **n <= change.number && self.undone_by(**n).is_none());
-        self.as_one(&so_far.copied().collect::<Vec<_>>())
+        self.as_one(&so_far)
     }
 
     /// The same for a list of what was done before: the words there were right after this change, whatever has been done since.
@@ -980,7 +984,8 @@ impl Song {
         };
         let so_far = all.filter(|n| counted(n));
         let so_far: Vec<u64> = so_far.copied().collect();
-        if let Some(made) = self.made_and_set(&so_far) {
+        let made = self.made_and_set(&so_far);
+        if let Some(made) = made.or_else(|| self.sound_and_clip(&so_far)) {
             return Some(made);
         }
         let one = self.one_move(&so_far)?;
@@ -1021,7 +1026,8 @@ impl Song {
     /// that, it was added. Or they all set the same field: from how it was before the first to how it was after the last,
     /// and the song has to be as it was then. Nothing if they weren't, if it ended where it began, or if someone gave one a title of their own.
     fn as_one(&self, changes: &[u64]) -> Option<String> {
-        if let Some(made) = self.made_and_set(changes) {
+        let made = self.made_and_set(changes);
+        if let Some(made) = made.or_else(|| self.sound_and_clip(changes)) {
             return Some(made);
         }
         let one = self.one_move(changes)?;
@@ -1042,6 +1048,19 @@ impl Song {
         }
         let facts = all.iter().flat_map(|change| &change.facts).cloned();
         what_was_made(&self.records, &facts.collect::<Vec<_>>(), id)
+    }
+
+    /// The words for giving a track a sound from a sample and then a clip that plays it, as one drop on an empty slot does.
+    fn sound_and_clip(&self, changes: &[u64]) -> Option<String> {
+        let [sound, clip] = self.without_own_titles(changes)?[..] else {
+            return None;
+        };
+        let facts: Vec<Fact> = [sound, clip]
+            .iter()
+            .flat_map(|c| &c.facts)
+            .cloned()
+            .collect();
+        what_sound_and_clip(&self.records, &facts)
     }
 
     /// Several changes that nobody gave a title of their own.

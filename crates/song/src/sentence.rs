@@ -54,6 +54,37 @@ pub(crate) fn what_was_made(records: &Records, facts: &[Fact], id: Id) -> Option
     (is_it && is_on_something).then(|| cut(&items.title_of_all()))
 }
 
+/// The title for facts that gave a track a new sound that plays a sample, and a clip: `added Chop to Track 2, with its clip`. It's
+/// one drop of a sample on an empty slot. Nothing if they did anything else that's told, or if the track is gone.
+pub(crate) fn what_sound_and_clip(records: &Records, facts: &[Fact]) -> Option<String> {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    let sides = &items.sides;
+    let mut clips = sides.touched().filter(|id| id.kind() == Kind::Clip);
+    let (Some(clip), None) = (clips.next(), clips.next()) else {
+        return None;
+    };
+    // With no scenes yet, it got a new one.
+    let its = [Some(clip), sides.named(After, clip, "row")];
+    let is_the_clip = |item: &Item| matches!(item, Item::Made(id) if its.contains(&Some(*id)));
+    if !items.all.iter().any(is_the_clip) {
+        return None;
+    }
+    let rest = items.all.iter().filter(|item| !is_the_clip(item));
+    let rest: Vec<&Item> = rest.collect();
+    let node = match rest[..] {
+        [Item::Made(node)] => *node,
+        [one, two] => items.sound_with_its_sample(one, two)?,
+        _ => return None,
+    };
+    let sample = *items.samples_in(node).first()?;
+    let track = sides.owner(After, node)?;
+    let is_on_it = node.kind() == Kind::Node && sides.owner(After, clip) == Some(track);
+    (is_on_it && records.get(track).is_some()).then(|| {
+        let [sample, track] = [sample, track].map(|id| sides.name(After, id));
+        cut(&format!("added {sample} to {track}, with its clip"))
+    })
+}
+
 /// As [`what_changed`], for an edit that was one larger action, if it's known which.
 pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
@@ -242,7 +273,7 @@ impl Items<'_> {
             }
             Kind::Track => format!("{did} the track {}", name()),
             Kind::Rack => match (side, self.only_the_rack(side, id)) {
-                (After, Some(devices)) => {
+                (After, Some(devices @ 1..)) => {
                     format!("grouped {} into {}", counted(devices, "device"), name())
                 }
                 (Before, Some(_)) => format!("ungrouped {}", name()),
@@ -642,6 +673,11 @@ impl Items<'_> {
         if let Some(title) = self.macros_gone(items) {
             return title;
         }
+        if let [one, two] = items
+            && let Some(sound) = self.sound_with_its_sample(one, two)
+        {
+            return self.title(&Item::Made(sound));
+        }
         let sides = &self.sides;
         let sorts: Vec<_> = items.iter().map(|item| self.sort(item)).collect();
         let (did, noun) = sorts[0];
@@ -700,6 +736,21 @@ impl Items<'_> {
         }
         let names = tracks.iter().map(|t| sides.name(sides.there(*t), *t));
         format!("{verb} {count}: {}", listed(names.collect()))
+    }
+
+    /// The new device or track, if the other is a new sample that it plays, as when a sound file is dropped on a track. The sample
+    /// came for it, so it needs no words of its own.
+    fn sound_with_its_sample(&self, one: &Item, two: &Item) -> Option<Id> {
+        let (Item::Made(one), Item::Made(two)) = (one, two) else {
+            return None;
+        };
+        let (sample, sound) = match one.kind() {
+            Kind::Sample => (*one, *two),
+            _ => (*two, *one),
+        };
+        let fits =
+            sample.kind() == Kind::Sample && [Kind::Node, Kind::Track].contains(&sound.kind());
+        (fits && self.samples_in(sound).contains(&sample)).then_some(sound)
     }
 
     /// The song's macros that were removed and the racks' knobs that were unpinned, as people take several from the window's

@@ -563,7 +563,7 @@ export class Pretend {
       const all = this.savedRacks?.how === "read" ? this.savedRacks.racks : [];
       if (m.is === "rename_rack") {
         const beside = all.find((r) => r.saved !== m.saved && r.name.toLowerCase() === m.name.toLowerCase());
-        if (beside) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's a ${beside.name} already`, fix: "Choose another name", field: "name", beside: beside.saved }));
+        if (beside) return this.say(done({ is: "refused", ask: m.ask, wrong: `“${beside.name}” is taken already`, fix: "Choose another name", field: "name", beside: beside.saved }));
         this.racksSaved(all.map((r) => (r.saved === m.saved ? { ...r, name: m.name } : r)));
       } else {
         const old = all.find((r) => r.saved === m.beside)!;
