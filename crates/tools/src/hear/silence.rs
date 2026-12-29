@@ -151,6 +151,10 @@ fn why(
         let is_box = info(records, id).is_some_and(|info| info.holds_nodes);
         is_box && track_of(records, id) == Some(track)
     });
+    // Before any word of clips or notes, which it has no use for. A box is a source, so one with a box never waits.
+    if !has_box && Reading::of(records).waits_for_sound(track) {
+        return (Silence::Unclear, "silent. Nothing goes into it".into());
+    }
     if notes > 0 && !has_box {
         let says = "silent. It has no Notes box to play its notes";
         return (Silence::NoNotesBox, says.into());
@@ -352,6 +356,21 @@ mod tests {
         // It could be a reverb, and then its having no clips says nothing.
         let unclear = "silent, and it isn't clear why. look {\"at\": [\"Bare\"]} shows all of it";
         assert_eq!(reason(&small, bare, (1, 1), 0), unclear);
+    }
+
+    #[test]
+    fn only_effects_and_nothing_goes_into_them() {
+        let mut small = small();
+        let hall = small.made.track("Hall", 4.0);
+        let records = small.made.song().records();
+        let [from, to] = [Part::In, Part::Mute].map(|part| records.own_node(hall, part).unwrap());
+        let filter = small.made.node(hall, "filter", "Filter");
+        small.made.joined(from, filter, "sound");
+        small.made.joined(filter, to, "sound");
+        let says = "silent. Nothing goes into it";
+        assert_eq!(reason(&small, hall, (1, 1), 0), says);
+        // It has no use for a Notes box either.
+        assert_eq!(reason(&small, hall, (1, 1), 3), says);
     }
 
     /// What has no Notes box, such as a shared reverb, rings on from what was sent to it.

@@ -20,7 +20,7 @@
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
 //! - `private` is an agent's private tries: `try`, `apply` and `drop`.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
-use crate::about::plain_spaces;
+use crate::about::{self, plain_spaces};
 use crate::look::Room;
 use crate::look::landings;
 use crate::look::values::Reading;
@@ -531,16 +531,45 @@ fn put_together(
         of.resize(making.draft.steps().len(), n);
     }
     moves.retain(|one| !changes.contains(one));
+    // Whoever makes a track wants to hear it, so each has to sound once the whole edit is done. One with only effects may
+    // wait for what's sent to it later.
+    let refused_fix: Vec<String> = {
+        let reading = making.reading();
+        let records = reading.song;
+        let no_clip = |id| about::inside(records, id, Kind::Clip).next().is_none();
+        tracks.retain(|(id, ..)| !(reading.waits_for_sound(*id) && no_clip(*id)));
+        let fix = |(id, name, _): &(Id, String, usize)| {
+            let to = crate::places::plain(name);
+            let source = format!(
+                "add a source, such as {{\"add\": \"node\", \"is\": \"notes\", \"to\": \"{to}\", \"inside\": \
+                 [{{\"is\": \"saw\"}}]}}"
+            );
+            let is_bare = no_clip(*id)
+                && about::inside(records, *id, Kind::Node).all(|node| {
+                    records
+                        .get(node)
+                        .is_some_and(|node| node.get("own").is_some())
+                });
+            let others = records.of(Kind::Track);
+            let mut others = others.map(|(other, _)| other);
+            if !is_bare || !others.any(|other| other != *id && other != Id::MAIN) {
+                return format!("In the same edit, {source}, or connect another track to it");
+            }
+            // One with a sound is named, if there is one.
+            let such_as = now::a_track_to_send(&reading, *id).map_or(String::new(), |other| {
+                format!(
+                    ", such as {{\"connect\": \"{other}\", \"to\": \"{to}\", \"by\": \"-12 dB\"}}"
+                )
+            });
+            format!("In the same edit, connect another track to it{such_as}, or {source}")
+        };
+        tracks.iter().map(fix).collect()
+    };
     let (mut steps, mut outcome, cut, reads) = making.done();
     connect::keep_a_triggers_cable(song.records(), &mut steps, &mut of, &mut outcome);
-    // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
-    let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
-    if let Some((_, name, n)) = silent.next() {
-        let to = crate::places::plain(name);
-        let fix = format!(
-            "In the same edit, add a source, such as {{\"add\": \"node\", \"is\": \"notes\", \"to\": \"{to}\", \"inside\": \
-             [{{\"is\": \"saw\"}}]}}, or connect another track to it"
-        );
+    let mut silent = tracks.iter().zip(refused_fix);
+    let silent = silent.find(|((id, ..), _)| outcome.silent.contains(id));
+    if let Some(((_, name, n), fix)) = silent {
         let no = Refusal::new(format!("Nothing would come out of {name}"), fix);
         return Err(in_step(*n, all, no));
     }
