@@ -4,6 +4,7 @@
 //! With `bars` only those are written, by the song's own action: see "Replacing a stretch of a curve" in
 //! plan/song-format.md.
 use super::act::Act;
+use super::rack::{is_macro, members};
 use super::step::{Fields, clip_called, maybe, needed, only};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in, track_of};
@@ -102,6 +103,9 @@ fn setting_called<'a>(reading: &Reading<'a>, name: &str) -> Result<(Id, &'a Sett
     let thing = reading.names.find(name)?;
     let Thing { id, part } = thing;
     let part = part.or_else(|| reading.names.knob(id).map(Of::Setting));
+    if part == Some(Of::Field("on")) && is_switched(reading, id) {
+        return Err(no_curve_for_the_switch(reading, thing));
+    }
     let node = info(reading.song, id);
     let setting = match part {
         Some(Of::Setting(setting)) => node.and_then(|node| node.setting(setting)),
@@ -121,6 +125,74 @@ fn setting_called<'a>(reading: &Reading<'a>, name: &str) -> Result<(Id, &'a Sett
         false => format!("These can: {}", few(&can)),
     };
     Err(Refusal::new(wrong, fix))
+}
+
+/// A device or a rack, which have a switch. A macro is only its knob.
+fn is_switched(reading: &Reading, id: Id) -> bool {
+    matches!(id.kind(), Kind::Node | Kind::Rack) && !is_macro(reading.song, id)
+}
+
+/// On and off has no curve yet (#1953). What comes closest is a mix, at 0 %.
+fn no_curve_for_the_switch(reading: &Reading, thing: Thing) -> Refusal {
+    let names = &reading.names;
+    let name = names.name(thing.id);
+    let wrong = format!(
+        "The switch {} can't have a curve",
+        super::values::name(reading, thing)
+    );
+    let is_rack = thing.id.kind() == Kind::Rack;
+    let devices = match is_rack {
+        true => members(reading.song, thing.id),
+        false => vec![thing.id],
+    };
+    let (mut mixes, mut levels, mut without) = (vec![], vec![], vec![]);
+    for id in devices.into_iter().filter(|id| !is_macro(reading.song, *id)) {
+        let node = info(reading.song, id);
+        if node.is_some_and(|node| node.setting("mix").is_some()) {
+            mixes.push(names.setting(id, "mix"));
+            // A level of its own still counts at a mix of 0 %.
+            if node.is_some_and(|node| node.setting("level").is_some()) {
+                levels.push(names.setting(id, "level"));
+            }
+        } else {
+            without.push(names.name(id));
+        }
+    }
+    if mixes.is_empty() {
+        let can = info(reading.song, thing.id).into_iter();
+        let can = can.flat_map(|node| &node.settings);
+        let can: Vec<String> = can
+            .filter(|setting| setting.can_be_automated())
+            .map(|setting| names.setting(thing.id, setting.id))
+            .collect();
+        let instead = match (is_rack, can.is_empty()) {
+            (true, _) => format!(
+                "Nothing in {name} has a mix, so only its devices' other settings can have a curve"
+            ),
+            (false, true) => format!("{name} has no mix either"),
+            (false, false) => format!("{name} has no mix. These can have a curve: {}", few(&can)),
+        };
+        let fix = format!("{instead}. `set` switches it off or on for the whole song");
+        return Refusal::new(wrong, fix);
+    }
+    let mut fix = format!(
+        "Draw {} instead: at 0 % you hear the sound as it came",
+        few(&mixes)
+    );
+    if !levels.is_empty() {
+        let levels = few(&levels);
+        fix.push_str(&format!(
+            ", but still through {levels}, so draw that to 0 dB there too"
+        ));
+    }
+    if mixes.len() > 1 {
+        fix.push_str(". To draw them as one, connect a macro of the rack to them and draw that");
+    }
+    if is_rack && !without.is_empty() {
+        let has = if without.len() == 1 { "has" } else { "have" };
+        fix.push_str(&format!(". {} {has} no mix and can't be left out this way", few(&without)));
+    }
+    Refusal::new(wrong, fix)
 }
 
 /// The song has this rule too, but not in the words an agent knows.

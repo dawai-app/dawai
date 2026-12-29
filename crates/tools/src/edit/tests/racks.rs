@@ -113,3 +113,43 @@ fn what_cannot_be_done_with_a_rack_is_said() {
     let no = desk.refuses(json!([{"connect": "bass/dirt", "to": "bass.level", "by": 3}]));
     assert!(no.contains("rack"), "{no}");
 }
+
+/// #1953: the refusal says it's the switch that can't, and what it points to is taken as it's said.
+#[test]
+fn a_curve_on_the_switch_is_refused_and_points_to_the_mix() {
+    let mut desk = growl();
+    let mut no = |of: &str| {
+        let says = desk.refuses(json!([{"curve": of, "are": "1|1 off\n9|1 on"}]));
+        no_ids(&says)
+    };
+    let says = no("bass/drive.on");
+    assert!(
+        says.contains("The switch Bass/Drive.on can't have a curve")
+            && says.contains("Draw Bass/Drive.mix instead: at 0 %")
+            && says.contains("still through Bass/Drive.level"),
+        "{says}"
+    );
+    let says = no("bass/growl.on");
+    assert!(
+        says.contains("The switch Bass/Growl.on can't have a curve")
+            && says.contains("Draw Bass/Drive.mix instead")
+            && says.contains("Bass/Tone has no mix"),
+        "{says}"
+    );
+    let says = no("bass/tone.on");
+    assert!(
+        says.contains("Bass/Tone has no mix. These can have a curve: Bass/Tone.kind"),
+        "{says}"
+    );
+
+    // Two mixes, one knob of the rack.
+    desk.does(json!([{"add": "node", "is": "echo", "to": "bass/growl"}]));
+    let says = desk.refuses(json!([{"curve": "bass/growl.on", "are": ""}]));
+    assert!(says.contains("connect a macro of the rack"), "{says}");
+    desk.does(json!([
+        {"set": {"bass/drive.mix": "0 %", "bass/echo.mix": "0 %"}},
+        {"connect": "bass/dirt", "to": "bass/drive.mix", "by": "+100 %"},
+        {"connect": "bass/dirt", "to": "bass/echo.mix", "by": "+30 %"},
+        {"curve": "bass/dirt", "are": "1|1 0 % hold\n9|1 100 %"}
+    ]));
+}
