@@ -386,17 +386,19 @@ fn a_node_that_plays_notes_gets_a_box_and_the_reply_says_how_it_ends() {
 fn a_reverb_track_is_fine_with_its_send() {
     let mut desk = Desk::new();
     desk.does(bass());
-    let echo =
-        json!([{"add": "track", "name": "Echo"}, {"add": "node", "is": "filter", "to": "echo"}]);
-    let no = desk.refuses(echo.clone());
-    assert!(
-        no.starts_with("Step 1: Nothing would come out of Echo. In the same edit"),
-        "{no}"
-    );
-    let mut steps = echo;
+    let no = desk.refuses(json!([{"add": "track", "name": "Echo"}]));
+    let fix = r#"Step 1: Nothing would come out of Echo. In the same edit, connect another track to it, such as {"connect": "bass", "to": "echo", "by": "-12 dB"}, or add"#;
+    assert!(no.starts_with(fix), "{no}");
+    // With only effects it can be made first and sent to later.
+    let says = desk.does(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"}
+    ]));
+    let line = r#"Nothing goes into Echo yet, so it's silent. To send a track there: {"connect": "bass", "to": "echo", "by": "-12 dB"}"#;
+    assert!(says.lines().any(|one| one == line), "{says}");
+    assert!(!says.contains("no clip"), "{says}");
     let send = json!({"connect": "bass", "to": "echo", "by": "-12 dB"});
-    steps.as_array_mut().unwrap().push(send.clone());
-    let says = desk.does(steps);
+    let says = desk.does(json!([send]));
     let line = "Bass goes to Echo too, at -12 dB: Bass/Echo.level";
     assert!(says.lines().any(|one| one == line), "{says}");
     assert!(!says.contains("still goes"), "{says}");

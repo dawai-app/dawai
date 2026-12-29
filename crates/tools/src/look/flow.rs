@@ -260,6 +260,46 @@ impl Reading<'_> {
         self.arrives(holder)
     }
 
+    /// Whether a track is silent only until something is sent to it: nothing goes into it, it has no source, and sound
+    /// that came in would get through an effect to its `out`. Such as a shared room that's made first.
+    pub fn waits_for_sound(&self, track: Id) -> bool {
+        let own = |part| self.song.own_node(track, part);
+        let (Some(from), Some(out)) = (own(Part::In), own(Part::Out)) else {
+            return false;
+        };
+        if self.arrives(track) {
+            return false;
+        }
+        let mut effects = vec![];
+        for id in inside(self.song, track, Kind::Node) {
+            if self
+                .song
+                .get(id)
+                .is_some_and(|node| node.get("own").is_some())
+            {
+                continue;
+            }
+            match info(self.song, id) {
+                Some(info) if info.gives_sound && !info.takes_sound() => return false,
+                Some(info) if info.gives_sound && !info.only_sends_on => effects.push(id),
+                _ => {}
+            }
+        }
+        let comes_in = self.reached(from);
+        effects
+            .iter()
+            .any(|id| comes_in.contains(id) && self.reached(*id).contains(&out))
+    }
+
+    /// Everywhere that sound gets to from a node.
+    fn reached(&self, from: Id) -> HashSet<Id> {
+        let (mut seen, mut left) = (HashSet::new(), vec![from]);
+        while let Some(at) = left.pop() {
+            left.extend(self.next(at).into_iter().filter(|to| seen.insert(*to)));
+        }
+        seen
+    }
+
     /// The tracks that this one's whole sound goes to.
     pub fn goes_to(&self, track: Id) -> Vec<Id> {
         let cables = self.song.naming_of(track, Kind::Cable);

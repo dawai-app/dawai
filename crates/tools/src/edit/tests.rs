@@ -1208,3 +1208,53 @@ fn volume_is_the_persons_and_no_step_sets_it() {
         assert!(no.contains("only they can move it. How loud"), "{no}");
     }
 }
+
+#[test]
+fn a_track_with_only_effects_may_wait_for_what_is_sent_to_it() {
+    let mut desk = desk();
+    let room = [
+        json!({"add": "track", "name": "Hall"}),
+        json!({"add": "node", "is": "filter", "to": "hall"}),
+    ];
+    let says = desk.does(json!(room));
+    let line = r#"Nothing goes into Hall yet, so it's silent. To send a track there: {"connect": "bass", "to": "hall", "by": "-12 dB"}"#;
+    assert!(says.lines().any(|one| one == line), "{says}");
+    assert!(!says.contains("no clip"), "{says}");
+    let why = "Nothing goes into it, so it's silent";
+    assert!(desk.look("Hall").contains(why), "{}", desk.look("Hall"));
+    desk.does(json!([{"connect": "bass", "to": "hall", "by": "-12 dB"}]));
+    assert!(!desk.look("Hall").contains(why), "{}", desk.look("Hall"));
+}
+
+#[test]
+fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
+    let mut desk = desk();
+    let track = json!({"add": "track", "name": "Hall"});
+    let filter = json!({"add": "node", "is": "filter", "to": "hall"});
+    let no = desk.refuses(json!([track]));
+    let first = r#"Step 1: Nothing would come out of Hall. In the same edit, connect another track to it, such as {"connect": "bass", "to": "hall", "by": "-12 dB"}, or add a source"#;
+    assert!(no.starts_with(first), "{no}");
+    for more in [
+        // Only a control.
+        vec![json!({"add": "node", "is": "macro", "to": "hall", "name": "Wet"})],
+        // A Notes box with no sound in it.
+        vec![json!({"add": "node", "is": "notes", "to": "hall"})],
+        // An effect that isn't on the way from in to out.
+        vec![
+            filter.clone(),
+            json!({"disconnect": "hall/filter", "from": "hall"}),
+        ],
+        // A clip with nothing to play it.
+        vec![
+            filter.clone(),
+            json!({"add": "clip", "name": "Idea", "to": "hall", "at": 1, "for": "1 bar"}),
+        ],
+    ] {
+        let steps = [vec![track.clone()], more].concat();
+        let no = desk.refuses(json!(steps));
+        assert!(no.contains("Nothing would come out of Hall"), "{no}");
+    }
+    // A private try goes by the same rule.
+    let tried = desk.call(edit, json!({"try": "room", "steps": [track, filter]}));
+    assert!(tried.is_ok(), "{tried:?}");
+}
