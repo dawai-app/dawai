@@ -150,7 +150,9 @@ fn check_with(
         let mut for_notes = FOR_THE_NOTES;
         for (head, change) in heads.into_iter().zip(listed) {
             lines.push(head);
-            for notes in notes_changed::lines(song, &reading.names, change) {
+            let notes = notes_changed::lines(song, &reading.names, change);
+            let points = taken_out::points(reading, &taken_out, change);
+            for notes in notes.into_iter().chain(points) {
                 let length = notes.chars().count();
                 if length <= for_notes {
                     for_notes -= length;

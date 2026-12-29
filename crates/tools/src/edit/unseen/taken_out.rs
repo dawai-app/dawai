@@ -1,8 +1,11 @@
 //! A note or a point that an edit makes where someone else took one away, which the agent hasn't seen. Writing a whole clip
 //! or curve as the agent knew it does that, and would bring it back without a word.
 use crate::Seen;
+use crate::about::info;
+use crate::look::values::Reading;
+use crate::places::Bars;
 use song::{Change, Fact, Id, Kind, Record, Song, Step, Value, Who};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use time::Ticks;
 
 /// What makes a note or a point the same one as another: not its id, which a new one never shares.
@@ -20,6 +23,8 @@ pub struct TakenOut<'a> {
     /// The clip or curve the edit puts it back into.
     pub holder: Id,
     pub change: &'a Change,
+    place: Place,
+    record: &'a Record,
 }
 
 pub fn find<'a>(song: &'a Song, me: &Who, seen: &Seen, steps: &[Step]) -> Vec<TakenOut<'a>> {
@@ -93,7 +98,7 @@ pub fn find<'a>(song: &'a Song, me: &Who, seen: &Seen, steps: &[Step]) -> Vec<Ta
             let Some((place, _)) = place(*gone, &|name| record.get(name).cloned()) else {
                 continue;
             };
-            let Some(holder) = wanted.remove(&place) else {
+            let Some((place, holder)) = wanted.remove_entry(&place) else {
                 continue;
             };
             // Having seen what it's in, as it has been since, is having seen that this is gone.
@@ -104,9 +109,40 @@ pub fn find<'a>(song: &'a Song, me: &Who, seen: &Seen, steps: &[Step]) -> Vec<Ta
                     gone: *gone,
                     holder,
                     change,
+                    place,
+                    record,
                 });
             }
         }
     }
     all
+}
+
+/// Which points a change took away, a line for each curve. A change's title only says in which bars it was, and notes have
+/// their own lines.
+pub fn points(reading: &Reading, all: &[TakenOut], change: &Change) -> Vec<String> {
+    let mut curves: BTreeMap<(Id, &str, Option<Id>), BTreeMap<Ticks, &Record>> = BTreeMap::new();
+    let these = all.iter().filter(|one| one.change.number == change.number);
+    for one in these {
+        if let Place::Point(node, setting, clip, at) = &one.place {
+            let curve = curves.entry((*node, setting, *clip)).or_default();
+            curve.insert(*at, one.record);
+        }
+    }
+    let lines = curves.into_iter().map(|((node, name, clip), points)| {
+        let count = clip.map(|clip| Bars::of_clip(reading.song, clip));
+        let count = count.as_ref().unwrap_or(reading.names.bars());
+        let setting = info(reading.song, node).and_then(|info| info.setting(name));
+        let points = points.into_iter().map(|(at, record)| {
+            let value = reading.point(setting, record.get("value"));
+            format!("{} {value}", count.place(at))
+        });
+        let points: Vec<String> = points.collect();
+        let place = clip.map_or("the song".into(), |clip| {
+            format!("{}, by its own bars", reading.names.name(clip))
+        });
+        let name = reading.names.setting(node, name);
+        format!("Points of {name} in {place}: gone {}", points.join(", "))
+    });
+    lines.collect()
 }
