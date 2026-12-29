@@ -2219,7 +2219,7 @@ fn a_window_that_goes_with_a_hand_on_a_knob_leaves_one_edit() {
 fn a_window_moves_the_play_marker_and_every_window_is_told() {
     let desk = Desk::new();
     let [mut window, mut other] = [desk.window(), desk.window()];
-    let whole = window.greet(SECRET, None);
+    let whole = window.greet(SECRET, None).1;
     assert_eq!(whole["play_marker"], json!({"at": 0.0}));
     other.greet(SECRET, None);
     let ask = window.asks(json!({"is": "play_marker", "at": 64}));
