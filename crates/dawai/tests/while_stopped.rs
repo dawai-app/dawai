@@ -355,10 +355,14 @@ fn echo_in_a_rack(open: &mut OpenSong) {
 }
 
 /// Turning things down is the only way to end a howl. So each way does it at once, whoever does it: these steps, on a howl.
-fn ends_at_once(ask: Ask, ready: fn(&mut OpenSong), steps: fn(&OpenSong) -> Vec<Step>) -> OpenSong {
+fn ends_at_once(
+    ask: Ask,
+    ready: fn(&mut OpenSong),
+    steps: fn(&mut OpenSong) -> Vec<Step>,
+) -> OpenSong {
     let (mut open, before) = howling(ready);
     let at = open.sounding();
-    let steps = steps(&open);
+    let steps = steps(&mut open);
     open.edit(steps, ask).unwrap();
     let after = played(&mut open, 4 * PIECE);
     let last = before.last().unwrap();
@@ -376,7 +380,7 @@ fn ends_at_once(ask: Ask, ready: fn(&mut OpenSong), steps: fn(&OpenSong) -> Vec<
     open
 }
 
-fn echo_off(open: &OpenSong) -> Vec<Step> {
+fn echo_off(open: &mut OpenSong) -> Vec<Step> {
     vec![Step::set(node(open, "echo"), "on", false)]
 }
 
@@ -400,22 +404,48 @@ fn a_howl_ends_once_an_agent_turns_its_echo_off() {
 
 #[test]
 fn a_howl_ends_once_an_agent_removes_its_echo() {
-    let gone = |open: &OpenSong| vec![Step::Remove(node(open, "echo"))];
+    let gone = |open: &mut OpenSong| vec![Step::Remove(node(open, "echo"))];
     ends_at_once(agents(), |_| (), gone);
 }
 
 #[test]
 fn a_howl_ends_once_a_person_turns_its_rack_off() {
-    let off = |open: &OpenSong| {
+    let off = |open: &mut OpenSong| {
         let mut racks = open.stage().song().records().of(Kind::Rack);
         vec![Step::set(racks.next().unwrap().0, "on", false)]
     };
     ends_at_once(Ask::person(by()), echo_in_a_rack, off);
 }
 
+/// With a dry way past the rack it can't be off: the tune would be heard twice. What it says to do instead ends the howl.
+#[test]
+fn where_a_rack_cant_go_off_its_advice_ends_the_howl() {
+    let ready = |open: &mut OpenSong| {
+        let rack = open.make_steps(|song| song.new_id(Kind::Rack));
+        let fields = [("in", tune(open).into()), ("name", "Far".into())];
+        let echo = Step::set(node(open, "echo"), "rack", rack);
+        let steps = vec![Step::make(rack, fields), echo];
+        open.edit(steps, Ask::person(by())).unwrap();
+    };
+    let away = |open: &mut OpenSong| {
+        let mut racks = open.stage().song().records().of(Kind::Rack);
+        let rack = racks.next().unwrap().0;
+        drop(racks);
+        let off = vec![Step::set(rack, "on", false)];
+        let no = format!("{:?}", open.edit(off, Ask::person(by())).unwrap_err());
+        let says = "without the one through Echo, nothing of Echo is heard";
+        assert!(no.contains(says), "{no}");
+        let echo = node(open, "echo");
+        let mut cables = open.stage().song().records().of(Kind::Cable);
+        let from = cables.find(|(_, cable)| cable.get("from") == Some(&echo.into()));
+        vec![Step::Remove(from.unwrap().0)]
+    };
+    ends_at_once(Ask::person(by()), ready, away);
+}
+
 #[test]
 fn a_howl_ends_once_a_person_mutes_its_track() {
-    let muted = |open: &OpenSong| {
+    let muted = |open: &mut OpenSong| {
         let records = open.stage().song().records();
         let mute = records.own_node(tune(open), Part::Mute).unwrap();
         vec![Step::set(mute, "set.mute", true)]
@@ -425,7 +455,7 @@ fn a_howl_ends_once_a_person_mutes_its_track() {
 
 #[test]
 fn a_howl_ends_once_an_agent_turns_its_track_down() {
-    let down = |open: &OpenSong| vec![Step::set(tunes_level(open), "set.level", -60.0)];
+    let down = |open: &mut OpenSong| vec![Step::set(tunes_level(open), "set.level", -60.0)];
     ends_at_once(agents(), |_| (), down);
 }
 
