@@ -20,6 +20,7 @@ export * from "./controls/icons.tsx";
 export * from "./controls/dials.tsx";
 export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";
+export * from "./falls.ts";
 export * from "./fit.ts";
 export * from "./controls/people.tsx";
 export * from "./controls/round.tsx";

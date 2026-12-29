@@ -111,3 +111,5 @@
 .broken span { color: var(--alarm); }
 /* How far the device turns the sound down, above its knobs. No wider than it's read at. */
 .box-panel .turns-down-meter { max-width: 320px; padding: 8px 0 2px; }
+/* The panel is itself a well, so the empty track is the colour of a knob's. */
+.box-panel .turns-down-meter .well { background: var(--line); }
