@@ -101,7 +101,7 @@ pub struct Loudness {
 }
 
 impl Moves {
-    /// Why nothing would be heard now if a person pressed Play, for whoever starts dawai to read. Nothing if it would be.
+    /// Why nothing would be heard now if the song played, for whoever starts dawai to read. Nothing if it would be.
     /// Tests that move the clock themselves expect no sound.
     pub fn silent_because(&self) -> Option<String> {
         let Moves::Speakers(speakers) = self else {
@@ -109,7 +109,7 @@ impl Moves {
         };
         if speakers.is_muted() {
             return Some(
-                "The sound is off, because dawai was started with --muted. Nothing is heard, whoever presses Play.".into(),
+                "The sound is off, because dawai was started with --muted. Nothing is heard, whoever starts the song.".into(),
             );
         }
         match speakers.state() {
@@ -1973,7 +1973,7 @@ impl OpenSong {
         self.pressed(by, Press::Play, |open| open.plays_for(Some(who)))
     }
 
-    /// Why nothing comes out of the speakers, whoever presses Play.
+    /// Why nothing comes out of the speakers, whoever starts the song.
     pub(crate) fn no_sound(&self) -> Option<String> {
         self.moves.silent_because()
     }

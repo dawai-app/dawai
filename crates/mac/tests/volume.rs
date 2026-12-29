@@ -180,11 +180,11 @@ fn it_goes_on_from_where_it_is_whatever_happens_to_the_device_or_the_player() {
                 it.song.look();
                 it.song.look();
             }
-            "player" => it.song.play_from(start, RATE, true).unwrap(),
+            "player" => it.song.play_from(start, RATE).unwrap(),
             _ => {
                 it.song.hands.let_go();
                 it.device.ask(480, 2);
-                it.song.play_from(start, RATE, true).unwrap();
+                it.song.play_from(start, RATE).unwrap();
             }
         }
         // The old player and a new device fade for 5 ms. Then it's as far as the time since says, and no further.
@@ -235,7 +235,7 @@ fn it_follows_while_nothing_plays() {
     it.song.hands.turn(0.0);
     assert!(it.device.ask(48_000, 2).iter().all(|x| *x == 0.0));
     let start = Start::at(Ticks(960));
-    it.song.play_from(start, RATE, true).unwrap();
+    it.song.play_from(start, RATE).unwrap();
     assert!(it.volume(1_000)[FALLS..].iter().all(|x| *x == 1.0));
 }
 

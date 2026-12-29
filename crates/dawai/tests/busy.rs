@@ -117,7 +117,7 @@ fn a_window_and_an_agent_are_told_that_the_mac_cant_keep_up_and_why() {
         seconds: 0,
     };
     silence(&it.device);
-    it.owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    it.owner.ask(OpenSong::play).unwrap().unwrap();
 
     // As if there were next to no time. The first look has nothing to compare with, the second one begins before the device has been
     // open for two seconds, and then it takes two.
@@ -176,7 +176,7 @@ fn a_track_thats_removed_isnt_named_any_more() {
     let mut open = OpenSong::new(test_song(1).unwrap(), moves);
     silence(&device);
     open.warns_as_if(1e-7);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let began = Instant::now();
     for second in 0..7 {
         device.ask(4_800, 2);

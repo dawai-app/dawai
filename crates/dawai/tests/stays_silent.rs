@@ -235,14 +235,5 @@ fn the_same_without_that_word_is_heard() {
     let (aloud, _place) = session(started_with("--aloud"));
     let silent = aloud.heard.iter().filter(|(_, heard)| !heard);
     let silent: Vec<_> = silent.map(|(what, _)| *what).collect();
-    assert_eq!(
-        silent,
-        [
-            "nothing",
-            "an agent's play",
-            "an agent's play after a pause",
-            "a new song",
-            "an agent's play in a song that was opened",
-        ]
-    );
+    assert_eq!(silent, ["nothing", "a new song"]);
 }

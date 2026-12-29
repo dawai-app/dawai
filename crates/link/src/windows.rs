@@ -130,15 +130,11 @@ pub struct Playback {
     pub tempo: Option<f64>,
     /// Something was changed that can't be heard before the next Play.
     pub unheard: bool,
-    /// It comes out of the speakers. An agent's Play alone doesn't.
+    /// It comes out of the speakers.
     pub is_heard: bool,
-    /// It plays, and the person hasn't asked to hear it.
-    pub silent: bool,
-    /// Who started it last, or turned its sound on. Only while it plays.
+    /// Who started it. Only while it plays.
     pub by: Option<Who>,
-    /// Nothing plays, and if an agent starts it, it's heard.
-    pub would_be_heard: bool,
-    /// Which agent stopped it, while that's so.
+    /// Which agent stopped it. Only while it stands still because of that.
     pub stopped_by: Option<Who>,
 }
 

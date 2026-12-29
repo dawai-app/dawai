@@ -518,7 +518,7 @@ export function Views() {
     const back = (made: { song: Song; notice?: string }) => { set(moved(made.song)); if (made.notice) say({ id: "back", text: made.notice }); };
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), stayQuiet() {}, silence() {},
+      play: () => play((p) => !p), silence() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
        startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
         const no = what && notKept(what);

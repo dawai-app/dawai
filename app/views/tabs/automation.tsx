@@ -235,10 +235,10 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
                 c.fillText(text, left + 6, top + 13);
               }
             }}
-            moves={() => [at(), track.silent, ...line.moves()]}
+            moves={() => [at(), ...line.moves()]}
             over={(c, w, h) => {
               const view = line.view, now = at();
-              if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
+              if (now >= view[0] && now <= view[1]) drawPlayhead(c, alongSong ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h);
             }} />
           {held && <span className="lane-held">Overridden by {held.who.shape === 0 ? "you" : held.who.name}: {held.text}</span>}
         </div>

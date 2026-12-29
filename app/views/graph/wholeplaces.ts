@@ -31,7 +31,7 @@ export function heardTracks(tracks: readonly Track[], beat: number): Map<string,
   const through = (from: Track) => {
     for (const g of from.goes ?? []) {
       const to = by.get(g.to);
-      if (!to || heard.has(to.id) || to.muted || to.hushed || to.silent || to.paused) continue;
+      if (!to || heard.has(to.id) || to.muted || to.hushed || to.paused) continue;
       heard.set(to.id, runs(to, beat)?.name ?? "playing");
       through(to);
     }

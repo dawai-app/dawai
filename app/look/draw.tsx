@@ -145,14 +145,13 @@ export function drawPoint(c: CanvasRenderingContext2D, x: number, y: number, sel
   dot(3.5, colours.ink);
 }
 
-/** The playhead: pale, with a dark edge so it shows on a sounding clip as well.
- *  `dim`: the song plays with the sound off. */
-export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number, dim = false, words: readonly Area[] = []) {
+/** The playhead: pale, with a dark edge so it shows on a sounding clip as well. */
+export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number, words: readonly Area[] = []) {
   const piece = (from: number, until: number) => {
     if (until <= from) return;
     c.fillStyle = colours.dark;
     c.fillRect(x - 1, from, 4, until - from);
-    c.fillStyle = dim ? colours.dim : colours.ink;
+    c.fillStyle = colours.ink;
     c.fillRect(x, from, 2, until - from);
   };
   // It passes behind the words: it breaks off above one it would cross, and goes on below.

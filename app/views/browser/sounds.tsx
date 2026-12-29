@@ -50,7 +50,6 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const has = track && !track.free ? track : undefined; // it has a sound, which another can take the place of
   // The row that was pressed last. `plays`: it's heard now. `said`: why it isn't. `hit`: a drum that was heard.
   const [chosen, setChosen] = useState<{ id: string; plays?: boolean; said?: string; hit?: boolean }>(), stops = useRef<() => void>(undefined);
-  const silent = song.tracks.some((t) => t.silent); // an agent plays with the sound off
   const hush = () => {
     stops.current?.();
     stops.current = undefined;
@@ -61,7 +60,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
     const stopping = chosen?.id === i.id && chosen.plays && !i.again;
     hush();
     setRefused(undefined);
-    if (stopping || i.group === "Effects" || silent || i.file?.only_online) return setChosen({ id: i.id });
+    if (stopping || i.group === "Effects" || i.file?.only_online) return setChosen({ id: i.id });
     setChosen({ id: i.id, plays: true, hit: i.again });
     // The same sound's waveform stays while it's asked for again. Its line waits at the start.
     setLast((l) => ({ item: i, wave: l?.item.id === i.id && l.wave ? { ...l.wave, since: undefined } : undefined }));
@@ -224,7 +223,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const more = searching && "more" in got && (only === "All" || found.length >= 50) ? got.more : 0;
   // What the chosen row says of it.
   const picked = chosen && heard.find((i) => i.id === chosen.id);
-  const says = chosen?.plays ? "Playing" : picked && picked.group !== "Effects" ? (silent ? "Unmute first" : chosen!.said) : undefined;
+  const says = chosen?.plays ? "Playing" : picked && picked.group !== "Effects" ? chosen!.said : undefined;
   const row = (i: Item) => {
     const effect = i.group === "Effects";
     // In a search, what it is and then what it does, unless that only says the same.
@@ -479,8 +478,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
         </li>
       ))}</List>}
       {act.audition && <span className="aloud" role="status">{aloud && `${(heard.find((i) => i.id === chosen!.id) ?? footed)?.name}: ${aloud}`}</span>}
-      {(previews || choose || last) && <Foot hint={previews} listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined}
-        cannot={silent ? "Unmute first" : undefined} onPreview={() => press(footed!)} onStop={hush}>
+      {(previews || choose || last) && <Foot hint={previews} listened={last && !removed ? { name: footed!.name, wave: last.wave, plays: chosen?.id === footed!.id && !!chosen.plays } : undefined} onPreview={() => press(footed!)} onStop={hush}>
         {choose && <span className="import">
           <Button small title="Import a file, or drop one from Finder." onPress={choose}>Import…</Button>
           <input ref={chooser} type="file" multiple hidden onChange={(e) => {

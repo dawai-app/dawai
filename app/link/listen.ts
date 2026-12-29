@@ -66,10 +66,10 @@ export function listening(dawai: Dawai, ask: Dawai["ask"]) {
     let gone = short && !readied ? setTimeout(() => over(), heard) : undefined;
     const unwatch = dawai.watch(() => {
       const { state, playback: now } = dawai.known();
-      // A pause ends it, and so does an agent's Play with the sound off.
+      // A pause ends it.
       const paused = !now.playing && (was || now.turn !== turn);
       ({ turn, playing: was } = now);
-      if (state !== "on" || paused || (now.playing && now.silent)) ended();
+      if (state !== "on" || paused) ended();
     });
     playing.set(dawai, () => ended());
     const sound = "sound" in what ? { sound: what.sound } : "in_folder" in what ? { in_folder: what.in_folder } : "saved" in what ? { saved: what.saved } : { sample: what.sample as Id };

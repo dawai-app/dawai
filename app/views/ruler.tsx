@@ -92,20 +92,20 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
         act.seek(there);
         line.reveal(there);
       }}>
-      <Drawing moves={() => [now.beat(), covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, now.silent !== undefined, draft.current)} />
+      <Drawing moves={() => [now.beat(), covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, draft.current)} />
     </div>
     {menu}
   </>);
 }
 
-function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], dim: boolean, draft?: Band) {
+function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], draft?: Band) {
   const { now, waiting } = song.loop ?? {}, bright = draft ?? (now?.on ? now : undefined);
   if (now && !draft) drawBand(c, h, line, now, now.on ? "on" : "off");
   if (waiting && !draft) drawBand(c, h, line, waiting, "waiting");
   if (draft) drawBand(c, h, line, draft, "on");
   const numbers = drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
   // Out of view, it waits at the edge.
-  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, dim, [...names, ...numbers]);
+  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, [...names, ...numbers]);
 }
 
 /** The numbers of those bars, with their feet at `y`: as many as there's room for. `bright`: those that aren't dim. Gives

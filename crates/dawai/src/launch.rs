@@ -9,9 +9,9 @@ use crate::{ports, songs};
 use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --aloud --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. A test never says --aloud, but --stepped, which has no sound device, or --muted, which gives it only silence. For tests there's also --test-song <number> and not --songs, and --time-for-sound <part>, from 0 to 1: then it warns that the Mac can't keep up as if only that part of the time were there.";
+const HOW: &str = "Start it with: dawai --stepped --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. Only the owner's own app says --aloud, never a test. For tests there's also --test-song <number> and not --songs, and --time-for-sound <part>, from 0 to 1: then it warns that the Mac can't keep up as if only that part of the time were there.";
 const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
-const NO_WORD: &str = "it has to be told whether it may be heard: --aloud, --muted or --stepped";
+const NO_WORD: &str = "it has to be told whether it may be heard: --stepped (no sound device), --muted (only silence) or --aloud (only for the owner's own app)";
 const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
 /// What Volume begins at, each time dawai starts, in dB from the song's own level. Nobody knows how loud the Mac is turned
@@ -33,7 +33,7 @@ pub struct Launch {
     /// There's no sound device, and the song's clock only moves when it's told to, on standard input. With neither this nor
     /// `muted` it was started with `--aloud`: nobody is heard who didn't say so.
     pub stepped: bool,
-    /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
+    /// The sound device gets nothing but silence, whoever starts the song. Everything else is as usual, and it takes the same
     /// requests on standard input.
     pub muted: bool,
     /// It warns that the Mac can't keep up as if there were only this part of the time. For trying that warning. Nothing else

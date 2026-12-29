@@ -127,7 +127,7 @@ fn switch(device: &Pretend, open: &mut OpenSong, id: u32, rate: u32) {
 fn a_persons_play_is_heard_at_once_and_is_the_song() {
     let song = rendered();
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(open.sounding().is_heard);
     let mut heard = vec![];
     while heard.len() < 60_000 {
@@ -141,7 +141,7 @@ fn a_persons_play_is_heard_at_once_and_is_the_song() {
 #[test]
 fn a_tempo_an_agent_adds_ahead_is_played_from_its_bar() {
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 4_800);
     let add = json!({"steps": [{"add": "tempo", "at": "2|1", "bpm": 182}]});
     for (tool, fields) in [
@@ -183,7 +183,7 @@ fn an_agents_play_is_never_heard_by_itself() {
     assert!(open.sounding().is_playing && !open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
     // A person presses Play in the window. It doesn't start again.
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(open.sounding().is_heard);
     let heard = ask(&device, 20_000);
     assert!(heard[240..] == song[20_240..40_000]);
@@ -451,7 +451,7 @@ fn without_a_window_what_an_agent_starts_is_silent_once_it_has_stopped() {
 fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
     let song = rendered();
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask_often(&device, 20_000); // in the middle of a note
     open.wake();
     open.pause().unwrap();
@@ -465,7 +465,7 @@ fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
     // The person's own Play after that begins whole, and not with what nobody heard.
     open.pause().unwrap();
     open.jump(Ticks(0)).unwrap();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(ask_often(&device, 4_800)[..] == song[..4_800]);
 }
 
@@ -473,13 +473,13 @@ fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
 #[test]
 fn a_persons_play_after_their_pause_is_the_same_player() {
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask_often(&device, 20_000); // in the middle of a note
     open.wake();
     open.pause().unwrap();
     let before = open.sounding().at;
     ask_often(&device, 480);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     // Another player would have begun by now, and it would have cut this in 5 ms.
     let rings = ask_often(&device, 960);
     open.wake();
@@ -496,7 +496,7 @@ fn a_persons_play_after_their_pause_is_the_same_player() {
 #[test]
 fn started_muted_even_a_persons_play_is_silent_and_it_says_so() {
     let (device, mut open) = open(Out::MUTED);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(!open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
     open.wake();
@@ -571,7 +571,7 @@ fn stayed_open(all: &[(&Pretend, usize)]) -> Option<()> {
 fn an_echo_after_a_pause() -> Option<(Pretend, OpenSong, f32)> {
     let (device, mut open) = open(LOUD);
     echo::add(&mut open, 95.0);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let mut before = vec![];
     for _ in 0..25 {
         before.extend(ask(&device, 4_800));
@@ -683,7 +683,7 @@ fn begun_at(at: Ticks) -> Option<Vec<[f32; 2]>> {
     let (device, mut open) = open(LOUD);
     echo::add(&mut open, 95.0);
     open.jump(at).unwrap();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let song = goes_on(&device, &mut open);
     stayed_open(&[(&device, 1)])?;
     Some(song)
@@ -718,7 +718,7 @@ fn an_echo_on_another_device() -> Option<()> {
     let both: [Rings; 2] = both.try_into().ok()?;
     let [(device, mut open, before), (other, mut rings, _)] = both;
     let at = open.sounding().at;
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     // Another player would have begun by now, and it would have cut the echo in 5 ms.
     let next = ask_often(&device, 960);
     open.wake();
@@ -748,7 +748,7 @@ fn an_echo_at_another_rate() -> Option<()> {
     switch(&device, &mut open, 2, 44_100);
     let quiet = goes_on(&device, &mut open);
     let stands = open.sounding().at;
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let heard = goes_on(&device, &mut open);
 
     // The same song, which never played before, started there on such a device.
@@ -758,7 +758,7 @@ fn an_echo_at_another_rate() -> Option<()> {
     echo::add(&mut new, 95.0);
     let waits = ask(&other, 24_000);
     new.jump(at).unwrap();
-    new.play_aloud().unwrap();
+    new.play().unwrap();
     let should = goes_on(&other, &mut new);
     stayed_open(&[(&device, 2), (&other, 1)])?;
     assert!(silent(&quiet) && silent(&waits));
@@ -788,7 +788,7 @@ fn an_echo_without_a_device_for_a_while() -> Option<Rings> {
         open.wake();
         open.how_are_you().device == Some(State::NoDevice)
     });
-    let why = open.play_aloud().unwrap_err();
+    let why = open.play().unwrap_err();
     assert!(why.contains("no sound device"), "{why}");
     assert!(!open.sounding().is_playing);
     switch(&device, &mut open, 3, RATE);
@@ -810,7 +810,7 @@ fn play_once_there_is_a_device_again() -> Option<()> {
     let both: [Rings; 2] = both.try_into().ok()?;
     let [(device, mut open, _), (other, mut rings, _)] = both;
     let at = open.sounding().at;
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
     let song = begun_at(at)?;
     stayed_open(&[(&device, 2), (&other, 2)])?;
@@ -831,7 +831,7 @@ fn play_while_the_device_is_still_starting() -> Option<()> {
     let quiet = ask(&device, 4_800);
     open.wake();
     let state = open.how_are_you().device;
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let waits = ask(&device, 7_200);
     let heard = goes_on(&device, &mut open);
     let song = begun_at(at)?;
@@ -855,7 +855,7 @@ fn play_on_a_device_that_is_still_starting_begins_without_the_echo() {
 #[test]
 fn at_another_rate_it_goes_on_from_the_same_place_at_the_same_speed() {
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 48_000);
     open.wake();
     for (id, rate) in [(1, 44_100), (2, 96_000), (2, 48_000)] {
@@ -882,12 +882,12 @@ fn without_a_device_it_refuses_to_start_but_a_song_that_plays_waits_for_one() {
     let device = Pretend::default();
     device.world().settles = true;
     let mut open = OpenSong::new(test_song(1).unwrap(), speakers(&device, LOUD));
-    let why = open.play_aloud().unwrap_err();
+    let why = open.play().unwrap_err();
     assert!(why.contains("no sound device"), "{why}");
     assert!(!open.sounding().is_playing);
 
     switch(&device, &mut open, 1, RATE);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 12_000);
     assert!(!silent(&ask(&device, 10_000)));
     device.world().device = None;
@@ -911,7 +911,7 @@ fn without_a_device_it_refuses_to_start_but_a_song_that_plays_waits_for_one() {
 #[test]
 fn a_rate_the_engine_cant_play_keeps_the_song_waiting() {
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 5_000);
     switch(&device, &mut open, 1, 768_000);
     let at = open.sounding().at;
@@ -960,7 +960,7 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
     })
     .unwrap();
     ask(&device, 24_000);
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
     device.switch(1, 44_100);
     until("the song goes on at the new rate", || {
@@ -1004,13 +1004,13 @@ fn some_time_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
     let two = Some(Duration::from_secs(2));
     let moves = Speakers::open_until(device.clone(), LOUD, two).unwrap();
     let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Speakers(moves));
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 17_000);
     open.pause().unwrap();
     let silence = until_its_closed(&device);
     assert!(silence >= 2 * RATE as usize, "after {silence} samples");
     open.jump(Ticks(0)).unwrap();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     until("it's open again", || device.is_playing());
     assert!(silent(&ask(&device, 12_000)), "until it runs evenly");
     assert!(ask(&device, 5_000)[..] == song[..5_000]);
@@ -1168,7 +1168,7 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     let moves = speakers(&device, LOUD);
     let make = || OpenSong::new(test_song(1).unwrap(), moves);
     let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     ask(&device, 12_000);
     assert!(
         owner
@@ -1236,7 +1236,7 @@ fn silence_works_while_the_songs_thread_hangs() {
     let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let (mut window, _) = window_to(&owner);
     ask(&device, 24_000);
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     assert!(ask(&device, 5_000)[..] == song[..5_000]);
 
     let go_on = hangs(&owner);
@@ -1246,7 +1246,7 @@ fn silence_works_while_the_songs_thread_hangs() {
     window.until(silence);
     assert!(!owner.ask(|song| song.sounding().is_playing).unwrap());
     assert!(silent(&ask(&device, 5_000)), "it began again by itself");
-    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play_aloud());
+    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play());
     owner.ask(again).unwrap().unwrap();
     assert!(ask(&device, 5_000)[..] == song[..5_000]);
     assert_eq!(owner.stop(), Ok(()));
@@ -1262,7 +1262,7 @@ fn after_a_silence_that_was_dropped_play_is_still_heard() {
     let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let (mut window, _) = window_to(&owner);
     ask(&device, 24_000);
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
     window.say(&json!({"is": "silence"}));
     until("it stands still", || {
@@ -1270,7 +1270,7 @@ fn after_a_silence_that_was_dropped_play_is_still_heard() {
     });
     ask(&device, 1_000);
     assert!(silent(&ask(&device, 5_000)));
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
     assert_eq!(owner.stop(), Ok(()));
 }
@@ -1285,7 +1285,7 @@ fn silence_after_the_device_has_changed_and_play_on_the_new_one() {
     let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let (mut window, _) = window_to(&owner);
     ask(&device, 24_000);
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
     device.switch(2, 44_100);
     let is_new = || device.world().tried.last().map(|device| device.id) == Some(2);
@@ -1296,7 +1296,7 @@ fn silence_after_the_device_has_changed_and_play_on_the_new_one() {
     window.until(silence);
     ask(&device, 441); // 10 ms, and it fades in 5
     assert!(silent(&ask(&device, 22_050)));
-    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play_aloud());
+    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play());
     owner.ask(again).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
     assert_eq!(owner.stop(), Ok(()));
@@ -1315,7 +1315,7 @@ fn quitting_is_quiet_after_a_second_while_the_songs_thread_hangs() {
     let make = || OpenSong::opened(opened, moves, dawai::You::nobody());
     let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     ask(&device, 24_000);
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     assert!(!silent(&ask(&device, 24_000)));
     let name = Step::set(song::Id::SONG, "name", "Late");
     let edit = move |open: &mut OpenSong| open.edit(vec![name], Ask::person(agent())).is_ok();
@@ -1355,7 +1355,7 @@ fn after_a_fault_pause_and_silence_cut_the_music_in_5_ms() {
             Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
         let (mut window, port) = window_to(&owner);
         ask(&device, 24_000);
-        owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+        owner.ask(OpenSong::play).unwrap().unwrap();
         let mut heard = ask(&device, 5_000);
         let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
         assert!(fault.is_err());
@@ -1419,7 +1419,7 @@ fn every_bar_line_is_news_for_the_windows() {
 #[test]
 fn edits_are_heard_on_the_device_while_it_plays() {
     let (device, mut open) = open_asked(LOUD, ask_often);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let louder = |sound: &[[f32; 2]]| sound.iter().fold(0.0, |most: f32, x| most.max(x[0].abs()));
     let before = louder(&ask_often(&device, 24_000));
     open.wake();
@@ -1462,7 +1462,7 @@ fn first_song_turned(before: &[Step], turns: &[Step]) -> Vec<[f32; 2]> {
         open.edit(before.to_vec(), person()).unwrap();
     }
     open.jump(Ticks::from_quarters(24.0 * 4.0)).unwrap();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     let beat = 60.0 / 126.0 * f64::from(RATE);
     ask_often(&device, (1.55 * beat) as usize);
     open.wake();
@@ -1543,7 +1543,7 @@ fn are_heard_at_once(which: &[&str]) {
 #[test]
 fn a_new_tempo_on_the_device_goes_on_from_the_same_place() {
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 30_000);
     open.wake();
     let before = open.sounding().at;
@@ -1577,7 +1577,7 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
         OpenSong::new(test_song(1).unwrap(), moves)
     })
     .unwrap();
-    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    owner.ask(OpenSong::play).unwrap().unwrap();
     ask(&device, 12_000);
     let asks = device.clone();
     let (tell, played) = std::sync::mpsc::channel();
@@ -1657,7 +1657,7 @@ fn started_without_a_word_about_it_the_song_is_heard_24_db_quieter() {
     let song = rendered();
     let (device, mut open) = open(usual());
     assert_eq!(open.how_are_you().sound.unwrap().level, -24.0);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     // The first second is quieter still, and a silent moment in it doesn't count.
     let heard = ask(&device, 150_000);
     assert!(!silent(&heard[..5_000]) && !silent(&heard[100_000..]));
@@ -1686,7 +1686,7 @@ fn not_even_a_node_thats_60_db_too_loud_gets_over_that() {
         let ready = engine::Ready::new(common::song(common::TOO_LOUD), RATE).unwrap();
         let start = engine::Start::at(Ticks(0));
         let (player, _remote) = engine::Player::new(ready, start).unwrap();
-        speakers.play(player, RATE, true).unwrap();
+        speakers.play(player, RATE).unwrap();
         let heard = ask(&device, 50_000);
         let loudest = heard
             .as_flattened()
@@ -1705,7 +1705,7 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
     // The loudest of the first tenth, which is always the same note.
     let plays = |open: &mut OpenSong, samples: usize| {
         open.jump(Ticks(0)).unwrap();
-        open.play_aloud().unwrap();
+        open.play().unwrap();
         assert!(silent(&ask(&device, samples)));
         let loudest = open.how_are_you().sound.unwrap().after_play[0].unwrap();
         open.pause().unwrap();
@@ -1883,7 +1883,7 @@ fn jumps_while_it_changes(song: Song, waits: Option<Act>, to: Ticks) -> (Vec<[f3
     for _ in 0..2 {
         assert!(silent(&ask(&device, 12_000)));
     }
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask(&device, 9_600);
     open.wake();
     if let Some(act) = waits {
@@ -1977,7 +1977,7 @@ fn an_agents_play_is_silent_while_a_note_is_tried() {
     assert!(silent(&ask_often(&device, 9_600)));
     open.pause().unwrap();
     open.jump(Ticks(0)).unwrap();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(ask_often(&device, 4_800)[..] == song[..4_800]);
 }
 
@@ -2008,7 +2008,7 @@ fn a_key_never_turns_on_what_rang_with_its_sound_off() {
 #[test]
 fn a_key_after_a_persons_pause_leaves_what_rings() {
     let (device, mut open) = open(LOUD);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     ask_often(&device, 20_000); // in the middle of a note
     open.wake();
     open.pause().unwrap();
@@ -2019,7 +2019,7 @@ fn a_key_after_a_persons_pause_leaves_what_rings() {
     Dawai::let_go_note(&mut open, (1, 1));
     ask_often(&device, 9_600);
     open.wake();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     for _ in 0..20 {
         ask_often(&device, 480);
         open.wake();
