@@ -91,7 +91,7 @@ export function Times({ song, now, act, off }: { song: Song; now: Now; act: Act;
 /** So far is a press still a click, which opens the panel. And so many pixels are one beat a minute. */
 const CLICK = 4, PER_BPM = 2;
 
-/** Up or down anywhere on the button moves the tempo: 1 bpm at a time, with Shift 0.1. */
+/** Up or down anywhere on the button moves the tempo: 1 bpm at a time, with Shift 5, with Cmd 0.1. */
 function useTempoDrag(song: Song, now: Now, act: Act, can: boolean) {
   const drag = useRef<{ from: number; y: number; to: number; sent?: number; moves: boolean }>(undefined), dragged = useRef(false);
   const latest = useRef(act);
@@ -117,8 +117,8 @@ function useTempoDrag(song: Song, now: Now, act: Act, can: boolean) {
       const d = drag.current;
       if (!d || (!d.moves && Math.abs(e.clientY - d.from) < CLICK)) return;
       d.moves = true;
-      const step = e.shiftKey ? 0.1 : 1;
-      d.to = within(d.to + ((d.y - e.clientY) / PER_BPM) * step);
+      const step = e.metaKey ? 0.1 : e.shiftKey ? 5 : 1;
+      d.to = within(d.to + ((d.y - e.clientY) / PER_BPM) * (e.metaKey ? 0.1 : 1));
       d.y = e.clientY;
       const bpm = cents(Math.round(d.to / step) * step);
       // Also when it's the number that's there already: taking it ends a ramp.
@@ -166,12 +166,14 @@ function NowTempo({ song, now, act, leaving }: { song: Song; now: Now; act: Act;
   const step = (e: KeyboardEvent) => {
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     e.preventDefault();
-    const by = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 0.1 : 1);
-    stepped.current = within(cents((stepped.current ?? heard) + by));
+    const way = e.key === "ArrowUp" ? 1 : -1, from = stepped.current ?? heard;
+    // With Shift to the next 5 that way, with Cmd finely.
+    const to = e.metaKey ? from + way * 0.1 : e.shiftKey ? (way > 0 ? Math.floor(from / 5 + 1e-6) + 1 : Math.ceil(from / 5 - 1e-6) - 1) * 5 : from + way;
+    stepped.current = within(cents(to));
     turn(stepped.current);
   };
   return (
-    <div onKeyDown={step} onKeyUp={(e) => e.key.startsWith("Arrow") && letGo()} onBlur={letGo}>
+    <div onKeyDown={step} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Meta") && letGo()} onBlur={letGo}>
       <Typed label="Now" name="Tempo now" shown unit="bpm" value={heard} read={bpmRead} leaving={leaving} onSend={(bpm) => { turn(bpm); act.letGoTempo(); }} />
     </div>
   );

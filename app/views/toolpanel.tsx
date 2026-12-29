@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Choices, Heading, Knob, Mark } from "../look/index.ts";
 import type { SettingInfo } from "../link/messages.ts";
-import { asNumber, atPlace, place, readStanding, written } from "../link/units.ts";
+import { asNumber, atPlace, place, readStanding, roundOf, written } from "../link/units.ts";
 import type { NoteTool } from "./model.ts";
 import type { LetGo, On } from "./notes.ts";
 import type { ToolPart } from "./slot.ts";
@@ -68,7 +68,7 @@ export function ToolPanel({ tool, close, clip, notes, stretch, step, song, act }
       {knobs.length > 0 && (
         <div className="knobs">{knobs.map((s) => {
           const x = asNumber(s, values[s.id])!;
-          return <Knob key={s.id} name={s.name} value={place(s, x)} text={written(s, x)} start={place(s, asNumber(s, s.start as Value)!)} onTurn={(at) => turn(s, at)} onDone={letGo}
+          return <Knob key={s.id} name={s.name} value={place(s, x)} text={written(s, x)} start={place(s, asNumber(s, s.start as Value)!)} round={roundOf(s)} onTurn={(at) => turn(s, at)} onDone={letGo}
             onType={(text, stands) => { const is = readStanding(s, text, stands); if ("wrong" in is) return is.wrong; show({ ...now.current, [s.id]: is.value }); letGo(); }} />;
         })}</div>
       )}

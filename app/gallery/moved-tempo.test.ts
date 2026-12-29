@@ -59,7 +59,7 @@ test("a press that hardly moves is a click, and ↑ ↓ under Now move the tempo
   // Each step once the last is answered: an answer that comes after a later step takes the box back to it (#1511).
   await says(page, /121 bpm, moved by you/);
   await frames(page);
-  await now.press("Shift+ArrowUp");
+  await now.press("Meta+ArrowUp");
   await says(page, /121.1 bpm, moved by you/);
   await frames(page);
   await now.press("ArrowDown");
@@ -217,7 +217,7 @@ test("an answer to an earlier step doesn't take the box back over a later one", 
   // The answers are held, as if they were slow, and come one at a time.
   await pretend(page, (p) => { p.holding = true; });
   await now.press("ArrowUp");
-  await now.press("Shift+ArrowUp");
+  await now.press("Meta+ArrowUp");
   await answer(1);
   await says(page, /121 bpm, moved by you/);
   await frames(page);
