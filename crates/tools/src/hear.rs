@@ -461,11 +461,10 @@ fn some_bars(
         called,
     )?;
     Ok(Box::new(move |goes_on| {
-        let aims = aimed.is_some();
         let heard = measured(goes_on, &|fits| {
             round_too_long
                 .clone()
-                .unwrap_or_else(|| too_long(bars, &ends, fits, aims))
+                .unwrap_or_else(|| too_long(bars, &ends, fits, aimed.as_ref()))
         })?;
         if let Some((Push::OutOfTime, _)) = &heard.push {
             return Err(busy());
@@ -833,22 +832,69 @@ pub(crate) fn busy() -> Refusal {
     Refusal::new(wrong, "Try again in a moment")
 }
 
-/// `fits` is how many seconds of this there's time for.
-fn too_long(bars: (i64, i64), ends: &[f64], fits: f64, aims: bool) -> Refusal {
-    let (what, can, bars) = what_fits(bars, ends, fits);
-    let (with, but) = match aims {
-        true => (
-            r#" with "aim""#,
-            ", but the push for a part isn't the push for the whole song",
-        ),
-        false => ("", ""),
+/// `fits` is how many seconds of this there's time for, with an `aim` if there's one.
+fn too_long(bars: (i64, i64), ends: &[f64], fits: f64, aim: Option<&Aimed>) -> Refusal {
+    let once = if aim.is_some() {
+        fits * AIM_TIMES
+    } else {
+        fits
     };
-    Refusal::new(
-        format!("{what} would take too long"),
-        format!(
-            "hear can do about {can} of this song at once{with}. Use \"bars\": \"{bars}\"{but}"
-        ),
-    )
+    // One bar can't be cut into parts.
+    if bars.0 == bars.1 && ends.last().is_none_or(|end| *end > once) {
+        return Refusal::new(
+            format!("Bar {} would take too long", bars.0),
+            "Try again when the Mac has less to do, or switch some tracks off in \"steps\"",
+        );
+    }
+    let Some(aim) = aim else {
+        let (what, can, part) = what_fits(bars, ends, fits);
+        let next = next_part(bars, ends, fits);
+        return Refusal::new(
+            format!("{what} would take too long"),
+            format!(
+                r#"hear can do about {can} of this song at once. Measure it in parts: "bars": "{part}", then "{next}", and so on"#
+            ),
+        );
+    };
+    // Without `aim` they're played once, so `AIM_TIMES` as much of them fits.
+    let (what, can, part) = what_fits(bars, ends, once);
+    let Aimed {
+        name,
+        set,
+        written: unit,
+        aim,
+        ..
+    } = aim;
+    let set = unit.write(*set);
+    let by_hand = format!(r#"{{"set": {{"{name}": "… dB"}}}}"#);
+    let change = format!("{name} is {set} now: change it by what's missing to {aim} LUFS");
+    let fix = match ends.last().is_some_and(|end| *end <= once) {
+        true => {
+            let all = written(bars.0, bars.1);
+            format!(
+                r#"Find the push for all of them without "aim": hear them with "bars": "{all}" to get their loudness. {change}, try that with "steps": [{by_hand}], and again until it's near enough"#
+            )
+        }
+        false => {
+            let next = next_part(bars, ends, once);
+            format!(
+                r#"Even without "aim" only about {can} fit, and one part's push isn't the whole song's. Measure all of it in parts: "bars": "{part}", then "{next}", and so on. The page "loudness" says how to make one loudness of them. {change}, and try that on every part with "steps": [{by_hand}]"#
+            )
+        }
+    };
+    Refusal::new(format!(r#"{what} would take too long with "aim""#), fix)
+}
+
+/// The bars after those that [`what_fits`] names, as many or what's left.
+fn next_part((first, last): (i64, i64), ends: &[f64], fits: f64) -> String {
+    let many = how_many((first, last), ends, fits);
+    written(first + many, last.min(first + 2 * many - 1))
+}
+
+/// How many of the bars there's time for: at least one, and never all of them, since it was too long.
+fn how_many((first, last): (i64, i64), ends: &[f64], fits: f64) -> i64 {
+    let many = ends.iter().take_while(|end| **end <= fits).count().max(1) as i64;
+    many.min((last - first).max(1))
 }
 
 /// `Bars 1-128`, `40 bars` for how many there's time for, and those: `1-40`.
@@ -857,9 +903,7 @@ pub(crate) fn what_fits(
     ends: &[f64],
     fits: f64,
 ) -> (String, String, String) {
-    let many = ends.iter().take_while(|end| **end <= fits).count().max(1) as i64;
-    // It was too long, so all of it never fits.
-    let many = many.min((last - first).max(1));
+    let many = how_many((first, last), ends, fits);
     let bars = written(first, first + many - 1);
     let can = match many {
         1 => "1 bar".into(),
