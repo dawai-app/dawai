@@ -139,11 +139,6 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Cuts whatever still rings after the song has stopped, whichever node makes it, and leaves the song as it is. The next
-    /// play has none of it. It does nothing while the song plays. Says whether there was anything that could ring.
-    fn lets_go(&mut self) -> bool {
-        false
-    }
     /// Why nothing comes out of the speakers, whoever plays the song.
     fn no_sound(&self) -> Option<String> {
         None

@@ -2687,7 +2687,7 @@ mod tests {
                 "dawai-fault",
                 json(fault(&Fault {
                     wrong: "the song can't be changed any more, because of a fault in dawai",
-                    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+                    fix: "Any music goes on until you stop it or quit dawai. Then open dawai again",
                     quiet: false,
                 })),
             ),

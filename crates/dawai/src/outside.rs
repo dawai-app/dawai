@@ -3,7 +3,6 @@
 //! ```json
 //! {"do":"play"}
 //! {"do":"pause"}
-//! {"do":"silence"}
 //! {"do":"go on","samples":48000}
 //! {"do":"render","to":"/a/song.wav"}
 //! {"do":"what's sounding"}
@@ -36,7 +35,6 @@ use std::time::UNIX_EPOCH;
 enum Request {
     Play,
     Pause,
-    Silence,
     GoOn(u32),
     Render(PathBuf),
     Sounding,
@@ -90,7 +88,6 @@ fn read(line: &str) -> Result<Request, String> {
     let (request, needs): (_, &[&str]) = match what {
         "play" => (Request::Play, &[]),
         "pause" => (Request::Pause, &[]),
-        "silence" => (Request::Silence, &[]),
         "go on" => (Request::GoOn(whole("samples")?), &["samples"]),
         "render" => (Request::Render(to()?), &["to"]),
         "what's sounding" => (Request::Sounding, &[]),
@@ -119,10 +116,6 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
         }
         Request::Pause => {
             song.pause()?;
-            json!({})
-        }
-        Request::Silence => {
-            song.silence();
             json!({})
         }
         Request::GoOn(samples) => {
@@ -370,7 +363,6 @@ mod tests {
         for (line, request) in [
             (r#"{"do":"play"}"#, Request::Play),
             (r#"{"do":"pause"}"#, Request::Pause),
-            (r#"{"do":"silence"}"#, Request::Silence),
             (r#" {"samples": 9, "do": "go on"} "#, Request::GoOn(9)),
             (
                 r#"{"do":"render","to":"/a b.wav"}"#,

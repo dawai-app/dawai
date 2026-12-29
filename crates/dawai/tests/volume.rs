@@ -208,7 +208,7 @@ fn nothing_but_that_request_moves_it() {
     it.ask(960);
     let (mut two, first) = it.window();
     assert_eq!(first, now);
-    for what in ["play", "pause", "play", "silence", "stop_agents"] {
+    for what in ["play", "pause", "play", "stop_agents"] {
         asks(&mut two, json!({"is": what}));
         it.ask(960);
         assert_eq!(it.level(), -30.0, "{what}");

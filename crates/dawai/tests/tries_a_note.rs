@@ -126,7 +126,6 @@ fn a_note_ends_with_its_key_its_window_or_a_pause() {
     for ends in [
         |open: &mut OpenSong| Dawai::lets_go_of_notes(open, 1),
         |open: &mut OpenSong| open.pause().unwrap(),
-        |open: &mut OpenSong| open.silence(),
     ] {
         presses(&mut open, 1).unwrap();
         presses(&mut open, 2).unwrap();

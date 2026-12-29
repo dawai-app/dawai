@@ -142,12 +142,13 @@ impl OpenSong {
 
     /// Puts a song that's ready in place of this one, and keeps what belongs to dawai and not to a song. It's paused.
     /// Look at [`saved`](Self::saved) in the same turn: this one can't be saved after
-    /// this. What still rings of it goes on. `name`: what `by` is called.
+    /// this. What still rings of it fades out in 5 ms: its devices are off the screen, so nobody could turn it down. `name`: what `by` is called.
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
         // If it can't be paused, there's no player to stop.
         let _ = self.pause();
+        self.drops_its_player();
         let Ready { opened, reader, at } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
@@ -169,6 +170,7 @@ impl OpenSong {
             measurements.forget();
         }
         self.cant_play = old.cant_play;
+        self.leaves = old.leaves.take();
         self.late = old.late;
         self.is_seen = old.is_seen;
         self.called = std::mem::take(&mut old.called);
