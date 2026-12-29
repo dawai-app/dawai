@@ -217,6 +217,7 @@ test("exports go to the folder that was chosen, until Use Exports", async () => 
   await page.getByText("0:04. In Bounces.").waitFor();
   // Also in another song.
   await pretend(page, (p) => { p.opens("Night song"); });
+  await page.waitForFunction(() => document.title === "Night song"); // it closes the form, so wait until it's there
   await answered(page);
   await loudness(page);
   // And for the next one, until Use Exports.
