@@ -53,6 +53,13 @@ fn own(open: &OpenSong, name: &str, part: Part) -> Id {
     records.own_node(track, part).unwrap()
 }
 
+/// The first device of this sort in the song.
+fn device(open: &OpenSong, is: &'static str) -> Id {
+    let mut nodes = open.stage().song().records().of(Kind::Node);
+    let found = nodes.find(|(_, node)| node.get("is") == Some(&is.into()));
+    found.unwrap().0
+}
+
 /// Plays on for so many seconds, or until it has stopped. Gives what was heard, and says whether it stopped.
 fn goes(open: &mut OpenSong, seconds: f64) -> (Vec<[f32; 2]>, bool) {
     let most = (seconds * f64::from(RATE)) as usize;
@@ -164,10 +171,7 @@ fn an_echo_that_never_dies_away_plays_on() {
     open.play().unwrap();
     plays_on(&mut open, 20.0);
     // Turned down, it dies away, and then the song ends.
-    let records = open.stage().song().records();
-    let mut nodes = records.of(Kind::Node);
-    let echo = nodes.find(|(_, node)| node.get("is") == Some(&"echo".into()));
-    let echo = echo.unwrap().0;
+    let echo = device(&open, "echo");
     let down = Step::set(echo, "set.feedback", 0.0);
     open.edit(vec![down], person()).unwrap();
     ends(&mut open);
@@ -312,10 +316,7 @@ fn a_hand_on_a_knob_and_a_key_that_is_held_hold_it_up() {
 fn what_was_recorded_is_kept() {
     let recorded = |pauses: bool| {
         let mut open = open();
-        let records = open.stage().song().records();
-        let mut nodes = records.of(Kind::Node);
-        let filter = nodes.find(|(_, node)| node.get("is") == Some(&"filter".into()));
-        let filter = filter.unwrap().0;
+        let filter = device(&open, "filter");
         let turned = |to: f64| vec![Step::set(filter, "set.cutoff", to)];
         let drag = || person().in_group("a drag");
         open.play().unwrap();
