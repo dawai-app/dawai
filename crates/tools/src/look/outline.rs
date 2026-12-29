@@ -273,7 +273,21 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     let at = bars.place(room.at);
     let playing = match room.is_playing {
         true => format!("Playing, at {at}"),
-        false => format!("Not playing. It would start at {at}"),
+        // Where it stands is only worth a word if Play begins elsewhere.
+        false => {
+            let begins = room.stage.play_begins_at();
+            let place = bars.place(begins);
+            let marker = match begins == room.stage.play_marker() {
+                true => ", the person's play marker",
+                false => "", // the marker is after the end
+            };
+            match place == at {
+                true => format!("Not playing. It would start at {at}"),
+                false => {
+                    format!("Not playing. It stands at {at}, and would start at {place}{marker}")
+                }
+            }
+        }
     };
     let mut lines = vec![
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),

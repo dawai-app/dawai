@@ -6,7 +6,9 @@ The person hears what you play, at once. So `hear` what's new before you start t
 cue {"me": "your name", "do": [{"play": "2|1"}]}
 cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
 
-The song stops at its end and stands there. A launched clip, a player on the song or on a setting, or bars that go round keep it playing. A change that's waiting doesn't. After that, `play` begins at the start of the song. Your next reply says that it came to its end.
+`{"play": true}` begins at the play marker, which the person sets and you can't: `look` says where that is. Launched clips begin at their top with it. With a place, such as `{"play": "17|1"}`, it begins there, and the marker and the clips stay as they were.
+
+The song stops at its end and stands there. If the marker is there too, `play` begins at the start of the song. A launched clip, a player on the song or on a setting, or bars that go round keep it playing. A change that's waiting doesn't. Your next reply says that it came to its end.
 
 After a stop, echoes ring on. If one doesn't fade, or gets louder, send `{"stop": true}` once more when the song stands still. That cuts everything that rings, and the next play has none of it. The song stays as it is, so if the sound shouldn't grow like that again, turn down that echo's `feedback` before you play.
 
