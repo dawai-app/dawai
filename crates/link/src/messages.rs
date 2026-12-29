@@ -1488,7 +1488,7 @@ impl Answer {
                 json!({"is": "answer", "ask": ask, "export": number})
             }
             SongsWent::NoSuchFolder => {
-                let wrong = "dawai doesn't know that folder any more";
+                let wrong = "That folder isn't known any more";
                 let mut refused = plain(ask, wrong, Some("Choose it again"));
                 refused["why"] = why(Why::NotThere).into();
                 refused["field"] = "folder".into();

@@ -307,7 +307,7 @@ impl Exporter for FromSong {
             None => Goes::InExports(folders::ours(&songs)?),
             Some(number) => {
                 let picked = folders.and_then(|folders| folders.for_exports(number));
-                Goes::Picked(picked.ok_or("dawai doesn't know that folder any more")?)
+                Goes::Picked(picked.ok_or("that folder isn't known any more")?)
             }
         };
         let export = exports.begin(ToExport {

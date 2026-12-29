@@ -1,1 +1,1 @@
-{"is": "refused", "ask": 22, "wrong": "dawai doesn't know that folder any more", "fix": "Choose it again", "why": "not_there", "field": "folder"}
+{"is": "refused", "ask": 22, "wrong": "That folder isn't known any more", "fix": "Choose it again", "why": "not_there", "field": "folder"}
