@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- A section and a track can have the same name. For an agent the bare name means the track, and the section is written as `section@9`. ([#2095](https://github.com/dawai-app/dawai/pull/2095))
+- An agent can set where a song ends, and nothing after that point is played. Until then a song ends where its last clip does. ([#2087](https://github.com/dawai-app/dawai/pull/2087))
 - When an agent starts the music, it's heard, like a person's Play. "Unmute" and "Stay quiet" are gone, and a notice says when an agent started or stopped the music. ([#2091](https://github.com/dawai-app/dawai/pull/2091))
 - For building dawai: our own test runs start with a silence of their own, so they never open the Mac's sound device. Nothing a person hears changes. ([#2069](https://github.com/dawai-app/dawai/pull/2069))
 - An agent that tries to draw a curve on a switch is told the switch can't take one, and pointed to the mix of its device instead. ([#2088](https://github.com/dawai-app/dawai/pull/2088))
