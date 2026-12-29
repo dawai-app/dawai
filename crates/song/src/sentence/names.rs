@@ -471,7 +471,9 @@ impl<'a> Sides<'a> {
             (Kind::Point | Kind::Note, "at", Value::Time(at)) => {
                 self.place_in(side, self.clip_of(side, id), *at)
             }
-            (_, "at", Value::Time(at)) => self.bar(side, *at),
+            (_, "at", Value::Time(at)) | (Kind::Song, "end", Value::Time(at)) => {
+                self.bar(side, *at)
+            }
             (kind, _, Value::Time(length)) => {
                 let clip = if kind == Kind::Clip {
                     Some(id)

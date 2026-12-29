@@ -352,6 +352,10 @@ impl SongDraft<'_> {
                     draft.trim(clip, span.at, at)?;
                 }
             }
+            // What stands exactly there moves too, as a section would.
+            if let Some(end) = draft.records().set_end().filter(|end| end.0 >= at) {
+                draft.step(Step::set(Id::SONG, "end", Ticks(end.0 + long)))?;
+            }
             Ok(((), Deed::MovedBars(moved)))
         })
     }
@@ -419,6 +423,14 @@ impl SongDraft<'_> {
                 if span.at >= until {
                     draft.goes_to(clip, span.at - (until - from))?;
                 }
+            }
+            // One that was in these bars is at the join. A song can't end at its start, so there it's gone.
+            if let Some(end) = draft.records().set_end().filter(|end| end.0 > from) {
+                let end = (end.0 - (until - from)).max(from);
+                draft.step(match end {
+                    0 => Step::clear(Id::SONG, "end"),
+                    end => Step::set(Id::SONG, "end", Ticks(end)),
+                })?;
             }
             Ok(((), Deed::MovedBars(moved)))
         })
@@ -654,7 +666,9 @@ impl SongDraft<'_> {
         {
             // A section goes on until the next one or the song's end. If all of it was in these bars, it goes with them.
             let mut clips = self.on_all_timelines().into_iter();
-            let goes_on = !after.is_empty() || clips.any(|(_, clip)| clip.until > until);
+            let ends_later = self.records().set_end().is_some_and(|end| end.0 > until);
+            let goes_on =
+                !after.is_empty() || ends_later || clips.any(|(_, clip)| clip.until > until);
             if kind == Kind::Signature || goes_on {
                 self.goes_to(in_force, from)?;
             } else {

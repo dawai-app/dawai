@@ -581,6 +581,36 @@ fn every_change_says_what_it_did() {
     }
 }
 
+/// At the start of the examples it's 4/4.
+#[test]
+fn a_change_of_the_songs_end_says_where_it_is() {
+    let mut told = song();
+    for (steps, title, line) in [
+        (
+            "set song end=256q",
+            "set the song's end to bar 65",
+            "Song end: nothing → bar 65",
+        ),
+        (
+            "set song end=288q",
+            "moved the song's end from bar 65 to bar 73",
+            "Song end: bar 65 → bar 73",
+        ),
+        (
+            "set song end=290q",
+            "moved the song's end from bar 73 to bar 73, beat 3",
+            "Song end: bar 73 → bar 73, beat 3",
+        ),
+        (
+            "clear song end",
+            "removed the song's end",
+            "Song end: bar 73, beat 3 → nothing",
+        ),
+    ] {
+        assert_eq!(told.told(steps), [title, line]);
+    }
+}
+
 #[test]
 fn an_undo_says_what_it_undid_and_what_is_back() {
     let mut told = song();

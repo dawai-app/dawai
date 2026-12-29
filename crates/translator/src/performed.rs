@@ -10,7 +10,7 @@ use time::Ticks;
 
 /// A line is a curve that begins once and never comes round again. So this is longer than anyone plays, and still leaves room to
 /// add to it.
-const NEVER_AGAIN: Ticks = Ticks(1 << 60);
+pub(crate) const NEVER_AGAIN: Ticks = Ticks(1 << 60);
 
 /// What's performed beside the song. An empty one is the song by itself, as it's exported.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -170,6 +170,7 @@ fn gives_a_value(fact: &Fact, on: &On) -> bool {
                 Kind::Node => field.starts_with("set.") || field == "on" || field == "tempo",
                 Kind::Cable => field == "amount" || field == "tap",
                 Kind::Tempo => field == "bpm",
+                Kind::Song => field == "end",
                 _ => false,
             }
 }

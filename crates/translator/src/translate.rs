@@ -2,7 +2,7 @@
 use crate::clips::{Plays, Span, notes, spans};
 use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
-use crate::performed::{Given, Performed};
+use crate::performed::{Given, NEVER_AGAIN, Performed};
 use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
@@ -285,6 +285,11 @@ impl Work<'_> {
         let value = value.transpose()?;
         let along = curves.iter().filter(|curve| curve.of.id == setting.id);
         let curve = set_along(along, value.unwrap_or(setting.start));
+        let end = self.records.set_end();
+        let curve = curve.map(|curve| match end {
+            Some(end) => stays_after(setting, curve, end),
+            None => curve,
+        });
         let own = curve.map(Set::Curve).or(value.map(Set::Still));
         Ok(self.performed.in_first_loops(id, setting, own))
     }
@@ -404,6 +409,36 @@ fn set_along<'a>(curves: impl Iterator<Item = &'a Along>, stored: f32) -> Option
         points: arrangement.unwrap_or_else(still),
         patterns,
     })
+}
+
+/// The arrangement's automation up to an end that's set for the song, and from there on the value it has come to. The clips' own
+/// ends with them. A launched clip's goes on: it goes by the running clock, and as long as it plays the arrangement's isn't heard.
+fn stays_after(of: &Setting, mut curve: Curve, end: Ticks) -> Curve {
+    let goes_on = curve.points.last().is_some_and(|last| last.at >= end);
+    let is_launched = (curve.patterns.iter()).any(|one| one.counts == Clock::Running);
+    if !goes_on || is_launched {
+        return curve;
+    }
+    let arrangement = Set::Curve(Curve {
+        points: curve.points.clone(),
+        patterns: vec![],
+    });
+    // It goes over the points and leaves them as they are, so up to the end not one sample is different.
+    if let Some(value) = engine::value_before(of, &arrangement, end, end) {
+        curve.patterns.push(CurvePattern {
+            counts: Clock::Song,
+            from: end,
+            to: None,
+            round: NEVER_AGAIN,
+            into: Ticks(0),
+            points: Arc::from([Point {
+                at: Ticks(0),
+                value,
+                then: Then::Hold,
+            }]),
+        });
+    }
+    curve
 }
 
 /// The tracks that something leaves from before their mute.

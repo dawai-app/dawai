@@ -115,9 +115,9 @@ pub(crate) fn spans(records: &Records, track: Id, plays: Plays) -> Vec<Span> {
         let into = Ticks(at(record, "from")?.0.rem_euclid(round.0));
         let (counts, from, to) = match from {
             Some(since) => (Clock::Running, since, None),
+            // One that goes on past an end that's set for the song is cut there, as if it ended there itself.
             None => {
-                let from = at(record, "at")?;
-                let to = Ticks(from.0 + at(record, "for")?.0);
+                let (from, to) = records.plays_at(clip)?;
                 (Clock::Song, from, Some(to))
             }
         };

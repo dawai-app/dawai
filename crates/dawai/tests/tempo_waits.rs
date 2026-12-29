@@ -129,7 +129,7 @@ impl Tried {
         let mut told = Dawai::waits(&self.open).into_iter();
         let told = told.find(|one| (one.id, &*one.field) == (id, field));
         let song = self.open.stage().song().records();
-        let is = told.map(|one| one.is).or(song.value(id, field));
+        let is = told.and_then(|one| one.is).or(song.value(id, field));
         is.unwrap().number().unwrap()
     }
 

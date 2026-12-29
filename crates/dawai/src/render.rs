@@ -46,7 +46,7 @@ pub struct Render {
 /// What's played, and what's listened to beside the final mix.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// All of the timeline from its start, and on until what rings has died away: 2 to 30 seconds after the last clip.
+    /// All of the timeline from its start to the song's end, and on until what rings has died away: 2 to 30 seconds after it.
     Song,
     /// From one place on the timeline to before another, as when a person presses Play a little before it. That's what a
     /// render of the whole song has there too, except for what depends on where playing began: how far a Free LFO is in its
@@ -302,7 +302,7 @@ impl Render {
         let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {
             What::Song => {
-                let clips = sample(end(&self.song)) as usize;
+                let clips = sample(self.song.ends_at().unwrap_or_default()) as usize;
                 (
                     Ticks(0),
                     Ticks(0),
@@ -592,7 +592,7 @@ impl Rendering {
 }
 
 /// The song with nothing to play but this note, at its very start. Its automation goes too: at bar 1 it could hold a setting
-/// where nobody who asks for a note expects it.
+/// where nobody who asks for a note expects it. So does an end that's set for the song, which would cut the note short.
 fn with_only(
     song: Records,
     track: Id,
@@ -605,6 +605,9 @@ fn with_only(
     let curves = of(Kind::Curve).filter(|(_, curve)| curve.get("in").is_none());
     let gone = clips.chain(curves.map(|(id, _)| id));
     let mut steps: Vec<Step> = gone.map(Step::Remove).collect();
+    if song.set_end().is_some() {
+        steps.push(Step::clear(Id::SONG, "end"));
+    }
     let newest = song.iter().map(|(id, _)| id.number()).max();
     let newest = newest.unwrap_or_default();
     let clip = Id::new(Kind::Clip, newest + 1);
@@ -628,15 +631,6 @@ fn with_only(
     let song = song.with(steps).map_err(|no| no.to_string())?;
     song.check().map_err(|no| no.to_string())?;
     Ok(song)
-}
-
-/// Where the last clip on the timeline ends.
-fn end(song: &Records) -> Ticks {
-    let ends = song.of(Kind::Clip).filter_map(|(_, clip)| {
-        let time = |field| clip.get(field).and_then(song::Value::time);
-        Some(Ticks(time("at")?.0 + time("for")?.0))
-    });
-    ends.max().unwrap_or_default()
 }
 
 /// For each cable into Master: the track it comes from, and the engine's node its sound comes from.

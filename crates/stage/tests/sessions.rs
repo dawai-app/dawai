@@ -2,7 +2,7 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 10 in the quick check, 68 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 85 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, Launched, is_silent, time_map};
@@ -82,8 +82,9 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 573, in `FOUND`, has them.
-    let total = run(FOUND.into_iter().chain(seeds(70)));
+    // Two edits that each need the other are rare. 573, in `FOUND`, has them. And in 77 a player's loop isn't there in time. That
+    // one can't be in `FOUND`: those have no players.
+    let total = run(FOUND.into_iter().chain(seeds(77)));
     for what in [
         "agents stopped, with edits waiting",
         "agents stopped, and an edit stayed",

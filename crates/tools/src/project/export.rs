@@ -242,12 +242,9 @@ fn ready(
             "Leave \"bars\" out for the whole song, or use fewer",
         )));
     }
-    let time = |clip: &song::Record, field| clip.get(field).and_then(song::Value::time);
-    let clips_end = records
-        .of(Kind::Clip)
-        .filter_map(|(_, clip)| Some(time(clip, "at")?.0 + time(clip, "for")?.0))
-        .max();
-    let Some(clips_end) = clips_end else {
+    // An end that's set doesn't make an empty timeline into a song.
+    let ends = records.last_clip_ends().and(records.ends_at());
+    let Some(song_ends) = ends else {
         return Err(Refusal::new(
             "There's nothing on the timeline, so there's nothing to export",
             "Put a clip on it with \"at\"",
@@ -271,7 +268,7 @@ fn ready(
         .into());
     }
     let from = stretch.map_or(Ticks(0), |(from, _)| from);
-    let (first, last) = some.unwrap_or_else(|| (1, names.bars().bar(Ticks(clips_end - 1))));
+    let (first, last) = some.unwrap_or_else(|| (1, names.bars().bar(Ticks(song_ends.0 - 1))));
     // A whole song with more bars than `bar_ends` counts gets no line about silent ones: it would be about some of them.
     // Which bars are silent isn't said for stems.
     let ends = match last - first < MOST_BARS && !stems {

@@ -2571,12 +2571,11 @@ impl OpenSong {
         let playing = self.stage.performed(Ticks(0)).tracks;
         let clips = self.stage.sound().of(Kind::Clip);
         let place = clips.filter_map(|(id, clip)| {
-            let time = |field| clip.get(field).and_then(Value::time);
             let plays = playing.get(&clip.owner()?).copied().unwrap_or_default();
             match plays {
                 Plays::Timeline => {
-                    let from = time("at")?;
-                    Some((id, from, Ticks(from.0 + time("for")?.0)))
+                    let (from, to) = self.stage.sound().plays_at(id)?;
+                    Some((id, from, to))
                 }
                 Plays::Clip { clip, .. } if clip == id => {
                     Some((id, Ticks(i64::MIN), Ticks(i64::MAX)))
@@ -3329,7 +3328,11 @@ fn can_be_heard(sound: &Records, fact: &Fact) -> bool {
         let mut racks = [was, now].into_iter().flatten().filter_map(Value::id);
         return racks.any(|rack| sound.value(rack, "on").is_some());
     }
-    let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
+    if fact.id().kind() == Kind::Song {
+        // Nothing on the timeline plays after its end.
+        return matches!(fact, Fact::Set { field, .. } if field.to_string() == "end");
+    }
+    let silent = [Kind::Section, Kind::Row].contains(&fact.id().kind());
     let words = |field: &str| ["name", "colour", "pinned"].contains(&field);
     !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
 }

@@ -258,11 +258,18 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     }
     let key = song.get(Id::SONG).and_then(|song| song.get("key")?.text());
     about.push(key.map_or("no key set".into(), str::to_string));
-    let end = end_of_song(reading);
-    let end = match end {
-        Ticks(0) => "Its timeline is empty".into(),
-        end => format!("Its last clip ends at {}", bars.place(end)),
+    let last = song.last_clip_ends();
+    let mut end = match last {
+        None => "Its timeline is empty".into(),
+        Some(last) => format!("Its last clip ends at {}", bars.place(last)),
     };
+    if let Some(set) = song.set_end() {
+        let cut = match last > Some(set) {
+            true => ", and nothing on the timeline is heard after that",
+            false => "",
+        };
+        end = format!("Its end is set at {}{cut}. {end}", bars.place(set));
+    }
     let at = bars.place(room.at);
     let playing = match room.is_playing {
         true => format!("Playing, at {at}"),
@@ -493,12 +500,6 @@ pub fn time_change(reading: &Reading, id: Id) -> String {
     let glides = field("then").as_ref().and_then(Value::text) == Some("line");
     let glides = if glides { " gliding to the next" } else { "" };
     format!("{} bpm{glides}", shown("bpm"))
-}
-
-fn end_of_song(reading: &Reading) -> Ticks {
-    let clips = reading.song.of(Kind::Clip).map(|(id, _)| id);
-    let ends = clips.filter_map(|id| ends(reading, id));
-    ends.max().unwrap_or_default()
 }
 
 /// Where a clip on the timeline ends.

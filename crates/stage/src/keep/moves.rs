@@ -443,7 +443,7 @@ fn give_the_same(of: &Setting, (one, other): (&[Timed], &[Timed]), (from, to): (
     )
 }
 
-fn value_at(of: &Setting, points: &[Timed], at: i64) -> Option<Value> {
+pub(super) fn value_at(of: &Setting, points: &[Timed], at: i64) -> Option<Value> {
     let next = points.partition_point(|point| point.at.0 <= at);
     let Some(from) = next.checked_sub(1).map(|n| &points[n]) else {
         return points.first().map(|first| first.value.clone());

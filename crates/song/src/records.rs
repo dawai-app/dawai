@@ -186,6 +186,13 @@ pub fn numbered(name: &str) -> impl Iterator<Item = String> {
     std::iter::once(name.to_string()).chain(more)
 }
 
+/// Where a clip begins and ends on the timeline, if it's there.
+fn placed(clip: &Record) -> Option<(Ticks, Ticks)> {
+    let time = |field| clip.get(field).and_then(Value::time);
+    let (at, long) = (time("at")?, time("for")?);
+    Some((at, Ticks(at.0.saturating_add(long.0))))
+}
+
 /// Two names are the same to a person if this is: `growl` is Growl.
 pub fn plain_name(name: &str) -> String {
     name.replace('\u{a0}', " ").trim().to_lowercase()
@@ -390,6 +397,38 @@ impl Records {
     /// What it's called, for the kinds that have a name.
     pub fn name(&self, id: Id) -> Option<&str> {
         self.get(id)?.get("name")?.text()
+    }
+
+    /// Where the song ends, for playing, exporting and measuring: where a person or an agent has set it, or else where the last
+    /// clip on the timeline does. Nothing if there's neither. **Whoever needs the song's end asks this.**
+    pub fn ends_at(&self) -> Option<Ticks> {
+        self.set_end().or_else(|| self.last_clip_ends())
+    }
+
+    /// The end that somebody has set. Nothing on the timeline plays after it: see [`Records::plays_at`].
+    pub fn set_end(&self) -> Option<Ticks> {
+        self.get(Id::SONG)?.get("end")?.time()
+    }
+
+    /// Where the last clip on the timeline ends, wherever the song does.
+    pub fn last_clip_ends(&self) -> Option<Ticks> {
+        let clips = self.of(Kind::Clip);
+        clips.filter_map(|(_, clip)| Some(placed(clip)?.1)).max()
+    }
+
+    /// From where to where a clip on the timeline plays: up to its own end, or the song's if that's set earlier. Nothing for one
+    /// in the grid, and for one that begins after the song's end.
+    pub fn plays_at(&self, clip: Id) -> Option<(Ticks, Ticks)> {
+        let (from, to) = placed(self.get(clip)?)?;
+        let to = self.set_end().map_or(to, |end| end.min(to));
+        (from < to).then_some((from, to))
+    }
+
+    /// Whether a clip is on the timeline, and nothing of it is heard there because the song ends before it.
+    pub fn is_after_the_end(&self, clip: Id) -> bool {
+        let placed = self.get(clip).and_then(placed);
+        let end = self.set_end();
+        placed.zip(end).is_some_and(|((from, _), end)| from >= end)
     }
 
     /// What a field holds, or for a setting nobody has set, its starting value.

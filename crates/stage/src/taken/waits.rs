@@ -1,5 +1,5 @@
-//! What's heard of a switch, a choice, a box that's on or off, where a send is taken, a tempo, or how far a macro moves the tempo,
-//! while an edit waits to set it. A setting that's a number, and a cable's amount, have [`Stage::moving`].
+//! What's heard of a switch, a choice, a box that's on or off, where a send is taken, a tempo, how far a macro moves the tempo, or
+//! where the song ends, while an edit waits to set it. A setting that's a number, and a cable's amount, have [`Stage::moving`].
 use super::{has_curve, setting};
 use crate::Stage;
 use song::{Fact, Hold, Id, Kind, Records, Value};
@@ -10,19 +10,20 @@ use time::Ticks;
 /// One field that an edit still waits to set to something else than what's heard.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Waits {
-    /// A node, a cable or a tempo.
+    /// A node, a cable, a tempo or the song.
     pub id: Id,
-    /// As the song calls it: `set.mute`, `on`, `tempo`, `tap` or `bpm`.
+    /// As the song calls it: `set.mute`, `on`, `tempo`, `tap`, `bpm` or `end`.
     pub field: String,
-    /// What's heard. It's the starting value if nobody has set it.
-    pub is: Value,
+    /// What's heard. It's the starting value if nobody has set it. Nothing for a song without an end that's set, and only there.
+    pub is: Option<Value>,
     /// The edit that sets it to something else first.
     pub edit: u64,
-    pub to: Value,
+    /// Nothing if it takes the song's end away.
+    pub to: Option<Value>,
 }
 
-/// What this holds. Nothing if it's no such field.
-fn holds(records: &Records, id: Id, field: &str) -> Option<Value> {
+/// What this holds, which only for the song's end can be nothing. `None` if it's no such field.
+fn holds(records: &Records, id: Id, field: &str) -> Option<Option<Value>> {
     let is_one = match (id.kind(), field.strip_prefix("set.")) {
         (Kind::Node, Some(name)) => {
             let setting = setting(records, id, name)?;
@@ -31,9 +32,11 @@ fn holds(records: &Records, id: Id, field: &str) -> Option<Value> {
         (Kind::Node, None) => ["on", "tempo"].contains(&field),
         (Kind::Tempo, None) => field == "bpm",
         (Kind::Cable, None) => field == "tap",
+        (Kind::Song, None) => field == "end",
         _ => false,
     };
-    is_one.then(|| records.value(id, field)).flatten()
+    let value = is_one.then(|| records.value(id, field))?;
+    (value.is_some() || id == Id::SONG).then_some(value)
 }
 
 impl Stage {
@@ -54,7 +57,7 @@ impl Stage {
             let mut own = BTreeMap::new();
             for fact in self
                 .landing
-                .still_to_do_to(&[Kind::Node, Kind::Cable, Kind::Tempo], edit)
+                .still_to_do_to(&[Kind::Node, Kind::Cable, Kind::Tempo, Kind::Song], edit)
             {
                 if let Fact::Set { id, field, now, .. } = fact {
                     own.insert((*id, field.to_string()), now);
@@ -75,7 +78,8 @@ impl Stage {
                     }
                 }
                 let start = || setting(sound, id, name?)?.start.clone();
-                let Some(to) = now.clone().or_else(start) else {
+                let to = now.clone().or_else(start);
+                if to.is_none() && id != Id::SONG {
                     continue; // a send that will come from a node, which has no such places, or a macro that won't move the tempo any more
                 };
                 let (last, found) = all.entry((id, field.clone())).or_insert((None, None));

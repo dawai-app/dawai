@@ -203,6 +203,8 @@ impl OpenSong {
     /// While the song stands still, something has landed. Notes and clips make no difference to a note that's tried.
     pub(super) fn falls_behind(&mut self, landed: &Landed) {
         let through = [
+            // Where the song ends, automation stays.
+            Kind::Song,
             Kind::Track,
             Kind::Node,
             Kind::Entry,

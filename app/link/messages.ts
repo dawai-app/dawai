@@ -768,9 +768,9 @@ export interface FoundPush { push: number; loudness: number; reached: boolean; e
  *  mix, though it may well play. */
 export interface Measured { loudness: number | null; peak: number | null; over: number; balance: (number | null)[]; tracks: MeasuredTrack[]; clashes?: Clash[] }
 export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; goes_nowhere?: true; silent?: SilentTrack }
-/** `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
+/** `after_the_end`: the song has an end that's set, and it's before what the track has there. `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
  *  for any of its notes. `not_loaded`: it has, and none of those can be heard now. `NotLoaded` says why. */
-export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "not_loaded" | "unclear";
+export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "after_the_end" | "no_notes" | "outside_boxes" | "no_recording" | "not_loaded" | "unclear";
 export interface Clash { tracks: [Id, Id]; hz: { from: number; to: number }; at: { from: number; to: number }[] }
 /** Sent when it differs from what was sent last, `done` in whole hundredths. */
 export interface MeasuringNow { is: "measuring"; measuring: Measuring | FindingPush | null }
@@ -967,12 +967,12 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  silent, when something in `moving`, `movers` or `waits` is different from what the window knows, and when `clipped` is.
  *  `waits`: what isn't a number and a change still waits to set, by the field's own name in the song: `set.mute` and any other
  *  switch or choice of a node, `on` for whether it's on, and a cable's `tap`. Two numbers too, in quarter notes a minute: a tempo's `bpm`,
- *  also while something else has the tempo, and a node's `tempo`, for how far a macro moves it. The song has the new value already. A setting that a hand, a
+ *  also while something else has the tempo, and a node's `tempo`, for how far a macro moves it. And under `song` its `end`, a place in quarter notes: `null` on either side is that none is set. The song has the new value already. A setting that a hand, a
  *  ramp or a player has, or that has a curve anywhere, isn't there. Whoever sets it to the value the song has already makes a change
  *  all the same: that's heard at once, and undoing it lets the other one wait again. */
 export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; readings?: Record<string, Record<string, [number, number]>>; swings?: Record<string, Record<string, [number, number]>>; clipped: number; loud?: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>>; waits?: Record<string, Record<string, WaitsFor>> }
 /** `is`: what's heard. `next`: the first change that sets it to something else, by its number in `waiting`, and to what. */
-export interface WaitsFor { is: boolean | string | number; next: { change: number; to: boolean | string | number } }
+export interface WaitsFor { is: boolean | string | number | null; next: { change: number; to: boolean | string | number | null } }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two.

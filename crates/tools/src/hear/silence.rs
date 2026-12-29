@@ -23,6 +23,8 @@ pub enum Silence {
     /// Nothing on it plays its notes.
     NoNotesBox,
     NoClip,
+    /// What it has there is after an end that's set for the song.
+    AfterTheEnd,
     /// Its clips have no notes there, or a player gives none.
     NoNotes,
     /// None of its Notes boxes plays any of its notes.
@@ -165,16 +167,28 @@ fn why(
         let Some((from, to)) = stretch else {
             return (Silence::NoNotes, NO_NOTES.into());
         };
+        let clips = timeline(records, track);
         let plays = |clip: &Id| {
-            let time = |field| time_in(records, *clip, field);
-            let (at, long) = (
-                time("at").unwrap_or_default(),
-                time("for").unwrap_or_default(),
-            );
-            at < to && at.0 + long.0 > from.0
+            let its = records.plays_at(*clip);
+            its.is_some_and(|(at, end)| at < to && end > from)
         };
-        return match timeline(records, track).iter().any(plays) {
+        let is_cut = |clip: &Id| {
+            let at = time_in(records, *clip, "at");
+            at.is_some_and(|at| at < to) && records.is_after_the_end(*clip)
+        };
+        let end = records.set_end();
+        return match clips.iter().any(plays) {
             true => (Silence::NoNotes, NO_NOTES.into()),
+            false if end.is_some_and(|end| end <= from) || clips.iter().any(is_cut) => {
+                let end = names.bars().place(end.unwrap_or_default());
+                let says = format!(
+                    "silent. The song's end is set at {end}, and nothing on the timeline is heard after it"
+                );
+                match stops_before(records, track, (from, to)) {
+                    true => (Silence::AfterTheEnd, format!("{says}. {MAY_RING}")),
+                    false => (Silence::AfterTheEnd, says),
+                }
+            }
             false if stops_before(records, track, (from, to)) => {
                 let says = format!("silent. It has no clip in these bars. {MAY_RING}");
                 (Silence::NoClip, says)
@@ -208,16 +222,10 @@ const MAY_RING: &str = "If something from before should still ring there, start 
 
 /// It has a clip before this stretch, and none in it.
 fn stops_before(records: &Records, track: Id, (from, to): (Ticks, Ticks)) -> bool {
-    let clips = timeline(records, track);
-    let times = |clip: &Id| {
-        let time = |field| time_in(records, *clip, field).unwrap_or_default();
-        (time("at"), time("for"))
-    };
-    let before = clips.iter().any(|clip| times(clip).0 < from);
-    let inside = clips.iter().any(|clip| {
-        let (at, long) = times(clip);
-        at < to && at.0 + long.0 > from.0
-    });
+    let clips = timeline(records, track).into_iter();
+    let plays: Vec<_> = clips.filter_map(|clip| records.plays_at(clip)).collect();
+    let before = plays.iter().any(|(at, _)| *at < from);
+    let inside = plays.iter().any(|(at, end)| *at < to && *end > from);
     before && !inside
 }
 

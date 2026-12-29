@@ -121,7 +121,7 @@ impl Knobs {
         // That's asked first, because an edit can have thousands of others.
         if !matches!(
             id.kind(),
-            Kind::Node | Kind::Rack | Kind::Cable | Kind::Tempo
+            Kind::Node | Kind::Rack | Kind::Cable | Kind::Tempo | Kind::Song
         ) {
             return None;
         }
