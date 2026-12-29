@@ -700,7 +700,7 @@ export class Dawai {
       case "turned_on": return this.#tell({ turnedOn: [...this.#turnedOn(m.turned_on), ...this.#known.turnedOn].slice(0, KEPT) });
       case "beside": {
         const { history } = this.#known, theirs = history.theirs, their = theirs && m.beside.filter((b) => b.by === theirs.who);
-        return this.#tell({ beside: [...m.beside].reverse().concat(this.#known.beside).slice(0, KEPT), ...(their?.length && { history: { ...history, theirs: { ...theirs!, beside: besides(theirs!.beside, their) } } }) });
+        return this.#tell({ beside: [...m.beside].reverse().concat(this.#known.beside).slice(0, history.paged ? MOST : KEPT), ...(their?.length && { history: { ...history, theirs: { ...theirs!, beside: besides(theirs!.beside, their) } } }) });
       }
       case "given": return this.#tell({ given: m.given });
       case "not_loaded": return this.#tell({ notLoaded: m.not_loaded });

@@ -105,6 +105,17 @@ test("a list from anew drops the older pages, and a connection with nothing miss
   assert.equal(edits().length, 200);
 });
 
+test("a page that a list from anew overtook still reads as on its way, so the next is asked for after it", async () => {
+  const { pretend, dawai, history } = await start();
+  const coming = history.older();
+  pretend.number += 1;
+  pretend.whole();
+  const loading = () => songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).paged!.loading;
+  assert.equal(loading(), "older");
+  await coming;
+  assert.equal(loading(), undefined);
+});
+
 test("the menu has you first, then whoever has a line or is here", async () => {
   const { dawai } = await start();
   assert.deepEqual(songOf(dawai.known(), [], new Map(), peopleOf(dawai.known(), new Shapes())).paged!.choices.map((c) => c.name), ["You", "Moss"]);

@@ -338,7 +338,7 @@ function pagedOf(known: Known, who: ReadonlyMap<string, Person>, refused: Readon
   choices.forEach((c, i) => { const same = choices.slice(0, i).filter((x) => x.name.replace(/ \d+$/, "") === c.name).length; if (same) c.name = `${c.name} ${same + 1}`; });
   const lines = theirs ? theirs.lines : known.happened, moreThere = theirs ? theirs.more : !!h.more;
   return { paged: {
-    choices, more: moreThere, ...(h.who !== undefined && { who: h.who }), ...(h.asking && !h.asking.stale && { loading: h.asking.before === undefined ? "first" as const : "older" as const }),
+    choices, more: moreThere, ...(h.who !== undefined && { who: h.who }), ...(h.asking && { loading: h.asking.before === undefined ? "first" as const : "older" as const }),
     ...(theirs && { of: choices.find((c) => c.id === theirs.who) ?? one(theirs.who), theirs: linesOfHistory(known, who, refused, more, theirs.lines, moreThere, theirs.who) }),
     ...(h.failed && { failed: true as const }), ...(moreThere && lines.length >= MOST && { full: true as const }), ...(h.came && { came: h.came }),
   } };
