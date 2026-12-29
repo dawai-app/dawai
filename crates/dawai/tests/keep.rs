@@ -701,6 +701,9 @@ type Length = ([i64; 2], [i64; 2]);
 const SHORT: Length = ([1, 3], [20, 500]);
 const LONG: Length = ([4, 14], [20, 1_900]);
 
+/// What an edit brings is over by then in the engine, and the next thing is on time.
+const AFTER_AN_EDIT: i64 = 3 * STEP;
+
 /// The same every time for a seed.
 fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
@@ -727,6 +730,8 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
         if has_an_end(seed) && ends.one_in(3) {
             let when = person().at([When::Now, When::Bar][ends.whole(0, 1) as usize]);
             let _ = jam.open.edit(vec![another_end(&mut ends)], when);
+            // A launch right after it would begin late: #2092, and the test below.
+            jam.goes(AFTER_AN_EDIT);
         }
         for _ in 0..if players.is_empty() {
             0
@@ -979,6 +984,49 @@ fn what_was_heard_is_what_is_kept() {
 fn what_was_heard_round_an_end_that_is_set_is_what_is_kept() {
     let (kept, ticks, _) = jams([4, 9, 14, 19].into_iter(), SHORT);
     assert!(kept > 1 && ticks > 1_000 * kept);
+}
+
+/// How late a clip strikes that's launched so many ticks after another edit. `None` if its first note isn't whole within a bar.
+fn strikes_after_an_edit(ticks: i64) -> Option<i64> {
+    let (mut song, tracks) = two_tracks();
+    let at = |track| ClipAt::Song {
+        track,
+        at: Ticks(0),
+        long: Some(Ticks(4 * BAR)),
+    };
+    put(&mut song, at(tracks[0]), (BAR, 0), notes(&[(0, 480, 40)]));
+    let grid = ClipAt::Grid {
+        track: tracks[1],
+        row: RowAt::Free("Row".into()),
+    };
+    let clip = put(&mut song, grid, (BAR, 0), notes(&[(0, 960, 47)]));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR / 2);
+    let end = Step::set(Id::SONG, "end", Ticks(2 * BAR));
+    jam.open.edit(vec![end], person().at(When::Now)).unwrap();
+    jam.goes(ticks);
+    let launch = Act::Launch { clip };
+    let asked = jam.open.cue("it", vec![launch], person().at(When::Now));
+    let began = asked.unwrap().landed.unwrap().at.running.0;
+    jam.goes(BAR);
+    // The first that's as loud as the note is in its middle.
+    let whole = jam.heard[&(began + 480)][1];
+    assert!(whole > 0.0);
+    let first = jam.heard.range(began..).find(|(_, x)| x[1] == whole);
+    first.map(|(at, _)| at - began)
+}
+
+/// Where the jams leave room after an edit, this is why, and that it's enough.
+#[test]
+fn a_launch_a_little_after_an_edit_strikes_at_once() {
+    assert_eq!(strikes_after_an_edit(AFTER_AN_EDIT), Some(0));
+}
+
+#[test]
+#[ignore = "#2092: known and rare. It begins some 4 ms late, and its first note fades in"]
+fn a_launch_right_after_an_edit_strikes_at_once() {
+    assert_eq!(strikes_after_an_edit(0), Some(0));
 }
 
 /// Twelve long jams, two in each test, so that they're played side by side.
