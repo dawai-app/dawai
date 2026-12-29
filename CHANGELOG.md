@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- History and notices say the right thing in four places: an undone ungroup counts only the devices, a dropped sound is named, a dropped clip says where it went, and a taken rack name is quoted. ([#2051](https://github.com/dawai-app/dawai/pull/2051))
+- Shift while dragging a knob or level moves from one round value to the next, and Cmd makes fine turns. ([#2050](https://github.com/dawai-app/dawai/pull/2050))
+- For building dawai: a picture test waits for the page to finish updating before comparing, so it stops failing now and then. Tests only. ([#2049](https://github.com/dawai-app/dawai/pull/2049))
 - A compressor, limiter or gate shows how far it turns the sound down: a meter in its panel, a thin bar on its small picture, and the number on the bottom bar. "Gate" says Open or Closed. ([#2046](https://github.com/dawai-app/dawai/pull/2046))
 - The browser is polished: a saved rack's name is cut last, its row has no "Use" (it's in the menu), and a folder's "Look again" fits a narrow window. ([#2040](https://github.com/dawai-app/dawai/pull/2040))
 
