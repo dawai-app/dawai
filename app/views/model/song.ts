@@ -10,7 +10,7 @@ import type { Master, MixerActs } from "./mixer.ts";
 import type { Sample, Sound, FromFolder, FromRack, Given, Tail, BrowserActs } from "./browser.ts";
 import type { Clip, Track, Changed } from "./track.ts";
 import type { PointActs, Automates, FillActs, Hand, Rampable, NotRamped, Band } from "./lanes.ts";
-import type { Here, Change, Event, Way, InSong, Player, Connection } from "./agents.ts";
+import type { Here, Change, Event, Way, InSong, Player, Connection, Paged } from "./agents.ts";
 import type { Apart, LeftOut, Exports, Measurements, Measures } from "./master.ts";
 import type { Place } from "../graph/places.ts";
 
@@ -77,6 +77,7 @@ export interface Song {
   coming: Change[];
   tempoMoved?: MovedTempo;
   happened: Event[];
+  paged?: Paged; // nothing from a dawai that has no older lines of History
   players: Player[];
   playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
@@ -187,6 +188,11 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   launchRow: (row: number | "stop") => void;
   backToSong: (track?: string) => void; // without one, every track
   cancel: (change: string) => void;
+  /** History: whose lines are shown, by their id or everyone's; the next page of older ones; and "Show it" to a line, which may
+   *  have to be loaded first and gives the id of the line it's in, or nothing if it's too far back. */
+  historyOf?: (who?: string) => void;
+  olderHistory?: () => void;
+  showHistory?: (line: string) => Promise<string | undefined>;
   showChange?: (change: string) => void; // in About to land
   showInSong?: (at: InSong) => void;
   undo: (event: string) => void;

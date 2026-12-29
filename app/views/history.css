@@ -1,0 +1,4 @@
+/* History's end, and what's only read out. */
+.history-end { min-height: 1px; }
+.history-end p { margin: 6px 0 0; font-size: var(--text-small); }
+.history-aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

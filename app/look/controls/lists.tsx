@@ -18,22 +18,27 @@ export const Day = ({ children }: { children: ReactNode }) => <li className="day
 /** A list that changes by itself, under its heading. While the pointer or the keyboard is in use there, no row moves: one
  *  that's gone stays, dim, and says `gone`. New ones wait behind a small "3 new" in the heading, where nothing is pushed
  *  down. Ten seconds without a move lets them in. Each row needs a `key`. */
-export function LiveList({ heading, count, action, label, empty, gone, children }: {
+export function LiveList({ heading, count, action, label, empty, gone, of, olderBelow, foot, children }: {
   heading: string;
   count?: number;
   action?: ReactNode; // a small Menu or button
   label?: string; // when the heading isn't enough by itself
   empty: string;
   gone: string | ((key: string) => string); // "No longer waiting". A function: when not all rows go the same way
+  of?: string; // whose rows these are, or what they're of. When it changes, none are held back
+  olderBelow?: boolean; // rows that come below the last one are older ones, so they're shown at once
+  foot?: ReactNode; // under the list
   children?: ReactNode;
 }) {
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
-  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
+  const was = useRef(of), still = held && kept.current.length > 0 && was.current === of, here = new Map(now.map((e) => [e.key, e]));
+  const had = new Set(still ? kept.current.map((k) => k.key) : []), end = still && olderBelow ? now.findLastIndex((e) => had.has(e.key)) : -1;
+  const below = end < 0 ? [] : now.slice(end + 1), fresh = still ? now.filter((e) => e.type !== Day && !had.has(e.key)).length - below.filter((e) => e.type !== Day).length : 0;
   // `Children.toArray` puts its own letters in front of a row's key.
   const says = (e: ReactElement) => (typeof gone === "string" ? gone : gone(e.key!.slice(e.key!.lastIndexOf("$") + 1)));
-  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone: says(k) } : { past: true, when: says(k), actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))) : now;
-  useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
+  const shown = still ? [...kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone: says(k) } : { past: true, when: says(k), actions: [], details: undefined, children: undefined, refusal: undefined, hint: undefined }))), ...below] : now;
+  useLayoutEffect(() => { was.current = of; kept.current = still ? [...kept.current.map((k) => here.get(k.key) ?? k), ...below] : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
   const to = useRef<number>(undefined);
   useEffect(() => {
@@ -52,6 +57,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
         {action}
       </span>}>{heading}</Heading>
       <List label={label ?? heading} empty={empty}>{shown}</List>
+      {foot}
     </div>
   );
 }
