@@ -1,7 +1,6 @@
 //! With the song stopped, a tempo that a person moves is heard at once on whatever still rings (#1174). It's all judged by the sound:
 //! an echo that counts in beats comes round sooner or later.
 use dawai::{Moves, OpenSong, test_song};
-use link::Dawai;
 use song::{By, Id, Kind, Part, Step, Who};
 use stage::{Act, Ask, Long, When};
 use time::Ticks;
