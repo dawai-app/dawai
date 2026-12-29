@@ -134,22 +134,20 @@ fn others_are_asked_first_and_told_after() {
     let said = fern.refused("project", new(false));
     assert!(said.contains("The person and"), "{said}");
 
-    // Whoever listens is never cut off.
+    // Whoever listens is never cut off, whoever started it.
     let ask = window.asks(json!({"is": "play"}));
     window.until(ask);
-    let said = fern.refused("project", new(true));
-    assert!(said.contains("is listening"), "{said}");
-    assert!(!place.at("songs/Rain.dawai").exists());
-    // Once it's stopped the next play is heard, but not in another song: nobody has pressed Play there.
-    fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
-    let said = fern.does("look", json!({}));
-    assert!(said.contains("and the person would hear it"), "{said}");
-
+    for starts in [false, true] {
+        if starts {
+            fern.does("cue", json!({"do": [{"play": true}]}));
+        }
+        let said = fern.refused("project", new(true));
+        assert!(said.contains("This song is playing"), "{said}");
+        assert!(!place.at("songs/Rain.dawai").exists());
+        fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
+    }
     let said = fern.does("project", new(true));
-    assert!(said.contains("silent until the person"), "{said}");
-    let said = fern.does("cue", json!({"do": [{"play": true}]}));
-    assert!(said.contains("with the sound off"), "{said}");
-    fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
+    assert!(said.contains("It isn't playing."), "{said}");
     while window.hear().is_some() {}
     let said = moss.refused("edit", adds("Lost"));
     let told = format!("{} has opened another song, \"Rain\"", fern.name);

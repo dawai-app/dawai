@@ -182,14 +182,6 @@ impl tools::Dawai for OpenSong {
         self.undo(number, ask)
     }
 
-    fn is_wanted(&self) -> bool {
-        self.is_wanted()
-    }
-
-    fn is_wanted_after_a_stop(&self) -> bool {
-        self.is_wanted_after_a_stop()
-    }
-
     fn lets_go(&mut self) -> bool {
         !self.stage().is_playing() && self.lets_go()
     }

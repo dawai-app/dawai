@@ -205,7 +205,7 @@ impl Dawai for Program {
         self.stage.cancel(number, by)
     }
     fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
-        self.stage.stop_agents(by, false)
+        self.stage.stop_agents(by)
     }
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
         self.stage.would_press(press)

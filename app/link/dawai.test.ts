@@ -350,6 +350,17 @@ test("a window that opens later lists what one that was there all along does", a
   assert.deepEqual(early.dawai.known().happened, known);
 });
 
+test("older lines come as they are now, a page at a time, everyone's or one person's", async () => {
+  const line = (edit: number) => ({ change: { edit, who: edit % 2 ? "p1" : "a2", date: 0, bar: 1, title: `did ${edit}`, undoes: [] }, ...(edit === 90 && { undone: { by: 700, who: "p1" } }) });
+  const { pretend, dawai } = await start();
+  pretend.older = { happened: Array.from({ length: 300 }, (_, n) => line(n + 1)), gone: {}, beside: [] };
+  const page = async (what: Asks["older"]) => { const o = await dawai.ask("older", what); return o.is === "done" ? o.older : undefined; };
+  const first = await page({ before: 251 }), rest = await page({ before: first!.happened[0]!.change.edit }), theirs = await page({ who: "a2" });
+  assert.deepEqual([first!.happened.length, first!.more, rest!.happened.length, rest!.more], [200, true, 50, undefined]);
+  assert.deepEqual(first!.happened.find((h) => h.undone), line(90));
+  assert.deepEqual([theirs!.happened.length, theirs!.more], [150, undefined]);
+});
+
 test("an agent's loop goes above what was done before the window opened", async () => {
   const happened = [{ change: { edit: 400, who: "a2", date: 0, bar: 1, title: "changed it", undoes: [] } }], { pretend, dawai } = await start({ happened });
   pretend.looping({ now: { from: 0, to: 16, on: true, by: "a2", switched_by: "a2" } });

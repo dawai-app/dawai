@@ -49,7 +49,7 @@ fn edit(open: &mut OpenSong) {
 #[test]
 fn it_goes_with_the_first_plan_half_a_minute_after_the_last_key() {
     let mut open = open();
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     press(&mut open, 1).unwrap();
     // The song has ended by then, but it plays on. The player lets go of a key after 30 seconds, and the guest stays while it's down.
     plays(&mut open, 40 * SECOND);
@@ -77,7 +77,7 @@ fn it_goes_with_its_player() {
     open.silence();
     plays(&mut open, 480); // it fades in 5 ms
     assert_eq!(plays(&mut open, 4_800), 0.0);
-    open.play_aloud().unwrap();
+    open.play().unwrap();
     assert!(open.guests.plays().is_none());
     // Also if there's another at once, as when an agent plays after a key.
     press(&mut open, 2).unwrap();
@@ -143,7 +143,7 @@ fn one_that_breaks_costs_the_song_nothing() {
     for playing in [false, true] {
         let mut open = open();
         if playing {
-            open.play_aloud().unwrap();
+            open.play().unwrap();
             plays(&mut open, 1_000);
         }
         press(&mut open, 1).unwrap();
@@ -169,7 +169,7 @@ fn one_that_breaks_costs_the_song_nothing() {
             Dawai::try_note(&mut open, (1, 2), note).unwrap();
             assert!(plays(&mut open, SECOND) > 0.005);
             Dawai::let_go_note(&mut open, (1, 2));
-            open.play_aloud().unwrap();
+            open.play().unwrap();
             assert!(plays(&mut open, SECOND) > 0.01);
         }
         assert_eq!(player(&open), had, "the song kept its player");
@@ -189,7 +189,7 @@ fn another_sound_is_heard_right_after_one_that_broke() {
     for playing in [false, true] {
         let mut open = open();
         if playing {
-            open.play_aloud().unwrap();
+            open.play().unwrap();
         }
         press(&mut open, 1).unwrap();
         breaks(&mut open);
@@ -207,7 +207,7 @@ fn another_sound_is_heard_right_after_one_that_broke() {
 fn a_press_right_before_a_stop_is_never_heard_later() {
     let to_the_stop = || {
         let mut open = open();
-        open.play_aloud().unwrap();
+        open.play().unwrap();
         plays(&mut open, 1_000); // right at the start of a bar, that bar would count
         let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::Bar);
         open.cue("stop", vec![Act::Stop], ask).unwrap();
@@ -241,7 +241,7 @@ fn a_press_right_before_a_stop_is_never_heard_later() {
             assert!(!open.stage.is_playing());
             assert!(!open.owes_a_key(), "{before}0 before the stop");
             open.jump(time::Ticks(0)).unwrap();
-            open.play_aloud().unwrap();
+            open.play().unwrap();
             hear(&mut open, SECOND)
         });
         let pairs = next[0].iter().zip(&next[1]);

@@ -18,7 +18,7 @@ export const volumeText = (db: State["db"]) => (db === "off" ? "Off" : db >= 0 ?
 
 const HELP = "Your listening volume, not exported";
 /** Why it can't be moved, in a word where the number stands, and what's said on pointing at it. */
-const why = (v: State) => (v.muted ? { word: "Muted", help: "Started muted: to hear it, start dawai without --muted." }
+const why = (v: State) => (v.muted ? { word: "Muted", help: "Started muted: to hear it, start dawai with --aloud." }
   : v.noSound ? { word: "No sound", help: "dawai has no sound on this Mac, so there’s nothing to turn up." } : undefined);
 
 /** The speaker and the level. With no room in the top bar the speaker alone stays, and opens the level in a panel. */

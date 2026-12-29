@@ -173,7 +173,7 @@ export interface Asks {
   /** A clip of the grid plays round and round on its track, in place of what the track played, or every clip of a row does.
    *  While the song plays it begins on the next bar line, unless `when` says another moment. While nothing plays it starts the
    *  music, from the start of the bar the song stands in, or of the bars that go round if that's later. That counts as the
-   *  person's Play, so it's heard. If the song plays with the sound off, the sound comes on at once. */
+   *  person's Play. */
   launch: ({ clip: Id } | { row: Id }) & { when?: Moment };
   /** A track plays nothing, neither its timeline nor a clip, or `all` of them do. On the next bar line while the song plays,
    *  unless `when` says another moment, and at once while nothing plays. The music goes on: `pause` stops that. */
@@ -217,7 +217,7 @@ export interface Asks {
   /** A person presses a key: this note is heard now through its track, also while the song is stopped, which then stays where it is. It's
    *  never in the song, the log or undo. `pitch` is 0 to 127, where 60 is middle C, and `velocity` 1 to 127. `note` is a whole number of the window's own.
    *  It's held until `let_go_note` with that number, until the person pauses, or for 30 seconds at most, and dawai lets go by itself for a window that goes away.
-   *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Unmute" comes first. */
+   *  The answer has `silent` if it's known that nobody hears it. */
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
    *  the song's, or one slice of it, which plays up to the next cut, or `in_folder` a sound in a folder that a person picked, by the
@@ -262,6 +262,9 @@ export interface Asks {
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. The answer
    *  has at most 50 instruments (`sound`s among them), 50 effects, 50 samples and 50 of the rest. */
   find: { for: string; kind?: FoundKind };
+  /** Older lines for History than those in `whole`: the newest 200 from before the change `before`, which is the oldest that the
+   *  window has, or the newest there are without it. With `who`, by their id, only theirs. The answer has them in `older`. */
+  older: { before?: number; who?: string };
   /** What a Keep would do. Nothing changes, and no number is used. */
   would_keep: Keeping;
   /** Makes clips of the bars that were heard. It's one edit, answered like one. */
@@ -488,11 +491,9 @@ export interface Looping {
 export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
- *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
- *  "Unmute", since they last paused. And `by`: who started it last, or turned its sound on, if that's known. While
- *  nothing plays, `would_be_heard`: if an agent starts it, it's heard, because the person had pressed Play. And `stopped_by`: the
- *  agent that stopped it, if that's known. */
-export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }
+ *  `heard`: it comes out of the speakers. That's so while it plays, whoever started it, unless dawai is muted or has no sound device.
+ *  `by`: who started it, while it plays, if that's known. `stopped_by`: the agent that stopped it, while it stands still because of that. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; by?: string; stopped_by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 /** What's wrong with a song that's open all the same. The window has the words. `end_lost`: the last changes are missing. `after`:
@@ -557,6 +558,15 @@ export interface Whole {
   gone?: Partial<Record<Id, string>>;
   answers: (Answer | Refused)[];
 }
+/** Some lines of History, oldest first: 200 at most, and at most 1 MB unless one alone is longer. `happened` and `gone` are as in
+ *  `whole`, but for what's undone. An undo is no line here. Each line says itself how it is now, also if that's newer than all of
+ *  these: `undone` by which change and whose, or `redone` by which one. To undo that line again is to undo that one. Only an undo
+ *  of what's too old to be known is a line. A group is one line, at its newest change, so none is in two pages.
+ *
+ *  A window can have the undo or the redo of one of these as a line of its own, "undid: …", because it didn't have what that was
+ *  about. That one goes once these are here. `beside`: the lines that are no change and belong among these, of `who` only if that
+ *  was asked. One that the window has already can come again, with the same `id`. `more`: there are older ones. */
+export interface Older { happened: (NonNullable<Whole["happened"]>[number] & { undone?: { by: number; who: string }; redone?: number })[]; gone: Partial<Record<Id, string>>; beside: Beside[]; more?: true }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -809,7 +819,7 @@ export interface NextNow { is: "next"; next: Next }
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `recorded`: what was recorded, once that goes off. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
- *  or did. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
+ *  or did. `older`: what `older` asked for. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
  *  `saved`, `name`, `beside` and `without`: what came of `save_rack`. */
 export interface Answer {
   is: "answer";
@@ -833,6 +843,7 @@ export interface Answer {
   songs?: SongName[];
   found?: Found[];
   more?: number;
+  older?: Older;
   keep?: Kept;
   stopped?: Stopped;
   recorded?: Recorded[];
@@ -851,9 +862,9 @@ export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";
  *  There's none for a press with a `pitch`, one that was refused or is "not loaded", or a sound that's silent, and one that's lost with
  *  its connection or by a pause doesn't come again before the next press. */
 export interface WaveformNow { is: "waveform"; note: number; seconds: number; parts: number[] }
-/** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
- *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
-export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }
+/** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players. The song
+ *  plays on. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
+export interface Stopped { cancelled: number; ramps: number; players: number; stays: number[] }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.

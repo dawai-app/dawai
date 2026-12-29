@@ -7,7 +7,7 @@ A fairly standard DAW that agents can play as well as a person can.
 **Playing live**
 - Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
 - A person's own knob moves and jumps are heard at once. Clips they launch wait for the next bar.
-- An agent can stop the music and start it again, and you hear it, once you've pressed Play or "Unmute" and until you pause. The first sound after dawai opens, and the first after your pause, is always yours. The owner, on 24 December 2026: "Yes, once I've pressed Play". And the same day, asked whether agents may also start music with sound after "Hear it" (now "Unmute"), as after your own Play: "yes to your one question no rush above."
+- An agent can start and stop the music, and it's heard, also right after dawai opens and after your own pause. Your pause stops it at once and cancels plays that agents have waiting. The owner, on 29 December 2026: "I don't like how it starts muted and the agent can't unmute. That shouldn't be a feature."
 - Clip launching, and fades: a setting that moves over a number of bars.
 - **Players:** small generators that keep the music changing while agents think.
 - Capture: the last bars, as performed, become part of the song.

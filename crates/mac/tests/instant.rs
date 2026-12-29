@@ -52,8 +52,8 @@ impl Open {
         sound.chunks(2).map(|x| [x[0], x[1]]).collect()
     }
 
-    fn play(&mut self, beat: i64, aloud: bool) {
-        self.song.play_from(at(beat), RATE, aloud).unwrap();
+    fn play(&mut self, beat: i64) {
+        self.song.play_from(at(beat), RATE).unwrap();
     }
 
     fn heard(&self) -> i64 {
@@ -76,7 +76,7 @@ fn rendered(beat: i64, samples: usize) -> Vec<[f32; 2]> {
 fn play_is_heard_in_the_very_next_callback_and_whole() {
     for samples in [1, 31, 128, 700] {
         let mut it = open(LOUD);
-        it.play(3, true);
+        it.play(3);
         let mut heard = vec![];
         while heard.len() < 2_000 {
             heard.extend(it.ask(samples));
@@ -90,9 +90,9 @@ fn play_is_heard_in_the_very_next_callback_and_whole() {
 #[test]
 fn another_play_begins_whole_while_the_one_before_fades() {
     let mut it = open(LOUD);
-    it.play(0, true);
+    it.play(0);
     it.ask(5_000);
-    it.play(8, true);
+    it.play(8);
     let heard = it.ask(2_000);
     let (new, old) = (rendered(8, 2_000), rendered(0, 7_000));
     // 5 ms are 240 samples.
@@ -111,7 +111,7 @@ fn another_play_begins_whole_while_the_one_before_fades() {
 fn of_several_plays_in_one_callback_only_the_last_is_heard() {
     let mut it = open(LOUD);
     for beat in 1..50 {
-        it.play(beat, true);
+        it.play(beat);
     }
     assert!(it.ask(500) == rendered(49, 500));
 }
@@ -119,51 +119,19 @@ fn of_several_plays_in_one_callback_only_the_last_is_heard() {
 #[test]
 fn more_plays_than_it_can_take_are_refused_and_it_goes_on_after() {
     let mut it = open(LOUD);
-    let refused = (0..100).find(|_| it.song.play_from(at(1), RATE, true).is_err());
+    let refused = (0..100).find(|_| it.song.play_from(at(1), RATE).is_err());
     assert!(refused.is_some_and(|n| n >= 50), "{refused:?}");
     it.ask(128);
-    it.play(2, true);
+    it.play(2);
     it.ask(500); // the one before has faded by then
     assert!(it.ask(100) == rendered(2, 600)[500..]);
-}
-
-#[test]
-fn one_that_isnt_to_be_heard_plays_in_silence_and_can_be_turned_on() {
-    let mut it = open(LOUD);
-    it.play(0, false);
-    assert!(it.ask(5_000).iter().all(|x| *x == [0.0; 2]));
-    let numbers = it.counts.numbers();
-    assert_eq!((numbers.song, numbers.out), (0.25, 0.0));
-    let now = it.song.now.as_ref().unwrap();
-    assert!(!now.heard.is_aloud());
-    now.heard.let_it_be_heard();
-    let heard = it.ask(1_000);
-    let song = rendered(0, 6_000);
-    // It gets there in 5 ms without a step, and it's the song from where it was.
-    let mut was = 0.0;
-    for x in &heard {
-        assert!((x[1] - was).abs() < 0.0011);
-        was = x[1];
-    }
-    assert!(heard[240..] == song[5_240..]);
-}
-
-#[test]
-fn after_one_that_was_heard_a_muted_one_is_silent() {
-    let mut it = open(LOUD);
-    it.play(0, true);
-    it.ask(5_000);
-    it.play(4, false);
-    let heard = it.ask(1_000);
-    assert!(heard[0][1] < -0.24, "it only fades");
-    assert!(heard[240..].iter().all(|x| *x == [0.0; 2]));
 }
 
 #[test]
 fn one_that_is_let_go_fades_without_a_step_and_the_next_play_is_whole() {
     let mut it = open(LOUD);
     assert!(!it.song.hands.let_go(), "there's none yet");
-    it.play(0, true);
+    it.play(0);
     it.ask(5_000);
     // As in a pause: what rings is still heard then.
     it.song.hands.rest();
@@ -177,7 +145,7 @@ fn one_that_is_let_go_fades_without_a_step_and_the_next_play_is_whole() {
         was = x[1];
     }
     assert!(heard[240..].iter().all(|x| *x == [0.0; 2]));
-    it.play(8, true);
+    it.play(8);
     assert!(it.ask(1_000) == rendered(8, 1_000));
 }
 
@@ -187,7 +155,7 @@ fn a_cut_from_another_thread_is_only_for_what_was_handed_over_before() {
     let mut it = open(LOUD);
     let cut = it.song.hands.cut();
     cut.now(); // there's nothing yet
-    it.play(0, true);
+    it.play(0);
     assert!(it.ask(5_000) == rendered(0, 5_000));
     let its = cut.clone();
     std::thread::spawn(move || its.now()).join().unwrap();
@@ -196,12 +164,12 @@ fn a_cut_from_another_thread_is_only_for_what_was_handed_over_before() {
     let heard = it.ask(1_000);
     assert!(heard[0][1] < -0.24, "it only fades");
     assert!(heard[240..].iter().all(|x| *x == [0.0; 2]));
-    it.play(8, true);
+    it.play(8);
     assert!(!it.song.hands.is_let_go());
     assert!(it.ask(1_000) == rendered(8, 1_000));
     cut.for_good();
     it.ask(1_000);
-    it.play(4, true);
+    it.play(4);
     assert!(it.ask(1_000).iter().all(|x| *x == [0.0; 2]));
 }
 
@@ -210,7 +178,7 @@ fn a_cut_from_another_thread_is_only_for_what_was_handed_over_before() {
 fn one_that_is_let_go_isnt_worked_out_any_more_and_the_device_is_closed() {
     let mut it = open(LOUD);
     it.song.keeper.rests = SOON;
-    it.play(0, true);
+    it.play(0);
     it.ask(5_000);
     let heard = it.song.now.take().unwrap().heard;
     it.song.hands.rest();
@@ -234,7 +202,7 @@ fn one_that_is_let_go_isnt_worked_out_any_more_and_the_device_is_closed() {
 #[test]
 fn a_muted_device_never_gives_anything_however_its_played() {
     let mut it = open(Out::MUTED);
-    it.play(0, true);
+    it.play(0);
     assert!(it.ask(5_000).iter().all(|x| *x == [0.0; 2]));
     assert_eq!(it.counts.numbers().out, 0.0);
 }
@@ -242,7 +210,7 @@ fn a_muted_device_never_gives_anything_however_its_played() {
 #[test]
 fn a_player_for_another_rate_waits_in_silence_and_loses_nothing() {
     let mut it = open(LOUD);
-    it.song.play_from(at(1), 44_100, true).unwrap();
+    it.song.play_from(at(1), 44_100).unwrap();
     assert!(it.ask(5_000).iter().all(|x| *x == [0.0; 2]));
     assert_eq!(it.heard(), 0);
     it.device.switch(1, 44_100);
@@ -257,7 +225,7 @@ fn a_player_for_another_rate_waits_in_silence_and_loses_nothing() {
 #[test]
 fn the_same_player_goes_on_when_only_the_device_changes() {
     let mut it = open(LOUD);
-    it.play(0, true);
+    it.play(0);
     it.ask(5_000);
     it.device.switch(2, RATE);
     it.song.look_after();
@@ -291,7 +259,7 @@ fn the_device_is_closed_a_minute_after_the_last_sound_and_opened_for_play() {
     let device = Device { id: 2, rate: RATE };
     assert_eq!(it.song.look_after(), State::Resting(device));
 
-    it.play(1, true);
+    it.play(1);
     it.song.look_after();
     assert!(it.ask(12_000).iter().all(|x| *x == [0.0; 2]));
     assert!(it.ask(500) == rendered(1, 500));
@@ -336,7 +304,7 @@ fn a_silent_song_keeps_it_open_until_a_while_after_its_paused() {
         Ready::new(plan, rate)
     };
     let (player, _remote) = Player::new(silent(RATE).unwrap(), at(0)).unwrap();
-    it.song.hands.play(player, RATE, true).unwrap();
+    it.song.hands.play(player, RATE).unwrap();
     for second in 0..5 {
         it.ask(RATE as usize);
         it.song.look_after();
@@ -359,7 +327,7 @@ fn faults_while_nothing_plays_are_counted_apart() {
     it.device.skip(128.0);
     it.counts.overload();
     it.ask(128);
-    it.play(0, true);
+    it.play(0);
     it.ask(128);
     it.device.skip(128.0);
     it.counts.overload();
@@ -373,9 +341,9 @@ fn faults_while_nothing_plays_are_counted_apart() {
 fn taking_over_reserves_and_frees_nothing_on_the_audio_thread() {
     let mut it = open(LOUD);
     for beat in 0..20 {
-        it.play(beat, beat % 2 == 0);
+        it.play(beat);
         it.ask(100);
-        it.play(beat, true);
+        it.play(beat);
         it.ask(1_000);
     }
     assert_eq!(it.counts.numbers().memory, Some(0));
@@ -385,12 +353,12 @@ fn taking_over_reserves_and_frees_nothing_on_the_audio_thread() {
 #[test]
 fn a_jump_while_a_new_device_settles_brings_nothing_back_of_what_played_before() {
     let mut it = open(LOUD);
-    it.play(0, true);
+    it.play(0);
     it.ask(5_000);
     it.device.switch(2, RATE);
     it.song.look_after();
     assert!(it.ask(6_000).iter().all(|x| *x == [0.0; 2]));
-    it.play(3, true);
+    it.play(3);
     assert!(it.ask(6_000).iter().all(|x| *x == [0.0; 2]));
     assert!(it.ask(1_000) == rendered(3, 1_000));
 }
@@ -408,15 +376,15 @@ fn jumps_right_after_each_other_never_cut_anything_off() {
         (2, 300),
     ] {
         let mut it = open(LOUD);
-        it.play(0, true);
+        it.play(0);
         let mut heard = it.ask(1_000);
         for _ in 0..12 {
             for beat in 0..plays {
-                it.play(beat, true);
+                it.play(beat);
             }
             heard.extend(it.ask(samples));
         }
-        it.play(7, true);
+        it.play(7);
         while it.heard() < 1_000 {
             heard.extend(it.ask(samples));
         }
@@ -453,7 +421,7 @@ fn level_is(sound: [f32; 2], part: f64) {
 #[test]
 fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
     let mut it = open(EASES);
-    it.play(3, true);
+    it.play(3);
     let heard = it.ask(60_000);
     for i in [0, 12_000, 24_000, 36_000, 47_000] {
         level_is(heard[i], i as f64 / 48_000.0);
@@ -463,7 +431,7 @@ fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
     let song = rendered(3, 60_000);
     assert!(heard[48_002..] == song[48_002..]);
     // The next one is whole.
-    it.play(5, true);
+    it.play(5);
     it.ask(300);
     let song = rendered(5, 3_000);
     assert!(it.ask(1_000) == song[300..1_300]);
@@ -471,7 +439,7 @@ fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
     let mut silent = common::song(0.0);
     silent.tracks[0].nodes[0].on = false;
     let (player, _remote) = Player::new(Ready::new(silent, RATE).unwrap(), at(0)).unwrap();
-    it.song.hands.play(player, RATE, true).unwrap();
+    it.song.hands.play(player, RATE).unwrap();
     it.ask(1_000);
     it.song.hands.rest();
     it.song.look_after();
@@ -479,7 +447,7 @@ fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
     it.ask(3 * RATE as usize);
     it.song.look_after();
     assert!(!it.device.is_playing());
-    it.play(6, true);
+    it.play(6);
     it.song.look_after();
     it.ask(12_000);
     let song = rendered(6, 1_000);
@@ -489,29 +457,18 @@ fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
 #[test]
 fn a_jump_in_the_middle_of_that_second_goes_on_from_there() {
     let mut it = open(EASES);
-    it.play(0, true);
+    it.play(0);
     it.ask(24_000);
-    it.play(3, true);
+    it.play(3);
     level_is(it.ask(300)[299], 24_299.0 / 48_000.0);
     it.ask(23_800);
     assert!(it.ask(100).iter().all(|x| x[1] == RIGHT));
 }
 
 #[test]
-fn what_nobody_hears_uses_nothing_of_that_second_up() {
-    let mut it = open(EASES);
-    it.play(0, false);
-    assert!(it.ask(96_000).iter().all(|x| *x == [0.0; 2]));
-    it.song.now.as_ref().unwrap().heard.let_it_be_heard();
-    let heard = it.ask(48_500);
-    level_is(heard[300], 300.0 / 48_000.0);
-    assert!(heard[48_300..].iter().all(|x| x[1] == RIGHT));
-}
-
-#[test]
 fn another_device_rises_again_and_another_rate_doesnt() {
     let mut it = open(EASES);
-    it.play(0, true);
+    it.play(0);
     it.ask(50_000);
     for (id, rate, part) in [(1, 44_100, 1.0), (2, 44_100, 0.0), (2, 48_000, 1.0)] {
         it.device.switch(id, rate);
@@ -527,28 +484,25 @@ fn another_device_rises_again_and_another_rate_doesnt() {
 #[test]
 fn muted_is_the_very_last_step_so_what_would_be_heard_is_measured() {
     let level = 0.063_096 * 0.25;
-    for aloud in [true, false] {
-        let mut it = open(Out {
-            db: -24.0,
-            muted: true,
-            ..EASES
-        });
-        for first in [true, false] {
-            it.play(0, aloud);
-            assert!(it.ask(100_000).iter().all(|x| *x == [0.0; 2]));
-            let n = it.counts.numbers();
-            assert_eq!(n.out, 0.0);
-            // The second one begins while the first still fades.
-            let from = if first { 0 } else { 1 };
-            for (i, tenth) in n.after_play.into_iter().enumerate().skip(from) {
-                let part = if first { (i as f32 + 1.0) / 10.0 } else { 1.0 };
-                let wanted = 10_f32.powf(part.min(1.0) - 1.0) * level;
-                let wanted = if aloud { wanted } else { 0.0 };
-                assert!((tenth - wanted).abs() < 0.02 * level, "{tenth} in {i}");
-            }
-            let most = if first { level } else { 2.0 * level };
-            assert!((n.would - if aloud { most } else { 0.0 }).abs() < 0.000_2);
+    let mut it = open(Out {
+        db: -24.0,
+        muted: true,
+        ..EASES
+    });
+    for first in [true, false] {
+        it.play(0);
+        assert!(it.ask(100_000).iter().all(|x| *x == [0.0; 2]));
+        let n = it.counts.numbers();
+        assert_eq!(n.out, 0.0);
+        // The second one begins while the first still fades.
+        let from = if first { 0 } else { 1 };
+        for (i, tenth) in n.after_play.into_iter().enumerate().skip(from) {
+            let part = if first { (i as f32 + 1.0) / 10.0 } else { 1.0 };
+            let wanted = 10_f32.powf(part.min(1.0) - 1.0) * level;
+            assert!((tenth - wanted).abs() < 0.02 * level, "{tenth} in {i}");
         }
+        let most = if first { level } else { 2.0 * level };
+        assert!((n.would - most).abs() < 0.000_2);
     }
 }
 
@@ -556,19 +510,17 @@ fn muted_is_the_very_last_step_so_what_would_be_heard_is_measured() {
 fn session(it: &mut Open, channels: usize) -> Vec<f32> {
     let mut given = vec![];
     let mut ask = |it: &mut Open, samples: usize| given.extend(it.device.ask(samples, channels));
-    it.play(0, false); // an agent
-    ask(it, 5_000);
-    it.song.now.as_ref().unwrap().heard.let_it_be_heard(); // a person joins in
-    ask(it, 20_000);
-    it.play(3, true);
+    it.play(0);
+    ask(it, 25_000);
+    it.play(3);
     ask(it, 100);
-    it.play(5, true);
+    it.play(5);
     ask(it, 5_000);
     it.device.switch(2, RATE);
     it.song.look_after();
     ask(it, 12_000);
     ask(it, 60_000);
-    it.play(7, true);
+    it.play(7);
     ask(it, 100_000);
     for _ in 0..3 {
         it.song.hush();
@@ -624,11 +576,11 @@ fn a_muted_device_gets_nothing_but_0_whatever_happens() {
 #[test]
 fn the_first_two_seconds_are_measured_anew_for_each_player() {
     let mut it = open(LOUD);
-    it.play(0, true);
+    it.play(0);
     it.ask(100_000);
     assert!(it.counts.numbers().after_play.iter().all(|x| *x > 0.2));
-    // Nobody hears this one. The one before still fades in its first tenth.
-    it.play(3, false);
+    // The one before still fades in its first tenth.
+    it.play(3);
     it.ask(1_000);
     let after = it.counts.numbers().after_play;
     assert!(after[1..].iter().all(|x| *x == 0.0), "{after:?}");
@@ -639,7 +591,7 @@ fn the_first_two_seconds_are_measured_anew_for_each_player() {
 fn a_line_that_fills_up_ends_what_is_kept_and_nothing_else() {
     let mut it = open(LOUD);
     let mut kept = it.song.hands.keep(60, RATE, false).unwrap();
-    it.play(0, true);
+    it.play(0);
     let sound = it.ask(11 * RATE as usize);
     assert!(sound == rendered(0, sound.len()));
     assert_eq!(it.counts.numbers().memory, Some(0));

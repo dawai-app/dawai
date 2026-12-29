@@ -18,7 +18,7 @@ impl Volume {
     pub(crate) fn line(self) -> String {
         let is = match self.db {
             _ if self.is_muted => {
-                return "Volume on this Mac: muted, because dawai was started that way. The person hears nothing here until they start it again without --muted.".into();
+                return "Volume on this Mac: muted, because dawai was started that way. The person hears nothing here until they start it again with --aloud.".into();
             }
             _ if self.has_no_sound => {
                 return "Volume on this Mac: none, because dawai has no sound here. The person hears nothing.".into();

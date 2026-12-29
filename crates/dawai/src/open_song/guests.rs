@@ -264,7 +264,7 @@ impl OpenSong {
         self.lets_go_of_a_note(by);
         self.guests.reads_no_more(|_| true);
         self.guests.nobody_waits_for_a_waveform();
-        self.may_be_tried()
+        Ok(())
     }
 
     /// See [`link::Dawai::tried_in_folder`]. What has been read since is played from here.
@@ -302,8 +302,7 @@ impl OpenSong {
     ) -> Result<Option<Silent>, NotHeard> {
         self.wake();
         // It can have changed since the key was pressed.
-        let may = self.can_play().and_then(|()| self.may_be_tried());
-        let went = may.and_then(|()| self.plays_it(by, of, how));
+        let went = self.can_play().and_then(|()| self.plays_it(by, of, how));
         went.map_err(|wrong| NotHeard { wrong, fix: None })
     }
 

@@ -195,10 +195,97 @@ pub fn fault(now: &Fault) -> Vec<u8> {
 pub const OFF: &str = "off";
 
 /// A window keeps so many lines of what happened.
-const MOST_LINES: usize = 200;
+pub const MOST_LINES: usize = 200;
 
 /// What was done before takes no more than this, so that a window needn't wait for it.
-const MOST_BYTES: usize = 1_000_000;
+pub const MOST_BYTES: usize = 1_000_000;
+
+/// The names of the tracks in some lines that are gone from the song. It has to be shown every change, the newest first, so that a
+/// track's removal is passed before anything older about it.
+pub struct GoneTracks<'a> {
+    song: &'a Song,
+    removed: HashMap<Id, Arc<str>>,
+    /// Those in the lines so far.
+    pub named: Map<String, Json>,
+}
+
+impl<'a> GoneTracks<'a> {
+    pub fn of(song: &'a Song) -> GoneTracks<'a> {
+        GoneTracks {
+            song,
+            removed: HashMap::new(),
+            named: Map::new(),
+        }
+    }
+
+    pub fn passes(&mut self, change: &Change) {
+        for fact in &change.facts {
+            let Fact::Gone(id, record) = fact else {
+                continue;
+            };
+            if id.kind() == Kind::Track
+                && self.song.records().get(*id).is_none()
+                && let Some(Value::Text(name)) = record.get("name")
+            {
+                self.removed.entry(*id).or_insert_with(|| name.clone());
+            }
+        }
+    }
+
+    /// Those of these tracks that aren't named yet, and how many bytes they take.
+    pub fn new_in(&self, tracks: &[Id]) -> (Vec<(String, Json)>, usize) {
+        let names = tracks.iter().filter_map(|id| {
+            let name = self.removed.get(id)?;
+            Some((id.to_string(), Json::from(&**name)))
+        });
+        let names = names.filter(|(id, _)| !self.named.contains_key(id));
+        let names: Vec<_> = names.collect();
+        // As `"t12":"Dust",` has it.
+        let bytes = names
+            .iter()
+            .map(|(id, name)| id.len() + name.to_string().len() + 4);
+        let bytes = bytes.sum();
+        (names, bytes)
+    }
+}
+
+/// The first change of its group, if it's in one.
+pub fn group(change: &Change) -> Option<u64> {
+    change.group.as_ref().map(|group| group.first)
+}
+
+/// Who a line is by. In a song from before the person had an id of their own, they have another.
+pub fn whose<'a>(change: &'a Change, you: &'a Who) -> &'a Who {
+    match change.by.who.counts_as(you) {
+        true => you,
+        false => &change.by.who,
+    }
+}
+
+/// A change as a list shows it, and not what it did.
+pub fn line(change: &Change, undoes: &[u64], song: &Song, you: &Who, tracks: &[Id]) -> Json {
+    let by = &change.by;
+    let mut line = json!({
+        "edit": change.number,
+        "who": whose(change, you).id(),
+        "date": by.date,
+        "bar": by.bar,
+        "title": change.title,
+        "lines": change.lines,
+        "undoes": undoes,
+    });
+    if let Some(title) = &by.title {
+        line["called"] = title.as_str().into();
+    }
+    if let Some(first) = group(change) {
+        line["group"] = json!({ "first": first });
+    }
+    let mut said = json!({ "change": line, "tracks": ids(tracks) });
+    if let Some(together) = song.group_in_words_then(change) {
+        said["together"] = together.into();
+    }
+    said
+}
 
 /// The newest changes up to this one, oldest first, so that a window can list them as if it had been there: only what its list
 /// shows, with `tracks_of` each, and not what it did. An undo is no line of its own. Of a group there's only the last change,
@@ -211,24 +298,12 @@ fn happened(
     tracks_of: impl Fn(&Change) -> Vec<Id>,
 ) -> (Vec<String>, Map<String, Json>, Option<u64>) {
     let (mut all, mut lines, mut bytes) = (vec![], 0, 0);
-    // Newest first, so a track's removal is passed before anything older about it.
-    let (mut removed, mut gone) = (HashMap::new(), Map::new());
+    let mut names = GoneTracks::of(song);
     let mut newer = HashSet::new();
     let (mut oldest, mut left_out) = (0, false);
-    let group = |change: &Change| change.group.as_ref().map(|group| group.first);
     let changes = song.since(0).rev().skip_while(|c| c.number > until);
     for change in changes {
-        for fact in &change.facts {
-            let Fact::Gone(id, record) = fact else {
-                continue;
-            };
-            if id.kind() == Kind::Track
-                && song.records().get(*id).is_none()
-                && let Some(Value::Text(name)) = record.get("name")
-            {
-                removed.entry(*id).or_insert_with(|| name.clone());
-            }
-        }
+        names.passes(change);
         if group(change).is_some_and(|first| !newer.insert(first)) {
             continue;
         }
@@ -242,52 +317,21 @@ fn happened(
         if undoes.is_empty() && !change.undoes.is_empty() {
             continue; // it cancelled a step, and the group went on after that
         }
-        let by = &change.by;
-        // In a song from before the person had an id of their own, they have another.
-        let who = if by.who.counts_as(you) { you } else { &by.who };
-        let mut line = json!({
-            "edit": change.number,
-            "who": who.id(),
-            "date": by.date,
-            "bar": by.bar,
-            "title": change.title,
-            "lines": change.lines,
-            "undoes": undoes,
-        });
-        if let Some(title) = &by.title {
-            line["called"] = title.as_str().into();
-        }
-        if let Some(first) = group(change) {
-            line["group"] = json!({ "first": first });
-        }
         let tracks = tracks_of(change);
-        let mut said = json!({ "change": line, "tracks": ids(&tracks) });
-        if let Some(together) = song.group_in_words_then(change) {
-            said["together"] = together.into();
-        }
-        let said = said.to_string();
+        let said = line(change, &undoes, song, you, &tracks).to_string();
+        let (new, long) = names.new_in(&tracks);
         lines += usize::from(change.undoes.is_empty());
-        bytes += said.len() + 1;
-        let names = tracks.iter().filter_map(|id| {
-            let name = removed.get(id)?;
-            Some((id.to_string(), Json::from(&**name)))
-        });
-        let names: Vec<_> = names.filter(|(id, _)| !gone.contains_key(id)).collect();
-        // As `"t12":"Dust",` has it.
-        bytes += names
-            .iter()
-            .map(|(id, name)| id.len() + name.to_string().len() + 4)
-            .sum::<usize>();
+        bytes += said.len() + 1 + long;
         if lines > MOST_LINES || bytes > MOST_BYTES {
             left_out = true;
             break;
         }
         oldest = change.number;
-        gone.extend(names);
+        names.named.extend(new);
         all.push(said);
     }
     all.reverse();
-    (all, gone, left_out.then_some(oldest))
+    (all, names.named, left_out.then_some(oldest))
 }
 
 /// All of it but the answers, which are different for each window: see [`whole_ends`]. `you` is the person at this Mac.
@@ -1082,16 +1126,11 @@ pub fn playback(now: &Playback) -> Json {
         "heard": now.is_heard,
     });
     if now.is_playing {
-        said["silent"] = now.silent.into();
         if let Some(by) = &now.by {
             said["by"] = by.id().into();
         }
-    }
-    if now.would_be_heard {
-        said["would_be_heard"] = true.into();
-        if let Some(who) = &now.stopped_by {
-            said["stopped_by"] = who.id().into();
-        }
+    } else if let Some(who) = &now.stopped_by {
+        said["stopped_by"] = who.id().into();
     }
     said
 }
@@ -1421,7 +1460,6 @@ impl Answer {
             "cancelled": stopped.cancelled.len(),
             "ramps": stopped.ramps,
             "players": stopped.players.len(),
-            "song": stopped.song,
             "stays": stopped.stays,
         });
         answer
@@ -1473,6 +1511,11 @@ impl Answer {
             ask,
             json!({"is": "answer", "ask": ask, "found": found, "more": more}),
         )
+    }
+
+    /// A page of History: see [`crate::older`].
+    pub fn older(ask: u64, page: Json) -> Answer {
+        Answer::no(ask, json!({"is": "answer", "ask": ask, "older": page}))
     }
 
     pub fn songs(ask: u64, went: &SongsWent) -> Answer {
@@ -2350,9 +2393,7 @@ mod tests {
             tempo: None,
             unheard: true,
             is_heard: false,
-            silent: true,
             by: Some(Who::new("a2")),
-            would_be_heard: false,
             stopped_by: None,
         };
         let stopped = Playback {
@@ -2360,7 +2401,6 @@ mod tests {
             turn: 5,
             unheard: false,
             by: None,
-            would_be_heard: true,
             stopped_by: Some(Who::new("a2")),
             ..place.clone()
         };
@@ -2752,7 +2792,6 @@ mod tests {
                     stays: vec![412],
                     ramps: 1,
                     players: vec![id("y1"), id("y2")],
-                    song: true,
                     ..StoppedAgents::default()
                 };
                 json(Answer::stopped(33, &stopped).text())
@@ -3982,6 +4021,7 @@ mod tests {
         let source = [
             include_str!("messages.rs"),
             include_str!("browse.rs"),
+            include_str!("older.rs"),
             include_str!("racks.rs"),
         ]
         .concat();
