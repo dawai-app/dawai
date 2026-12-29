@@ -61,6 +61,25 @@ test("the tab is dragged by bars, or by beats with Shift, Escape leaves it, and 
   assert.deepEqual(faults, []);
 });
 
+test("where there's no room for the words, the narrow tab can still be grabbed 20 px left of the line", async () => {
+  const { page, faults } = await open();
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await settled(page);
+  await chooseTab(page, 33);
+  await drag(page, 33, 11); // just after "Drop" begins, so the words would cover its name
+  await page.mouse.up();
+  await answered(page);
+  assert.equal(await end(page), 40);
+  const from = await at(page, 11), to = await at(page, 13);
+  await page.mouse.move(from.x - 20, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x - 20, to.y, { steps: 6 });
+  await page.mouse.up();
+  await answered(page);
+  assert.equal(await end(page), 48);
+  assert.deepEqual(faults, []);
+});
+
 test("by keyboard the arrows reach it, Option moves it by a bar or a beat, and Delete puts it back", async () => {
   const { page, faults } = await open();
   await chooseTab(page, 33);

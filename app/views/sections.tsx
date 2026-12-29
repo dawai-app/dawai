@@ -24,6 +24,8 @@ const ANSWER = 500; // milliseconds until a section that was moved isn't shown t
 const EMPTY = "Double-click to add a section";
 const END = "end"; // the chosen place's `id` when it's the end of the song. No section is called that
 const MARK = "Song end", NARROW = 8; // pixels of the tab when there's no room for the words
+/** The least that's pressed of the tab, in pixels, also where it's drawn narrower. */
+const PRESS = 24;
 /** Where the end's tab was drawn: it stands left of the end's line, at `to`. */
 interface Tab { from: number; to: number }
 
@@ -316,7 +318,7 @@ function drawEnd(c: CanvasRenderingContext2D, w: number, h: number, x: number, w
     c.fillText(MARK, from + 5, 16);
     words.push({ x: from, y: 3, w: x - from, h: h - 6 });
   } else c.fillRect(from + 2, 6, x - from - 4, h - 12);
-  return { from, to: x };
+  return { from: Math.min(from, x - PRESS), to: x }; // only to the left, so a section that begins here keeps its edge
 }
 
 /** A name, cut off with "…" if need be. Nothing when there isn't room for a letter. */
