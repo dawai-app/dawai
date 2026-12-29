@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- When an agent starts the music, it's heard, like a person's Play. "Unmute" and "Stay quiet" are gone, and a notice says when an agent started or stopped the music. ([#2091](https://github.com/dawai-app/dawai/pull/2091))
 - For building dawai: our own test runs start with a silence of their own, so they never open the Mac's sound device. Nothing a person hears changes. ([#2069](https://github.com/dawai-app/dawai/pull/2069))
 - An agent that tries to draw a curve on a switch is told the switch can't take one, and pointed to the mix of its device instead. ([#2088](https://github.com/dawai-app/dawai/pull/2088))
 - An agent can make a shared room or echo before anything is sent to it, and send tracks to it in later edits. ([#2085](https://github.com/dawai-app/dawai/pull/2085))
