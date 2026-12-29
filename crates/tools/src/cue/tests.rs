@@ -170,7 +170,6 @@ fn playing() -> Pretend {
         song,
         no_sound: None,
         volume: None,
-        rings: true,
         cant_cue: None,
     }
 }

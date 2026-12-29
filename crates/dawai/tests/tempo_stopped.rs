@@ -205,7 +205,7 @@ fn the_last_of_too_many_moves_is_heard_all_the_same() {
 fn it_never_brings_back_what_was_cut() {
     let mut open = stopped();
     played(&mut open, 4_800);
-    Dawai::silence(&mut open, By::new(&hand(), 0, 1)).unwrap();
+    open.drops_its_player();
     played(&mut open, 480);
     open.turns_the_tempo(130.0, &hand());
     assert_eq!(loudest(&played(&mut open, 96_000)), 0.0);
