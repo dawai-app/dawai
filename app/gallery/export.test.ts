@@ -172,3 +172,98 @@ test("the form names the running players that these bars leave out, and the Done
   assert.equal(await says.count(), 0);
   assert.deepEqual(faults, []);
 });
+
+const mac = async () => {
+  const shown = await gallery.open("view=Song&pretend&mac");
+  await shown.page.setViewportSize({ width: 1080, height: 800 });
+  await loudness(shown.page);
+  return shown;
+};
+const sent = async (page: Page) => (await asked(page)).map((m) => (m as { folder?: number }).folder);
+const LONG = "Bounces for the band, second week of rehearsals";
+
+test("exports go to the folder that was chosen, until Use Exports", async () => {
+  const { page, faults } = await mac();
+  const choose = button(page, "Choose a folder to save in"), folder = page.locator(".export-form .folder"), back = button(page, "Use Exports");
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  await button(page, "Export stems…").click();
+  assert.equal(await folder.getAttribute("data-hint"), "In the folder with your songs.");
+  assert.equal(await back.count(), 0);
+  // Cancelled, nothing changes.
+  await pretend(page, (p) => { p.dialog = {}; });
+  await choose.click();
+  await settled(page);
+  assert.deepEqual([await folder.innerText(), await focused()], ["Exports", "Choose a folder to save in"]);
+  // Refused, dawai's words are under the line.
+  await pretend(page, (p) => { p.dialog = { wrong: "dawai can't write there", fix: "Choose another folder" }; });
+  await choose.click();
+  await page.locator(".export-form").getByRole("alert").getByText("dawai can’t write there. Choose another folder.").waitFor();
+  assert.equal(await folder.innerText(), "Exports");
+  await page.evaluate((name) => { (window as unknown as Its).pretend.dialog = { name }; }, LONG);
+  await choose.click();
+  await back.waitFor();
+  assert.deepEqual([await folder.innerText(), await folder.getAttribute("data-hint"), await focused()], [LONG, LONG, "Choose a folder to save in"]);
+  assert.equal(await page.locator(".export > .unseen").innerText(), `Save in ${LONG}.`);
+  assert.equal(await page.locator(".export-form").getByRole("alert").count(), 0);
+  assert.deepEqual(await problems(page), []);
+  if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/chosen.png` });
+  // Kept for the other form.
+  await page.locator(".export-form .buttons .quiet").click();
+  await button(page, "Export WAV…").click();
+  assert.equal(await folder.innerText(), LONG);
+  await button(page, "Export").click();
+  await page.getByRole("progressbar").waitFor();
+  await pretend(page, (p) => p.exporting([{ export: 1, name: "Song.wav", by: "p1", folder: "Bounces", how: "done", seconds: 4, over: 0 }]));
+  await page.getByText("0:04. In Bounces.").waitFor();
+  // Also in another song.
+  await pretend(page, (p) => { p.opens("Night song"); });
+  await page.waitForFunction(() => document.title === "Night song"); // it closes the form, so wait until it's there
+  await answered(page);
+  await loudness(page);
+  // And for the next one, until Use Exports.
+  await button(page, "Export WAV…").click();
+  await back.click();
+  await back.waitFor({ state: "detached" });
+  await answered(page);
+  assert.deepEqual([await folder.innerText(), await focused()], ["Exports", "Choose a folder to save in"]);
+  await button(page, "Export").click();
+  await page.getByRole("progressbar").waitFor();
+  assert.deepEqual(await sent(page), [1, undefined]);
+  assert.deepEqual(faults, []);
+});
+
+test("an export whose folder can't be used goes to another only when one is chosen", async () => {
+  const { page, faults } = await mac();
+  const choose = button(page, "Choose a folder to save in"), folder = page.locator(".export-form .folder");
+  await button(page, "Export WAV…").click();
+  await choose.click();
+  await button(page, "Use Exports").waitFor();
+  await button(page, "Export").click();
+  await page.getByRole("progressbar").waitFor();
+  await pretend(page, (p) => p.exporting([{ export: 1, name: "Song.wav", by: "p1", folder: "Bounces", how: "failed", why: "the chosen folder isn't there any more" }]));
+  await page.getByRole("alert").getByText("Export failed.").waitFor();
+  assert.deepEqual(await problems(page), []);
+  if (process.env.SHOT) await page.locator(".export").screenshot({ path: `${process.env.SHOT}/failed.png` });
+  // The form is back at Exports.
+  await button(page, "Export WAV…").click();
+  assert.equal(await folder.innerText(), "Exports");
+  await page.locator(".export-form .buttons .quiet").click();
+  await pretend(page, (p) => { p.dialog = {}; });
+  await button(page, "Choose folder…").click();
+  await answered(page);
+  assert.deepEqual(await sent(page), [1]);
+  await pretend(page, (p) => { p.dialog = { name: "Backups" }; });
+  await button(page, "Choose folder…").click();
+  await page.getByRole("progressbar").waitFor();
+  assert.deepEqual(await sent(page), [1, 2]);
+  assert.equal(await page.getByRole("alert").count(), 0);
+  // dawai started again, and knows no folder.
+  await pretend(page, (p) => { p.exportFolders = []; });
+  await button(page, "Export WAV…").click();
+  assert.equal(await folder.innerText(), "Backups");
+  await button(page, "Export").click();
+  await page.locator(".export-form").getByRole("alert").getByText("That folder isn’t known any more. Choose it again.").waitFor();
+  assert.equal(await folder.innerText(), "Exports");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
