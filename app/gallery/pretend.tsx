@@ -111,8 +111,8 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   "agent-started": (p) => onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }),
   "agent-stopped": (p) => { SCENES["agent-started"]!(p); onceItSays("Pause", () => { p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }); },
   // It stops by itself: at its end, and after 5 minutes without a sound.
-  ended: (p) => stopsItself(p, "ended"),
-  silent: (p) => stopsItself(p, "silent"),
+  "song-ended": (p) => stopsItself(p, "ended"),
+  "song-silent": (p) => stopsItself(p, "silent"),
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },

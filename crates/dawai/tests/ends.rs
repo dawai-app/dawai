@@ -379,9 +379,9 @@ fn a_window_and_an_agent_are_told_that_it_ended() {
         (&json!(false), &json!("ended"), &Json::Null)
     );
     assert_eq!(now["place"]["at"], 0.0);
-    let told = "The song ended and stands at 1|1 again.\n\n";
+    let told = "\n\nThe song ended and stands at 1|1 again.\n\n";
     let said = agent.does("look", json!({}));
-    assert!(said.starts_with(told), "{said}");
+    assert!(said.contains(told), "{said}");
     let said = agent.does("look", json!({}));
     assert!(!said.contains("The song ended"), "{said}");
     // Once it plays again nobody has to know.
@@ -464,7 +464,7 @@ fn a_look_that_waits_ends_when_the_song_stops_in_full() {
     }
     let said = waits.join().unwrap();
     let told = "The song was silent for 5 minutes, so it stopped at ";
-    assert!(said.starts_with("Waited "), "{said}");
+    assert!(said.contains("\n\nWaited "), "{said}");
     assert!(said.contains(told), "{said}");
     let all = hears(&mut window);
     assert_eq!(playback(&all)["stopped"], "silent");
