@@ -1,0 +1,5 @@
+dawai is a music app. It's packed in /work/dawai.tar.gz: unpack it with `mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try`. Then `/work/try/dawai-call tools` shows what dawai tells you and its tools, and `/work/try/dawai-call <tool> '<JSON>'` makes a call (with - in place of the JSON, it reads it from standard input).
+
+A lazy, warm hip-hop beat, about a minute and a half long, at about 80 beats a minute. Soft, slightly worn electric piano chords with some jazz in them. Drums that drag a little behind the beat, as if played by a relaxed person rather than a machine. A round bass, and a short, simple tune that comes and goes. There's a faint layer of dust or crackle behind it all. It has a beginning and an end, and the second half isn't just the first half again.
+
+Make this with dawai. Save the project and export it as a WAV when it's finished.

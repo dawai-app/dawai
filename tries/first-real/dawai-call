@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""dawai-call tools                 what dawai tells an agent that connects, and its tools
+dawai-call <tool> '<JSON>'       makes one call and prints the answer. With - for the JSON, it reads standard input"""
+import fcntl, http.client, json, os, signal, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DATA, SONGS, LOG = HERE / "data", HERE / "songs", HERE / "calls.jsonl"
+READY, KEY = HERE / "data/ready.json", HERE / "data/agents-key"
+RATE, STEP = 48_000, 12_000
+
+
+def dawai(how):
+    program = [str(HERE / "dawai"), "--data", str(DATA), "--agents-port", "0", "--window-port", "0", "--stepped", *how]
+    running = subprocess.Popen(program, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=(DATA / "errors").open("a"), text=True)
+    line = running.stdout.readline()
+    if not line:
+        sys.exit(1)
+    return running, json.loads(line)
+
+
+def keep_time():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if not (SONGS / "Untitled.dawai").exists():
+        first, _ = dawai(["--song", str(SONGS / "Untitled.dawai")])
+        first.terminate()
+        first.wait()
+    running, ready = dawai(["--songs", str(SONGS)])
+    ready["keeper"] = os.getpid()
+    READY.with_suffix(".new").write_text(json.dumps(ready))
+    READY.with_suffix(".new").rename(READY)
+    began, sent = time.monotonic(), 0
+    try:
+        while running.poll() is None:
+            due = int((time.monotonic() - began) * RATE) - sent
+            if due < STEP:
+                time.sleep((STEP - due) / RATE)
+                continue
+            if due > RATE:
+                sent += due - RATE
+            running.stdin.write(json.dumps({"do": "go on", "samples": STEP}) + "\n")
+            running.stdin.flush()
+            if not running.stdout.readline():
+                break
+            sent += STEP
+    finally:
+        running.terminate()
+        running.wait()
+
+
+def keeping():
+    try:
+        return b"--keep" in Path(f"/proc/{json.loads(READY.read_text())['keeper']}/cmdline").read_bytes().split(b"\0")
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def start():
+    DATA.mkdir(exist_ok=True)
+    SONGS.mkdir(exist_ok=True)
+    with (DATA / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if keeping():
+            return
+        if READY.exists():
+            write_down({"note": "dawai had stopped and was started again"})
+            READY.unlink()
+        keeper = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--keep"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=(DATA / "errors").open("a"), start_new_session=True)
+        for _ in range(600):
+            time.sleep(0.1)
+            if READY.exists():
+                return
+            if keeper.poll() is not None:
+                break
+    sys.exit("dawai didn't start.")
+
+
+def send(method, params, version=None, id=1):
+    ready = json.loads(READY.read_text())
+    line = http.client.HTTPConnection("127.0.0.1", ready["agents_port"], timeout=600)
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    headers |= {"MCP-Protocol-Version": version} if version else {}
+    body = {"jsonrpc": "2.0", "method": method, "params": params} | ({"id": id} if id else {})
+    line.request("POST", "/mcp/" + KEY.read_text().strip(), json.dumps(body).encode(), headers)
+    reply = line.getresponse()
+    text = reply.read().decode()
+    if reply.status >= 300:
+        raise OSError(f"HTTP {reply.status}. {text}")
+    if "event-stream" in reply.getheader("Content-Type", ""):
+        text = [x[5:] for x in text.splitlines() if x.startswith("data:")][-1]
+    return json.loads(text) if id else None
+
+
+def connect():
+    hello = send("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "agent", "version": "1"}})["result"]
+    send("notifications/initialized", {}, hello["protocolVersion"], None)
+    return hello
+
+
+def write_down(entry):
+    with LOG.open("a") as log:
+        print(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())} | entry, ensure_ascii=False), file=log)
+
+
+def main(name="", *more):
+    if name == "--keep":
+        return keep_time()
+    if not (name == "tools" and not more or len(more) == 1):
+        print(__doc__)
+        return 2
+    fields = None
+    if more:
+        text = sys.stdin.read() if more[0] == "-" else more[0]
+        try:
+            fields = dict(json.loads(text))
+        except (ValueError, TypeError) as e:
+            print(f"That isn't a JSON object, so nothing was sent: {e}")
+            write_down({"tool": name, "not_sent": text})
+            return 2
+    start()
+    try:
+        hello = connect()
+        if fields is None:
+            said = [hello.get("instructions", "")]
+            for tool in send("tools/list", {}, hello["protocolVersion"])["result"]["tools"]:
+                said += ["## " + tool["name"], tool["description"], json.dumps(tool["inputSchema"], ensure_ascii=False)]
+            said, code = "\n\n".join(said), 0
+        else:
+            answer = send("tools/call", {"name": name, "arguments": fields}, hello["protocolVersion"])
+            result = answer.get("result") or {"content": [{"type": "text", "text": answer["error"]["message"]}], "isError": True}
+            said = "\n".join(part.get("text", "") for part in result["content"])
+            code = int(result.get("isError", False))
+    except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError) as e:
+        said, code = f"dawai didn't answer ({type(e).__name__}: {e}).", 3
+    write_down({"tool": name, "arguments": fields, "code": code, "answer": said})
+    print(said)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))
