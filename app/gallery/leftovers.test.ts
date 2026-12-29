@@ -16,7 +16,7 @@ const words = (at: Locator) => at.evaluate((e) => {
 });
 
 test("in Pinned every macro's name begins where its number does", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend");
+  const { page, faults } = await gallery.open("view=Song");
   const macros = page.locator(".pinned .macro");
   await macros.first().waitFor();
   for (let i = 0; i < await macros.count(); i++) {
@@ -117,5 +117,22 @@ test("a saved rack leaves out what's inside when only a letter or two of it woul
     // "0" is a little over half as wide as the letters are high.
     for (const [ems, shows] of seen as [number, string][]) assert.ok(shows === "visible" ? ems > 2.4 : ems < 3.6, `${size.width}: ${ems} em, ${shows}`);
   }
+  assert.deepEqual(faults, []);
+});
+
+test("while mapping from a rack's knob, started by the pointer, no knob has the thick ring until it's pointed at", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=racks");
+  const dirt = page.locator("section[data-rack] .knob [role=slider][aria-label=Dirt]").first();
+  await dirt.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Map to…" }).click();
+  await page.locator(".about-bar.ask").waitFor();
+  const rings = () => page.locator(".frame [data-can].knob .face").evaluateAll((all) => all.map((e) => parseFloat(getComputedStyle(e).outlineWidth)));
+  // The keyboard has gone to a knob that can be picked.
+  await page.waitForFunction(() => !!document.activeElement?.closest("[data-can].knob"));
+  await settled(page);
+  assert.ok((await rings()).every((wide) => wide < 2), `${await rings()}`);
+  await page.locator(".knob[data-can] .face").last().hover();
+  await settled(page);
+  assert.equal((await rings()).filter((wide) => wide > 3).length, 1, `${await rings()}`);
   assert.deepEqual(faults, []);
 });
