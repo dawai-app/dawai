@@ -8,7 +8,7 @@ use engine::When;
 use kit::BLOCK;
 use link::{Silent, TryNote};
 use mac::State;
-use song::{Id, Kind, Part, Record, Records, Value};
+use song::{Fact, Id, Kind, Part, Record, Records, Value};
 use stage::Landed;
 use std::time::Instant;
 use translator::node_id;
@@ -200,28 +200,60 @@ impl OpenSong {
         }
     }
 
-    /// While the song stands still, something has landed. Notes and clips make no difference to a note that's tried.
+    /// While the song stands still, something has landed. Notes and clips make no difference to a note that's tried, nor to what
+    /// rings.
     pub(super) fn falls_behind(&mut self, landed: &Landed) {
         let through = [
             // Where the song ends, automation stays.
             Kind::Song,
             Kind::Track,
             Kind::Node,
+            Kind::Rack,
             Kind::Entry,
             Kind::Cable,
             Kind::Sample,
             Kind::Curve,
             Kind::Point,
         ];
-        let mut facts = landed
+        let facts = landed
             .facts
             .iter()
-            .filter(|fact| can_be_heard(self.stage.sound(), fact));
-        let is_other = facts.any(|fact| through.contains(&fact.id().kind()));
+            .filter(|fact| can_be_heard(self.stage.sound(), fact))
+            .filter(|fact| through.contains(&fact.id().kind()));
+        // A setting has a quicker way there, which slides: see `what_rings_follows`.
+        let is_setting = |fact: &Fact| matches!(fact, Fact::Set { field, .. } if field.to_string().starts_with("set."));
+        let (mut is_other, mut is_more) = (false, landed.solo);
+        for fact in facts {
+            is_other = true;
+            is_more |= !is_setting(fact) && fact.id().kind() != Kind::Song;
+        }
         if let Some(heard) = &mut self.heard {
             let went = landed.turn.is_some();
             heard.behind |= is_other || landed.solo || went || !landed.settings.is_empty();
+            heard.owes |= is_more;
         }
+    }
+
+    /// Whether what rings hasn't heard an edit yet, and can. On a device that's closed or has another rate nothing rings.
+    pub(super) fn owes_what_rings_a_plan(&self) -> bool {
+        let owes = self.heard.as_ref().is_some_and(|heard| heard.owes);
+        owes && !self.stage.is_playing() && self.follows_at_once()
+    }
+
+    /// While the song stands still, what rings goes through the song as the last edits have left it: a device that was switched off
+    /// or removed, a cable, a solo. Anyone's edit, because turning things down is the only way to end an echo that grows. No note
+    /// begins or ends by it. One plan is on its way at a time, so edits that come close together share the next.
+    pub(super) fn what_rings_catches_up(&mut self) {
+        if !self.owes_what_rings_a_plan() {
+            return;
+        }
+        let Some(heard) = &mut self.heard else { return };
+        if !heard.away.is_empty() || !heard.remote.has_room() {
+            return; // soon
+        }
+        (heard.owes, heard.behind) = (false, true);
+        // There's room, so one that's refused would be refused again. The next Play says why.
+        let _ = self.catches_up();
     }
 
     /// The song stands still, and there's a player that a person may hear and that has the song as it is now.
@@ -283,7 +315,7 @@ impl OpenSong {
             clips,
         });
         heard.shut = shut;
-        heard.behind = false;
+        (heard.behind, heard.owes) = (false, false);
         self.guests.is_handed_over();
         let taken = heard.ready_by(piece).max(stopped);
         heard.free = heard.free.max(taken) + heard.over_after(heard.remote.late());
