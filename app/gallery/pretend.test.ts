@@ -93,6 +93,7 @@ test("a notice says which agent started or stopped the music: one at a time, wit
   // Your own Play takes it away, and is no news.
   await page.keyboard.press("Space");
   await gone();
+  await answered(page); // or its answer comes after the stop, and it plays again
   await music(page, false, "a9");
   await says(page, "An agent stopped the music.");
   await music(page, true, "p1");
