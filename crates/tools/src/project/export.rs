@@ -306,7 +306,7 @@ fn ready(
 }
 
 /// Which settings sound different now from what the file has: a line for those with their automation off, and one for the
-/// others that a ramp or a player has moved.
+/// others that a hand, a ramp or a player has moved.
 fn apart(stage: &Stage, names: &Names, stems: bool) -> String {
     let all = stage.apart_from_a_file(stems);
     let these = |is| all.iter().filter(move |one| one.in_a_file == Some(is));

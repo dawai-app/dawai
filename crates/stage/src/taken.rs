@@ -369,8 +369,10 @@ impl Stage {
         if has_curve_in_a_file(song, node, setting) {
             return Some(InAFile::Curve);
         }
-        // What a hand does is an edit, so the file has it.
-        if matches!(line.by, Taker::Hand { .. }) {
+        // What a hand does is an edit once it lets go, so the file has it. Somebody else can set another number after that, and then
+        // the hand still holds its own. One that's only here until its edit has landed holds nothing.
+        let is_on = matches!(line.by, Taker::Hand { on: Some(_), .. });
+        if is_on || line.until_landed {
             return None;
         }
         let now = match is {

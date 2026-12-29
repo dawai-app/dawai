@@ -9,6 +9,7 @@ use std::collections::HashSet;
 mod deeds;
 mod items;
 mod names;
+mod room;
 use items::{Did, Item, Items, Small};
 pub(crate) use names::Side::{self, After, Before};
 pub(crate) use names::Sides;
@@ -255,7 +256,11 @@ impl Items<'_> {
                 }
                 None => on_track(format!("the clip \"{}\"", name())),
             },
-            Kind::Node => on_track(name()),
+            Kind::Node => match (side, self.send_between(side, id)) {
+                (After, Some([from, to])) => format!("added a send from {from} to {to}"),
+                (Before, Some([from, to])) => format!("removed the send from {from} to {to}"),
+                (_, None) => on_track(name()),
+            },
             Kind::Cable => {
                 let [from, to] = sides.ends(side, id);
                 match side {
@@ -283,6 +288,39 @@ impl Items<'_> {
         }
     }
 
+    /// The names of the tracks that a device that only sends sound on goes from and to. Nothing for any other device, or if it goes
+    /// to several, or to one that's gone.
+    fn send_between(&self, side: Side, id: Id) -> Option<[String; 2]> {
+        let sides = &self.sides;
+        sides.node(side, id).filter(|node| node.only_sends_on)?;
+        let cables = sides.touched().filter(|id| id.kind() == Kind::Cable);
+        let leave = cables.filter(|cable| sides.named(side, *cable, "from") == Some(id));
+        let to: HashSet<Id> = leave
+            .filter_map(|cable| sides.track(side, sides.named(side, cable, "to")?))
+            .collect();
+        let mut to = to.into_iter();
+        let (Some(to), None) = (to.next(), to.next()) else {
+            return None;
+        };
+        sides.get(side, to)?;
+        Some([sides.track(side, id)?, to].map(|track| sides.name(side, track)))
+    }
+
+    /// Whether this is the level or the pan that every track has of its own. If so, which, and the track.
+    fn own_level(&self, id: Id, field: Field) -> Option<(&'static str, Id)> {
+        let sides = &self.sides;
+        let side = sides.there(id);
+        let node = sides.node(side, id).filter(|_| field.setting)?;
+        let is_own = sides.get(side, id)?.get("own").is_some();
+        if !is_own || sides.now().nodes().part(node.id) != Some(Part::Level) {
+            return None;
+        }
+        let what = ["level", "pan"]
+            .into_iter()
+            .find(|name| *name == field.name)?;
+        Some((what, sides.track(side, id)?))
+    }
+
     fn own(&self, side: Side, id: Id, name: &'static str) -> String {
         self.value(side, id, Field::own(name))
             .unwrap_or("nothing".into())
@@ -300,8 +338,18 @@ impl Items<'_> {
     fn field_title(&self, id: Id, field: Field) -> String {
         let sides = &self.sides;
         let subject = || sides.subject(After, id);
-        let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+        let [mut was, mut is] = [Before, After].map(|side| self.value(side, id, field));
+        let own_level = self.own_level(id, field);
+        if let Some(("pan", _)) = own_level {
+            // Only here: the lines keep the numbers, because agents read those and `edit` takes them.
+            [was, is] = [was, is].map(|value| value.map(|value| to_a_side(&value)));
+        }
+        let own_name = own_level.map(|(what, track)| {
+            let track = sides.name(After, track);
+            format!("{track}'s {what}")
+        });
         let what = match (id.kind(), field.name) {
+            _ if own_name.is_some() => own_name.unwrap_or_default(),
             _ if field.setting => sides.setting_name(After, id, field.name),
             (Kind::Node, "on") => subject(),
             (Kind::Rack, "on") => {
@@ -678,6 +726,9 @@ impl Items<'_> {
         {
             return self.title(&Item::Made(sound));
         }
+        if let Some(title) = self.one_device(items) {
+            return title;
+        }
         let sides = &self.sides;
         let sorts: Vec<_> = items.iter().map(|item| self.sort(item)).collect();
         let (did, noun) = sorts[0];
@@ -803,15 +854,13 @@ impl Items<'_> {
             if !matches!(holds, Hold::Number { .. } | Hold::Whole { .. }) {
                 return None;
             }
-            let is_own = sides.get(side, id)?.get("own").is_some();
-            let is_level = is_own && self.sides.now().nodes().part(node.id) == Some(Part::Level);
             let track = sides.track(side, id);
             let noun = match field.name {
                 name if node.knob == Some(name) => "macro",
                 _ if node.only_sends_on => "send",
-                "level" if is_level => "level",
-                "pan" if is_level => "pan",
-                _ => "setting",
+                _ => self
+                    .own_level(id, field)
+                    .map_or("setting", |(what, _)| what),
             };
             nouns.insert(noun);
             names.push(match (noun, track) {
@@ -912,6 +961,19 @@ fn from_to(was: Option<String>, is: Option<String>) -> String {
         return is;
     }
     format!("{was} → {is}")
+}
+
+/// A pan as its knob in the window says it: `-30 %` is `30 % left`, and `0 %` is `Centre`.
+fn to_a_side(written: &str) -> String {
+    let (side, much) = match written.strip_prefix('-') {
+        Some(much) => ("left", much),
+        None => ("right", written),
+    };
+    let is_none = !much.chars().any(|c| ('1'..='9').contains(&c));
+    match is_none {
+        true => "Centre".into(),
+        false => format!("{much}\u{a0}{side}"),
+    }
 }
 
 /// What a field is called, where its own name wouldn't say.

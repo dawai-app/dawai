@@ -975,11 +975,13 @@ fn an_undo_has_the_numbers_of_what_it_undid() {
     let gone = stage.undo(one, robin()).unwrap().number;
     let said = desk.look(&[]);
     let all = format!("3 changes, the first #{first} and the last #{last}: ");
-    let words = "changed Bass Level from 0 dB to -6 dB";
+    let words = "changed Bass's level from 0 dB to -6 dB";
     for line in [
         format!("\n#{undo} Robin: undid {all}{words}"),
         format!("\n#{back} Robin: brought back {all}{words}"),
-        format!("\n#{gone} Robin: undid #{one}: changed Bass Level from -6 dB to 0 dB"),
+        format!(
+            "\n#{gone} Robin: undid #{one}: changed Bass's level from -6 dB to 0 dB. Bass.level: 0 dB → -6 dB"
+        ),
     ] {
         assert!(said.contains(&line), "{line}\n\n{said}");
     }
