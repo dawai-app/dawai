@@ -176,7 +176,6 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
                 over: made.over,
                 silent: runs(&made.silent, first),
                 files: is_stems.then_some(made.stems.len()),
-                still_sounding: made.still_sounding,
                 broke: hear::broken_names(&records, made.off.clone()),
             }
         }),
@@ -434,9 +433,6 @@ fn says(made: &Exported, what: &str, form: &str, (first, bars): (i64, usize)) ->
         said += &format!(
             "\n{were} cut off there. Turn Master down, or export \"as\": \"32-bit float\" to keep them."
         );
-    }
-    if made.still_sounding {
-        said += "\nIt never went quiet, so it fades out 30 s after the last clip.";
     }
     said
 }

@@ -76,16 +76,14 @@ fn apart(names: Vec<String>) -> Vec<String> {
 pub fn says(made: &Exported, names: &Names, what: &str, form: &str) -> String {
     let name = made.file.file_name().unwrap_or_default().to_string_lossy();
     let long = seconds(made.seconds);
-    let (files, together, went) = match made.stems.len() {
+    let (files, together) = match made.stems.len() {
         1 => (
             format!("1 file, {long} long"),
             "It's",
-            "It never went quiet, so it fades",
         ),
         many => (
             format!("{many} files, each {long} long"),
             "Together they're",
-            "They never went quiet, so they fade",
         ),
     };
     let mut said = format!(
@@ -108,9 +106,6 @@ pub fn says(made: &Exported, names: &Names, what: &str, form: &str) -> String {
             "\n{} went over 0 dB and {were} cut off there. Export \"as\": \"32-bit float\" to keep {them} whole.",
             some(&over)
         );
-    }
-    if made.still_sounding {
-        said += &format!("\n{went} out 30 s after the last clip.");
     }
     said
 }
@@ -279,13 +274,12 @@ mod tests {
         let gone = to_master(&made, idea);
         made.edit(vec![Step::Remove(gone)], "Robin");
         let names = Names::new(made.song().records());
-        let mut done = Exported {
+        let done = Exported {
             file: PathBuf::from("/Songs/Exports/Night Drive stems"),
             stems: vec![(drums, 0), (bass, 3), (lead, 1)],
             seconds: 65.4,
             over: 4,
             silent: vec![],
-            still_sounding: false,
             off: vec![],
         };
         assert_eq!(
@@ -297,12 +291,6 @@ mod tests {
              No file for Hats: it's muted. No file for Pads: it's silent.\n\
              Bass and Lead went over 0 dB and were cut off there. \
              Export \"as\": \"32-bit float\" to keep them whole."
-        );
-        done.still_sounding = true;
-        let said = says(&done, &names, "all of the song", "24-bit 48 kHz");
-        assert!(
-            said.ends_with("\nThey never went quiet, so they fade out 30 s after the last clip."),
-            "{said}"
         );
         let many = ["A", "B", "C", "D", "E"].map(String::from);
         assert_eq!(some(&many), "A, B, C and 2 more");

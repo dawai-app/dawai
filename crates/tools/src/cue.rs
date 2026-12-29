@@ -8,7 +8,7 @@ use crate::names::Names;
 use crate::performed::together;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
-use crate::{Call, Failed, Later, Refusal, StoppedItself, heard, volume};
+use crate::{Call, Failed, Later, Refusal, heard, volume};
 use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told, When};
@@ -550,17 +550,30 @@ pub fn news(call: &mut Call) -> String {
     let all = call.dawai.told(call.by);
     let mut says = vec![];
     let tried = call.dawai.tried(call.by);
-    let stopped = call.dawai.stopped_itself(call.by);
+    let ended = call.dawai.came_to_its_end(call.by);
     let stage = call.dawai.stage();
-    says.extend(stopped.map(|how| stopped_itself(stage, how)));
+    says.extend(ended.map(|at| came_to_its_end(stage, at)));
     says.extend(tried.iter().flat_map(|one| restarting::told(stage, one)));
-    let is_first = |(_, what): &&(u64, Told)| matches!(what, Told::PersonFirst);
-    let numbers: Vec<u64> = all
-        .iter()
-        .filter(is_first)
-        .map(|(number, _)| *number)
-        .collect();
-    says.extend(person_first(&numbers));
+    let those = |why: Told| -> Vec<u64> {
+        let its = all.iter().filter(|(_, what)| *what == why);
+        its.map(|(number, _)| *number).collect()
+    };
+    says.extend(wont_happen(
+        &those(Told::PersonFirst),
+        "the person pressed Play or Pause, or went to another place in the song",
+        [
+            "If you still want it, ask them first",
+            "If you still want them, ask the person first",
+        ],
+    ));
+    says.extend(wont_happen(
+        &those(Told::SongEnded),
+        "the song came to its end",
+        [
+            "If you still want it, ask for it again",
+            "If you still want them, ask for them again",
+        ],
+    ));
     says.extend(became::told(call, &all));
     says.extend(all.iter().filter_map(|(number, what)| {
         let told = looping::told(call, *number, what);
@@ -573,34 +586,28 @@ pub fn news(call: &mut Call) -> String {
     says.collect()
 }
 
-fn stopped_itself(stage: &Stage, how: StoppedItself) -> String {
-    let bars = Bars::of_song(stage.sound());
-    let start = bars.place(Ticks(0));
-    match how {
-        StoppedItself::Ended if stage.now().song == Ticks(0) => {
-            format!("The song ended and stands at {start} again.")
-        }
-        // A person has gone elsewhere since.
-        StoppedItself::Ended => "The song ended, and stopped by itself.".into(),
-        StoppedItself::Silent { at } => format!(
-            "The song was silent for 5 minutes, so it stopped at {}.",
-            bars.place(at)
-        ),
+fn came_to_its_end(stage: &Stage, at: Ticks) -> String {
+    let place = Bars::of_song(stage.sound()).place(at);
+    match stage.now().song == at {
+        true => format!("The song came to its end and stands at {place}."),
+        // Somebody has gone elsewhere since.
+        false => format!("The song came to its end at {place}, and stopped."),
     }
 }
 
-fn person_first(numbers: &[u64]) -> Option<String> {
+/// These were to start, stop or move the song, and this happened first. `then`: what to do about one, or about more.
+fn wont_happen(numbers: &[u64], why: &str, then: [&str; 2]) -> Option<String> {
     let numbers: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
     let (last, others) = numbers.split_last()?;
-    let (which, it, ask) = match others {
-        [] => (last.clone(), "it", "you still want it, ask them"),
+    let (which, it, then) = match others {
+        [] => (last.clone(), "it", then[0]),
         _ => (
             format!("{} and {last}", others.join(", ")),
             "they",
-            "you still want them, ask the person",
+            then[1],
         ),
     };
     Some(format!(
-        "{which} won't happen: while {it} waited, the person pressed Play or Pause, or went to another place in the song. If {ask} first."
+        "{which} won't happen: while {it} waited, {why}. {then}."
     ))
 }

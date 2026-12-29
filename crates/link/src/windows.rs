@@ -138,17 +138,8 @@ pub struct Playback {
     pub by: Option<Who>,
     /// Which agent stopped it. Only while it stands still because of that.
     pub stopped_by: Option<Who>,
-    /// Whether it stopped by itself. Only while it stands still because of that, and then `stopped_by` is nobody.
-    pub stopped: Option<StoppedItself>,
-}
-
-/// Why the song stopped though nobody stopped it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StoppedItself {
-    /// It had played to its end and died away. It's at its start again.
-    Ended,
-    /// Nothing had been heard for five minutes. It's where it was.
-    Silent,
+    /// Whether it came to its end and stopped there. Only while it stands still because of that, and then `stopped_by` is nobody.
+    pub has_ended: bool,
 }
 
 /// How loud a person wants to hear dawai here. It's no part of the song.
