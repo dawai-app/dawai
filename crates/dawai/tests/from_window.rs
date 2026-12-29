@@ -233,6 +233,49 @@ fn it_becomes_the_sample_that_an_agent_gets_of_the_same_file() {
     assert_eq!(desk.kept(), theirs.1, "its history needs the recording");
 }
 
+/// What History says of a sound file that's dropped on an empty track, and of one dropped on an empty slot, which is two edits.
+#[test]
+fn a_dropped_sound_is_named_with_its_track() {
+    let mut desk = Desk::new();
+    let empty = |desk: &mut Desk, name: &str| {
+        let made = desk.edits(json!([{"do": "add_track", "as": "?track", "name": name}]));
+        made["answer"]["ids"]["?track"].clone()
+    };
+    let (_file, read) = desk.brings("Chop.wav", &beats(1));
+    let track = empty(&mut desk, "Track 2");
+    let steps = |to: Value| {
+        let mut sound = json!({"do": "add_sound", "as": "?new", "sample": "?sample"});
+        if to.is_string() {
+            sound["to"] = to;
+        }
+        json!([{"do": "add_sample", "as": "?sample", "file": read["file"]}, sound])
+    };
+    let drops = |desk: &mut Desk, steps: Value| {
+        let ask = json!({"is": "edit", "group": "drop", "steps": steps});
+        let ask = desk.window.asks(ask);
+        desk.window.until(ask).pop().unwrap()
+    };
+    let sound = drops(&mut desk, steps(track.clone()));
+    assert_eq!(sound["change"]["title"], "added Chop to Track 2", "{sound}");
+    let clip = drops(
+        &mut desk,
+        json!([{
+            "do": "put_clip", "as": "?clip", "name": "Chop", "loop": 4, "from": 0,
+            "notes": [{"at": 0, "pitch": 60, "len": 1, "vel": 96}],
+            "to": {"in": track, "row": "new"}
+        }]),
+    );
+    let whole = "added Chop to Track 2, with its clip";
+    assert_eq!(clip["together"], whole, "{clip}");
+    let undo = json!({"is": "undo", "number": clip["change"]["edit"]});
+    let ask = desk.window.asks(undo);
+    let undone = desk.window.until(ask).pop().unwrap();
+    assert_eq!(undone["change"]["title"], format!("undid: {whole}"));
+    // Without a track to go on, it makes one. The sample has the name already, so the track gets a number.
+    let made = desk.edits(steps(Value::Null));
+    assert_eq!(made["change"]["title"], "added the track Chop 2", "{made}");
+}
+
 #[test]
 fn a_sound_from_a_picked_folder_comes_in_like_a_dropped_one_and_never_needs_the_folder_again() {
     let wav = beats(1);

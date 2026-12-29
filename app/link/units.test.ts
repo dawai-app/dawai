@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { TEMPO_SCALE, amountAt, amountPlace, amountWords, firstAmount, readAmount, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, readStanding, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { TEMPO_SCALE, amountAt, amountPlace, amountWords, firstAmount, readAmount, amountRound, roundOf, roundEvery, roundValues, type AmountScale,  asNumber, asValue, atPlace, noteNames, place, read, readStanding, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -152,4 +152,47 @@ test("what's typed on a control: a bare number is in the unit that stands there,
   assert.deepEqual(["40", "-40", "+40", "40 % right", "40 left"].map((t) => is(pan, t, "30 % left")), [-40, -40, 40, 40, -40]);
   assert.deepEqual(["40", "Center", "-40"].map((t) => is(pan, t, "Centre")), [40, 0, -40]);
   assert.deepEqual([is(pan, "140", "Centre"), is(pan, "-30 left", "Centre"), is(pan, "loud", "Centre")], ["From 100 % left to 100 % right", "Type a value such as 30 % left or Centre", "Type a value such as 30 % left or Centre"]);
+});
+
+test("the round values of each unit, with both ends always among them", () => {
+  const some = (unit: string, low: number, high: number, from = low, to = high) => roundValues(unit, low, high).filter((x) => x >= from && x <= to);
+  assert.deepEqual(some("semitones", -48, 48, -2, 2), [-2, -1, 0, 1, 2]);
+  assert.deepEqual(some("semitones", -1, 1, -0.2, 0.2), [-0.2, -0.1, 0, 0.1, 0.2]);
+  assert.deepEqual(some("level", -70, 6, -70, -68), [-70, -69, -68]);
+  assert.deepEqual(some("percent", 0, 100, 0, 15), [0, 5, 10, 15]);
+  assert.deepEqual(some("percent", 0, 720, 0, 75), [0, 25, 50, 75]);
+  assert.deepEqual(some("hz", 20, 20000, 20, 40), [20, 25, 30, 40]);
+  assert.deepEqual(some("hz", 20, 20000, 800, 1500), [800, 1000, 1200, 1500]);
+  assert.deepEqual(some("ms", 0, 500, 0, 0.2), [0, 0.1, 0.12, 0.15, 0.2]);
+  assert.deepEqual(some("ratio", 1, 20, 1, 2.5), [1, 1.25, 1.5, 1.75, 2, 2.5]);
+  assert.deepEqual(some("ratio", 1, 20, 9.5, 12), [9.5, 10, 11, 12]);
+  assert.deepEqual(some("beats", 0.0625, 8, 0.25, 1), [0.25, 0.333333, 0.5, 0.666667, 0.75, 1]);
+  assert.deepEqual(some("hz", 33, 90), [33, 40, 50, 60, 80, 90]);
+});
+
+test("a knob at a round place means exactly that value, and one that only has steps has none", () => {
+  const scales: Scale[] = [...ALL, { unit: "beats", moves: "times", low: 0.03125, high: 64 }, { unit: "hz", moves: "semitones", low: 0.01, high: 40 }];
+  for (const s of scales) {
+    const round = roundOf(s)!;
+    for (const x of roundValues(s.unit, s.low!, s.high!)) {
+      assert.equal(atPlace(s, round(place(s, x))), x, `${s.unit} ${x}`);
+    }
+  }
+  const tune: Scale = { unit: "semitones", moves: "evenly", low: -48, high: 48 }, round = roundOf(tune)!;
+  assert.equal(atPlace(tune, round(place(tune, 0.3))), 0);
+  // From between two, and from a round one, the arrows go to the next that way, and stop at the end.
+  assert.deepEqual([0.3, 0, 48].map((x) => atPlace(tune, round(place(tune, x), 1))), [1, 1, 48]);
+  assert.deepEqual([0.3, 0, -48].map((x) => atPlace(tune, round(place(tune, x), -1))), [0, -1, -48]);
+  assert.equal(roundOf(KIND), undefined);
+  assert.equal(roundOf({ unit: "count", moves: "evenly", low: 1, high: 8 }), undefined);
+});
+
+test("a cable's amount goes to the round values of its unit, and a place in a recording every step of the way", () => {
+  const times: AmountScale = { unit: "hz", moves: "times", low: 0.25, high: 4 }, semis: AmountScale = { unit: "hz", moves: "semitones", low: -48, high: 48 };
+  assert.equal(amountAt(times, amountRound(times)!(amountPlace(times, 2.1))), 2);
+  assert.equal(amountAt(semis, amountRound(semis)!(amountPlace(semis, 11.6))), 12);
+  assert.equal(amountAt(TEMPO_SCALE, amountRound(TEMPO_SCALE)!(amountPlace(TEMPO_SCALE, 18))), 20);
+  const every = roundEvery(0.3), near = (x: number) => Math.round(x * 100) / 100;
+  assert.deepEqual([0.1, 0.4, 0.9, 0.97].map((x) => near(every(x))), [0, 0.3, 0.9, 1]);
+  assert.deepEqual([near(every(0.3, 1)), near(every(0.3, -1)), near(every(1, -1)), near(every(0.95, 1))], [0.6, 0, 0.9, 1]);
 });

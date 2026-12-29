@@ -22,7 +22,7 @@ async function macros(page: Page) {
   await answered(page);
 }
 
-test("Shift-click selects and lets go, a drag with Shift turns finely, and Escape or a click elsewhere lets all go", async () => {
+test("Shift-click selects and lets go, a drag with Shift turns, and Escape or a click elsewhere lets all go", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   await macros(page);
   const row = page.getByRole("region", { name: "Pinned" }), [energy, dirt, space] = ["Energy", "Dirt", "Space"].map((name) => row.getByRole("slider", { name })) as [Locator, Locator, Locator];
@@ -44,7 +44,7 @@ test("Shift-click selects and lets go, a drag with Shift turns finely, and Escap
   assert.deepEqual(await asked(page), []);
   await page.mouse.move(700, 500);
   assert.deepEqual(await problems(page), []);
-  // With Shift, a drag is still a fine turn, and selects nothing.
+  // With Shift, a drag still turns, and selects nothing.
   const box = (await space.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
   await page.keyboard.down("Shift");
   await page.mouse.move(x, y);

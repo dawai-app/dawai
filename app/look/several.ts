@@ -1,6 +1,6 @@
 // Several knobs, levels, pans, sends, clips or tracks selected at once. A control that can be has a `select` of its own, such as
 // "level:t3": the word before the colon is its sort, and only one sort is selected at a time. The same setting in two
-// places has the same one, so it's selected in both. Shift-click selects and lets go. A drag with Shift stays a fine turn.
+// places has the same one, so it's selected in both. Shift-click selects and lets go. A drag with Shift turns, to round values.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import type { MenuItem } from "./controls/basic.tsx";
 
@@ -80,7 +80,7 @@ export class Several {
       down = undefined;
       if (!d || d.pointer !== e.pointerId || this.off) return;
       if (!d.dragged) this.toggle(d.key);
-      // A fine turn of one that isn't selected is a press on it like any other.
+      // A drag with Shift of one that isn't selected is a press on it like any other.
       else if (!this.has(d.key) && !this.#ofSelected(d.key)) this.clear();
     };
     const escape = (e: globalThis.KeyboardEvent) => {
@@ -144,7 +144,7 @@ export function useSelect<P extends Omit<Dialled, "onDoubleClick"> & { onDoubleC
       shift.current = e.shiftKey ? { x: e.clientX, y: e.clientY } : undefined;
       dial.onPointerDown(e);
     },
-    // A click with Shift turns nothing: only once it's a drag is it a fine turn.
+    // A click with Shift turns nothing: only once it's a drag does it turn.
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const from = shift.current;
       if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= CLICK) return;
