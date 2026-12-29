@@ -73,6 +73,7 @@ test("older lines come at the end, by pointer and by keyboard, and one person's 
   await answered(page);
   assert.equal(await list(page).locator("li.line", { hasText: "You" }).count(), 0);
   await list(page).locator("li.day").first().waitFor();
+  await page.locator("aside.side section").last().evaluate((e) => { e.scrollIntoView(); });
   await picture(page, "one-person");
   await menu(page).focus();
   await pretend(page, (p) => { p.by("p1", { make: { id: "?s", kind: "section", at: 0, name: "Mine" } } as never); p.by("a2", { make: { id: "?t", kind: "section", at: 16, name: "Theirs" } } as never); });
