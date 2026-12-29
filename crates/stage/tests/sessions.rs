@@ -1285,7 +1285,8 @@ impl Session {
                 _ if song < now.from => "plays towards the loop",
                 _ => "is past the loop",
             });
-            self.is_free = !is_in || !self.stage.is_playing();
+            // A little before it is as good as in it, but if its bars move once more, nothing takes the song along.
+            self.is_free = !is_in || song < now.from || !self.stage.is_playing();
         } else {
             self.goes_there_by_the_next_bar();
             count("its bars moved away from the song");
@@ -2755,6 +2756,12 @@ impl Session {
         let Some(undo) = cancelled.undo else {
             self.cues.remove(&waiting.number);
             self.cued.remove(&waiting.number);
+            // Without the cue that was to take the song back into the loop, it plays on where it is.
+            let is_outside = |stage: &Stage| {
+                let on = stage.looping().filter(|now| now.is_on);
+                on.is_some_and(|now| stage.course().round() != Some((now.from, now.to)))
+            };
+            self.is_free |= is_outside(&uncancelled) && !is_outside(&self.stage);
             return;
         };
         assert_eq!(self.change(undo).undoes, [waiting.number]);

@@ -156,9 +156,9 @@ fn a_jump_outside_leaves_it_on() {
         "is done. It plays from 7|1. The loop of bars 1-4 stays on, but the song is past them."
     );
     assert!(song.goes_round());
-    // Asked for again, it's a jump.
+    // Asked for again, the song goes there. It's right on a bar line, so that's now.
     let said = song.cues(loops(json!("bars 1-4")));
-    assert!(said.contains("The song jumps to bar 1 then."), "{said}");
+    assert!(said.contains("The song is at bar 1 now."), "{said}");
     // And from before the loop the song plays into it.
     song.cues(now(json!("bars 5-6")));
     let said = song.cues(json!({"do": [{"play": "3|1"}], "when": "now"}));
