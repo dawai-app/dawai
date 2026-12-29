@@ -228,8 +228,7 @@ impl OpenSong {
             let may_be_heard = match (&heard.by, &self.moves) {
                 (PlayedBy::Device(_), Moves::Speakers(speakers)) => {
                     let rate = speakers.state().as_ref().and_then(State::device);
-                    !speakers.is_let_go()
-                        && rate.is_some_and(|device| device.rate == heard.rate)
+                    !speakers.is_let_go() && rate.is_some_and(|device| device.rate == heard.rate)
                 }
                 (PlayedBy::Steps(..), _) => true,
                 (PlayedBy::Device(_), _) => false,

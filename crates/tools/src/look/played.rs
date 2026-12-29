@@ -28,10 +28,7 @@ fn says(number: u64, played: &PlayedSince) -> String {
     match &played.bars[..] {
         [] => format!("{since}, no whole bar has been played."),
         [bar] => format!("{since}, this bar was played: {bar}."),
-        bars => format!(
-            "{since}, these bars were played: {}.",
-            in_stretches(bars)
-        ),
+        bars => format!("{since}, these bars were played: {}.", in_stretches(bars)),
     }
 }
 

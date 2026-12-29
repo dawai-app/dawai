@@ -133,7 +133,7 @@ fn nothing_of_the_agents_is_left_and_nothing_of_the_persons_changes() {
     assert_eq!(stopped.cancelled, cancelled);
     assert_eq!((stopped.stays.len(), stopped.ramps), (0, 2));
     assert_eq!(stopped.players, [t.players[0]]);
-    assert!(!stopped.song && t.stage.is_playing());
+    assert!(t.stage.is_playing());
     assert!(stopped.landed.as_ref().unwrap().edits.is_empty());
 
     let left: BTreeSet<u64> = [mine, my_cue].into_iter().collect();

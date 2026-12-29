@@ -2,6 +2,8 @@
 //!
 //! The same session runs twice on a pretend device, muted and not. What the second one gave says that there was something to
 //! hear each time, so the first is silent because it's muted and for no other reason.
+//!
+//! And what's heard is never louder because an agent started it: it's what a person's Play gives, sample for sample.
 use common::Pretend;
 use dawai::memory::Memory;
 use dawai::recordings::{Reader, find_in};
@@ -121,6 +123,17 @@ impl Session {
         assert_ne!(answer["is"], "refused", "{answer}");
     }
 
+    /// The next seconds as the device gets them. After each piece dawai has done what there was to do, however busy the
+    /// computer is, so the same session gives the same samples.
+    fn hears(&mut self, seconds: usize) -> Vec<f32> {
+        let mut all = vec![];
+        for _ in 0..seconds * 100 {
+            all.extend(self.device.ask(480, 2));
+            self.owner.ask(|song| song.wake()).unwrap();
+        }
+        all
+    }
+
     fn agent_plays(&self) {
         let plays = |song: &mut OpenSong| {
             let who = Who::new("agent");
@@ -236,4 +249,44 @@ fn the_same_without_that_word_is_heard() {
     let silent = aloud.heard.iter().filter(|(_, heard)| !heard);
     let silent: Vec<_> = silent.map(|(what, _)| *what).collect();
     assert_eq!(silent, ["nothing", "a new song"]);
+}
+
+/// What's heard after each Play that starts the music: the first sound of all, one after a person's Pause, and the first in
+/// another song that was opened.
+fn each_play(plays: fn(&mut Session)) -> Vec<(&'static str, Vec<f32>)> {
+    let place = Place::new();
+    let mut it = Session::start(&place, started_with("--aloud"));
+    it.hears(1);
+    let mut all = vec![];
+    plays(&mut it);
+    all.push(("the first sound", it.hears(4)));
+    it.does(json!({"is": "pause"}));
+    it.hears(1);
+    plays(&mut it);
+    all.push(("after a person's Pause", it.hears(2)));
+    it.quiet();
+    it.opens(json!({"is": "new_song", "name": "Another"}));
+    it.opens(json!({"is": "open_song", "name": FIRST}));
+    it.hears(1);
+    plays(&mut it);
+    all.push(("in another song", it.hears(2)));
+    all
+}
+
+/// Nothing is suddenly loud because nobody pressed Play: Volume, the quieter first second and all the rest are the same.
+#[test]
+fn an_agents_play_is_a_persons_sample_for_sample() {
+    let persons = each_play(|it| it.does(json!({"is": "play"})));
+    let agents = each_play(|it| it.agent_plays());
+    let loudest = |sound: &[f32]| sound.iter().fold(0.0, |most: f32, x| most.max(x.abs()));
+    for ((when, person), (_, agent)) in persons.iter().zip(&agents) {
+        assert!(loudest(person) > 0.0, "{when}: there's nothing to hear");
+        let differs = person.iter().zip(agent).position(|(a, b)| a != b);
+        let most = (loudest(person), loudest(agent));
+        assert_eq!(differs, None, "{when}: the loudest are {most:?}");
+    }
+    // The very first second is the quietest.
+    let first = &agents[0].1;
+    let (first, later) = (&first[..48_000], &first[3 * 96_000..]);
+    assert!(loudest(first) < 0.5 * loudest(later));
 }
