@@ -1,6 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { exportActs } from "./exports.ts";
 import { measureActs } from "./measuring.ts";
+import { near } from "../views/snap.ts";
 import { barAt, startOf } from "../views/bars.ts";
 import { channels, type Act, type Said, type Song, type Way } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
@@ -407,7 +408,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     ...sampleActs({ dawai, ask, tell, named, notice, say, unsay }),
-    ...keepActs({ dawai, ask, tell, say, unsay }),
+    ...keepActs({ dawai, ask, change, tell, say, unsay }),
     ...recordActs({ dawai, ask, tell, notice }),
     ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
     ...(takes.has("measure") && measureActs({ dawai, ask, notice: (text, number, stays) => notice("push", text, number, { name: "Push", stays }), tell: (o) => tell(o, { name: "Push", done: "set", doing: "setting" }), reason: (why) => curly(reason(why)), say: (text) => say({ id: "not measured", stays: true, text }) })),
@@ -477,6 +478,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     },
     ...mixerActs({ dawai, ask, change, tell, notice, say, window: { gesture, letGo }, edit, turn, own, sounds, left, cannot }),
     ...graphActs({ dawai, change, tell, notice, named, rename, turn, sounds }),
+    setEnd: (at) => {
+      if (at === undefined && song.is("song", "song")?.end === undefined) return;
+      void edit({ name: "The song’s end", done: at === undefined ? "removed" : "moved", doing: at === undefined ? "removing" : "moving" }, [{ set: "song", field: "end", ...(at !== undefined && { now: near(at) }) }]);
+    },
     addSection: (at, name) => naming({ name, done: "added", doing: "adding" }, { make: { id: "?section", kind: "section", at, name } }),
     renameSection: (id, name) => naming({ name: section(id)?.name ?? name, done: "renamed", doing: "renaming" }, { set: id as Ref, field: "name", now: name }),
     moveSection: (id, at) => {

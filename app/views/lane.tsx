@@ -5,6 +5,7 @@ import { onRows, pitches, placedAt, reachesNothing, type Leaving, type Placed } 
 import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
+import { cutAt, drawEndLine } from "./end.ts";
 import type { Picked } from "./picked.ts";
 import { stepOf } from "./grid.tsx";
 import { stepLong } from "./snap.ts";
@@ -23,20 +24,27 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
   /** Those of the song, and those that are only still heard. */
   const placed: (Placed & { leaving?: Leaving })[] = useMemo(() => [...t.placed, ...(t.lingering ?? []).flatMap(({ clip, from, beats, into, leaving }) => (from === undefined ? [] : [{ clip, from, beats: beats!, into, leaving }]))], [t.placed, t.lingering]);
   const runs = useMemo(() => placed.map((p): Run => ({ notes: t.lack?.all ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows, t.lack?.all]);
-  const label = useMemo(() => placed.map((p) => [p.clip.name, t.lack?.says, p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving)].filter(Boolean).join(": ")).join(", ") + (t.lack && placed.length ? `. ${t.lack.why}` : "") || "empty", [placed, t.lack]);
+  const end = part.song.end;
+  const label = useMemo(() => placed.map((p) => [p.clip.name, t.lack?.says, p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving), end !== undefined && p.from >= end - 0.001 && "after the end"].filter(Boolean).join(": ")).join(", ") + (t.lack && placed.length ? `. ${t.lack.why}` : "") || "empty", [placed, t.lack, end]);
   /** Without the notes of those being moved. Each keeps its place in the list, as that says which one is lit. */
-  const here = () => { const gone = picked.lifted(t); return gone ? runs.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : runs; };
-  const lit = () => { const here = faded || t.hushed || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
+  // No notes of one that's dragged away, and none after the end, as on a muted track.
+  const here = () => {
+    const gone = picked.lifted(t), cut = cutAt(part.song, line), all = cut === undefined ? runs : runs.map((r) => ({ ...r, until: Math.max(r.from, Math.min(r.until, cut)) }));
+    return gone ? all.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : all;
+  };
+  const lit = () => { if (now.beat() >= (cutAt(part.song, line) ?? Infinity)) return -1; const here = faded || t.hushed || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
   return (
-    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, t.lack, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
+    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, t.lack, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), cutAt(part.song, line), part.song.endComing?.at, ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : here(), area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
         draw={(c, w, h, put) => {
           const on = lit();
           drawGrid(c, { x: 0, y: 0, w, h }, line.view, line.bars());
+          const cut = cutAt(part.song, line), xe = cut === undefined ? Infinity : line.x(cut);
+          drawEndLine(c, line, 0, h, cut, part.song.endComing?.at); // behind the clips
           c.globalAlpha = faded ? 0.4 : 1; // the timeline isn't what's playing here
           c.font = `${letters.strong} 12px ${letters.font}`;
           const shown: { p: (typeof placed)[number]; l: number; r: number; ink: string; ground: string }[] = [];
-          const gone = picked.lifted(t);
+          const gone = picked.lifted(t), usual = c.globalAlpha;
           placed.forEach((p, i) => {
             if (gone?.has(p.clip.id!)) return;
             const left = line.x(p.from) + 1, right = line.x(p.from + p.beats) - 1, look = paint[i === on ? "lit" : "rest"];
@@ -47,7 +55,11 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
             c.roundRect(l, 2, r - l, h - 4, 3);
             c.clip();
             c.fillStyle = p.waiting ? paint.tint : look.fill;
-            c.fillRect(l, 0, r - l, h);
+            if (xe > l) c.fillRect(l, 0, Math.min(r, xe) - l, h);
+            if (r > xe) { // silent from there on
+              c.globalAlpha = 0.4;
+              c.fillRect(Math.max(l, xe), 0, r - Math.max(l, xe), h);
+            }
             c.restore();
             shown.push({ p, l, r, ink: look.text, ground: p.waiting ? paint.tint : look.fill });
           });
@@ -55,6 +67,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           names.current = [];
           for (const { p, l, r, ink, ground } of shown) {
             const from = Math.max(0, l), wide = Math.min(w, r) - from, words = t.lack?.says ?? p.leaving?.words;
+            c.globalAlpha = l >= xe - 1 ? 0.4 : usual;
             c.fillStyle = ink;
             if (wide > NARROW) {
               const name = fit(c, p.clip.name, wide - 12);

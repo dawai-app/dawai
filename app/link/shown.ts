@@ -17,7 +17,7 @@ export const ON_TEMPO = "tempo ";
 /** How a person reads the settings of a recording, where its own name says less. */
 const LINE_WORDS: Record<string, string> = { lowest: "Lowest key", highest: "Highest key", follow: "Follows the keys", trim: "Level", looping: "Loop", loop_from: "Loop from" };
 
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "racks" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "end" | "aim" | "about" | "sections" | "tracks" | "rows" | "master" | "macros" | "racks" | "shared" | "recordings" | "off" | "apart" | "loading"> & { made?: readonly Made[] };
 /** A player of the song, for its row in the list: what it is and where, how often it plays, and who made it, by name. `master`:
  *  it has a setting of Master's. */
 export interface Made { id: string; name: string; master?: true; what: string; when: string; by: string; setting?: true; onClip?: true }
@@ -258,7 +258,7 @@ export class Shown {
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.aim !== undefined && { aim: song.aim }), ...(song?.about && { about: song.about }), tempos, signatures,
+      name: song?.name ?? "", ...(loading && { loading: { done: recordings!.length - loading, of: recordings!.length } }), ...(song?.key && { key: song.key }), ...(song?.end !== undefined && { end: song.end }), ...(song?.aim !== undefined && { aim: song.aim }), ...(song?.about && { about: song.about }), tempos, signatures,
       off: same(was?.off, [...this.#taken.values()].filter((t) => t.curve && !t.comes && this.#held.is(t.node, "node")).map((t) => this.named(t.node, t.setting))),
       apart: same(was?.apart, this.#apart()),
       bars, time, tracks, made: same(was?.made, this.#made()), rows: kept(was?.rows, rows.map((r) => was?.rows?.find((o) => o.id === r.id && o.name === r.name) ?? { id: r.id as string, name: r.name })), recordings, master: everyone || stale.has("main") ? same(was?.master, this.#master(was?.master)) : was!.master,

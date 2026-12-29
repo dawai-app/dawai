@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react"
 import { Button, Drawing, colours, drawPlayhead, letters, useMenu, type Area, type BarStart, type MenuItem } from "../look/index.ts";
 import { SECTIONS, drawBand, useBand } from "./band.ts";
 import { barAt, beatFrom, startOf } from "./bars.ts";
+import { cutAt, drawEndLine, endItems } from "./end.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
 import { bandAt, inWords, pressLoop } from "./loop.ts";
 import { Marks } from "./marks.tsx";
@@ -63,6 +64,8 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
     ...(loop?.now || loop?.waiting ? [{ name: "Loop", keys: "L", ticked: on || !!loop.waiting, onPress: () => pressLoop(song, act, now.beat()) }] : []),
     ...(loop?.now ? [{ name: "Remove the loop", onPress: act.removeLoop }] : []),
   ];
+  // The song ends at the start of the bar that was pressed, or by keyboard the playhead's.
+  items?.push(...endItems(song, act, startOf(song, barAt(song, Math.max(0, menuAt.current ?? now.beat())))));
   const { props, menu } = useMenu("The ruler", items);
   return (<>
     <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}`}
@@ -103,6 +106,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   if (now && !draft) drawBand(c, h, line, now, now.on ? "on" : "off");
   if (waiting && !draft) drawBand(c, h, line, waiting, "waiting");
   if (draft) drawBand(c, h, line, draft, "on");
+  drawEndLine(c, line, SECTIONS, h, cutAt(song, line), song.endComing && song.endComing.at);
   const numbers = drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
   // Out of view, it waits at the edge.
   drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, [...names, ...numbers]);

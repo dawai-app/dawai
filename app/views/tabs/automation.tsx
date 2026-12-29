@@ -1,5 +1,6 @@
 // How settings change along the song and in a clip: a row for each lane in Song, and one lane below Clips and Sound.
 // Pressing and dragging the points is in ../points.tsx.
+import { cutAt, dimAfter } from "../end.ts";
 import { useLayoutEffect, useRef } from "react";
 import { Actions, Button, Choices, Drawing, colours, drawGrid, drawLine, drawPlayhead, drawPoint, letters, mix, reads, trackPaint, type MenuItem } from "../../look/index.ts";
 import { corners, covered, places, repeated, said, yOf, type Corner, type Repeats } from "../automation.ts";
@@ -153,7 +154,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
       <div className={off ? "lane-of off" : "lane-of"}>
         <div ref={ref} className="lane auto" data-lane={a.id} role="application" tabIndex={0} aria-label={`${a.name} line`} {...pointer.on}>
           <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? `. ${PLAYS}.` : ""}${off ? (off.again ? `. Automation back ${off.again}.` : ". Automation off.") : ""}`}
-            when={() => [points, behind, a.steps, paint.colour, alongSong, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, still?.value, !!off, off?.again, cover.join(), line.bars(), ...line.view]}
+            when={() => [points, behind, a.steps, paint.colour, alongSong, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, still?.value, !!off, off?.again, cover.join(), cutAt(p.song, line), line.bars(), ...line.view]}
             draw={(c, w, h) => {
               const view = line.view, wide = view[1] - view[0];
               const x = (b: number) => (alongSong ? line.x(b) : ((b - view[0]) * w) / wide), y = (v: number) => yOf(v, h);
@@ -170,6 +171,8 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
                 c.setLineDash([]);
               };
               drawGrid(c, { x: 0, y: 0, w, h }, view, line.bars());
+              // Along the song, what's after an end that's set isn't heard.
+              const cut = alongSong ? cutAt(p.song, line) : undefined, dim = () => { if (cut !== undefined) dimAfter(c, line.x(cut), w, h); };
               if (behind) draw(of(behind, !onClip), true);
               if (onClip) { // outside the clip its line says nothing
                 const l = Math.max(0, Math.min(w, x(shape!.from))), r = Math.max(0, Math.min(w, x(shape!.until)));
@@ -186,6 +189,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
                 level();
                 c.fillStyle = colours.dim;
                 c.fillText(a.song || a.clips?.size ? "No line here." : "Nothing is automated yet.", 8, h / 2 + 4);
+                dim();
                 return;
               }
               const all = of(shown, onClip), covers = cover.map(([f, u]) => [Math.max(0, x(f)), Math.min(w, x(u))] as const).filter(([l, r]) => r > l);
@@ -213,6 +217,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
                 last = dot;
                 if (on && !told && (picked.size === 1 || k.id === added)) told = { ...dot, value: k.value };
               }
+              dim();
               const area = pointer.boxed();
               if (area) {
                 const l = x(area.from), t = y(area.high), wide = x(area.to) - l, high = y(area.low) - t;

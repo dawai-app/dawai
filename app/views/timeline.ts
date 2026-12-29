@@ -16,6 +16,8 @@ export class Stretch {
   #between: (view: View) => readonly BarStart[];
   #bars: readonly BarStart[] | undefined;
   readonly #watching = new Set<() => void>();
+  /** Where a hand has the song's end while it drags it, so that every lane along it shows that. */
+  draftEnd: number | undefined;
 
   /** `between`: every bar with any of itself in a stretch. `wide`: how many pixels it has, when that's known already. */
   constructor(between: (view: View) => readonly BarStart[], view?: View, wide = 0) {
@@ -41,7 +43,7 @@ export class Stretch {
   shows(beat: number) { return beat >= this.#view[0] && beat < this.#view[1]; }
   bars() { return (this.#bars ??= this.#between(this.#view)); }
   /** All that can change where things are drawn along it, for a `Drawing`'s `moves`. */
-  moves(): readonly unknown[] { return [this.#view, this.bars(), this.#wide]; }
+  moves(): readonly unknown[] { return [this.#view, this.bars(), this.#wide, this.draftEnd]; }
 
   show(from: number, to: number) {
     if (from === this.#view[0] && to === this.#view[1]) return;
@@ -152,7 +154,7 @@ export abstract class Zooming extends Stretch {
 
 const EMPTY = 8; // bars after the last with music, and how many more come each time the playhead reaches the last of them
 
-type Sung = Pick<Song, "bars" | "time" | "loop">;
+type Sung = Pick<Song, "bars" | "time" | "loop" | "end" | "endComing">;
 
 /** Where the last bars that go round end, or will. They can be anywhere. */
 const ends = ({ loop }: Sung) => Math.max(0, loop?.now?.to ?? 0, loop?.waiting?.to ?? 0);
@@ -180,8 +182,8 @@ export class Timeline extends Zooming {
 
   /** The song may have changed. The view stays where it was, unless it shows all of it. */
   set song(song: Sung) {
-    const { bars, time } = this.#song, round = ends(this.#song);
-    if (song.bars === bars && song.time === time && ends(song) === round) return;
+    const { bars, time, end, endComing } = this.#song, round = ends(this.#song);
+    if (song.bars === bars && song.time === time && ends(song) === round && song.end === end && song.endComing?.at === endComing?.at) return;
     this.#song = song;
     this.use((view) => barsIn(song, view));
     this.#measure(this.playhead);
@@ -202,7 +204,9 @@ export class Timeline extends Zooming {
   protected override barFrom(beat: number) { return startOf(this.#song, barAt(this.#song, beat)); }
 
   #measure(playhead: number) {
-    const usual = Math.max(0, this.#song.bars) + EMPTY, past = barAt(this.#song, playhead) - usual;
+    // The bars with music, or up to an end that's set or waits to be, whichever is later.
+    const set = [this.#song.end, this.#song.endComing?.at].map((at) => (at === undefined ? 0 : barAt(this.#song, at - 0.001)));
+    const usual = Math.max(0, this.#song.bars, ...set) + EMPTY, past = barAt(this.#song, playhead) - usual;
     // Bars that go round are always in it.
     const end = ends(this.#song), round = end ? barAt(this.#song, end) - 1 - usual : 0;
     this.#last = usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));

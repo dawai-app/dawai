@@ -154,7 +154,7 @@ export class Held {
 }
 
 /** What a setting still is, in its own unit. */
-export type Heard = Pick<Moved, "set" | "field" | "now">;
+export type Heard = Pick<Moved, "set" | "field"> & { now?: Moved["now"] }; // without `now`, the field isn't there
 
 /** A request that got its answer, and what its new things are called now. */
 export interface Answered { ask: number; ids?: Record<MadeUp, Id> }

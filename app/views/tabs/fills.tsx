@@ -1,5 +1,6 @@
 // Stutter fills, along the song: four rows, one for each length of slice. Painting one asks for nothing until it's let go. By
 // keyboard there's a place that the arrows move, and the fill there is the selected one.
+import { cutAt, dimAfter } from "../end.ts";
 import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Press } from "react";
 import { Drawing, colours, drawGrid, drawPlace, drawPlayhead, drawSelected, keyName, letters, trackPaint } from "../../look/index.ts";
 import { follow } from "../drag.ts";
@@ -203,7 +204,7 @@ function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
   const sounds = () => { const now = at(); return track.paused ? undefined : (draft() ?? track.fills).find((f) => now >= f.from && now < f.from + f.beats)?.from; };
   return (
     <div ref={box} className="lane fills" role="application" tabIndex={0} aria-label="Stutter" aria-describedby={empty ? hint : undefined} onPointerDown={press} onPointerMove={hover} onDoubleClick={twice} onKeyDown={keys}>
-      <Drawing label={`Stutter: ${track.fills.length || "none"}`} when={() => [track.fills, track.colour, track.paused, kept.changes, sounds(), line.bars(), ...line.view]}
+      <Drawing label={`Stutter: ${track.fills.length || "none"}`} when={() => [track.fills, track.colour, track.paused, kept.changes, sounds(), alongSong && cutAt(song, line), line.bars(), ...line.view]}
         moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
           const view = line.view, wide = view[1] - view[0], row = h / 4, sounding = sounds();
           const x = (b: number) => (alongSong ? line.x(b) : ((b - view[0]) * w) / wide), long = alongSong ? line.beat : w / wide;
@@ -244,6 +245,8 @@ function Fills({ track, song, grid, kept, act, inSong, alongSong }: TabPart) {
             if (f.from === selected) drawSelected(c, { x: left - 2, y: top - 2, w: right - left + 3, h: row - 2 });
           });
           if (here) drawPlace(c, { x: x(here.at) + 1, y: here.rate * row + 4, w: Math.max(6, step(here.at) * long - 2), h: row - 8 });
+          const cut = alongSong ? cutAt(song, line) : undefined;
+          if (cut !== undefined) dimAfter(c, x(cut), w, h);
           c.font = `${letters.normal} 12px ${letters.font}`;
           RATES.forEach(({ name }, r) => {
             c.fillStyle = colours.well;

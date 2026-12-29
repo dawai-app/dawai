@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { ActionsAt, hintOn, keyName, Rename, type MenuItem } from "../look/index.ts";
 import { barAt, position, startOf } from "./bars.ts";
 import { clipMenu } from "./clipmenu.ts";
+import { AFTER } from "./end.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { Lane } from "./lane.tsx";
@@ -201,7 +202,11 @@ export function useClips(given: Given) {
       });
     } else if (all.length) {
       const [from, to] = span(all);
-      void land(lifts(landing(ids(), all, to - from, 0), true)).then((made) => { if (made) line.reveal(to); });
+      void land(lifts(landing(ids(), all, to - from, 0), true)).then((made) => {
+        if (!made) return;
+        if (Array.isArray(made)) act().afterEnd?.(made);
+        line.reveal(to);
+      });
     }
   };
   /** As many empty bars as are selected, before them, on every track. They're selected then. */
@@ -400,7 +405,8 @@ export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; 
         lanes.point(e, t.id);
         const on = lanes.dragging() ? undefined : clipAt(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && t.lack?.why;
         const goes = lanes.goesAt(t.id, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left));
-        hintOn(e.currentTarget, goes ? whyLeaving({ name: goes.clip.name, leaving: goes.leaving })! : words ? `${on.name}: ${words}` : undefined);
+        const beat = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left), silent = !lanes.dragging() && beat >= (part.song.end ?? Infinity) && !!clipAt(t, beat);
+        hintOn(e.currentTarget, goes ? whyLeaving({ name: goes.clip.name, leaving: goes.leaving })! : silent ? AFTER : words ? `${on.name}: ${words}` : undefined);
       }}>
       <Lane part={part} over={over} picked={lanes.picked} />
       {lanes.naming(t.id)}
@@ -415,7 +421,7 @@ export function Spoken({ song, picked }: { song: Song; picked: Picked }) {
     if (bars) return `${aloud(song, bars)} selected on ${bars.tracks.length === 1 ? song.tracks.find((t) => t.id === bars.tracks[0])?.name : `${bars.tracks.length} tracks`}`;
     if (clips.size > 1) return `${clips.size} clips selected`;
     const one = clips.size ? clipsOf(song.tracks).find((c) => clips.has(c.id)) : undefined, at = place ?? (one && { track: one.track, at: one.is.from }), t = at && song.tracks.find((x) => x.id === at.track);
-    return at && t ? `${t.name}, ${position(song, at.at)}, ${one ? `“${one.is.clip.name}” selected` : "empty"}` : "";
+    return at && t ? `${t.name}, ${position(song, at.at)}, ${one ? `“${one.is.clip.name}” selected${one.is.from >= (song.end ?? Infinity) - 0.001 ? ", after the end" : ""}` : "empty"}` : "";
   });
   return <span className="spoken" role="status">{text}</span>;
 }
