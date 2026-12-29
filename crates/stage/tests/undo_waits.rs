@@ -644,7 +644,7 @@ fn with_nothing_waiting_or_for_an_agent_the_same_value_is_no_change() {
 
 /// The person set it too, so it's theirs now, and the agent can't take that back.
 #[test]
-fn what_a_person_set_stays_when_the_agent_takes_its_own_back() {
+fn what_a_by_handet_stays_when_the_agent_takes_its_own_back() {
     for cancels in [false, true] {
         let mut t = tried();
         t.turn(-30.0, person());
@@ -1129,8 +1129,8 @@ fn the_songs_end_waits_and_is_undone_as_a_tempo_is() {
     };
     let waits = |t: &Tried| {
         let all = t.stage.waits().into_iter();
-        let all: Vec<_> = all.map(|one| (one.id, one.field, one.is, one.to)).collect();
-        all
+        all.map(|one| (one.id, one.field, one.is, one.to))
+            .collect::<Vec<_>>()
     };
     let one = |is: Option<Value>, to| vec![(Id::SONG, "end".to_string(), is, to)];
     let end = |t: &Tried| t.stage.sound().value(Id::SONG, "end");
@@ -1139,9 +1139,9 @@ fn the_songs_end_waits_and_is_undone_as_a_tempo_is() {
     assert_eq!((end(&t), t.waiting()), (None, vec![first]));
     assert_eq!(waits(&t), one(None, Some(bar(9))));
     // A person's is heard at once, and with its undo the other waits again.
-    let person_s = t.stage.edit(to(Some(bar(6))), person()).unwrap().unwrap();
+    let by_hand = t.stage.edit(to(Some(bar(6))), person()).unwrap().unwrap();
     assert_eq!(end(&t), Some(bar(6)));
-    t.undo(person_s.number, person());
+    t.undo(by_hand.number, person());
     assert_eq!(end(&t), None);
     assert_eq!(waits(&t), one(None, Some(bar(9))));
     t.stage.play_to(2 * SAMPLES + 100);

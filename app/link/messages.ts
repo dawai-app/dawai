@@ -756,9 +756,9 @@ export interface FoundPush { push: number; loudness: number; reached: boolean; e
  *  mix, though it may well play. */
 export interface Measured { loudness: number | null; peak: number | null; over: number; balance: (number | null)[]; tracks: MeasuredTrack[]; clashes?: Clash[] }
 export interface MeasuredTrack { id: Id; notes: number; on_kick?: number; goes_nowhere?: true; silent?: SilentTrack }
-/** `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
+/** `after_the_end`: the song has an end that's set, and it's before what the track has there. `no_notes`: its clips have none there. `outside_boxes`: none of its Notes boxes plays any of its notes. `no_recording`: it has none
  *  for any of its notes. `not_loaded`: it has, and none of those can be heard now. `NotLoaded` says why. */
-export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "no_notes" | "outside_boxes" | "no_recording" | "not_loaded" | "unclear";
+export type SilentTrack = "muted" | "level_off" | "no_notes_box" | "no_clip" | "after_the_end" | "no_notes" | "outside_boxes" | "no_recording" | "not_loaded" | "unclear";
 export interface Clash { tracks: [Id, Id]; hz: { from: number; to: number }; at: { from: number; to: number }[] }
 /** Sent when it differs from what was sent last, `done` in whole hundredths. */
 export interface MeasuringNow { is: "measuring"; measuring: Measuring | FindingPush | null }

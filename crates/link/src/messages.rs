@@ -2394,7 +2394,7 @@ mod tests {
             }
             .map(|(edit, to)| stage::Next { edit, to }),
         });
-        let some = |value: Value| Some(value);
+        let some = Some::<Value>;
         let end = some(Ticks::from_quarters(256.0).into());
         let waits = [
             (
