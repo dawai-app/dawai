@@ -332,17 +332,16 @@ fn howling(ready: fn(&mut OpenSong)) -> (OpenSong, Vec<[f32; 2]>) {
 /// The tune goes only through its echo, and that's in a rack.
 fn echo_in_a_rack(open: &mut OpenSong) {
     let echo = node(open, "echo");
+    let own = tune(open);
     let records = open.stage().song().records();
-    let mute = records.own_node(tune(open), Part::Mute).unwrap();
+    let mute = records.own_node(own, Part::Mute).unwrap();
+    let is_box = |r: &song::Record| r.owner() == Some(own) && r.get("is") == Some(&"notes".into());
+    let voices = records.of(Kind::Node).find(|(_, r)| is_box(r)).unwrap().0;
     let is_dry = |(_, cable): &(Id, &song::Record)| {
-        let is_sound = cable.get("into") == Some(&"sound".into());
-        is_sound && cable.get("to") == Some(&mute.into()) && cable.get("from") != Some(&echo.into())
+        cable.get("from") == Some(&voices.into()) && cable.get("to") == Some(&mute.into())
     };
-    let dry: Vec<Id> = records
-        .of(Kind::Cable)
-        .filter(is_dry)
-        .map(|(id, _)| id)
-        .collect();
+    let cables = records.of(Kind::Cable).filter(is_dry);
+    let dry: Vec<Id> = cables.map(|(id, _)| id).collect();
     assert_eq!(dry.len(), 1);
     let rack = open.make_steps(|song| song.new_id(Kind::Rack));
     let fields = [("in", tune(open).into()), ("name", "Far".into())];
