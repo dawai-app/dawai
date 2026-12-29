@@ -356,7 +356,12 @@ fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
 /// because they were in the song already.
 fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> usize {
     let (from, to) = (keep.heard.0.0, keep.heard.1.0);
-    let kept = plays_from(jam.song(), keep.at, to - from);
+    // What's kept after a set end is only heard once that's taken away. Then the clips that were there before are heard too.
+    let (mut song, end) = (jam.song(), jam.song().records().set_end());
+    if end.is_some() {
+        edit(&mut song, vec![Step::clear(Id::SONG, "end")]);
+    }
+    let kept = plays_from(song, keep.at, to - from);
     let mut count = 0;
     for (side, track) in tracks.into_iter().enumerate() {
         let written = keep.writes_on(track);
@@ -367,6 +372,7 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
         // 5 ms, which is ten ticks.
         for tick in from + 12..to - 2 {
             let place = Ticks(tick - from + keep.at.0);
+            let all = all && end.is_none_or(|end| place < end);
             if !all && !written.iter().any(|(a, b)| *a <= place && place < *b) {
                 continue;
             }
@@ -694,10 +700,18 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     if has_curves(seed) {
         with_curves(&mut song, &mut more);
     }
+    let mut ends = Dice::new(seed.rotate_left(32));
+    if has_an_end(seed) {
+        edit(&mut song, vec![another_end(&mut ends)]);
+    }
     let mut jam = Jam::new(song);
     jam.plays();
     for _ in 0..dice.whole(many[0], many[1]) {
         jam.goes(STEP * dice.whole(apart[0], apart[1]));
+        if has_an_end(seed) && ends.one_in(3) {
+            let when = person().at([When::Now, When::Bar][ends.whole(0, 1) as usize]);
+            let _ = jam.open.edit(vec![another_end(&mut ends)], when);
+        }
         for _ in 0..if players.is_empty() {
             0
         } else {
@@ -710,6 +724,19 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     }
     jam.goes(STEP * dice.whole(960, 2_900));
     (jam, tracks, dice)
+}
+
+/// In one jam of five the song has an end that's set, which moves now and then.
+fn has_an_end(seed: u64) -> bool {
+    seed % 5 == 4
+}
+
+/// Somewhere that a jam comes to, or none.
+fn another_end(dice: &mut Dice) -> Step {
+    match dice.one_in(5) {
+        true => Step::clear(Id::SONG, "end"),
+        false => Step::set(Id::SONG, "end", Ticks(480 * dice.whole(2, 48))),
+    }
 }
 
 /// In one jam of three, half of them with edits.
@@ -929,6 +956,13 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
 fn what_was_heard_is_what_is_kept() {
     let (kept, ticks, after) = jams(1..=3, SHORT);
     assert!(kept > 0 && ticks > 1_000 * kept && after > 1_000 * kept);
+}
+
+/// Some of it is from after the end, where only what was launched or played is heard, or from before the end was another.
+#[test]
+fn what_was_heard_round_an_end_that_is_set_is_what_is_kept() {
+    let (kept, ticks, _) = jams([4, 9, 14, 19].into_iter(), SHORT);
+    assert!(kept > 1 && ticks > 1_000 * kept);
 }
 
 /// Twelve long jams, two in each test, so that they're played side by side.
