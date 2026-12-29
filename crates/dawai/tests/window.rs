@@ -952,12 +952,14 @@ fn a_picked_folder_comes_with_the_apps_secret_and_never_with_the_windows() {
         let picked = json!({"for": what, "path": place.at(folder)});
         brings.say(&json!({"is": "hello", "version": 1, "secret": secret, "picked": picked}));
         let first = brings.hear().expect("an answer");
-        assert!(!first.to_string().contains(folder), "where it is: {first}");
+        let whole = place.at("").display().to_string();
+        assert!(!first.to_string().contains(&whole), "where it is: {first}");
         first
     };
     let one = brings(&app, "browse", "Drums");
-    assert_eq!(one, json!({"is": "picked", "folder": 1}));
-    assert_eq!(brings(&app, "exports", "Drums")["folder"], 2);
+    assert_eq!(one, json!({"is": "picked", "folder": 1, "name": "Drums"}));
+    let other = brings(&app, "exports", "Drums");
+    assert_eq!(other, json!({"is": "picked", "folder": 2, "name": "Drums"}));
     assert_eq!(brings(&app, "browse", "Drums"), one);
     assert_eq!(brings(&app, "browse", "dawai-safe-copies")["folder"], 3);
     for (what, folder, why) in [

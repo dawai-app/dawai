@@ -1,7 +1,7 @@
 //! `project` with `export` and `cancel`, over an agent's real connection to a real dawai. Every folder is made for the
 //! test. What keeps people's files safe is tried more closely in `tests/exports.rs`.
 use super::agent::{Agent, person};
-use super::common::{Dawai, Place, until};
+use super::common::{Dawai, Place, app_secret, until};
 use super::window::Window;
 use serde_json::{Value, json};
 use sound_files::SoundFile;
@@ -416,6 +416,83 @@ fn a_person_gets_the_file_the_window_says_and_none_is_written_over() {
     );
     let (_, wrong) = refused(&mut window, show(3));
     assert_eq!(wrong, "That export isn't there any more.");
+}
+
+#[test]
+fn a_person_exports_into_a_folder_they_picked_and_nobody_hears_where_it_is() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", line(1));
+    fs::create_dir(place.at("Bounces")).unwrap();
+    let secret = app_secret(&place.at("data"));
+    let picks = |what: &str| {
+        let mut app = Window::at(dawai.window, None).unwrap();
+        let picked = json!({"for": what, "path": place.at("Bounces")});
+        app.say(&json!({"is": "hello", "version": 1, "secret": secret, "picked": picked}));
+        app.hears("picked")["folder"].as_u64().unwrap()
+    };
+    let (browse, bounces) = (picks("browse"), picks("exports"));
+    let (mut window, _) = person(&dawai, &place);
+    let export = |folder: u64| {
+        json!({"is": "export", "depth": "24-bit", "rate": 48_000, "name": "Hook",
+            "bars": {"first": 1, "last": 1}, "folder": folder})
+    };
+    // One to look through is none to write to.
+    for not in [browse, bounces + 1] {
+        let ask = window.asks(export(not));
+        let no = window.until(ask).pop().unwrap();
+        assert_eq!(
+            (&no["why"], &no["field"]),
+            (&json!("not_there"), &json!("folder"))
+        );
+    }
+    let ask = window.asks(export(bounces));
+    let heard = window.until(ask);
+    let all = once(&mut window, heard, |all| all[0]["how"] == "done");
+    assert_eq!(all[0]["name"], "Hook.wav");
+    assert_eq!(all[0]["folder"], "Bounces");
+    assert!(SoundFile::open(&place.at("Bounces/Hook.wav")).is_ok());
+    let at = place.at("").display().to_string();
+    assert!(!all.to_string().contains(&at), "{all}");
+
+    let list = fern.does("project", json!({"do": "list"}));
+    let said = list.lines().find(|line| line.contains("Hook.wav"));
+    let said = said.expect("agents see it too");
+    assert!(
+        said.ends_with(" It's in a folder the person chose."),
+        "{said}"
+    );
+    assert!(!list.contains("Bounces"), "{list}");
+    // An agent's goes where it always did, and takes no number from the person's.
+    let theirs = fern.does("project", exports("Hook"));
+    assert!(theirs.contains("songs/Exports/Hook.wav"), "{theirs}");
+
+    // Finder can't come up here, so this is what's said when it doesn't. On a Mac it would.
+    if !cfg!(target_os = "macos") {
+        let ask = window.asks(json!({"is": "show_export", "export": all[0]["export"]}));
+        let no = window.until(ask).pop().unwrap();
+        assert_eq!(no["wrong"], "Finder couldn't show it. It's in Bounces.");
+    }
+
+    fs::rename(place.at("Bounces"), place.at("Away")).unwrap();
+    let ask = window.asks(export(bounces));
+    let heard = window.until(ask);
+    let all = once(&mut window, heard, |all| {
+        all.as_array()
+            .unwrap()
+            .iter()
+            .any(|one| one["how"] == "failed")
+    });
+    let failed = all.as_array().unwrap().last().unwrap();
+    assert_eq!(failed["why"], "the chosen folder isn't there any more");
+    assert_eq!(failed["folder"], "Bounces");
+    assert!(!place.at("Bounces").exists());
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(!list.contains("Bounces"), "{list}");
+    dawai.stops("TERM");
+    let said = dawai.said.clone() + &dawai.rest();
+    assert!(!said.contains("Bounces"), "{said}");
 }
 
 #[test]

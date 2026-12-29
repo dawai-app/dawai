@@ -403,7 +403,7 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 
 | `do` | Also takes | |
 |---|---|---|
-| `list` | | Songs, which one is open, exports still going, and the last ones that ended |
+| `list` | | Songs, which one is open, exports still going, and the last ones that ended. One that the person put in another folder is only said to be in a folder they chose |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a ramp or player had moved them. It also names the running players, because the file only has what they gave where that was kept |
 | `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |

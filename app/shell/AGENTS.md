@@ -10,7 +10,7 @@ The Mac app: Electron with our page and our program inside. It starts the progra
 - **Leave out what needs a lasting signature:** `safeStorage`, encrypted cookies, opening at login, Electron's own updates.
 - **Everything Electron writes** goes in `window/` in dawai's own folder. macOS itself keeps small files under the app's id in `~/Library`.
 - **What the program says** is in `dawai.log` in dawai's own folder, never in a pipe: if this app crashes, the program plays on, and the app finds it when it's opened again. Quitting then stops it by the `pid` in `running.json`, once it has answered to the window's secret.
-- **A folder that a person picks** (`POST /pick`): the page says only what for, and gets a number. The path goes from here straight to dawai, with `app_secret`. Neither may get into an answer to the page, a log or an error. In tests a function stands in for the dialog; Playwright's `_electron` can put one in its place in the real app.
+- **A folder that a person picks** (`POST /pick`): the page says only what for, and gets a number and the folder's name. The path goes from here straight to dawai, with `app_secret`. Neither may get into an answer to the page, a log or an error. In tests a function stands in for the dialog; Playwright's `_electron` can put one in its place in the real app.
 - **Licences** in About are written while it's made, by `checks/full/licences --to`. **The icon** is `icon.svg`, the chief designer's; `icon.png` is the same at 1024.
 - **To press things in it by a script:** open it with `--args --remote-debugging-port=<port>` and use Playwright's `chromium.connectOverCDP`.
 - **A new Electron** is a new version in `app/package.json`. Its sum comes with its npm package.

@@ -552,6 +552,8 @@ pub struct NewExport {
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
+    /// The number of a folder that the person picked for exports. Without it, it goes into `Exports`.
+    pub folder: Option<u64>,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
     /// The numbers of the first bar and the last, if it's only some of the song.
@@ -602,6 +604,8 @@ pub trait Exporting: Send {
     fn how(&self) -> HowItIs;
     /// The numbers of the first bar and the last, if it's only some of the song.
     fn bars(&self) -> Option<(i64, i64)>;
+    /// It goes into a folder that the person picked. Agents hear neither where that is nor what it's called.
+    fn is_in_a_picked_folder(&self) -> bool;
     /// One that's going is stopped within a moment. One that's done stays as it is. `by`: nobody, if it's dawai itself.
     fn cancel(&self, by: Option<&Who>);
 }
@@ -609,6 +613,7 @@ pub trait Exporting: Send {
 /// A file that's been made, or a folder of stems.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Exported {
+    /// Only its name if it's in a folder that the person picked: where that is isn't said.
     pub file: std::path::PathBuf,
     /// The tracks that got a file in that folder, and `over` for each.
     pub stems: Vec<(Id, u64)>,

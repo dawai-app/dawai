@@ -42,6 +42,14 @@ impl Drop for Home {
     }
 }
 
+/// The number it gets. What it's called is the last part of where it is.
+fn takes(picked: &Picked, what: PickFor, folder: &Path) -> Result<u64, CantPick> {
+    let (number, name) = picked.takes(what, folder)?;
+    let real = fs::canonicalize(folder).unwrap();
+    assert_eq!(name, real.file_name().unwrap().to_str().unwrap());
+    Ok(number)
+}
+
 fn its(picked: &Picked, number: u64) -> Option<Arc<ToBrowse>> {
     let mut all = picked.all_to_browse().into_iter();
     all.find(|(its, _)| *its == number).map(|(_, one)| one)
@@ -51,8 +59,8 @@ fn its(picked: &Picked, number: u64) -> Option<Arc<ToBrowse>> {
 fn a_folder_for_one_thing_is_none_for_the_other() {
     let home = Home::new();
     let (picked, drums) = (home.picked(), home.at("Drums"));
-    let browse = picked.takes(Browse, &drums).unwrap();
-    let exports = picked.takes(Exports, &drums).unwrap();
+    let browse = takes(&picked, Browse, &drums).unwrap();
+    let exports = takes(&picked, Exports, &drums).unwrap();
     assert_ne!(browse, exports);
     assert_eq!(its(&picked, browse).unwrap().path(), drums);
     assert_eq!(picked.for_exports(exports).unwrap().path(), drums);
@@ -61,10 +69,10 @@ fn a_folder_for_one_thing_is_none_for_the_other() {
     // Picked again, also by way of a link, it's still the same one.
     symlink("Drums", home.at("link")).unwrap();
     for same in ["Drums", "Drums/../Drums", "link"] {
-        assert_eq!(picked.takes(Browse, &home.at(same)), Ok(browse));
-        assert_eq!(picked.takes(Exports, &home.at(same)), Ok(exports));
+        assert_eq!(takes(&picked, Browse, &home.at(same)), Ok(browse));
+        assert_eq!(takes(&picked, Exports, &home.at(same)), Ok(exports));
     }
-    let kicks = picked.takes(Browse, &home.at("Drums/Kicks")).unwrap();
+    let kicks = takes(&picked, Browse, &home.at("Drums/Kicks")).unwrap();
     assert!(kicks > browse.max(exports));
 }
 
@@ -90,15 +98,15 @@ fn what_isnt_taken_says_why_and_gets_no_number() {
     ];
     for (folder, why) in &refused {
         for what in [Browse, Exports] {
-            assert_eq!(picked.takes(what, folder), Err(*why), "{folder:?}");
+            assert_eq!(takes(&picked, what, folder), Err(*why), "{folder:?}");
         }
     }
-    let nobodys = Picked::new(None).takes(Browse, &home.at("Drums"));
+    let nobodys = takes(&Picked::new(None), Browse, &home.at("Drums"));
     assert_eq!(nobodys, Err(CantPick::NotThere));
     // iCloud Drive is in Library, and is fine. These get the first numbers.
     let icloud = home.at("Library/Mobile Documents/com~apple~CloudDocs");
-    assert_eq!(picked.takes(Browse, &icloud), Ok(1));
-    assert_eq!(picked.takes(Exports, &icloud.join("Sounds")), Ok(2));
+    assert_eq!(takes(&picked, Browse, &icloud), Ok(1));
+    assert_eq!(takes(&picked, Exports, &icloud.join("Sounds")), Ok(2));
 }
 
 /// The owner allowed reading a sound file there. Nothing may ever be written there.
@@ -109,10 +117,38 @@ fn the_other_apps_folders_are_only_to_look_through() {
     symlink("dawai-safe-copies/Sounds", home.at("theirs")).unwrap();
     for theirs in ["dawai-safe-copies", "dawai-safe-copies/Sounds", "theirs"] {
         let theirs = home.at(theirs);
-        assert_eq!(picked.takes(Exports, &theirs), Err(CantPick::AnotherApp));
-        let number = picked.takes(Browse, &theirs).unwrap();
+        assert_eq!(takes(&picked, Exports, &theirs), Err(CantPick::AnotherApp));
+        let number = takes(&picked, Browse, &theirs).unwrap();
         assert!(picked.for_exports(number).is_none());
     }
+}
+
+#[test]
+fn a_folder_for_exports_is_looked_at_again_and_never_made() {
+    let home = Home::new();
+    let picked = home.picked();
+    let number = takes(&picked, Exports, &home.at("Drums/Kicks")).unwrap();
+    let kicks = picked.for_exports(number).unwrap();
+    assert_eq!(kicks.may_be_written().ok(), Some(home.at("Drums/Kicks")));
+
+    fs::rename(home.at("Drums"), home.at("Away")).unwrap();
+    assert!(matches!(kicks.may_be_written(), Err(Cant::Disk(_))));
+    assert!(!home.at("Drums").exists());
+    // Links to the very same folder, or to another, in its own place or in place of the one it's in.
+    symlink("Away", home.at("Drums")).unwrap();
+    let elsewhere = |cant| matches!(cant, Err(Cant::May(CantPick::NotThere)));
+    assert!(elsewhere(kicks.may_be_written()));
+    fs::remove_file(home.at("Drums")).unwrap();
+    fs::create_dir(home.at("Drums")).unwrap();
+    symlink("../Away", home.at("Drums/Kicks")).unwrap();
+    assert!(elsewhere(kicks.may_be_written()));
+    fs::remove_file(home.at("Drums/Kicks")).unwrap();
+    fs::write(home.at("Drums/Kicks"), "a file").unwrap();
+    assert!(elsewhere(kicks.may_be_written()));
+    // The disk is back.
+    fs::remove_file(home.at("Drums/Kicks")).unwrap();
+    fs::create_dir(home.at("Drums/Kicks")).unwrap();
+    assert!(kicks.may_be_written().is_ok());
 }
 
 /// Musicians keep sounds in both. Nothing is written there: #186 decides on that.
@@ -126,8 +162,8 @@ fn other_clouds_and_the_macs_loops_are_only_to_look_through() {
         "Library/Audio/Apple Loops",
     ] {
         let fine = home.at(fine);
-        assert!(picked.takes(Browse, &fine).is_ok(), "{fine:?}");
-        assert_eq!(picked.takes(Exports, &fine), Err(CantPick::Library));
+        assert!(takes(&picked, Browse, &fine).is_ok(), "{fine:?}");
+        assert_eq!(takes(&picked, Exports, &fine), Err(CantPick::Library));
     }
 }
 
@@ -143,9 +179,9 @@ fn the_list_is_there_again_and_no_number_is_given_twice() {
     let starts = || Picked::kept(Some(home.at("")), &folder);
     let (picked, said) = starts();
     assert_eq!((picked.all_to_browse().len(), said), (0, None));
-    assert_eq!(picked.takes(Browse, &home.at("Drums")), Ok(1));
-    assert_eq!(picked.takes(Browse, &home.at("Drums/Kicks")), Ok(2));
-    assert_eq!(picked.takes(Exports, &home.at("Drums")), Ok(3));
+    assert_eq!(takes(&picked, Browse, &home.at("Drums")), Ok(1));
+    assert_eq!(takes(&picked, Browse, &home.at("Drums/Kicks")), Ok(2));
+    assert_eq!(takes(&picked, Exports, &home.at("Drums")), Ok(3));
     assert!(picked.takes_out(1) && !picked.takes_out(3));
     picked.save();
     let file = home.at("data").join(FOLDERS);
@@ -165,7 +201,7 @@ fn the_list_is_there_again_and_no_number_is_given_twice() {
     symlink(home.at(""), home.at("Drums/Kicks")).unwrap();
     let cant = kicks.may_be_read();
     assert!(matches!(cant, Err(Cant::May(CantPick::Home))));
-    assert_eq!(again.takes(Browse, &home.at("Kicks")), Ok(4));
+    assert_eq!(takes(&again, Browse, &home.at("Kicks")), Ok(4));
 }
 
 #[test]
@@ -191,7 +227,7 @@ fn a_broken_list_is_set_aside_and_says_so_without_a_path() {
         assert!(picked.all_to_browse().is_empty());
         let aside = home.at("data").join(format!("{FOLDERS}.damaged"));
         assert_eq!(fs::read_to_string(aside).unwrap(), broken);
-        assert!(picked.takes(Browse, &home.at("Drums")).is_ok());
+        assert!(takes(&picked, Browse, &home.at("Drums")).is_ok());
         assert_eq!(picked.trouble(), None);
     }
 }

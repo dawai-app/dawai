@@ -1345,6 +1345,7 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
         json!({"name": 7}),
         json!({"stems": "yes"}),
         json!({"rate": null}),
+        json!({"folder": "/Volumes/Mixes/Bounces"}),
     ] {
         let mut ask = json!({"is": "export", "depth": "24-bit", "rate": 48_000});
         ask.as_object_mut()
@@ -1368,6 +1369,7 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
             name: name.map(String::from),
             bars,
             stems,
+            folder: None,
         })
     };
     let all = wants(false, Some((17, 32)), Some("Rain song"), "24-bit", 48_000);
@@ -1378,6 +1380,7 @@ fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
         by: Who::new("a1"),
         by_name: "Moss".into(),
         bars: Some((17, 32)),
+        folder: None,
         apart: Default::default(),
         how: link::ExportIs::Going(0.0),
     };
