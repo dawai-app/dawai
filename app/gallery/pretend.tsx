@@ -57,8 +57,17 @@ const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by an
 /** Ten seconds never go by, so it stays lost, however long it's looked at. */
 const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
 
+/** 2,500 lines, two minutes apart up to now, every fourth one Moss's. The newest 200 come with the song. */
+function longHistory(p: Pretend) {
+  const happened = Array.from({ length: 2500 }, (_, n) => ({ change: { edit: n + 1, who: n % 4 ? "p1" : "a2", date: Date.now() - (2499 - n) * 120_000, bar: 1 + (n % 64), title: `changed Bass Cutoff to ${200 + (n % 700)} Hz`, undoes: [] }, tracks: [bass] }));
+  p.older = { happened, gone: {}, beside: [] };
+  p.happened = happened.slice(-200);
+  p.number = 2500;
+  p.whole();
+}
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
+  history: longHistory,
   savedracks: (p) => p.racksSaved(SAVED_RACKS),
   folders: (p) => { p.inFolders = IN_FOLDERS; p.picks(FOLDERS); },
   going: (p) => { p.later("a2", { at: 76, running: p.playback.place.running + 35.5 }, bass); }, // Moss removed Bass, for bar 20

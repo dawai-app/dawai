@@ -116,6 +116,8 @@ export class Paging {
   /** "Show it": everyone's, as far back as the change, five pages at most. The line it's in, unless that's further back. */
   async reveal(n: number): Promise<number | undefined> {
     this.pick();
+    // One person's page that's on its way is waited for, and isn't one of the five.
+    if (this.known().history.asking?.who !== undefined) await this.#coming;
     for (let pages = 0; ; pages++) {
       const { happened, history } = this.known(), line = lineWith(happened, n);
       if (line) return line.change.edit;
