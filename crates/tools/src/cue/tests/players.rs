@@ -29,6 +29,7 @@ impl Pretend {
     fn plays_on(&mut self, to: i64, last: u64) {
         let stage = &mut self.song.made.stage;
         while stage.played() < to {
+            assert!(stage.is_playing(), "the song has stopped");
             let next = (stage.played() + 480).min(to);
             loop {
                 for (id, ask) in stage.loops_to_run() {
