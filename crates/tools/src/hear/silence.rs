@@ -20,8 +20,6 @@ pub enum Silence {
     Broke(Id),
     Muted,
     LevelOff,
-    /// It has only effects, and no other track goes into it.
-    NothingGoesIn,
     /// Nothing on it plays its notes.
     NoNotesBox,
     NoClip,
@@ -155,10 +153,7 @@ fn why(
     });
     // Before any word of clips or notes, which it has no use for. A box is a source, so one with a box never waits.
     if !has_box && Reading::of(records).waits_for_sound(track) {
-        return (
-            Silence::NothingGoesIn,
-            "silent. Nothing goes into it".into(),
-        );
+        return (Silence::Unclear, "silent. Nothing goes into it".into());
     }
     if notes > 0 && !has_box {
         let says = "silent. It has no Notes box to play its notes";
