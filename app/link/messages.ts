@@ -262,6 +262,9 @@ export interface Asks {
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. The answer
    *  has at most 50 instruments (`sound`s among them), 50 effects, 50 samples and 50 of the rest. */
   find: { for: string; kind?: FoundKind };
+  /** Older lines for History than those in `whole`: the newest 200 from before the change `before`, which is the oldest that the
+   *  window has, or the newest there are without it. With `who`, by their id, only theirs. The answer has them in `older`. */
+  older: { before?: number; who?: string };
   /** What a Keep would do. Nothing changes, and no number is used. */
   would_keep: Keeping;
   /** Makes clips of the bars that were heard. It's one edit, answered like one. */
@@ -557,6 +560,15 @@ export interface Whole {
   gone?: Partial<Record<Id, string>>;
   answers: (Answer | Refused)[];
 }
+/** Some lines of History, oldest first: 200 at most, and at most 1 MB unless one alone is longer. `happened` and `gone` are as in
+ *  `whole`, but for what's undone. An undo is no line here. Each line says itself how it is now, also if that's newer than all of
+ *  these: `undone` by which change and whose, or `redone` by which one. To undo that line again is to undo that one. Only an undo
+ *  of what's too old to be known is a line. A group is one line, at its newest change, so none is in two pages.
+ *
+ *  A window can have the undo or the redo of one of these as a line of its own, "undid: …", because it didn't have what that was
+ *  about. That one goes once these are here. `beside`: the lines that are no change and belong among these, of `who` only if that
+ *  was asked. One that the window has already can come again, with the same `id`. `more`: there are older ones. */
+export interface Older { happened: (NonNullable<Whole["happened"]>[number] & { undone?: { by: number; who: string }; redone?: number })[]; gone: Partial<Record<Id, string>>; beside: Beside[]; more?: true }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -809,7 +821,7 @@ export interface NextNow { is: "next"; next: Next }
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `recorded`: what was recorded, once that goes off. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
- *  or did. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
+ *  or did. `older`: what `older` asked for. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
  *  `saved`, `name`, `beside` and `without`: what came of `save_rack`. */
 export interface Answer {
   is: "answer";
@@ -833,6 +845,7 @@ export interface Answer {
   songs?: SongName[];
   found?: Found[];
   more?: number;
+  older?: Older;
   keep?: Kept;
   stopped?: Stopped;
   recorded?: Recorded[];
