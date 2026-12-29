@@ -1,12 +1,13 @@
 // Above the song: the Grid and "Whole song", then the sections (sections.tsx), the bar numbers, the changes of
 // tempo and signature (marks.tsx), the playhead and the way back to it.
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
-import { Button, Drawing, colours, drawPlayhead, letters, useMenu, type Area, type BarStart, type MenuItem } from "../look/index.ts";
+import { Button, Drawing, colours, drawPlayhead, hintOn, letters, useMenu, type Area, type BarStart, type MenuItem } from "../look/index.ts";
 import { SECTIONS, drawBand, useBand } from "./band.ts";
 import { barAt, beatFrom, startOf } from "./bars.ts";
 import { cutAt, drawEndLine, endItems } from "./end.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
 import { bandAt, inWords, pressLoop } from "./loop.ts";
+import { MARKER_HINT, awayFrom, drawMarkerFlag, onFlag } from "./marker.ts";
 import { Marks } from "./marks.tsx";
 import { notYet, type Act, type Band, type Now, type Song } from "./model.ts";
 import type { Picked } from "./picked.ts";
@@ -68,8 +69,14 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
   items.push(...endItems(song, act, startOf(song, barAt(song, Math.max(0, menuAt.current ?? now.beat())))));
   const { props, menu } = useMenu("The ruler", items);
   return (<>
-    <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}`}
-      onPointerDown={start} onPointerMove={point} {...props}
+    <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}${awayFrom(song.playMarker, now.beat()) ? `, Play starts at bar ${barAt(song, song.playMarker!)}` : ""}`}
+      onPointerDown={start} {...props}
+      onPointerMove={(e) => {
+        point(e);
+        const box = e.currentTarget.getBoundingClientRect();
+        hintOn(e.currentTarget, onFlag(line, song.playMarker, e.clientX - box.left, box.bottom - e.clientY) ? MARKER_HINT : undefined);
+      }}
+      onPointerLeave={(e) => hintOn(e.currentTarget, undefined)}
       onContextMenu={props && ((e: MouseEvent<HTMLElement>) => { menuAt.current = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left); props.onContextMenu(e); })}
       onKeyDownCapture={props && ((e) => { menuAt.current = undefined; props.onKeyDownCapture(e); })}
       onClick={(e) => {
@@ -95,7 +102,7 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
         act.seek(there);
         line.reveal(there);
       }}>
-      <Drawing moves={() => [now.beat(), covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, draft.current)} />
+      <Drawing moves={() => [now.beat(), song.playMarker, covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, draft.current)} />
     </div>
     {menu}
   </>);
@@ -110,6 +117,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   const numbers = drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
   // Out of view, it waits at the edge.
   drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, [...names, ...numbers]);
+  drawMarkerFlag(c, line, h, song.playMarker); // over the playhead, which often stands right there
 }
 
 /** The numbers of those bars, with their feet at `y`: as many as there's room for. `bright`: those that aren't dim. Gives

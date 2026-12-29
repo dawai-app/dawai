@@ -95,7 +95,7 @@ test("play and pause, the ruler, cancel and undo", async () => {
   pretend.by("a2", { set: "song", field: "name", now: "New" });
   act.undo("501"); act.cancel("412"); act.back!("undo");
   await settled();
-  assert.deepEqual(asked(), [{ is: "play" }, { is: "pause" }, { is: "jump", at: 12.346 }, { is: "undo", number: 501 }, { is: "cancel", number: 412 }]);
+  assert.deepEqual(asked(), [{ is: "play" }, { is: "pause" }, { is: "play_marker", at: 12.346 }, { is: "jump", at: 12.346 }, { is: "undo", number: 501 }, { is: "cancel", number: 412 }]);
   // The same button on an undone change does it again: it undoes the undo.
   pretend.say({ is: "change", change: { edit: 600, after: 501, who: "p1", date: 0, bar: 1, title: "undid it", lines: [], undoes: [501], did: [] } });
   assert.deepEqual(dawai.known().happened.map((h) => h.undone), [{ by: 600, who: "p1" }]);
@@ -107,12 +107,36 @@ test("play and pause, the ruler, cancel and undo", async () => {
   assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
 });
 
+test("a place gone to by hand moves the play marker too, a click in a track only the marker, and Play begins there unless it goes on", async () => {
+  const { act, asked, pretend, dawai } = await start();
+  act.setMarker!(8);
+  await settled();
+  assert.deepEqual(asked(), [{ is: "play_marker", at: 8 }]);
+  assert.equal(dawai.known().playMarker?.at, 8);
+  act.seek(16);
+  act.setMarker!(4);
+  await settled();
+  act.play();
+  await settled();
+  assert.equal(pretend.playback.place.at, 4, "Play begins at the marker");
+  act.play();
+  await settled();
+  pretend.playback.place = { at: 21, running: 21 };
+  act.goOn!();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "play", going_on: true });
+  assert.equal(pretend.playback.place.at, 21, "from where it stopped");
+  act.goOn!();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "pause" }, "while it plays, it stops it");
+});
+
 test("while an agent's music plays, the button pauses it, and what's said of it goes at once", async () => {
   const { act, asked, pretend, said, unsaid } = await start(["play", "pause"]), plays = () => asked().map((a) => a.is);
   pretend.playback = { ...pretend.playback, playing: true, by: "a2" };
   pretend.say({ is: "playback", playback: pretend.playback });
   act.stopAgents();
-  assert.equal(said.at(-1)!.text, "dawai can’t stop agents yet. To stop the sound, press Pause.");
+  assert.equal(said.at(-1)!.text, "dawai can’t stop agents yet. To stop the music, press Stop.");
   act.play();
   assert.deepEqual(unsaid, ["music"]);
   act.play();

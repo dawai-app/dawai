@@ -65,14 +65,16 @@ export function useKeys({ go, act, selected, trouble, fault, view, line, song, n
       e.preventDefault();
       act.back(e.shiftKey ? "redo" : "undo");
     };
-    // Shift Space silences what rings, whatever has the keyboard, except where a space is being typed. So it too comes before
-    // what has the keyboard, and it's asked whatever trouble there is. In a fault Space alone does it too, while music may go on.
+    // Shift Space goes on from where the song stopped, or stops it, whatever has the keyboard, except where a space is being
+    // typed. So it too comes before what has the keyboard. In a fault Space alone silences, while music may go on.
     const stops = canSilence(act, trouble, fault);
     const silence = (e: KeyboardEvent) => {
       if (e.key !== " " || !(e.shiftKey || stops) || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
       e.stopPropagation(); // or what has the keyboard would take it for a Space
-      if (!e.repeat) act.silence();
+      if (e.repeat) return;
+      if (!e.shiftKey) act.silence();
+      else if (!trouble) act.goOn?.();
     };
     addEventListener("keydown", stop, true);
     addEventListener("keydown", silence, true);

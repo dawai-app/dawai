@@ -817,7 +817,7 @@ test("a lot at once, and one that falls behind gets the whole song in between", 
 test("the place: exact when paused, by the song's tempo while it plays, and never back", async () => {
   const { pretend, time, dawai } = await start(), beat = dawai.beat, beats = (ms: number) => (ms / 60_000) * 122;
   pretend.playback.place = { at: 8.3125, running: 20 };
-  await dawai.ask("play", {});
+  await dawai.ask("play", { going_on: true });
   assert.equal(beat(), 8.3125);
   await time.pass(500);
   assert.ok(Math.abs(beat() - 8.3125 - beats(500)) < 1e-6);

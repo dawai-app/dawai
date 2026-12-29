@@ -19,7 +19,7 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
       {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>
         {kept(saved, fault ? MAYBE : "Your song is saved.", LOST, LAST_LOST)}{cannot && " Open dawai again to start it."}
       </Blank>}
-      {trouble === "starting" && (saved === "yes" ? <Blank wide aloud title="Restarting the sound…">Your song is saved. It’ll be paused where it stopped.</Blank>
+      {trouble === "starting" && (saved === "yes" ? <Blank wide aloud title="Restarting the sound…">Your song is saved. It won’t play until you press Play.</Blank>
         : <Blank wide aloud title="Restarting dawai…">{kept(saved, "", "What you and agents did wasn’t saved.", LAST_LOST)}</Blank>)}
       {trouble === "stopped" && <Blank wide aloud failed title={saved === "yes" ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {kept(saved, "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second.", `Something went wrong. ${LOST}`, `Something went wrong. ${LAST_LOST}`)}{cannot && " Open dawai again to start it."}

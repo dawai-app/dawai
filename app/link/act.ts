@@ -354,6 +354,20 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const cannot = new Set<string>();
   if (!startAgain) cannot.add("startSound"); // nobody here can
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["stop_agents", ["stopAgents"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]], ["solo", ["solo", "clearSolo"]], ["unsolo", ["solo", "clearSolo"]], ["give_back", ["giveBack", "allBack"]], ["keep", ["keep"]], ["keep_notes", ["keepNotes"]], ["make_sample", ["sample", "sampleRound"]], ["cut", ["cutSample"]], ["turn_tempo", ["turnTempo"]], ["give_tempo_back", ["giveTempoBack"]], ["ramp", ["ramp"]], ["stop_ramp", ["stopRamp"]], ["restart", ["restart"]], ["record", ["record"]], ["start", ["player", "startPlayer", "addPlayer"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  /** Space, or with `goingOn` Shift Space: play begins where the song stopped, and not at the play marker. */
+  const playOrStop = (goingOn?: boolean) => {
+    if (!here()) return;
+    // A press goes by what was last asked, so a second one before the answer takes the first back.
+    const { plays } = lastPlay.get(dawai) ?? { plays: dawai.known().playback.playing }, mine = { plays: !plays };
+    unsay?.("music");
+    lastPlay.set(dawai, mine);
+    void ask(plays ? "pause" : "play", !plays && goingOn ? { going_on: true } : {}).then((o) => {
+      if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai); // answered, refused or lost: dawai's answer counts again
+      if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${plays ? "stop" : "play"}. ${reason(o.why)}` });
+    });
+  };
+  const beats = (beat: number) => Math.max(0, Math.round(beat * 1000) / 1000);
+  const setMarker = (beat: number) => { if (takes.has("play_marker")) void ask("play_marker", { at: beats(beat) }); };
   const { stopRamp, ...ramps } = rampActs({ dawai, ask, tell });
   return {
     setAbout: (text, group) => change([{ set: "song", field: "about", ...(text && { now: text }) }], group).then((o) => (tell(o, { name: "The text about this song", done: "changed", doing: "changing", bare: true }), o)),
@@ -412,17 +426,8 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...recordActs({ dawai, ask, tell, notice }),
     ...(takes.has("export") && exportActs({ dawai, ask, saveIn, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
     ...(takes.has("measure") && measureActs({ dawai, ask, notice: (text, number, stays) => notice("push", text, number, { name: "Push", stays }), tell: (o) => tell(o, { name: "Push", done: "set", doing: "setting" }), reason: (why) => curly(reason(why)), say: (text) => say({ id: "not measured", stays: true, text }) })),
-    play: () => {
-      if (!here()) return;
-      // A press goes by what was last asked, so a second one before the answer takes the first back.
-      const { plays } = lastPlay.get(dawai) ?? { plays: dawai.known().playback.playing }, mine = { plays: !plays };
-      unsay?.("music");
-      lastPlay.set(dawai, mine);
-      void ask(plays ? "pause" : "play", {}).then((o) => {
-        if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai); // answered, refused or lost: dawai's answer counts again
-        if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${plays ? "pause" : "play"}. ${reason(o.why)}` });
-      });
-    },
+    play: () => playOrStop(),
+    goOn: () => playOrStop(true),
     // An emergency stop: it isn't about the song that was open when a key went down, so it's asked even then.
     silence: () => {
       unsay?.("ringing");
@@ -462,7 +467,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const t = dawai.known().music?.tracks.find((x) => x.id === track) ?? dawai.known().going.find((g) => g.track.id === track)?.track;
       if (t) void ask("back", { track: t.id as Id }).then((o) => { if (!left(t.id, o)) tell(o, { name: t.name, done: "returned to Song", doing: "returning to Song" }); });
     },
-    seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
+    // By hand: Play begins there from now on. The marker first, so both are there by the time the song is.
+    seek: (beat) => { setMarker(beat); void ask("jump", { at: beats(beat) }); },
+    setMarker,
     // "Play" on a notice. It's playing, not an edit. In this order, so that with a "back" that waits for a bar line, the jump
     // to one lands both, and the clips aren't heard over the first bar.
     hearIt: async (beat) => {
@@ -471,9 +478,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
         const o = await ask("back", { all: true });
         if (o.is !== "done") return void tell(o, { ...WHAT, name: "Back to Song" });
       }
-      const o = await ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) });
+      const o = await ask("jump", { at: beats(beat) });
       if (o.is !== "done") return void tell(o, WHAT);
-      if (!dawai.known().playback.playing) tell(await ask("play", {}), WHAT);
+      if (!dawai.known().playback.playing) tell(await ask("play", { going_on: true }), WHAT); // from there, not from the play marker
       return true;
     },
     ...mixerActs({ dawai, ask, change, tell, notice, say, window: { gesture, letGo }, edit, turn, own, sounds, left, cannot }),
@@ -594,7 +601,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     // An emergency stop, like `silence`. A dawai that can't has its button off, so only the key gets here then.
     stopAgents: () => {
       const tellStopped = (text: string, stays?: boolean) => say({ id: "stopped agents", text, ...(stays && { stays }) });
-      if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}`);
+      if (cannot.has("stopAgents")) return tellStopped(`dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the music, press Stop." : ""}`);
       void dawai.ask("stop_agents", {}).then((o) => {
         // What still waits is going to be heard, so that notice waits to be closed.
         if (o.is === "done" && o.stopped) tellStopped(stoppedSays(o.stopped, dawai.known()), o.stopped.stays.length > 0);

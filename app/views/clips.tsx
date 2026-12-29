@@ -137,7 +137,9 @@ export function useClips(given: Given) {
           if (shiftKey) return;
           const pressed = trackOf(track);
           if (pressed) picked.letGo(pressed);
-          return void picked.choose([], { track, at: snapTo(song, beat, step(), true) });
+          const at = snapTo(song, beat, step(), true);
+          act().setMarker?.(at); // Play begins there. Nothing that's heard moves
+          return void picked.choose([], { track, at });
         }
         if (how === "dropped") picked.put(before);
         return picked.tell();

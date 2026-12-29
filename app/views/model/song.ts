@@ -69,6 +69,7 @@ export interface Song {
   justSet?: ReadonlyMap<string, Changed>; // the settings someone else just changed, by box and setting, such as "n21 cutoff". A macro's is "value"
   shared?: readonly Automates[]; // what every track and Master can show: the macros
   loop?: Looping;
+  playMarker?: number; // where Play begins, in quarter notes. Nothing from a dawai without one
   leftOut?: readonly LeftOut[]; // the players that a file leaves out
   apart?: readonly Apart[]; // the settings a file would have otherwise than they're heard now
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
@@ -179,7 +180,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
   silence: () => void; // pauses if it plays, and cuts everything that rings
-  seek: (beat: number) => void;
+  seek: (beat: number) => void; // goes there by hand: the play marker goes too
+  setMarker?: (beat: number) => void; // only the play marker: nothing that's heard moves
+  goOn?: () => void; // goes on from where it stopped, or stops
   hearIt?: (beat: number) => Promise<true | void>; // "Play" on a notice: back to the song, to that beat, and play. True if all of it was taken
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;

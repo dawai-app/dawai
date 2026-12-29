@@ -68,7 +68,7 @@ function longHistory(p: Pretend) {
   p.whole();
 }
 /** Once the button in the top bar can be pressed and says this. */
-const onceItSays = (says: "Play" | "Pause", then: () => void) => {
+const onceItSays = (says: "Play" | "Stop", then: () => void) => {
   const look = setInterval(() => {
     if (document.querySelector(".topbar .button.main:enabled")?.textContent !== says) return;
     clearInterval(look);
@@ -78,7 +78,7 @@ const onceItSays = (says: "Play" | "Pause", then: () => void) => {
 
 /** A person's Play, and then the song comes to its end after bar 32. */
 const ends = (p: Pretend) => {
-  onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "p1" }; p.say({ is: "playback", playback: p.playback }); onceItSays("Pause", () => {
+  onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "p1" }; p.say({ is: "playback", playback: p.playback }); onceItSays("Stop", () => {
     p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped: "ended", place: { ...p.playback.place, at: 128 } };
     p.say({ is: "playback", playback: p.playback });
   }); });
@@ -120,7 +120,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   // Only what comes after the window has shown how it was is news in it.
   "agent-started": (p) => onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }),
-  "agent-stopped": (p) => { SCENES["agent-started"]!(p); onceItSays("Pause", () => { p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }); },
+  "agent-stopped": (p) => { SCENES["agent-started"]!(p); onceItSays("Stop", () => { p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }); },
   "song-ended": ends,
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob

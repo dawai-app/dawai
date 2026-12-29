@@ -6,6 +6,7 @@ import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
 import { cutAt, dimAfter, drawEndLine } from "./end.ts";
+import { drawMarkerLine } from "./marker.ts";
 import type { Picked } from "./picked.ts";
 import { stepOf } from "./grid.tsx";
 import { stepLong } from "./snap.ts";
@@ -99,8 +100,8 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           c.globalAlpha = 1;
           drawings.still(c, w, h);
         }}
-        moves={() => [now.beat(), picked.changes, part.grid, ...line.moves(), ...drawings.moves()]}
-        over={(c, w, h) => { drawings.moving(c, w, h); drawPicked(c, w, h, part, picked); drawPlayhead(c, line.x(now.beat()), 0, h, names.current); }} />
+        moves={() => [now.beat(), part.song.playMarker, picked.changes, part.grid, ...line.moves(), ...drawings.moves()]}
+        over={(c, w, h) => { drawings.moving(c, w, h); drawPicked(c, w, h, part, picked); drawMarkerLine(c, line, h, part.song.playMarker, names.current); drawPlayhead(c, line.x(now.beat()), 0, h, names.current); }} />
   );
 }
 
