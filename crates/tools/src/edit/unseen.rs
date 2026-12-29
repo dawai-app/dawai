@@ -13,6 +13,8 @@ use crate::{Call, Refusal, Seen, Shown};
 use song::{Change, Id, Kind, Song, Step};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+mod taken_out;
+
 /// A field of a record.
 pub type Read = (Id, String);
 
@@ -77,6 +79,7 @@ fn check_with(
     let mut all: Vec<((Id, String), &Change)> = vec![];
     for step in steps {
         match step {
+            // Below, all at once.
             Step::Make { .. } => {}
             Step::Set { id, field, to } => {
                 // Where it is, or nothing that changes at all, of what only moves.
@@ -102,6 +105,10 @@ fn check_with(
             all.extend(change.map(|change| ((sample, field.to_string()), change)));
         }
     }
+    // What it makes brings nothing back, unless someone took that very note or point away.
+    let taken_out = taken_out::find(song, call.by, seen, steps);
+    let gone = taken_out.iter();
+    all.extend(gone.map(|one| ((one.gone, String::new()), one.change)));
     let replaces = who(call, all.iter().map(|(_, change)| *change));
     let mut others: Vec<Numbered> = vec![];
     for one in numbers {
@@ -143,7 +150,9 @@ fn check_with(
         let mut for_notes = FOR_THE_NOTES;
         for (head, change) in heads.into_iter().zip(listed) {
             lines.push(head);
-            for notes in notes_changed::lines(song, &reading.names, change) {
+            let notes = notes_changed::lines(song, &reading.names, change);
+            let points = taken_out::points(reading, &taken_out, change);
+            for notes in notes.into_iter().chain(points) {
                 let length = notes.chars().count();
                 if length <= for_notes {
                     for_notes -= length;
@@ -156,8 +165,11 @@ fn check_with(
             lines.push(format!("  and {more}"));
         }
         let mut things: Vec<Thing> = vec![];
-        for ((id, field), _) in &all {
-            let thing = what_to_show(reading, *id, field);
+        // What's gone can't be shown, so what it was in is.
+        let holders = taken_out.iter().map(|one| (one.holder, ""));
+        let shown = all.iter().map(|((id, field), _)| (*id, field.as_str()));
+        for (id, field) in shown.chain(holders) {
+            let thing = what_to_show(reading, id, field);
             things.extend(thing.filter(|thing| !things.contains(thing)));
         }
         let blocks = things

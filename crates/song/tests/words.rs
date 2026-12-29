@@ -301,8 +301,8 @@ const EXAMPLES: &[(&str, &str)] = &[
         r#"make send node in=@voice is=sender name=Hall on=yes
          make s1 cable from=@voice tap=after to=@send into=sound
          make s2 cable from=@send to=@dust"#,
-        r#"added Hall to Voice
-         added Hall to Voice, with 2 cables"#,
+        r#"added a send from Voice to Rain
+         added a send from Voice to Rain, with 2 cables"#,
     ),
     (
         r#"remove dust"#,
@@ -755,7 +755,7 @@ fn what_a_drag_made_and_then_set_was_added() {
          make leaves cable from=@send to=@voice";
     let turns = ["set send set.level=-20.0", "set send set.level=-12.0"];
     let all = group(&mut told, "send", &[send, turns[0], turns[1]]);
-    let added = "added Voice to Bass";
+    let added = "added a send from Bass to Voice";
     assert_eq!(told.words(all[0])[0], added);
     let step = "changed Bass Voice from -20 to -12";
     assert_eq!(told.words(all[2])[0], step, "each step has its own words");
