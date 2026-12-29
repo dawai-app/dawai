@@ -1,4 +1,4 @@
-//! Which bars were played with the sound on since a change landed.
+//! Which bars were played since a change landed.
 use song::{By, Id, Kind, Song, Step, Who};
 use stage::{Act, Ask, Loops, PlayedSince, Press, Since, Stage, When};
 use time::{Next, Ticks};
@@ -29,10 +29,8 @@ fn presses(stage: &mut Stage, press: Press, does: impl FnOnce(&mut Stage)) {
     stage.press_is_over();
 }
 
-/// A player begins where the song is, and it's heard or not.
-fn plays(stage: &mut Stage, is_on: bool) {
+fn plays(stage: &mut Stage) {
     presses(stage, Press::Play, Stage::play);
-    stage.sound_goes(stage.now().running, is_on);
 }
 
 /// So many bars more, at 120 beats a minute.
@@ -61,42 +59,30 @@ fn landed(bars: &[i64]) -> Option<(Since, Vec<i64>)> {
 }
 
 #[test]
-fn a_bar_counts_if_all_of_it_was_played_with_the_sound_on() {
+fn a_bar_counts_if_all_of_it_was_played() {
     let mut stage = new();
-    let number = names(&mut stage, "One", "a1"); // it lands while paused
-    assert_eq!(since(&stage, number), landed(&[]));
-    plays(&mut stage, false);
+    plays(&mut stage);
     goes_on(&mut stage, 1.5);
-    assert_eq!(since(&stage, number), landed(&[]), "it was silent");
-    // "Unmute", in the middle of bar 2.
-    stage.sound_goes(stage.now().running, true);
-    goes_on(&mut stage, 1.0);
+    let number = names(&mut stage, "One", "a1");
     assert_eq!(since(&stage, number), landed(&[]));
+    goes_on(&mut stage, 1.0);
+    assert_eq!(since(&stage, number), landed(&[]), "only half of bar 2");
     goes_on(&mut stage, 1.0);
     assert_eq!(since(&stage, number), landed(&[3]));
     // What's played and not heard yet doesn't count.
     let heard = Ticks(3 * BAR - 1);
     assert!(stage.played_since(number, heard).unwrap().bars.is_empty());
-    // The sound goes off in the middle of bar 4, and on again in bar 6.
-    pauses(&mut stage, 0);
-    plays(&mut stage, false);
-    goes_on(&mut stage, 2.0);
-    assert_eq!(since(&stage, number), landed(&[3]));
-    pauses(&mut stage, 0);
-    plays(&mut stage, true);
-    goes_on(&mut stage, 1.5);
-    assert_eq!(since(&stage, number), landed(&[3, 7]));
 }
 
 #[test]
 fn a_pause_doesnt_break_a_bar_and_a_jump_does() {
     let mut stage = new();
     let number = names(&mut stage, "One", "a1");
-    plays(&mut stage, true);
+    plays(&mut stage);
     goes_on(&mut stage, 2.5);
     // The clock goes back over what nobody heard.
     pauses(&mut stage, 40);
-    plays(&mut stage, true);
+    plays(&mut stage);
     goes_on(&mut stage, 1.0);
     assert_eq!(since(&stage, number), landed(&[1, 2, 3]));
     presses(&mut stage, Press::Jump, |stage| stage.jump(Ticks(9 * BAR)));
@@ -117,7 +103,7 @@ fn the_last_change_is_the_one_that_landed_last() {
     let mut stage = new();
     let me = Who::new("a1");
     assert_eq!(stage.last_landed_by(&me), None);
-    plays(&mut stage, true);
+    plays(&mut stage);
     goes_on(&mut stage, 0.25);
     // It waits for the next bar, and a newer one lands at once.
     let slower = Step::set(Id::new(Kind::Tempo, 1), "bpm", 60.0);
@@ -151,12 +137,12 @@ fn the_last_change_is_the_one_that_landed_last() {
 #[test]
 fn a_pause_right_after_a_landing_takes_no_bar_away() {
     let mut stage = new();
-    plays(&mut stage, true);
+    plays(&mut stage);
     stage.play_to(SAMPLES + 100);
     let number = names(&mut stage, "One", "a1");
     pauses(&mut stage, 10);
     assert!(stage.now().running < Ticks(BAR));
-    plays(&mut stage, true);
+    plays(&mut stage);
     goes_on(&mut stage, 1.1);
     assert_eq!(since(&stage, number), landed(&[2]));
 }
@@ -169,7 +155,7 @@ fn it_goes_back_to_when_the_song_was_opened_and_ten_minutes_of_playing_at_most()
     let mut stage = Stage::new(song, 48_000.0);
     assert_eq!(stage.last_landed_by(&Who::new("a1")), Some(old));
     let number = names(&mut stage, "New", "a2");
-    plays(&mut stage, true);
+    plays(&mut stage);
     goes_on(&mut stage, 1.5);
     assert_eq!(since(&stage, old), Some((Since::Opened, vec![1])));
     assert_eq!(since(&stage, number), landed(&[1]));

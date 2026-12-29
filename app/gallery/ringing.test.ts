@@ -65,12 +65,6 @@ test("a notice for what's still loud 2 seconds after a stop, also on Master alon
   await notices(page).getByRole("button", { name: "Silence it" }).click();
   await notices(page).waitFor({ state: "detached" });
   assert.deepEqual(await asked(page), ["silence"]);
-  // What an agent played with the sound off was never heard.
-  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, silent: true, turn: p.playback.turn + 1 }; p.say({ is: "playback", playback: p.playback }); });
-  await later(page, 100);
-  await pretend(page, (p) => { p.playback = { ...p.playback, playing: false, silent: false, turn: p.playback.turn + 1 }; p.say({ is: "playback", playback: p.playback }); });
-  await later(page, 2500);
-  assert.equal(await notices(page).count(), 0);
   // With the longest name, in the narrowest window.
   await page.setViewportSize({ width: 1080, height: 700 });
   await page.evaluate(() => {

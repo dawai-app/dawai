@@ -16,6 +16,7 @@ use crate::keeps;
 use crate::line::Text;
 use crate::measuring::{self, ToMeasure};
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
+use crate::older::Older;
 use crate::performs;
 use crate::racks;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
@@ -80,6 +81,7 @@ const TAKES: &[&str] = &[
     "new_song",
     "copy_song",
     "find",
+    "older",
     "would_keep",
     "keep",
     "keep_notes",
@@ -130,15 +132,11 @@ pub struct Playback {
     pub tempo: Option<f64>,
     /// Something was changed that can't be heard before the next Play.
     pub unheard: bool,
-    /// It comes out of the speakers. An agent's Play alone doesn't.
+    /// It comes out of the speakers.
     pub is_heard: bool,
-    /// It plays, and the person hasn't asked to hear it.
-    pub silent: bool,
-    /// Who started it last, or turned its sound on. Only while it plays.
+    /// Who started it. Only while it plays.
     pub by: Option<Who>,
-    /// Nothing plays, and if an agent starts it, it's heard.
-    pub would_be_heard: bool,
-    /// Which agent stopped it, while that's so.
+    /// Which agent stopped it. Only while it stands still because of that.
     pub stopped_by: Option<Who>,
 }
 
@@ -1738,6 +1736,16 @@ impl Windows {
                 keeps::keep_notes(number, player, by, &self.you, dawai)
             }
             ("find", _) => find(number, &ask, dawai.stage(), &self.you),
+            ("older", _) => match Older::read(&ask) {
+                Ok(asked) => {
+                    let stage = dawai.stage();
+                    let page = asked.page(stage.song(), &self.now.beside, &self.you, |change| {
+                        stage.tracks_changed_by(change)
+                    });
+                    Answer::older(number, page)
+                }
+                Err(why) => Answer::cannot(number, why),
+            },
             (ADDRESS, _) => match dawai.address() {
                 Ok(address) => Answer::address(number, address),
                 Err(why) => Answer::cannot(number, why),

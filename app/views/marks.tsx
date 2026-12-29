@@ -129,7 +129,7 @@ export function Marks({ song, now, act, line }: { song: Song; now: Now; act: Act
   const underAt = useSeen(line, () => (opened ? Math.max(0, Math.min(line.wide, line.x(opened.at))) : 0));
   return (<>
     <div className="marks-drawn">
-      <Drawing moves={() => [draft.current, now.beat(), ...line.moves()]} draw={(c, w, h) => { drawn.current = drawMarks(c, w, h, song, line, draft.current, shown, now.beat(), now.silent !== undefined); }} />
+      <Drawing moves={() => [draft.current, now.beat(), ...line.moves()]} draw={(c, w, h) => { drawn.current = drawMarks(c, w, h, song, line, draft.current, shown, now.beat()); }} />
     </div>
     <div ref={row} className="marks-row" role="slider" tabIndex={0} aria-label="Tempo and signature changes" aria-valuemin={1} aria-valuemax={marks.length} aria-valuenow={marks.findIndex((m) => m.ids[0] === here?.ids[0]) + 1} aria-valuetext={spoken}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPointerDown={press}
@@ -153,7 +153,7 @@ export function Marks({ song, now, act, line }: { song: Song; now: Now; act: Act
   </>);
 }
 
-function drawMarks(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, draft: Draft | undefined, chosen: string | undefined, beat: number, dim: boolean): Drawn[] {
+function drawMarks(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, draft: Draft | undefined, chosen: string | undefined, beat: number): Drawn[] {
   const drawn: Drawn[] = [], marks = marksOf(song, draft);
   c.font = `${letters.normal} 12px ${letters.font}`;
   // Glides are slopes, under the words: up if it gets faster.
@@ -184,6 +184,6 @@ function drawMarks(c: CanvasRenderingContext2D, w: number, h: number, song: Song
     if (chosen !== undefined && m.ids.includes(chosen)) drawSelected(c, { x: l, y: TOP, w: Math.max(4, wide), h: HIGH - 1 });
   });
   if (draft) { c.fillStyle = colours.ink; c.fillRect(line.x(draft.at) - 1, 0, 2, h); }
-  drawPlayhead(c, line.x(beat), TOP, h - TOP, dim);
+  drawPlayhead(c, line.x(beat), TOP, h - TOP);
   return drawn;
 }

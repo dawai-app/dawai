@@ -23,7 +23,7 @@
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
-//! - `played` says which bars were played with the sound on since a change landed, from the log and a record beside it.
+//! - `played` says which bars were played since a change landed, from the log.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;

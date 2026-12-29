@@ -3681,7 +3681,7 @@ impl Session {
         let person = &self.people[0];
         let (before, waited) = (stage.song().records().clone(), stage.waiting());
         let (tracks, soloed) = (stage.tracks(), stage.soloed());
-        let stopped = stage.stop_agents(By::new(person, 0, 1), false).unwrap();
+        let stopped = stage.stop_agents(By::new(person, 0, 1)).unwrap();
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         if !stopped.stays.is_empty() {
             count("agents stopped, and an edit stayed");

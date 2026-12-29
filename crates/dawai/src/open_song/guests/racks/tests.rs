@@ -202,7 +202,7 @@ fn what_plays_goes_on_and_the_song_has_nothing_of_it() {
     let [mut with, mut without] = [song.clone(), song].map(|x| OpenSong::new(x, Moves::Steps));
     with.has_racks(racks);
     for each in [&mut with, &mut without] {
-        each.play_aloud().unwrap();
+        each.play().unwrap();
         plays(each, 10_000);
     }
     press(&mut with, 1, 1, None);
@@ -301,7 +301,7 @@ fn a_note_makes_way_when_a_recording_needs_its_memory() {
         let mut open = empty().read_by(reader);
         open.has_racks(racks);
         if playing {
-            open.play_aloud().unwrap();
+            open.play().unwrap();
         }
         press(&mut open, 1, 1, None);
         assert_eq!(answer(&mut open).1, Ok(None));

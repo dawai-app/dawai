@@ -26,7 +26,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
   const label = useMemo(() => placed.map((p) => [p.clip.name, t.lack?.says, p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving)].filter(Boolean).join(": ")).join(", ") + (t.lack && placed.length ? `. ${t.lack.why}` : "") || "empty", [placed, t.lack]);
   /** Without the notes of those being moved. Each keeps its place in the list, as that says which one is lit. */
   const here = () => { const gone = picked.lifted(t); return gone ? runs.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : runs; };
-  const lit = () => { const here = faded || t.hushed || t.silent || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.silent && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
+  const lit = () => { const here = faded || t.hushed || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
   return (
     <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, t.lack, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : here(), area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
@@ -87,7 +87,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           drawings.still(c, w, h);
         }}
         moves={() => [now.beat(), picked.changes, part.grid, ...line.moves(), ...drawings.moves()]}
-        over={(c, w, h) => { drawings.moving(c, w, h); drawPicked(c, w, h, part, picked); drawPlayhead(c, line.x(now.beat()), 0, h, t.silent, names.current); }} />
+        over={(c, w, h) => { drawings.moving(c, w, h); drawPicked(c, w, h, part, picked); drawPlayhead(c, line.x(now.beat()), 0, h, names.current); }} />
   );
 }
 

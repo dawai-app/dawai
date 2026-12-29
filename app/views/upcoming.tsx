@@ -111,7 +111,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
           before = bar;
         });
         c.setLineDash([]);
-        c.fillStyle = now.silent === undefined ? colours.ink : colours.dim;
+        c.fillStyle = colours.ink;
         c.fillRect(0, 0, 2, h);
       }} />
       <div role="group" aria-label="The next 8 bars" {...arrows}>

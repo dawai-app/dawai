@@ -160,15 +160,15 @@ impl Song {
         {
             self.start = now.remote.place();
         }
-        match self.play_from(self.start, device.rate, true) {
+        match self.play_from(self.start, device.rate) {
             Ok(()) => state,
             Err(why) => State::Failed(why),
         }
     }
 
-    pub fn play_from(&mut self, start: Start, rate: u32, aloud: bool) -> Result<(), String> {
+    pub fn play_from(&mut self, start: Start, rate: u32) -> Result<(), String> {
         let (player, remote) = Player::new((self.make)(rate)?, start)?;
-        let heard = self.hands.play(player, rate, aloud)?;
+        let heard = self.hands.play(player, rate)?;
         self.now = Some(Now {
             remote,
             heard,

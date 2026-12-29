@@ -543,7 +543,7 @@ fn what_agents_had_waiting_when_they_were_stopped_waits_again() {
         t.stage.edit(steps, agent(When::AtBar(5))).unwrap();
         let heard = |t: &Tried| (t.level(), t.stage.sound().value(note, "vel"));
         let [before, after] = [(0.0, 100i64), (-3.0, 120)].map(|(db, v)| (db, Some(v.into())));
-        let stopped = t.stage.stop_agents(by("person"), false).unwrap();
+        let stopped = t.stage.stop_agents(by("person")).unwrap();
         t.in_bar(bar);
         assert_eq!(heard(&t), before);
         let back = t.undo(stopped.undo.unwrap(), person());
@@ -570,7 +570,7 @@ fn what_agents_had_waiting_waits_for_the_one_that_is_last_after_a_jump() {
         t.turn(loud, agent(When::FourBars));
         let steps = vec![Step::set(note, "vel", 120i64)];
         t.stage.edit(steps, agent(When::AtBar(9))).unwrap();
-        let stopped = t.stage.stop_agents(by("person"), false).unwrap();
+        let stopped = t.stage.stop_agents(by("person")).unwrap();
         // Bar 9 is right here now, and the level is still four bars away.
         t.stage.jump(Ticks(8 * 3_840));
         let back = t.undo(stopped.undo.unwrap(), person());

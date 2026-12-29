@@ -16,8 +16,7 @@
 //! and how that rises, from the next sample the song plays: so asked before Play, it has the song from there. After that
 //! it has every sample the device asks for, also in a pause. While there's none open, nothing is asked for: when another
 //! device takes over, and a minute after a pause. So after one of those, the time since `began` says no longer where in the
-//! file something is. What nobody pressed Play for in the window is silent in it, as it would be in the room. It answers at
-//! once. How it goes is in `kept` when it's asked how it is: `is` is `waiting`, `going on`, `done` or `failed`, and only a
+//! file something is. It answers at once. How it goes is in `kept` when it's asked how it is: `is` is `waiting`, `going on`, `done` or `failed`, and only a
 //! file that's done is there.
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
@@ -32,9 +31,6 @@ use stage::Stage;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-
-/// What whoever plays without being heard is told.
-pub const MUTED: &str = "It's playing with the sound off. It's heard once a person presses \"Unmute\" in dawai's window";
 
 #[derive(Debug, PartialEq)]
 enum Request {
@@ -115,10 +111,10 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
         Request::Play => {
             song.play()?;
             // Said here, so nobody thinks that dawai is broken.
-            match song.moves_by_itself() {
-                true if song.sounding().is_heard => json!({ "heard": true }),
-                true => json!({ "heard": false, "say": MUTED }),
-                false => json!({}),
+            match (song.moves_by_itself(), song.no_sound()) {
+                (true, None) => json!({ "heard": true }),
+                (true, Some(why)) => json!({ "heard": false, "say": why }),
+                (false, _) => json!({}),
             }
         }
         Request::Pause => {
