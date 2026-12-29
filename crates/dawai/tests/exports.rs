@@ -832,10 +832,10 @@ fn the_whole_song_and_its_stems_end_exactly_where_the_song_does() {
             given: None,
         };
         let some = to_hear(&open, some);
-        let fades = |at: usize| (long - 1 - at).min(FADE) as f32 / FADE as f32;
+        let left = |at: usize| (long - 1 - at) as f32;
         assert!(whole[..long - FADE] == some[..long - FADE]);
         for at in long - FADE..long {
-            assert_eq!(whole[at], some[at].map(|x| x * fades(at)));
+            assert_eq!(whole[at], some[at].map(|x| x * left(at) / FADE as f32));
         }
 
         let records = open.stage().song().records();
@@ -857,7 +857,7 @@ fn the_whole_song_and_its_stems_end_exactly_where_the_song_does() {
         for (at, arrives) in arrives.iter().enumerate() {
             for side in 0..2 {
                 let sum: f32 = stems.values().map(|stem| stem[at][side]).sum();
-                let off = (sum - arrives[side] * fades(at)).abs();
+                let off = (sum - arrives[side] * left(at) / FADE as f32).abs();
                 assert!(off <= 1e-6, "{off} at {at} of {long}"); // -120 dB
             }
         }

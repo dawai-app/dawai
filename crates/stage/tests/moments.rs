@@ -55,6 +55,8 @@ fn tried() -> Tried {
         Step::make(beat, of("Beat").into_iter().chain(grid)),
         Step::make(notes[0], note(clip, 0)),
         Step::make(notes[1], note(clip, 960)),
+        // So that it plays on after its last clip.
+        Step::set(Id::SONG, "end", Ticks(1_000 * BAR)),
     ]);
     song.edit(steps, by("person")).unwrap();
     let mut stage = Stage::new(song, 48_000.0);

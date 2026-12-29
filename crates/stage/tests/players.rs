@@ -52,6 +52,8 @@ fn tried() -> Tried {
         Step::make(kick, of_note),
         a_player(players[0], clip, &code(1)),
         a_player(players[1], clip, &code(2)),
+        // So that it plays on after the clip.
+        Step::set(Id::SONG, "end", time(100 * BAR)),
     ]);
     song.edit(steps, by("person")).unwrap();
     Tried {
@@ -124,6 +126,7 @@ impl Tried {
     /// Plays on up to this sample as dawai does, a little at a time. Whatever is asked for is answered with this at once.
     fn plays_on(&mut self, sample: i64, answer: impl Fn(u64) -> Option<Result<Gave, Stopped>>) {
         while self.stage.played() < sample {
+            assert!(self.stage.is_playing(), "the song has stopped");
             self.answers(&answer);
             let next = self.stage.played() + 480;
             while self.stage.play_to_next(next.min(sample)).is_some() {
@@ -235,6 +238,7 @@ fn it_says_which_bar_each_loop_begins_in_also_when_the_song_goes_back() {
     t.starts(0, When::Now);
     let mut all = vec![];
     while t.stage.played() < 4 * SAMPLES {
+        assert!(t.stage.is_playing(), "the song has stopped");
         for (id, n, bar) in t.asked() {
             all.push((n, bar));
             t.stage.loop_came(id, hat(n).unwrap(), &finds);
@@ -426,6 +430,7 @@ fn a_stuck_one_is_stopped_and_those_that_wait_for_it_go_on() {
     let (mut line, mut running) = (std::collections::VecDeque::new(), None);
     let mut waited = false;
     while t.stage.played() < 11 * SAMPLES + SAMPLES / 2 {
+        assert!(t.stage.is_playing(), "the song has stopped");
         for (id, ask) in t.stage.loops_to_run() {
             let is_stuck = ask.code.ends_with("// 1") && ask.n > 2;
             line.push_back((id, is_stuck));

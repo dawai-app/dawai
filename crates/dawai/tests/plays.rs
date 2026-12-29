@@ -13,6 +13,9 @@ const BEAT: Ticks = Ticks(960);
 /// So many beats a minute that a song is soon over.
 const FAST: f64 = 350.0;
 
+/// The last 5 ms of a song's file, where it fades.
+const LAST: usize = 240;
+
 fn by() -> By {
     By::new(&Who::new("p1"), 0, 1)
 }
@@ -36,6 +39,18 @@ fn open_short(number: u32) -> OpenSong {
     let faster = Step::set(tempo.unwrap().0, "bpm", FAST);
     open.edit(vec![faster], person()).unwrap();
     open
+}
+
+/// The same with its end far behind its clips, so that it plays on after them.
+fn open_long(number: u32) -> OpenSong {
+    let mut open = open(number);
+    ends_far(&mut open);
+    open
+}
+
+fn ends_far(open: &mut OpenSong) {
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(4_000.0));
+    open.edit(vec![end], person()).unwrap();
 }
 
 /// A person has these bars go round from now on, out to whole ones, or nothing any more.
@@ -325,7 +340,7 @@ fn a_persons_hand_takes_out_what_an_agent_would_do() {
 /// Each press is one entry with who pressed it, however many things it takes, and one that does nothing isn't there.
 #[test]
 fn what_a_person_presses_is_in_the_log() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     let presses = |open: &OpenSong| -> Vec<(Press, String, Vec<u64>)> {
         let noted = open.stage().log_since(0).filter_map(|entry| entry.noted);
         let presses = noted.filter_map(|noted| match noted.what {
@@ -362,7 +377,7 @@ fn what_a_person_presses_is_in_the_log() {
 /// The bar line is right where the stop would land.
 #[test]
 fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     open.cue("stop", vec![Act::Stop], agent()).unwrap();
@@ -605,7 +620,7 @@ fn a_pause_right_after_play_stands_still_and_stays_so() {
 /// The running clock and the song go back together at a pause. So a clip that's placed by one from the other stays in step.
 #[test]
 fn many_pauses_and_new_tempos_never_put_the_running_clock_out_of_step() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     let tempo = open.stage().song().records().of(Kind::Tempo).next();
     let tempo = tempo.unwrap().0;
     let apart = |open: &OpenSong| {
@@ -831,6 +846,7 @@ fn what_waits_for_a_bar_comes_with_a_jump_onto_one() {
 #[test]
 fn however_often_another_stretch_goes_round_the_stage_and_the_sound_agree() {
     let mut open = open_short(1);
+    ends_far(&mut open);
     open.play().unwrap();
     let mut dice = Dice::new(5);
     let mut back = 0;
@@ -1279,7 +1295,7 @@ fn is_told(open: &mut OpenSong) -> Vec<tools::Tried> {
 
 #[test]
 fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
-    let mut open = open(1);
+    let mut open = open_long(1);
     let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
     let no = starts_again(&mut open, "bass/broken", None).unwrap_err();
     assert!(no.contains("hasn't failed"), "{no}");
@@ -1458,7 +1474,7 @@ fn without_anything_to_move_the_clock_it_does_not_play() {
 fn a_song_with_nothing_in_it_is_silent() {
     let mut open = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
     let sound = rendered(&mut open);
-    assert_eq!((sound.len(), loudest(&sound)), (2 * RATE as usize, 0.0));
+    assert_eq!(sound, [] as [[f32; 2]; 0], "it has no end to go to");
     open.play().unwrap();
     assert_eq!(loudest(&played(&mut open, 1_000)), 0.0);
 }
@@ -1476,16 +1492,14 @@ fn every_test_song_is_its_own_and_can_be_heard() {
     }
 }
 
-/// Its last notes ring for a moment after the clip.
+/// Its last notes ring on after the clip, and a file ends where the clip does all the same.
 #[test]
-fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
+fn its_file_ends_exactly_where_its_last_clip_does() {
     let ends_right = |open: &mut OpenSong, beats: f64| {
         let clip = (beats * 60.0 / FAST * f64::from(RATE)).round() as usize;
         let sound = rendered(open);
-        let is_heard = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > 0.001);
-        let last = 1 + sound.iter().rposition(is_heard).unwrap();
-        assert_eq!(sound.len(), last.max(clip) + 2 * RATE as usize);
-        assert!(last < clip + 480, "it rings for {} samples", last - clip);
+        assert_eq!(sound.len(), clip);
+        assert!(loudest(&sound[clip - 4_800..clip - LAST]) > 0.01);
     };
     let mut open = open_short(1);
     ends_right(&mut open, 8.0);
@@ -1509,13 +1523,14 @@ fn a_song_ends_where_it_is_set_to_when_it_is_played_and_in_its_file() {
     ends(&mut open, 6.0);
     let cut = rendered(&mut open);
     let end = (6.0 * 60.0 / FAST * f64::from(RATE)).round() as usize;
-    assert!(cut.len() < whole.len() && cut.len() >= end + 2 * RATE as usize);
+    assert!(cut.len() == end && end < whole.len());
     // The limiter is 3 ms late, and hears as much ahead.
     assert!(cut[..end - 480] == whole[..end - 480]);
     assert!(loudest(&cut[end - 4_800..end]) > 0.01);
-    assert!(loudest(&cut[end + RATE as usize..]) < 0.001);
     open.play().unwrap();
-    assert!(played(&mut open, cut.len()) == cut);
+    // Only the file fades.
+    assert!(played(&mut open, end)[..end - LAST] == cut[..end - LAST]);
+    assert!(!open.stage().is_playing());
 
     // Eight beats of clips, and an end at 20.
     let mut open = open_short(1);

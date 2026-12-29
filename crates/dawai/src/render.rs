@@ -26,7 +26,7 @@ mod ends;
 mod now;
 mod push;
 
-/// How long what never goes quiet is listened to after the last clip of a song, and after a note.
+/// How long what never goes quiet is listened to after some bars with their tail, and after a note.
 const TAIL_RINGS: usize = 30; // seconds
 const NOTE_RINGS: usize = 10; // seconds
 
