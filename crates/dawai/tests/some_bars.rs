@@ -1,6 +1,6 @@
 //! Some bars of a song, and some of its tracks, rendered as they are in the middle of the song.
 use dawai::{Moves, OpenSong, RATE, Render, Renders, What, test_song};
-use song::{By, Id, Kind, Part, Song, Step, Value, Who};
+use song::{By, Id, Kind, Part, Step, Value, Who};
 use stage::Ask;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -8,8 +8,13 @@ use time::Ticks;
 
 const BAR: i64 = 4 * 960;
 
+/// Its clips last for two bars, and it ends well after those that are compared here: the last moment of a whole song is faded.
 fn open() -> OpenSong {
-    OpenSong::new(test_song(1).unwrap(), Moves::Steps)
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+    let end = Step::set(Id::SONG, "end", Ticks(7 * BAR));
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(vec![end], Ask::person(by)).unwrap();
+    open
 }
 
 fn track(open: &OpenSong, name: &str) -> Id {
