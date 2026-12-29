@@ -56,6 +56,8 @@ pub struct Stage {
     pub(crate) recorder: Recorder,
     pub(crate) players: Players,
     pub(crate) turned_on: AllTurnedOn,
+    /// Where the song that's sounding ends. Finding it goes through every clip, and it's asked for each time a little is played.
+    pub(crate) end: Option<Ticks>,
     pub(crate) log: Log,
     /// The newest change the song had when it was opened.
     pub(crate) opened_with: u64,
@@ -187,6 +189,7 @@ impl Stage {
     pub fn new(song: Song, samples_a_second: f64) -> Stage {
         let newest = song.since(0).next_back().map(|change| change.number);
         let mut stage = Stage {
+            end: song.records().ends_at(),
             landing: Landing::new(song.records().clone()),
             clock: Clock::new(song.records(), samples_a_second),
             song,
@@ -258,15 +261,16 @@ impl Stage {
         self.clock.now()
     }
 
-    /// The running tick of the next thing that's due, as things are now, or on which a player's next loop begins, or a recorded knob goes
-    /// back to its line.
+    /// The running tick of the next thing that's due, as things are now, or on which a player's next loop begins, a recorded knob goes
+    /// back to its line, or the song comes to its end.
     pub fn next_moment(&self) -> Option<Ticks> {
         let waiting = self.queue.values().filter(|item| !item.due);
         let moments = waiting.filter_map(|item| item.moment);
         let own = self
             .next_loop()
             .into_iter()
-            .chain(self.next_of_the_recording());
+            .chain(self.next_of_the_recording())
+            .chain(self.stops_on());
         moments.chain(own).min()
     }
 
@@ -305,7 +309,8 @@ impl Stage {
         std::mem::take(&mut self.news)
     }
 
-    /// Starts from where the song is.
+    /// Starts from where the song is. At its end or past that it begins at its start, unless something keeps it going there. That's
+    /// decided once everything has landed that's due there: see [`Stage::land_whats_due_here`].
     pub fn play(&mut self) {
         self.starts();
         self.was_moved();
@@ -314,13 +319,13 @@ impl Stage {
     /// For a step that has an entry in the log already, such as a cue's.
     pub(crate) fn starts(&mut self) {
         self.clock.playing = true;
-        self.clock.went_to = self.now().song;
+        self.clock.began = Some(self.now().running);
         let before = self.clock.clone();
         self.work_out_again(&before, self.now().running);
     }
 
-    /// Lands what's due before anything more is played, because its moment is right here. It's for whoever starts to play, and
-    /// is asked until it says nothing.
+    /// Lands what's due before anything more is played, because its moment is right here. If the song is at its end, it doesn't
+    /// stay there. It's for whoever starts to play or goes elsewhere, and is asked until it says nothing.
     pub fn land_whats_due_here(&mut self) -> Option<Landed> {
         if !self.is_playing() {
             return None;
@@ -417,6 +422,7 @@ impl Stage {
         let (soloed, recorder) = (self.soloed.clone(), self.recorder.clone());
         // A cue the stage makes itself on the way gets the same number again when it's really made.
         let number = self.song.next_number();
+        let end = self.end;
         self.log.is_looking = true;
         let mut done = vec![];
         if from_here && !self.is_playing() {
@@ -436,7 +442,7 @@ impl Stage {
         (self.queue, self.taken_back, self.clock) = (queue, taken_back, clock);
         (self.on_tracks, self.taken) = (on_tracks, taken);
         (self.soloed, self.recorder) = (soloed, recorder);
-        (self.recent, self.news) = (recent, news);
+        (self.recent, self.news, self.end) = (recent, news, end);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);
         let looked = std::mem::replace(&mut self.players, players);

@@ -91,7 +91,6 @@ impl OpenSong {
                     over: done.over,
                     silent: done.silent,
                     files: done.files,
-                    still_sounding: done.still_sounding,
                     broke: done.broke,
                 },
                 HowItIs::Failed(why) => ExportIs::Failed(why),

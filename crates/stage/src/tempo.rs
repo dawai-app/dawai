@@ -209,15 +209,6 @@ impl Clock {
         self.tempo.has.is_some()
     }
 
-    /// Whether a hand is on it, or a ramp isn't there yet.
-    pub(crate) fn tempo_is_moving(&self) -> (bool, bool) {
-        match self.tempo.has.as_ref().map(|taken| taken.by) {
-            Some(TempoBy::Hand { on, .. }) => (on, false),
-            Some(TempoBy::Ramp { to, .. }) => (false, self.now().running < to.0),
-            Some(TempoBy::Macro { .. }) | None => (false, false),
-        }
-    }
-
     fn is_on_the_way_down(&self) -> bool {
         let has = self.tempo.has.as_ref().map(|taken| taken.by);
         self.tempo.back.is_some() && matches!(has, Some(TempoBy::Macro { .. }))

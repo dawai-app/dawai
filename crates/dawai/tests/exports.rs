@@ -552,10 +552,7 @@ fn the_whole_song_is_what_is_heard_of_it() {
     let (export, made) = desk.begin("Song", render, Format::Float32, ends).unwrap();
     let made = done(&export, &made);
     assert_eq!(made.seconds, heard.len() as f64 / f64::from(RATE));
-    assert_eq!(
-        (made.over, made.silent, made.still_sounding),
-        (0, vec![], false)
-    );
+    assert_eq!((made.over, made.silent), (0, vec![]));
     assert!(read(&made.file) == heard);
 }
 
@@ -666,13 +663,13 @@ fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
     assert_eq!(read.into_vec().len(), long);
     assert_eq!(made.seconds, long as f64 / 44_100.0);
 
-    // The whole song stops when its sound has died away, which is the same moment at both.
-    let seconds = [RATE, 44_100].map(|rate| {
+    // The whole song is as long as its two bars at both.
+    for rate in [RATE, 44_100] {
         let render = desk.open.to_hear(What::Song).at_rate(rate);
         let (export, made) = desk.begin("Song", render, Format::Float32, vec![]).unwrap();
-        done(&export, &made).seconds
-    });
-    assert!((seconds[0] - seconds[1]).abs() < 0.05, "{seconds:?}");
+        let end = time.seconds(Ticks(2 * BAR)).nearest_sample(rate.into());
+        assert_eq!(done(&export, &made).seconds, end as f64 / f64::from(rate));
+    }
 }
 
 /// Makes these steps as an agent would.
@@ -783,16 +780,88 @@ fn the_stems_add_up_to_what_arrives_at_master() {
     }
 }
 
-/// Without bars they end together, once the last of them has died away, though the others were silent long before.
+/// The sample on which the song ends, where that's known.
+fn sample_of(open: &OpenSong, at: Ticks) -> usize {
+    let at = open.stage().time_map().seconds(at);
+    at.nearest_sample(RATE.into()) as usize
+}
+
+/// Whether that's a clip's end, one that's set in the middle of a note, or an empty clip's. The last 5 ms fade out, and before that
+/// not one sample is different from the same bars by themselves, which aren't faded. Stems fade as the mix does, so they still add up.
 #[test]
-fn stems_of_the_whole_song_all_ring_out_as_long_as_the_song() {
-    let open = a_mixer();
-    let song = open.to_hear(What::Song).run(|_| {}).unwrap();
-    let (stems, went) = stems(&open, None);
-    assert!(!went.still_sounding);
-    // Master may hold on to the last of it a little differently, but stems are listened to as well as Master.
-    assert!(went.samples >= song.samples, "{went:?} {song:?}");
-    assert!(stems.values().all(|stem| stem.len() == went.samples));
+fn the_whole_song_and_its_stems_end_exactly_where_the_song_does() {
+    const FADE: usize = 240;
+    let with = |step: fn(&mut OpenSong) -> Vec<Step>| {
+        let mut open = a_mixer();
+        let steps = step(&mut open);
+        if !steps.is_empty() {
+            let by = By::new(&Who::new("p1"), 0, 1);
+            open.edit(steps, Ask::person(by)).unwrap();
+        }
+        open
+    };
+    let set = |_: &mut OpenSong| vec![Step::set(Id::SONG, "end", Ticks(2 * BAR + 1_000))];
+    let empty = |open: &mut OpenSong| {
+        let drums = track(open, "Drums");
+        let clip = open.make_steps(|song| song.new_id(Kind::Clip));
+        let fields: [(&str, Value); 6] = [
+            ("in", drums.into()),
+            ("name", "Empty".into()),
+            ("loop", Ticks(BAR).into()),
+            ("from", Ticks(0).into()),
+            ("at", Ticks(9 * BAR).into()),
+            ("for", Ticks(BAR + 480).into()),
+        ];
+        vec![Step::make(clip, fields)]
+    };
+    let ends = [
+        (with(|_| vec![]), Ticks(8 * BAR)),
+        (with(set), Ticks(2 * BAR + 1_000)),
+        (with(empty), Ticks(10 * BAR + 480)),
+    ];
+    for (open, end) in ends {
+        let long = sample_of(&open, end);
+        let whole = to_hear(&open, What::Song);
+        assert_eq!(whole.len(), long);
+        let some = What::Bars {
+            from: Ticks(0),
+            to: end,
+            tracks: vec![],
+            only_these: false,
+            launched: vec![],
+            given: None,
+        };
+        let some = to_hear(&open, some);
+        let left = |at: usize| (long - 1 - at).min(FADE) as f32;
+        assert!(whole[..long - FADE] == some[..long - FADE]);
+        for at in long - FADE..long {
+            assert_eq!(whole[at], some[at].map(|x| x * left(at) / FADE as f32));
+        }
+
+        let records = open.stage().song().records();
+        let tracks = records.of(Kind::Track).map(|(id, _)| id);
+        let arriving = What::Arriving {
+            from: Ticks(0),
+            to: end,
+            tracks: tracks.filter(|id| *id != Id::MAIN).collect(),
+            launched: vec![],
+        };
+        let mut rendering = open.to_hear(arriving).begin().unwrap();
+        let mut arrives: Vec<[f32; 2]> = vec![];
+        while let Some(pieces) = rendering.next() {
+            arrives.extend_from_slice(pieces.last().unwrap());
+        }
+        let (stems, went) = stems(&open, None);
+        assert_eq!((went.samples, stems.len()), (long, 4));
+        assert!(stems.values().all(|stem| stem.len() == long));
+        for (at, arrives) in arrives.iter().enumerate() {
+            for side in 0..2 {
+                let sum: f32 = stems.values().map(|stem| stem[at][side]).sum();
+                let off = (sum - arrives[side] * left(at) / FADE as f32).abs();
+                assert!(off <= 1e-6, "{off} at {at} of {long}"); // -120 dB
+            }
+        }
+    }
 }
 
 /// Every stem whole, by its track.

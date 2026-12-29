@@ -56,7 +56,7 @@ test("a clip that lands after the end without being dragged is told of, and the 
   await put("c900", 28);
   assert.deepEqual(words(), []);
   await put("c901", 32);
-  assert.deepEqual(words(), ["It’s after the song’s end, so it isn’t heard."]);
+  assert.deepEqual(words(), ["It’s after the end marker, so it isn’t heard."]);
   pretend.acts = undefined;
   said.find((m) => m.id === "after end")!.actions![0]!.onPress();
   await settled();

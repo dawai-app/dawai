@@ -88,7 +88,6 @@ pub enum ExportIs {
         silent: Vec<(i64, i64)>,
         /// How many a folder of stems got.
         files: Option<usize>,
-        still_sounding: bool,
         /// What broke on the way.
         broke: Vec<String>,
     },
@@ -136,7 +135,6 @@ fn line(one: &Export, you: &Who) -> Json {
             over,
             silent,
             files,
-            still_sounding,
             broke,
         } => {
             line["seconds"] = (*seconds).into();
@@ -146,9 +144,6 @@ fn line(one: &Export, you: &Who) -> Json {
             }
             if let Some(files) = files {
                 line["files"] = (*files).into();
-            }
-            if *still_sounding {
-                line["still_sounding"] = true.into();
             }
             if !broke.is_empty() {
                 line["broke"] = broke.clone().into();

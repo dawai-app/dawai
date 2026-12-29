@@ -29,8 +29,8 @@ pub(crate) struct Clock {
     course: Course,
     /// Samples played so far.
     played: i64,
-    /// Where in the song it last began to play or jumped to.
-    pub went_to: Ticks,
+    /// The running tick on which somebody pressed Play, if it hasn't jumped since.
+    pub began: Option<Ticks>,
     pub playing: bool,
     /// The bars that go round, or did. See `looping`.
     pub kept: Option<Kept>,
@@ -47,7 +47,7 @@ impl Clock {
             course: Course::begin(Ticks(0), None, (0, Ticks(0)), &map, rate),
             map,
             played: 0,
-            went_to: Ticks(0),
+            began: None,
             playing: false,
             kept: None,
             moved_loops: MovedLoops::default(),
@@ -82,7 +82,7 @@ impl Clock {
 
     pub fn jump(&mut self, to: Ticks, round: Option<(Ticks, Ticks)>) {
         self.begin(to, round, self.first_tick(self.played));
-        self.went_to = to;
+        self.began = None;
     }
 
     /// The same place, but with another tempo from the last sample played on.
@@ -124,8 +124,6 @@ impl Clock {
     /// doesn't any more, until it's asked to.
     pub fn goes_along(&mut self, by: i64, map: TimeMap, from: Place) {
         self.course = (self.course).goes_along(by, from.sample, &self.map, &map);
-        // Bars before it that are gone take the song's end along too, and it's still from before that.
-        self.went_to = Ticks(self.went_to.0 + by.min(0));
         self.map = map;
         self.goes_back_from_here();
     }

@@ -54,7 +54,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 ### The song's end
 
-`end` is a place on the timeline that a person or an agent sets (#2074). Without one, the song ends where its last clip on the timeline does.
+`end` is a place on the timeline that a person or an agent sets (#2074). Without one, the song ends where its last clip on the timeline does. Playing stops there, and a file of the whole song is exactly that long ([core.md](core.md#the-engine)).
 
 - **Nothing on the timeline is played after it.** A clip that goes on past it is cut there, as if it ended there. [core.md](core.md#the-engine) has what that means for notes, automation, launched clips and players. The clips themselves aren't changed, so they're whole again once it's taken away.
 - **It's after the start of the song,** by at least one tick. It can be before the last clip ends, exactly there or later. A later one makes the song longer, with silence. An end alone doesn't make a song: with nothing on the timeline there's still nothing to export.

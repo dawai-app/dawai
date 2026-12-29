@@ -76,10 +76,10 @@ const onceItSays = (says: "Play" | "Pause", then: () => void) => {
   }, 20);
 };
 
-/** A person's Play, and then the song stops by itself. */
-const stopsItself = (p: Pretend, stopped: "ended" | "silent") => {
+/** A person's Play, and then the song comes to its end after bar 32. */
+const ends = (p: Pretend) => {
   onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "p1" }; p.say({ is: "playback", playback: p.playback }); onceItSays("Pause", () => {
-    p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped, ...(stopped === "ended" && { place: { ...p.playback.place, at: 0 } }) };
+    p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped: "ended", place: { ...p.playback.place, at: 128 } };
     p.say({ is: "playback", playback: p.playback });
   }); });
 };
@@ -121,9 +121,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   // Only what comes after the window has shown how it was is news in it.
   "agent-started": (p) => onceItSays("Play", () => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }),
   "agent-stopped": (p) => { SCENES["agent-started"]!(p); onceItSays("Pause", () => { p.playback = { ...p.playback, playing: false, turn: 3, by: undefined, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }); },
-  // It stops by itself: at its end, and after 5 minutes without a sound.
-  "song-ended": (p) => stopsItself(p, "ended"),
-  "song-silent": (p) => stopsItself(p, "silent"),
+  "song-ended": ends,
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },

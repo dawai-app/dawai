@@ -355,11 +355,6 @@ impl Players {
         self.runs.contains_key(&player) || self.starting.contains_key(&player)
     }
 
-    /// Whether one is about to run, or runs on something that plays now.
-    pub fn may_play(&self) -> bool {
-        !self.starting.is_empty() || self.runs.values().any(|runs| runs.now.is_some())
-    }
-
     /// Every loop is known up to here, so that it's never asked for the same one again.
     pub fn has_seen(&mut self, running: Ticks) {
         self.seen = self.seen.max(running);
@@ -378,6 +373,12 @@ impl Players {
 }
 
 impl Stage {
+    /// Whether one runs on the song or on a setting, or is about to. Those go on for as long as the song plays.
+    pub(crate) fn has_a_player_on_the_song(&self) -> bool {
+        let mut all = self.players.runs.keys().chain(self.players.starting.keys());
+        all.any(|id| matches!(self.on(*id), Some(On::Song | On::Setting(_))))
+    }
+
     /// Every player that's in the sounding copy, and how it is.
     pub fn players(&self) -> Vec<(Id, PlayerIs)> {
         let all = self.sound().of(Kind::Player);

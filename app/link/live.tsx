@@ -143,7 +143,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const failedClosed = useFailed(dawai, act, setSaid);
   useHeardLater(known, who, say, unsay);
   useMusic(known, say, unsay);
-  const aloud = useStoppedItself(known, say, unsay);
+  const aloud = useEnded(known);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not stopped"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
@@ -355,18 +355,14 @@ function useMusic({ state, songs, playback, people, you }: Known, say: (m: Said)
   }, [there, songs, playing]);
 }
 
-/** Says when the song has just stopped by itself. After 5 minutes without a sound that's a notice, until it's closed or the song plays
- *  again. That it has ended is only read aloud, because that's what anybody expects. Gives those words. */
-function useStoppedItself({ state, songs, playback }: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+/** What's read aloud when the song has just come to its end. Nobody is shown anything: that's what they expect. */
+function useEnded({ state, songs, playback }: Known) {
   const { playing, stopped } = playback, there = state === "on", last = useRef<{ songs: number; playing: boolean }>(undefined), [aloud, setAloud] = useState("");
   useEffect(() => {
     const before = last.current;
     if (!there) return void (last.current = undefined);
     last.current = { songs, playing };
-    const isNews = before?.songs === songs && before.playing;
-    setAloud(isNews && stopped === "ended" ? "The song has ended." : "");
-    if (playing || (before && before.songs !== songs)) unsay("silent");
-    else if (isNews && stopped === "silent") say({ id: "silent", text: "Stopped after 5 minutes without sound.", stays: true, folds: true });
+    setAloud(before?.songs === songs && before.playing && stopped ? "The song has ended." : "");
   }, [there, songs, playing]);
   return aloud;
 }

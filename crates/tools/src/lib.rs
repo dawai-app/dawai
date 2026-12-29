@@ -170,12 +170,12 @@ pub trait Dawai {
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
-    /// Whether there's any of that, or the song has stopped by itself. It stays to be told.
+    /// Whether there's any of that, or the song has come to its end. It stays to be told.
     fn has_to_tell(&mut self, _who: &Who) -> bool {
         false
     }
-    /// How the song stopped by itself while this agent was here, once. Nothing if it knows, or if it has been played since.
-    fn stopped_itself(&mut self, _who: &Who) -> Option<StoppedItself> {
+    /// Where the song came to its end and stopped while this agent was here, once. Nothing if it knows, or if it has been played since.
+    fn came_to_its_end(&mut self, _who: &Who) -> Option<Ticks> {
         None
     }
     /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
@@ -322,15 +322,6 @@ fn cant(what: &str) -> stage::Refused {
         wrong: format!("This dawai can't {what}"),
         fix: "Ask the person to open the song in dawai's window".into(),
     }
-}
-
-/// Why the song stopped though nobody stopped it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StoppedItself {
-    /// It had played to its end and died away, and went back to its start.
-    Ended,
-    /// Nothing had been heard for five minutes. It stood here then.
-    Silent { at: Ticks },
 }
 
 /// Takes how each loop went, in the order they were asked for.
@@ -621,7 +612,6 @@ pub struct Exported {
     pub over: u64,
     /// Which of the bars are silent, from 0. For stems it isn't said.
     pub silent: Vec<usize>,
-    pub still_sounding: bool,
     /// The nodes that broke on the way.
     pub off: Vec<Id>,
 }
@@ -637,7 +627,6 @@ pub struct Finished {
     pub silent: Vec<(i64, i64)>,
     /// How many files a folder of stems got.
     pub files: Option<usize>,
-    pub still_sounding: bool,
     /// The names of the nodes that broke on the way.
     pub broke: Vec<String>,
 }
@@ -645,7 +634,7 @@ pub struct Finished {
 #[derive(Clone, Debug, PartialEq)]
 pub enum HowItIs {
     Waiting,
-    /// From 0 to 1. The whole song can turn out longer than it looked, so this can go back a little.
+    /// From 0 to 1.
     Going {
         done: f64,
     },

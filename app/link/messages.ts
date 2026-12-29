@@ -492,9 +492,8 @@ export interface NextBar { bar: number; long: number; running: number; goes?: tr
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. That's so while it plays, whoever started it, unless dawai is muted or has no sound device.
  *  `by`: who started it, while it plays, if that's known. `stopped_by`: the agent that stopped it, while it stands still because of that.
- *  `stopped`: it stopped by itself, and nobody has played it since. `ended`: it had played to its end, and is at its start again. `silent`: after
- *  5 minutes without a sound, and it's where it was. */
-export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; by?: string; stopped_by?: string; stopped?: "ended" | "silent" }
+ *  `stopped`: it came to its end and stopped there by itself, and nobody has played it since. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; by?: string; stopped_by?: string; stopped?: "ended" }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 /** What's wrong with a song that's open all the same. The window has the words. `end_lost`: the last changes are missing. `after`:
@@ -717,9 +716,9 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 /** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
  *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
  *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
- *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `folder`: what the folder is called that was picked for it, also if it fails, never where it is. Without it, it's `Exports`. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `folder`: what the folder is called that was picked for it, also if it fails, never where it is. Without it, it's `Exports`. `going`: `done` is how far it is, from 0 to 1. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
- *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
+ *  got. `broke`: the names of what broke
  *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
  *  asked for, as a person calls them, because the song can be gone since. The file follows the automation of those in `off`,
  *  and has the song's own value for those in `moved`. `players`: the names of those that ran then and that it leaves out, but for
@@ -728,7 +727,7 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; folder?: string; off?: string[]; moved?: string[]; players?: string[] } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
-  | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
+  | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; broke?: string[] }
   | { how: "failed"; why: string }
   | { how: "cancelled" });
 /** The box on Master that makes it louder, such as its limiter, and by which setting, such as `set.push`. null: there's none. */

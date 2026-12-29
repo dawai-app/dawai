@@ -438,7 +438,7 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
     places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
     agent.does(
         "edit",
-        json!({"steps": [{"set": {"bass.level": "-30 dB"}}]}),
+        json!({"steps": [{"set": {"bass.level": "-30 dB", "song.end": "200|1"}}]}),
     );
     let ask = window.asks(json!({"is": "play"}));
     window.plays(ask);
@@ -497,6 +497,8 @@ fn a_person_mutes_what_an_agent_is_to_mute_later() {
         press(&mut window, other["id"].as_str().unwrap());
     }
     let agent = Agent::joins(&place, &dawai);
+    let far = json!([{"set": {"song.end": "200|1"}}]);
+    agent.does("edit", json!({"steps": far}));
     let mut places = Window::at(dawai.window, None).expect("it's let in");
     let name = &hello["window"];
     places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));

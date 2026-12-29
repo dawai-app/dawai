@@ -611,7 +611,6 @@ impl Exports {
                 seconds: rendered.samples as f64 / f64::from(rate),
                 over,
                 silent: silent.map(|(bar, _)| bar).collect(),
-                still_sounding: rendered.still_sounding,
                 off: rendered.off.iter().map(|off| off.node).collect(),
             },
         )
@@ -714,7 +713,6 @@ impl Exports {
                 over: made.iter().map(|(_, over)| over).sum(),
                 stems: made,
                 silent: vec![],
-                still_sounding: rendered.still_sounding,
                 off: rendered.off.iter().map(|off| off.node).collect(),
             },
         ))
@@ -739,7 +737,6 @@ fn is_done(says: Box<dyn FnOnce(&Exported) -> Finished + Send>, made: &Exported)
             over: made.over,
             silent: vec![],
             files: is_stems.then_some(made.stems.len()),
-            still_sounding: made.still_sounding,
             // Their names are only known to what had the fault.
             broke: made.off.first().map(|_| "Something".into()).into_iter().collect(),
         }

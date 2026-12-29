@@ -1,5 +1,6 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
+use crate::ends::moves_the_end;
 use crate::landing::{Done, Lacks};
 use crate::looping::Went;
 use crate::moments::moves_moments;
@@ -64,7 +65,8 @@ impl Stage {
     /// `held_too` if something has changed that can matter to what's held.
     pub(crate) fn settle_what_is_due(&mut self, held_too: bool) -> Option<Landed> {
         let any = self.queue.values().any(|item| item.due);
-        if any {
+        let ends = || self.stops_on().is_some_and(|at| at <= self.now().running);
+        if any || self.is_playing() && ends() {
             self.settle(self.now(), held_too).0
         } else {
             None
@@ -88,6 +90,9 @@ impl Stage {
         let mut cues: Vec<u64> = cues.map(|(number, _)| *number).collect();
         let mut did = Did::default();
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
+        if facts.iter().any(moves_the_end) {
+            self.finds_the_end();
+        }
         let bars = self.bars_that_moved(&landed);
         if !bars.is_empty() || facts.iter().any(|fact| moves_moments(fact.id())) {
             let before = self.clock.clone();
@@ -116,6 +121,7 @@ impl Stage {
         did.ramps = ramps;
         did.persons = self.persons_tracks(&cues);
         cues.retain(|number| self.does_all(*number, &mut did));
+        did.turned |= self.may_end();
         let began = self.begin(std::mem::take(&mut did.ramps));
         // Whoever turned a macro, if one was turned.
         let ramps = began.last().and_then(|which| self.taken.0.get(which));

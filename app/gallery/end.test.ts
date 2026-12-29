@@ -1,4 +1,4 @@
-// The song's end in Song, on a song that a program sends: the tab "Song end" in the row of sections, and what's after the end.
+// The song's end in Song, on a song that a program sends: the tab "End marker" in the row of sections, and what's after the end.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -35,12 +35,12 @@ const shot = async (page: Page, name: string) => { if (SHOT) await page.screensh
 test("the tab is dragged by bars, or by beats with Shift, Escape leaves it, and a double-click puts it back", async () => {
   const { page, faults } = await open();
   await chooseTab(page, 33);
-  await said(page, "End of the song, bar 33, at the last clip");
+  await said(page, "End marker, bar 33, at the last clip");
   await drag(page, 33, 17);
   await page.mouse.up();
   await answered(page);
   assert.equal(await end(page), 64);
-  await said(page, "End of the song, bar 17, set");
+  await said(page, "End marker, bar 17, set");
   await drag(page, 17, 25);
   await page.keyboard.press("Escape");
   await page.mouse.up();
@@ -52,7 +52,7 @@ test("the tab is dragged by bars, or by beats with Shift, Escape leaves it, and 
   await page.keyboard.up("Shift");
   await answered(page);
   assert.equal(await end(page), 66);
-  await said(page, "End of the song, bar 17, beat 3, set");
+  await said(page, "End marker, bar 17, beat 3, set");
   const p = await tab(page, 17.5);
   await page.mouse.dblclick(p.x, p.y);
   await answered(page);
@@ -92,15 +92,15 @@ test("by keyboard the arrows reach it, Option moves it by a bar or a beat, and D
   await page.keyboard.press("Alt+ArrowRight");
   await answered(page);
   assert.equal(await end(page), 124);
-  await said(page, "End of the song, bar 32, set");
+  await said(page, "End marker, bar 32, set");
   await page.keyboard.press("ArrowLeft");
   await said(page, "Bar 31");
   await page.keyboard.press("ArrowRight");
-  await said(page, "End of the song, bar 32, set");
+  await said(page, "End marker, bar 32, set");
   await page.keyboard.press("ArrowRight");
   await said(page, "Bar 32");
   await page.keyboard.press("ArrowLeft");
-  await said(page, "End of the song, bar 32, set");
+  await said(page, "End marker, bar 32, set");
   await page.keyboard.press("Delete");
   await answered(page);
   assert.equal(await end(page), null);
@@ -111,13 +111,13 @@ test("the menus set and remove it, what's after it says so, and Export and a new
   const { page, faults } = await open();
   const ruler = page.getByRole("slider", { name: "Place in the song" }), bar = await at(page, 9);
   await page.mouse.click(bar.x + 3, bar.y + 24, { button: "right" });
-  await page.getByRole("menuitem", { name: "End song here" }).click();
+  await page.getByRole("menuitem", { name: "Set end marker here" }).click();
   await answered(page);
   assert.equal(await end(page), 32);
-  await page.locator('canvas[aria-label*="after the end"]').first().waitFor();
+  await page.locator('canvas[aria-label*="after the end marker"]').first().waitFor();
   const lane = (await page.locator("[data-lane]").nth(2).boundingBox())!; // Chords, whose clip goes on to bar 33
   await page.mouse.move(lane.x + (16 / BARS) * lane.width, lane.y + lane.height / 2);
-  await page.getByText("After the end. Not played or exported.").first().waitFor();
+  await page.getByText("After the end marker. Not played or exported.").first().waitFor();
   assert.deepEqual(await problems(page), []);
   await shot(page, "end-pretend-set");
   await pretend(page, (p) => {
@@ -126,15 +126,18 @@ test("the menus set and remove it, what's after it says so, and Export and a new
   });
   const after = await at(page, 36);
   await page.mouse.dblclick(after.x + 5, lane.y + lane.height / 2);
-  await says(page, "It’s after the song’s end, so it isn’t heard.");
+  await says(page, "It’s after the end marker, so it isn’t heard.");
   await (await loudness(page)).getByRole("button", { name: "Export WAV…" }).click();
-  await page.getByText("It ends at bar 9, when the last echo has gone.").waitFor();
-  await page.keyboard.press("Escape");
+  await page.getByText("It ends at bar 9, with no tail.").waitFor();
+  await (await loudness(page)).getByRole("button", { name: "Cancel", exact: true }).click();
   await page.keyboard.press("Escape");
   await ruler.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove end marker" }).click();
   await answered(page);
   assert.equal(await end(page), null);
+  // Without one it's where the last clip ends, which is the one that was just added.
+  await (await loudness(page)).getByRole("button", { name: "Export stems…" }).click();
+  await page.getByText("It ends at bar 37, with no tail.").waitFor();
   assert.deepEqual(faults, []);
 });
 
@@ -145,9 +148,9 @@ test("an end that waits for its bar leaves the one that's heard, and Export says
     p.place(p.playback.place.at, p.playback.place.running, undefined, {}, {}, {}, { song: { end: { is: 96, next: { change: p.number, to: 64 } } } });
   });
   await chooseTab(page, 25);
-  await said(page, "End of the song, bar 25, set");
+  await said(page, "End marker, bar 25, set");
   await shot(page, "end-pretend-waits");
   await (await loudness(page)).getByRole("button", { name: "Export WAV…" }).click();
-  await page.getByText("It ends at bar 17, when the last echo has gone.").waitFor();
+  await page.getByText("It ends at bar 17, with no tail.").waitFor();
   assert.deepEqual(faults, []);
 });

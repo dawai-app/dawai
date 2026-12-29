@@ -33,6 +33,27 @@ const MISSED: &str = "a person's could have landed with a few others";
 /// #469 looks at them one by one. What a session finds needs a small test of its own. 4197, 8287 and 16220 have one in moments.rs.
 const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 573, 100_142, 102_808];
 
+/// Where the sessions' song ends, later than any of them gets. Or it would stop there by itself each time, and little would happen.
+/// `ends.rs` has what does then.
+const FAR: Ticks = Ticks(LONGEST / 2);
+
+/// The same steps, but an end that they set for the song is after [`FAR`], and one that they take away is right there.
+fn with_a_far_end(mut steps: Vec<Step>) -> Vec<Step> {
+    for step in &mut steps {
+        if let Step::Set {
+            id: Id::SONG,
+            field,
+            to,
+        } = step
+            && *field == "end"
+        {
+            let end = to.as_ref().and_then(Value::time).unwrap_or_default();
+            *to = Some(Ticks(FAR.0 + end.0).into());
+        }
+    }
+    steps
+}
+
 /// An ordinary session takes a tenth of a second, and a few that go on to a far bar take some seconds.
 const TOO_LONG: Duration = Duration::from_secs(120);
 /// The sessions that go on now: since when, and what each does.
@@ -710,7 +731,11 @@ fn field_of(fact: &Fact) -> Option<String> {
 
 impl Session {
     fn new(seed: u64) -> Session {
-        let song = Song::new(common::all_nodes());
+        let mut song = Song::new(common::all_nodes());
+        let by = By::new(&Who::new("person"), 0, 1);
+        song.edit(vec![Step::set(Id::SONG, "end", FAR)], by)
+            .unwrap();
+        let song = song.without_history();
         Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
@@ -896,6 +921,7 @@ impl Session {
             true => allowed(song, dice),
             false => proposed(song, dice),
         });
+        let steps = with_a_far_end(steps);
         // Not in those of `FOUND`: another throw of the dice, and they no longer try what they're kept for.
         let again = self.performs && ask.group.is_some() && self.dice.one_in(2);
         let ask = if again { ask.again() } else { ask };
@@ -3004,7 +3030,9 @@ impl Session {
             let bar = self.stage.time_map().bar_beat(start).bar;
             let ask = Ask::agent(By::new(&self.people[1], 0, 1)).at(When::AtBar(bar));
             let dice = &mut self.dice;
-            let steps = self.stage.make_steps(|song| allowed(song, dice));
+            let steps = self
+                .stage
+                .make_steps(|song| with_a_far_end(allowed(song, dice)));
             self.asks(steps, ask, counts);
         } else {
             let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
@@ -3582,7 +3610,7 @@ impl Session {
                     }
                 }
                 7 => {
-                    let steps = stage.make_steps(|song| allowed(song, &mut dice));
+                    let steps = stage.make_steps(|song| with_a_far_end(allowed(song, &mut dice)));
                     let agent = By::new(&self.people[1], 0, 1);
                     let _ = stage.edit(steps, Ask::agent(agent).at(When::Beat));
                 }
@@ -3749,7 +3777,7 @@ impl Session {
         let mut dice = self.dice.clone();
         let has_undone = stage.waiting().iter().any(|w| undone.contains(&w.number));
         for _ in 0..3 {
-            let steps = stage.make_steps(|song| allowed(song, &mut dice));
+            let steps = stage.make_steps(|song| with_a_far_end(allowed(song, &mut dice)));
             let ask = Ask::person(By::new(person, 0, 1));
             let Ok(Some(asked)) = stage.edit(steps, ask) else {
                 continue;
