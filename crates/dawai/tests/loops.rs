@@ -128,7 +128,7 @@ fn from_before_it_the_song_plays_into_it_and_a_jump_past_it_leaves_it_on() {
     });
     assert_eq!(differs(&one, &other), None);
     assert!(early.stage().looping().is_some_and(|now| now.is_on));
-    for open in [&early, &late] {
+    for open in [&mut early, &mut late] {
         assert!(open.sounding().at >= bar(open, 6));
         assert_eq!(open.stage().course().goes_round(), None);
         let how = open.how_are_you();
