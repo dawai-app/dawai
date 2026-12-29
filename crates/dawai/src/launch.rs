@@ -1,5 +1,5 @@
 //! What dawai is told when it's started. Nothing has a built-in value, so a test that forgets one is refused, and never
-//! lands in the real folder or on the real port.
+//! lands in the real folder or on the real port, and is never heard.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -9,8 +9,9 @@ use crate::{ports, songs};
 use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. For tests there's also --stepped, --muted, --test-song <number> and not --songs, and --time-for-sound <part>, from 0 to 1: then it warns that the Mac can't keep up as if only that part of the time were there.";
+const HOW: &str = "Start it with: dawai --aloud --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It starts 24 dB quieter than the song, and Volume in the window turns it up. A test never says --aloud, but --stepped, which has no sound device, or --muted, which gives it only silence. For tests there's also --test-song <number> and not --songs, and --time-for-sound <part>, from 0 to 1: then it warns that the Mac can't keep up as if only that part of the time were there.";
 const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
+const NO_WORD: &str = "it has to be told whether it may be heard: --aloud, --muted or --stepped";
 const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
 /// What Volume begins at, each time dawai starts, in dB from the song's own level. Nobody knows how loud the Mac is turned
@@ -29,7 +30,8 @@ pub struct Launch {
     pub window_port: u16,
     /// The addresses of the web pages that may connect as the window.
     pub window_pages: Vec<String>,
-    /// The song's clock only moves when it's told to, on standard input.
+    /// There's no sound device, and the song's clock only moves when it's told to, on standard input. With neither this nor
+    /// `muted` it was started with `--aloud`: nobody is heard who didn't say so.
     pub stepped: bool,
     /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
     /// requests on standard input.
@@ -63,6 +65,11 @@ impl Launch {
         }
     }
 
+    /// Whether it takes requests on standard input. The person's own dawai never does.
+    pub fn listens(&self) -> bool {
+        self.stepped || self.muted
+    }
+
     /// For whoever starts it to read, if anything is heard.
     pub fn quieter(&self) -> Option<String> {
         if self.muted {
@@ -94,7 +101,8 @@ pub struct Render {
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
     let (mut data, mut agents, mut window, mut test_song) = (None, None, None, None);
     let (mut songs, mut song) = (None, None);
-    let (mut stepped, mut muted, mut first, mut pages) = (false, false, false, vec![]);
+    let (mut stepped, mut muted, mut aloud) = (false, false, false);
+    let (mut first, mut pages) = (false, vec![]);
     let (mut gone, mut part) = (None, None);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
@@ -115,10 +123,11 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
                 pages.push(page);
                 continue;
             }
-            "--stepped" | "--muted" | "--first-song" => {
+            "--stepped" | "--muted" | "--aloud" | "--first-song" => {
                 let asked = match name.as_str() {
                     "--stepped" => &mut stepped,
                     "--muted" => &mut muted,
+                    "--aloud" => &mut aloud,
                     _ => &mut first,
                 };
                 if std::mem::replace(asked, true) {
@@ -145,8 +154,19 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "agents and the window can't both have port {agents_port}. Give them different ones."
         ));
     }
-    if stepped && muted {
-        let why = "--stepped has no sound device, so there's nothing for --muted to keep silent";
+    let wrong = match (stepped, muted, aloud) {
+        (true, true, _) => {
+            Some("--stepped has no sound device, so there's nothing for --muted to keep silent")
+        }
+        (true, _, true) => Some("--stepped has no sound device, so --aloud can't be heard"),
+        (_, true, true) => Some("--muted and --aloud don't go together"),
+        (false, false, false) => Some(NO_WORD),
+        (_, _, true) if test_song.is_some() => Some(
+            "--test-song is for tests, and no test may be heard, so it doesn't go with --aloud",
+        ),
+        _ => None,
+    };
+    if let Some(why) = wrong {
         return Err(format!("{why}. {HOW}"));
     }
     let part = part.map(|part: OsString| {
@@ -269,7 +289,7 @@ mod tests {
 
     #[test]
     fn it_reads_the_folder_and_both_ports_in_any_order() {
-        let launch = read("--window-port 0 --songs /c --data /a/b --agents-port 5001");
+        let launch = read("--window-port 0 --songs /c --data /a/b --agents-port 5001 --aloud");
         let launch = launch.expect("it's right");
         assert_eq!(launch.data, PathBuf::from("/a/b"));
         assert_eq!((launch.agents_port, launch.window_port), (5001, 0));
@@ -278,7 +298,7 @@ mod tests {
     #[test]
     fn what_is_for_tests_is_only_there_when_its_asked_for() {
         let rest = "--data /a --agents-port 0 --window-port 0";
-        let usual = read(&format!("{rest} --songs /b")).expect("it's right");
+        let usual = read(&format!("{rest} --songs /b --aloud")).expect("it's right");
         let last = Opens::Kept(songs::Asked::Last("/b".into()));
         assert_eq!((usual.stepped, usual.opens), (false, last));
         let words = format!("--stepped --test-song 7 {rest}");
@@ -290,10 +310,45 @@ mod tests {
         assert_eq!(tests.data, PathBuf::from("/a"));
     }
 
+    /// One that's forgotten is never a sound.
+    #[test]
+    fn it_has_to_be_told_whether_its_heard_and_only_once() {
+        let rest = "--data /a --agents-port 0 --window-port 0";
+        for (words, says) in [
+            ("--songs /b", "it has to be told whether it may be heard"),
+            ("--test-song 1", "it has to be told whether it may be heard"),
+            (
+                "--songs /b --stepped --muted",
+                "nothing for --muted to keep silent",
+            ),
+            (
+                "--songs /b --stepped --muted --aloud",
+                "nothing for --muted to keep silent",
+            ),
+            ("--songs /b --stepped --aloud", "--aloud can't be heard"),
+            ("--songs /b --muted --aloud", "don't go together"),
+            ("--songs /b --aloud --aloud", "--aloud is there twice"),
+            ("--test-song 1 --aloud", "no test may be heard"),
+        ] {
+            let why = refused(&format!("{rest} {words}"));
+            assert!(why.contains(says), "{words}: {why}");
+        }
+    }
+
+    /// What a test does from outside is never done to the person's own.
+    #[test]
+    fn it_only_listens_on_standard_input_when_its_stepped_or_muted() {
+        let rest = "--data /a --agents-port 0 --window-port 0 --songs /b";
+        for (word, listens) in [("--stepped", true), ("--muted", true), ("--aloud", false)] {
+            let launch = read(&format!("{rest} {word}")).expect("it's right");
+            assert_eq!(launch.listens(), listens, "{word}");
+        }
+    }
+
     #[test]
     fn it_has_to_be_told_which_song_and_only_one() {
         use songs::Asked;
-        let rest = "--data /a --agents-port 0 --window-port 0";
+        let rest = "--data /a --agents-port 0 --window-port 0 --stepped";
         for (words, asked) in [
             ("--songs /b", Asked::Last("/b".into())),
             ("--first-song --songs /b", Asked::First("/b".into())),
@@ -321,7 +376,8 @@ mod tests {
 
     #[test]
     fn it_starts_quiet_whatever_its_told() {
-        let rest = "--data /a --agents-port 0 --window-port 0 --songs /b";
+        let silent = "--data /a --agents-port 0 --window-port 0 --songs /b --muted";
+        let rest = &silent.replace("--muted", "--aloud");
         for (words, says) in [
             (rest.to_string(), None),
             (format!("{rest} --louder"), Some("--louder is gone: Volume")),
@@ -351,7 +407,7 @@ mod tests {
                     .starts_with(says.unwrap_or_default())
             );
         }
-        let muted = read(&format!("{rest} --muted --louder")).expect("it's right");
+        let muted = read(&format!("{silent} --louder")).expect("it's right");
         assert_eq!(muted.quieter(), None);
         assert!(muted.gone().is_some());
         // Up to the last step it's the same as what the owner hears.
@@ -447,7 +503,7 @@ mod tests {
                 "--stepped has no sound device",
             ),
             (
-                format!("--data /a {rest} --test-song -1"),
+                format!("--data /a {rest} --stepped --test-song -1"),
                 "--test-song should be a whole number",
             ),
         ] {
