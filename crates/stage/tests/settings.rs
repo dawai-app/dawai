@@ -1696,6 +1696,12 @@ fn a_file_differs_from_what_a_hand_left_once_an_agent_sets_another_number() {
     assert_eq!(in_a_file(&stage), None);
     let turned = does(&mut stage, Step::set(filter, "set.cutoff", 300.000_123));
     assert_eq!(in_a_file(&stage), None);
+    // Without that turn, it's where the ramp left it.
+    let undone = undo(&mut stage, turned);
+    assert_eq!(is(&stage, filter), 4_000.0);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    undo(&mut stage, undone);
+    assert_eq!(in_a_file(&stage), None);
 
     let set = agent(&mut stage, 700.0);
     assert_eq!(is(&stage, filter), 300.0);
@@ -1712,11 +1718,6 @@ fn a_file_differs_from_what_a_hand_left_once_an_agent_sets_another_number() {
     assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
     agent(&mut stage, 300.0);
     assert_eq!(in_a_file(&stage), None);
-
-    // Without the hand's turn, it's where the ramp left it.
-    undo(&mut stage, turned);
-    assert_eq!(is(&stage, filter), 4_000.0);
-    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
 }
 
 #[test]
