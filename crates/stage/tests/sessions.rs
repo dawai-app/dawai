@@ -137,6 +137,7 @@ fn many_sessions_go_right_and_try_everything() {
         "goes round",
         "plays towards the loop",
         "is past the loop",
+        "Play at the marker",
         "its bars moved away from the song",
         "the next bars come by something that waits",
         "landed with the list unfinished",
