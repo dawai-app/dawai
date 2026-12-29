@@ -1367,6 +1367,45 @@ fn a_clip_has_a_curve_of_its_own_in_its_own_bars() {
     assert_eq!(holds.count(), 2);
 }
 
+/// #1953: the refusal says it's the switch that can't, and what it points to is taken as it's said.
+#[test]
+fn a_curve_on_a_switch_is_refused_and_points_to_the_mix() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "drive", "to": "bass"}]));
+    let curve = |of: &str| json!([{"curve": of, "are": "1|1 off"}]);
+    let says = desk.refuses(curve("bass/drive.on"));
+    assert!(
+        says.starts_with(
+            "The switch Bass/Drive.on can't have a curve. Draw Bass/Drive.mix instead"
+        ) && says.contains("still through Bass/Drive.level"),
+        "{says}"
+    );
+    let says = desk.refuses(curve("bass/filter.on"));
+    assert!(
+        says.contains("Bass/Filter has no mix. These can have a curve: Bass/Filter.kind"),
+        "{says}"
+    );
+
+    // A rack with two mixes and one device without.
+    desk.does(json!([{"add": "node", "is": "echo", "to": "bass"}, {"add": "node", "is": "compressor", "to": "bass"}]));
+    desk.does(json!([{"group": ["bass/drive", "bass/echo", "bass/compressor"], "name": "Growl"}]));
+    let says = desk.refuses(curve("bass/growl.on"));
+    assert!(
+        says.contains("Draw Bass/Drive.mix and Bass/Echo.mix instead")
+            && says.contains("connect a macro of the rack")
+            && says.contains("Bass/Compressor has no mix"),
+        "{says}"
+    );
+    desk.does(json!([
+        {"add": "macro", "name": "Dirt", "to": "bass/growl"},
+        {"set": {"bass/drive.mix": "0 %", "bass/echo.mix": "0 %"}},
+        {"connect": "bass/dirt", "to": "bass/drive.mix", "by": "+100 %"},
+        {"connect": "bass/dirt", "to": "bass/echo.mix", "by": "+30 %"},
+        {"curve": "bass/dirt", "are": "1|1 0 % hold\n9|1 100 %"}
+    ]));
+}
+
 #[test]
 fn a_curve_that_cant_be_drawn_says_why() {
     let mut desk = Desk::new();

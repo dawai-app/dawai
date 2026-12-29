@@ -146,7 +146,10 @@ fn no_curve_for_the_switch(reading: &Reading, thing: Thing) -> Refusal {
         false => vec![thing.id],
     };
     let (mut mixes, mut levels, mut without) = (vec![], vec![], vec![]);
-    for id in devices.into_iter().filter(|id| !is_macro(reading.song, *id)) {
+    for id in devices
+        .into_iter()
+        .filter(|id| !is_macro(reading.song, *id))
+    {
         let node = info(reading.song, id);
         if node.is_some_and(|node| node.setting("mix").is_some()) {
             mixes.push(names.setting(id, "mix"));
@@ -190,7 +193,10 @@ fn no_curve_for_the_switch(reading: &Reading, thing: Thing) -> Refusal {
     }
     if is_rack && !without.is_empty() {
         let has = if without.len() == 1 { "has" } else { "have" };
-        fix.push_str(&format!(". {} {has} no mix and can't be left out this way", few(&without)));
+        fix.push_str(&format!(
+            ". {} {has} no mix and can't be left out this way",
+            few(&without)
+        ));
     }
     Refusal::new(wrong, fix)
 }
