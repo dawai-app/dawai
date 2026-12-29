@@ -276,6 +276,41 @@ impl<'a> Names<'a> {
         }
     }
 
+    /// The track that a name alone means while sections have it too, and those sections. Not for an id.
+    pub fn track_and_sections(&self, name: &str) -> Option<(Id, Vec<Id>)> {
+        let id = plain(name).parse::<Id>().ok();
+        if id.is_some_and(|id| self.records.get(id).is_some()) {
+            return None;
+        }
+        let all = self.called(None, name);
+        let track = the_track(all)?;
+        let sections: Vec<Id> = all.iter().copied().filter(|id| *id != track).collect();
+        Some((track, sections)).filter(|(_, sections)| !sections.is_empty())
+    }
+
+    /// Every track whose name a section has too, with those sections.
+    pub fn shared(&self) -> Vec<(Id, Vec<Id>)> {
+        let sections = self.records.of(Kind::Section);
+        let names = sections.filter_map(|(id, _)| self.records.name(id));
+        let mut all: Vec<(Id, Vec<Id>)> = names
+            .filter_map(|name| self.track_and_sections(name))
+            .collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    /// `There's a section Guitar too: section@9`.
+    pub fn too(&self, sections: &[Id]) -> String {
+        let name = sections.first().map(|id| shown_name(self.records, *id));
+        let all: Vec<String> = sections.iter().map(|id| self.name(*id)).collect();
+        let are = match sections {
+            [_] => "There's a section",
+            _ => "There are sections",
+        };
+        format!("{are} {} too: {}", name.unwrap_or_default(), listed(&all))
+    }
+
     /// Something whole, with no part of it named.
     fn whole(&self, text: &str) -> Result<Id, Refusal> {
         if let Some((of, place)) = text.split_once('@') {
@@ -283,7 +318,10 @@ impl<'a> Names<'a> {
         }
         match text.split_once('/') {
             Some((holder, name)) => self.inside(self.holder(holder, &BEFORE_A_SLASH)?, name.trim()),
-            None => self.alone(text, |_| true),
+            None => match self.track_and_sections(text) {
+                Some((track, _)) => Ok(track),
+                None => self.alone(text, |_| true),
+            },
         }
     }
 
@@ -373,7 +411,8 @@ impl<'a> Names<'a> {
         }
     }
 
-    fn several(&self, name: &str, ids: &[Id]) -> Refusal {
+    /// Says that a name could be any of these.
+    pub fn several(&self, name: &str, ids: &[Id]) -> Refusal {
         let all: Vec<String> = ids.iter().map(|id| self.described(*id)).collect();
         let fix = format!("Use the id of one: {}", listed(&all));
         Refusal::new(could_be(name, ids.len()), fix)
@@ -448,10 +487,13 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// Of several with one name. Among clips it's the one in the grid.
+    /// Of several with one name. A track comes before sections, and among clips it's the one in the grid.
     fn the_one(&self, ids: &[Id]) -> Option<Id> {
         if let [one] = ids {
             return Some(*one);
+        }
+        if let Some(track) = the_track(ids) {
+            return Some(track);
         }
         let in_grid = |id: &&Id| {
             let clip = self.records.get(**id);
@@ -535,7 +577,8 @@ impl<'a> Names<'a> {
         self.is_free_for(is.map(Id::kind), is, on, name)
     }
 
-    /// The same for a row or a section that isn't there yet. Either can have the other's name, and a section another's.
+    /// The same for a track, a row or a section that isn't there yet. A section can have the name of a track, a row or
+    /// another section.
     pub fn can_call_a_new(&self, kind: Kind, name: &str) -> Result<(), Refusal> {
         self.is_free_for(Some(kind), None, None, name)
     }
@@ -575,7 +618,8 @@ impl<'a> Names<'a> {
         let can_share = |other: Kind| {
             matches!(
                 (kind, other),
-                (Some(Kind::Section), Kind::Section | Kind::Row) | (Some(Kind::Row), Kind::Section)
+                (Some(Kind::Section), Kind::Section | Kind::Row | Kind::Track)
+                    | (Some(Kind::Row | Kind::Track), Kind::Section)
             )
         };
         let mut others = self.called(on, name).iter();
@@ -845,6 +889,14 @@ impl Names<'_> {
             _ => None,
         }
     }
+}
+
+/// The track, where these are one track and any number of sections.
+fn the_track(ids: &[Id]) -> Option<Id> {
+    let mut tracks = ids.iter().filter(|id| id.kind() == Kind::Track);
+    let one = tracks.next().filter(|_| tracks.next().is_none());
+    let others = |id: &Id| matches!(id.kind(), Kind::Track | Kind::Section);
+    one.copied().filter(|_| ids.iter().all(others))
 }
 
 fn could_be(name: &str, things: usize) -> String {

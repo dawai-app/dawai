@@ -492,12 +492,13 @@ fn gives_a_setting(fact: &Fact) -> bool {
 }
 
 /// Not a setting, but it's undone as one: how much a cable moves something, where it leaves its track, whether a node or a rack is on, how far
-/// a macro moves the tempo, or a tempo of the song.
+/// a macro moves the tempo, a tempo of the song, or its end.
 fn is_as_a_setting(id: Id, field: Field) -> bool {
     match id.kind() {
         Kind::Node => is_for_any_type(id, field),
         Kind::Rack => field.to_string() == "on",
         Kind::Tempo => field.to_string() == "bpm",
+        Kind::Song => field.to_string() == "end",
         Kind::Cable => ["amount", "tap"].contains(&field.to_string().as_str()),
         _ => false,
     }

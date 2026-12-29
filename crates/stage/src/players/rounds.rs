@@ -86,7 +86,10 @@ impl Stage {
         let long = time("loop").filter(|long| *long > 0)?;
         let into = time("from").unwrap_or(0).rem_euclid(long);
         let (is_launched, from, to) = match self.on_tracks.of(record.owner()?) {
-            OnTrack::Timeline => (false, time("at")?, time("at")? + time("for")?),
+            OnTrack::Timeline => {
+                let (from, to) = self.sound().plays_at(clip)?;
+                (false, from.0, to.0)
+            }
             OnTrack::Clip {
                 clip: on, since, ..
             } if *on == clip => (true, since.0, i64::MAX),

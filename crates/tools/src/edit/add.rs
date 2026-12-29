@@ -32,7 +32,7 @@ pub fn track(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
 }
 
 fn new_track(draft: &mut Making, name: &str) -> Result<Id, Refusal> {
-    draft.reading().names.can_call(None, None, name)?;
+    draft.reading().names.can_call_a_new(Kind::Track, name)?;
     let add = AddTrack {
         name: name.trim().into(),
         ..AddTrack::default()

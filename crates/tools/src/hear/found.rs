@@ -24,7 +24,7 @@ pub struct Stretch {
 }
 
 impl Stretch {
-    /// What `hear` calls the whole song: up to the bar in which the last clip ends. Nothing for an empty timeline.
+    /// What `hear` calls the whole song: up to the bar in which it ends. Nothing for an empty timeline.
     pub fn whole_song(song: &Records) -> Option<Stretch> {
         let last = last_bar(song, &Bars::of_song(song))?;
         Some(Stretch { first: 1, last })

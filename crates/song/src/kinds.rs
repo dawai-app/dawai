@@ -25,6 +25,8 @@ kinds! {
         may("key", Key),
         may("aim", Number { low: -60.0, high: 0.0 }),
         may("about", TEXT),
+        // Never at the start: that would be a song in which nothing plays.
+        may("end", LENGTH),
     }
     Tempo "tempo" "b" (one_at_the_start) {
         must("at", TIME),

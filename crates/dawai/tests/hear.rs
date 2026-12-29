@@ -153,6 +153,23 @@ fn silence_says_why() {
     assert_eq!(line(&said, &names[1]), off);
 }
 
+/// Its clips go on for two bars. A note by itself is heard in full, wherever the song ends.
+#[test]
+fn after_an_end_that_is_set_it_is_silent_for_that_reason() {
+    let mut desk = Desk::new();
+    let one_note = json!({"what": ["bass"], "note": "C2 4"});
+    // The first line says after which change it is.
+    let numbers = |said: String| said.split_once('\n').unwrap().1.to_string();
+    let note = numbers(desk.hears(one_note.clone()));
+    desk.sets("song.end", json!("1|3"));
+    assert_eq!(numbers(desk.hears(one_note)), note);
+    let said = desk.hears(json!({"bars": "2"}));
+    let bass = line(&said, "Bass");
+    let why =
+        "Bass: silent. The song's end is set at 1|3, and nothing on the timeline is heard after it";
+    assert!(bass.starts_with(why), "{bass}");
+}
+
 /// An edit that waits is in the numbers. What plays goes on as if nobody had listened.
 #[test]
 fn what_plays_is_the_same_whether_or_not_somebody_hears_the_song() {

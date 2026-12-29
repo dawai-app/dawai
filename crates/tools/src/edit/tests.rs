@@ -13,6 +13,7 @@ mod about;
 mod bars;
 mod copy;
 mod double;
+mod end;
 mod feeds_back;
 mod files;
 mod grid;
@@ -257,6 +258,9 @@ fn what_is_not_a_node_can_be_set_too() {
             json!("-9 LUFS"),
             "song.aim is -9 LUFS. It was none",
         ),
+        ("song.end", json!("65|1"), "song.end is 65|1. It was none"),
+        ("song.end", json!("73|3"), "song.end is 73|3. It was 65|1"),
+        ("song.end", json!("none"), "song.end is none. It was 73|3"),
         (
             "bass/answer.for",
             json!("400 bars"),
@@ -1012,8 +1016,8 @@ fn a_section_leaves_its_name_free_for_a_row() {
     assert!(no.starts_with("There's no row \"Hook\""), "{no}");
     desk.does(json!([{"add": "row", "name": "Hook"}]));
     desk.does(json!([{"copy": "bass/answer", "row": "Hook"}]));
-    let no = desk.refuses(json!([{"set": {"section@9.name": "Bass"}}]));
-    assert!(no.contains("There's already a track called Bass"), "{no}");
+    let no = desk.refuses(json!([{"set": {"section@9.name": "Energy"}}]));
+    assert!(no.contains("There's already a macro called Energy"), "{no}");
 }
 
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.

@@ -112,7 +112,8 @@ impl<'a> About<'a> {
             _ => false,
         };
         match id.kind() {
-            Kind::Song | Kind::Row | Kind::Section => false,
+            Kind::Song => self.end_heard(fact, before),
+            Kind::Row | Kind::Section => false,
             // Only one that's off makes a difference.
             Kind::Rack => sets(&["on"]) || self.made_or_gone(id) && self.is_a_rack_off(id),
             Kind::Node if sets(&["rack"]) => {
@@ -132,6 +133,26 @@ impl<'a> About<'a> {
             }
             Kind::Player => !sets(&["name"]) && (before.runs)(id),
             Kind::Tempo | Kind::Signature | Kind::Entry | Kind::Cable => true,
+        }
+    }
+
+    /// Another end of the song is heard from the earlier of the two on. Nothing else of the song itself is ever heard.
+    fn end_heard(&self, fact: &Fact, before: &Heard) -> bool {
+        let Fact::Set {
+            field, was, now, ..
+        } = fact
+        else {
+            return false;
+        };
+        if field.to_string() != "end" {
+            return false;
+        }
+        let ends = [was, now].into_iter().flatten().filter_map(Value::time);
+        // What sounds can have another one than this change found: an earlier change can still wait.
+        let first = ends.chain(self.sound.set_end()).min();
+        match (first, &before.stretches) {
+            (Some(first), Some(stretches)) => stretches.iter().any(|(_, to)| first < *to),
+            _ => true,
         }
     }
 

@@ -140,12 +140,8 @@ pub fn plays_at(stage: &Stage, clip: Id, at: Ticks, acts: &[Act]) -> bool {
             _ => {}
         }
     }
-    let time = |field| records.value(clip, field).and_then(|value| value.time());
-    let is_here = || {
-        let (from, long) = time("at").zip(time("for"))?;
-        Some(from <= at && at.0 < from.0 + long.0)
-    };
-    launched || plays == OnTrack::Timeline && is_here() == Some(true)
+    let is_here = |(from, to): (Ticks, Ticks)| from <= at && at < to;
+    launched || plays == OnTrack::Timeline && records.plays_at(clip).is_some_and(is_here)
 }
 
 /// How it is with a player: `running, in loop 12, at bar 17`. `names` are those of the whole song.

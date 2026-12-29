@@ -80,7 +80,8 @@ pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
             }
         });
     }
-    all.extend(moves_the_tempo(&ahead, own_dice));
+    all.extend(moves_the_tempo(&ahead, own_dice.clone()));
+    all.extend(moves_the_end(&ahead, own_dice));
     all
 }
 
@@ -109,6 +110,29 @@ fn moves_the_tempo(records: &Records, mut dice: Dice) -> Option<Step> {
     }
 }
 
+/// Another end of the song, or none. With dice of its own, for the same reason.
+fn moves_the_end(records: &Records, mut dice: Dice) -> Option<Step> {
+    dice.0 = dice.0.rotate_left(32);
+    if !dice.one_in(12) {
+        return None;
+    }
+    if records.set_end().is_some() && dice.one_in(3) {
+        return Some(Step::clear(Id::SONG, END));
+    }
+    let info = Kind::Song.info().field(END)?;
+    let end = value(
+        records,
+        Id::SONG,
+        records.get(Id::SONG)?,
+        info.holds,
+        &mut dice,
+    )?;
+    Some(Step::set(Id::SONG, END, end))
+}
+
+/// The field of the song that [`moves_the_end`] is for.
+const END: &str = "end";
+
 /// The field of a node that [`moves_the_tempo`] is for. The others leave it alone.
 const TEMPO: &str = "tempo";
 
@@ -117,6 +141,7 @@ const OF_A_RACK: [&str; 2] = ["rack", "pinned"];
 
 fn has_its_own_dice(kind: Kind, info: &FieldInfo) -> bool {
     kind == Kind::Node && (info.name == TEMPO || OF_A_RACK.contains(&info.name))
+        || kind == Kind::Song && info.name == END
 }
 
 /// Every kind but the rack, which only [`racks`] makes. So sessions without them stay as they were.

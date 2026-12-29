@@ -1,7 +1,7 @@
 //! Which players a file leaves out. "Exporting plays the song" in plan/core.md has the rule.
 use super::{On, is_too_short};
 use crate::{Stage, Taker};
-use song::{Id, Value};
+use song::Id;
 use time::Ticks;
 
 /// A running player whose notes or settings are heard, and are in no file.
@@ -41,13 +41,10 @@ impl Stage {
                 On::Clip(clip) if is_too_short(song, clip) => return None,
                 On::Clip(clip) => {
                     let track = song.get(clip)?.owner();
-                    let time = |field| song.value(clip, field).as_ref().and_then(Value::time);
                     let between = match self.on_tracks.is_launched(clip) {
                         true => None,
-                        false => {
-                            let at = time("at")?;
-                            Some((at, Ticks(at.0 + time("for")?.0)))
-                        }
+                        // After the song's end nothing of it is heard, so no file misses it.
+                        false => Some(song.plays_at(clip)?),
                     };
                     (track, between)
                 }

@@ -14,7 +14,12 @@ pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     let example = "Use {\"remove\": \"bass/filter\"}";
     let id = {
         let names = draft.reading().names;
-        names.find(needed(fields, "remove", example)?)?.id
+        let asked = needed(fields, "remove", example)?;
+        // Taking the wrong one away would do harm.
+        if let Some((track, sections)) = names.track_and_sections(asked) {
+            return Err(names.several(asked.trim(), &[&[track], &sections[..]].concat()));
+        }
+        names.find(asked)?.id
     };
     if id.kind() == Kind::Rack {
         return rack::remove(draft, id).map(Act::Said);

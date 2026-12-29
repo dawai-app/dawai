@@ -521,7 +521,7 @@ fn track(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Re
         let reading = draft.reading();
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                reading.names.can_call(None, None, name)?;
+                reading.names.can_call_a_new(Kind::Track, name)?;
                 name.trim().to_string()
             }
             None => {

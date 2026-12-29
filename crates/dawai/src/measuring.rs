@@ -320,6 +320,7 @@ fn called(silence: Silence) -> &'static str {
         Silence::LevelOff => "level_off",
         Silence::NoNotesBox => "no_notes_box",
         Silence::NoClip => "no_clip",
+        Silence::AfterTheEnd => "after_the_end",
         Silence::NoNotes => "no_notes",
         Silence::OutsideBoxes => "outside_boxes",
         Silence::NoRecording => "no_recording",

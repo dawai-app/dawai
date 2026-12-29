@@ -1496,6 +1496,48 @@ fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
     ends_right(&mut open, 12.0);
 }
 
+/// A clip across it is cut there, and a file and playing agree about that and about what's after it. What somebody set is the
+/// same sound as clips that end there, and a set end that's later is the same file as an empty clip that ends there.
+#[test]
+fn a_song_ends_where_it_is_set_to_when_it_is_played_and_in_its_file() {
+    let ends = |open: &mut OpenSong, beats: f64| {
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(beats));
+        open.edit(vec![end], person()).unwrap();
+    };
+    let mut open = open_short(1);
+    let whole = rendered(&mut open);
+    ends(&mut open, 6.0);
+    let cut = rendered(&mut open);
+    let end = (6.0 * 60.0 / FAST * f64::from(RATE)).round() as usize;
+    assert!(cut.len() < whole.len() && cut.len() >= end + 2 * RATE as usize);
+    // The limiter is 3 ms late, and hears as much ahead.
+    assert!(cut[..end - 480] == whole[..end - 480]);
+    assert!(loudest(&cut[end - 4_800..end]) > 0.01);
+    assert!(loudest(&cut[end + RATE as usize..]) < 0.001);
+    open.play().unwrap();
+    assert!(played(&mut open, cut.len()) == cut);
+
+    // Eight beats of clips, and an end at 20.
+    let mut open = open_short(1);
+    ends(&mut open, 20.0);
+    let set = rendered(&mut open);
+    let mut open = open_short(1);
+    let track = open.stage().song().records().of(Kind::Clip).next();
+    let track = track.unwrap().1.get("in").unwrap().clone();
+    let empty = open.make_steps(|song| song.new_id(Kind::Clip));
+    let fields: [(&str, Value); 6] = [
+        ("in", track),
+        ("name", "Nothing".into()),
+        ("loop", Ticks(960).into()),
+        ("from", Ticks(0).into()),
+        ("at", Ticks::from_quarters(16.0).into()),
+        ("for", Ticks::from_quarters(4.0).into()),
+    ];
+    open.edit(vec![Step::make(empty, fields)], person())
+        .unwrap();
+    assert!(rendered(&mut open) == set && set.len() > whole.len());
+}
+
 #[test]
 fn whoever_joins_is_on_the_list_once() {
     let mut open = open(1);

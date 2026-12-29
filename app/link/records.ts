@@ -14,7 +14,7 @@ type Then = "hold" | "line";
 
 /** Each kind's own fields. `R` is how another record is named: by its id, or in a request also by a made-up name. */
 export interface Kinds<R = Id> {
-  song: { name: string; key?: string; aim?: number; about?: string };
+  song: { name: string; key?: string; aim?: number; about?: string; end?: number };
   tempo: { at: number; bpm: number; then: Then };
   signature: { at: number; top: number; bottom: number };
   section: { at: number; name: string };

@@ -405,3 +405,98 @@ fn what_makes_no_sense_is_refused() {
     let steps = draft.done().0;
     assert!(desk.song.edit(steps, by("anna")).is_err());
 }
+
+/// The one place that says where the song ends, and what's played of a clip then.
+#[test]
+fn a_song_ends_where_its_last_clip_does_or_where_somebody_set_it() {
+    let quarters = Ticks::from_quarters;
+    let mut song = Song::new(all_nodes());
+    assert_eq!(song.records().ends_at(), None);
+    let ends = |song: &mut Song, at: Option<Ticks>| {
+        let step = match at {
+            Some(at) => Step::set(Id::SONG, "end", at),
+            None => Step::clear(Id::SONG, "end"),
+        };
+        song.edit(vec![step], by("anna"))
+    };
+    for wrong in [Ticks(0), Ticks(-960)] {
+        assert!(ends(&mut song, Some(wrong)).is_err());
+    }
+    let mut draft = song.draft();
+    let track = AddTrack {
+        name: "Bass".into(),
+        ..AddTrack::default()
+    };
+    let track = draft.add_track(track).unwrap();
+    let steps = draft.done().0;
+    song.edit(steps, by("anna")).unwrap();
+    let clips = [(0.0, 8.0), (8.0, 8.0), (16.0, 4.0)].map(|(at, long)| {
+        let id = song.new_id(Kind::Clip);
+        let fields: [(&str, Value); 6] = [
+            ("in", track.into()),
+            ("name", "Line".into()),
+            ("loop", quarters(4.0).into()),
+            ("from", Ticks(0).into()),
+            ("at", quarters(at).into()),
+            ("for", quarters(long).into()),
+        ];
+        let made = song.edit(vec![Step::make(id, fields)], by("anna"));
+        made.unwrap();
+        id
+    });
+    let plays = |song: &Song| {
+        let place = |id| song.records().plays_at(id);
+        let all = clips.map(|id| place(id).map(|(from, to)| (from.quarters(), to.quarters())));
+        let after = clips.map(|id| song.records().is_after_the_end(id));
+        (song.records().ends_at().unwrap().quarters(), all, after)
+    };
+    let all = [Some((0.0, 8.0)), Some((8.0, 16.0)), Some((16.0, 20.0))];
+    assert_eq!(plays(&song), (20.0, all, [false; 3]));
+    ends(&mut song, Some(quarters(10.0))).unwrap();
+    let cut = [Some((0.0, 8.0)), Some((8.0, 10.0)), None];
+    assert_eq!(plays(&song), (10.0, cut, [false, false, true]));
+    assert_eq!(song.records().last_clip_ends(), Some(quarters(20.0)));
+    // Exactly where one begins, nothing of it is left.
+    ends(&mut song, Some(quarters(8.0))).unwrap();
+    let cut = [Some((0.0, 8.0)), None, None];
+    assert_eq!(plays(&song), (8.0, cut, [false, true, true]));
+    ends(&mut song, Some(quarters(32.0))).unwrap();
+    assert_eq!(plays(&song), (32.0, all, [false; 3]));
+    ends(&mut song, None).unwrap();
+    assert_eq!(plays(&song), (20.0, all, [false; 3]));
+}
+
+/// Undo, and two people who change it, as with any other field of the song.
+#[test]
+fn the_songs_end_is_undone_as_its_other_fields_are() {
+    let goes = |field: &'static str, values: [Value; 2]| {
+        let mut song = Song::new(all_nodes());
+        let is = |song: &Song| {
+            let is = song.records().value(Id::SONG, field);
+            is.map(|is| values.iter().position(|one| *one == is).unwrap())
+        };
+        let sets = |song: &mut Song, to: usize, who: &str| {
+            let step = Step::set(Id::SONG, field, values[to].clone());
+            song.edit(vec![step], by(who)).unwrap().unwrap()
+        };
+        let mut seen = vec![is(&song)];
+        let first = sets(&mut song, 0, "anna");
+        let second = sets(&mut song, 1, "ben");
+        // Ben has changed it since.
+        let refused = song.undo(first, by("anna")).is_err();
+        seen.push(is(&song));
+        let undo = song.undo(second, by("ben")).unwrap();
+        seen.push(is(&song));
+        song.undo(undo, by("ben")).unwrap();
+        seen.push(is(&song));
+        let clear = song.edit(vec![Step::clear(Id::SONG, field)], by("anna"));
+        seen.push(is(&song));
+        song.undo(clear.unwrap().unwrap(), by("ben")).unwrap();
+        seen.push(is(&song));
+        (refused, seen)
+    };
+    let end = goes("end", [Ticks(3_840).into(), Ticks(7_680).into()]);
+    assert_eq!(end, goes("aim", [(-9.0).into(), (-14.0).into()]));
+    let seen = [None, Some(1), Some(0), Some(1), None, Some(1)];
+    assert_eq!(end, (true, seen.into()));
+}
