@@ -290,8 +290,8 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     assert_eq!(open.sounding().at, at.song);
     assert!(loudest(&played(&mut open, 1_000)) < 0.001);
     // And it goes on from there. The bass is turned down by now, so it's not loud.
-    open.cue("play", vec![Act::Play { from: None }], agent())
-        .unwrap();
+    let from = Some(at.song);
+    open.cue("play", vec![Act::Play { from }], agent()).unwrap();
     let mut new = a_new_one_with(&song);
     new.jump(at.song).unwrap();
     new.play().unwrap();

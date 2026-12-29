@@ -209,7 +209,8 @@ fn a_play_that_starts_the_music_says_that_the_person_hears_it() {
     let now = |what: Value| json!({"do": [what], "when": "now"});
     let said = song.cues(now(json!({"stop": true})));
     assert_eq!(after_number(&said), "is done. It has stopped at 1|2.");
-    let says = format!("is done. It plays from 1|2. {HEARD}");
+    // From the play marker, and not from where it stopped.
+    let says = format!("is done. It plays from 1|1. {HEARD}");
     assert_eq!(after_number(&song.cues(play())), says);
     // They hear it already, so a jump has nothing to add.
     let said = song.cues(now(json!({"play": "2|1"})));

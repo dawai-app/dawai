@@ -220,7 +220,7 @@ fn every_whole_bar_that_plays_counts_as_played_for_an_agent() {
         plays(&mut open, 1.0);
         assert_eq!(played_since(&open, number), [1, 2, 3, 4]);
         link::Dawai::pause(&mut open, by()).unwrap();
-        agent_cues(&mut open, Act::Play { from: None });
+        link::Dawai::play(&mut open, true, by()).unwrap();
         plays(&mut open, 2.0);
         assert_eq!(played_since(&open, number), [1, 2, 3, 4, 5, 6]);
     }
@@ -365,7 +365,11 @@ fn play_after_a_pause_is_the_same_player(is_agent: bool) {
     ask_often(&device, 20_000); // in the middle of a note
     open.wake();
     open.pause().unwrap();
-    let before = open.sounding().at;
+    // An agent's begins at the play marker, and a person can go on from where it stands.
+    let before = match is_agent {
+        true => Ticks(0),
+        false => open.sounding().at,
+    };
     ask_often(&device, 480);
     match is_agent {
         true => agent_cues(&mut open, Act::Play { from: None }),

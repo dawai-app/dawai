@@ -570,7 +570,7 @@ fn someone() -> By {
     person().by
 }
 
-/// A person presses a clip while nothing plays: the music starts from the line of the bar the song stands in, with the clip
+/// A person presses a clip while nothing plays: the music starts from the line of the bar the play marker is in, with the clip
 /// from its first sample, and it's their press of Play.
 #[test]
 fn a_persons_launch_starts_the_music_on_the_bar_line() {
@@ -578,7 +578,7 @@ fn a_persons_launch_starts_the_music_on_the_bar_line() {
     let (grid, clips) = with_a_row(&song);
     let mut open = open(&grid);
     let line = bar(&song, 2);
-    open.jump(Ticks(line.0 + 700)).unwrap();
+    link::Dawai::moves_the_play_marker(&mut open, Ticks(line.0 + 700)).unwrap();
     let acts = launch(&clips[..1]);
     let asked = open.performs("launch Bass/Idea", acts, None, someone());
     assert!(asked.unwrap().waiting.is_none());
@@ -608,16 +608,60 @@ fn a_persons_launch_starts_the_music_on_the_bar_line() {
     same(&played(&mut open, long), &played(&mut twin, long), "Play");
 }
 
-/// A loop further on takes it nowhere: the music starts at the bar the song stands in, and plays on into the loop.
+/// Paused in the middle of a launched clip and played again, the song begins at the play marker, and the clip at its first
+/// sample right with it. It's no louder than it would be from nothing, and the same for a person and an agent.
 #[test]
-fn a_persons_launch_before_the_bars_that_go_round_starts_where_the_song_stands() {
+fn play_begins_at_the_marker_with_the_clips_at_their_top() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let line = bar(&song, 2);
+    for is_agent in [false, true] {
+        let mut open = open(&grid);
+        open.cue("launch", launch(&clips[..1]), person()).unwrap();
+        open.play().unwrap();
+        played(&mut open, 70_000);
+        open.pause().unwrap();
+        let stands = open.sounding().at;
+        link::Dawai::moves_the_play_marker(&mut open, line).unwrap();
+        assert_eq!(open.sounding().at, stands);
+        played(&mut open, 8 * RATE as usize); // what still rings
+        match is_agent {
+            true => {
+                let play = vec![Act::Play { from: None }];
+                open.cue("play", play, agent()).unwrap();
+            }
+            false => link::Dawai::play(&mut open, false, someone()).unwrap(),
+        }
+        assert!(open.sounding().clips.contains(&clips[0]));
+        played(&mut open, AHEAD);
+
+        // The same clip is written on the timeline from there, in a song that has never played.
+        let mut twin = self::open(&written(&song, 0, line, Ticks(0)));
+        twin.jump(line).unwrap();
+        twin.play().unwrap();
+        let long = 3 * RATE as usize;
+        let [heard, should] = [&mut open, &mut twin].map(|each| played(each, long));
+        assert!(apart(&should, &vec![[0.0; 2]; long]) > 0.05);
+        let much = apart(&heard, &should);
+        assert!(much < 0.001, "an agent's: {is_agent}. {much}");
+        assert_eq!(open.stage().play_marker(), line);
+        let how = open.how_are_you();
+        assert_eq!((how.refused, how.late), (None, Default::default()));
+    }
+}
+
+/// A loop further on takes it nowhere: the music starts at the bar the play marker is in, and plays on into the loop.
+#[test]
+fn a_persons_launch_before_the_bars_that_go_round_starts_at_the_play_marker() {
     let song = a_song(8);
     let (grid, clips) = with_a_row(&song);
     let mut open = open(&grid);
     let (from, to) = (bar(&song, 2), bar(&song, 3));
     let round = Loops::These { from, to };
-    open.jump(Ticks(300)).unwrap();
     open.cue("loop", vec![Act::Loop(round)], person()).unwrap();
+    // Choosing the bars has put it at the first of them.
+    assert_eq!(open.stage().play_marker(), from);
+    link::Dawai::moves_the_play_marker(&mut open, Ticks(300)).unwrap();
     let acts = launch(&clips[..1]);
     open.performs("launch", acts, None, someone()).unwrap();
     assert_eq!(open.sounding().at, Ticks(0));
