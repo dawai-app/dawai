@@ -427,17 +427,36 @@ fn whatever_goes_wrong_is_said() {
 #[test]
 fn too_long_says_how_many_bars_would_do() {
     let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
-    let says = |bars, fits| too_long(bars, &ends, fits, false).to_string();
+    let says = |bars, fits| too_long(bars, &ends, fits, None).to_string();
     assert_eq!(
         says((1, 128), 81.0),
-        "Bars 1-128 would take too long. hear can do about 40 bars of this song at once. Use \"bars\": \"1-40\"."
+        "Bars 1-128 would take too long. hear can do about 40 bars of this song at once. Measure it in parts: \"bars\": \"1-40\", then \"41-80\", and so on."
     );
     assert_eq!(
         says((17, 18), 0.5),
-        "Bars 17-18 would take too long. hear can do about 1 bar of this song at once. Use \"bars\": \"17\"."
+        "Bars 17-18 would take too long. hear can do about 1 bar of this song at once. Measure it in parts: \"bars\": \"17\", then \"18\", and so on."
     );
     // Never all that was asked for, whatever it's worked out from.
-    assert!(says((1, 4), 500.0).ends_with("\"1-3\"."));
+    assert!(says((1, 4), 500.0).contains("\"1-3\", then \"4\""));
+}
+
+#[test]
+fn too_long_with_an_aim_says_how_to_find_the_push_for_all_of_it() {
+    let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
+    let mut dawai = pretend();
+    let aimed = {
+        let records = dawai.stage().song().records();
+        push::aimed(&Names::new(records), -9.0).unwrap()
+    };
+    let says = |fits| too_long((1, 128), &ends, fits, Some(&aimed)).to_string();
+    // A sixth of them fits with `aim`, so all of them fit without it.
+    let all = says(50.0);
+    assert!(all.contains(r#"hear "bars": "1-128""#), "{all}");
+    assert!(all.contains("Master/Limiter.push is 0 dB now"), "{all}");
+    assert!(all.contains("-9 LUFS"), "{all}");
+    // Not even without it.
+    let parts = says(10.0);
+    assert!(parts.contains(r#""bars": "1-30", then "31-60""#), "{parts}");
 }
 
 #[test]
