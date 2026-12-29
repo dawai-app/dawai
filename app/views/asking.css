@@ -27,7 +27,8 @@
 .frame [data-can]:is(:hover, :focus-visible):not(:has([data-can]:hover)) { outline-width: 4px; }
 .frame [data-can].knob { outline: none; opacity: 1; }
 .frame [data-can].knob .face { opacity: 1; outline: 1.5px solid var(--ink); outline-offset: 0; border-radius: 50%; }
-.frame [data-can].knob:is(:hover, :focus-within) .face { outline-width: 4px; }
+/* Only what's pointed at, or the keyboard is on: not the one that has been given the keyboard after a press of the pointer. */
+.frame [data-can].knob:is(:hover, :has(:focus-visible)) .face { outline-width: 4px; }
 /* A list of names that scrolls would cut off what stands outside them. */
 .frame .graph-rail [data-can] { outline-offset: -2px; }
 .frame .graph-rail [data-can]:focus-visible { outline-offset: -4px; }

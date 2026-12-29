@@ -38,7 +38,7 @@ export function RackRow({ rack, searching, chosen, coming, says, plays, naming, 
           : says ? <span className={plays ? "says" : "says dim"}>{says}</span>
           /* In one box, so that with no room they take none from the name. */
           : <span className="rest">
-            <span className="dim holds" data-hint={holds}>{searching ? `${kind} · ${holds}` : holds}</span>
+            <span className="dim holds" data-hint={holds}><span>{searching ? `${kind} · ${holds}` : holds}</span></span>
             {rack.by !== undefined && <span className="dim by" data-hint={`by ${rack.by}`}>by {rack.by}</span>}
           </span>}
         {chosen && <i data-chosen hidden />}

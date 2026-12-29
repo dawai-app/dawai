@@ -11,7 +11,8 @@
 .drop-over { position: fixed; left: 50%; bottom: 64px; z-index: 30; width: 260px; transform: translateX(-50%); pointer-events: none; }
 .drop-over.on-track { bottom: auto; transform: none; }
 .drop-over.on-track .drophere { box-sizing: border-box; height: 100%; min-height: 0; padding: 2px 6px; }
-.sounds .sounds-top { position: sticky; top: -2px; z-index: 1; padding: 6px 0; background: var(--ground); }
+/* It starts at the very top of what scrolls, so it's where it stays, with nothing of the list showing above it. */
+.sounds .sounds-top { position: sticky; top: 0; z-index: 1; padding: 12px 0 6px; background: var(--ground); }
 .sounds .finds { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; }
 .sounds .finds .field { flex: 1; min-width: 0; }
 .sounds .finds .field input { width: 100%; }

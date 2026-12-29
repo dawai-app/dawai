@@ -193,7 +193,7 @@ export function Knob(given: KnobProps) {
   const { props: opens, menu } = useBackMenu(p.name, several.items, p.back);
   const small = size === "small", row = size === "row", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const roomy = size === "large" || row, mapped = p.movedBy && (movedNow(has) || !p.mapped ? `moved by ${movedNow(has) ?? p.movedBy}` : `Mapped: ${p.movedBy}`);
+  const roomy = size === "large" || row, mapped = p.movedBy && (movedNow(has) || !p.mapped ? `Moved by ${movedNow(has) ?? p.movedBy}` : `Mapped: ${p.movedBy}`);
   const full = p.ramp?.text ?? (has && roomy ? moverLine(has) : undefined) ?? (coming && roomy ? comingLine(coming) : undefined) ?? mapped ?? (p.back && !small ? (!off ? "Overridden" : p.back.again ? `Automation back ${p.back.again}` : "Automation off") : undefined);
   // In a row there's one short line. The face has the shape of whoever's fade it is.
   const note = row && (p.ramp || has?.does === "ramp" || (!has && coming)) ? /* who is in the hint */ full?.replace(/^[^:]+: /, "").replace(/\sleft$/, "") : full;
@@ -244,7 +244,7 @@ export function Knob(given: KnobProps) {
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : p.naming ? <div className="name">{p.naming}</div> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
-      {/* "moved by" has room for who has it, so nothing below shifts. Under a large knob the macro keeps the room. */}
+      {/* "Moved by" has room for who has it, so nothing below shifts. Under a large knob the macro keeps the room. */}
       {(note || row) && <span className={p.movedBy ? "note moved" : "note"} data-hint={full}>{note}</span>}
       {p.back && !small && !row && <Way setting={p} back={p.back} home=".knob" />}
       {p.changed && <span id={said} hidden>{`${p.name}, just changed by ${p.changed.by.name}`}</span>}
