@@ -61,7 +61,8 @@ It costs nothing, so use it when the Mac is busy: `deep` for the tester's long r
 **CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no review or yes. The worker puts it in the queue itself, by steps 2 to 4, and there only its links are checked.
 
 **Tickets** are GitHub issues in this repository, and [the board](https://github.com/orgs/dawai-app/projects/1) shows them all.
-- Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves. Add a ticket with no epic by hand: `gh project item-add 1 --owner dawai-app --url <the ticket>`.
+- Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves.
+- **A new ticket goes under an open epic at once,** or it's missing from the board: #1794 for the core, #2071 for the window, #6 for agents. `gh api repos/dawai-app/dawai/issues/<epic>/sub_issues -F sub_issue_id=$(gh api repos/dawai-app/dawai/issues/<ticket> -q .id)`. If the board still doesn't show it: `gh project item-add 1 --owner dawai-app --url <the ticket>`.
 - Put `Closes #<ticket>` in the pull request. Its card then moves to In Progress, and to Done when that merges. GitHub also closes a ticket when the text only says it doesn't close or fix #N.
 - Leads can move any card of their epic by hand, and keep the epic's own card true.
 
