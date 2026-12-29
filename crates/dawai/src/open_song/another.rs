@@ -63,6 +63,7 @@ impl OpenSong {
             render: self.to_hear(what),
             songs,
             exports: self.exports()?,
+            folders: self.folders(),
         }))
     }
 
@@ -80,6 +81,7 @@ impl OpenSong {
             by: one.by().clone(),
             by_name: one.by_name().into(),
             bars: one.bars(),
+            folder: one.picked().map(String::from),
             apart: one.apart().clone(),
             how: match one.how() {
                 HowItIs::Waiting => ExportIs::Waiting,

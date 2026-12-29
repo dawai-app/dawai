@@ -271,11 +271,13 @@ export interface Asks {
    *  those notes already, and it only stopped. Refused if it isn't on a clip, or hasn't finished a loop. */
   keep_notes: { player: Id };
   /** A WAV file of the song, or a folder with a file for each track (`stems`), made as agents' `export` makes it: into
-   *  `Exports` in the songs folder, never over anything that's there: if its name is taken it gets a number. `bars`: by their
+   *  `Exports` in the songs folder, or into `folder`, the number of one that was picked for exports. Never over anything that's there: if its name is taken it gets a number. `bars`: by their
    *  numbers, all of the last one too, and without it the whole song. Without `name` it's called after the song. The answer
    *  comes once it's taken on, and has its `export`, which is in `exports` by then. If it's refused because of the name or the
-   *  bars, `field` says so. One at a time for each window, until it's answered. */
-  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true };
+   *  bars, `field` says so. If dawai doesn't know the folder, such as after it was started again, `why` is `not_there` and `field`
+   *  is "folder". One that's gone, full or not allowed is no refusal: the export fails, in `exports`. dawai never makes a picked
+   *  folder. One at a time for each window, until it's answered. */
+  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true; folder?: number };
   /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
    *  as it is, and that's no refusal: `exports` says how it ended. One that isn't in `exports` is refused with `not_there`. */
   cancel_export: { export: number };
@@ -702,7 +704,7 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 /** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
  *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
  *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
- *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `folder`: what the folder is called that was picked for it, also if it fails, never where it is. Without it, it's `Exports`. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
  *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
  *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
@@ -710,7 +712,7 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
  *  and has the song's own value for those in `moved`. `players`: the names of those that ran then and that it leaves out, but for
  *  what was kept. For stems, none of Master's. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
  *  it is left. */
-export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; off?: string[]; moved?: string[]; players?: string[] } & (
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; folder?: string; off?: string[]; moved?: string[]; players?: string[] } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
@@ -1012,13 +1014,13 @@ export type AboutRack = RackRead | NoFile | No;
 // A connection for a folder that a person picked in the Mac's own dialog. Only the Mac app has it, never the page: the secret is
 // `app_secret` in running.json, which no page is given, and dawai doesn't take it from one. The app says hello with the folder,
 // dawai answers once, and the connection closes. So it can do nothing else, and a window's or an agent's can't do this. The page
-// asks the app with `POST /pick`, and gets the number or why not, never where the folder is: see shell/program.ts.
+// asks the app with `POST /pick`, and gets the number and the name or why not, never where the folder is: see shell/program.ts.
 
 /** `for`: to look through for sounds, and then nothing is ever written there, or for exports. `path`: where it is on this Mac. */
 export interface HelloApp { is: "hello"; version: number; secret: string; picked: { for: PickFor; path: string } }
 export type PickFor = "browse" | "exports";
-/** `folder`: its number, good only for what it was picked for. One for exports is good until dawai stops. */
-export interface Picked { is: "picked"; folder: number }
+/** `folder`: its number, good only for what it was picked for. One for exports is good until dawai stops. `name`: what it's called. */
+export interface Picked { is: "picked"; folder: number; name: string }
 /** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
  *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's only for `exports`. */
 export type CantPick = "not_there" | "whole_disk" | "home" | "library" | "another_app";

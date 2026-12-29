@@ -386,17 +386,25 @@ fn a_node_that_plays_notes_gets_a_box_and_the_reply_says_how_it_ends() {
 fn a_reverb_track_is_fine_with_its_send() {
     let mut desk = Desk::new();
     desk.does(bass());
-    let echo =
-        json!([{"add": "track", "name": "Echo"}, {"add": "node", "is": "filter", "to": "echo"}]);
-    let no = desk.refuses(echo.clone());
-    assert!(
-        no.starts_with("Step 1: Nothing would come out of Echo. In the same edit"),
-        "{no}"
-    );
-    let mut steps = echo;
+    let no = desk.refuses(json!([{"add": "track", "name": "Echo"}]));
+    let fix = r#"Nothing would come out of Echo. In the same edit, connect another track to it, such as {"connect": "bass", "to": "echo", "by": "-12 dB"}, or add"#;
+    assert!(no.starts_with(fix), "{no}");
+    // Nor is one with only a control.
+    let no = desk.refuses(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "lfo", "to": "echo"}
+    ]));
+    assert!(no.contains("Nothing would come out of Echo"), "{no}");
+    // With only effects it can be made first and sent to later.
+    let says = desk.does(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"}
+    ]));
+    let line = r#"Nothing goes into Echo yet, so it's silent. To send a track there: {"connect": "bass", "to": "echo", "by": "-12 dB"}"#;
+    assert!(says.lines().any(|one| one == line), "{says}");
+    assert!(!says.contains("no clip"), "{says}");
     let send = json!({"connect": "bass", "to": "echo", "by": "-12 dB"});
-    steps.as_array_mut().unwrap().push(send.clone());
-    let says = desk.does(steps);
+    let says = desk.does(json!([send]));
     let line = "Bass goes to Echo too, at -12 dB: Bass/Echo.level";
     assert!(says.lines().any(|one| one == line), "{says}");
     assert!(!says.contains("still goes"), "{says}");
@@ -1365,6 +1373,45 @@ fn a_clip_has_a_curve_of_its_own_in_its_own_bars() {
     let points = desk.records().of(Kind::Point);
     let holds = points.filter(|(_, point)| point.get("then").and_then(Value::text) == Some("hold"));
     assert_eq!(holds.count(), 2);
+}
+
+/// #1953: the refusal says it's the switch that can't, and what it points to is taken as it's said.
+#[test]
+fn a_curve_on_a_switch_is_refused_and_points_to_the_mix() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "drive", "to": "bass"}]));
+    let curve = |of: &str| json!([{"curve": of, "are": "1|1 off"}]);
+    let says = desk.refuses(curve("bass/drive.on"));
+    assert!(
+        says.starts_with(
+            "The switch Bass/Drive.on can't have a curve. Draw Bass/Drive.mix instead"
+        ) && says.contains("still through Bass/Drive.level"),
+        "{says}"
+    );
+    let says = desk.refuses(curve("bass/filter.on"));
+    assert!(
+        says.contains("Bass/Filter has no mix. These can have a curve: Bass/Filter.kind"),
+        "{says}"
+    );
+
+    // A rack with two mixes and one device without.
+    desk.does(json!([{"add": "node", "is": "echo", "to": "bass"}, {"add": "node", "is": "compressor", "to": "bass"}]));
+    desk.does(json!([{"group": ["bass/drive", "bass/echo", "bass/compressor"], "name": "Growl"}]));
+    let says = desk.refuses(curve("bass/growl.on"));
+    assert!(
+        says.contains("Draw Bass/Drive.mix and Bass/Echo.mix instead")
+            && says.contains("connect a macro of the rack")
+            && says.contains("Bass/Compressor has no mix"),
+        "{says}"
+    );
+    desk.does(json!([
+        {"add": "macro", "name": "Dirt", "to": "bass/growl"},
+        {"set": {"bass/drive.mix": "0 %", "bass/echo.mix": "0 %"}},
+        {"connect": "bass/dirt", "to": "bass/drive.mix", "by": "+100 %"},
+        {"connect": "bass/dirt", "to": "bass/echo.mix", "by": "+30 %"},
+        {"curve": "bass/dirt", "are": "1|1 0 % hold\n9|1 100 %"}
+    ]));
 }
 
 #[test]

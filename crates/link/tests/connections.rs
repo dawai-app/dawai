@@ -447,7 +447,7 @@ fn with_app() -> (u16, Receiver<(PickFor, PathBuf)>, Receiver<Heard>) {
             brings.send((what, folder.to_path_buf())).unwrap();
             match folder.ends_with("theirs") {
                 true => Err(CantPick::AnotherApp),
-                false => Ok(7),
+                false => Ok((7, "Drums".into())),
             }
         }),
     };

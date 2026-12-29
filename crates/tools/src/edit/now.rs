@@ -4,7 +4,7 @@ use super::add::{Role, role};
 use super::ends::is_control;
 use super::members;
 use super::send::{is_loud, sent_to};
-use crate::about::{entries, info, inside, track_of};
+use crate::about::{entries, in_order, info, inside, track_of};
 use crate::feeds_back;
 use crate::look::outline::{connections, knob, unused};
 use crate::look::values::Reading;
@@ -227,7 +227,18 @@ fn worth_knowing(
         let no_clip = inside(song, *track, Kind::Clip).next().is_none();
         let mut on_it = inside(song, *track, Kind::Node);
         let needs_none = reading.arrives(*track) || on_it.any(|id| sounds_by_itself(reading, id));
-        if made(*track) && no_clip && !needs_none {
+        if outcome.silent.contains(track) && reading.waits_for_sound(*track) {
+            let to = plain(&name);
+            let send = match a_track_to_send(reading, *track) {
+                Some(other) => {
+                    format!("{{\"connect\": \"{other}\", \"to\": \"{to}\", \"by\": \"-12 dB\"}}")
+                }
+                None => format!("connect a track to \"{to}\", with \"by\": \"-12 dB\""),
+            };
+            lines.push(format!(
+                "Nothing goes into {name} yet, so it's silent. To send a track there: {send}"
+            ));
+        } else if made(*track) && no_clip && !needs_none {
             lines.push(format!("{name} has no clip yet, so nothing plays on it"));
         } else if before.has_sound.contains(track) && !reading.has_sound(*track) {
             lines.push(format!("Nothing on {name} makes a sound now"));
@@ -312,6 +323,14 @@ fn worth_knowing(
         ));
     }
     lines
+}
+
+/// The first track with a sound of its own that could be sent to this one, as a step writes its name.
+pub fn a_track_to_send(reading: &Reading, to: Id) -> Option<String> {
+    let tracks = in_order(reading.song, Kind::Track).into_iter();
+    let mut tracks = tracks.filter(|id| *id != to && *id != Id::MAIN);
+    let other = tracks.find(|id| reading.has_sound(*id));
+    other.map(|id| plain(&reading.names.name(id)))
 }
 
 /// A source right on a track that plays no notes, such as noise.
