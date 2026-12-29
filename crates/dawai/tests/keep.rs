@@ -325,6 +325,18 @@ impl Jam {
         link::Dawai::play(&mut self.open, true, by()).unwrap();
     }
 
+    /// After a pause: three times in four from the play marker, somewhere else each time, with what's launched from its top.
+    fn plays_on_or_anew(&mut self) {
+        // Without the dice, so that the jams stay what they were in everything else.
+        let n = running(&self.open) / STEP;
+        if n % 4 == 0 {
+            return self.plays();
+        }
+        link::Dawai::moves_the_play_marker(&mut self.open, Ticks(n % 40 * 480)).unwrap();
+        link::Dawai::play(&mut self.open, false, by()).unwrap();
+        assert_eq!(self.open.stage().now().song, Ticks(n % 40 * 480));
+    }
+
     fn cue(&mut self, act: Act, when: When) {
         let _ = self.open.cue("it", vec![act], person().at(when));
     }
@@ -744,7 +756,7 @@ fn performs(jam: &mut Jam, dice: &mut Dice, tracks: [Id; 2], grid: &[Id], edits:
         8 => {
             link::Dawai::pause(&mut jam.open, by()).unwrap();
             jam.goes(8 * dice.whole(1, 100));
-            jam.plays();
+            jam.plays_on_or_anew();
         }
         9 => {
             let from = Ticks(BAR * dice.whole(0, 6));
@@ -964,7 +976,7 @@ fn rounds(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
                 }
                 _ => {
                     link::Dawai::pause(&mut jam.open, by()).unwrap();
-                    jam.plays();
+                    jam.plays_on_or_anew();
                 }
             }
         }

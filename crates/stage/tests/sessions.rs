@@ -567,6 +567,10 @@ struct Session {
     chosen: Option<((Ticks, Ticks), bool)>,
     /// Somebody took the song out of the loop, or chose one while it stood still. Otherwise it's in it while it plays, or goes there.
     is_free: bool,
+    /// Now and then the person moves the play marker, and presses Play there.
+    marks: Option<Dice>,
+    /// Whether the song plays, as far as what has landed says so.
+    plays: bool,
     /// What asked for a bar that had gone by, and that comes round again.
     again: BTreeSet<u64>,
     /// The cues that have landed. The stage can make one itself, so that the song goes back into the loop.
@@ -767,6 +771,8 @@ impl Session {
             swaps: (seed % 5 == 4 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 4)),
             presses: (seed % 3 == 1 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 5)),
             tempos: (seed % 3 == 2 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 6)),
+            marks: (seed % 2 == 0 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 7)),
+            plays: false,
             bars_moved: false,
             to_come: vec![],
             gave: BTreeSet::new(),
@@ -1513,15 +1519,44 @@ impl Session {
         lost
     }
 
+    /// Somebody pressed Play while the song stood still, or an agent's cue did. So it's at the marker, wherever the loop is, and
+    /// all that's launched begins at its top.
+    fn begins_anew(&mut self, who: &Who, now: Ticks) {
+        (self.is_free, self.plays) = (true, true);
+        for plays in self.launched.values_mut() {
+            if let OnTrack::Clip { since, by, .. } = plays {
+                (*since, *by) = (now, who.clone());
+            }
+        }
+    }
+
+    fn plays_at_the_marker(&mut self, dice: &mut Dice, counts: &mut Counts) {
+        let stood = self.stage.now();
+        if dice.one_in(2) {
+            let to = Ticks(dice.whole(0, 64) * 480);
+            self.stage.moves_the_play_marker(to);
+        }
+        assert_eq!(self.stage.now(), stood, "only the marker moves");
+        let (was, who) = (self.was(), self.people[0].clone());
+        self.stage.goes_to_the_marker(&who);
+        assert_eq!(self.stage.now().song, self.stage.play_marker());
+        self.begins_anew(&who, stood.running);
+        self.moved_right(&was);
+        self.stage.play();
+        *counts.entry("Play at the marker".into()).or_default() += 1;
+    }
+
     /// `clips`: what was sounding then.
     fn does(&mut self, who: &Who, acts: &[Act], since: Ticks, clips: &Plain) {
         let by = who.clone();
         for act in acts {
             match *act {
                 // After a stop, what's done for the same moment leaves it where it is.
-                Act::Play { from: Some(_) } | Act::Stop => self.is_free = true,
-                Act::Play { from: None }
-                | Act::GiveBack { .. }
+                Act::Play { from: None } if !self.plays => self.begins_anew(who, since),
+                Act::Play { from: None } => {}
+                Act::Play { from: Some(_) } => (self.is_free, self.plays) = (true, true),
+                Act::Stop => (self.is_free, self.plays) = (true, false),
+                Act::GiveBack { .. }
                 | Act::AutomationOn { .. }
                 | Act::Ramp { .. }
                 | Act::EndRamp { .. }
@@ -2917,6 +2952,8 @@ impl Session {
         let who = ask.by.who.clone();
         let was = self.was();
         let is_a_persons = ask.person;
+        self.plays = self.stage.is_playing();
+        let begins = !self.plays && matches!(acts[..], [Act::Play { from: None }]);
         let asked = match self.stage.cue("launch", acts.clone(), ask) {
             Ok(asked) => asked,
             Err(why) => {
@@ -2963,26 +3000,32 @@ impl Session {
             Some(landed) if asked.waiting.is_none() => {
                 assert!(at_once || self.stage.is_playing());
                 let clips = plain(self.stage.sound());
+                // An agent's that still waited for its clip can give way to it.
+                let mut others = landed.cues.clone();
+                others.retain(|cue| *cue != asked.number);
+                let others = Landed {
+                    cues: others,
+                    ..landed.clone()
+                };
+                if begins {
+                    // Those were launched before it, and begin again with the rest.
+                    self.landed_now(Some(&others), &mut Counts::new());
+                    assert_eq!(self.stage.now().song, self.stage.play_marker());
+                }
                 self.does(&who, &acts, landed.at.running, &clips);
                 // What else goes round now, so what waits for `loop` can have another moment. A track also begins afresh when its
                 // player stops, and then the same clip still goes round.
                 let players = matches!(acts[..], [Act::StartPlayer { .. } | Act::EndPlayer { .. }]);
-                if !landed.afresh.is_empty() && landed.edits.is_empty() && !players {
+                let changed = begins || !landed.afresh.is_empty();
+                if changed && landed.edits.is_empty() && !players {
                     self.moved_right(&was);
                 }
                 if who == self.people[0] {
                     self.at_once = acts;
                 }
-                // An agent's that still waited for its clip can give way to it.
-                let mut others = landed.cues.clone();
-                others.retain(|cue| *cue != asked.number);
-                self.landed_now(
-                    Some(&Landed {
-                        cues: others,
-                        ..landed
-                    }),
-                    &mut Counts::new(),
-                );
+                if !begins {
+                    self.landed_now(Some(&others), &mut Counts::new());
+                }
             }
             landed => {
                 self.cues.insert(asked.number);
@@ -3215,7 +3258,16 @@ impl Session {
     fn play(&mut self, counts: &mut Counts) {
         if !self.stage.is_playing() {
             if self.dice.one_in(3) {
-                self.stage.play();
+                match self.marks.take() {
+                    Some(mut dice) => {
+                        match dice.one_in(2) {
+                            true => self.plays_at_the_marker(&mut dice, counts),
+                            false => self.stage.play(),
+                        }
+                        self.marks = Some(dice);
+                    }
+                    None => self.stage.play(),
+                }
             }
             return;
         }
@@ -3231,6 +3283,7 @@ impl Session {
     fn plays_to(&mut self, mut to: i64, counts: &mut Counts) {
         let from = self.played;
         let began = self.stage.now().running;
+        self.plays = self.stage.is_playing();
         self.take_news();
         // Only just past where a cue starts or stops the song, or a track. What's worked out here has one course.
         let turns = self.stage.coming(to);

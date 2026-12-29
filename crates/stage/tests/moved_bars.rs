@@ -472,13 +472,15 @@ fn a_pause_before_a_jump_is_heard_stands_where_it_was_to_go() {
 /// out, with nothing new but empty bars. And what plays goes on, if it's still there.
 #[test]
 fn the_music_stays() {
-    let (mut moved, mut gone, mut longer) = (0, 0, 0);
+    let (mut moved, mut gone, mut longer, mut marked) = (0, 0, 0, 0);
     for seed in 0..60 {
         let mut dice = Dice::new(seed);
         let first = dice.whole(1, 12);
         let last = first + dice.whole(0, 5);
         let mut stage = looping(first, last, first, 0);
         let mut changes: Vec<u64> = vec![];
+        // The play marker is where the loop begins, and goes the same way. At the song's start it stays.
+        let mut goes_along = true;
         for _ in 0..12 {
             stage.play_to(stage.played() + dice.whole(0, 300_000));
             let (before, played) = (in_the_loop(&stage), plays(&stage));
@@ -494,6 +496,7 @@ fn the_music_stays() {
                     changes.push(moves(&mut stage, bar, count, ask).number);
                 }
             }
+            goes_along &= stage.play_marker() != Ticks(0);
             if stage.waiting().iter().any(|line| line.is_cue) {
                 // It's still on its way into its bars.
                 stage.play_to(stage.played() + SAMPLES);
@@ -503,9 +506,14 @@ fn the_music_stays() {
             let Some((first, last, _)) = is_looping(&stage) else {
                 gone += 1;
                 loops(&mut stage, bars(3, 6));
+                goes_along = true;
                 stage.play_to(stage.played() + SAMPLES);
                 continue;
             };
+            if goes_along {
+                assert_eq!(stage.play_marker(), start(first), "{seed}");
+                marked += 1;
+            }
             assert!((first..=last).contains(&is_in(&stage)), "{seed}");
             let clips = |all: &[Option<String>]| -> Vec<String> {
                 let there = all.iter().flatten();
@@ -529,8 +537,9 @@ fn the_music_stays() {
             }
         }
     }
-    let counts = (moved, gone, longer);
-    assert!(moved > 100 && gone > 5 && longer > 20, "{counts:?}");
+    let counts = (moved, gone, longer, marked);
+    let is_enough = moved > 100 && gone > 5 && longer > 20 && marked > 100;
+    assert!(is_enough, "{counts:?}");
 }
 
 /// Bars that agents were to put in, and that never went in, aren't taken out again by what undoes them. That lands because of a

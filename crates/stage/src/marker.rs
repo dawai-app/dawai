@@ -74,7 +74,7 @@ impl Stage {
     }
 
     /// Where the song would begin with Play now: at the marker, or at its start if it would stop at the marker right away.
-    pub(crate) fn play_begins_at(&self) -> Ticks {
+    pub fn play_begins_at(&self) -> Ticks {
         let mut clock = self.clock.clone();
         clock.goes_to(clock.marker.at);
         let now = clock.now().running;
@@ -95,6 +95,11 @@ impl Stage {
     /// such as a setting that somebody has moved since.
     pub fn launches_anew(&mut self, by: &Who) {
         let tracks = self.begins_clips_anew(by);
+        // What waits for `loop` goes by them.
+        if !tracks.is_empty() {
+            let same = self.clock.clone();
+            self.work_out_again(&same, self.now().running);
+        }
         self.afresh_by_hand(tracks);
         self.was_moved();
     }

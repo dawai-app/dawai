@@ -1042,7 +1042,8 @@ impl OpenSong {
             return self.cue(title, acts, ask.at(when.unwrap_or(When::Bar)));
         }
         self.can_play().map_err(cant)?;
-        let line = self.bar_to_start_from();
+        // Without the launch it could begin elsewhere, but a clip keeps the song going wherever that is.
+        let line = self.bar_of_the_marker();
         let stands = self.stage.now().song;
         // The song goes to the line first: what's launched is told where the song is then. So the log has their jump, the
         // launch and their Play, in that order.
@@ -1060,7 +1061,7 @@ impl OpenSong {
                 return Err(refused);
             }
         };
-        let started = self.presses_play(by.clone());
+        let started = self.presses_play(by.clone(), Begins::Anew);
         if let Err(why) = started {
             // Or it would be launched by whoever starts the song next.
             let _ = self.cancel(asked.number, by.clone());
@@ -1074,8 +1075,8 @@ impl OpenSong {
     }
 
     /// Where the music starts when a person launches a clip while nothing plays.
-    fn bar_to_start_from(&self) -> Ticks {
-        let (map, at) = (self.stage.time_map(), self.stage.now().song);
+    fn bar_of_the_marker(&self) -> Ticks {
+        let (map, at) = (self.stage.time_map(), self.stage.play_marker());
         let bar = map.bar_beat(at).bar;
         let line = map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
         line.unwrap_or(at)
@@ -1969,13 +1970,13 @@ impl OpenSong {
 
     /// Plays from where the song is, and it's heard. What plays already goes on.
     pub fn play(&mut self) -> Result<(), String> {
-        self.plays_for(None)
+        self.plays_for(None, Begins::Here)
     }
 
     /// A person presses Play in the window.
-    fn presses_play(&mut self, by: By) -> Result<(), String> {
+    fn presses_play(&mut self, by: By, begins: Begins) -> Result<(), String> {
         let who = by.who.clone();
-        self.pressed(by, Press::Play, |open| open.plays_for(Some(who)))
+        self.pressed(by, Press::Play, |open| open.plays_for(Some(who), begins))
     }
 
     /// Why nothing comes out of the speakers, whoever starts the song.
@@ -2003,12 +2004,18 @@ impl OpenSong {
     }
 
     /// `who` starts it, if it stands still.
-    fn plays_for(&mut self, who: Option<Who>) -> Result<(), String> {
+    fn plays_for(&mut self, who: Option<Who>, begins: Begins) -> Result<(), String> {
         self.can_play()?;
         if self.stage.is_playing() {
             return Ok(());
         }
-        self.begin(self.stage.now().song)?;
+        let stands = self.stage.now().song;
+        match (begins, &who) {
+            (Begins::AtTheMarker, Some(who)) => self.stage.goes_to_the_marker(who),
+            (Begins::Anew, Some(who)) => self.stage.launches_anew(who),
+            _ => {}
+        }
+        self.begin(stands)?;
         self.turn += 1;
         self.started_by = who;
         // What's due right after the start is with the player before it gets there.
@@ -2900,6 +2907,17 @@ impl Heard {
 }
 
 /// What a window needs.
+/// Where a person's Play begins, and with what.
+#[derive(Clone, Copy)]
+enum Begins {
+    /// Every clip that's launched begins at its top with the song.
+    AtTheMarker,
+    /// Where the song stands, and clips go on where they were.
+    Here,
+    /// Where the song stands, with clips from their top.
+    Anew,
+}
+
 /// Whether a song can have this place.
 fn is_in_a_song(at: Ticks) -> Result<(), String> {
     if at < Ticks(0) {
@@ -3090,8 +3108,12 @@ impl link::Dawai for OpenSong {
         self.lets_go_of_notes_by(line);
     }
 
-    fn play(&mut self, _goes_on: bool, by: By) -> Result<(), String> {
-        self.presses_play(by)
+    fn play(&mut self, goes_on: bool, by: By) -> Result<(), String> {
+        let begins = match goes_on {
+            true => Begins::Here,
+            false => Begins::AtTheMarker,
+        };
+        self.presses_play(by, begins)
     }
 
     fn moves_the_play_marker(&mut self, to: Ticks) -> Result<(), String> {
