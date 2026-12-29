@@ -323,7 +323,7 @@ export class Dawai {
   /** The rest: at once, whatever else is waiting for an answer. Only a save comes after all that was asked before it, or "saved"
    *  would be said about a song without the last change. */
   ask<A extends Exclude<AskName, "edit" | "turn" | "let_go">>(is: A, more: Asks[A]): Promise<Outcome> {
-    if (this.#known.state === "fault" && (is === "silence" || is === "pause") && this.#line && this.#greeted) { // dawai still does these
+    if (this.#known.state === "fault" && is === "pause" && this.#line && this.#greeted) { // dawai still does this
       const p = this.#add(this.#plain, { plain: { is, ask: 0 } as Ask });
       this.#put(p, { ...p.plain!, ask: ++this.#asks });
       return p.until;

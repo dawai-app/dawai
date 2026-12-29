@@ -193,7 +193,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // "Show in the song", in an opened line. It's read when it's pressed, so it goes by the song as it is then.
   const shown = useRef<(at: InSong) => void>(undefined);
   const showInSong = useCallback((at: InSong) => shown.current!(at), []);
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot, laneOf: live.act.laneOf, unsent: live.act.unsent } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, stopSound: live.act.stopSound, cannot: live.act.cannot, laneOf: live.act.laneOf, unsent: live.act.unsent } : { ...live.act, addTrack, addClip, findSound, showChange, showInSong }), [live.act, trouble, addTrack, addClip, findSound, showChange, showInSong]);
 
   const { connecting: connects, ask: askBar, menus } = useConnecting({ song, act, pinned, onPinned: setPinned, over: !!trouble, open: openTab, selected, onNamed: (made) => { setPinned(true); setAddedMacro(made); }, onFade: openFade, onList: (macro, link) => { setPinned(true); setShowLink((was) => ({ macro, link, n: (was?.n ?? 0) + 1 })); } });
 

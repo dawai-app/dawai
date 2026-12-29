@@ -182,10 +182,6 @@ impl tools::Dawai for OpenSong {
         self.undo(number, ask)
     }
 
-    fn lets_go(&mut self) -> bool {
-        !self.stage().is_playing() && self.lets_go()
-    }
-
     fn no_sound(&self) -> Option<String> {
         self.no_sound()
     }

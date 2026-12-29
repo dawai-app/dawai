@@ -507,26 +507,19 @@ fn steepest(sound: &[[f32; 2]]) -> f32 {
 }
 
 #[test]
-fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
-    let stop = || serde_json::json!({ "do": [{ "stop": true }], "when": "now" });
-    for (by_agent, plays) in [(false, true), (false, false), (true, false)] {
+fn a_howl_ends_at_once_with_its_player_and_the_next_play_has_none_of_it() {
+    for plays in [true, false] {
         let mut open = with_a_howl();
         open.play().unwrap();
         let mut before = played(&mut open, 200_000);
         if !plays {
-            // An agent's first stop lets it ring.
-            match by_agent {
-                true => drop(cues(&mut open, stop()).unwrap()),
-                false => open.pause().unwrap(),
-            }
+            open.pause().unwrap();
             played(&mut open, 100_000);
             before = played(&mut open, 100_000);
             assert!(loudest(&before) > 0.05, "it doesn't howl");
         }
-        match by_agent {
-            true => assert!(cues(&mut open, stop()).unwrap().contains("is cut now")),
-            false => link::Dawai::silence(&mut open, by()).unwrap(),
-        }
+        open.pause().unwrap();
+        open.lets_go();
         assert!(!open.sounding().is_playing);
         let after = played(&mut open, 50_000);
         let last = &before[before.len() - 10_000..];
@@ -548,9 +541,9 @@ fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
     }
 }
 
-/// Only a stop that's asked for once the song stands still cuts.
+/// However often it's stopped. To end what rings, it's turned down.
 #[test]
-fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
+fn more_stops_and_a_pause_after_a_stop_let_it_ring() {
     let stop = |when: &str| serde_json::json!({ "do": [{ "stop": true }], "when": when });
     let rings = |stops: usize, when: &str, pauses: bool| {
         let mut open = with_an_echo();
@@ -564,6 +557,8 @@ fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
         }
         if pauses {
             link::Dawai::pause(&mut open, by()).unwrap();
+            let said = cues(&mut open, stop("now")).unwrap();
+            assert_eq!(said, "Nothing is playing, so there was nothing to stop.");
         }
         played(&mut open, 48_000)
     };
@@ -1420,9 +1415,9 @@ fn a_restart_that_lands_with_the_next_play_still_says_how_it_went() {
     assert_eq!(is_told(&mut open), [], "it's said once");
 }
 
-/// The same after Shift Space, which leaves no player. The next one begins with every node anew, so nothing is off by then.
+/// The same once the player was let go. The next one begins with every node anew, so nothing is off by then.
 #[test]
-fn a_restart_that_lands_with_play_after_a_silence_says_there_was_nothing_to_do() {
+fn a_restart_that_lands_with_another_player_says_there_was_nothing_to_do() {
     let mut open = open(1);
     let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
     open.play().unwrap();
@@ -1430,7 +1425,8 @@ fn a_restart_that_lands_with_play_after_a_silence_says_there_was_nothing_to_do()
     let well = Step::set(broken, "set.bad", false);
     open.edit(vec![well], person()).unwrap();
     starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
-    open.silence();
+    open.pause().unwrap();
+    open.lets_go();
     open.jump(Ticks(4 * 3_840)).unwrap();
     assert_eq!(is_told(&mut open), []);
     open.play().unwrap();

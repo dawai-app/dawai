@@ -1251,16 +1251,16 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         saws.map(|(saw, _)| Step::set(saw, "set.level", 6.0))
             .collect()
     };
-    for way in ["plays on", "is cut", "another"] {
+    for way in ["plays on", "is let go", "another"] {
         let (mut open, level) = with_a_level(false, loud);
         plays(&mut open, 9_600);
         let quiet = vec![Step::set(level, "set.level", -40.0)];
         open.edit(quiet, Ask::agent(by()).at(When::Now)).unwrap();
         plays(&mut open, 9_600);
         assert_eq!(open.clipped(), 0, "nobody has looked");
-        match way {
-            "is cut" => open.silence(),
-            _ => open.pause().unwrap(),
+        open.pause().unwrap();
+        if way == "is let go" {
+            open.lets_go();
         }
         open.jump(Ticks(0)).unwrap();
         if way == "another" {

@@ -2026,7 +2026,8 @@ impl OpenSong {
         Ok(())
     }
 
-    /// The person pauses, until somebody plays it again. What still rings goes on.
+    /// The person pauses, until somebody plays it again. What still rings goes on. If the player can't take that, it's let go, so
+    /// that a pause always works.
     pub fn pause(&mut self) -> Result<(), String> {
         self.wake();
         self.ends_tried_notes();
@@ -2039,7 +2040,7 @@ impl OpenSong {
                 // in step, because the running clock is still what was heard.
                 next.tick = to;
             }
-            heard.stops(None)?;
+            let is_taken = heard.stops(None).is_ok();
             self.as_one(|stage| {
                 stage.pause();
                 stage.was_heard_to(next);
@@ -2047,6 +2048,9 @@ impl OpenSong {
             self.stage.is_ahead_by(0);
             self.paused = Some(Instant::now());
             self.turn += 1;
+            if !is_taken {
+                self.lets_go();
+            }
             if let Moves::Speakers(speakers) = &self.moves {
                 speakers.rest();
             }
@@ -2057,33 +2061,18 @@ impl OpenSong {
         Ok(())
     }
 
-    /// The person wants quiet, now: it pauses if it plays, and nothing rings on.
-    pub fn silence(&mut self) {
-        if self.pause().is_err() {
-            // The player didn't take it, and it goes anyway.
-            self.stands_still(None);
-            self.turn += 1;
-            self.stopped_by = None;
-            self.forgets_that_it_stopped();
-        }
-        self.lets_go();
-    }
-
-    /// Cuts whatever still rings, whichever node makes it: the player goes, and fades out in 5 ms. The next Play makes another,
-    /// which has nothing in it. The song has to stand still. Says whether there was a player, also one of a song that was open
-    /// before this one.
-    pub(crate) fn lets_go(&mut self) -> bool {
+    /// The player goes, and whatever still rings in it fades out in 5 ms, whichever node makes it. The next Play makes another,
+    /// which has nothing in it. The song has to stand still. It's for another song that's opened, and for a player that can't
+    /// take a stop. A person or an agent who wants something to end turns it down instead.
+    pub fn lets_go(&mut self) {
         link::Dawai::levels(self); // they go with it, and so would a clip
         let heard = self.heard.take();
         if let Moves::Speakers(speakers) = &mut self.moves {
-            return speakers.let_go();
+            speakers.let_go();
+        } else if let Some(PlayedBy::Steps(player, _)) = heard.map(|heard| heard.by) {
+            let left = Leaves::FADES;
+            self.leaves = Some(Leaves { player, left });
         }
-        let Some(PlayedBy::Steps(player, _)) = heard.map(|heard| heard.by) else {
-            return false;
-        };
-        let left = Leaves::FADES;
-        self.leaves = Some(Leaves { player, left });
-        true
     }
 
     /// Goes to another place in the song. While it plays, the same player goes there, as with a cue's jump: what sounds is let
@@ -2326,7 +2315,7 @@ impl OpenSong {
         }
         // It waits in silence on a device with another rate, until there's a player for that.
         let device = speakers.state().and_then(|state| state.device());
-        // One that was cut from another thread is silent. Whoever did that comes here too, and says what's next.
+        // One that was cut from another thread is silent: dawai is being quit.
         if let Some(device) = device
             && device.rate != heard.rate
             && !speakers.is_let_go()
@@ -2623,16 +2612,6 @@ impl OpenSong {
         match &self.moves {
             Moves::Speakers(speakers) => Some(speakers.cut()),
             _ => None,
-        }
-    }
-
-    /// The sound was cut from elsewhere, and the request that came with it may have been dropped, such as from a window that has
-    /// gone. Then the song stands still all the same, or the next Play would go on with a player that nobody hears.
-    pub(crate) fn follows_a_cut(&mut self) {
-        let is_cut = matches!(&self.moves, Moves::Speakers(speakers) if speakers.is_let_go());
-        if is_cut && self.heard.is_some() {
-            self.a_person_went_first();
-            self.silence();
         }
     }
 
@@ -3117,13 +3096,6 @@ impl link::Dawai for OpenSong {
 
     fn pause(&mut self, by: By) -> Result<(), String> {
         self.pressed(by, Press::Pause, Self::pause)
-    }
-
-    fn silence(&mut self, by: By) -> Result<(), String> {
-        self.pressed(by, Press::Pause, |open| {
-            open.silence();
-            Ok(())
-        })
     }
 
     fn jump(&mut self, to: Ticks, by: By) -> Result<(), String> {

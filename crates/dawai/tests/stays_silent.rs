@@ -158,7 +158,8 @@ impl Session {
 
     /// The song pauses and nothing rings on, so what's heard next is new.
     fn quiet(&mut self) {
-        self.does(json!({"is": "silence"}));
+        self.does(json!({"is": "pause"}));
+        self.owner.ask(OpenSong::lets_go).unwrap();
         self.asks(10);
     }
 
@@ -249,6 +250,23 @@ fn the_same_without_that_word_is_heard() {
     let silent = aloud.heard.iter().filter(|(_, heard)| !heard);
     let silent: Vec<_> = silent.map(|(what, _)| *what).collect();
     assert_eq!(silent, ["nothing", "a new song"]);
+}
+
+/// Its devices are off the screen by then, so nobody could turn it down.
+#[test]
+fn what_rang_of_the_last_song_is_gone_once_another_is_open() {
+    let place = Place::new();
+    let mut it = Session::start(&place, started_with("--aloud"));
+    it.hears(1);
+    it.does(json!({"is": "play"}));
+    it.hears(3);
+    it.does(json!({"is": "pause"}));
+    it.asks(5);
+    assert!(it.asks(1), "nothing rings");
+    it.opens(json!({"is": "new_song", "name": "Another"}));
+    // Whatever was asked before it is over, and 5 ms.
+    it.asks(2);
+    assert!(!it.asks(100), "it rings on");
 }
 
 /// What's heard after each Play that starts the music: the first sound of all, one after a person's Pause, and the first in

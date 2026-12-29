@@ -225,11 +225,10 @@ fn a_disk_that_hangs_holds_up_nothing() {
 #[test]
 fn a_key_that_is_up_before_it_is_read_is_never_heard() {
     type Ends = fn(&mut OpenSong);
-    let ends: [(&str, Ends); 4] = [
+    let ends: [(&str, Ends); 3] = [
         ("let go", |open| Dawai::let_go_note(open, (1, 1))),
         ("its window goes", |open| Dawai::lets_go_of_notes(open, 1)),
         ("a pause", |open| open.pause().unwrap()),
-        ("silence", |open| open.silence()),
     ];
     let (_place, browser, numbers) = files(&[("one.wav", 1), ("other.wav", 1)]);
     let not_heard = Ok(Some(Silent::NotLoaded));

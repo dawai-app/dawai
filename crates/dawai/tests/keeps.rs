@@ -214,9 +214,10 @@ fn asked_between_two_plays_it_says_where_the_one_it_begins_with_is() {
     let mut muted = Copy::new(true);
     muted.open.play().unwrap();
     muted.ask(48_000);
-    // Once it's silenced, the next Play has another player. The one after that is another again, because nothing has been kept
+    // Once its player is let go, the next Play has another. The one after that is another again, because nothing has been kept
     // yet.
-    muted.open.silence();
+    muted.open.pause().unwrap();
+    muted.open.lets_go();
     muted.open.jump(Ticks(2 * 960)).unwrap();
     muted.open.play().unwrap();
     muted.ask(128);

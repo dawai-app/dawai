@@ -22,9 +22,9 @@ test("in Clips they stand above the Stop buttons and left of Master, and the old
   assert.deepEqual(await says(page), ["“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."], "what failed is never folded");
   await page.getByRole("button", { name: "2 more: show" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByText("Chords is still ringing.").waitFor();
-  await page.waitForFunction(() => document.activeElement?.textContent === "Silence it");
-  assert.deepEqual(await says(page), ["Chords is still ringing.", "Moss stopped the music.", "“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."]);
+  await page.getByText("Too late to cancel").waitFor();
+  await page.waitForFunction(() => document.activeElement?.closest(".notice")?.textContent?.includes("Too late to cancel"));
+  assert.deepEqual(await says(page), ["Too late to cancel “Swap to Rolling”. It landed at bar 23.", "Moss stopped the music.", "“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."]);
   assert.deepEqual(await problems(page), []); // last: it presses Escape, which takes the newest away
   const { page: folded } = await gallery.open("layout=first&view=Clips&said=several");
   await folded.locator(".notices .folded").waitFor();

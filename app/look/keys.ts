@@ -4,7 +4,6 @@ export interface Key { keys: string; does: string }
 export const keys: Record<string, Key[]> = {
   "Anywhere": [
     { keys: "Space", does: "Play or pause, except while typing" },
-    { keys: "Shift Space", does: "Stop, and silence everything that rings" },
     { keys: ",", does: "Back to the start of this section, and again to the one before" },
     { keys: ".", does: "On to the next section" },
     { keys: "Shift ,", does: "Back to the start of the song" },

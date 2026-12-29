@@ -292,9 +292,6 @@ pub trait Dawai {
     fn play(&mut self, by: song::By) -> Result<(), String>;
     /// What still rings goes on.
     fn pause(&mut self, by: song::By) -> Result<(), String>;
-    /// Pauses if it plays, and cuts what rings, in a few milliseconds. Like a pause, nothing is heard until the person presses
-    /// Play again.
-    fn silence(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
     /// How loud a person hears it here. Windows are told when that changes.
     fn volume(&self) -> Volume;

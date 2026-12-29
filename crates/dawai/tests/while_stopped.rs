@@ -588,12 +588,12 @@ fn the_last_of_too_many_moves_is_heard_all_the_same() {
     }
 }
 
-/// Whatever is turned after everything that rings was cut, it stays silent.
+/// Whatever is turned after the player was let go, it stays silent.
 #[test]
-fn a_hand_never_brings_back_what_was_cut() {
+fn a_hand_never_brings_back_what_was_let_go() {
     let mut open = with_an_echo(110.0);
     stopped(&mut open);
-    Dawai::silence(&mut open, by()).unwrap();
+    open.lets_go();
     played(&mut open, 480);
     let (echo, level) = (node(&open, "echo"), tunes_level(&open));
     for (node, field, x) in [(echo, "set.feedback", 120.0), (level, "set.level", 6.0)] {
