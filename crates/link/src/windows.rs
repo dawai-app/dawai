@@ -16,6 +16,7 @@ use crate::keeps;
 use crate::line::Text;
 use crate::measuring::{self, ToMeasure};
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
+use crate::older::Older;
 use crate::performs;
 use crate::racks;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
@@ -80,6 +81,7 @@ const TAKES: &[&str] = &[
     "new_song",
     "copy_song",
     "find",
+    "older",
     "would_keep",
     "keep",
     "keep_notes",
@@ -1738,6 +1740,16 @@ impl Windows {
                 keeps::keep_notes(number, player, by, &self.you, dawai)
             }
             ("find", _) => find(number, &ask, dawai.stage(), &self.you),
+            ("older", _) => match Older::read(&ask) {
+                Ok(asked) => {
+                    let stage = dawai.stage();
+                    let page = asked.page(stage.song(), &self.now.beside, &self.you, |change| {
+                        stage.tracks_changed_by(change)
+                    });
+                    Answer::older(number, page)
+                }
+                Err(why) => Answer::cannot(number, why),
+            },
             (ADDRESS, _) => match dawai.address() {
                 Ok(address) => Answer::address(number, address),
                 Err(why) => Answer::cannot(number, why),

@@ -7,6 +7,7 @@ import type {
   Trouble,
   AboutFile,
   AskOfFolders,
+  Asks,
   HelloFolders,
   HelloSound,
   HelloRack,
@@ -42,6 +43,7 @@ import type {
   NextBar,
   NodeInfo,
   NoteTool,
+  Older,
   Place,
   PlaceNow,
   Playback,
@@ -107,6 +109,7 @@ const TAKES = [
   "measure",
   "cancel_measure",
   "find",
+  "older",
   "would_keep",
   "keep",
   "keep_notes",
@@ -212,6 +215,7 @@ export class Pretend {
   beside: Beside[] = [];
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   gone: Whole["gone"]; // and of the tracks that are gone, the same
+  older: Older = { happened: [], gone: {}, beside: [] }; // every line that `older` can give, oldest first. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
   sounds = SOUNDS;
   #nodes: readonly NodeInfo[];
@@ -582,6 +586,7 @@ export class Pretend {
       if (m.name.trim() !== this.yourName) this.say({ is: "your_name", your_name: (this.yourName = m.name.trim()) });
       return this.say(done({ is: "answer", ask: m.ask }));
     }
+    if (m.is === "older") return this.say(done({ is: "answer", ask: m.ask, older: this.#older(m) }));
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
     if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
     if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
@@ -682,6 +687,12 @@ export class Pretend {
     this.say(done({ is: "answer", ask: m.ask, ...((m.is === "address" || m.is === "new_key") && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, instructions: INSTRUCTIONS, ...(this.newKey && { new_key: true }), ...(this.made !== undefined && { made: this.made }) }), ...((m.is === "would_keep" || m.is === "keep") && this.keeping?.(m)), ...(m.is === "stop_agents" && { stopped: this.stopping }) }));
   }
 
+  /** 200 of those a test gave it. */
+  #older({ before = Infinity, who }: Asks["older"]): Older {
+    const all = this.older.happened.filter(({ change }) => change.edit < before && (who === undefined || change.who === who)), happened = all.slice(-200), more = all.length > 200;
+    const beside = this.older.beside.filter((b) => b.after < before && (!more || b.after >= happened[0]!.change.edit) && (who === undefined || b.by === who));
+    return { happened, gone: this.older.gone, beside, ...(more && { more }) };
+  }
   /** By name only. */
   #find(text: string, kind?: FoundKind): Found[] {
     const named = (is: FoundKind, { id, name }: { id: string; name?: unknown }) => ({ is, id, name: String(name) });

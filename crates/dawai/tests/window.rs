@@ -1134,3 +1134,48 @@ fn a_window_hears_a_sound_from_a_folder_and_the_song_has_nothing_of_it() {
     }
     assert!(!place.at("data").join("samples").exists());
 }
+
+/// Agents can do hundreds of things in an hour, and a person looks for one from before that.
+#[test]
+fn a_window_goes_back_through_history_a_page_at_a_time() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let mut window = agent::opens(&dawai, &place).0;
+    let names = |window: &mut Window, name: String| {
+        let steps = json!([{"set": "song", "field": "name", "now": name}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let change = window.until(ask).pop().unwrap();
+        change["change"]["edit"].as_u64().unwrap()
+    };
+    let first = names(&mut window, "Rain 0".into());
+    let moss = Agent::joins(&place, &dawai);
+    let said = moss.does("edit", json!({"steps": [{"set": {"song.tempo": 97}}]}));
+    let theirs = agent::number(&said);
+    for n in 1..=205 {
+        names(&mut window, format!("Rain {n}"));
+    }
+    // Somebody who opens the song now isn't sent those two, and can't tell that one is undone.
+    let (mut late, whole) = agent::opens(&dawai, &place);
+    let has = |lines: &Value, number: u64| {
+        let mut lines = lines.as_array().unwrap().iter();
+        lines.find(|one| one["change"]["edit"] == number).cloned()
+    };
+    let oldest = whole["happened"][0]["change"]["edit"].as_u64().unwrap();
+    assert!(oldest > theirs, "{oldest}");
+    let ask = window.asks(json!({"is": "undo", "number": theirs}));
+    let undo = window.until(ask).pop().unwrap();
+    let undo = undo["change"]["edit"].as_u64().unwrap();
+
+    let mut page = |what: Value| {
+        let ask = late.asks(what);
+        late.until(ask).pop().unwrap()["older"].clone()
+    };
+    let older = page(json!({"is": "older", "before": oldest}));
+    assert_eq!(older.get("more"), None);
+    assert!(has(&older["happened"], first).is_some());
+    let line = has(&older["happened"], theirs).unwrap();
+    assert_eq!(line["undone"]["by"], undo);
+    let who = &line["change"]["who"];
+    let only = page(json!({"is": "older", "who": who}));
+    assert_eq!(only["happened"], json!([line]));
+}
