@@ -114,6 +114,15 @@ impl Hands {
     }
 }
 
+/// The settings that the edits in this have set.
+pub(super) fn set_in(landed: &Landed) -> Vec<Which> {
+    let facts = landed.facts.iter().filter_map(|fact| match fact {
+        Fact::Set { id, field, .. } => setting(*id, &field.to_string()),
+        _ => None,
+    });
+    facts.collect()
+}
+
 impl OpenSong {
     /// See [`link::Dawai::turns`]. In a drag of several, what someone else has taken stays out until it's over: whoever moves five
     /// knobs isn't reaching for the one that another person holds. A drag of one takes it back. A node that was swapped for one with
@@ -367,7 +376,7 @@ impl OpenSong {
     /// A turned macro can have moved the tempo from what it `was`. The player goes by that at once, and so does what rings.
     fn hears_a_macros_tempo(&mut self, was: f64) {
         self.follows_the_tempo(None);
-        self.what_rings_goes_by(was);
+        self.what_rings_goes_by(was, true);
     }
 
     fn gives_up_on(&mut self, all: &[Which]) {
@@ -378,19 +387,27 @@ impl OpenSong {
         self.sounds_different(self.stage.now().running);
         self.hand_over();
         self.what_rings_hears(all);
-        self.what_rings_goes_by(tempo);
+        self.what_rings_goes_by(tempo, true);
     }
 
-    /// While the song stands still, a person has moved these settings, or put them back. What still rings hears it at once, by the
-    /// same quick way as in a song that plays, and slides there. The next Play brings a plan that says the same.
-    ///
-    /// Whatever else is changed meanwhile waits for that plan, so a node that's new or was swapped since isn't there yet.
+    /// While the song stands still, a person has moved these settings, or put them back, and still plays with what rings.
     pub(super) fn what_rings_hears(&mut self, all: &[(Id, String)]) {
-        if self.stage.is_playing() || all.is_empty() {
-            return;
+        if !all.is_empty() && self.is_told_to_what_rings(all) {
+            self.rings_for_longer();
+        }
+    }
+
+    /// What still rings hears these settings at once, by the same quick way as in a song that plays, and slides there. The next
+    /// plan says the same. A node that's new or was swapped since isn't there before that. Says whether anything can ring.
+    ///
+    /// Every edit that lands comes here, an agent's too. That doesn't keep the device open: an agent that works all night would
+    /// keep it from ever closing.
+    pub(super) fn is_told_to_what_rings(&mut self, all: &[(Id, String)]) -> bool {
+        if self.stage.is_playing() {
+            return false;
         }
         let Some(heard) = &mut self.heard else {
-            return; // nothing rings
+            return false; // nothing rings
         };
         let sound = self.stage.sound();
         for ((node, setting), is) in all.iter().zip(self.stage.are_at(all)) {
@@ -403,12 +420,15 @@ impl OpenSong {
                 self.hands.owed.insert((*node, setting.clone()));
             }
         }
-        self.rings_for_longer();
+        true
     }
 
     /// Someone still plays with what rings, so the device stays open for another minute.
     pub(super) fn rings_for_longer(&self) {
-        if let Moves::Speakers(speakers) = &self.moves {
+        if let Moves::Speakers(speakers) = &self.moves
+            && self.heard.is_some()
+            && !self.stage.is_playing()
+        {
             speakers.rest();
         }
     }
@@ -434,7 +454,7 @@ impl OpenSong {
     pub(super) fn tells_what_rings_again(&mut self) {
         if self.owes_what_rings() {
             let owed = std::mem::take(&mut self.hands.owed);
-            self.what_rings_hears(&owed.into_iter().collect::<Vec<_>>());
+            self.is_told_to_what_rings(&owed.into_iter().collect::<Vec<_>>());
             self.tells_what_rings_the_tempo_again();
         }
     }
@@ -444,11 +464,8 @@ impl OpenSong {
     pub(super) fn what_rings_follows(&mut self, set: Vec<(Id, String)>, landed: Option<&Landed>) {
         let mut all = set;
         if let Some(landed) = landed {
-            let facts = landed.facts.iter().filter_map(|fact| match fact {
-                Fact::Set { id, field, .. } => setting(*id, &field.to_string()),
-                _ => None,
-            });
-            all.extend(facts.chain(landed.settings.iter().cloned()));
+            all.extend(set_in(landed));
+            all.extend(landed.settings.iter().cloned());
         }
         all.sort();
         all.dedup();
