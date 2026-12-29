@@ -302,7 +302,8 @@ fn a_render_has_the_songs_own_tempo() {
             .unwrap();
         sound
     };
-    let mut open = open(99);
+    // As it is, because all of it is rendered.
+    let mut open = OpenSong::new(crate::test_song(99).unwrap(), Moves::Steps);
     let before = render(&open);
     open.play().unwrap();
     open.turns_the_tempo(60.0, &hand());
