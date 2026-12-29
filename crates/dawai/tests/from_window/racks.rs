@@ -409,6 +409,7 @@ fn a_saved_rack_gets_another_name_or_the_place_of_one_and_songs_dont_change() {
     let no = desk.asks(renames(&two, "growl")).pop().unwrap();
     let why = (&no["is"], &no["field"], &no["beside"]);
     assert_eq!(why, (&json!("refused"), &json!("name"), &one), "{no}");
+    assert_eq!(no["wrong"], "“Growl” is taken already");
 
     let said = desk.asks(json!({"is": "replace_rack", "saved": two, "beside": one}));
     assert_eq!(listed(&said), [(second, "Growl")]);

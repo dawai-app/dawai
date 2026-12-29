@@ -118,6 +118,7 @@ const TAKES = [
   "here",
   "your_name",
   "swings",
+  "readings",
 ];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
@@ -334,7 +335,7 @@ export class Pretend {
   /** The mix's loudness, for the next `place`. */
   loud?: number;
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"], swings?: PlaceNow["swings"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }), ...(swings && { swings }) } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}, waits?: PlaceNow["waits"], swings?: PlaceNow["swings"], readings?: PlaceNow["readings"]) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, ...(this.loud !== undefined && { loud: this.loud }), moving, movers, ...(waits && { waits }), ...(swings && { swings }), ...(readings && { readings }) } satisfies PlaceNow)); }
 
   /** What has the tempo, and what's heard of it. */
   #tempo(taken: TempoTaken | null, heard?: number) {
@@ -562,7 +563,7 @@ export class Pretend {
       const all = this.savedRacks?.how === "read" ? this.savedRacks.racks : [];
       if (m.is === "rename_rack") {
         const beside = all.find((r) => r.saved !== m.saved && r.name.toLowerCase() === m.name.toLowerCase());
-        if (beside) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's a ${beside.name} already`, fix: "Choose another name", field: "name", beside: beside.saved }));
+        if (beside) return this.say(done({ is: "refused", ask: m.ask, wrong: `“${beside.name}” is taken already`, fix: "Choose another name", field: "name", beside: beside.saved }));
         this.racksSaved(all.map((r) => (r.saved === m.saved ? { ...r, name: m.name } : r)));
       } else {
         const old = all.find((r) => r.saved === m.beside)!;

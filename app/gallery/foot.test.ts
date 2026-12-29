@@ -47,6 +47,9 @@ test("the foot plays and stops what was last listened to, with its waveform and 
   assert.equal(await drawn(page), 0, "nothing until the waveform is there");
   await wave(page, 30);
   assert.equal(await drawn(page), 1);
+  const middles = await foot(page).locator(".first").evaluate((e) => [...e.querySelectorAll(".icon-button, b, .import button")].map((c) => { const r = c.getBoundingClientRect(); return r.y + r.height / 2; }));
+  assert.equal(middles.length, 3);
+  assert.ok(Math.max(...middles) - Math.min(...middles) <= 1, `the button, the name and Import stand on one line: ${middles}`);
   await along(page, 0.01);
   assert.equal(await high(page), before);
   const [whole, shown] = [(await foot(page).boundingBox())!, (await foot(page).locator("canvas").boundingBox())!];

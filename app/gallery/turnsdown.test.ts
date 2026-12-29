@@ -1,0 +1,114 @@
+// How far a compressor, limiter or gate turns the sound down: in its panel, on its picture and in the bar at the bottom.
+// On the window with a program that stands in for dawai, on the song with every device (devices.ts).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { settled, theGallery } from "./open.ts";
+import { answered, frames, pretend, type Its } from "./pretending.ts";
+
+const gallery = theGallery();
+type Readings = Record<string, Record<string, [number, number]>>;
+/** dawai says where the song is, and with `readings` what the watched devices show. */
+const says = async (page: Page, readings?: Readings) => {
+  await page.evaluate((readings) => (window as unknown as Its).pretend.place(41, 41, undefined, {}, {}, {}, undefined, undefined, readings), readings);
+  await frames(page);
+};
+const tile = (page: Page, name: string) => page.getByRole("navigation", { name: "Tracks" }).getByRole("button", { name, exact: true });
+const device = (page: Page, name: string) => page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name }) }).first();
+const id = async (page: Page, name: string) => (await device(page, name).locator("xpath=..").getAttribute("data-box-id"))!;
+/** The device is asked for. */
+const watched = (page: Page, device: string) => page.waitForFunction((id) => (window as unknown as Its).pretend.watched.includes(id), device);
+const name = (page: Page, of: string) => device(page, of).getByRole("button", { name: of }).first();
+const bar = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".about-bar p")!.textContent === words, words);
+/** How wide the bar on the picture is, in parts of the picture, once it's `like`. It falls slowly. */
+const cut = async (page: Page, of: string, like: [number, number]) => page.waitForFunction(([picture, low, high]) => {
+  const p = picture as Element, share = p.querySelector(".turns-down")!.getBoundingClientRect().width / p.getBoundingClientRect().width;
+  return share >= (low as number) && share <= (high as number);
+}, [await device(page, of).locator(".device-picture").elementHandle(), ...like] as const);
+const meter = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".box-panel .turns-down-meter .words b")?.textContent === words, words);
+
+test("a compressor says how far it turns down: on its picture, in the bar at the bottom and in its panel", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=pictures");
+  await tile(page, "Bass").click();
+  await device(page, "Compressor").waitFor();
+  const comp = await id(page, "Compressor");
+  await watched(page, comp);
+  await name(page, "Compressor").hover();
+  await bar(page, "CompressorGain reduction 0 dB"); // nothing has played
+
+  await says(page, { [comp]: { turned_down: [0.4, 12] } });
+  await bar(page, "CompressorGain reduction −12.0 dB");
+  await cut(page, "Compressor", [0.48, 0.52]); // 12 of 24 dB, from the right
+  const at = await device(page, "Compressor").locator(".device-picture").evaluate((p) => { const a = p.getBoundingClientRect(), b = p.querySelector(".turns-down")!.getBoundingClientRect(); return [a.right - b.right, b.top - a.top]; });
+  assert.ok(Math.abs(at[0]!) < 1 && Math.abs(at[1]!) < 1, `at the top right: ${at}`);
+  await says(page); // without the field it all stays
+  await bar(page, "CompressorGain reduction −12.0 dB");
+
+  // The keyboard hears it once, when it arrives.
+  await name(page, "Compressor").focus();
+  const heard = await name(page, "Compressor").getAttribute("aria-description");
+  await says(page, { [comp]: { turned_down: [1, 3] } });
+  await bar(page, "CompressorGain reduction −3.0 dB");
+  assert.equal(await name(page, "Compressor").getAttribute("aria-description"), heard);
+
+  await says(page, {}); // at rest
+  await bar(page, "CompressorGain reduction 0 dB");
+  await cut(page, "Compressor", [0, 0.001]);
+
+  await name(page, "Compressor").dblclick();
+  await watched(page, comp);
+  await meter(page, "0 dB");
+  await says(page, { [comp]: { turned_down: [0, 2.1] } });
+  await meter(page, "−2.1 dB");
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("a gate is open or closed, a limiter shows the most, and one that's off says so and has no bar", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=pictures");
+  await tile(page, "Drums").click();
+  await device(page, "Gate").waitFor();
+  const gate = await id(page, "Gate"), limiter = await id(page, "Limiter");
+  await watched(page, gate);
+  await watched(page, limiter);
+  await name(page, "Gate").hover();
+  await bar(page, "GateClosed");
+  await cut(page, "Gate", [0.98, 1]);
+  await says(page, { [gate]: { shut: [10, 100] }, [limiter]: { turned_down: [0, 6] } }); // open for part of the time
+  await bar(page, "GateOpen");
+  await cut(page, "Gate", [0.08, 0.12]);
+  await cut(page, "Limiter", [0.23, 0.27]);
+
+  await name(page, "Gate").dblclick();
+  await meter(page, "Open");
+  await says(page, {});
+  await meter(page, "Closed");
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await page.locator(".box-panel .back button").click(); // the check took the keyboard, so Escape would go nowhere
+
+  await pretend(page, `(p) => p.by("a2", { set: "${limiter}", field: "on", now: false })` as never);
+  await device(page, "Limiter").locator(".device-picture[data-off]").waitFor();
+  assert.equal(await device(page, "Limiter").locator(".turns-down").count(), 0);
+  await name(page, "Limiter").dblclick();
+  await answered(page);
+  const off = page.locator(".box-panel .turns-down-meter");
+  assert.equal(await off.locator(".words").textContent(), "Gain reductionOff");
+  assert.equal(await off.locator(".well").count(), 0);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("the low graph has no bar, but the name still says it", async () => {
+  const { page, faults } = await gallery.open("lowgraph&pretend=pictures");
+  await page.locator('[data-part="chain"] .node').first().waitFor();
+  const comp = (await page.locator('[data-part="chain"]', { has: page.getByRole("button", { name: "Compressor" }) }).getAttribute("data-box-id"))!;
+  await watched(page, comp);
+  assert.equal(await page.locator(".turns-down").count(), 0);
+  await says(page, { [comp]: { turned_down: [0, 5] } });
+  await page.waitForFunction((id) => document.querySelector(`[data-box-id="${id}"] [data-item]`)!.getAttribute("data-reading") === "Gain reduction −5.0 dB", comp);
+  assert.deepEqual(faults, []);
+});

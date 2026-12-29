@@ -3287,7 +3287,7 @@ fn a_saved_rack_is_in_the_list_before_the_answer() {
     );
     let rename = asks(&mut one, "window-rename_rack");
     let no = SongsWent::NotRenamed {
-        wrong: "There's a Growl already".into(),
+        wrong: "“Growl” is taken already".into(),
         fix: "Choose another name".into(),
         beside: Some(3),
     };

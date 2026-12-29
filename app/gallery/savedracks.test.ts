@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
-import { theGallery } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 import { answered, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = racked();
@@ -46,6 +46,11 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
   await page.getByRole("searchbox", { name: "Search sounds" }).fill("lfo");
   await row(page, 5).filter({ hasText: "Effect rack · LFO, Speed" }).waitFor();
   assert.equal(await row(page, 3).count(), 0);
+  // Who saved it stands under the name in a search too, not under the icon.
+  await page.getByRole("searchbox", { name: "Search sounds" }).fill("wide");
+  const left = async (what: string) => (await row(page, 4).locator(what).boundingBox())!.x;
+  await row(page, 4).filter({ hasText: "Effect rack" }).waitFor();
+  assert.equal(await left(".by"), await left(".name"));
   await page.getByRole("searchbox", { name: "Search sounds" }).fill("");
   await pretend(page, (p) => p.racksSaved([]));
   await page.getByRole("heading", { name: "Right-click a rack to save it here." }).waitFor();
@@ -102,10 +107,36 @@ const press = async (page: Page, saved: number, button: string | RegExp) => {
 
 test("Use has dawai bring it for the track, and one edit puts it in place of the sound", async () => {
   const { page, faults } = await openRacks("Song");
-  await press(page, 3, "Use Growl on Bass");
+  // Its row has no Use, so the name has its room.
+  await row(page, 3).locator(".name").click();
+  assert.deepEqual(await row(page, 3).getByRole("button").allInnerTexts(), ["Add", "⋯"]);
+  await row(page, 3).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Use on Bass" }).click();
   await says(page, /Bass now plays Growl/);
   assert.deepEqual(await brought(page), [{ saved: 3, instead: ids.bass }]);
   assert.deepEqual(await steps(page), [{ do: "add_sound", saved: 3, as: "?new", to: ids.bass, instead: true }]);
+  assert.deepEqual(faults, []);
+});
+
+/** Whether all of it is shown. */
+const whole = (page: Page, saved: number, what: string) => row(page, saved).locator(what).evaluate((e) => e.scrollWidth <= e.clientWidth);
+
+test("in a narrow browser what's inside and who saved it give way before a rack's name", async () => {
+  const { page, faults } = await openRacks("Song");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await row(page, 4).locator(".name").click();
+  await settled(page);
+  assert.ok(await whole(page, 4, ".name"), "“Wide echo” is whole");
+  assert.deepEqual(await problems(page), []);
+  // Also while it plays, in either window.
+  await pretend(page, (p) => p.racksSaved([{ saved: 3, name: "Low growl", by: "Moss", sort: "instrument", holds: ["Saw", "Filter"] }]));
+  await row(page, 3).locator(".name").click();
+  await row(page, 3).locator(".says", { hasText: "Playing" }).waitFor();
+  for (const size of [{ width: 1080, height: 600 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size);
+    await settled(page);
+    assert.ok(await whole(page, 3, ".name"), `“Low growl” is whole at ${size.width}`);
+  }
   assert.deepEqual(faults, []);
 });
 
@@ -201,7 +232,7 @@ test("Rename in the row's menu: a taken name is refused under the row, and a fre
   const field = page.getByRole("textbox", { name: "Name of Wide echo" });
   await field.fill("growl");
   await field.press("Enter");
-  await row(page, 4).getByRole("alert").filter({ hasText: /^There’s a Growl already\.$/ }).waitFor();
+  await row(page, 4).getByRole("alert").filter({ hasText: /^“Growl” is taken already\.$/ }).waitFor();
   // `problems` takes the keyboard out of the field, which closes it.
   assert.deepEqual(await problems(page), []);
   await field.waitFor({ state: "detached" });
