@@ -86,16 +86,22 @@ impl Session {
         }
     }
 
-    /// Asks for a second of sound after this was done, in pieces of a hundredth.
-    #[track_caller]
-    fn after(&mut self, what: &'static str) {
+    /// The device asks for so many hundredths of a second. Says whether it got anything but exact silence.
+    fn asks(&mut self, pieces: usize) -> bool {
         let mut heard = false;
-        for _ in 0..100 {
+        for _ in 0..pieces {
             for x in self.device.ask(480, 2) {
                 heard |= x.to_bits() != 0;
                 self.loudest = self.loudest.max(x.abs());
             }
         }
+        heard
+    }
+
+    /// A second of sound after this was done.
+    #[track_caller]
+    fn after(&mut self, what: &'static str) {
+        let heard = self.asks(100);
         self.heard.push((what, heard));
         // It's the loudest since the start, over every device and song, and never set back.
         let given = self.owner.ask(|song| song.how_are_you().sound).unwrap();
@@ -140,7 +146,7 @@ impl Session {
     /// The song pauses and nothing rings on, so what's heard next is new.
     fn quiet(&mut self) {
         self.does(json!({"is": "silence"}));
-        self.device.ask(4_800, 2);
+        self.asks(10);
     }
 
     fn switch(&mut self) {
