@@ -34,7 +34,7 @@ export class ExportFolder implements SaveIn {
   #state: ReturnType<SaveIn["state"]> = { picking: false };
   #told = new Set<() => void>();
   #sent = new Map<number, number>(); // the folder of each export that has one, until it has ended
-  #run: string | undefined; // of the dawai that knows these numbers
+  #started: string | undefined; // the dawai that knows these numbers
 
   constructor(dawai: Pick<Dawai, "known" | "watch">, pick: () => Promise<Picking>) {
     this.#dawai = dawai;
@@ -53,11 +53,11 @@ export class ExportFolder implements SaveIn {
 
   // A dawai that started again knows no number. A folder that an export failed in can't be used.
   #look = () => {
-    const { run, exports } = this.#dawai.known();
-    if (run !== this.#run) {
+    const { started, exports } = this.#dawai.known();
+    if (started !== this.#started) {
       this.#sent.clear();
       if (this.#state.chosen) this.#tell({ chosen: undefined });
-      this.#run = run;
+      this.#started = started;
     }
     for (const e of exports) {
       const folder = this.#sent.get(e.export);

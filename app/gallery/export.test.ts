@@ -215,6 +215,10 @@ test("exports go to the folder that was chosen, until Use Exports", async () => 
   await page.getByRole("progressbar").waitFor();
   await pretend(page, (p) => p.exporting([{ export: 1, name: "Song.wav", by: "p1", folder: "Bounces", how: "done", seconds: 4, over: 0 }]));
   await page.getByText("0:04. In Bounces.").waitFor();
+  // Also in another song.
+  await pretend(page, (p) => { p.opens("Night song"); });
+  await answered(page);
+  await loudness(page);
   // And for the next one, until Use Exports.
   await button(page, "Export WAV…").click();
   await back.click();
