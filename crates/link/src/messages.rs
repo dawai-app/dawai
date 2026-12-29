@@ -920,8 +920,8 @@ pub fn moved(all: &[SettingTaken]) -> Json {
 }
 
 /// The settings that a hand, a ramp or a player has taken from the song and that have a way back: to their automation, or
-/// without any to what the song holds. A hand's turn of one without automation is in the song, so it has none. `coming`: those that go
-/// back to their automation by themselves.
+/// without any to what the song holds. A hand's turn of one without automation is in the song, so it has none, unless somebody has
+/// set another number since. `coming`: those that go back to their automation by themselves.
 pub fn taken(all: &[SettingTaken], coming: &[ComesBack]) -> Json {
     let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
     let each = shown.filter_map(|one| {
@@ -947,7 +947,7 @@ pub fn taken(all: &[SettingTaken], coming: &[ComesBack]) -> Json {
         }
         match &one.line.by {
             Taker::Hand { on, .. } => {
-                if !one.has_curve {
+                if !one.has_curve && one.in_a_file.is_none() {
                     return None;
                 }
                 said["does"] = "hand".into();
