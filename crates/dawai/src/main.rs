@@ -1,6 +1,6 @@
 //! The program. Starts everything and joins it up.
 //!
-//! `dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
+//! `dawai --aloud --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
 //! the song that was open last: see [`songs`]. On a Mac it opens the sound device, on silence: nothing is heard until a
 //! person presses Play in the window. Anywhere else it can't play. Once everything is open it says so in one line on
 //! standard output, with the ports it got, the song's folder, and what was wrong with the song, if anything was:
@@ -13,7 +13,8 @@
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
 //! before that. Otherwise one says that the sound starts quieter than the song, and where Volume is.
 //!
-//! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
+//! Whoever starts it says whether it may be heard, with one of three words. Without one, or with two, it doesn't start, so
+//! one that's forgotten is never a sound. `--aloud` is for the person's own app alone. With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, which nobody saves.
 //!
@@ -145,6 +146,7 @@ fn our_first() -> Result<Song, String> {
 /// From starting to being asked to stop. What it opened is closed again when this ends, however it ends.
 fn run() -> Result<(), Ended> {
     let asked = launch::read(std::env::args_os().skip(1))?;
+    let listens = asked.listens();
     // Listened for from here on, so being asked to stop while still starting isn't missed.
     let mut stop = Signals::new([SIGTERM, SIGINT, SIGHUP])
         .map_err(|e| format!("it couldn't listen for being asked to stop: {e}"))?;
@@ -291,7 +293,7 @@ fn run() -> Result<(), Ended> {
     // what's printed can end up in a log.
     folder.says(&in_folder.to_string())?;
     say(std::io::stdout(), &ready.to_string());
-    if asked.stepped || asked.muted {
+    if listens {
         listen(owner.clone())?;
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.

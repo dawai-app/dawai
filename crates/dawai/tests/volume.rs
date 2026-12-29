@@ -24,7 +24,7 @@ struct Running {
 }
 
 fn usual() -> Out {
-    let words = "--data /a --agents-port 0 --window-port 0 --songs /b".split(' ');
+    let words = "--data /a --agents-port 0 --window-port 0 --songs /b --aloud".split(' ');
     dawai::launch::read(words.map(Into::into)).unwrap().out()
 }
 

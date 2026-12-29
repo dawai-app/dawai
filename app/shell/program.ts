@@ -147,7 +147,7 @@ export class Program {
 
   private spawn(first: boolean) {
     const { data, songs, agents, muted } = this.at, file = join(data, LOG);
-    const words = ["--data", data, "--window-port", "0", "--window-page", PAGE, "--agents-port", String(agents), "--songs", songs, ...(first ? ["--first-song"] : []), ...(muted ? ["--muted"] : [])];
+    const words = ["--data", data, "--window-port", "0", "--window-page", PAGE, "--agents-port", String(agents), "--songs", songs, ...(first ? ["--first-song"] : []), muted ? "--muted" : "--aloud"];
     mkdirSync(data, { recursive: true });
     const had = statSync(file, { throwIfNoEntry: false })?.size ?? 0, from = had > MOST_LOG ? 0 : had, log = openSync(file, from ? "a" : "w", 0o600);
     // In a group of its own, so it plays on if this app crashes.

@@ -1,7 +1,8 @@
 # The program
 
 - **One thread has the song** (`src/owner.rs`), and everyone's edits wait while it's busy. What touches the disk or takes long is done on another and comes back in one step, as `shelf.rs` and `render.rs` do.
-- **Tests start dawai** with `Place` and `Dawai` from `tests/common/mod.rs`, which give it a folder, home folder and port of its own.
+- **Whoever starts dawai says `--stepped`, `--muted` or `--aloud`,** or it doesn't start. Only the owner's app says `--aloud`: nothing of ours is ever heard on a Mac. A try says `--stepped`.
+- **Tests start dawai** with `Place` and `Dawai` from `tests/common/mod.rs`, which give it a folder, home folder and port of its own, and see to it that it's silent.
 - **A test that nothing happened** needs something that would have happened by then.
 - **After changing how it starts or stops,** try a real `nohup` start, six starts at once, and a start while the old one stops.
 - **Try the real window:** on #545 all tests passed while the level bars were empty. In Docker: dawai --first-song --stepped --window-page <address>, a small server for app/dist/window that answers /where, and {"do":"go on","samples":n} every 33 ms.

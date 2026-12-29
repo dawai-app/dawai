@@ -1,0 +1,248 @@
+//! What `--muted` promises: whatever anybody does, the sound device gets nothing but silence.
+//!
+//! The same session runs twice on a pretend device, muted and not. What the second one gave says that there was something to
+//! hear each time, so the first is silent because it's muted and for no other reason.
+use common::Pretend;
+use dawai::memory::Memory;
+use dawai::recordings::{Reader, find_in};
+use dawai::songs::{self, Asked, Found};
+use dawai::{FIRST, Moves, OpenSong, Owner, Shelf, folder};
+use link::Door;
+use mac::{Out, Speakers};
+use place::Place;
+use serde_json::{Value, json};
+use song::{Id, Kind, Who};
+use std::net::TcpListener;
+use std::time::{Duration, Instant};
+use window::Window;
+
+#[path = "../../mac/tests/common/mod.rs"]
+mod common;
+#[path = "common/mod.rs"]
+mod place;
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+
+const RATE: u32 = 48_000;
+const SECRET: &str = "secret";
+const MOST: u64 = 1 << 28;
+
+/// What the program gives the device when it's started with this word.
+fn started_with(word: &str) -> Out {
+    let words = format!("--data /a --agents-port 0 --window-port 0 --songs /b {word}");
+    let launch = dawai::launch::read(words.split(' ').map(Into::into));
+    launch.expect("it's right").out()
+}
+
+struct Session {
+    device: Pretend,
+    owner: Owner,
+    port: u16,
+    window: Window,
+    /// What was done, and whether the device got anything but exact silence after it.
+    heard: Vec<(&'static str, bool)>,
+    /// The loudest the device was given since the start.
+    loudest: f32,
+}
+
+impl Session {
+    /// dawai as the program starts it, with our own first song and a window.
+    fn start(place: &Place, out: Out) -> Session {
+        let device = Pretend::with(1, RATE);
+        device.world().settles = true;
+        let moves = Moves::Speakers(Speakers::open(device.clone(), out).unwrap());
+        let own = folder::open(&place.at("data")).unwrap();
+        let asked = Asked::First(place.at("songs"));
+        let found = songs::open(&asked, &own).ok().expect("it opens");
+        let Found {
+            opened,
+            folder: its,
+        } = found;
+        let shelf = Shelf::new(asked.songs().unwrap(), its, &own, MOST);
+        let reader = Reader::start(Memory::new(MOST), find_in(opened.samples.clone())).unwrap();
+        let you = dawai::You::nobody();
+        let windows = dawai::windows("run".into(), &you);
+        let owner = Owner::start(windows, move || {
+            let mut song = OpenSong::opened(opened, moves, you).read_by(reader);
+            song.has_shelf(shelf);
+            song
+        });
+        let owner = owner.unwrap();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let door = Door {
+            secret: SECRET.into(),
+            pages: vec![],
+        };
+        let hears = owner.clone();
+        link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+        Session {
+            device,
+            owner,
+            port,
+            window: connects(port),
+            heard: vec![],
+            loudest: 0.0,
+        }
+    }
+
+    /// The device asks for so many hundredths of a second. Says whether it got anything but exact silence.
+    fn asks(&mut self, pieces: usize) -> bool {
+        let mut heard = false;
+        for _ in 0..pieces {
+            for x in self.device.ask(480, 2) {
+                heard |= x.to_bits() != 0;
+                self.loudest = self.loudest.max(x.abs());
+            }
+        }
+        heard
+    }
+
+    /// A second of sound after this was done.
+    #[track_caller]
+    fn after(&mut self, what: &'static str) {
+        let heard = self.asks(100);
+        self.heard.push((what, heard));
+        // It's the loudest since the start, over every device and song, and never set back.
+        let given = self.owner.ask(|song| song.how_are_you().sound).unwrap();
+        let given = given.expect("it has a device").given;
+        let was = (self.loudest > 0.0).then(|| 20.0 * self.loudest.log10());
+        match (given, was) {
+            (Some(given), Some(was)) => assert!((given - was).abs() < 0.01, "{what}: {given}"),
+            _ => assert_eq!(given, was, "{what}"),
+        }
+    }
+
+    /// The person does this in the window.
+    #[track_caller]
+    fn does(&mut self, what: Value) {
+        let ask = self.window.asks(what);
+        let answer = self.window.until(ask).pop().unwrap();
+        assert_ne!(answer["is"], "refused", "{answer}");
+    }
+
+    fn agent_plays(&self) {
+        let plays = |song: &mut OpenSong| {
+            let who = Who::new("agent");
+            for (tool, fields) in [
+                (tools::look as fn(&mut tools::Call) -> _, json!({})),
+                (tools::cue, json!({"do": [{"play": true}]})),
+            ] {
+                let mut call = tools::Call {
+                    by: &who,
+                    name: "Juniper",
+                    is_new: false,
+                    fields: fields.as_object().unwrap(),
+                    here: &[],
+                    dawai: song,
+                };
+                tool(&mut call).unwrap_or_else(|no| panic!("the agent was refused: {no}"));
+            }
+            assert!(song.sounding().is_playing, "the agent's play did nothing");
+        };
+        self.owner.ask(plays).unwrap();
+    }
+
+    /// The song pauses and nothing rings on, so what's heard next is new.
+    fn quiet(&mut self) {
+        self.does(json!({"is": "silence"}));
+        self.asks(10);
+    }
+
+    fn switch(&mut self) {
+        self.device.switch(2, RATE);
+        let since = Instant::now();
+        let is_there = |song: &mut OpenSong| {
+            let state = song.how_are_you().device;
+            state.and_then(|state| state.device()).map(|one| one.id)
+        };
+        while self.owner.ask(is_there).unwrap() != Some(2) {
+            assert!(since.elapsed() < Duration::from_secs(20), "it never opened");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn opens(&mut self, what: Value) {
+        self.window.asks(what);
+        // The window is closed, and comes back to the other song.
+        while self.window.hear().is_some() {}
+        self.window = connects(self.port);
+    }
+}
+
+fn connects(port: u16) -> Window {
+    let mut window = Window::at(port, None).unwrap();
+    window.greet(SECRET, None);
+    window
+}
+
+/// Everything that can make a sound.
+fn session(out: Out) -> (Session, Place) {
+    let place = Place::new();
+    let mut it = Session::start(&place, out);
+    it.after("nothing");
+    it.agent_plays();
+    it.after("an agent's play");
+    it.does(json!({"is": "play"}));
+    it.after("a person's Play");
+    it.quiet();
+    it.agent_plays();
+    it.after("an agent's play after a pause");
+    it.quiet();
+    let bass = |song: &mut OpenSong| {
+        let records = song.stage().song().records();
+        let is_bass = |id: &Id| records.name(*id) == Some("Bass");
+        let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+        tracks.find(is_bass).expect("it's there").to_string()
+    };
+    let bass = it.owner.ask(bass).unwrap();
+    it.does(json!({"is": "try_note", "track": bass, "pitch": 48, "velocity": 100, "note": 1}));
+    it.after("a tried key");
+    it.does(json!({"is": "let_go_note", "note": 1}));
+    it.quiet();
+    it.does(json!({"is": "try_sound", "sound": "saw", "velocity": 100, "note": 2}));
+    it.after("a sound from the browser");
+    it.does(json!({"is": "let_go_note", "note": 2}));
+    it.quiet();
+    it.does(json!({"is": "play"}));
+    it.switch();
+    it.after("another device");
+    it.quiet();
+    it.opens(json!({"is": "new_song", "name": "Another"}));
+    it.after("a new song");
+    it.opens(json!({"is": "open_song", "name": FIRST}));
+    it.agent_plays();
+    it.after("an agent's play in a song that was opened");
+    it.does(json!({"is": "play"}));
+    it.after("a person's Play there");
+    (it, place)
+}
+
+#[test]
+fn started_muted_every_sample_is_silence_whoever_plays_what() {
+    let (muted, _place) = session(started_with("--muted"));
+    let heard: Vec<_> = muted.heard.iter().filter(|(_, heard)| *heard).collect();
+    assert!(heard.is_empty(), "it's heard after {heard:?}");
+    let sound = muted.owner.ask(|song| song.how_are_you().sound);
+    let sound = sound.unwrap().expect("it has a device");
+    assert_eq!((sound.is_muted, sound.given), (true, None));
+    assert!(sound.would_be.is_some(), "there was nothing to hear");
+}
+
+/// So the test above can fail: without the word, the same session is heard.
+#[test]
+fn the_same_without_that_word_is_heard() {
+    let (aloud, _place) = session(started_with("--aloud"));
+    let silent = aloud.heard.iter().filter(|(_, heard)| !heard);
+    let silent: Vec<_> = silent.map(|(what, _)| *what).collect();
+    assert_eq!(
+        silent,
+        [
+            "nothing",
+            "an agent's play",
+            "an agent's play after a pause",
+            "a new song",
+            "an agent's play in a song that was opened",
+        ]
+    );
+}
