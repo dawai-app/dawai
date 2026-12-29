@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { Drawing, drawLine } from "../draw.tsx";
 import { colours, letters, trackPaint, trackVars } from "../tokens.ts";
+import { keepsBack, type Round } from "../dial.ts";
 import { Type } from "./dials.tsx";
 import { keyName } from "./basic.tsx";
 import type { Point } from "./music.tsx";
@@ -14,6 +15,8 @@ export interface Spot {
   x: number;
   y?: number; // none: it's as tall as the drawing
   only?: "across" | "up"; // it moves one way
+  roundX?: Round; // where Shift takes it, each way by its own
+  roundY?: Round;
 }
 
 const limit = (v: number) => Math.max(0, Math.min(1, v));
@@ -26,7 +29,7 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   take?: { current: (e: PointerEvent<HTMLElement>, unless?: number) => boolean }; // for what lies over it: takes the nearest, unless something is nearer still, in pixels
   near?: number; // pixels
   disabled?: boolean;
-  onMove: (id: string, x: number, y: number) => void;
+  onMove: (id: string, x: number, y: number, round?: boolean) => void; // `round`: it went to round values
   onDone?: (id: string) => void; // once for each drag or held key: one step to undo
   onAdd?: (x: number) => void; // double-click, or Enter: halfway to the next
   onRemove?: (id: string) => void;
@@ -40,9 +43,9 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   const drag = useRef<{ id: string; from: Point; at: Point; x: number; y: number } | null>(null), keyed = useRef<{ id: string; x: number; y: number } | null>(null);
   const last = useRef<Point>({ x: 0, y: 0 });
 
-  const move = (s: Spot, x: number, y: number) => {
+  const move = (s: Spot, x: number, y: number, round?: boolean) => {
     last.current = { x: s.only === "up" ? s.x : limit(x), y: s.only === "across" || s.y === undefined ? s.y ?? 0 : limit(y) };
-    onMove(s.id, last.current.x, last.current.y);
+    onMove(s.id, last.current.x, last.current.y, round);
   };
   const finish = (id: string, from: Point) => { if (last.current.x !== from.x || last.current.y !== from.y) onDone?.(id); };
 
@@ -69,12 +72,12 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
       if (id !== over) setOver(id), onPoint?.(id ?? focused());
       return;
     }
-    const s = of(d.id), r = box.current!.getBoundingClientRect(), fine = e.shiftKey ? 0.1 : 1;
+    const s = of(d.id), r = box.current!.getBoundingClientRect(), fine = e.metaKey ? 0.1 : 1, round = e.shiftKey && !e.metaKey;
     if (!s) return void (drag.current = null); // someone removed it meanwhile
     d.x += ((e.clientX - d.at.x) / r.width) * fine; // kept past the ends, so the hand and the point stay together
     d.y -= ((e.clientY - d.at.y) / r.height) * fine;
     d.at = { x: e.clientX, y: e.clientY };
-    move(s, d.x, d.y);
+    move(s, round && s.roundX ? s.roundX(limit(d.x)) : d.x, round && s.roundY ? s.roundY(limit(d.y)) : d.y, round);
   }
   function up() {
     const d = drag.current;
@@ -104,17 +107,21 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   };
 
   function keyDown(e: KeyboardEvent<HTMLElement>) {
+    keepsBack(e); // a point is a value too
     const s = of((e.target as HTMLElement).dataset.spot), i = all.findIndex((o) => o === s), key = keyName(e);
     if (e.key === "Escape" && drag.current) {
       e.preventDefault(); // nothing round it takes it too
       const d = drag.current, was = of(d.id);
       drag.current = null;
       if (was) move(was, d.from.x, d.from.y);
-    } else if (!s || disabled || e.metaKey || e.ctrlKey) return;
+    } else if (!s || disabled || (e.metaKey && !(e.altKey && e.key.startsWith("Arrow"))) || e.ctrlKey) return;
     else if (e.altKey && e.key.startsWith("Arrow")) {
-      const step = e.shiftKey ? 0.001 : 0.01, [x, y] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key] as [number, number];
+      const step = e.metaKey ? 0.001 : 0.01, [x, y] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key] as [number, number];
+      const round = e.shiftKey && !e.metaKey;
+      // With Shift, to the next round value that way.
+      const to = (from: number, by: number, next?: Round) => (!by ? from : round && next ? next(from, by > 0 ? 1 : -1) : from + by);
       keyed.current ??= { id: s.id, x: s.x, y: s.y ?? 0 };
-      move(s, s.x + x, (s.y ?? 0) + y);
+      move(s, to(s.x, x, s.roundX), to(s.y ?? 0, y, s.roundY), round);
       say(true);
     } else if (e.altKey) return;
     else if (key === "↩" && onType) onType(s.id);
@@ -156,7 +163,7 @@ export function Shape({ label, track, line, left, moves, points, marks = [], lev
   marks?: { x?: number; y?: number; text: string }[]; // "1 kHz", "0 dB"
   level?: number; // where the colour under it ends: 0.5 for an EQ
   disabled?: boolean;
-  onMove: (id: string, x: number, y: number) => void;
+  onMove: (id: string, x: number, y: number, round?: boolean) => void;
   onDone?: (id: string) => void;
   onType?: (id: string, text: string) => string | undefined | void; // "80 ms" or "60 %". Return what's wrong, if anything
   onReset?: (id: string) => void; // Delete and double-click

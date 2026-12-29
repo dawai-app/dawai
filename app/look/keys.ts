@@ -29,7 +29,8 @@ export const keys: Record<string, Key[]> = {
   ],
   "Knobs, levels and amounts": [
     { keys: "Arrows", does: "A small step" },
-    { keys: "Shift Arrows", does: "A fine step. Shift does the same while dragging" },
+    { keys: "Shift Arrows", does: "To the next round value. Shift does the same while dragging" },
+    { keys: "Cmd Arrows", does: "A fine step. Cmd does the same while dragging" },
     { keys: "Page Up, Page Down", does: "A large step" },
     { keys: "Home, End", does: "All the way down, all the way up" },
     { keys: "Enter", does: "Type a value" },

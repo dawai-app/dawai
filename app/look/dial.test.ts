@@ -36,9 +36,17 @@ test("what a change that waits will make it says who, to what and when", () => {
 });
 
 test("on a choice an arrow or Page key moves one choice, and stops at the ends", () => {
-  const to = (key: string, at: number, fine = false) => keyed(key, fine, at / 3, 3)! * 3;
-  for (const fine of [false, true]) assert.deepEqual(["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "PageUp", "PageDown"].map((k) => to(k, 1, fine)), [2, 2, 0, 0, 2, 0]);
+  const to = (key: string, at: number, how?: "round" | "fine") => keyed(key, how, at / 3, 3)! * 3;
+  for (const how of [undefined, "round", "fine"] as const) assert.deepEqual(["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "PageUp", "PageDown"].map((k) => to(k, 1, how)), [2, 2, 0, 0, 2, 0]);
   assert.deepEqual([to("ArrowDown", 0), to("ArrowUp", 3), to("Home", 2), to("End", 1)], [0, 3, 0, 3]);
   // A knob with no notches moves a hundredth, as before.
-  assert.equal(keyed("ArrowUp", false, 0.5), 0.51);
+  assert.equal(keyed("ArrowUp", undefined, 0.5), 0.51);
+});
+
+test("Shift and an arrow goes to the next round value, Cmd and an arrow is the fine step", () => {
+  const round = (_: number, way?: 1 | -1) => (way === 1 ? 0.75 : way === -1 ? 0.25 : 0.5);
+  assert.deepEqual((["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"] as const).map((k) => keyed(k, "round", 0.6, undefined, round)), [0.75, 0.75, 0.25, 0.25]);
+  assert.equal(keyed("ArrowUp", "fine", 0.6, undefined, round), 0.601);
+  // Page and Home stay, and a setting that only has steps takes its plain one.
+  assert.deepEqual([keyed("PageUp", "round", 0.5, undefined, round), keyed("Home", "round", 0.5, undefined, round), keyed("ArrowUp", "round", 0.5)], [0.6, 0, 0.51]);
 });

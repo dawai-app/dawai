@@ -30,15 +30,21 @@ export default function Eq({ colour, node, turn, together, reset }: PanelPart) {
   const values = eqValues(left), band = (p: (typeof POINTS)[number]) => setting(p.db ?? p.at)!;
   const points: Spot[] = POINTS.map((p) => ({
     id: p.at, name: band(p).name, x: across(values[p.at]),
-    ...(p.db ? { y: up(values[p.db]), text: `${setting(p.at)!.text}, ${band(p).text}` } : { text: band(p).text, only: "across" }),
+    roundX: acrossRound(p.at),
+    ...(p.db ? { y: up(values[p.db]), roundY: setting(p.db)!.round, text: `${setting(p.at)!.text}, ${band(p).text}` } : { text: band(p).text, only: "across" }),
   }));
 
+  /** A pitch's round values, along the drawing and not along its knob. */
+  function acrossRound(id: EqId) {
+    const [low, high] = EQ[id], round = setting(id)!.round;
+    return round && ((x: number, way?: 1 | -1) => across(low * (high / low) ** round(Math.max(0, Math.min(1, Math.log((20 * 1000 ** x) / low) / Math.log(high / low))), way)));
+  }
   // A drag turns both at once, so they're one change and one step to undo.
-  function move(id: string, x: number, y: number) {
+  function move(id: string, x: number, y: number, round?: boolean) {
     const p = POINTS.find((o) => o.at === id)!, [low, high] = EQ[p.at];
     const wanted: [EqId, number][] = [[p.at, Math.max(0, Math.min(1, Math.log((20 * 1000 ** x) / low) / Math.log(high / low)))], ...(p.db ? [[p.db, y] as [EqId, number]] : [])];
     // Only what the hand has moved: the other one keeps its automation.
-    for (const [key, to] of wanted) if (sent.current.has(place(key)) || Math.abs(to - left(key)) > 0.0005) sent.current.set(place(key), to);
+    for (const [key, to] of wanted) if (sent.current.has(place(key)) || Math.abs(to - left(key)) > (round ? 1e-6 : 0.0005)) sent.current.set(place(key), to);
     together(() => sent.current.forEach((to, i) => turn(i, to)));
   }
   /** "400 Hz", "−3 dB", or both with a comma. A number with a sign or in dB is how much. */

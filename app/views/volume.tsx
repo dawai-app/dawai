@@ -1,6 +1,7 @@
 // Volume, in the top bar: how loud it is here. It's never part of the song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, IconButton, hinted, PanelUnder, useDial, useFrame } from "../look/index.ts";
+import { roundAlong, roundValues } from "../link/units.ts";
 import type { Act, Volume as State } from "./model.ts";
 
 const LOWEST = -60, START = -24; // dB
@@ -11,6 +12,8 @@ const RISES = 30 / -LOWEST;
 const placeOf = (db: State["db"]) => (db === "off" ? 0 : Math.max(0, Math.min(1, 1 - db / LOWEST)));
 /** What a place on it is, in tenths of a dB. All the way down it's off. */
 export const volumeAt = (place: number): State["db"] => (place <= 0 ? "off" : place >= 1 ? 0 : Math.max(LOWEST, Math.min(-0.1, Math.round((1 - place) * LOWEST * 10) / 10)));
+/** Every 1 dB. */
+const ROUND = roundAlong(roundValues("db", LOWEST, 0), (db) => 1 - db / LOWEST);
 export const volumeText = (db: State["db"]) => (db === "off" ? "Off" : db >= 0 ? "Full" : `−${Math.max(1, Math.round(-db))} dB`);
 
 const HELP = "Your listening volume, not exported";
@@ -43,7 +46,7 @@ function Level({ volume, act }: { volume: State; act: Act }) {
     void Promise.resolve(act.volume(volumeAt(to))).finally(() => setWaits((n) => n - 1));
   };
   const text = no ? no.word : volumeText(db);
-  const { props, turning } = useDial({ name: "Volume", value: place, text, start: placeOf(START), disabled: !!no, onTurn: turn }, { along: "right", reach: DRAG });
+  const { props, turning } = useDial({ name: "Volume", value: place, text, start: placeOf(START), round: ROUND, disabled: !!no, onTurn: turn }, { along: "right", reach: DRAG });
   // An answer can come before React has drawn the waiting for it. So it looks again whenever the hand's place changes.
   useEffect(() => { if (!turning && !waits) setMine(undefined); }, [turning, waits, mine]);
   // What's heard: up slowly and down at once. It's drawn on every frame, and never goes through React.

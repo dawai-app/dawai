@@ -454,7 +454,7 @@ export function Reading({ name, text, says, meter, value, was, from = "left", ba
 /** So far is a press still a click, which opens it for typing. */
 const CLICK = 4;
 
-/** A number for a narrow line, where a knob is too tall. Up or down on it drags it, with Shift finely, and the arrows move it. A
+/** A number for a narrow line, where a knob is too tall. Up or down on it drags it, with Shift to round values, with Cmd finely, and the arrows move it. A
  *  click, Return or a typed digit opens it for typing. It's read out by `name`, which isn't written on it. */
 export function DragNumber(s: Setting) {
   const dial = useDial(s, { along: "up", reach: 400 }), press = useRef<{ y: number; dragged: boolean }>(undefined);
