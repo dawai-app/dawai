@@ -296,7 +296,11 @@ mod tests {
                     let (before, last) = all.split_at(CLIPS - fade);
                     assert!(before.iter().all(|sample| sample[1] == is));
                     let right = |n: usize| is * (fade - 1 - n) as f32 / fade as f32;
-                    assert!(last.iter().enumerate().all(|(n, sample)| sample[1] == right(n)));
+                    assert!(
+                        last.iter()
+                            .enumerate()
+                            .all(|(n, sample)| sample[1] == right(n))
+                    );
                 }
             }
         }

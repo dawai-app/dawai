@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Key, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
 import { Drawing, Rename, colours, drawPlace, drawSelected, hintOn, letters, useMenu, type Area, type MenuItem } from "../look/index.ts";
 import { barAt, startOf } from "./bars.ts";
-import { END_HINT, clipsEnd, cutAt, endItems, endNear, endOf, endStep, endWords } from "./end.ts";
+import { clipsEnd, cutAt, endHint, endItems, endNear, endOf, endStep, endWords } from "./end.ts";
 import { follow } from "./drag.ts";
 import { bandOf, nearestLine } from "./loop.ts";
 import { closes, notYet, type Act, type Song } from "./model.ts";
@@ -23,7 +23,7 @@ const EDGE = 6; // pixels on each side of a start that take it
 const ANSWER = 500; // milliseconds until a section that was moved isn't shown there any more, if dawai says nothing
 const EMPTY = "Double-click to add a section";
 const END = "end"; // the chosen place's `id` when it's the end of the song. No section is called that
-const MARK = "Song end", NARROW = 8; // pixels of the tab when there's no room for the words
+const MARK = "End marker", NARROW = 8; // pixels of the tab when there's no room for the words
 /** The least that's pressed of the tab, in pixels, also where it's drawn narrower. */
 const PRESS = 24;
 /** Where the end's tab was drawn: it stands left of the end's line, at `to`. */
@@ -185,7 +185,7 @@ export function Sections({ song, now, act, line, picked, names }: { song: Song; 
   const go: MenuItem[] = under ? [{ name: `Go to “${under.name}”`, cannot: notYet(act, "seek"), onPress: () => goTo(under) }] : [];
   // What "here" is: where the right button was pressed, or by keyboard the chosen bar.
   const barHere = menuAt.current ?? startOf(song, barAt(song, here().at));
-  const ended: MenuItem[] = song.end !== undefined ? [{ name: "Remove end marker", keys: "⌫", onPress: () => act.setEnd(undefined) }] : [{ name: "End song here", onPress: () => act.setEnd(endOf(song)) }];
+  const ended: MenuItem[] = song.end !== undefined ? [{ name: "Remove end marker", keys: "⌫", onPress: () => act.setEnd(undefined) }] : [{ name: "Set end marker here", onPress: () => act.setEnd(endOf(song)) }];
   const items: MenuItem[] | undefined = place?.id === END && endOf(song) !== undefined ? ended : chosen
     ? [...go, { name: "Rename", keys: "⌘R", onPress: () => rename(chosen) }, { name: "Select its bars", keys: "⌘A", disabled: !chosen.bars, onPress: () => selectBars(chosen) }, { name: "Remove", keys: "⌫", onPress: () => act.removeSection(chosen.id) }, { name: "Remove with its bars", disabled: !chosen.bars, onPress: () => void removeBars(chosen) }, ...endItems(song, act, barHere)]
     : [...go, { name: "Add a section here", onPress: () => open(barAt(song, here().at)) }, ...endItems(song, act, barHere)];
@@ -215,19 +215,19 @@ export function Sections({ song, now, act, line, picked, names }: { song: Song; 
   }
 
   const at = focused || naming ? here() : undefined, shown = at && find(at.id);
-  const spoken = at?.id === END ? `End of the song, ${endWords(song, at.at)}, ${song.end !== undefined ? "set" : "at the last clip"}`
+  const spoken = at?.id === END ? `End marker, ${endWords(song, at.at)}, ${song.end !== undefined ? "set" : "at the last clip"}`
     : !song.sections.length ? EMPTY : `Bar ${barAt(song, at?.at ?? now.beat())}${shown ? `, ${shown.name}` : ""}`;
   const fieldAt = useSeen(line, () => (naming ? Math.max(0, Math.min(line.wide - 140, line.x(find(naming.id)?.at ?? naming.at))) : 0));
   return (<>
     <div className="sections-drawn">
       <Drawing moves={() => [draft.current, ...line.moves()]} draw={(c, w, h) => { const words: Area[] = []; ({ names: drawn.current, end: tab.current } = drawSections(c, w, h, song, line, inOrder(song.sections, draft.current), words, at)); names.current = words; }} />
     </div>
-    <div ref={row} className="sections-row" role="slider" tabIndex={0} aria-label="Sections" aria-valuemin={1} aria-valuemax={line.last} aria-valuenow={barAt(song, at?.at ?? now.beat())} aria-valuetext={spoken} data-hint={at?.id === END ? END_HINT : undefined} aria-description={at?.id === END ? END_HINT : undefined}
+    <div ref={row} className="sections-row" role="slider" tabIndex={0} aria-label="Sections" aria-valuemin={1} aria-valuemax={line.last} aria-valuenow={barAt(song, at?.at ?? now.beat())} aria-valuetext={spoken} data-hint={at?.id === END ? endHint(song) : undefined} aria-description={at?.id === END ? endHint(song) : undefined}
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPointerDown={press}
       onPointerMove={(e) => {
         const x = xOf(e), end = !!endStop.current || (!stop.current && onTab(x));
         e.currentTarget.style.cursor = end || stop.current || drawn.current.some((d) => Math.abs(x - d.edge) <= EDGE) ? "ew-resize" : "";
-        hintOn(e.currentTarget, end || at?.id === END ? END_HINT : undefined);
+        hintOn(e.currentTarget, end || at?.id === END ? endHint(song) : undefined);
       }}
       onClick={(e) => {
         if (dragged.current) return;

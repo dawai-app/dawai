@@ -6,12 +6,16 @@ import { nearestLine } from "./loop.ts";
 import type { Act, Song } from "./model.ts";
 import type { Stretch } from "./timeline.ts";
 
-export const END_HINT = "The song ends here, for playing and export.";
-export const AFTER = "After the end. Not played or exported.";
+/** Once somebody has set it, nothing says that it can be dragged: they know. */
+export const endHint = (song: Pick<Song, "end">) => (song.end === undefined ? "Playback and exports stop here. Drag it to set the end." : "Playback and exports stop here.");
+export const AFTER = "After the end marker. Not played or exported.";
 
 export const clipsEnd = (song: Pick<Song, "tracks">) => song.tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0);
 /** Nothing in a song with no clips and no end that's set. */
 export const endOf = (song: Pick<Song, "tracks" | "end">) => song.end ?? (clipsEnd(song) || undefined);
+/** Where a file of the song ends. That's the song as it's written, so what still waits to land is in it and what's leaving isn't. */
+export const fileEnd = (song: Pick<Song, "tracks" | "end" | "endComing">) => (song.endComing ? song.endComing.at : song.end)
+  ?? clipsEnd({ tracks: song.tracks.filter((t) => !t.leaving) });
 /** The end that's set, with where a hand has it while it's dragged. What's after it is dim. */
 export const cutAt = (song: Pick<Song, "end">, line: Stretch) => line.draftEnd ?? song.end;
 
@@ -38,10 +42,10 @@ export function endStep(song: Pick<Song, "time">, at: number, way: 1 | -1, byBea
   return to > 0.0005 && to <= most && Math.abs(to - at) > 0.0005 ? to : undefined;
 }
 
-/** "End song here", at a bar line, and "Remove end marker" once one is set. */
+/** "Set end marker here", at a bar line, and "Remove end marker" once one is set. */
 export function endItems(song: Pick<Song, "end">, act: Act, here: number): MenuItem[] {
   return [
-    { name: "End song here", disabled: here <= 0, onPress: () => act.setEnd(here) },
+    { name: "Set end marker here", disabled: here <= 0, onPress: () => act.setEnd(here) },
     ...(song.end !== undefined ? [{ name: "Remove end marker", onPress: () => act.setEnd(undefined) }] : []),
   ];
 }

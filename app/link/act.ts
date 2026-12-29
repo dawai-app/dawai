@@ -480,7 +480,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...graphActs({ dawai, change, tell, notice, named, rename, turn, sounds }),
     setEnd: (at) => {
       if (at === undefined && song.is("song", "song")?.end === undefined) return;
-      void edit({ name: "The song’s end", done: at === undefined ? "removed" : "moved", doing: at === undefined ? "removing" : "moving" }, [{ set: "song", field: "end", ...(at !== undefined && { now: near(at) }) }]);
+      void edit({ name: "The end marker", done: at === undefined ? "removed" : "moved", doing: at === undefined ? "removing" : "moving" }, [{ set: "song", field: "end", ...(at !== undefined && { now: near(at) }) }]);
     },
     addSection: (at, name) => naming({ name, done: "added", doing: "adding" }, { make: { id: "?section", kind: "section", at, name } }),
     renameSection: (id, name) => naming({ name: section(id)?.name ?? name, done: "renamed", doing: "renaming" }, { set: id as Ref, field: "name", now: name }),

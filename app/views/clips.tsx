@@ -421,7 +421,7 @@ export function Spoken({ song, picked }: { song: Song; picked: Picked }) {
     if (bars) return `${aloud(song, bars)} selected on ${bars.tracks.length === 1 ? song.tracks.find((t) => t.id === bars.tracks[0])?.name : `${bars.tracks.length} tracks`}`;
     if (clips.size > 1) return `${clips.size} clips selected`;
     const one = clips.size ? clipsOf(song.tracks).find((c) => clips.has(c.id)) : undefined, at = place ?? (one && { track: one.track, at: one.is.from }), t = at && song.tracks.find((x) => x.id === at.track);
-    return at && t ? `${t.name}, ${position(song, at.at)}, ${one ? `“${one.is.clip.name}” selected${one.is.from >= (song.end ?? Infinity) - 0.001 ? ", after the end" : ""}` : "empty"}` : "";
+    return at && t ? `${t.name}, ${position(song, at.at)}, ${one ? `“${one.is.clip.name}” selected${one.is.from >= (song.end ?? Infinity) - 0.001 ? ", after the end marker" : ""}` : "empty"}` : "";
   });
   return <span className="spoken" role="status">{text}</span>;
 }

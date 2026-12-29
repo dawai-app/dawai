@@ -77,10 +77,7 @@ pub fn says(made: &Exported, names: &Names, what: &str, form: &str) -> String {
     let name = made.file.file_name().unwrap_or_default().to_string_lossy();
     let long = seconds(made.seconds);
     let (files, together) = match made.stems.len() {
-        1 => (
-            format!("1 file, {long} long"),
-            "It's",
-        ),
+        1 => (format!("1 file, {long} long"), "It's"),
         many => (
             format!("{many} files, each {long} long"),
             "Together they're",

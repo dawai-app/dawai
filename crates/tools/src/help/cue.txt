@@ -6,7 +6,7 @@ The person hears what you play, at once. So `hear` what's new before you start t
 cue {"me": "your name", "do": [{"play": "2|1"}]}
 cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
 
-The song stops by itself once it has played to its end and has died away, and goes back to its start. A launched clip, a player, bars that go round or a change that's waiting keep it playing. Without any sound for 5 minutes it stops where it is, unless a clip, automation or the song's end is still ahead. Your next reply says which it was.
+The song stops at its end and stands there. A launched clip, a player on the song or on a setting, or bars that go round keep it playing. A change that's waiting doesn't. After that, `play` begins at the start of the song. Your next reply says that it came to its end.
 
 After a stop, echoes ring on. If one doesn't fade, or gets louder, send `{"stop": true}` once more when the song stands still. That cuts everything that rings, and the next play has none of it. The song stays as it is, so if the sound shouldn't grow like that again, turn down that echo's `feedback` before you play.
 

@@ -3,7 +3,7 @@ import type { Said } from "../views/model.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref } from "./messages.ts";
 
-const SAYS = "It’s after the song’s end, so it isn’t heard.";
+const SAYS = "It’s after the end marker, so it isn’t heard.";
 
 export function endWarning({ dawai, change, say, unsay }: { dawai: Dawai; change: Dawai["edit"]; say: (m: Said) => void; unsay?: (id: string) => void }) {
   const end = () => dawai.song.is("song", "song")?.end;

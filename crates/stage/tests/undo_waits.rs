@@ -1122,6 +1122,10 @@ fn a_rack_goes_off_with_what_still_waits_to_make_that_possible() {
 fn the_songs_end_waits_and_is_undone_as_a_tempo_is() {
     let mut t = tried();
     t.note(); // in a clip of ten bars
+    // Bars that go round keep it playing after its end.
+    let (from, to) = (Ticks(0), Ticks(8 * 3_840));
+    let round = vec![Act::Loop(Loops::These { from, to })];
+    t.stage.cue("loop", round, person().at(When::Now)).unwrap();
     let bar = |n: i64| Value::Time(Ticks((n - 1) * 3_840));
     let to = |to: Option<Value>| match to {
         Some(to) => vec![Step::set(Id::SONG, "end", to)],

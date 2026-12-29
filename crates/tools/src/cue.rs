@@ -587,7 +587,10 @@ pub fn news(call: &mut Call) -> String {
 }
 
 fn came_to_its_end(stage: &Stage, at: Ticks) -> String {
-    let place = Bars::of_song(stage.sound()).place(at);
+    let bars = Bars::of_song(stage.sound());
+    let place = bars.place(at);
+    // Nearly always it's a bar line, and then the number of the bar is enough.
+    let place = place.strip_suffix("|1").unwrap_or(&place);
     match stage.now().song == at {
         true => format!("The song came to its end and stands at {place}."),
         // Somebody has gone elsewhere since.
@@ -601,11 +604,7 @@ fn wont_happen(numbers: &[u64], why: &str, then: [&str; 2]) -> Option<String> {
     let (last, others) = numbers.split_last()?;
     let (which, it, then) = match others {
         [] => (last.clone(), "it", then[0]),
-        _ => (
-            format!("{} and {last}", others.join(", ")),
-            "they",
-            then[1],
-        ),
+        _ => (format!("{} and {last}", others.join(", ")), "they", then[1]),
     };
     Some(format!(
         "{which} won't happen: while {it} waited, {why}. {then}."

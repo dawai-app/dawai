@@ -165,43 +165,6 @@ fn each_track_says_which_notes_it_plays_there() {
     }
 }
 
-/// Noise that's in no Notes box, so no note ever ends it. There's no clip either, which makes this quick.
-#[test]
-fn a_song_that_never_goes_quiet_is_stopped_and_says_so() {
-    let mut open = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
-    let went = open.to_render().run(|_| {}).unwrap();
-    assert_eq!(went.samples, 2 * RATE as usize);
-    assert!(!went.still_sounding);
-    let mute = open.stage().song().records().own_node(Id::MAIN, Part::Mute);
-    let (noise, cable) =
-        open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
-    let node: [(&str, Value); 4] = [
-        ("in", Id::MAIN.into()),
-        ("is", "noise".into()),
-        ("name", "Wind".into()),
-        ("on", true.into()),
-    ];
-    let ends: [(&str, Value); 3] = [
-        ("from", noise.into()),
-        ("to", mute.unwrap().into()),
-        ("into", "sound".into()),
-    ];
-    let steps = vec![Step::make(noise, node), Step::make(cable, ends)];
-    let by = By::new(&Who::new("p1"), 0, 1);
-    open.edit(steps, Ask::person(by)).unwrap();
-    let mut sound = vec![];
-    let went = open.to_render().run(|piece| sound.extend_from_slice(piece));
-    let went = went.unwrap();
-    assert!(went.still_sounding);
-    assert_eq!(went.samples, 30 * RATE as usize);
-    assert_eq!(sound.last(), Some(&[0.0; 2]));
-    assert!(
-        sound[sound.len() - 4_800..]
-            .iter()
-            .any(|x| x[0].abs() > 0.01)
-    );
-}
-
 #[test]
 fn what_makes_no_sense_is_refused() {
     let open = open();

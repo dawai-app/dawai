@@ -117,11 +117,15 @@ fn put(song: &mut Song, to: ClipAt, (repeats, from): (i64, i64), inside: Vec<New
 const RELEASE_MS: f64 = 1.0;
 const RELEASE: i64 = (RELEASE_MS as usize * 48).div_ceil(TICK) as i64;
 
+/// Behind everything in here. A song stops at its end, and a jam goes on past its last clip.
+const FAR: Ticks = Ticks(1_000 * BAR);
+
 /// Two tracks that say what they play, and nothing else.
 fn two_tracks() -> (Song, [Id; 2]) {
     let mut song = Song::new(translator::nodes());
     let tempo = song.records().of(Kind::Tempo).next().unwrap().0;
-    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0)]);
+    let end = Step::set(Id::SONG, "end", FAR);
+    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0), end]);
     let tracks = [false, true].map(|right| {
         let (track, mut steps) = song.new_track(["One", "Two"][usize::from(right)], 1, 1.0);
         edit(&mut song, std::mem::take(&mut steps));
@@ -296,7 +300,7 @@ impl Jam {
     /// Plays on by so many ticks. Where the song doesn't go straight on, those few ticks aren't written down.
     fn goes(&mut self, ticks: i64) {
         for _ in 0..ticks / STEP {
-            // Past its last clip a song stops by itself, and more so here, where everything is under -60 dB. The jam goes on.
+            // At an end that's nearer than usual it has stopped. The jam goes on.
             if link::Dawai::playback(&self.open).stopped.is_some() {
                 self.plays();
             }
@@ -353,12 +357,8 @@ impl Jam {
 
 /// The notes that a song plays from here on, for so many ticks.
 fn plays_from(mut song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
-    // Its end is far behind all of that, or it would stop by itself in there and begin again.
     if song.records().set_end().is_none() {
-        edit(
-            &mut song,
-            vec![Step::set(Id::SONG, "end", Ticks(1_000 * BAR))],
-        );
+        edit(&mut song, vec![Step::set(Id::SONG, "end", FAR)]);
     }
     let mut jam = Jam::new(song);
     link::Dawai::jump(&mut jam.open, at, by()).unwrap();
@@ -830,15 +830,16 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     (jam, tracks, dice)
 }
 
-/// In one jam of five the song has an end that's set, which moves now and then.
+/// In one jam of five the song's end is where the jam gets to, and moves now and then.
 fn has_an_end(seed: u64) -> bool {
     seed % 5 == 4
 }
 
-/// Somewhere that a jam comes to, or none.
+/// Somewhere that a jam comes to, or far behind it. Never none: then it would be where the last clip ends, and a keep after that
+/// would move it, so the press would be heard.
 fn another_end(dice: &mut Dice) -> Step {
     match dice.one_in(5) {
-        true => Step::clear(Id::SONG, "end"),
+        true => Step::set(Id::SONG, "end", FAR),
         false => Step::set(Id::SONG, "end", Ticks(480 * dice.whole(2, 48))),
     }
 }

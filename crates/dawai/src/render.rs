@@ -301,13 +301,7 @@ impl Render {
         let (begins, from, ends, tracks, only) = match self.what {
             What::Song => {
                 let end = sample(self.song.ends_at().unwrap_or_default()) as usize;
-                (
-                    Ticks(0),
-                    Ticks(0),
-                    Ends::faded(end, rate),
-                    vec![],
-                    &[][..],
-                )
+                (Ticks(0), Ticks(0), Ends::faded(end, rate), vec![], &[][..])
             }
             What::Bars {
                 from,

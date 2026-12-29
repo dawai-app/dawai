@@ -50,8 +50,8 @@ function Numbers({ song, done, state, selected, onShow, set }: { song: Song; don
   // Why is only said of the end: it was set for the whole song, and is easily forgotten.
   const silent = (d: Done) => {
     const all = d.found.tracks.filter((t) => t.silent), late = all.filter((t) => t.silent === "after_the_end");
-    if (all.length > 1 && late.length === all.length) return `${and(all.map((t) => name(t.id)))} (${all.length > 2 ? "all" : "both"} after the song’s end)`;
-    return and(all.map((t) => (t.silent === "after_the_end" ? `${name(t.id)} (after the song’s end)` : name(t.id)))) || "none";
+    if (all.length > 1 && late.length === all.length) return `${and(all.map((t) => name(t.id)))} (${all.length > 2 ? "all" : "both"} after the end marker)`;
+    return and(all.map((t) => (t.silent === "after_the_end" ? `${name(t.id)} (after the end marker)` : name(t.id)))) || "none";
   };
   const of = (d: Done | undefined): MeasuredTrack | undefined => d?.found.tracks.find((t) => t.id === selected);
   const own = of(done), bars = done.bars.first === done.bars.last ? `bar ${done.bars.first}` : `bars ${done.bars.first}–${done.bars.last}`;
