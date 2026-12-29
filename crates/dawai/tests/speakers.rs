@@ -989,7 +989,7 @@ fn a_person_at_the_window_changes_nothing_while_the_song_plays() {
             })
             .unwrap()
             .unwrap();
-        does(&mut window, json!({"is": "play"}));
+        does(&mut window, json!({"is": "play", "going_on": true}));
         ask(&device, 24_000);
         is_here(&mut window);
         for _ in 0..30 {

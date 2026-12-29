@@ -83,7 +83,7 @@ Play begins at a point that a person chooses, wherever the song last stopped (#2
 - **Only a person moves it.** That never moves the song. A person who chooses bars to go round puts it at the first of them, and an agent's loop leaves it alone.
 - **Play without a place begins there,** and with a place it begins at that place and leaves the marker alone. In one cue with a loop it begins at the loop's start. Going on from where the song stopped is Play with that place: a window's `play` with `going_on`.
 - **If the song would stop at the marker right away, Play begins at the song's start:** the marker is at the end or after it, and nothing keeps the song going there. Going on from the end goes to the marker.
-- **It goes along with its music when bars are put in or taken out before it,** by the loop's rule, and undo puts it back. At the song's start it stays there, whatever is put in front.
+- **It goes along with its music when bars are put in or taken out before it,** by the loop's rule, and undo puts it back unless a person has moved it since. At the song's start it stays there, whatever is put in front.
 - **Clips that are launched begin at their top with it,** on the same sample, as a launch by whoever pressed Play. A setting that somebody has moved since the launch stays as it is, and no player is started anew. Going on leaves the clips where they were.
 - **What waits goes on waiting,** and echoes ring on over Play.
 - While the song stands still, the next 8 bars are counted from where Play would begin, and `hear` without `bars` gives what it would play.

@@ -542,6 +542,24 @@ fn the_music_stays() {
     assert!(is_enough, "{counts:?}");
 }
 
+/// A place that a person has chosen since isn't taken away by an undo, not even if the edit had moved the marker right there.
+#[test]
+fn an_undo_leaves_the_marker_where_a_person_has_put_it_since() {
+    for puts in [false, true] {
+        let mut stage = looping(5, 8, 5, 0);
+        stage.moves_the_play_marker(start(7));
+        let asked = moves(&mut stage, 6, -2, person());
+        assert_eq!(stage.play_marker(), start(6), "its music is gone");
+        if puts {
+            stage.moves_the_play_marker(start(6));
+        }
+        stage.undo(asked.number, person()).unwrap();
+        // The bar that was number 8 then is there now, and has its number back.
+        let is = if puts { 8 } else { 7 };
+        assert_eq!(stage.play_marker(), start(is), "{puts}");
+    }
+}
+
 /// Bars that agents were to put in, and that never went in, aren't taken out again by what undoes them. That lands because of a
 /// level, which a person has changed since and changed back.
 #[test]
