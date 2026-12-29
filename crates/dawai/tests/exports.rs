@@ -278,7 +278,7 @@ fn finder_is_not_asked_for_what_is_not_in_the_folder() {
 
 impl Desk {
     /// The first bar, into a folder in the test's own place that's picked for it.
-    fn into(&self, folder: &str, name: &str) -> (Export, Made) {
+    fn short_in(&self, folder: &str, name: &str) -> (Export, Made) {
         let picked = Picked::new(Some(self.place.at("")));
         let picks = picked.takes(PickFor::Exports, &self.place.at(folder));
         let (number, called) = picks.unwrap();
@@ -307,8 +307,8 @@ fn in_a_picked_folder_nothing_is_written_over_and_where_it_is_stays_unsaid() {
     let held = desk.hold();
     // One name in two folders is no reason for a number.
     let (ours, ours_made) = desk.short("Song");
-    let (first, one) = desk.into("Bounces", "Song");
-    let (second, two) = desk.into("Bounces", "Song");
+    let (first, one) = desk.short_in("Bounces", "Song");
+    let (second, two) = desk.short_in("Bounces", "Song");
     fs::write(desk.place.at("Bounces/Song 2.wav"), "someone's too").unwrap();
     drop(held);
     assert_eq!(done(&ours, &ours_made).file, desk.folder().join("Song.wav"));
@@ -334,7 +334,7 @@ fn a_picked_folder_that_is_gone_is_never_made_again() {
     let desk = Desk::new();
     fs::create_dir(desk.place.at("Bounces")).unwrap();
     let held = desk.hold();
-    let (export, _) = desk.into("Bounces", "Song");
+    let (export, _) = desk.short_in("Bounces", "Song");
     fs::remove_dir(desk.place.at("Bounces")).unwrap();
     drop(held);
     let why = "the chosen folder isn't there any more";
@@ -347,7 +347,7 @@ fn nothing_goes_through_a_link_where_a_picked_folder_was() {
     let desk = Desk::new();
     fs::create_dir(desk.place.at("Bounces")).unwrap();
     let held = desk.hold();
-    let (waits, _) = desk.into("Bounces", "Song");
+    let (waits, _) = desk.short_in("Bounces", "Song");
     fs::rename(desk.place.at("Bounces"), desk.place.at("Elsewhere")).unwrap();
     symlink(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
     drop(held);
@@ -358,7 +358,7 @@ fn nothing_goes_through_a_link_where_a_picked_folder_was() {
     // Nor is Finder sent through one.
     fs::remove_file(desk.place.at("Bounces")).unwrap();
     fs::rename(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
-    let (export, _made) = desk.into("Bounces", "Song");
+    let (export, _made) = desk.short_in("Bounces", "Song");
     assert_eq!(ended(&export), HowItIs::Done(says("made")));
     fs::rename(desk.place.at("Bounces"), desk.place.at("Elsewhere")).unwrap();
     symlink(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
