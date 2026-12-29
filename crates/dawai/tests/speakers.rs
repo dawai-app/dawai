@@ -200,6 +200,9 @@ fn every_whole_bar_that_plays_counts_as_played_for_an_agent() {
                 open.wake();
             }
         };
+        // Or it would stop by itself, two seconds after its two bars.
+        let end = Step::set(song::Id::SONG, "end", Ticks::from_quarters(400.0));
+        open.edit(vec![end], Ask::person(agent())).unwrap();
         let name = Step::set(song::Id::SONG, "name", "Later");
         let asked = open.edit(vec![name], Ask::person(agent())).unwrap();
         let number = asked.unwrap().number;

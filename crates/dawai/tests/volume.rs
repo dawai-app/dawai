@@ -3,9 +3,12 @@ use common::Pretend;
 use dawai::{Moves, OpenSong, Owner, test_song};
 use mac::{Out, Speakers};
 use serde_json::{Value, json};
+use song::{By, Id, Step, Who};
+use stage::Ask;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
+use time::Ticks;
 use window::Window;
 
 #[path = "../../mac/tests/common/mod.rs"]
@@ -215,6 +218,13 @@ fn how_loud_it_has_been_is_the_song_itself_and_never_a_guess() {
     let song = rendered();
     let it = started(usual());
     let (mut window, _) = it.window();
+    let goes_on = |open: &mut OpenSong| {
+        // Or it would stop by itself.
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        open.edit(vec![end], person).unwrap();
+    };
+    it.owner.ask(goes_on).unwrap();
     turns(&mut window, json!("off"));
     it.ask(4_800);
     asks(&mut window, json!({"is": "play"}));

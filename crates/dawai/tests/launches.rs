@@ -323,7 +323,10 @@ fn an_edit_just_before_a_launch_comes_on_its_own_moment() {
 
 #[test]
 fn what_is_stopped_or_given_back_leaves_no_note_behind() {
-    let song = a_song(8);
+    let mut song = a_song(8);
+    // Or it would stop by itself.
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+    edit(&mut song, vec![end]);
     let (grid, clips) = with_a_row(&song);
     let [mut open, mut alone] = [&grid, &grid].map(open);
     for each in [&mut open, &mut alone] {

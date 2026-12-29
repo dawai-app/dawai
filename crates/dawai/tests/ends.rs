@@ -258,7 +258,9 @@ fn a_clip_put_further_on_moves_the_end_and_one_behind_does_not() {
     let moved = Step::set(clip(&open), "at", Ticks(9 * 3_840));
     open.edit(vec![moved], person()).unwrap();
     let stopped = ends(&mut open) + 2.5 * BAR;
-    assert!(stopped > 11.0 * BAR + 1.8, "{stopped}");
+    // Its last note is over a little before that, and two quiet seconds are counted from there.
+    let end = 11.0 * BAR;
+    assert!((end..end + 2.2).contains(&stopped), "{stopped}");
 
     let moved = Step::set(clip(&open), "at", Ticks(0));
     open.edit(vec![moved], person()).unwrap();
@@ -376,7 +378,7 @@ fn a_window_and_an_agent_are_told_that_it_ended() {
         (&now["playing"], &now["stopped"], &now["stopped_by"]),
         (&json!(false), &json!("ended"), &Json::Null)
     );
-    assert_eq!(now["place"]["at"], 0);
+    assert_eq!(now["place"]["at"], 0.0);
     let told = "The song ended and stands at 1|1 again.\n\n";
     let said = agent.does("look", json!({}));
     assert!(said.starts_with(told), "{said}");
