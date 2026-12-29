@@ -423,6 +423,9 @@ fn a_person_exports_into_a_folder_they_picked_and_nobody_hears_where_it_is() {
     let place = Place::new();
     let mut dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
+    // The first song is two minutes long, and the agent exports all of what's open.
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
     fern.does("edit", line(1));
     fs::create_dir(place.at("Bounces")).unwrap();
     let secret = app_secret(&place.at("data"));
