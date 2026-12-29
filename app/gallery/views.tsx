@@ -421,7 +421,7 @@ const SAID: Record<string, Said | Said[]> = {
   // Several at once: two that may fold, one about something that failed, and the newest.
   several: [
     { id: "ringing", stays: true, folds: true, text: "Chords is still ringing.", actions: [{ name: "Silence it", onPress: () => {} }] },
-    { id: "stopped", stays: true, folds: true, text: "Moss stopped the music. If an agent starts it again, you’ll hear it.", actions: [{ name: "Stay quiet", onPress: () => {} }] },
+    { id: "music", stays: true, folds: true, text: "Moss stopped the music." },
     { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
     { id: "added sound", text: "Vox now plays Chant.", actions: [UNDO] },
   ],
