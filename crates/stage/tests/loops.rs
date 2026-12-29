@@ -148,6 +148,21 @@ fn a_jump_leaves_it_on_wherever_it_goes() {
     assert_eq!(now(&stage).0.floor(), 1.0);
 }
 
+/// The moment `loop` goes by what goes round now, and not by bars that the song only plays towards.
+#[test]
+fn a_loop_that_the_song_still_comes_to_doesnt_count_for_the_moment_loop() {
+    let mut stage = playing(6);
+    loops(&mut stage, bars(6, 7), person());
+    stage.jump(start(3));
+    stage.play_to(100);
+    // So it's the next of every four bars.
+    let top = edit(&mut stage, agent(When::Loop));
+    assert_eq!(lands(&stage, &top), Some((start(5).0, 2 * SAMPLES)));
+    stage.play_to(3 * SAMPLES + 100);
+    let top = edit(&mut stage, agent(When::Loop));
+    assert_eq!(lands(&stage, &top), Some((start(6).0, 5 * SAMPLES)));
+}
+
 #[test]
 fn from_before_it_the_song_plays_into_it_and_goes_round() {
     let mut stage = playing(5);

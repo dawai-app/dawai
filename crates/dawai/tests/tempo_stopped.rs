@@ -156,9 +156,9 @@ fn a_typed_tempo_and_its_undo_are_heard_too() {
     rings_at(&mut open, 60.0);
 }
 
-/// What rings came from before a jump, and an agent's own things wait for Play.
+/// What rings came from before a jump, and an agent's ramp waits for Play. Its edit is heard, as a person's is.
 #[test]
-fn a_jump_and_an_agent_change_nothing_that_rings() {
+fn a_jump_and_an_agents_ramp_change_nothing_that_rings() {
     let mut open = stopped();
     let id = open.make_steps(|song| song.new_id(Kind::Tempo));
     let there = [
@@ -181,7 +181,7 @@ fn a_jump_and_an_agent_change_nothing_that_rings() {
     types(&mut open, 130.0, an_agents());
     assert_eq!(open.stage().tempo(), 130.0);
     open.ramps_the_tempo(75.0, Long::Bars(1), &agent());
-    rings_at(&mut open, OWN);
+    rings_at(&mut open, 130.0);
     open.turns_the_tempo(60.0, &hand());
     open.lets_go_of_the_tempo(&hand());
     assert!(open.gives_the_tempo_back(&agent()));

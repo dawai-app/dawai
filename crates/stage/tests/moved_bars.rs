@@ -241,7 +241,7 @@ fn a_song_outside_the_loop_keeps_its_number_and_the_loop_stays_on() {
     // Where the song is, where bars go in or out, and the loop after that. It was bars 5 to 8.
     for (bar, at, count, first, last) in [
         (3, 1, 4, 9, 12),
-        (12, 1, 4, 9, 12),
+        (14, 1, 4, 9, 12),
         (12, 6, 2, 5, 10),
         (12, 6, -2, 5, 6),
         (2, 4, 1, 6, 9),

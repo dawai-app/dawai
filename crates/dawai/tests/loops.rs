@@ -101,18 +101,23 @@ fn from_outside_it_jumps_on_the_next_bar_line() {
 /// as one with no loop, and the loop stays on.
 #[test]
 fn from_before_it_the_song_plays_into_it_and_a_jump_past_it_leaves_it_on() {
-    let mut early = open();
-    let two = bars(&early, 3, 4);
-    early.cue("loop", two.clone(), person()).unwrap();
+    // The song has two bars with something in them, and plays on after those.
+    let [mut early, mut late] = [(); 2].map(|()| {
+        let mut open = open();
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+        open.edit(vec![end], person()).unwrap();
+        open
+    });
+    let second = bars(&early, 2, 2);
+    early.cue("loop", second.clone(), person()).unwrap();
     assert_eq!(early.sounding().at, Ticks(0));
     early.play().unwrap();
-    let mut late = open();
     late.play().unwrap();
-    let first = sample(&late, bar(&late, 3)) + 5_000;
+    let first = sample(&late, bar(&late, 2)) + 5_000;
     let mut sound = played(&mut late, first);
-    late.cue("loop", two, person()).unwrap();
-    // Bars 1 to 4, and then twice more round.
-    let all = 2 * sample(&late, bar(&late, 5));
+    late.cue("loop", second, person()).unwrap();
+    // Bars 1 and 2, and then bar 2 three times more.
+    let all = sample(&late, bar(&late, 6));
     sound.extend(played(&mut late, all - first));
     let heard = played(&mut early, all);
     assert!(heard[first..].iter().any(|x| x[0].abs() > 0.05));
@@ -283,6 +288,8 @@ fn moved_and_not(set_up: impl Fn(&mut OpenSong)) -> Heard {
         }
         let two = bars(&open, first, first + 1);
         open.cue("loop", two, person()).unwrap();
+        let begins = bar(&open, first);
+        open.jump(begins).unwrap();
         set_up(&mut open);
         open.play().unwrap();
         open
