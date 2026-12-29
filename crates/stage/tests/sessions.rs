@@ -3053,7 +3053,9 @@ impl Session {
     /// take the bars away from under the song.
     fn at_the_loops_end(&mut self, (start, end): (Ticks, Ticks), counts: &mut Counts) {
         self.goes(Ticks(end.0 - 32));
-        self.is_free = !self.stage.is_playing();
+        // If the loop's bars have moved away already, what goes round are the old ones, and this is a jump past the loop.
+        let is_in = self.stage.course().goes_round() == Some((start, end));
+        self.is_free = !is_in || !self.stage.is_playing();
         if self.dice.one_in(2) {
             let bar = self.stage.time_map().bar_beat(start).bar;
             let ask = Ask::agent(By::new(&self.people[1], 0, 1)).at(When::AtBar(bar));
