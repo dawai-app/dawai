@@ -35,25 +35,25 @@ test("a compressor says how far it turns down: on its picture, in the bar at the
   const comp = await id(page, "Compressor");
   await watched(page, comp);
   await name(page, "Compressor").hover();
-  await bar(page, "CompressorGain reduction 0 dB"); // nothing has played
+  await bar(page, "Compressor, CompressorGain reduction 0 dB"); // nothing has played
 
   await says(page, { [comp]: { turned_down: [0.4, 12] } });
-  await bar(page, "CompressorGain reduction −12.0 dB");
+  await bar(page, "Compressor, CompressorGain reduction −12.0 dB");
   await cut(page, "Compressor", [0.48, 0.52]); // 12 of 24 dB, from the right
   const at = await device(page, "Compressor").locator(".device-picture").evaluate((p) => { const a = p.getBoundingClientRect(), b = p.querySelector(".turns-down")!.getBoundingClientRect(); return [a.right - b.right, b.top - a.top]; });
   assert.ok(Math.abs(at[0]!) < 1 && Math.abs(at[1]!) < 1, `at the top right: ${at}`);
   await says(page); // without the field it all stays
-  await bar(page, "CompressorGain reduction −12.0 dB");
+  await bar(page, "Compressor, CompressorGain reduction −12.0 dB");
 
   // The keyboard hears it once, when it arrives.
   await name(page, "Compressor").focus();
   const heard = await name(page, "Compressor").getAttribute("aria-description");
   await says(page, { [comp]: { turned_down: [1, 3] } });
-  await bar(page, "CompressorGain reduction −3.0 dB");
+  await bar(page, "Compressor, CompressorGain reduction −3.0 dB");
   assert.equal(await name(page, "Compressor").getAttribute("aria-description"), heard);
 
   await says(page, {}); // at rest
-  await bar(page, "CompressorGain reduction 0 dB");
+  await bar(page, "Compressor, CompressorGain reduction 0 dB");
   await cut(page, "Compressor", [0, 0.001]);
 
   await name(page, "Compressor").dblclick();
@@ -74,10 +74,10 @@ test("a gate is open or closed, a limiter shows the most, and one that's off say
   await watched(page, gate);
   await watched(page, limiter);
   await name(page, "Gate").hover();
-  await bar(page, "GateClosed");
+  await bar(page, "Gate, GateClosed");
   await cut(page, "Gate", [0.98, 1]);
   await says(page, { [gate]: { shut: [10, 100] }, [limiter]: { turned_down: [0, 6] } }); // open for part of the time
-  await bar(page, "GateOpen");
+  await bar(page, "Gate, GateOpen");
   await cut(page, "Gate", [0.08, 0.12]);
   await cut(page, "Limiter", [0.23, 0.27]);
 
