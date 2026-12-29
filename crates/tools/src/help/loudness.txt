@@ -11,8 +11,11 @@ Nothing in the song changes until you set it: {"set": {"main/limiter.push": "+5.
 
 Use all the bars you want to be that loud. A quiet part by itself needs more push than the whole song.
 
-If all of the bars don't fit, try a push yourself and look at the loudness. Change it by what's missing, and try again:
+With `aim` the bars are played about six times over, so only a sixth as many fit in one call. If they don't all fit, don't set the push of some of them. Ask for all of them without `aim`, then try a push in `steps`, change it by what the loudness is short of the aim, and try again. The limiter holds back more the harder it's pushed, so it can take a few tries:
 
+hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "bars": "1-2", "steps": [{"set": {"main/limiter.push": "+5 dB"}}]}
+
+If they don't all fit even without `aim`, measure them in parts, every part with the same push. The loudness of all of them is the average of the parts' power, not of their numbers, each counted by how many bars it has: 10·log10 of the average of 10^(L/10). Two parts as long as each other at -12 and -8 LUFS make -9.6 LUFS. It's close, not exact.
 
 Setting it makes everything louder or quieter at once. If the person is listening, tell them first.

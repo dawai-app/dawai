@@ -26,6 +26,7 @@ mod racks;
 mod saved;
 mod sections;
 mod shape;
+mod taken_out;
 mod tempo;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.

@@ -630,8 +630,8 @@ export interface Moved { set: Id; field: string; now: Value; by: string; does: "
  *  shown that nobody heard. If nothing in the song changed, it comes before the answer, like the others. */
 export interface MovedNow { is: "moved"; moved: Moved[] }
 /** A setting that a hand, a ramp or a player has taken from the song, and that `give_back` gives back. `back`: what it then goes
- *  by, a curve or the value in the song. A hand's turn of a setting without a curve is in the song, so it isn't here. `on`: the
- *  hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped.
+ *  by, a curve or the value in the song. A hand's turn of a setting without a curve is in the song, so it isn't here, unless
+ *  someone has set another value since. `on`: the hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped.
  *  `player`: the one that still moves it, also while the song is paused or its loop is late. Without it, a player left it there.
  *  `file`: an exported file sounds different from what's heard now, because it follows the automation, or has the value in the
  *  song. A curve that's only in clips of the grid is in no file, so this can be "song" where `back` is "curve". `comes_back`: its

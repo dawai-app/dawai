@@ -127,8 +127,10 @@ fn one_change(room: &Room, names: &Names, change: &Change) -> String {
     };
     let text = format!("#{} {who}: {title}", change.number);
     let mut text = shortened(&text, ONE_TITLE);
-    // With one line, dawai's own title says the same.
-    if change.by.title.is_some() || lines.len() > 1 {
+    // With one line, dawai's own title says the same. But an undo's is about what it undid, in words for people. If the line has a
+    // name and a value that `edit` takes, that's said too.
+    let undo_set_it = !change.undoes.is_empty() && lines != change.lines;
+    if change.by.title.is_some() || lines.len() > 1 || undo_set_it {
         for (n, line) in lines.iter().enumerate() {
             let left = lines.len() - n;
             if text.chars().count() + line.chars().count() > ONE_CHANGE {

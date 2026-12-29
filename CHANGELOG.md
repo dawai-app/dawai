@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- An agent's `hear` on a long song says how to fit it, and can try a push on all the bars at once. ([#2081](https://github.com/dawai-app/dawai/pull/2081))
+- An agent's reply says when a knob was moved by hand while playing, and the exported file says so too. ([#2075](https://github.com/dawai-app/dawai/pull/2075))
+- An agent can't quietly bring back a note or a point that a person took away, without having seen it; it's refused once and says who took it away. ([#2079](https://github.com/dawai-app/dawai/pull/2079))
+- History says sends, pans, levels and single devices in plain words: "added a send from Kick to Drums", "moved Drums from Bass to Track 1". ([#2078](https://github.com/dawai-app/dawai/pull/2078))
+- For building dawai: a new ticket goes under an open epic at once, and the board now lists every open ticket. Words in AGENTS.md only. ([#2072](https://github.com/dawai-app/dawai/pull/2072))
 - A compressor's or limiter's gain reduction number falls with its bar, on its panel, its picture and the bottom bar, and the meter's empty track is easier to see. ([#2068](https://github.com/dawai-app/dawai/pull/2068))
 - A device in Sound says what it is on a small line under its name, such as "Rack" or "Send". ([#2055](https://github.com/dawai-app/dawai/pull/2055))
 - Last polish of the window: Pinned's short macro names sit at the left of their button, "+ Add" for Master is dim in the mixer, and the browser's search and categories stay put when the list scrolls. ([#2058](https://github.com/dawai-app/dawai/pull/2058))
