@@ -2,6 +2,11 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-29
+
+- A compressor, limiter or gate shows how far it turns the sound down: a meter in its panel, a thin bar on its small picture, and the number on the bottom bar. "Gate" says Open or Closed. ([#2046](https://github.com/dawai-app/dawai/pull/2046))
+- The browser is polished: a saved rack's name is cut last, its row has no "Use" (it's in the menu), and a folder's "Look again" fits a narrow window. ([#2040](https://github.com/dawai-app/dawai/pull/2040))
+
 ## 2026-12-28
 
 - An agent can save a rack of the song to the browser, where every song can use it. It only adds a new one; it can't rename, replace or remove one. ([#2027](https://github.com/dawai-app/dawai/pull/2027))
