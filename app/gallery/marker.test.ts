@@ -39,9 +39,11 @@ test("the bar numbers move the playhead and the marker, a click in a track only 
 
   // The flag says what it is, and the rest of the bar numbers says nothing.
   const box = (await ruler.boundingBox())!;
-  await page.mouse.move(box.x + 602, box.y + box.height - 4);
-  await page.locator('.ruler-strip[data-hint="Play starts here."]').waitFor();
-  await page.mouse.move(box.x + 602, box.y + 28);
+  // Along the foot, until the pointer is on it: the flag stands at the grid line the click went to.
+  let x = 620;
+  while (x > 500 && !(await ruler.getAttribute("data-hint"))) await page.mouse.move(box.x + (x -= 4), box.y + box.height - 4);
+  assert.equal(await ruler.getAttribute("data-hint"), "Play starts here.");
+  await page.mouse.move(box.x + x, box.y + 28);
   await page.locator(".ruler-strip:not([data-hint])").waitFor();
 
   await page.keyboard.press("Space");
