@@ -3,7 +3,6 @@ use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
 use crate::performing::OnTracks;
-use crate::played::Sounds;
 use crate::players::{Expected, Players, Turned, Were};
 use crate::recording::Recorder;
 use crate::taken::Taken;
@@ -58,8 +57,6 @@ pub struct Stage {
     pub(crate) players: Players,
     pub(crate) turned_on: AllTurnedOn,
     pub(crate) log: Log,
-    /// When the sound went on and off, for as long as the log goes back.
-    pub(crate) sounds: Sounds,
     /// The newest change the song had when it was opened.
     pub(crate) opened_with: u64,
     /// The newest keeps, for swapping one for another.
@@ -202,7 +199,6 @@ impl Stage {
             players: Players::default(),
             turned_on: AllTurnedOn::default(),
             log: Log::new(),
-            sounds: Sounds::default(),
             opened_with: newest.unwrap_or(0),
             keeps: VecDeque::new(),
             recent: VecDeque::new(),

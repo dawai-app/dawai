@@ -25,7 +25,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   });
   return (
     <span className="place" role="timer" aria-label="Position">
-      <span ref={bars} className={"position" + (now.silent === undefined ? "" : " silent")} />
+      <span ref={bars} className="position" />
       <span ref={clock} className="clock" aria-hidden />
       <span ref={said} className="unseen" />
     </span>
@@ -47,7 +47,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
   useSteps(bar);
   return (<>
     <header className="topbar" ref={bar}>
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Unmute. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Shift Space also silences what rings." })}>{now.silent !== undefined ? "Unmute" : now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.playing && !notYet(act, "silence") && { title: "Shift Space also silences what rings." })}>{now.playing ? "Pause" : "Play"}</Button>
       {!none && goto && <GotoButtons song={song} now={now} act={act} trouble={trouble} goto={goto} />}
       {!none && <Position song={song} now={now} />}
       {!none && !notYet(act, "record") && <Recording on={!!song.recording} playing={now.playing} off={off} onPress={() => act.record(!song.recording)} />}
@@ -66,7 +66,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
       <span className="agent-icons">
         {act.connect && <Connect act={act} people={song.people} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />}
         {!none && <span className="autoback" {...switchedOff(off)}><AllBack off={song.off ?? []} onPress={act.allBack} /></span>}
-        <span className="stop-agents" {...switchedOff(off)}><StopAgents song={song} now={now} act={act} /></span>
+        <span className="stop-agents" {...switchedOff(off)}><StopAgents song={song} act={act} /></span>
       </span>
       {!none && <span className="sides">
         <span className="pins-button"><IconButton icon="macros" label="Pinned" word="Pinned" hint="Pinned: the macros (K)" count={song.macros.length} counted={song.macros.length ? `${song.macros.length} pinned` : undefined} pressed={pinned} onPress={() => onPinned(!pinned)} /></span>
@@ -137,9 +137,9 @@ function AllBack({ off, onPress }: { off: readonly string[]; onPress: () => void
 
 /** Dim while nothing of an agent's is waiting or running. It can still be pressed, and then says that: should something run
  *  that isn't seen here, it's stopped all the same. */
-function StopAgents({ song, now, act }: { song: Song; now: Now; act: Act }) {
+function StopAgents({ song, act }: { song: Song; act: Act }) {
   const agent = (who?: { shape: number }) => !!who && who.shape !== 0;
-  const busy = now.silent !== undefined || !!song.playerWaits?.length || song.coming.some((c) => !c.undone && agent(c.who)) || song.players.some((p) => agent(p.who)) || (!!song.tempoMoved?.ramp && agent(song.tempoMoved.who));
+  const busy = !!song.playerWaits?.length || song.coming.some((c) => !c.undone && agent(c.who)) || song.players.some((p) => agent(p.who)) || (!!song.tempoMoved?.ramp && agent(song.tempoMoved.who));
   return <IconButton icon="stop" label="Stop agents" tone={busy ? undefined : "rest"} hint={busy ? "(⌘.)" : "Nothing is waiting or running (⌘.)"} cannot={notYet(act, "stopAgents")} onPress={act.stopAgents} />;
 }
 /** How many bars Capture begins with. */

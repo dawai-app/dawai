@@ -173,7 +173,7 @@ export interface Asks {
   /** A clip of the grid plays round and round on its track, in place of what the track played, or every clip of a row does.
    *  While the song plays it begins on the next bar line, unless `when` says another moment. While nothing plays it starts the
    *  music, from the start of the bar the song stands in, or of the bars that go round if that's later. That counts as the
-   *  person's Play, so it's heard. If the song plays with the sound off, the sound comes on at once. */
+   *  person's Play. */
   launch: ({ clip: Id } | { row: Id }) & { when?: Moment };
   /** A track plays nothing, neither its timeline nor a clip, or `all` of them do. On the next bar line while the song plays,
    *  unless `when` says another moment, and at once while nothing plays. The music goes on: `pause` stops that. */
@@ -217,7 +217,7 @@ export interface Asks {
   /** A person presses a key: this note is heard now through its track, also while the song is stopped, which then stays where it is. It's
    *  never in the song, the log or undo. `pitch` is 0 to 127, where 60 is middle C, and `velocity` 1 to 127. `note` is a whole number of the window's own.
    *  It's held until `let_go_note` with that number, until the person pauses, or for 30 seconds at most, and dawai lets go by itself for a window that goes away.
-   *  The answer has `silent` if it's known that nobody hears it. Refused while the song plays with its sound off: "Unmute" comes first. */
+   *  The answer has `silent` if it's known that nobody hears it. */
   try_note: { track: Id; pitch: number; velocity: number; note: number };
   /** The same through a sound that isn't in the song: `sound` is an id from the list that `add_sound` takes, or `sample` a recording of
    *  the song's, or one slice of it, which plays up to the next cut, or `in_folder` a sound in a folder that a person picked, by the
@@ -262,6 +262,9 @@ export interface Asks {
   /** The search agents have. `for` is what was typed, 80 characters at most. Without `kind` it's for everything. The answer
    *  has at most 50 instruments (`sound`s among them), 50 effects, 50 samples and 50 of the rest. */
   find: { for: string; kind?: FoundKind };
+  /** Older lines for History than those in `whole`: the newest 200 from before the change `before`, which is the oldest that the
+   *  window has, or the newest there are without it. With `who`, by their id, only theirs. The answer has them in `older`. */
+  older: { before?: number; who?: string };
   /** What a Keep would do. Nothing changes, and no number is used. */
   would_keep: Keeping;
   /** Makes clips of the bars that were heard. It's one edit, answered like one. */
@@ -271,11 +274,13 @@ export interface Asks {
    *  those notes already, and it only stopped. Refused if it isn't on a clip, or hasn't finished a loop. */
   keep_notes: { player: Id };
   /** A WAV file of the song, or a folder with a file for each track (`stems`), made as agents' `export` makes it: into
-   *  `Exports` in the songs folder, never over anything that's there: if its name is taken it gets a number. `bars`: by their
+   *  `Exports` in the songs folder, or into `folder`, the number of one that was picked for exports. Never over anything that's there: if its name is taken it gets a number. `bars`: by their
    *  numbers, all of the last one too, and without it the whole song. Without `name` it's called after the song. The answer
    *  comes once it's taken on, and has its `export`, which is in `exports` by then. If it's refused because of the name or the
-   *  bars, `field` says so. One at a time for each window, until it's answered. */
-  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true };
+   *  bars, `field` says so. If dawai doesn't know the folder, such as after it was started again, `why` is `not_there` and `field`
+   *  is "folder". One that's gone, full or not allowed is no refusal: the export fails, in `exports`. dawai never makes a picked
+   *  folder. One at a time for each window, until it's answered. */
+  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true; folder?: number };
   /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
    *  as it is, and that's no refusal: `exports` says how it ended. One that isn't in `exports` is refused with `not_there`. */
   cancel_export: { export: number };
@@ -486,11 +491,9 @@ export interface Looping {
 export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
- *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
- *  "Unmute", since they last paused. And `by`: who started it last, or turned its sound on, if that's known. While
- *  nothing plays, `would_be_heard`: if an agent starts it, it's heard, because the person had pressed Play. And `stopped_by`: the
- *  agent that stopped it, if that's known. */
-export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }
+ *  `heard`: it comes out of the speakers. That's so while it plays, whoever started it, unless dawai is muted or has no sound device.
+ *  `by`: who started it, while it plays, if that's known. `stopped_by`: the agent that stopped it, while it stands still because of that. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; by?: string; stopped_by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 /** What's wrong with a song that's open all the same. The window has the words. `end_lost`: the last changes are missing. `after`:
@@ -555,6 +558,15 @@ export interface Whole {
   gone?: Partial<Record<Id, string>>;
   answers: (Answer | Refused)[];
 }
+/** Some lines of History, oldest first: 200 at most, and at most 1 MB unless one alone is longer. `happened` and `gone` are as in
+ *  `whole`, but for what's undone. An undo is no line here. Each line says itself how it is now, also if that's newer than all of
+ *  these: `undone` by which change and whose, or `redone` by which one. To undo that line again is to undo that one. Only an undo
+ *  of what's too old to be known is a line. A group is one line, at its newest change, so none is in two pages.
+ *
+ *  A window can have the undo or the redo of one of these as a line of its own, "undid: …", because it didn't have what that was
+ *  about. That one goes once these are here. `beside`: the lines that are no change and belong among these, of `who` only if that
+ *  was asked. One that the window has already can come again, with the same `id`. `more`: there are older ones. */
+export interface Older { happened: (NonNullable<Whole["happened"]>[number] & { undone?: { by: number; who: string }; redone?: number })[]; gone: Partial<Record<Id, string>>; beside: Beside[]; more?: true }
 /** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
  *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
@@ -704,7 +716,7 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 /** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
  *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
  *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
- *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  `people`. `bars`: when only some were asked for. Such a file loops: it's cut at the last bar line, without a tail. `folder`: what the folder is called that was picked for it, also if it fails, never where it is. Without it, it's `Exports`. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
  *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
  *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
  *  on the way, which is missing from there on. `off` and `moved`: the settings that sounded different from the file when it was
@@ -712,7 +724,7 @@ export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
  *  and has the song's own value for those in `moved`. `players`: the names of those that ran then and that it leaves out, but for
  *  what was kept. For stems, none of Master's. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
  *  it is left. */
-export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; off?: string[]; moved?: string[]; players?: string[] } & (
+export type Exporting = { export: number; name: string; by: string; by_name?: string; bars?: Bars; folder?: string; off?: string[]; moved?: string[]; players?: string[] } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
   | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
@@ -807,7 +819,7 @@ export interface NextNow { is: "next"; next: Next }
  *  then, in milliseconds since 1970, and the same goes for those.
  *  `instructions`: what an agent should read before it works here, to copy. `songs`: by name, and one is `open`.
  *  `stopped`: what `stop_agents` ended. `recorded`: what was recorded, once that goes off. `export`: the number of the one that `export` began, and `measuring` of what `measure` began. `found`: what a search gave, the best first, and `more` how many others there are that were left out. `keep`: what `would_keep` or `keep` found
- *  or did. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
+ *  or did. `older`: what `older` asked for. `sample`: what `make_sample` made, with its `notes`, sentences without a full stop.
  *  `saved`, `name`, `beside` and `without`: what came of `save_rack`. */
 export interface Answer {
   is: "answer";
@@ -831,6 +843,7 @@ export interface Answer {
   songs?: SongName[];
   found?: Found[];
   more?: number;
+  older?: Older;
   keep?: Kept;
   stopped?: Stopped;
   recorded?: Recorded[];
@@ -849,9 +862,9 @@ export type Silent = "no instrument" | "muted" | "not soloed" | "not loaded";
  *  There's none for a press with a `pitch`, one that was refused or is "not loaded", or a sound that's silent, and one that's lost with
  *  its connection or by a pause doesn't come again before the next press. */
 export interface WaveformNow { is: "waveform"; note: number; seconds: number; parts: number[] }
-/** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players, and whether the song
- *  stopped, because it played with the sound off. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
-export interface Stopped { cancelled: number; ramps: number; players: number; song: boolean; stays: number[] }
+/** What `stop_agents` ended: how many changes it cancelled, ramps (one on the tempo too) and players. The song
+ *  plays on. `stays`: the changes that still wait, because a person's needs them, or a later edit that isn't cancelled does. */
+export interface Stopped { cancelled: number; ramps: number; players: number; stays: number[] }
 export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
@@ -1014,13 +1027,13 @@ export type AboutRack = RackRead | NoFile | No;
 // A connection for a folder that a person picked in the Mac's own dialog. Only the Mac app has it, never the page: the secret is
 // `app_secret` in running.json, which no page is given, and dawai doesn't take it from one. The app says hello with the folder,
 // dawai answers once, and the connection closes. So it can do nothing else, and a window's or an agent's can't do this. The page
-// asks the app with `POST /pick`, and gets the number or why not, never where the folder is: see shell/program.ts.
+// asks the app with `POST /pick`, and gets the number and the name or why not, never where the folder is: see shell/program.ts.
 
 /** `for`: to look through for sounds, and then nothing is ever written there, or for exports. `path`: where it is on this Mac. */
 export interface HelloApp { is: "hello"; version: number; secret: string; picked: { for: PickFor; path: string } }
 export type PickFor = "browse" | "exports";
-/** `folder`: its number, good only for what it was picked for. One for exports is good until dawai stops. */
-export interface Picked { is: "picked"; folder: number }
+/** `folder`: its number, good only for what it was picked for. One for exports is good until dawai stops. `name`: what it's called. */
+export interface Picked { is: "picked"; folder: number; name: string }
 /** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
  *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's only for `exports`. */
 export type CantPick = "not_there" | "whole_disk" | "home" | "library" | "another_app";

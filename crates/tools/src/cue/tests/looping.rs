@@ -96,7 +96,7 @@ fn while_nothing_plays_it_is_done_at_once() {
     let said = song.cues(json!({"do": [{"loop": "bar 3"}, {"play": true}]}));
     assert_eq!(
         after_number(&said),
-        format!("is done. It plays from 3|1, and bar 3 goes round. {SILENT}")
+        format!("is done. It plays from 3|1, and bar 3 goes round. {HEARD}")
     );
 }
 

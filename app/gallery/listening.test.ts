@@ -100,12 +100,11 @@ test("it says why it isn't heard, and shutting the browser stops it", async () =
   await answered(page);
   assert.equal((await asked(page)).at(-1), "up");
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  // While an agent plays with the sound off, nothing is asked.
-  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
-  const before = await asked(page);
+  // While an agent plays the song too.
+  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
   await press(page, "Kick");
-  assert.deepEqual(await says(page), ["Unmute first"]);
-  assert.deepEqual(await asked(page), before);
+  await answered(page);
+  assert.equal((await asked(page)).at(-1), "kick");
   await clean(page);
   assert.deepEqual(faults, []);
 });

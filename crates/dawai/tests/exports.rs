@@ -2,10 +2,12 @@
 mod common;
 
 use common::{Place, until};
+use dawai::picked::Picked;
 use dawai::{
-    Export, Exported, Exports, HowItIs, Moves, OpenSong, RATE, Render, Rendered, Renders, ToExport,
-    What, test_song,
+    Export, Exported, Exports, Goes, HowItIs, Moves, OpenSong, RATE, Render, Rendered, Renders,
+    ToExport, What, test_song,
 };
+use link::PickFor;
 use song::{By, Id, Kind, Part, Step, Value, Who};
 use sound_files::{Format, SoundFile};
 use stage::Ask;
@@ -84,10 +86,21 @@ impl Desk {
         format: Format,
         bars: Vec<f64>,
     ) -> Result<(Export, Made), String> {
+        self.goes(Goes::InExports(self.songs()), name, render, format, bars)
+    }
+
+    fn goes(
+        &self,
+        goes: Goes,
+        name: &str,
+        render: Render,
+        format: Format,
+        bars: Vec<f64>,
+    ) -> Result<(Export, Made), String> {
         let (tell, told) = channel();
         let export = self.exports.begin(ToExport {
             render,
-            songs: self.songs(),
+            goes,
             name: name.into(),
             stems: None,
             format,
@@ -261,6 +274,96 @@ fn finder_is_not_asked_for_what_is_not_in_the_folder() {
     fs::create_dir(desk.folder()).unwrap();
     symlink(elsewhere.join("Song.wav"), &file).unwrap();
     assert_eq!(shows(&export), gone);
+}
+
+impl Desk {
+    /// The first bar, into a folder in the test's own place that's picked for it.
+    fn short_in(&self, folder: &str, name: &str) -> (Export, Made) {
+        let picked = Picked::new(Some(self.place.at("")));
+        let picks = picked.takes(PickFor::Exports, &self.place.at(folder));
+        let (number, called) = picks.unwrap();
+        assert_eq!(called, folder);
+        let goes = Goes::Picked(picked.for_exports(number).unwrap());
+        let (render, ends) = (self.open.to_hear(bars(1, 1)), ends(&self.open, 1, 1));
+        self.goes(goes, name, render, Format::Float32, ends)
+            .unwrap()
+    }
+
+    /// What's in a folder in the test's own place.
+    fn inside(&self, folder: &str) -> Vec<String> {
+        let all = fs::read_dir(self.place.at(folder)).unwrap();
+        let all = all.map(|file| file.unwrap().file_name().into_string().unwrap());
+        let mut all: Vec<String> = all.collect();
+        all.sort();
+        all
+    }
+}
+
+#[test]
+fn in_a_picked_folder_nothing_is_written_over_and_where_it_is_stays_unsaid() {
+    let desk = Desk::new();
+    fs::create_dir(desk.place.at("Bounces")).unwrap();
+    fs::write(desk.place.at("Bounces/song.wav"), "someone's").unwrap();
+    let held = desk.hold();
+    // One name in two folders is no reason for a number.
+    let (ours, ours_made) = desk.short("Song");
+    let (first, one) = desk.short_in("Bounces", "Song");
+    let (second, two) = desk.short_in("Bounces", "Song");
+    fs::write(desk.place.at("Bounces/Song 2.wav"), "someone's too").unwrap();
+    drop(held);
+    assert_eq!(done(&ours, &ours_made).file, desk.folder().join("Song.wav"));
+    let folder = desk.place.at("Bounces").canonicalize().unwrap();
+    for (export, made, name) in [(first, one, "Song 3.wav"), (second, two, "Song 4.wav")] {
+        assert_eq!(ended(&export), HowItIs::Done(says("made")));
+        assert_eq!(export.file(), folder.join(name));
+        // Whoever puts it into words can't say more.
+        assert_eq!(made.recv().unwrap().file, PathBuf::from(name));
+        assert_eq!(export.picked(), Some("Bounces"));
+        assert_eq!(shows(&export), (Some(folder.join(name)), Ok(())));
+    }
+    let all = ["Song 2.wav", "Song 3.wav", "Song 4.wav", "song.wav"];
+    assert_eq!(desk.inside("Bounces"), all);
+    let theirs = |name| fs::read(folder.join(name)).unwrap();
+    assert_eq!(theirs("song.wav"), b"someone's");
+    assert_eq!(theirs("Song 2.wav"), b"someone's too");
+}
+
+/// Where a USB disk was, a new folder would be on the Mac's own.
+#[test]
+fn a_picked_folder_that_is_gone_is_never_made_again() {
+    let desk = Desk::new();
+    fs::create_dir(desk.place.at("Bounces")).unwrap();
+    let held = desk.hold();
+    let (export, _) = desk.short_in("Bounces", "Song");
+    fs::remove_dir(desk.place.at("Bounces")).unwrap();
+    drop(held);
+    let why = "the chosen folder isn't there any more";
+    assert_eq!(ended(&export), HowItIs::Failed(why.into()));
+    assert!(!desk.place.at("Bounces").exists());
+}
+
+#[test]
+fn nothing_goes_through_a_link_where_a_picked_folder_was() {
+    let desk = Desk::new();
+    fs::create_dir(desk.place.at("Bounces")).unwrap();
+    let held = desk.hold();
+    let (waits, _) = desk.short_in("Bounces", "Song");
+    fs::rename(desk.place.at("Bounces"), desk.place.at("Elsewhere")).unwrap();
+    symlink(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
+    drop(held);
+    let why = "something else is where the chosen folder was";
+    assert_eq!(ended(&waits), HowItIs::Failed(why.into()));
+    assert_eq!(desk.inside("Elsewhere"), Vec::<String>::new());
+
+    // Nor is Finder sent through one.
+    fs::remove_file(desk.place.at("Bounces")).unwrap();
+    fs::rename(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
+    let (export, _made) = desk.short_in("Bounces", "Song");
+    assert_eq!(ended(&export), HowItIs::Done(says("made")));
+    fs::rename(desk.place.at("Bounces"), desk.place.at("Elsewhere")).unwrap();
+    symlink(desk.place.at("Elsewhere"), desk.place.at("Bounces")).unwrap();
+    let gone = "“Song.wav” isn't in Bounces any more. It may have been moved, renamed or deleted.";
+    assert_eq!(shows(&export), (None, Err(gone.into())));
 }
 
 #[test]
@@ -731,7 +834,7 @@ impl Desk {
         let bars = Some((Ticks(0), Ticks(bars * BAR)));
         self.exports.begin(ToExport {
             render: self.open.to_hear(What::Stems { bars }),
-            songs: self.songs(),
+            goes: Goes::InExports(self.songs()),
             name: "Night stems".into(),
             stems: Some(stems),
             format: Format::Float32,
@@ -852,7 +955,7 @@ fn a_fault_once_an_export_has_its_name_still_says_where_it_is() {
     let stems = desk.stems(1, named(&desk.open), |_| panic!("a fault, on purpose"));
     let mix = desk.exports.begin(ToExport {
         render: desk.open.to_hear(bars(1, 1)),
-        songs: desk.songs(),
+        goes: Goes::InExports(desk.songs()),
         name: "Night".into(),
         stems: None,
         format: Format::Float32,

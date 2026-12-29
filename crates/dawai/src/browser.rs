@@ -9,7 +9,7 @@
 //!   goes on meanwhile.
 use self::brings::Brings;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Why, Within, order};
-use crate::picked::{Picked, Trouble};
+use crate::picked::{ForExports, Picked, Trouble};
 use link::{
     BringsSound, Browses, CantPick, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed,
     ListedFolder, PickFor, ROWS, WantsSounds,
@@ -217,10 +217,15 @@ impl Browser {
     }
 
     /// A folder that a person picked, as [`Picked::takes`]. Windows hear of it.
-    pub fn takes(&self, what: PickFor, folder: &Path) -> Result<u64, CantPick> {
-        let number = self.picked.takes(what, folder)?;
+    pub fn takes(&self, what: PickFor, folder: &Path) -> Result<(u64, String), CantPick> {
+        let taken = self.picked.takes(what, folder)?;
         self.has_news(&mut self.all());
-        Ok(number)
+        Ok(taken)
+    }
+
+    /// One that was picked for exports, by its number. No disk is touched.
+    pub(crate) fn for_exports(&self, number: u64) -> Option<Arc<ForExports>> {
+        self.picked.for_exports(number)
     }
 
     fn all(&self) -> MutexGuard<'_, All> {

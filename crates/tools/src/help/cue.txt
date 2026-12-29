@@ -1,7 +1,7 @@
 Play the song, stop it, go to another place in it, loop bars, launch clips, solo tracks, or take back what's waiting
 also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger solo unsolo alone session live repeat round bars restart failed broken ring rings echo howl quiet panic halt enough
 
-Music that you start is silent until the person has pressed Play in dawai's window, and again after they pause. Then only they can turn the sound on, so if they should hear it, ask them to press Play. While it plays silently, that button says "Unmute". From then until their pause, what you start is heard at once, also after a stop of your own. So `hear` what's new before you start the music with it. When another song is opened, by anyone, it's silent there until the person presses Play. The reply to `play` says each time whether it's heard.
+The person hears what you play, at once. So `hear` what's new before you start the music with it. If they paused, start it again only if they ask. The reply to `play` says so if no sound comes out, such as when Volume is off.
 
 cue {"me": "your name", "do": [{"play": "2|1"}]}
 cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
@@ -51,7 +51,7 @@ If the person wants the agents to stop, this ends everything that agents have wa
 
 cue {"me": "your name", "do": [{"stop_agents": true}]}
 
-Waiting changes are cancelled, ramps end where they are, and players stop. What's launched, stopped, soloed or looping goes on, and so does everything of the person's. So music that's heard plays on: if that's what they want stopped, it's `{"stop": true}`. A song that nobody hears stops too. It's not for clearing the way for your own work: use `cancel`, or `stop` with a name, for what's yours. It isn't a lock either, so don't ask for more until they want you to go on.
+Waiting changes are cancelled, ramps end where they are, and players stop. What's launched, stopped, soloed or looping goes on, and so does everything of the person's. So the music plays on, whoever started it: if that's what they want stopped, it's `{"stop": true}`. It's not for clearing the way for your own work: use `cancel`, or `stop` with a name, for what's yours. It isn't a lock either, so don't ask for more until they want you to go on.
 
 A node that fails while the song plays is switched off, and `look` says so. `{"restart": "bass/phaser"}` gives it one more try, from nothing: an echo that was in it is gone. With the name of a track, it's for everything on it that failed. If it fails again, change its settings or swap it.
 

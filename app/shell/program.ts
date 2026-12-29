@@ -57,8 +57,8 @@ async function answers(at: Where | undefined) {
   return is;
 }
 
-/** What /pick is answered: the folder's number, or what's wrong, for a person. Never where the folder is. Nothing was chosen: 204. */
-export interface PickAnswer { status: 200 | 204 | 400 | 409 | 422 | 503; body?: { folder: number } | { wrong: string; fix: string } }
+/** What /pick is answered: the folder's number and what it's called, or what's wrong, for a person. Never where the folder is. Nothing was chosen: 204. */
+export interface PickAnswer { status: 200 | 204 | 400 | 409 | 422 | 503; body?: { folder: number; name: string } | { wrong: string; fix: string } }
 const NOT_NOW: PickAnswer = { status: 503, body: { wrong: "dawai can't take a folder right now", fix: "Quit dawai, open it again, and then choose the folder" } };
 /** Its disk may be slow, or never answer. */
 const LOOKS_WITHIN = 10_000;
@@ -91,7 +91,7 @@ function bring(at: { port: number; app: string }, picked: HelloApp["picked"], wi
     socket.onmessage = (e) => {
       try {
         const said = JSON.parse(String(e.data)) as AboutFolder;
-        if (said.is === "picked" && Number.isSafeInteger(said.folder)) return over({ status: 200, body: { folder: said.folder } });
+        if (said.is === "picked" && Number.isSafeInteger(said.folder) && typeof said.name === "string") return over({ status: 200, body: { folder: said.folder, name: said.name } });
         if (said.is === "no" && "why" in said) return over({ status: 422, body: { wrong: said.wrong, fix: said.fix } });
       } catch { /* that's no dawai */ }
       over(NOT_NOW);

@@ -1,0 +1,9 @@
+{"is": "answer", "ask": 7, "older": {
+  "happened": [
+    {"change": {"edit": 390, "who": "a2", "date": 1797900000000, "bar": 1, "title": "changed the tempo from 122 to 130", "lines": ["Tempo: 122 → 130"], "group": {"first": 388}, "undoes": []}, "tracks": [], "together": "changed the tempo from 120 to 130", "undone": {"by": 414, "who": "p1"}},
+    {"change": {"edit": 401, "who": "a2", "date": 1797900060000, "bar": 9, "title": "renamed the song to Rain song", "lines": ["Name: Rain → Rain song"], "undoes": []}, "tracks": ["t12"], "redone": 416}
+  ],
+  "gone": {"t12": "Dust"},
+  "beside": [{"id": 1, "by": "a2", "name": "Moss", "after": 395, "date": 1797900030000, "saved_rack": "Growl 2"}],
+  "more": true
+}}

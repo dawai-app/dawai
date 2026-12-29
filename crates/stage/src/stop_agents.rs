@@ -4,7 +4,7 @@
 use crate::log::What;
 use crate::players::Turned;
 use crate::stage::Item;
-use crate::{Act, Landed, Refused, Stage, TempoBy, Told, Turn, When};
+use crate::{Act, Landed, Refused, Stage, TempoBy, Told, When};
 use song::{By, CancelledAll, Fact, Id, Who};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -23,8 +23,6 @@ pub struct StoppedAgents {
     /// How many ramps, with one on the tempo.
     pub ramps: usize,
     pub players: Vec<Id>,
-    /// The song too.
-    pub song: bool,
     /// What landed or sounds otherwise because of it.
     pub landed: Option<Landed>,
 }
@@ -59,14 +57,13 @@ impl StoppedAgents {
             && self.cancelled.is_empty()
             && self.ramps == 0
             && self.players.is_empty()
-            && !self.song
     }
 }
 
 impl Stage {
     /// Ends everything that agents have waiting or running, whoever asks for it. The edits go in one change, and nothing else
-    /// lands on the way. With `song` the song stops too, if it plays: whoever plays it knows whether anybody hears it.
-    pub fn stop_agents(&mut self, by: By, song: bool) -> Result<StoppedAgents, Refused> {
+    /// lands on the way. The song plays on, whoever started it.
+    pub fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
         let who = by.who.clone();
         let theirs = self.queue.iter().filter(|(_, item)| item.is_an_agents());
         let whose: BTreeMap<u64, Who> = theirs
@@ -107,20 +104,7 @@ impl Stage {
         self.macros_move_the_tempo(&who);
         let tempo = self.ends_an_agents_tempo_ramp();
         self.players_go_on(&were, &mut turned);
-        let song = song && self.is_playing();
-        if song {
-            self.stops();
-        }
-        let mut landed = self.sounds_since(settled, turned, &ramps);
-        if song {
-            let at = self.now();
-            let landed = landed.get_or_insert_with(|| Landed::nothing(at));
-            landed.turn = Some(Turn {
-                is_playing: false,
-                at: at.song,
-            });
-            landed.stopped_by = Some(who.clone());
-        }
+        let landed = self.sounds_since(settled, turned, &ramps);
 
         let cancelled: BTreeSet<u64> = cancelled.into_iter().collect();
         let is_named = |number: &u64| {
@@ -140,7 +124,6 @@ impl Stage {
             stays,
             ramps: ramps.len(),
             players: each_once.into_iter().collect(),
-            song,
             landed,
         };
         if stopped.is_nothing() {

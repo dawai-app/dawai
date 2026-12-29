@@ -24,7 +24,7 @@ test("in Clips they stand above the Stop buttons and left of Master, and the old
   await page.keyboard.press("Enter");
   await page.getByText("Chords is still ringing.").waitFor();
   await page.waitForFunction(() => document.activeElement?.textContent === "Silence it");
-  assert.deepEqual(await says(page), ["Chords is still ringing.", "Moss stopped the music. If an agent starts it again, you’ll hear it.", "“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."]);
+  assert.deepEqual(await says(page), ["Chords is still ringing.", "Moss stopped the music.", "“Rain song” couldn’t be exported. The disk is full.", "Vox now plays Chant."]);
   assert.deepEqual(await problems(page), []); // last: it presses Escape, which takes the newest away
   const { page: folded } = await gallery.open("layout=first&view=Clips&said=several");
   await folded.locator(".notices .folded").waitFor();

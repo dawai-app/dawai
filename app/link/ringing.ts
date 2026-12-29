@@ -19,14 +19,14 @@ export function useRinging(dawai: Dawai, { state, playback, songs }: Known, act:
   const watch = useRef<{ since: number; said: boolean; quiet?: number }>(undefined);
   const last = useRef({ songs, heard: false }), newest = useRef(act), keysUp = useRef(0);
   newest.current = act;
-  const there = state === "on", { playing, silent } = playback;
+  const there = state === "on", { playing } = playback;
   useEffect(() => {
     const before = last.current;
-    last.current = { songs, heard: there && playing && !silent };
+    last.current = { songs, heard: there && playing };
     // It only begins where the person was hearing this song, and it has stopped.
     if (there && !playing && before.heard && before.songs === songs) watch.current = { since: performance.now(), said: false };
     else if (!there || playing || before.songs !== songs) { watch.current = undefined; unsay("ringing"); }
-  }, [there, playing, silent, songs]);
+  }, [there, playing, songs]);
   useFrame(() => {
     const now = performance.now(), { down, up } = dawai.keys(), isNew = up !== keysUp.current;
     keysUp.current = up;

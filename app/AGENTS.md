@@ -15,7 +15,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Words on a screen** follow the rule and the list of names in [plan/look.md](../plan/look.md#words). In short: use the term musicians know, the same one everywhere. A label is one to three words, and a hint one short sentence. Say what a thing is, never how nice or simple it is, and leave out what isn't needed. If a term isn't in the list, ask the chief designer and add it there. A reviewer holds every new word against this, in buttons, hints, notices, menus and what's read aloud. Mended so far:
   - "Keep what I'm hearing" became "Capture"
-  - "Hear it" became "Unmute"
+  - "Find a sound" became "Search sounds"
   - "Turn one and they all turn" went: you see it when you turn one
   - "Agents get the same ones" went: whoever reads it can do nothing with it
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.

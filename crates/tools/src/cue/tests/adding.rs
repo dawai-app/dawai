@@ -92,7 +92,7 @@ fn a_launch_that_an_edit_asks_for_starts_nothing() {
     let said = song.edits(json!({"steps": [clip("bass", "Round")]}));
     assert!(!song.stage().is_playing());
     assert_eq!(song.waits(), 1, "{said}");
-    let ends = format!("is waiting: launch Bass/Round. {WAITS_FOR_PLAY}");
+    let ends = format!("is waiting: launch Bass/Round. {WAITS_AND_IS_HEARD}");
     assert!(said.ends_with(&ends), "{said}");
     // Neither does `"launch": false`, and it's as if it weren't there.
     let mut not = clip("pads", "Wash");

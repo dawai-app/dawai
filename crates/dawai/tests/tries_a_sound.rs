@@ -169,7 +169,7 @@ fn while_the_song_plays_it_goes_on_as_it_would_have() {
         let (song, clip) = with_a_clip_to_launch();
         let [mut with, mut without] = [song.clone(), song].map(|x| OpenSong::new(x, Moves::Steps));
         for each in [&mut with, &mut without] {
-            each.play_aloud().unwrap();
+            each.play().unwrap();
             plays(each, 10_000);
             let launch = vec![Act::Launch { clip }];
             each.performs("Launch", launch, None, by()).unwrap();
@@ -202,7 +202,7 @@ fn while_the_song_plays_it_goes_on_as_it_would_have() {
 fn an_edit_meanwhile_does_not_cut_it() {
     let [mut open, mut quiet] = [empty(), empty()];
     for each in [&mut open, &mut quiet] {
-        each.play_aloud().unwrap();
+        each.play().unwrap();
         plays(each, 5_000);
         tries(each, Of::Sound("pluck"), 1).unwrap();
         plays(each, 10_000);
@@ -260,14 +260,6 @@ fn a_solo_leaves_it_heard_and_a_muted_master_says_so() {
     open.edit(mutes, Ask::person(by())).unwrap();
     let says = tries(&mut open, Of::Sound("saw"), 2);
     assert_eq!(says, Ok(Some(Silent::Muted)));
-}
-
-#[test]
-fn while_the_song_plays_with_its_sound_off_its_refused() {
-    let mut open = open();
-    open.play().unwrap();
-    let why = tries(&mut open, Of::Sound("saw"), 1).unwrap_err();
-    assert!(why.contains("Unmute"), "{why}");
 }
 
 /// A recording of three seconds.

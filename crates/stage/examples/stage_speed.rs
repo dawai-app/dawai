@@ -363,7 +363,7 @@ fn stopping(edits: usize, on_the_same: bool, needed: bool) {
         .map(|_| {
             let mut stage = stage.clone();
             let started = Instant::now();
-            let stopped = stage.stop_agents(by("person"), false).unwrap();
+            let stopped = stage.stop_agents(by("person")).unwrap();
             let took = started.elapsed().as_secs_f64() * 1e3;
             // Where all are on the same notes, those before the one that stays can still go or not. Without it, all do.
             assert!(needed || stopped.cancelled.len() == edits, "{stopped:?}");

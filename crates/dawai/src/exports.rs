@@ -1,7 +1,13 @@
 //! The files that are being made of songs. Each is rendered on a thread of their own, beside the song, and goes into the
-//! folder `Exports` in the songs folder. Stems are a folder in there, with a file for each track.
+//! folder `Exports` in the songs folder, or into one that the person picked. Stems are a folder in there, with a file for each
+//! track.
+//!
+//! **Where a picked folder is stays in here:** it's in nothing that's said, to a window, an agent or the log. And dawai never makes
+//! it: where a disk was that's gone, its files would land on the Mac's own.
 //!
 //! These are people's files, so nothing that's there is ever written over, and a file only has its name once it's whole.
+use crate::browser::Browser;
+use crate::picked::{Cant, ForExports};
 use crate::render::{Render, Renders, What};
 use folder::PartFolder;
 use link::Apart;
@@ -52,11 +58,54 @@ struct All {
     stopped: bool,
 }
 
+/// Where a file goes.
+pub enum Goes {
+    /// Into `Exports` in this songs folder, which is as `folders::ours` gave it.
+    InExports(PathBuf),
+    /// Into a folder that the person picked for it.
+    Picked(Arc<ForExports>),
+}
+
+impl Goes {
+    /// The folder, looked at right now, so **ask again right before writing.** `Exports` is made if it isn't there. A picked one
+    /// never is.
+    fn folder(&self) -> Result<PathBuf, String> {
+        match self {
+            Goes::InExports(songs) => folder(songs),
+            Goes::Picked(picked) => picked.may_be_written().map_err(|cant| match cant {
+                Cant::Disk(e) => self.why(&e),
+                Cant::May(_) => "something else is where the chosen folder was".into(),
+            }),
+        }
+    }
+
+    /// Why it didn't work, also for agents. So it says neither where a picked folder is nor what it's called.
+    fn why(&self, e: &io::Error) -> String {
+        let is_picked = matches!(self, Goes::Picked(_));
+        match e.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory if is_picked => {
+                "the chosen folder isn't there any more".into()
+            }
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem if is_picked => {
+                "dawai isn't allowed to write in the chosen folder".into()
+            }
+            _ => why(e),
+        }
+    }
+
+    /// The file as whoever puts it into words gets it. In a picked folder that's only its name, so where it is can't be said.
+    fn told(&self, file: &Path) -> PathBuf {
+        match self {
+            Goes::InExports(_) => file.into(),
+            Goes::Picked(_) => file.file_name().unwrap_or_default().into(),
+        }
+    }
+}
+
 /// What's asked for.
 pub struct ToExport {
     pub render: Render,
-    /// The songs folder, as `folders::ours` gave it.
-    pub songs: PathBuf,
+    pub goes: Goes,
     /// Without `.wav`, and checked. One that would lead out of the folder, or be hidden, is refused all the same.
     pub name: String,
     /// For stems, and then `render` is of stems too: see [`NewExport::stems`]. Their names are looked at as `name` is.
@@ -83,6 +132,7 @@ struct One {
     number: u64,
     by: Who,
     by_name: String,
+    goes: Goes,
     /// The first bar and the last, if only some are in it.
     bars: Option<(i64, i64)>,
     /// What sounded different from the file when it was asked for.
@@ -120,8 +170,17 @@ impl Export {
         &self.0.by_name
     }
 
+    /// Only for whoever shows or opens it. If it's in a picked folder, where that is goes to nobody.
     pub fn file(&self) -> PathBuf {
         self.now().file.clone()
+    }
+
+    /// What the folder is called that it goes into, if the person picked one. That's for windows, and not for agents.
+    pub fn picked(&self) -> Option<&str> {
+        match &self.0.goes {
+            Goes::InExports(_) => None,
+            Goes::Picked(picked) => Some(picked.name()),
+        }
     }
 
     /// Has `opens` show it to a person, if it's still where dawai put it. An error is for them too. It looks at the disk, so
@@ -139,13 +198,17 @@ impl Export {
         if !is_done {
             return Err(format!("“{name}” isn't done."));
         }
-        // Only what's really in `Exports`: a link may be where that folder was, or where the file was.
-        let in_place = |folder: &Path| folders::ours(folder).is_ok_and(|real| real == folder);
+        // Only what's really in its folder: a link may be where that was, or where the file was.
+        let in_place = |folder: &Path| match &self.0.goes {
+            Goes::InExports(_) => folders::ours(folder).is_ok_and(|real| real == folder),
+            Goes::Picked(picked) => picked.may_be_written().is_ok_and(|real| real == folder),
+        };
         let is_there = file.parent().is_some_and(in_place)
             && fs::symlink_metadata(&file).is_ok_and(|found| !found.is_symlink());
         if !is_there {
             return Err(format!(
-                "“{name}” isn't in Exports any more. It may have been moved, renamed or deleted."
+                "“{name}” isn't in {} any more. It may have been moved, renamed or deleted.",
+                self.picked().unwrap_or("Exports")
             ));
         }
         Ok(file)
@@ -212,17 +275,23 @@ impl Exporting for Export {
         self.0.bars
     }
 
+    fn is_in_a_picked_folder(&self) -> bool {
+        self.picked().is_some()
+    }
+
     fn cancel(&self, by: Option<&Who>) {
         Export::cancel(self, by);
     }
 }
 
-/// What an agent's export starts from: a copy of the song as it was asked for.
+/// What an agent's or a person's export starts from: a copy of the song as it was asked for.
 pub(crate) struct FromSong {
     pub render: Render,
     pub songs: PathBuf,
     pub exports: Exports,
     pub apart: Apart,
+    /// Has the folders that the person picked, each by its number.
+    pub folders: Option<Arc<Browser>>,
 }
 
 impl Exporter for FromSong {
@@ -232,11 +301,18 @@ impl Exporter for FromSong {
             songs,
             exports,
             apart,
+            folders,
         } = *self;
-        let songs = folders::ours(&songs)?;
+        let goes = match asked.folder {
+            None => Goes::InExports(folders::ours(&songs)?),
+            Some(number) => {
+                let picked = folders.and_then(|folders| folders.for_exports(number));
+                Goes::Picked(picked.ok_or("that folder isn't known any more")?)
+            }
+        };
         let export = exports.begin(ToExport {
             render: render.at_rate(asked.rate),
-            songs,
+            goes,
             name: asked.name,
             stems: asked.stems,
             format: match asked.depth {
@@ -258,8 +334,6 @@ impl Exporter for FromSong {
 /// What the job needs beside what it shares with whoever asks.
 struct Job {
     render: Render,
-    /// The songs folder.
-    songs: PathBuf,
     name: String,
     /// The number of the name it's promised, from 1.
     number: u32,
@@ -292,7 +366,7 @@ impl Exports {
     pub fn begin(&self, asked: ToExport) -> Result<Export, String> {
         let ToExport {
             render,
-            songs,
+            goes,
             name,
             stems,
             format,
@@ -324,13 +398,19 @@ impl Exports {
             return Err("it's either stems or the final mix".into());
         }
         let ending = if stems.is_some() { "" } else { ".wav" };
-        let folder = folder(&songs)?;
         // Read before the list is taken hold of: the song's thread waits for that, and a disk can be slow to wake.
         // `create_as` and `finish_as` catch what turns up meanwhile.
-        let there = fs::read_dir(&folder).map_err(|e| why(&e))?;
-        let there: Vec<_> = there
-            .filter_map(|found| Some(found.ok()?.file_name()))
-            .collect();
+        let there = goes.folder().and_then(|folder| {
+            let there = fs::read_dir(&folder).map_err(|e| goes.why(&e))?;
+            let there = there.filter_map(|found| Some(found.ok()?.file_name()));
+            Ok((there.collect::<Vec<_>>(), folder))
+        });
+        let (there, folder) = match (there, &goes) {
+            (Ok(there), _) => there,
+            (Err(why), Goes::InExports(_)) => return Err(why),
+            // It fails when it's its turn, so the list says why, and the person can choose another folder there.
+            (Err(_), Goes::Picked(picked)) => (vec![], picked.path().into()),
+        };
         let export = {
             let mut all = self.all();
             if all.stopped {
@@ -343,10 +423,10 @@ impl Exports {
                     "{MOST_UNDONE} files are being exported already. Wait until one is done, or cancel one"
                 ));
             }
-            // To a Mac, names that differ only in capitals are one file's.
-            let promised = undone
-                .iter()
-                .filter_map(|one| Some(one.file().file_name()?.to_os_string()));
+            // To a Mac, names that differ only in capitals are one file's. What's promised in another folder takes none here.
+            let promised = undone.iter().map(|one| one.file());
+            let promised = promised.filter(|file| file.parent() == Some(&*folder));
+            let promised = promised.filter_map(|file| Some(file.file_name()?.to_os_string()));
             let taken: HashSet<String> = there
                 .into_iter()
                 .chain(promised)
@@ -361,6 +441,7 @@ impl Exports {
                 number: all.begun,
                 by,
                 by_name,
+                goes,
                 bars: some,
                 apart,
                 cancelled: AtomicBool::new(false),
@@ -370,7 +451,6 @@ impl Exports {
                     how: HowItIs::Waiting,
                     job: Some(Job {
                         render,
-                        songs,
                         name,
                         number,
                         stems,
@@ -450,7 +530,6 @@ impl Exports {
         }
         let Job {
             render,
-            songs,
             name,
             number,
             stems: _,
@@ -459,8 +538,9 @@ impl Exports {
             says,
         } = job;
         let rate = render.rate();
-        // Looked at again: it may have waited for minutes, and a link may be where `Exports` was.
-        let folder = match folder(&songs) {
+        let goes = &export.0.goes;
+        // Looked at again: it may have waited for minutes, and the folder can be gone, or a link where it was.
+        let folder = match goes.folder() {
             Ok(folder) => folder,
             Err(why) => return HowItIs::Failed(why),
         };
@@ -474,7 +554,7 @@ impl Exports {
             match NewWav::create_as(format, &to, rate) {
                 Ok(new) => wav = Some(new),
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-                Err(e) => return HowItIs::Failed(why(&e)),
+                Err(e) => return HowItIs::Failed(goes.why(&e)),
             }
             break;
         }
@@ -489,7 +569,7 @@ impl Exports {
         let mut failed = None;
         let rendered = render.run_while(|piece, (done, of)| {
             if let Err(e) = wav.add(piece) {
-                failed = Some(why(&e));
+                failed = Some(goes.why(&e));
                 return ControlFlow::Break(());
             }
             for frame in piece {
@@ -519,14 +599,14 @@ impl Exports {
         }
         let (over, file) = match wav.finish_as(names(number)) {
             Ok(done) => done,
-            Err(e) => return HowItIs::Failed(why(&e)),
+            Err(e) => return HowItIs::Failed(goes.why(&e)),
         };
         export.now().file = file.clone();
         let silent = loud.iter().enumerate().filter(|(_, loud)| !**loud);
         is_done(
             says,
             &Exported {
-                file,
+                file: goes.told(&file),
                 stems: vec![],
                 seconds: rendered.samples as f64 / f64::from(rate),
                 over,
@@ -540,13 +620,13 @@ impl Exports {
     /// Renders all stems at once into their folder, and says how that went. Until every file is whole the folder is hidden,
     /// and whatever goes wrong, nothing of it is left.
     fn write_stems(&self, export: &Export, job: Job) -> Result<HowItIs, HowItIs> {
-        let failed = |e: io::Error| HowItIs::Failed(why(&e));
+        let goes = &export.0.goes;
+        let failed = |e: io::Error| HowItIs::Failed(goes.why(&e));
         if !self.waits(export) {
             return Err(export.was_cancelled());
         }
         let Job {
             render,
-            songs,
             name,
             number,
             stems,
@@ -557,7 +637,7 @@ impl Exports {
         let rate = render.rate();
         let stems = stems.unwrap_or_default();
         // Looked at again, as for one file.
-        let folder = folder(&songs).map_err(HowItIs::Failed)?;
+        let folder = goes.folder().map_err(HowItIs::Failed)?;
         let rendering = render.begin().map_err(HowItIs::Failed)?;
         let free = mac::free_on_disk(&folder);
         has_room(stems.len(), rendering.at_most(), format, free).map_err(HowItIs::Failed)?;
@@ -629,7 +709,7 @@ impl Exports {
         Ok(is_done(
             says,
             &Exported {
-                file,
+                file: goes.told(&file),
                 seconds: rendered.samples as f64 / f64::from(rate),
                 over: made.iter().map(|(_, over)| over).sum(),
                 stems: made,

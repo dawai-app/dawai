@@ -44,7 +44,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const [more, setMore] = useState<ReadonlyMap<string, More>>(new Map()); // what a refused Cancel or Undo is about
   // The newest is last, but what rings goes above "stopped the music".
   const say = useCallback((m: Said) => setSaid((all) => {
-    const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
+    const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "music") : -1;
     return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
   }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
@@ -81,12 +81,11 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
   }, [music, coming, refused, more, who, marks, known.happened, known.looped, known.turnedOn, known.beside, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet, yourName: known.yourName }), [allButPeople, here, justSet, known.yourName]); // each call of an agent's changes only `people`
-  const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
   newest.current = known;
   const now = useMemo<Now>(() => ({
-    playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
+    playing: playback.playing, beat: dawai.beat,
     clipAt: (t, c) => {
       if (typeof t.launched === "number" && clipIn(t, t.launched) === c) return launchedAt(newest.current.plays, t.id, c, dawai);
       const p = placedAt(t, dawai.beat());
@@ -98,7 +97,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     peaks: (track) => known.peaks[track],
     loudness: dawai.loudness,
     tempo: dawai.tempo,
-  }), [dawai, playback.playing, playback.would_be_heard, silent, level, known.peaks]);
+  }), [dawai, playback.playing, level, known.peaks]);
 
   const names = useCallback((m: Mover) => {
     const { bars, music } = newest.current, by = m.by === undefined ? undefined : who.get(m.by);
@@ -144,8 +143,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   useBusy(known, setSaid);
   const failedClosed = useFailed(dawai, act, setSaid);
   useHeardLater(known, who, say, unsay);
-  useSilent(known, silent, say, unsay);
-  useStopped(known, who, act, say, unsay);
+  useMusic(known, say, unsay);
   useRinging(dawai, known, act, say, unsay);
   const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
   useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
@@ -344,23 +342,18 @@ function useJustChanged(read: () => ReadonlyMap<string, Lately>, { lately }: Kno
   return just;
 }
 
-/** Says so once each time an agent's Play begins with the sound off. `who`: the agent, while it's so. */
-function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => void, unsay: (id: string) => void) {
-  const name = useRef(who);
-  name.current = who;
-  const on = who !== undefined, there = state === "on";
-  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Unmute”.` }); else unsay("silent"); }, [on]);
-  useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
-}
-
-/** Says so while nothing plays and an agent can start it again with sound. It stays until that's over, or it's answered. */
-function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
-  const on = !!playback.would_be_heard, there = state === "on", by = useRef<string>(undefined);
-  by.current = who.get(playback.stopped_by ?? "")?.name;
+/** Says which agent started or stopped the music, when that has just happened to this song. How it is when the song opens, or the
+ *  connection is back, is only where it begins from. */
+function useMusic({ state, songs, playback, people, you }: Known, say: (m: Said) => void, unsay: (id: string) => void) {
+  const { playing, by, stopped_by } = playback, there = state === "on", last = useRef<{ songs: number; playing: boolean }>(undefined);
   useEffect(() => {
-    if (!on || !there) return unsay("stopped"); // while the connection is broken nobody would hear of "Stay quiet"
-    say({ id: "stopped", stays: true, folds: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
-  }, [on, there]);
+    const before = last.current;
+    last.current = there ? { songs, playing } : undefined;
+    if (before && there && before.songs === songs && before.playing === playing) return;
+    const id = playing ? by : stopped_by, who = people.find((p) => p.id === id);
+    if (!before || !there || before.songs !== songs || !id || id === you || who?.person) return unsay("music");
+    say({ id: "music", text: `${who?.name ?? "An agent"} ${playing ? "started" : "stopped"} the music.` });
+  }, [there, songs, playing]);
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
