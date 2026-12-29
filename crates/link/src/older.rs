@@ -188,7 +188,7 @@ mod tests {
         assert_eq!(last.get("more"), None);
         // With exactly as many as fit there's nothing more.
         assert_eq!(song.page(Some(201), None).get("more"), None);
-        assert_eq!(numbers(&song.page(Some(1), None)), []);
+        assert!(numbers(&song.page(Some(1), None)).is_empty());
     }
 
     /// It's in the page that its newest change is in, and in no other.
