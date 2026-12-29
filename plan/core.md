@@ -212,7 +212,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 - **Where someone else has touched the same thing since,** the agent's edit and what undoes it land together, right then or as soon as they can, so neither is heard. The edit never lands before that. What was to put bars in and never did doesn't move the loop either. If the newer one still counts, the song can't undo the older one, as with any undo. Then the older one lands right then with nothing left to do, or stays and is named if it also does something else.
 - **Ramps end where they are,** the tempo's too, also one that's out of sight because its node is another one for now. So it doesn't move again when the old node is back. What a player had moved stays where it is, with its automation off.
 - **A player is an agent's if an agent started it,** also one that's still starting. Who wrote it doesn't count.
-- **The song stops too if it plays and nobody has asked to hear it:** only an agent can have started it. One that's heard plays on.
+- **The song plays on, whoever started it.** Whoever wants it to stop presses Pause, or asks an agent for a `stop`.
 - Private tries and exports go on.
 
 **Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.

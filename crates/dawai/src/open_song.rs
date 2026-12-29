@@ -406,7 +406,7 @@ impl Off {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sounding {
     pub is_playing: bool,
-    /// It isn't, if dawai is muted or the person hasn't asked to hear it. Nor while it's paused, or in steps.
+    /// It isn't, if dawai is muted. Nor while it's paused, or in steps.
     pub is_heard: bool,
     pub at: Ticks,
     pub place: BarBeat,
