@@ -118,7 +118,11 @@ fn a_track_and_a_section_can_have_one_name_made_in_either_order() {
     assert!(!says.contains("too:"), "{says}");
 
     desk.does(json!([{"add": "section", "name": "Keys", "at": "25|1"}]));
-    let says = desk.does(json!([{"add": "track", "name": "Keys"}]));
+    // A later step finds the track by the name too.
+    let says = desk.does(json!([
+        {"add": "track", "name": "Keys"},
+        {"add": "node", "is": "notes", "to": "keys", "inside": [{"is": "saw"}]}
+    ]));
     assert!(
         says.contains("There's a section Keys too: section@25"),
         "{says}"
