@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Song } from "../views/model.ts";
-import { theGallery } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
 const gallery = theGallery();
 
@@ -46,6 +46,9 @@ test("a paused window where nothing changes draws nothing for a second", { concu
 
 /** The canvases that aren't as they'd be if all of them were drawn again now. */
 async function stuck(page: Page) {
+  // A change can move what's round a drawing, which is measured after one frame and drawn in a later one. So the page finishes
+  // updating first, and the frames are for the drawings to catch up with it. Frames alone were too few on a busy computer.
+  await settled(page);
   await frames(page);
   return page.evaluate(async () => {
     const all = [...document.querySelectorAll("canvas")], look = () => all.map((e) => e.toDataURL()), was = look();
