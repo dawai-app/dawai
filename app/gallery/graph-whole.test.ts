@@ -158,7 +158,7 @@ test("the line above stands where a track's does, and a shade says there's more 
   // With room for all of it there's none.
   await page.setViewportSize({ width: 1900, height: 900 });
   await side("left").waitFor({ state: "detached" });
-  assert.equal(await side("right").count(), 0);
+  await side("right").waitFor({ state: "detached" });
   assert.deepEqual(faults, []);
 });
 
