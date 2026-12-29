@@ -104,8 +104,6 @@ export interface Said extends Message { kept?: string; bars?: { from: number; to
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
   playing: boolean;
-  silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
-  agentsHeard?: boolean; // nothing plays, and if an agent starts it, it's heard
   beat: () => number; // in the song
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
@@ -178,7 +176,6 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** The text about the song, all of it, or "" to take it away. Calls with one `group` are one thing to undo. */
   setAbout?: (text: string, group: string) => Promise<{ is: string }>;
   play: () => void;
-  stayQuiet: () => void; // what an agent starts is silent again
   silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
   hearIt?: (beat: number) => Promise<true | void>; // "Play" on a notice: back to the song, to that beat, and play. True if all of it was taken

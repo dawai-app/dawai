@@ -17,18 +17,17 @@ export function moment(w: Waiting, music: Known["music"]): string {
 
 /** `known`: what dawai had said when it answered, which is what there is after the stop. */
 export function stoppedSays(stopped: Stopped, { waiting, people, playback, loop, music }: Pick<Known, "waiting" | "people" | "playback" | "loop" | "music">): string {
-  const { players, ramps, cancelled, song } = stopped, said: string[] = [];
+  const { players, ramps, cancelled } = stopped, said: string[] = [];
   // One that isn't in the list is never heard, so there's nothing to name.
   const stays = waiting.filter((w) => stopped.stays.includes(w.number));
   const ended = [...(players ? [some(players, "player")] : []), ...(ramps ? [some(ramps, "fade")] : [])];
   const did = [...(ended.length ? [`stopped ${ended.join(" and ")}`] : []), ...(cancelled ? [`cancelled ${some(cancelled, "change")}`] : [])].join(ended.length > 1 ? ", and " : " and ");
   if (did) said.push(`${did[0]!.toUpperCase()}${did.slice(1)}.`);
-  if (song) said.push(`Stopped the song${did ? " too" : ""}. It was playing with the sound off.`);
-  if (!did && !song && !stays.length) return "Agents had nothing running.";
+  if (!did && !stays.length) return "Agents had nothing running.";
   // Only an agent's loop is named: a person knows their own.
   const now = loop?.now, loopedBy = now && (now.switched_by ?? now.by);
   const bars = now?.on && music && people.some((p) => p.id === loopedBy && !p.person) ? inWords(music, now) : undefined;
-  const plays = playback.playing && !song;
+  const plays = playback.playing;
   if (bars && plays) said.push(`Clips keep playing, and ${bars} ${bars.startsWith("bars") ? "keep" : "keeps"} looping.`);
   else if (bars) said.push(`${bars[0]!.toUpperCase()}${bars.slice(1)} still ${bars.startsWith("bars") ? "loop" : "loops"}.`);
   else if (plays) said.push("Clips keep playing.");

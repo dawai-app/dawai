@@ -171,7 +171,7 @@ export class Pretend {
   /** What it adds to its answer to `would_keep` and `keep`, such as what was kept. */
   keeping: ((m: Ask) => object) | undefined;
   /** What it answers `stop_agents` with. It ends nothing by itself. */
-  stopping: Stopped = { cancelled: 0, ramps: 0, players: 0, song: false, stays: [] };
+  stopping: Stopped = { cancelled: 0, ramps: 0, players: 0, stays: [] };
   /** Why nobody hears a note that's tried, if so. */
   unheard: Silent | undefined;
   /** After a fault: what it says once it's silenced. */
@@ -626,8 +626,8 @@ export class Pretend {
     }
     if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
     if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
-      const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
+      const { place, unheard, by, stopped_by } = this.playback;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
     }
     // A player: at once, whether it starts or stops.

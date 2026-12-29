@@ -42,12 +42,8 @@ pub(crate) const MOST: usize = 50;
 pub struct Room<'a> {
     pub stage: &'a Stage,
     pub is_playing: bool,
-    /// It plays with the sound off, because the person hasn't asked to hear it.
-    pub is_silent: bool,
     /// How loud the person has dawai here, if that's known. It's nothing of the song's.
     pub volume: Option<Volume>,
-    /// Nothing plays, and if an agent starts it the person hears it.
-    pub would_be_heard: bool,
     pub at: Ticks,
     /// The running tick that's heard now.
     pub heard_up_to: Ticks,
@@ -235,9 +231,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         tries,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
-        is_silent: playback.is_playing && !call.dawai.is_wanted(),
         volume: call.dawai.volume(),
-        would_be_heard: call.would_be_heard(),
         at: playback.at,
         heard_up_to: call.dawai.heard_up_to(),
         unheard: &unheard,

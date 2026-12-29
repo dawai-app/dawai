@@ -1126,16 +1126,11 @@ pub fn playback(now: &Playback) -> Json {
         "heard": now.is_heard,
     });
     if now.is_playing {
-        said["silent"] = now.silent.into();
         if let Some(by) = &now.by {
             said["by"] = by.id().into();
         }
-    }
-    if now.would_be_heard {
-        said["would_be_heard"] = true.into();
-        if let Some(who) = &now.stopped_by {
-            said["stopped_by"] = who.id().into();
-        }
+    } else if let Some(who) = &now.stopped_by {
+        said["stopped_by"] = who.id().into();
     }
     said
 }
@@ -1465,7 +1460,6 @@ impl Answer {
             "cancelled": stopped.cancelled.len(),
             "ramps": stopped.ramps,
             "players": stopped.players.len(),
-            "song": stopped.song,
             "stays": stopped.stays,
         });
         answer
@@ -2399,9 +2393,7 @@ mod tests {
             tempo: None,
             unheard: true,
             is_heard: false,
-            silent: true,
             by: Some(Who::new("a2")),
-            would_be_heard: false,
             stopped_by: None,
         };
         let stopped = Playback {
@@ -2409,7 +2401,6 @@ mod tests {
             turn: 5,
             unheard: false,
             by: None,
-            would_be_heard: true,
             stopped_by: Some(Who::new("a2")),
             ..place.clone()
         };
@@ -2801,7 +2792,6 @@ mod tests {
                     stays: vec![412],
                     ramps: 1,
                     players: vec![id("y1"), id("y2")],
-                    song: true,
                     ..StoppedAgents::default()
                 };
                 json(Answer::stopped(33, &stopped).text())

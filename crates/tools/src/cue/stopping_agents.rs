@@ -44,12 +44,6 @@ fn says(stage: &Stage, stopped: &StoppedAgents) -> String {
     if let (Some(undo), true) = (stopped.undo, cancelled > 0) {
         said.push(format!("In the song that's one change, #{undo}."));
     }
-    if stopped.song {
-        let too = if said.is_empty() { "" } else { " too" };
-        said.push(format!(
-            "Stopped the song{too}. It was playing with the sound off."
-        ));
-    }
     if said.is_empty() && stopped.stays.is_empty() {
         said.push("Agents had nothing running.".into());
     }

@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- When an agent starts the music, it's heard, like a person's Play. "Unmute" and "Stay quiet" are gone, and a notice says when an agent started or stopped the music. ([#2091](https://github.com/dawai-app/dawai/pull/2091))
+- For building dawai: our own test runs start with a silence of their own, so they never open the Mac's sound device. Nothing a person hears changes. ([#2069](https://github.com/dawai-app/dawai/pull/2069))
+- An agent that tries to draw a curve on a switch is told the switch can't take one, and pointed to the mix of its device instead. ([#2088](https://github.com/dawai-app/dawai/pull/2088))
+- An agent can make a shared room or echo before anything is sent to it, and send tracks to it in later edits. ([#2085](https://github.com/dawai-app/dawai/pull/2085))
+- For building dawai: a screen test of the Whole song shade waits for the right shade to go, instead of looking once. Tests only. ([#2090](https://github.com/dawai-app/dawai/pull/2090))
+- For building dawai: an export's folder can be passed by its number, the first part of choosing where exports go. Nothing new is shown yet. ([#2083](https://github.com/dawai-app/dawai/pull/2083))
+- For building dawai: a window can ask for older lines of History, everyone's or one person's. The request only; nothing on screen changes yet. ([#2082](https://github.com/dawai-app/dawai/pull/2082))
 - An agent's `hear` on a long song says how to fit it, and can try a push on all the bars at once. ([#2081](https://github.com/dawai-app/dawai/pull/2081))
 - An agent's reply says when a knob was moved by hand while playing, and the exported file says so too. ([#2075](https://github.com/dawai-app/dawai/pull/2075))
 - An agent can't quietly bring back a note or a point that a person took away, without having seen it; it's refused once and says who took it away. ([#2079](https://github.com/dawai-app/dawai/pull/2079))

@@ -1579,7 +1579,7 @@ fn a_window_stops_the_agents() {
     let ask = window.asks(json!({"is": "stop_agents"}));
     let answer = window.until(ask).pop().unwrap();
     assert_eq!(answer["is"], "change", "{answer}");
-    let stopped = json!({"cancelled": 1, "ramps": 0, "players": 0, "song": false, "stays": []});
+    let stopped = json!({"cancelled": 1, "ramps": 0, "players": 0, "stays": []});
     assert_eq!(answer["answer"]["stopped"], stopped, "{answer}");
     let undoes = json!([waits]);
     assert_eq!(answer["change"]["undoes"], undoes);
@@ -2895,9 +2895,9 @@ fn a_window_tries_a_note_and_lets_go_of_it() {
     desk.does(|dawai| dawai.silent = Ok(Some(link::Silent::NotSoloed)));
     let answer = asks(&mut window, down(9));
     assert_eq!(answer, json!({"is": "answer", "silent": "not soloed"}));
-    desk.does(|dawai| dawai.silent = Err("the song plays with its sound off".into()));
+    desk.does(|dawai| dawai.silent = Err("there's nothing that could play it".into()));
     let answer = asks(&mut window, down(10));
-    let wrong = "The song plays with its sound off";
+    let wrong = "There's nothing that could play it";
     assert_eq!(answer, json!({"is": "refused", "wrong": wrong}));
     for (field, value) in [
         ("pitch", json!(128)),
@@ -3016,10 +3016,10 @@ fn a_window_tries_a_sound_from_a_folder_and_hears_later_what_came_of_it() {
         let ask = window.asks(bad);
         assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{field}");
     }
-    desk.does(|dawai| dawai.silent = Err("the song plays with its sound off".into()));
+    desk.does(|dawai| dawai.silent = Err("there's nothing that could play it".into()));
     let ask = window.asks(press);
     let no = window.until(ask).pop().unwrap();
-    assert_eq!(no["wrong"], "The song plays with its sound off");
+    assert_eq!(no["wrong"], "There's nothing that could play it");
     assert_eq!(desk.does(|dawai| dawai.in_folders.len()), 2);
 
     // A saved rack goes the same way.

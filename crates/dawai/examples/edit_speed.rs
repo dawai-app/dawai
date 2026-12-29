@@ -1157,7 +1157,7 @@ fn says_a_sound(what: &str, song: &Song) -> Result<(), String> {
     for playing in [false, true] {
         let mut open = OpenSong::new(song.clone(), Moves::Steps);
         if playing {
-            open.play_aloud()?;
+            open.play()?;
         }
         open.go_on(48_000, |_| {})?;
         let keys = [

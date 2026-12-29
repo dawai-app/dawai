@@ -16,8 +16,7 @@ use std::time::{Duration, Instant};
 
 /// How many can be on their way at once. They're taken with each callback, and freed ten times a second.
 const WAITING: usize = 64;
-/// How long the one before fades when another takes over, so that nothing clicks. The new one begins whole. And how long
-/// it takes to turn one's sound on or off while it plays.
+/// How long the one before fades when another takes over, so that nothing clicks. The new one begins whole.
 const FADES: Duration = Duration::from_millis(5);
 
 /// A player on its way to the device.
@@ -33,8 +32,7 @@ pub(crate) struct Handed {
     heard: Arc<AtomicI64>,
     /// How many had been heard when its song last began.
     song_began: Arc<AtomicI64>,
-    /// Whether anyone may hear it, and how far that has got: from 0 to 1.
-    aloud: Arc<AtomicBool>,
+    /// From 1, and down to 0 once it leaves.
     loud: f32,
     /// Whether it was let go, so that it only fades.
     cut: Cut,
@@ -43,7 +41,7 @@ pub(crate) struct Handed {
 impl Handed {
     /// Its first block is played here. So whatever playing touches for the first time is touched on this thread, and not
     /// on the audio thread at the first beat (#318).
-    fn new(number: u64, mut player: Player, rate: u32, aloud: bool, cut: Cut) -> Handed {
+    fn new(number: u64, mut player: Player, rate: u32, cut: Cut) -> Handed {
         let mut first = [[0.0; 2]; BLOCK];
         player.fill(&mut first);
         Handed {
@@ -54,8 +52,7 @@ impl Handed {
             kept: BLOCK,
             heard: Arc::default(),
             song_began: Arc::default(),
-            aloud: Arc::new(AtomicBool::new(aloud)),
-            loud: if aloud { 1.0 } else { 0.0 },
+            loud: 1.0,
             cut,
         }
     }
@@ -69,17 +66,14 @@ impl Handed {
         self.heard.fetch_add(to.len() as i64, Relaxed);
     }
 
-    /// Adds what may be heard of what it gave to what the device gets. `stays` if it goes on after this, and otherwise it
-    /// fades to nothing.
+    /// Adds what it gave to what the device gets. `stays` if it goes on after this, and otherwise it fades to nothing.
     fn add(&mut self, sound: &[[f32; 2]], heard: &mut [[f32; 2]], stays: bool) {
         let step = 1.0 / (FADES.as_secs_f32() * self.rate as f32);
-        let aloud = stays && self.aloud.load(Relaxed);
         for (to, from) in heard.iter_mut().zip(sound) {
-            // One that begins aloud is whole from its first sample.
-            self.loud = match aloud {
-                true => (self.loud + step).min(1.0),
-                false => (self.loud - step).max(0.0),
-            };
+            // One that stays is whole from its first sample.
+            if !stays {
+                self.loud = (self.loud - step).max(0.0);
+            }
             if self.loud > 0.0 {
                 // What isn't sound mustn't spoil the other one.
                 let part = |x: f32| if x.is_finite() { x * self.loud } else { 0.0 };
@@ -102,7 +96,6 @@ pub struct Heard {
     number: u64,
     samples: Arc<AtomicI64>,
     song_began: Arc<AtomicI64>,
-    aloud: Arc<AtomicBool>,
 }
 
 impl Heard {
@@ -115,11 +108,6 @@ impl Heard {
     /// device, and until a new one runs evenly. The player itself is up to a block further.
     pub fn samples(&self) -> i64 {
         self.samples.load(Relaxed)
-    }
-
-    /// Whether anyone may hear it. A device that's muted stays silent whatever this says.
-    pub fn is_aloud(&self) -> bool {
-        self.aloud.load(Relaxed)
     }
 
     /// After a pause its song begins again, and this sample is the first that's heard of it.
@@ -139,13 +127,7 @@ impl Heard {
             number,
             samples: Arc::default(),
             song_began: Arc::default(),
-            aloud: Arc::default(),
         }
-    }
-
-    /// Turns its sound on while it plays.
-    pub fn let_it_be_heard(&self) {
-        self.aloud.store(true, Relaxed);
     }
 }
 
@@ -197,17 +179,16 @@ pub struct Hands {
 impl Hands {
     /// From the next callback on this one plays, and the one before fades out in 5 ms. If another is still fading then, it
     /// waits for that first. `rate` is what it was made for. On a device with another rate it waits in silence, until one is
-    /// handed over that fits. Unless it's `aloud`, it plays and is measured, and nobody hears it.
-    pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
+    /// handed over that fits.
+    pub fn play(&mut self, player: Player, rate: u32) -> Result<Heard, String> {
         self.tidy();
         self.count += 1;
-        let handed = Handed::new(self.count, player, rate, aloud, self.cut.clone());
+        let handed = Handed::new(self.count, player, rate, self.cut.clone());
         let handed = Box::new(handed);
         let heard = Heard {
             number: handed.number,
             samples: handed.heard.clone(),
             song_began: handed.song_began.clone(),
-            aloud: handed.aloud.clone(),
         };
         let full = |_| "the sound device hasn't kept up with what it was asked to play";
         self.cut.last.store(self.count, Relaxed);
@@ -267,7 +248,7 @@ impl Hands {
 
     /// Keeps so many seconds of what the device would be given if it weren't muted. It begins with the player that was
     /// handed over last if that `plays`, and otherwise with the next one, so not with what still rings after a pause.
-    /// From there on it has everything, and what nobody may hear is silent in it. It has to be the device's rate.
+    /// From there on it has everything. It has to be the device's rate.
     pub fn keep(&mut self, seconds: u32, rate: u32, plays: bool) -> Result<Kept, String> {
         self.tidy();
         let from = if plays { self.last } else { self.count + 1 };
@@ -277,8 +258,8 @@ impl Hands {
         Ok(kept)
     }
 
-    /// Hands over what this player has played since this was last called: the song's own sound, before Volume and whether or not
-    /// anyone may hear it. `None` says there's a gap, so what comes next doesn't follow on: something was dropped because
+    /// Hands over what this player has played since this was last called: the song's own sound, before Volume and also
+    /// if it's muted. `None` says there's a gap, so what comes next doesn't follow on: something was dropped because
     /// nobody took it in time, or the song began again. Without a player there's only that.
     pub fn copied(&mut self, of: Option<&Heard>, to: impl FnMut(Option<&[[f32; 2]]>)) {
         self.copied.take(of, to);
@@ -482,7 +463,7 @@ impl Voice {
         now.map_or(0, |now| self.begun() - now.song_began.load(Relaxed))
     }
 
-    /// The next part of it, if it [`plays`](Voice::plays): its own sound, and in `heard` what may be heard of it, with the end of the one before. Both are
+    /// The next part of it, if it [`plays`](Voice::plays): its own sound, and in `heard` the same with the end of the one before. Both are
     /// as long as each other, and `spare` at least that long.
     pub fn fill(
         &mut self,

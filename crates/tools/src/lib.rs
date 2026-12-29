@@ -139,21 +139,12 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Whether the person wants to hear it. If not, what an agent starts is silent. It can be so while nothing plays: they had
-    /// pressed Play, and an agent stopped it.
-    fn is_wanted(&self) -> bool {
-        false
-    }
-    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
-    fn is_wanted_after_a_stop(&self) -> bool {
-        self.is_wanted()
-    }
     /// Cuts whatever still rings after the song has stopped, whichever node makes it, and leaves the song as it is. The next
     /// play has none of it. It does nothing while the song plays. Says whether there was anything that could ring.
     fn lets_go(&mut self) -> bool {
         false
     }
-    /// Why nothing comes out of the speakers, even if the person wants to hear it.
+    /// Why nothing comes out of the speakers, whoever plays the song.
     fn no_sound(&self) -> Option<String> {
         None
     }
@@ -174,7 +165,7 @@ pub trait Dawai {
     fn cancel(&mut self, _number: u64, _by: song::By) -> Result<stage::Cancelled, stage::Refused> {
         Err(cant("cancel"))
     }
-    /// Ends everything that agents have waiting or running, as the stage does. A song that plays with the sound off stops too.
+    /// Ends everything that agents have waiting or running, as the stage does. The song plays on.
     fn stop_agents(&mut self, _by: song::By) -> Result<stage::StoppedAgents, stage::Refused> {
         Err(cant("stop agents"))
     }
@@ -697,12 +688,6 @@ impl Call<'_> {
         let people = self.dawai.people();
         let known = people.into_iter().find(|one| one.who == *who);
         known.map_or("someone who isn't known here".into(), |one| one.name)
-    }
-
-    /// Nothing plays, and if an agent starts it now the person hears it.
-    fn would_be_heard(&self) -> bool {
-        let dawai = &*self.dawai;
-        !dawai.playback().is_playing && dawai.is_wanted() && dawai.no_sound().is_none()
     }
 }
 
