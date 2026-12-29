@@ -1,5 +1,5 @@
 // The Agents panel: upcoming changes, players and history.
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { ActionsAt, Button, LiveList, PanelUnder, PastLine, Row } from "../look/index.ts";
 import { playerMenu } from "./clipmenu.ts";
 import { ConnectAgent } from "./connect.tsx";
@@ -72,8 +72,24 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
     const way = show && act.showInSong;
     return (lines || way) && <>
       {lines?.map((line, i) => <p key={i}>{line}</p>)}
-      {way && <Button small label={`Show in the song: ${text}`} onPress={() => way(show)}>Show in the song</Button>}
+      {way && <Button small label={`Show in the song: ${text}`} onPress={() => now.current.act.showInSong!(show)}>Show in the song</Button>}
     </>;
+  };
+  // History can have 2,000 lines, and the song changes all the time. A line that looks as it did is the one drawn before, so
+  // React passes it by. What its buttons do is read when they're pressed.
+  const now = useRef({ act, onChangeKeep });
+  now.current = { act, onChangeKeep };
+  const drawn = useRef(new Map<string, { as: string; line: ReactElement }>());
+  const historyLine = (e: Line) => {
+    const cannot = notYet(act, "undo"), keeps = !!onChangeKeep && !notYet(act, "keep"), as = JSON.stringify([e, cannot, keeps, !!act.showInSong]), was = drawn.current.get(e.id);
+    // One that was refused has ways that depend on the song.
+    if (was && was.as === as && !e.refused) return was.line;
+    const line = e.edit
+      ? <Row key={e.id} id={happenedRow(e.id)} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={notUndone(e)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot, label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => now.current.act.undo(e.id) },
+        ...(keeps && e.keep !== undefined && !e.undone ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => now.current.onChangeKeep!(e.id, e.keep!, e.newest) }] : [])]} />
+      : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>;
+    drawn.current.set(e.id, { as, line });
+    return line;
   };
   return (
     <>
@@ -106,10 +122,7 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
         </LiveList>
       </section>
       <section>
-        <History song={song} act={act} row={(e) => (e.edit
-            ? <Row key={e.id} id={happenedRow(e.id)} who={e.who} on={e.on} details={details(e)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={notUndone(e)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
-              ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!, e.newest) }] : [])]} />
-            : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>)} />
+        <History song={song} act={act} row={historyLine} />
       </section>
     </>
   );

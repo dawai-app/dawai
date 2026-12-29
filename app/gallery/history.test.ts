@@ -16,6 +16,28 @@ const menu = (page: Page) => page.getByRole("combobox", { name: "Whose changes" 
 /** `DAWAI_SHOTS`: a folder to keep pictures in. */
 const picture = async (page: Page, name: string) => { if (process.env.DAWAI_SHOTS) await page.screenshot({ path: `${process.env.DAWAI_SHOTS}/${name}.png` }); };
 
+/** The milliseconds that ten changes take to show, and what of them was script, styles and layout. */
+async function changes(page: Page, from: number) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const spent = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  const before = await spent();
+  const took = await page.evaluate(async (from) => {
+    const p = (window as unknown as { pretend: import("../link/pretend.ts").Pretend }).pretend, times: number[] = [];
+    for (let i = from; i < from + 10; i++) {
+      const start = performance.now();
+      p.by("a2", { make: { id: `?s${i}` as never, kind: "section", at: i * 4, name: `Part ${i}` } } as never);
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+      times.push(Math.round(performance.now() - start));
+    }
+    return times;
+  }, from);
+  const after = await spent();
+  const each = (name: string) => Math.round((after[name]! - before[name]!) * 100);
+  await cdp.detach();
+  return `${took.join(" ")} (each: script ${each("ScriptDuration")}, styles ${each("RecalcStyleDuration")}, layout ${each("LayoutDuration")})`;
+}
+
 async function open() {
   const { page, faults } = await gallery.open("view=Song&pretend=history");
   await page.setViewportSize({ width: 1080, height: 700 });
@@ -27,8 +49,6 @@ async function open() {
 test("older lines come at the end, by pointer and by keyboard, and one person's with a menu", async () => {
   const { page, faults } = await open();
   assert.equal(await asked(page), 0, "none are asked for until the end is near");
-  assert.deepEqual(await problems(page), []);
-  await page.locator("aside.side > .scrolls").evaluate((e) => { e.scrollTop = 0; });
 
   // By keyboard: End goes to the last line, which gets the next page, and the keyboard stays on it.
   await rows(page).first().focus();
@@ -42,6 +62,9 @@ test("older lines come at the end, by pointer and by keyboard, and one person's 
   assert.notEqual(await page.evaluate(() => document.activeElement?.id), last, "and goes on to the older ones");
   await page.locator(".history-aloud", { hasText: "200 older changes loaded." }).waitFor({ state: "attached" });
   assert.equal(await asked(page), 1);
+  // The check scrolls the list, which may get another page: so it comes after what counts them.
+  assert.deepEqual(await problems(page), []);
+  await answered(page);
 
   // Another's lines: from the newest, with days, and new ones of theirs behind "new".
   await menu(page).selectOption("Moss");
@@ -55,6 +78,7 @@ test("older lines come at the end, by pointer and by keyboard, and one person's 
   await pretend(page, (p) => { p.by("p1", { make: { id: "?s", kind: "section", at: 0, name: "Mine" } } as never); p.by("a2", { make: { id: "?t", kind: "section", at: 16, name: "Theirs" } } as never); });
   await page.getByRole("button", { name: "1 new in History. Show" }).waitFor();
   assert.deepEqual(await problems(page), []);
+  await answered(page);
 
   // A page that can't be had says so, and is tried again.
   await pretend(page, (p) => { p.refusal = { wrong: "No" }; });
@@ -75,6 +99,8 @@ test("older lines come at the end, by pointer and by keyboard, and one person's 
 
 test("2,000 lines are the most, and the list says so", async () => {
   const { page, faults } = await open();
+  console.log("ms for a change with 200 lines:", await changes(page, 100));
+  await has(page, 200);
   for (let n = 400; n <= 2000; n += 200) {
     await toEnd(page);
     await has(page, n);
@@ -85,17 +111,7 @@ test("2,000 lines are the most, and the list says so", async () => {
   assert.equal(await asked(page), 9);
   await picture(page, "most");
   // How long a change takes to show with all of them on screen.
-  const took = await page.evaluate(async () => {
-    const p = (window as unknown as { pretend: import("../link/pretend.ts").Pretend }).pretend, times: number[] = [];
-    for (let i = 0; i < 10; i++) {
-      const from = performance.now();
-      p.by("a2", { make: { id: `?s${i}` as never, kind: "section", at: i * 4, name: `Part ${i}` } } as never);
-      await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-      times.push(Math.round(performance.now() - from));
-    }
-    return times;
-  });
-  console.log("ms for a change with 2,000 lines:", took.join(" "));
+  console.log("ms for a change with 2,000 lines:", await changes(page, 200));
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });
