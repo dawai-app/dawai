@@ -151,15 +151,21 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
 function drawRepeats(c: CanvasRenderingContext2D, p: Placed, line: Timeline, h: number, cut = Infinity) {
   const { beats } = p.clip, first = p.from - (p.into ?? 0) + beats, [from, to] = line.view;
   const usual = c.globalAlpha;
+  let dim = false;
+  c.beginPath(); // one for all the marks, and a second from the end on: a long song has thousands
   for (let at = first + Math.max(0, Math.floor((from - first) / beats)) * beats; at < Math.min(to, p.from + p.beats - 0.001); at += beats) {
+    if (!dim && at >= cut - 0.001) {
+      c.fill();
+      c.beginPath();
+      c.globalAlpha = 0.4;
+      dim = true;
+    }
     const x = line.x(at);
-    c.beginPath();
     c.moveTo(x - 3.5, h - 2);
     c.lineTo(x + 3.5, h - 2);
     c.lineTo(x, h - 7);
-    if (at >= cut - 0.001) c.globalAlpha = 0.4;
-    c.fill();
   }
+  c.fill();
   c.globalAlpha = usual;
 }
 
