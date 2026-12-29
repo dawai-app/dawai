@@ -39,8 +39,9 @@ impl Stage {
         self.on_tracks.launched(self.sound()).next().is_some() || self.has_a_player_on_the_song()
     }
 
-    /// If the song is at its end here or past it, and nothing keeps it going, it stops. If somebody has just pressed Play
-    /// here, it begins at the play marker instead, or at its start if it would stop there too. It's asked once everything has landed that's due, and says whether it did one of those.
+    /// If the song is at its end here or past it, and nothing keeps it going, it stops. If somebody has just pressed Play here, it
+    /// begins at the play marker instead, or at its start if it would stop there too. It's asked once everything has landed
+    /// that's due, and says whether it did one of those.
     pub(crate) fn may_end(&mut self) -> bool {
         let now = self.now().running;
         if !self.is_playing() || self.stops_on().is_none_or(|at| at > now) {

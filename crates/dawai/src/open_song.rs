@@ -2906,7 +2906,6 @@ impl Heard {
     }
 }
 
-/// What a window needs.
 /// Where a person's Play begins, and with what.
 #[derive(Clone, Copy)]
 enum Begins {
@@ -2929,6 +2928,7 @@ fn is_in_a_song(at: Ticks) -> Result<(), String> {
     }
 }
 
+/// What a window needs.
 impl link::Dawai for OpenSong {
     fn chooses(&mut self, what: Option<link::Chosen>) {
         self.chosen = what.map(|what| (what, Instant::now()));

@@ -11,6 +11,7 @@ use crate::taken::Ramps;
 use crate::{Act, Ended, Landed, Place, Restart, Stage, Told, Turn, When, tempo};
 use song::{Fact, Id, MovedBars, Who};
 use std::collections::{BTreeMap, BTreeSet};
+use time::Ticks;
 
 /// How often in a row the list is begun again before it's finished.
 const AGAIN: usize = 2;

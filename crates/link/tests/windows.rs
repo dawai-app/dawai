@@ -2232,7 +2232,7 @@ fn a_window_moves_the_play_marker_and_every_window_is_told() {
     let ask = window.asks(json!({"is": "play_marker", "at": 64}));
     assert_eq!(are(&window.until(ask)), ["answer"]);
     assert_eq!(
-        desk.window().greet(SECRET, None)["play_marker"],
+        desk.window().greet(SECRET, None).1["play_marker"],
         json!({"at": 64.0})
     );
 }
