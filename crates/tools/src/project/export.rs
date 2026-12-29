@@ -43,6 +43,8 @@ pub struct WantsExport {
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
+    /// The number of a folder that the person picked for exports. An agent can't name one: theirs go into `Exports`.
+    pub folder: Option<u64>,
 }
 
 /// Why nothing is exported.
@@ -115,6 +117,7 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
         bars,
         depth,
         rate,
+        folder,
     } = wants;
     if ![44_100, 48_000].contains(&rate) {
         return Err(NoExport::because("dawai exports at 44.1 or 48 kHz"));
@@ -156,6 +159,7 @@ pub fn begin_export(asks: &impl Asks, wants: WantsExport) -> Result<Box<dyn Expo
         stems,
         depth,
         rate,
+        folder,
         bars: ends,
         some,
         by,
@@ -190,6 +194,7 @@ pub(super) fn export(turns: &Turns, stems: bool) -> Result<String, Refusal> {
         bars: text("bars").map(String::from),
         depth,
         rate,
+        folder: None,
     };
     let export = begin_export(turns, wants).map_err(|no| no.for_agents)?;
 
@@ -516,16 +521,30 @@ pub(super) fn lines(call: &mut Call) -> Vec<String> {
         .iter()
         .map(|one| {
             let name = one.name();
+            let is_picked = one.is_in_a_picked_folder();
             let going = |how: String| {
                 let by = whose(call, &**one);
-                format!("Exporting {name} for {by}: {how}")
+                let into = if is_picked {
+                    " in a folder the person chose"
+                } else {
+                    ""
+                };
+                format!("Exporting {name}{into} for {by}: {how}")
             };
             let how = one.how();
             let ended = how.has_ended();
             let line = match how {
                 HowItIs::Waiting => going("waiting for the one before it".into()),
                 HowItIs::Going { done } => going(format!("{} % done", percent(done))),
-                HowItIs::Done(done) => done.said.lines().next().unwrap_or_default().to_string(),
+                HowItIs::Done(done) => {
+                    let said = done.said.lines().next().unwrap_or_default();
+                    let place = if is_picked {
+                        " It's in a folder the person chose."
+                    } else {
+                        ""
+                    };
+                    format!("{said}{place}")
+                }
                 HowItIs::Failed(why) => failed(&name, &why).wrong,
                 HowItIs::Cancelled { by } => cancelled(&name, by.as_ref()),
             };

@@ -47,7 +47,7 @@ mod sounds;
 mod test_song;
 mod you;
 
-pub use exports::{Export, Exports, ToExport};
+pub use exports::{Export, Exports, Goes, ToExport};
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;

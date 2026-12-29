@@ -16,6 +16,8 @@ pub struct Export {
     pub by_name: String,
     /// The first bar and the last, if only some were asked for.
     pub bars: Option<(i64, i64)>,
+    /// What the folder is called that the person picked for it, never where it is. None if it's `Exports`.
+    pub folder: Option<String>,
     pub apart: Apart,
     pub how: ExportIs,
 }
@@ -108,6 +110,9 @@ fn line(one: &Export, you: &Who) -> Json {
     }
     if let Some(some) = &one.bars {
         line["bars"] = bars(some);
+    }
+    if let Some(folder) = &one.folder {
+        line["folder"] = folder.as_str().into();
     }
     let Apart {
         off,

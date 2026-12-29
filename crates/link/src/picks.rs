@@ -1,6 +1,6 @@
 //! A folder that a person picked in the Mac's own dialog. Only the Mac app brings one, on a connection of its own: its first
-//! message has the app's secret and the folder, dawai answers with a number, and then it's closed. So that secret opens
-//! nothing else, and neither a window's nor an agent's brings a folder.
+//! message has the app's secret and the folder, dawai answers with a number and the folder's name, and then it's
+//! closed. So that secret opens nothing else, and neither a window's nor an agent's brings a folder.
 //!
 //! None of it goes to the thread with the song: looking at a folder can take as long as its disk does.
 use crate::messages;
@@ -66,13 +66,13 @@ impl CantPick {
     }
 }
 
-type Takes = dyn Fn(PickFor, &Path) -> Result<u64, CantPick> + Send + Sync;
+type Takes = dyn Fn(PickFor, &Path) -> Result<(u64, String), CantPick> + Send + Sync;
 
 /// The Mac app that dawai is in.
 pub struct App {
     /// New each time dawai starts. It's only in the folder's `running.json`, and never given to a page.
     pub secret: String,
-    /// Takes a folder, and gives it a number. It's called on the connection's own thread.
+    /// Takes a folder, and gives its number and what it's called. It's called on the connection's own thread.
     pub takes: Box<Takes>,
 }
 
@@ -87,7 +87,7 @@ impl App {
         };
         let path = Path::new(picked.get("path")?.as_str()?);
         Some(match (self.takes)(what, path) {
-            Ok(folder) => messages::picked(folder),
+            Ok((folder, name)) => messages::picked(folder, &name),
             Err(why) => messages::not_picked(why),
         })
     }
