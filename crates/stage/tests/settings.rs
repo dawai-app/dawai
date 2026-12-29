@@ -1676,6 +1676,44 @@ fn a_file_differs_from_what_is_heard_where_it_has_another_number_or_a_curve() {
     assert_eq!(in_a_file(&stage), Some(InAFile::Curve));
 }
 
+/// It holds the setting because a ramp had it. Its own edit is in the file, and an agent's after that is too, but isn't heard.
+#[test]
+fn a_file_differs_from_what_a_hand_left_once_an_agent_sets_another_number() {
+    let agent = |stage: &mut Stage, x: f64| {
+        let steps = vec![Step::set(filter_of(stage), "set.cutoff", x)];
+        let asked = stage.edit(steps, Ask::agent(by("a1")).at(When::Now));
+        asked.unwrap().expect("it changes the song").number
+    };
+    let undo = |stage: &mut Stage, edit| stage.undo(edit, Ask::person(by("p1"))).unwrap().number;
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 1)]);
+    stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+
+    // On the knob, and off it. The song keeps six digits of what the hand did.
+    stage.turns(filter, "cutoff", 300.000_123.into(), &hand());
+    assert_eq!(in_a_file(&stage), None);
+    let turned = does(&mut stage, Step::set(filter, "set.cutoff", 300.000_123));
+    assert_eq!(in_a_file(&stage), None);
+
+    let set = agent(&mut stage, 700.0);
+    assert_eq!(is(&stage, filter), 300.0);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    // The same again, by undo and by another edit.
+    let undone = undo(&mut stage, set);
+    assert_eq!(in_a_file(&stage), None);
+    undo(&mut stage, undone);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+    agent(&mut stage, 300.0);
+    assert_eq!(in_a_file(&stage), None);
+
+    // Without the hand's turn, it's where the ramp left it.
+    undo(&mut stage, turned);
+    assert_eq!(is(&stage, filter), 4_000.0);
+    assert_eq!(in_a_file(&stage), Some(InAFile::Stored));
+}
+
 #[test]
 fn stems_leave_out_what_is_moved_on_master() {
     let (mut stage, filter) = tried("filter");

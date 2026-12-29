@@ -517,6 +517,71 @@ fn what_the_file_has_otherwise_than_what_is_heard_is_said_to_both() {
     );
 }
 
+/// A person takes a knob from a ramp and lets go, and then an agent sets it. What's heard stays where the person left it.
+#[test]
+fn what_an_agent_sets_under_a_persons_hold_is_said_to_both() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night"}));
+    fern.does("look", json!({}));
+    fern.does("edit", line(2));
+    let macro_ = json!([{"add": "macro", "name": "Energy"}, {"set": {"energy": "35 %"}}]);
+    fern.does("edit", json!({"steps": macro_}));
+    let (mut window, song) = person(&dawai, &place);
+    let mut all = song.as_array().unwrap().iter();
+    let energy = all.find(|one| one["name"] == "Energy").unwrap()["id"].clone();
+    // The next list of what's taken from the song.
+    let taken = |window: &mut Window| loop {
+        let next = window.hear().expect("it's still connected");
+        if next["is"] == "taken" {
+            return next["taken"].clone();
+        }
+    };
+    let ramp = json!({"ramp": "energy", "to": "90 %", "over": "1 bar"});
+    fern.does("cue", json!({"do": [ramp]}));
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    dawai.does(r#"{"do":"go on","samples":384000}"#);
+    let said = fern.does("project", exports("Ramp"));
+    assert!(said.contains("Energy was moved while"), "{said}");
+
+    let mut heard = vec![];
+    for what in ["turn", "let_go"] {
+        let all = json!([{"set": energy, "field": "set.value", "now": 50}]);
+        let ask = window.asks(json!({"is": what, "group": "energy", "all": all}));
+        heard.extend(window.until(ask));
+    }
+    let last = heard.iter().rfind(|one| one["is"] == "taken").unwrap();
+    assert_eq!(last["taken"], json!([]), "the hand's own turn");
+    dawai.does(r#"{"do":"go on","samples":96000}"#);
+    let said = fern.does("project", exports("Turned"));
+    assert!(!said.contains("moved while"), "{said}");
+
+    fern.does("look", json!({}));
+    let sets = |to: &str| fern.does("edit", json!({"steps": [{"set": {"energy": to}}]}));
+    sets("70 %");
+    // It's the next list, so letting go showed nothing.
+    let held = taken(&mut window);
+    let one = &held[0];
+    assert_eq!(held.as_array().unwrap().len(), 1, "{held}");
+    assert_eq!((&one["set"], &one["does"]), (&energy, &json!("hand")));
+    assert_eq!(
+        (&one["back"], &one["file"]),
+        (&json!("song"), &json!("song"))
+    );
+    assert_eq!(one["on"], false);
+    let said = fern.does("project", exports("Set"));
+    let moved = "\nEnergy was moved while playing. The file has the song's own value, 70 %.";
+    println!("{said}");
+    assert!(said.contains(moved), "{said}");
+    let done = once(&mut window, vec![], |all| all[2]["how"] == "done");
+    assert_eq!(done[2]["moved"], json!(["Energy"]), "{done}");
+
+    sets("50 %");
+    assert_eq!(taken(&mut window), json!([]), "the same again");
+}
+
 #[test]
 fn a_running_player_that_a_file_leaves_out_is_named_to_both() {
     let place = Place::new();
