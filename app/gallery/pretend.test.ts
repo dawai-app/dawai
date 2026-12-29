@@ -109,6 +109,24 @@ test("a notice says which agent started or stopped the music: one at a time, wit
   await pretend(page, (p) => { p.playback = { ...p.playback, turn: p.playback.turn + 1, place: { ...p.playback.place, at: 0 } }; p.say({ is: "playback", playback: p.playback }); }); // a jump
   await answered(page);
   assert.equal(await notice.count(), 0);
+  // What nobody saw is no news either, and the button is right: a stop and a start within one drawing, and a stop while the
+  // connection was broken.
+  const main = page.locator(".topbar .button.main:enabled");
+  await page.evaluate(() => {
+    const { pretend: p } = window as unknown as Its;
+    for (const its of [{ playing: false, stopped_by: "a2" }, { playing: true, by: "a2" }]) {
+      p.playback = { ...p.playback, by: undefined, stopped_by: undefined, ...its, turn: p.playback.turn + 1 };
+      p.say({ is: "playback", playback: p.playback });
+    }
+  });
+  await answered(page);
+  await main.filter({ hasText: "Pause" }).waitFor();
+  await pretend(page, (p) => p.cut(true));
+  await main.waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, by: undefined, stopped_by: "a2" }; p.down = false; });
+  await main.filter({ hasText: "Play" }).waitFor();
+  await answered(page);
+  assert.equal(await notice.count(), 0);
   assert.deepEqual(faults, []);
 });
 
