@@ -754,8 +754,8 @@ test("in a fault quiet can still be asked for, and it's known once it is", async
   pretend.say(example<Fault>("dawai-fault"));
   pretend.quiet = quiet;
   pretend.holding = true;
-  const asked = dawai.ask("silence", {});
-  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["silence"], undefined], "not before dawai says so");
+  const asked = dawai.ask("pause", {});
+  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["pause"], undefined], "not before dawai says so");
   pretend.holding = false;
   pretend.answer();
   assert.equal(await outcome(asked), "done");
@@ -763,9 +763,9 @@ test("in a fault quiet can still be asked for, and it's known once it is", async
   assert.equal(await outcome(dawai.ask("pause", {})), "done");
   // The connection breaks before the answer, and then there's none.
   pretend.holding = true;
-  const lost = dawai.ask("silence", {});
+  const lost = dawai.ask("pause", {});
   pretend.cut(true);
-  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("silence", {}))], ["unknown", "not made"]);
+  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("pause", {}))], ["unknown", "not made"]);
   await time.pass(1000);
   assert.equal(dawai.known().state, "fault");
 });

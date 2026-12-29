@@ -56,12 +56,12 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
 });
 
-test("silence that never got there says that the sound may go on, but not once dawai has been quit", async () => {
+test("after a fault, a stop that never got there says that the sound may go on, but not once dawai has been quit", async () => {
   const gone = async (quits: boolean) => {
     const { pretend, act, said, dawai } = await start();
     pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" }, ...(quits ? [{ is: "stopping" } as const] : []));
     pretend.cut(true);
-    act.silence();
+    act.stopSound();
     await settled();
     dawai.close();
     return said.map((m) => m.text);

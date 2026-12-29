@@ -163,7 +163,7 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
   // The fault's title is in dawai's own words.
-  for (const [scene, says] of [["fault", "The song can’t be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you silence it or quit dawai. Then open dawai again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  for (const [scene, says] of [["fault", "The song can’t be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you stop it or quit dawai. Then open dawai again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
@@ -184,37 +184,40 @@ test("a fault, and then it's quit as the message says: still nothing that says t
   }
 });
 
-test("in a fault the button, Space and Shift Space silence, once and until it's quiet", async () => {
-  const silenced = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "silence").length);
-  for (const how of ["button", "Space", "Shift+Space"]) {
-    const { page, faults } = await open("fault", "&quit"), button = page.getByRole("button", { name: "Silence it" }), quiet = page.getByText("It’s quiet now. Quit dawai and open it again.");
+test("in a fault the button and Space stop the sound, once and until it's quiet, and Shift Space does nothing", async () => {
+  const stopped = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "pause").length);
+  for (const how of ["button", "Space"]) {
+    const { page, faults } = await open("fault", "&quit"), button = page.getByRole("button", { name: "Stop", exact: true }), quiet = page.getByText("It’s quiet now. Quit dawai and open it again.");
     await button.waitFor();
     await page.setViewportSize({ width: 1080, height: 700 });
     assert.deepEqual(await problems(page), []);
     await pretend(page, (p) => { p.holding = true; });
     await button.focus();
+    await page.keyboard.press("Shift+Space");
+    await frames(page);
+    assert.equal(await stopped(page), 0, "Shift Space");
     if (how === "button") await button.click(); else await page.keyboard.press(how);
     await frames(page);
-    assert.deepEqual([await silenced(page), await quiet.count(), await button.count()], [1, 0, 1], `${how}: nothing is said before dawai has answered`);
+    assert.deepEqual([await stopped(page), await quiet.count(), await button.count()], [1, 0, 1], `${how}: nothing is said before dawai has answered`);
     await pretend(page, (p) => { p.holding = false; p.answer(); });
     await quiet.waitFor();
     await button.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => document.activeElement!.matches(".road")), true, "the keyboard is on the message");
     await page.keyboard.press("Space");
     await frames(page);
-    assert.equal(await silenced(page), 1);
+    assert.equal(await stopped(page), 1);
     assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);
     await gallery.done(page);
   }
 });
 
-test("in a fault it says why it couldn't be silenced, and how to quit", async () => {
+test("in a fault it says why it couldn't be stopped, and how to quit", async () => {
   const how = "To quit dawai, press Cmd Q.", { page } = await open("fault", "&quit");
-  await page.getByRole("button", { name: "Silence it" }).waitFor();
-  await pretend(page, (p) => { p.refusal = { wrong: "dawai couldn't silence it, because of another fault", fix: "Quit dawai to stop it" }; });
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
+  await pretend(page, (p) => { p.refusal = { wrong: "dawai couldn't stop it, because of another fault", fix: "Quit dawai to stop it" }; });
   await page.keyboard.press("Space");
-  await says(page, `The music goes on. dawai couldn’t silence it, because of another fault. Quit dawai to stop it. ${how}`);
+  await says(page, `The music goes on. dawai couldn’t stop it, because of another fault. Quit dawai to stop it. ${how}`);
   await pretend(page, (p) => p.cut(true));
   await page.keyboard.press("Space");
   await says(page, `The sound may go on, because the connection to dawai broke. Quit dawai to stop it. ${how}`);

@@ -54,7 +54,6 @@ const TAKES: &[&str] = &[
     "stop_agents",
     "play",
     "pause",
-    "silence",
     "jump",
     "loop",
     "launch",
@@ -1661,7 +1660,6 @@ impl Windows {
             },
             ("play", _) => plain(dawai.play(by)),
             ("pause", _) => plain(dawai.pause(by)),
-            ("silence", _) => plain(dawai.silence(by)),
             // The only way there is to Volume: a person's hand on it, in a window.
             ("volume", _) => match wanted_volume(ask.get("to")) {
                 Ok(to) => {
@@ -1846,8 +1844,7 @@ impl Windows {
         }
     }
 
-    /// What windows say after that. The same reason answers everything, but for `silence`
-    /// and `pause` once it's quiet: that's done.
+    /// What windows say after that. The same reason answers everything, but for `pause` once it's quiet: that's done.
     pub fn heard_after_fault(&mut self, heard: Heard, now: &Fault) {
         match heard {
             Heard::Came { line, to, hello } => {

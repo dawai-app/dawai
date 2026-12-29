@@ -76,7 +76,6 @@ const TAKES = [
   "stop_agents",
   "play",
   "pause",
-  "silence",
   "jump",
   "save",
   "address",
@@ -634,8 +633,8 @@ export class Pretend {
       if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: "It's already undone", why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
-    if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
-    if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
+    if (this.quiet && m.is === "pause") return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
+    if (m.is === "play" || m.is === "pause" || m.is === "jump") {
       const { place, unheard, by, stopped_by, stopped } = this.playback;
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by, stopped }) };
       this.say({ is: "playback", playback: this.playback });

@@ -144,6 +144,9 @@ fn a_jump_outside_leaves_it_on() {
     let said = song.cues(json!({"do": [{"play": "3|1"}]}));
     assert!(!said.contains("looping"), "{said}");
     let mut song = playing();
+    // Its clip ends right there, and the song plays on.
+    let end = quarters(4_000.0);
+    song.song.made.set(Id::SONG, "end", end, "Robin");
     song.cues(now(json!("bars 1-4")));
     let said = song.cues(json!({"do": [{"play": "7|1"}]}));
     assert_eq!(

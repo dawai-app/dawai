@@ -24,7 +24,7 @@
 - **Test song 1 has music only in beats 0 to 8:** bars put in later change nothing, and its clips need a longer `for` or the music ends.
 - **A test started with `Dawai::start` already has a track called Bass.** With `tests/common/agent.rs` and `crates/link/tests/common/window.rs` a test is a real dawai with agents and a window.
 - **Keep writes a knob without automation only if it's turned inside the bars kept,** so press Keep a few bars after turning. With `--stepped`, 4752 samples every 33 ms is 3 times real time.
-- **While the song is stopped, the engine's player gets no new plan,** but for one just before a tried note. What a ringing tail should hear goes through `what_rings_hears` (`src/open_song/hands.rs`).
+- **While the song is stopped, what rings follows every edit** but notes and clips. A setting goes there by itself (`is_told_to_what_rings` in `src/open_song/hands.rs`). For anything else the player gets a new plan, one at a time (`what_rings_catches_up` in `tried_notes.rs`).
 - **When a hand lets go,** look at what still sounds too. `never_jumps` in `tests/hands.rs` compares brightness with a song that had the number from the start.
 - **A slow song thread** can be timed without a window: in `tests/recordings.rs`, `open(song, LOTS, find)` with a `find` that blocks is a disk that doesn't answer, and time `owner.ask`. Run it against main too. What's done in `work_on_the_list` holds up requests, so keep a piece to some 10 ms.
 - **To time a song edit,** see `windows` in `examples/edit_speed.rs`.
