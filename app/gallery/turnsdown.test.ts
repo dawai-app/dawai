@@ -112,3 +112,40 @@ test("the low graph has no bar, but the name still says it", async () => {
   await page.waitForFunction((id) => document.querySelector(`[data-box-id="${id}"] [data-item]`)!.getAttribute("data-reading") === "Gain reduction −5.0 dB", comp);
   assert.deepEqual(faults, []);
 });
+
+test("the number falls with its bar, in the bar at the bottom and in the panel", async () => {
+  const { page, faults } = await gallery.own("view=Sound&pretend=pictures");
+  await tile(page, "Bass").click();
+  await device(page, "Compressor").waitFor();
+  const comp = await id(page, "Compressor");
+  await watched(page, comp);
+  await name(page, "Compressor").hover();
+  // Time stands still but for the steps made here, so what's shown at each can be told.
+  await page.evaluate(() => {
+    let now = performance.now();
+    performance.now = () => now;
+    Object.assign(window, { pass: (ms: number) => { now += ms; } });
+  });
+  const pass = async (ms: number) => { await page.evaluate((ms) => (window as unknown as { pass: (ms: number) => void }).pass(ms), ms); await frames(page); };
+
+  await says(page, { [comp]: { turned_down: [0, 12] } });
+  await bar(page, "Compressor, CompressorGain reduction −12.0 dB");
+  await says(page, {}); // at rest
+  await bar(page, "Compressor, CompressorGain reduction −12.0 dB");
+  await pass(100); // the whole 24 dB in 800 ms
+  await bar(page, "Compressor, CompressorGain reduction −9.0 dB");
+  await cut(page, "Compressor", [0.365, 0.385]);
+
+  await name(page, "Compressor").dblclick();
+  await watched(page, comp);
+  await meter(page, "−9.0 dB");
+  const filled = () => page.locator(".turns-down-meter .well").evaluate((w) => w.querySelector(".fill")!.getBoundingClientRect().width / w.getBoundingClientRect().width);
+  assert.ok(Math.abs((await filled()) - 0.375) < 0.01);
+  await pass(200);
+  await meter(page, "−3.0 dB");
+  assert.ok(Math.abs((await filled()) - 0.125) < 0.01);
+  await pass(200);
+  await meter(page, "0 dB");
+  assert.equal(await filled(), 0);
+  assert.deepEqual(faults, []);
+});

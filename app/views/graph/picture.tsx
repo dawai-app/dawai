@@ -37,6 +37,6 @@ export function Picture({ node }: { node: Node }) {
 /** How far it turns the sound down, from the right. */
 function Cut({ node }: { node: Node }) {
   const ref = useRef<HTMLElement>(null);
-  useMeter(ref, () => shareOf(node.turnsDown!));
+  useMeter(ref, () => shareOf(node));
   return <i ref={ref} className="turns-down" aria-hidden />;
 }
