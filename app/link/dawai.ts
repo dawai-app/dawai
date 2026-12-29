@@ -47,6 +47,7 @@ export interface TurnedBackOn { id: number; who: string; after: number; track?: 
 export interface Known {
   state: State;
   music?: Music;
+  endWaits?: { at?: number }; // a change that waits will set the song's end there, or without `at` take it away
   nodes: readonly NodeInfo[];
   noteTools: readonly NoteTool[];
   sounds: readonly SoundInfo[]; // that a track can be given, as `add_sound` takes them
@@ -452,7 +453,7 @@ export class Dawai {
   /** What a change that still waits will set it to, a switch or a choice too. Nothing once a hand or a request of this window has
    *  set it: that comes after. */
   next = (node: Ref, setting: string): WillSet | undefined => {
-    const field = this.#held.is(node, "cable") ? setting : `set.${setting}`;
+    const field = this.#held.is(node, "cable") || node === "song" ? setting : `set.${setting}`;
     const next = this.#movers[node]?.[setting]?.next ?? this.#waits[node]?.[field]?.next;
     if (!next || this.#held.isTaken(node, field)) return undefined;
     return { change: next.change, ...(next.to !== undefined && next.to !== null && { to: next.to }) }; // only the song's end can be taken away
@@ -862,6 +863,12 @@ export class Dawai {
     this.#swings.clear();
     this.#readings = {};
     if (this.#held.waits([])) this.#tell({});
+    this.#endWaits();
+  }
+  /** Said by itself: the song itself already has what's coming, so nothing else changes when it does. */
+  #endWaits() {
+    const next = this.next("song", "end"), endWaits = next && { ...(typeof next.to === "number" && { at: next.to }) };
+    if (!!endWaits !== !!this.#known.endWaits || endWaits?.at !== this.#known.endWaits?.at) this.#tell({ endWaits });
   }
   #watchPlace() {
     const line = this.#connect.place({
@@ -877,6 +884,7 @@ export class Dawai {
         if (m.swings) this.#swung(m.swings); // without the field it all stays as it's drawn
         if (m.readings) this.#readings = m.readings; // the same here
         if (this.#held.waits(stillHeard(m, (id) => !!this.#held.is(id, "cable")))) this.#tell({});
+        this.#endWaits();
         if (m.turn === turn) {
           if (playing) this.#at(m.place, true);
           // While the song stands still only `playback` says where it is, but a hand can move the tempo.
@@ -1025,6 +1033,8 @@ const stillHeard = ({ moving, movers, waits = {} }: PlaceNow, isCable: (id: Id) 
     return by.does === "waits" && now !== undefined ? [{ set: node as Id, field: isCable(node as Id) ? setting : `set.${setting}`, now }] : [];
   })),
   ...Object.entries(waits).flatMap(([node, all]) => Object.entries(all).flatMap(([field, { is }]) => (is !== null && (field.startsWith("set.") || field === "bpm" || field === "tempo") ? [{ set: node as Id, field, now: is }] : []))),
+  // The song's end, where "none" is an answer too.
+  ...(waits.song?.end ? [{ set: "song" as const, field: "end", now: waits.song.end.is ?? undefined }] : []),
 ];
 
 /** The request for these steps. */

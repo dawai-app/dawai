@@ -57,6 +57,8 @@ export interface Song {
   tempos: { id: string; at: number; bpm: number; glides: boolean }[]; // in order of time, `at` in quarter notes. The first is at 0
   signatures: { id: string; at: number; top: number; bottom: number }[]; // the same
   key?: string; // as the song keeps it, such as "Db major"
+  end?: number; // where somebody has set the song's end, in quarter notes, as it's heard. Asked through end.ts
+  endComing?: { at?: number }; // a change that waits will set it there, or without `at` take it away
   sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
   going?: Track[]; // removed but still heard. Each has `leaving`. Never among `tracks`, so nothing done to the song gets them
@@ -213,6 +215,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   setAim: (aim: number) => Wrong | Promise<Wrong>;
   sample: (of: string, from: number, to: number, tail?: Tail) => void; // a new sample of these bars, by where they start and end. `of`: a track, or a box in its sound. Without `tail` it's cut at the last bar line
   sampleRound: (of: string, name: string, tail?: Tail) => void; // the same of a clip in Clips or of a row, once round. `name`: what the notices call it
+  setEnd: (at: number | undefined) => void; // the song's end. Without `at` it's where the last clip ends again
   addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
   renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;
   moveSection: (id: string, at: number) => void;

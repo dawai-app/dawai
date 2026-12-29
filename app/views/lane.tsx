@@ -5,6 +5,7 @@ import { onRows, pitches, placedAt, reachesNothing, type Leaving, type Placed } 
 import { saidLeaving } from "./leaving.tsx";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
+import { cutAt, dimAfter, drawEndLine } from "./end.ts";
 import type { Picked } from "./picked.ts";
 import { stepOf } from "./grid.tsx";
 import { stepLong } from "./snap.ts";
@@ -23,20 +24,27 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
   /** Those of the song, and those that are only still heard. */
   const placed: (Placed & { leaving?: Leaving })[] = useMemo(() => [...t.placed, ...(t.lingering ?? []).flatMap(({ clip, from, beats, into, leaving }) => (from === undefined ? [] : [{ clip, from, beats: beats!, into, leaving }]))], [t.placed, t.lingering]);
   const runs = useMemo(() => placed.map((p): Run => ({ notes: t.lack?.all ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows, t.lack?.all]);
-  const label = useMemo(() => placed.map((p) => [p.clip.name, t.lack?.says, p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving)].filter(Boolean).join(": ")).join(", ") + (t.lack && placed.length ? `. ${t.lack.why}` : "") || "empty", [placed, t.lack]);
+  const end = part.song.end;
+  const label = useMemo(() => placed.map((p) => [p.clip.name, t.lack?.says, p.waiting && "waiting to land", p.leaving && saidLeaving(p.leaving), end !== undefined && p.from >= end - 0.001 && "after the end"].filter(Boolean).join(": ")).join(", ") + (t.lack && placed.length ? `. ${t.lack.why}` : "") || "empty", [placed, t.lack, end]);
   /** Without the notes of those being moved. Each keeps its place in the list, as that says which one is lit. */
-  const here = () => { const gone = picked.lifted(t); return gone ? runs.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : runs; };
-  const lit = () => { const here = faded || t.hushed || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
+  // No notes of one that's dragged away, and none after the end, as on a muted track.
+  const here = () => {
+    const gone = picked.lifted(t), cut = cutAt(part.song, line), all = cut === undefined ? runs : runs.map((r) => ({ ...r, until: Math.max(r.from, Math.min(r.until, cut)) }));
+    return gone ? all.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : all;
+  };
+  const lit = () => { if (now.beat() >= (cutAt(part.song, line) ?? Infinity)) return -1; const here = faded || t.hushed || t.paused ? undefined : placedAt(t, now.beat()); return here ? t.placed.indexOf(here) : placed.findIndex((p) => p.leaving && !faded && !t.hushed && !t.paused && now.beat() >= p.from && now.beat() < p.from + p.beats); };
   return (
-    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, t.lack, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
+    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, t.lack, colour, faded, !!t.leaving, picked.lifted(t), line.bars(), lit(), cutAt(part.song, line), part.song.endComing?.at, ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : here(), area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
         draw={(c, w, h, put) => {
           const on = lit();
           drawGrid(c, { x: 0, y: 0, w, h }, line.view, line.bars());
+          const cut = cutAt(part.song, line), xe = cut === undefined ? Infinity : line.x(cut);
+          drawEndLine(c, line, 0, h, cut, part.song.endComing?.at); // behind the clips
           c.globalAlpha = faded ? 0.4 : 1; // the timeline isn't what's playing here
           c.font = `${letters.strong} 12px ${letters.font}`;
           const shown: { p: (typeof placed)[number]; l: number; r: number; ink: string; ground: string }[] = [];
-          const gone = picked.lifted(t);
+          const gone = picked.lifted(t), usual = c.globalAlpha;
           placed.forEach((p, i) => {
             if (gone?.has(p.clip.id!)) return;
             const left = line.x(p.from) + 1, right = line.x(p.from + p.beats) - 1, look = paint[i === on ? "lit" : "rest"];
@@ -47,7 +55,11 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
             c.roundRect(l, 2, r - l, h - 4, 3);
             c.clip();
             c.fillStyle = p.waiting ? paint.tint : look.fill;
-            c.fillRect(l, 0, r - l, h);
+            if (xe > l) c.fillRect(l, 0, Math.min(r, xe) - l, h);
+            if (r > xe) { // silent from there on
+              c.globalAlpha = 0.4;
+              c.fillRect(Math.max(l, xe), 0, r - Math.max(l, xe), h);
+            }
             c.restore();
             shown.push({ p, l, r, ink: look.text, ground: p.waiting ? paint.tint : look.fill });
           });
@@ -55,6 +67,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
           names.current = [];
           for (const { p, l, r, ink, ground } of shown) {
             const from = Math.max(0, l), wide = Math.min(w, r) - from, words = t.lack?.says ?? p.leaving?.words;
+            c.globalAlpha = l >= xe - 1 ? 0.4 : usual;
             c.fillStyle = ink;
             if (wide > NARROW) {
               const name = fit(c, p.clip.name, wide - 12);
@@ -68,7 +81,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
                 c.fillText(words!, from + 7, 36);
               }
             }
-            if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
+            if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h, cut);
             if (p.waiting || p.leaving || t.leaving) {
               c.strokeStyle = p.waiting ? paint.colour : colours.ink; // on a clip that stays filled, its own colour wouldn't show
               c.lineWidth = 1.5;
@@ -125,6 +138,8 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
     c.font = `${letters.strong} 12px ${letters.font}`;
     if (wide > NARROW) c.fillText(fit(c, clip.name, wide - 12), left + 7, 15);
     if (clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
+    const cut = cutAt(song, line);
+    if (cut !== undefined) dimAfter(c, line.x(cut), w, h); // dragged past the end, it's seen to go dim
     c.restore();
     drawSelected(c, a);
   }
@@ -132,17 +147,26 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
   if (place?.track === t.id && !t.placed.some((p) => p.from === place.at && clips.has(p.clip.id!))) drawPlace(c, { x: line.x(place.at) + 7, y: 9, w: Math.max(6, stepLong(song, place.at, stepOf(grid, line.beat)) * line.beat - 14), h: h - 18 });
 }
 
-/** A mark at the foot of a clip wherever its loop starts again. */
-function drawRepeats(c: CanvasRenderingContext2D, p: Placed, line: Timeline, h: number) {
+/** A mark at the foot of a clip wherever its loop starts again. From where the song ends, `cut`, they're dim. */
+function drawRepeats(c: CanvasRenderingContext2D, p: Placed, line: Timeline, h: number, cut = Infinity) {
   const { beats } = p.clip, first = p.from - (p.into ?? 0) + beats, [from, to] = line.view;
-  c.beginPath();
+  const usual = c.globalAlpha;
+  let dim = false;
+  c.beginPath(); // one for all the marks, and a second from the end on: a long song has thousands
   for (let at = first + Math.max(0, Math.floor((from - first) / beats)) * beats; at < Math.min(to, p.from + p.beats - 0.001); at += beats) {
+    if (!dim && at >= cut - 0.001) {
+      c.fill();
+      c.beginPath();
+      c.globalAlpha = 0.4;
+      dim = true;
+    }
     const x = line.x(at);
     c.moveTo(x - 3.5, h - 2);
     c.lineTo(x + 3.5, h - 2);
     c.lineTo(x, h - 7);
   }
   c.fill();
+  c.globalAlpha = usual;
 }
 
 /** `text`, or as much of it as fits, with "…". How wide each length of it is gets measured once. */

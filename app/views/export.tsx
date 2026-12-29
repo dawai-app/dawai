@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { Button, Field, Heading, hinted, List, Menu, Progress, Refusal, Row } from "../look/index.ts";
 import type { Asks, Bars, Depth, Exporting } from "../link/messages.ts";
 import { startOf } from "./bars.ts";
+import { endWords } from "./end.ts";
 import type { Act, Apart, SaveIn, Song, Stems } from "./model.ts";
 
 /** What's kept while another tab is shown. `asked`: what this window sent for each of its exports, for "Try again".
@@ -178,6 +179,8 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
   const stems = form?.stems ? act.exportStems?.() : undefined;
   const apart = (song.apart ?? []).filter((a) => !(form?.stems && a.master));
   // dawai says where each one's clip is, and here are the bars that are being chosen.
+  // What's exported is the song as written, so also an end that still waits.
+  const ends = song.endComing ? song.endComing.at : song.end;
   const from = form?.some && first !== undefined ? startOf(song, first) : 0, to = form?.some && last !== undefined ? startOf(song, last + 1) : Infinity;
   const players = (song.leftOut ?? []).filter((p) => !(form?.stems && p.master) && (!p.between || (p.between.from < to && p.between.to > from))).map((p) => p.name);
   const submit = () => {
@@ -217,7 +220,7 @@ export function Export({ song, act, state, set }: { song: Song; act: Act; state:
               {chosen && <Button kind="quiet" onPress={toExports}>Use Exports</Button>}
             </span></div>}
           {form.wrong?.field === "folder" && <Refusal text={form.wrong.text} onClose={() => { change({}); setFocus(CHOOSE); }} />}
-          {!form.some && <p className="dim">It ends when the last echo has gone.</p>}
+          {!form.some && <p className="dim">{ends === undefined ? "It ends" : `It ends at ${endWords(song, ends)},`} when the last echo has gone.</p>}
           {stems && <><p>{stemWords(stems)}</p><p className="dim">Together they make the mix as it is before Master’s level and limiter.</p></>}
           <p className="dim">The song as written. Launched clips and players are left out until you capture them. Solo is ignored.</p>
           {form.wrong && form.wrong.field !== "name" && form.wrong.field !== "bars" && form.wrong.field !== "folder" && <Refusal text={form.wrong.text} onClose={() => change({})} />}

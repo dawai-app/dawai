@@ -539,6 +539,7 @@ export function Views() {
       renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
       moveSection: (id, at) => resect((all) => all.flatMap((x) => (x.id === id ? [{ ...x, at }] : x.at === at ? [] : [x]))),
       removeSection: (id) => resect((all) => all.filter((x) => x.id !== id)),
+      setEnd: (at) => set((o) => ({ ...o, end: at })),
       rampOf: (at) => { const m = "box" in at ? songNow.current.macros.find((x) => x.id === at.box) : undefined; return m && { id: m.id, name: m.name, text: m.text, percent: true }; },
       ramp: (id, typed, over) => {
         const m = songNow.current.macros.find((x) => x.id === id)!, to = Number(typed), bars = Number(over);
