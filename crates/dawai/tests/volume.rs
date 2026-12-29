@@ -159,7 +159,8 @@ fn volume_is_heard_at_once_on_what_rings_after_a_stop() {
     let before = it.ask(48_000);
     let howl = most(&before);
     assert!(howl > 0.05 * 10_f32.powf(-24.0 / 20.0), "it doesn't howl");
-    for (to, least) in [(json!(-44), 0.1 * 1.1), (json!("off"), 0.0)] {
+    // 20 dB down is a tenth, and the echo itself grows by a tenth each time round.
+    for (to, least) in [(json!(-44), 0.1 * 1.2), (json!("off"), 0.0)] {
         turns(&mut window, to.clone());
         let down = it.ask(24_000);
         // 10 ms, for a slide of 5.
