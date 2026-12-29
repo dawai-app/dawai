@@ -2079,12 +2079,7 @@ impl OpenSong {
     /// Goes to another place in the song. While it plays, the same player goes there, as with a cue's jump: what sounds is let
     /// go, and echoes ring on over it. It's heard as soon as an edit by hand is.
     pub fn jump(&mut self, to: Ticks) -> Result<(), String> {
-        if to < Ticks(0) {
-            return Err("the song has nothing before its start".into());
-        }
-        if to > Ticks(song::LONGEST) {
-            return Err("no song is that long".into());
-        }
+        is_in_a_song(to)?;
         self.wake();
         if !self.stage.is_playing() {
             self.stage.jump(to);
@@ -2905,6 +2900,17 @@ impl Heard {
 }
 
 /// What a window needs.
+/// Whether a song can have this place.
+fn is_in_a_song(at: Ticks) -> Result<(), String> {
+    if at < Ticks(0) {
+        return Err("the song has nothing before its start".into());
+    }
+    match at > Ticks(song::LONGEST) {
+        true => Err("no song is that long".into()),
+        false => Ok(()),
+    }
+}
+
 impl link::Dawai for OpenSong {
     fn chooses(&mut self, what: Option<link::Chosen>) {
         self.chosen = what.map(|what| (what, Instant::now()));
@@ -3084,8 +3090,14 @@ impl link::Dawai for OpenSong {
         self.lets_go_of_notes_by(line);
     }
 
-    fn play(&mut self, by: By) -> Result<(), String> {
+    fn play(&mut self, _goes_on: bool, by: By) -> Result<(), String> {
         self.presses_play(by)
+    }
+
+    fn moves_the_play_marker(&mut self, to: Ticks) -> Result<(), String> {
+        is_in_a_song(to)?;
+        self.stage.moves_the_play_marker(to);
+        Ok(())
     }
 
     fn pause(&mut self, by: By) -> Result<(), String> {

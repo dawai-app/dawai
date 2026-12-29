@@ -163,7 +163,13 @@ export interface Asks {
   /** Everything that agents have waiting or running ends, at once. It isn't a lock: what they ask for afterwards counts as
    *  always. The edits that are cancelled go in one change, so one undo brings them all back. */
   stop_agents: object;
-  play: object;
+  /** It begins at the play marker, and clips that are launched begin at their top with it. If the marker is at the song's end or
+   *  after it, the song begins at its start. `going_on`: from where it stopped instead, and launched clips where they were. If it
+   *  stopped at its end, that's the play marker too. While the song plays, neither does anything. */
+  play: { going_on?: true };
+  /** The play marker goes here, in quarter notes. It never moves the playhead or the music, also while the song stands still: for
+   *  that, `jump` too. It's no edit. */
+  play_marker: { at: number };
   pause: object; // what still rings goes on
   silence: object; // it pauses if it plays, and cuts what rings. Like `pause`, nothing is heard until the next Play
   jump: { at: number };
@@ -490,6 +496,10 @@ export interface Looping {
  *  happens because of something that's still waiting. */
 export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
+/** Where Play begins, in quarter notes. There's one for everyone, and it isn't in the song: after a song is opened it's at the
+ *  start. Only a person moves it, and it goes along when bars go in or out before it. It can be after the song's end. */
+export interface PlayMarker { at: number }
+
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. That's so while it plays, whoever started it, unless dawai is muted or has no sound device.
  *  `by`: who started it, while it plays, if that's known. `stopped_by`: the agent that stopped it, while it stands still because of that.
@@ -531,6 +541,7 @@ export interface Whole {
   waiting: Waiting[];
   plays: Plays[];
   loop?: Looping;
+  play_marker?: PlayMarker; // a dawai from before it had one leaves it out
   solo?: Solo;
   bars?: NextBar[];
   playback: Playback;
@@ -798,6 +809,8 @@ export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
 export interface PlaysNow { is: "plays"; plays: Plays[] }
 export interface LoopNow { is: "loop"; loop: Looping }
+/** Before the `playback` of the same moment, and before the answer to whoever moved it. */
+export interface PlayMarkerNow { is: "play_marker"; play_marker: PlayMarker }
 /** The tracks that are soloed, each with who did it, and the ones nothing is heard of because of it. Both are empty when
  *  nothing is soloed. A soloed track that's removed doesn't count, and isn't in here, until it's back. */
 export interface Solo { tracks: { track: Id; by: string }[]; unheard: Id[] }
@@ -895,6 +908,7 @@ export type FromDawai =
   | WaitingNow
   | PlaysNow
   | LoopNow
+  | PlayMarkerNow
   | SoloNow
   | BarsNow
   | BusyNow

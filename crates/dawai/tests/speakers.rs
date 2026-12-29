@@ -210,13 +210,13 @@ fn every_whole_bar_that_plays_counts_as_played_for_an_agent() {
         plays(&mut open, 0.5);
         assert!(played_since(&open, number).is_empty());
         // Their Play while it plays starts nothing anew.
-        link::Dawai::play(&mut open, by()).unwrap();
+        link::Dawai::play(&mut open, true, by()).unwrap();
         plays(&mut open, 3.0);
         assert_eq!(played_since(&open, number), [1, 2, 3]);
         // A pause in the middle of bar 4 doesn't break it.
         link::Dawai::pause(&mut open, by()).unwrap();
         ask(&device, RATE as usize);
-        link::Dawai::play(&mut open, by()).unwrap();
+        link::Dawai::play(&mut open, true, by()).unwrap();
         plays(&mut open, 1.0);
         assert_eq!(played_since(&open, number), [1, 2, 3, 4]);
         link::Dawai::pause(&mut open, by()).unwrap();
@@ -237,7 +237,7 @@ fn what_plays_is_heard_and_it_says_who_started_or_stopped_it() {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
             match what {
-                0 => link::Dawai::play(&mut open, by()).unwrap(),
+                0 => link::Dawai::play(&mut open, true, by()).unwrap(),
                 1 => link::Dawai::pause(&mut open, by()).unwrap(),
                 2 => agent_cues(&mut open, Act::Play { from: None }),
                 3 => agent_cues(&mut open, Act::Stop),
@@ -275,7 +275,7 @@ fn what_plays_is_heard_and_it_says_who_started_or_stopped_it() {
 fn an_agents_stop_and_jump_are_heard_right_on_the_bar_line() {
     let play = |act: Option<Act>, most: usize| {
         let (device, mut open) = open_asked(LOUD, |device, samples| ask_in(most, device, samples));
-        link::Dawai::play(&mut open, by()).unwrap();
+        link::Dawai::play(&mut open, true, by()).unwrap();
         let mut sound = ask_in(most, &device, 4_800);
         open.wake();
         if let Some(act) = act {
@@ -341,7 +341,7 @@ fn a_persons_pause_takes_out_what_waits_and_an_agents_play_after_it_is_heard() {
 fn without_a_window_its_heard_all_the_same() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     ask(&device, 5_000);
     open.has_window(false);
     assert!(!silent(&ask(&device, 5_000)), "it goes on");
@@ -369,7 +369,7 @@ fn play_after_a_pause_is_the_same_player(is_agent: bool) {
     ask_often(&device, 480);
     match is_agent {
         true => agent_cues(&mut open, Act::Play { from: None }),
-        false => link::Dawai::play(&mut open, by()).unwrap(),
+        false => link::Dawai::play(&mut open, true, by()).unwrap(),
     }
     // Another player would have begun by now, and it would have cut this in 5 ms.
     let rings = ask_often(&device, 960);
@@ -1822,7 +1822,7 @@ fn a_play_while_a_note_is_tried_plays_beside_it() {
         open.wake();
         match is_agent {
             Some(true) => agent_cues(&mut open, Act::Play { from: None }),
-            Some(false) => link::Dawai::play(&mut open, by()).unwrap(),
+            Some(false) => link::Dawai::play(&mut open, true, by()).unwrap(),
             None => {}
         }
         let heard = goes_on(&device, &mut open);

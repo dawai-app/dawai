@@ -47,6 +47,7 @@ import type {
   Place,
   PlaceNow,
   Playback,
+  PlayMarker,
   Refused,
   Solo,
   Someone,
@@ -75,6 +76,7 @@ const TAKES = [
   "cancel",
   "stop_agents",
   "play",
+  "play_marker",
   "pause",
   "silence",
   "jump",
@@ -182,6 +184,7 @@ export class Pretend {
   waiting: Whole["waiting"] = [];
   plays: Whole["plays"] = [];
   loop: Looping = {};
+  playMarker: PlayMarker = { at: 0 };
   bars: NextBar[] = [];
   /** Also the soloed tracks that have been removed, which don't count until they're back. */
   soloed: Solo["tracks"] = [];
@@ -442,6 +445,7 @@ export class Pretend {
       waiting,
       plays,
       loop,
+      playMarker,
       solo,
       bars,
       saving,
@@ -466,6 +470,7 @@ export class Pretend {
       waiting,
       plays,
       loop,
+      play_marker: playMarker,
       solo,
       bars,
       playback,
@@ -675,6 +680,7 @@ export class Pretend {
       this.soloed = m.is === "solo" ? [...rest, { track: m.track, by: "p1" }] : rest;
       this.#tellSolo();
     }
+    if (m.is === "play_marker") this.say({ is: "play_marker", play_marker: (this.playMarker = { at: m.at }) });
     if (m.is === "loop") { // at once, wherever the song is
       const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
       this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });

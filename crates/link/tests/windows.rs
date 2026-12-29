@@ -312,6 +312,7 @@ fn a_refusal_says_why_and_changes_nothing() {
         (json!({"is": "undo", "number": 99}), "99"),
         (json!({"is": "cancel", "number": 1}), "isn't waiting"),
         (json!({"is": "jump"}), "where to"),
+        (json!({"is": "play_marker"}), "where to"),
         (json!({"is": "loop", "from": 4}), "what to loop"),
         (json!({"is": "loop", "set": "on"}), "no loop to turn on"),
         (json!({"is": "dance"}), "how to do \"dance\""),
@@ -2211,6 +2212,29 @@ fn a_window_that_goes_with_a_hand_on_a_knob_leaves_one_edit() {
     assert_eq!(change["change"]["after"], whole["number"]);
     assert_eq!(change["change"]["did"][0]["now"].as_f64(), Some(950.0));
     assert_eq!(two.hears("moved")["moved"], json!([]));
+}
+
+/// One marker for every window. The song stays where it is, and it's no edit.
+#[test]
+fn a_window_moves_the_play_marker_and_every_window_is_told() {
+    let desk = Desk::new();
+    let [mut window, mut other] = [desk.window(), desk.window()];
+    let whole = window.greet(SECRET, None);
+    assert_eq!(whole["play_marker"], json!({"at": 0.0}));
+    other.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "play_marker", "at": 64}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["play_marker", "answer"]);
+    assert_eq!(all[0]["play_marker"], json!({"at": 64.0}));
+    assert_eq!(other.hears("play_marker"), all[0]);
+    desk.does(|dawai| assert_eq!(dawai.stage.now().song, Ticks(0)));
+    // The same place again is no news.
+    let ask = window.asks(json!({"is": "play_marker", "at": 64}));
+    assert_eq!(are(&window.until(ask)), ["answer"]);
+    assert_eq!(
+        desk.window().greet(SECRET, None)["play_marker"],
+        json!({"at": 64.0})
+    );
 }
 
 /// Everyone sees one loop, and the bars that come next.

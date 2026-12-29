@@ -712,7 +712,7 @@ fn play_and_pause_leave_a_saved_song_saved() {
     });
     let saved = link::Dawai::saved(&song);
     let by = || By::new(&Who::new("p1"), 0, 1);
-    link::Dawai::play(&mut song, by()).unwrap();
+    link::Dawai::play(&mut song, true, by()).unwrap();
     link::Dawai::pause(&mut song, by()).unwrap();
     assert!(song.stage().log_since(saved).count() > 0);
     let newest = song.stage().song().since(0).next_back().unwrap().number;

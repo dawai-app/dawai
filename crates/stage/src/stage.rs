@@ -348,6 +348,16 @@ impl Stage {
         self.clock.playing = false;
     }
 
+    /// The play marker: where Play begins.
+    pub fn play_marker(&self) -> Ticks {
+        self.clock.marker
+    }
+
+    /// A person puts it here. The song stays where it is.
+    pub fn moves_the_play_marker(&mut self, to: Ticks) {
+        self.clock.marker = to;
+    }
+
     /// Goes to another place in the song, before anything more is played. The loop stays as it is, also if that's outside it.
     pub fn jump(&mut self, to: Ticks) {
         // Whoever pauses before this is heard stands here, and this is by the song as it is now.

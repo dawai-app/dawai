@@ -224,9 +224,16 @@ impl Dawai for Program {
         self.stage.has_kept(asked.number, &keep);
         Ok((keep, asked))
     }
-    fn play(&mut self, _: By) -> Result<(), String> {
+    fn moves_the_play_marker(&mut self, to: Ticks) -> Result<(), String> {
+        self.stage.moves_the_play_marker(to);
+        Ok(())
+    }
+    fn play(&mut self, goes_on: bool, _: By) -> Result<(), String> {
         if self.stage.is_playing() {
             return Err("it plays already".into());
+        }
+        if !goes_on {
+            self.stage.jump(self.stage.play_marker());
         }
         self.stage.play();
         self.playback.unheard = false;

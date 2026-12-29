@@ -322,7 +322,7 @@ impl Jam {
     }
 
     fn plays(&mut self) {
-        link::Dawai::play(&mut self.open, by()).unwrap();
+        link::Dawai::play(&mut self.open, true, by()).unwrap();
     }
 
     fn cue(&mut self, act: Act, when: When) {
