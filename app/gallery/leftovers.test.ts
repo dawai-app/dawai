@@ -29,11 +29,11 @@ test("in Pinned every macro's name begins where its number does", async () => {
 test("\"+ Add\" for Master with no devices is as dim in Song, Clips and the mixer, and bright when pointed at", async () => {
   const seen: string[] = [];
   for (const view of ["Song", "Clips", "Mixer"]) {
-    const { page, faults } = await gallery.open(view === "Mixer" ? "view=Sound" : `view=${view}`);
-    await page.evaluate(() => (window as unknown as { agent: (f: (o: { master: object }) => object) => void }).agent((o) => ({ master: { ...o.master, nodes: [] } })));
+    const { page, faults } = await gallery.open(`view=${view === "Mixer" ? "Sound" : view}&pretend`);
     if (view === "Mixer") await page.keyboard.press("x");
     const add = page.getByRole("button", { name: "+ Add to Master" });
     await add.waitFor();
+    assert.equal(await page.getByRole("group", { name: "Master’s devices" }).getByRole("button").count(), 0, "Master has no devices");
     await page.mouse.move(0, 0);
     await settled(page);
     const colour = () => add.evaluate((e) => getComputedStyle(e).color);
@@ -53,7 +53,8 @@ test("below Song, \"+ Lane\" and \"Stutter\" begin at the panel's left edge", as
     const what = tab === "fills" ? page.locator(".editor .row-head h3") : page.locator(".editor").getByRole("button", { name: "Add a lane" });
     await what.waitFor();
     await settled(page);
-    assert.equal((await box(what)).x, (await box(page.locator(".along-song"))).x, tab);
+    // The panel's bar is as wide as the panel's inside.
+    assert.equal((await box(what)).x, (await box(page.locator(".editor .bar"))).x, tab);
     assert.deepEqual(await problems(page), [], tab);
     assert.deepEqual(faults, []);
     await gallery.done(page);
