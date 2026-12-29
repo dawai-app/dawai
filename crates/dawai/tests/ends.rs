@@ -7,7 +7,7 @@ use common::{Dawai, Place};
 use dawai::{Moves, OpenSong, RATE, test_song};
 use link::StoppedItself;
 use serde_json::{Value as Json, json};
-use song::{By, ClipAt, Id, Kind, NewClip, Part, RowAt, Song, Step, Value, Who};
+use song::{By, ClipAt, Id, Kind, NewClip, Part, RowAt, Song, Step, Who};
 use stage::{Act, Ask, Loops, What, When};
 use time::Ticks;
 
@@ -168,7 +168,6 @@ fn an_echo_that_never_dies_away_plays_on() {
     let mut nodes = records.of(Kind::Node);
     let echo = nodes.find(|(_, node)| node.get("is") == Some(&"echo".into()));
     let echo = echo.unwrap().0;
-    drop(nodes);
     let down = Step::set(echo, "set.feedback", 0.0);
     open.edit(vec![down], person()).unwrap();
     ends(&mut open);
@@ -317,7 +316,6 @@ fn what_was_recorded_is_kept() {
         let mut nodes = records.of(Kind::Node);
         let filter = nodes.find(|(_, node)| node.get("is") == Some(&"filter".into()));
         let filter = filter.unwrap().0;
-        drop(nodes);
         let turned = |to: f64| vec![Step::set(filter, "set.cutoff", to)];
         let drag = || person().in_group("a drag");
         open.play().unwrap();
@@ -455,6 +453,8 @@ fn a_look_that_waits_ends_when_the_song_stops_in_full() {
         let agent = agent.clone();
         std::thread::spawn(move || agent.does("look", json!({"wait": 50})))
     };
+    // So that it's asleep. The song has minutes to go, and they take longer than this.
+    std::thread::sleep(std::time::Duration::from_millis(300));
     // The song is over after 5 s, and some more ring.
     for _ in 0..32 {
         dawai.does(r#"{"do":"go on","samples":480000}"#);

@@ -395,3 +395,36 @@ fn it_can_be_made_on_one_thread_and_played_on_another() {
     can_move::<Ready>();
     can_move::<Player>();
 }
+
+/// Whoever plays a song asks this to know when it has died away.
+#[test]
+fn it_counts_for_how_long_the_mix_has_been_quiet() {
+    let mut w = Write::default();
+    let click = w.node("test_click", &[("hit", changes([961, 1_499, 3_001]))]);
+    let ready = Ready::new(w.plan(tempo(120.0), click), RATE).unwrap();
+    let start = Start {
+        at: Ticks(0),
+        round: None,
+    };
+    let (mut player, mut remote) = Player::new(ready, start).unwrap();
+    let block = kit::BLOCK as i64;
+    let (mut quiet, mut clicked) = (0, 0);
+    for piece in [31, 512, 700, 32].into_iter().cycle().take(400) {
+        let mut sound = vec![[0.0; 2]; piece];
+        let before = kit::CountMemory::uses();
+        player.fill(&mut sound);
+        assert_eq!(before, kit::CountMemory::uses(), "it reserves or frees");
+        let last = sound.iter().rposition(|sample| *sample != [0.0; 2]);
+        clicked += i64::from(last.is_some());
+        quiet = last.map_or(quiet + piece as i64, |last| (piece - last - 1) as i64);
+        // It goes by whole blocks.
+        let counted = remote.quiet();
+        assert_eq!(counted % block, 0);
+        assert!(
+            (quiet - block..=quiet + block).contains(&counted),
+            "{counted} for {quiet}"
+        );
+    }
+    assert_eq!(clicked, 3);
+    assert_eq!(remote.failed(), None);
+}

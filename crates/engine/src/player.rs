@@ -497,3 +497,25 @@ fn io<'a>(place: &Place, seed: u32, rate: SampleRate) -> Io<'a, 1> {
     io.seed([seed], [here], rate);
     io
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kit::Wide;
+
+    #[test]
+    fn a_block_is_quiet_if_every_sample_is_under_60_db_on_both_sides() {
+        let with = |left: f32, right: f32| {
+            let mut sound: Sound<1> = [Stereo::SILENCE; BLOCK];
+            sound[BLOCK - 1] = Stereo {
+                left: Wide::all(left),
+                right: Wide::all(right),
+            };
+            is_quiet(&sound)
+        };
+        assert!(with(0.0, 0.0) && with(0.000_9, -0.000_9));
+        for loud in [0.001, -0.001, 1.0, f32::NAN, f32::INFINITY] {
+            assert!(!with(loud, 0.0) && !with(0.0, loud), "{loud}");
+        }
+    }
+}
