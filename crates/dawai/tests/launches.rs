@@ -384,7 +384,9 @@ fn a_launch_that_waits_for_play_is_there_from_the_first_sample() {
 /// A ramp has to sound exactly like the same line drawn in the song.
 #[test]
 fn a_ramp_sounds_like_the_same_line_written_down() {
-    let song = a_song(8);
+    let mut song = a_song(8);
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(4_000.0));
+    edit(&mut song, vec![end]);
     let bass = track(&song, "Bass");
     let level = song.records().own_node(bass, Part::Level).unwrap();
     let was = song.records().value(level, "set.level").unwrap();

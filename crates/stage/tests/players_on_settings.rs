@@ -58,6 +58,7 @@ fn plays(t: &mut Tried, bars: f64, answer: impl Fn(&Asked) -> Went) -> Vec<Asked
         if t.stage.played() >= to {
             return all;
         }
+        assert!(t.stage.is_playing(), "the song has stopped");
         let next = (t.stage.played() + 480).min(to);
         t.stage.play_to_next(next);
     }

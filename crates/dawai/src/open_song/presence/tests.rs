@@ -1,9 +1,10 @@
 //! What the windows are told each agent is doing, on a clock that's moved by hand.
 use super::super::{Moves, OpenSong};
 use link::Is::{self, Here, Quiet, Working};
-use song::{By, Kind, Step, Who};
+use song::{By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Long, When};
 use std::time::{Duration, Instant};
+use time::Ticks;
 
 const MINUTE: Duration = Duration::from_secs(60);
 const SECOND: Duration = Duration::from_secs(1);
@@ -16,7 +17,11 @@ struct At {
 impl At {
     /// With these two in the song, who haven't called.
     fn new() -> At {
-        let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+        let mut song = crate::test_song(1).unwrap();
+        // Far behind its clips, so that it plays on after them.
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(4_000.0));
+        song.edit(vec![end], By::new(&who("p1"), 0, 1)).unwrap();
+        let mut open = OpenSong::new(song, Moves::Steps);
         open.joins(&who("a1"), "Moss");
         open.joins(&who("a2"), "Fern");
         At {

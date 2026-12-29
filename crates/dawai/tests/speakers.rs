@@ -102,6 +102,13 @@ fn by() -> By {
     By::new(&Who::new("p1"), 0, 1)
 }
 
+/// Its end is far behind its clips, so that it plays on after them.
+fn ends_far(open: &mut OpenSong) {
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(4_000.0));
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(vec![end], Ask::person(by)).unwrap();
+}
+
 fn agent() -> By {
     By::new(&Who::new("agent"), 0, 1)
 }
@@ -147,6 +154,7 @@ fn a_persons_play_is_heard_at_once_and_is_the_song() {
 #[test]
 fn a_tempo_an_agent_adds_ahead_is_played_from_its_bar() {
     let (device, mut open) = open(LOUD);
+    ends_far(&mut open);
     open.play().unwrap();
     ask(&device, 4_800);
     let add = json!({"steps": [{"add": "tempo", "at": "2|1", "bpm": 182}]});
@@ -423,6 +431,7 @@ fn the_songs_clock_is_what_the_device_was_given() {
 #[test]
 fn what_is_due_lands_even_if_it_is_looked_at_late() {
     let (device, mut open) = open(LOUD);
+    ends_far(&mut open);
     open.play().unwrap();
     let note = open.stage().song().records().of(Kind::Note).next();
     let note = note.unwrap().0;
@@ -968,9 +977,12 @@ fn a_window_that_nobody_is_at_doesnt_keep_the_device_open() {
 fn a_person_at_the_window_changes_nothing_while_the_song_plays() {
     steadily(|| {
         let (device, owner, mut window) = with_a_window(Duration::from_secs(1));
-        let after_its_end = Ticks::from_quarters(400.0);
+        let after_its_clips = Ticks::from_quarters(400.0);
         owner
-            .ask(move |open| open.jump(after_its_end))
+            .ask(move |open| {
+                ends_far(open);
+                open.jump(after_its_clips)
+            })
             .unwrap()
             .unwrap();
         does(&mut window, json!({"is": "play"}));

@@ -2,7 +2,7 @@
 //! its own tests in `engine`, and the stage in `crates/stage/tests/tempo.rs`.
 use super::super::{Moves, OpenSong};
 use song::random::Dice;
-use song::{By, Kind, Step, Who};
+use song::{By, Id, Kind, Step, Who};
 use stage::{Act, Ask, Long, Loops, When};
 use time::Ticks;
 
@@ -17,7 +17,11 @@ fn person() -> Ask {
 }
 
 fn open(number: u32) -> OpenSong {
-    OpenSong::new(crate::test_song(number).unwrap(), Moves::Steps)
+    let mut song = crate::test_song(number).unwrap();
+    // Far behind its clips, so that it plays on after them.
+    let end = Step::set(Id::SONG, "end", Ticks(10_000 * BAR));
+    song.edit(vec![end], By::new(&hand(), 0, 1)).unwrap();
+    OpenSong::new(song, Moves::Steps)
 }
 
 fn plays(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
