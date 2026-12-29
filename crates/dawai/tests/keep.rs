@@ -296,6 +296,10 @@ impl Jam {
     /// Plays on by so many ticks. Where the song doesn't go straight on, those few ticks aren't written down.
     fn goes(&mut self, ticks: i64) {
         for _ in 0..ticks / STEP {
+            // Past its last clip a song stops by itself, and more so here, where everything is under -60 dB. The jam goes on.
+            if link::Dawai::playback(&self.open).stopped.is_some() {
+                self.plays();
+            }
             let before = running(&self.open);
             // The stage is a little ahead of what's heard. After a pause its clock can have gone back.
             let ahead = self.open.stage().now().running.0;
