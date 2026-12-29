@@ -443,10 +443,12 @@ fn too_long_says_how_many_bars_would_do() {
 #[test]
 fn too_long_with_an_aim_says_how_to_find_the_push_for_all_of_it() {
     let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
-    let dawai = pretend();
-    let aimed = {
-        let records = dawai.stage().song().records();
-        push::aimed(&Names::new(records), -9.0).unwrap()
+    let aimed = Aimed {
+        limiter: (Id::MAIN, "push"),
+        aim: -9.0,
+        name: "Master/Limiter.push".into(),
+        set: 0.0,
+        written: song::Written::new(|x| format!("{x} dB")),
     };
     let says = |fits| too_long((1, 128), &ends, fits, Some(&aimed)).to_string();
     // A sixth of them fits with `aim`, so all of them fit without it.
