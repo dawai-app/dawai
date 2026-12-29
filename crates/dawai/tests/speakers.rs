@@ -934,7 +934,7 @@ fn a_person_at_the_window_opens_a_resting_device_on_silence_and_play_is_instant(
         owner.ask(OpenSong::play).unwrap().unwrap();
         let theirs = ask(&device, 20_000);
         does(&mut window, json!({"is": "pause"}));
-        owner.ask(OpenSong::lets_go).unwrap();
+        owner.ask(OpenSong::drops_its_player).unwrap();
         does(&mut window, json!({"is": "jump", "at": 0}));
         ask(&device, 480);
         does(&mut window, json!({"is": "play"}));
@@ -1099,7 +1099,7 @@ fn it_is_let_go_after_the_device_has_changed_and_plays_on_the_new_one() {
         is_new() && device.is_playing() && !silent(&ask(&device, 4_410))
     });
     does(&mut window, json!({"is": "pause"}));
-    owner.ask(OpenSong::lets_go).unwrap();
+    owner.ask(OpenSong::drops_its_player).unwrap();
     ask(&device, 441); // 10 ms, and it fades in 5
     assert!(silent(&ask(&device, 22_050)));
     let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play());

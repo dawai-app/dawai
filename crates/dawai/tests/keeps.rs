@@ -217,7 +217,7 @@ fn asked_between_two_plays_it_says_where_the_one_it_begins_with_is() {
     // Once its player is let go, the next Play has another. The one after that is another again, because nothing has been kept
     // yet.
     muted.open.pause().unwrap();
-    muted.open.lets_go();
+    muted.open.drops_its_player();
     muted.open.jump(Ticks(2 * 960)).unwrap();
     muted.open.play().unwrap();
     muted.ask(128);

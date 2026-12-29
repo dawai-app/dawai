@@ -148,7 +148,7 @@ impl OpenSong {
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
         // If it can't be paused, there's no player to stop.
         let _ = self.pause();
-        self.lets_go();
+        self.drops_its_player();
         let Ready { opened, reader, at } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);

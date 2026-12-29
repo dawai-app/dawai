@@ -1260,7 +1260,7 @@ fn a_clip_that_nobody_has_looked_at_yet_is_counted_when_the_player_goes() {
         assert_eq!(open.clipped(), 0, "nobody has looked");
         open.pause().unwrap();
         if way == "is let go" {
-            open.lets_go();
+            open.drops_its_player();
         }
         open.jump(Ticks(0)).unwrap();
         if way == "another" {

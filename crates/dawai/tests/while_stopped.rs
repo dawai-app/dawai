@@ -660,7 +660,7 @@ fn the_last_of_too_many_moves_is_heard_all_the_same() {
 fn a_hand_never_brings_back_what_was_let_go() {
     let mut open = with_an_echo(110.0);
     stopped(&mut open);
-    open.lets_go();
+    open.drops_its_player();
     played(&mut open, 480);
     let (echo, level) = (node(&open, "echo"), tunes_level(&open));
     for (node, field, x) in [(echo, "set.feedback", 120.0), (level, "set.level", 6.0)] {

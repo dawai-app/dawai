@@ -519,7 +519,7 @@ fn a_howl_ends_at_once_with_its_player_and_the_next_play_has_none_of_it() {
             assert!(loudest(&before) > 0.05, "it doesn't howl");
         }
         open.pause().unwrap();
-        open.lets_go();
+        open.drops_its_player();
         assert!(!open.sounding().is_playing);
         let after = played(&mut open, 50_000);
         let last = &before[before.len() - 10_000..];
@@ -1426,7 +1426,7 @@ fn a_restart_that_lands_with_another_player_says_there_was_nothing_to_do() {
     open.edit(vec![well], person()).unwrap();
     starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
     open.pause().unwrap();
-    open.lets_go();
+    open.drops_its_player();
     open.jump(Ticks(4 * 3_840)).unwrap();
     assert_eq!(is_told(&mut open), []);
     open.play().unwrap();

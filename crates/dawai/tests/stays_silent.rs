@@ -159,7 +159,7 @@ impl Session {
     /// The song pauses and nothing rings on, so what's heard next is new.
     fn quiet(&mut self) {
         self.does(json!({"is": "pause"}));
-        self.owner.ask(OpenSong::lets_go).unwrap();
+        self.owner.ask(OpenSong::drops_its_player).unwrap();
         self.asks(10);
     }
 

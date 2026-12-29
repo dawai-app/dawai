@@ -1240,7 +1240,7 @@ impl OpenSong {
         self.held.never_begin_late();
         if let Some(heard) = &mut self.heard {
             if heard.stops(at).is_err() {
-                self.lets_go(); // it's silent without a player
+                self.drops_its_player(); // it's silent without a player
             }
         }
         if let Moves::Speakers(speakers) = &self.moves {
@@ -2049,7 +2049,7 @@ impl OpenSong {
             self.paused = Some(Instant::now());
             self.turn += 1;
             if !is_taken {
-                self.lets_go();
+                self.drops_its_player();
             }
             if let Moves::Speakers(speakers) = &self.moves {
                 speakers.rest();
@@ -2064,7 +2064,7 @@ impl OpenSong {
     /// The player goes, and whatever still rings in it fades out in 5 ms, whichever node makes it. The next Play makes another,
     /// which has nothing in it. The song has to stand still. It's for another song that's opened, and for a player that can't
     /// take a stop. A person or an agent who wants something to end turns it down instead.
-    pub fn lets_go(&mut self) {
+    pub fn drops_its_player(&mut self) {
         link::Dawai::levels(self); // they go with it, and so would a clip
         let heard = self.heard.take();
         if let Moves::Speakers(speakers) = &mut self.moves {
