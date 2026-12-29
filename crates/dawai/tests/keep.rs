@@ -7,8 +7,8 @@ use dawai::{Moves, OpenSong};
 use players::Helper;
 use song::random::Dice;
 use song::{
-    By, ClipAt, CurveOf, Id, Kind, NewClip, NewNote, Part, PutPoints, RowAt, Song, Step, Timed,
-    Value, Who,
+    By, ClipAt, CurveOf, Fact, Id, Kind, NewClip, NewNote, Part, PutPoints, RowAt, Song, Step,
+    Timed, Value, Who,
 };
 use stage::{
     Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Long, Loops, NoNotes,
@@ -361,8 +361,22 @@ fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
 fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> usize {
     let (from, to) = (keep.heard.0.0, keep.heard.1.0);
     // What's kept after a set end is only heard once that's taken away. Then the clips that were there before are heard too.
-    let (mut song, end) = (jam.song(), jam.song().records().set_end());
-    if end.is_some() {
+    let mut song = jam.song();
+    // What only played the timeline isn't written, also if it was edited since. Another end is such an edit, so only what lies
+    // before every end there has been has to be as it was heard.
+    let ends = song.since(0).flat_map(|change| &change.facts);
+    let ends = ends.filter_map(|fact| match fact {
+        Fact::Set {
+            id: Id::SONG,
+            field,
+            was,
+            now,
+        } if field.to_string() == "end" => Some([was, now]),
+        _ => None,
+    });
+    let ends = ends.flatten().flatten().filter_map(Value::time);
+    let first_end = ends.min();
+    if song.records().set_end().is_some() {
         edit(&mut song, vec![Step::clear(Id::SONG, "end")]);
     }
     let kept = plays_from(song, keep.at, to - from);
@@ -376,7 +390,7 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
         // 5 ms, which is ten ticks.
         for tick in from + 12..to - 2 {
             let place = Ticks(tick - from + keep.at.0);
-            let all = all && end.is_none_or(|end| place < end);
+            let all = all && first_end.is_none_or(|end| place < end);
             if !all && !written.iter().any(|(a, b)| *a <= place && place < *b) {
                 continue;
             }
