@@ -1254,6 +1254,11 @@ fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
         let no = desk.refuses(json!(steps));
         assert!(no.contains("Nothing would come out of Hall"), "{no}");
     }
+    // Master isn't one that waits, though nothing goes into it in a song with no tracks.
+    let mut bare = empty();
+    bare.does(json!([{"add": "node", "is": "filter", "to": "master"}]));
+    let master = bare.look("Master");
+    assert!(!master.contains("Nothing goes into it"), "{master}");
     // A private try goes by the same rule.
     let tried = desk.call(edit, json!({"try": "room", "steps": [track, filter]}));
     assert!(tried.is_ok(), "{tried:?}");

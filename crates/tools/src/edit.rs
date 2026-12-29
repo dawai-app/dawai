@@ -550,13 +550,18 @@ fn put_together(
                         .get(node)
                         .is_some_and(|node| node.get("own").is_some())
                 });
-            match now::a_track_to_send(&reading, *id).filter(|_| is_bare) {
-                Some(other) => format!(
-                    "In the same edit, connect another track to it, such as {{\"connect\": \"{other}\", \"to\": \
-                     \"{to}\", \"by\": \"-12 dB\"}}, or {source}"
-                ),
-                None => format!("In the same edit, {source}, or connect another track to it"),
+            let others = records.of(Kind::Track);
+            let mut others = others.map(|(other, _)| other);
+            if !is_bare || !others.any(|other| other != *id && other != Id::MAIN) {
+                return format!("In the same edit, {source}, or connect another track to it");
             }
+            // One with a sound is named, if there is one.
+            let such_as = now::a_track_to_send(&reading, *id).map_or(String::new(), |other| {
+                format!(
+                    ", such as {{\"connect\": \"{other}\", \"to\": \"{to}\", \"by\": \"-12 dB\"}}"
+                )
+            });
+            format!("In the same edit, connect another track to it{such_as}, or {source}")
         };
         tracks.iter().map(fix).collect()
     };

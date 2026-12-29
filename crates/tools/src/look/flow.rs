@@ -267,7 +267,8 @@ impl Reading<'_> {
         let (Some(from), Some(out)) = (own(Part::In), own(Part::Out)) else {
             return false;
         };
-        if self.arrives(track) {
+        // Master is where every track goes by itself, so it's no track that waits to be sent to.
+        if track == Id::MAIN || self.arrives(track) {
             return false;
         }
         let mut effects = vec![];
