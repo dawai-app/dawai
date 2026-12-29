@@ -355,6 +355,11 @@ impl Players {
         self.runs.contains_key(&player) || self.starting.contains_key(&player)
     }
 
+    /// Whether one is about to run, or runs on something that plays now.
+    pub fn may_play(&self) -> bool {
+        !self.starting.is_empty() || self.runs.values().any(|runs| runs.now.is_some())
+    }
+
     /// Every loop is known up to here, so that it's never asked for the same one again.
     pub fn has_seen(&mut self, running: Ticks) {
         self.seen = self.seen.max(running);

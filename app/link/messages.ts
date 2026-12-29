@@ -492,8 +492,10 @@ export interface NextBar { bar: number; long: number; running: number; goes?: tr
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. That's so while it plays, whoever started it, unless dawai is muted or has no sound device.
- *  `by`: who started it, while it plays, if that's known. `stopped_by`: the agent that stopped it, while it stands still because of that. */
-export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; by?: string; stopped_by?: string }
+ *  `by`: who started it, while it plays, if that's known. `stopped_by`: the agent that stopped it, while it stands still because of that.
+ *  `stopped`: it stopped by itself, and nobody has played it since. `ended`: it had played to its end, and is at its start again. `silent`: after
+ *  5 minutes without a sound, and it's where it was. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; by?: string; stopped_by?: string; stopped?: "ended" | "silent" }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 /** What's wrong with a song that's open all the same. The window has the words. `end_lost`: the last changes are missing. `after`:

@@ -314,6 +314,7 @@ impl Stage {
     /// For a step that has an entry in the log already, such as a cue's.
     pub(crate) fn starts(&mut self) {
         self.clock.playing = true;
+        self.clock.went_to = self.now().song;
         let before = self.clock.clone();
         self.work_out_again(&before, self.now().running);
     }

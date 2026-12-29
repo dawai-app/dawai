@@ -8,8 +8,8 @@ use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
 use crate::{
-    Address, Busy, Failed, NotHeard, NotHere, Playback, Reading, Saving, Silent, VERSION, Volume,
-    Waveform,
+    Address, Busy, Failed, NotHeard, NotHere, Playback, Reading, Saving, Silent, StoppedItself,
+    VERSION, Volume, Waveform,
 };
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
@@ -1131,6 +1131,12 @@ pub fn playback(now: &Playback) -> Json {
         }
     } else if let Some(who) = &now.stopped_by {
         said["stopped_by"] = who.id().into();
+    } else if let Some(how) = now.stopped {
+        said["stopped"] = match how {
+            StoppedItself::Ended => "ended",
+            StoppedItself::Silent => "silent",
+        }
+        .into();
     }
     said
 }
@@ -2396,6 +2402,7 @@ mod tests {
             is_heard: false,
             by: Some(Who::new("a2")),
             stopped_by: None,
+            stopped: None,
         };
         let stopped = Playback {
             is_playing: false,
@@ -2404,6 +2411,17 @@ mod tests {
             by: None,
             stopped_by: Some(Who::new("a2")),
             ..place.clone()
+        };
+        let ended = Playback {
+            at: Ticks(0),
+            stopped_by: None,
+            stopped: Some(StoppedItself::Ended),
+            ..stopped.clone()
+        };
+        let silent = Playback {
+            stopped: Some(StoppedItself::Silent),
+            at: stopped.at,
+            ..ended.clone()
         };
         let later = Playback {
             at: Ticks::from_quarters(83.104),
@@ -3072,6 +3090,20 @@ mod tests {
                 "dawai-playback-stopped",
                 now(Now {
                     playback: playback(&stopped),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-playback-ended",
+                now(Now {
+                    playback: playback(&ended),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-playback-silent",
+                now(Now {
+                    playback: playback(&silent),
                     ..Now::default()
                 }),
             ),

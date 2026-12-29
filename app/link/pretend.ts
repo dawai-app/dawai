@@ -636,8 +636,8 @@ export class Pretend {
     }
     if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
     if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
-      const { place, unheard, by, stopped_by } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by }) };
+      const { place, unheard, by, stopped_by, stopped } = this.playback;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by, stopped }) };
       this.say({ is: "playback", playback: this.playback });
     }
     // A player: at once, whether it starts or stops.

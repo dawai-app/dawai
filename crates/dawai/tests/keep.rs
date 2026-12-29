@@ -296,6 +296,10 @@ impl Jam {
     /// Plays on by so many ticks. Where the song doesn't go straight on, those few ticks aren't written down.
     fn goes(&mut self, ticks: i64) {
         for _ in 0..ticks / STEP {
+            // Past its last clip a song stops by itself, and more so here, where everything is under -60 dB. The jam goes on.
+            if link::Dawai::playback(&self.open).stopped.is_some() {
+                self.plays();
+            }
             let before = running(&self.open);
             // The stage is a little ahead of what's heard. After a pause its clock can have gone back.
             let ahead = self.open.stage().now().running.0;
@@ -348,7 +352,14 @@ impl Jam {
 }
 
 /// The notes that a song plays from here on, for so many ticks.
-fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
+fn plays_from(mut song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
+    // Its end is far behind all of that, or it would stop by itself in there and begin again.
+    if song.records().set_end().is_none() {
+        edit(
+            &mut song,
+            vec![Step::set(Id::SONG, "end", Ticks(1_000 * BAR))],
+        );
+    }
     let mut jam = Jam::new(song);
     link::Dawai::jump(&mut jam.open, at, by()).unwrap();
     jam.plays();

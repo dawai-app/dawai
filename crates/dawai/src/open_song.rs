@@ -38,6 +38,7 @@ use translator::{Plays, Recordings, Translator, node_id, place_in_plan, shut_all
 mod another;
 mod busy;
 mod compares;
+mod ends;
 mod guests;
 mod hands;
 mod measures;
@@ -214,6 +215,8 @@ pub struct OpenSong {
     started_by: Option<Who>,
     /// The agent whose cue stopped it. Nobody once it has started again, or a person has pressed Pause since.
     stopped_by: Option<Who>,
+    /// Whether its end has come, and whether it has stopped by itself.
+    ends: ends::Ends,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     /// The same for the windows, without those whose name nobody knows.
@@ -555,6 +558,7 @@ impl OpenSong {
             next_bar: None,
             started_by: None,
             stopped_by: None,
+            ends: ends::Ends::default(),
             cant_play: None,
             people: vec![],
             visitors: vec![],
@@ -1119,6 +1123,7 @@ impl OpenSong {
     /// one it stands still, at `before`.
     fn begin(&mut self, before: Ticks) -> Result<(), String> {
         self.stopped_by = None;
+        self.forgets_that_it_stopped();
         self.stage.play();
         // What's for this very moment is in the player from its first sample, or what it takes the place of would be heard.
         while let Some(landed) = self.stage.land_whats_due_here() {
@@ -1140,7 +1145,10 @@ impl OpenSong {
             false => self.start_from(now.song, next),
         };
         match went {
-            Ok(()) => self.paused = None,
+            Ok(()) => {
+                self.paused = None;
+                self.quiet_counts_from_here();
+            }
             Err(_) => {
                 self.as_one(|stage| {
                     stage.pause();
@@ -1206,6 +1214,7 @@ impl OpenSong {
     fn follow(&mut self, landed: &Landed, turn: Turn) {
         self.turn += 1;
         if turn.is_playing {
+            self.quiet_counts_from_here();
             // The next plan brings it there.
             self.sounds_different(landed.at.running);
             if let Some(heard) = &mut self.heard {
@@ -1592,6 +1601,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.uses_may_differ = true;
+        self.may_sound_different();
         self.translator.changed(self.stage.sound(), &landed.facts);
         if landed.stopped_by.is_some() {
             self.stopped_by = landed.stopped_by.clone();
@@ -2036,8 +2046,9 @@ impl OpenSong {
                 speakers.rest();
             }
         }
-        // Also if an agent had just stopped it.
+        // Also if an agent had just stopped it, or it had stopped by itself.
         self.stopped_by = None;
+        self.forgets_that_it_stopped();
         Ok(())
     }
 
@@ -2048,6 +2059,7 @@ impl OpenSong {
             self.stands_still(None);
             self.turn += 1;
             self.stopped_by = None;
+            self.forgets_that_it_stopped();
         }
         self.lets_go();
     }
@@ -2112,6 +2124,7 @@ impl OpenSong {
             return begun;
         }
         self.turn += 1;
+        self.quiet_counts_from_here();
         let now = self.stage.now().running;
         self.stage.jump(to);
         self.sounds_different(now);
@@ -2176,6 +2189,7 @@ impl OpenSong {
                     *given += much as i64;
                 }
                 heard.follow(&mut self.late);
+                self.stops_by_itself();
             } else {
                 piece[..much].fill([0.0; 2]);
             }
@@ -2282,6 +2296,9 @@ impl OpenSong {
             // A cue has just stopped it, so nothing may begin below.
             return news;
         }
+        if self.stops_by_itself() {
+            return true;
+        }
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
             return news;
         };
@@ -2316,11 +2333,16 @@ impl OpenSong {
                 },
                 false => heard.next(),
             };
+            let (went_to, goes) = (self.stage.went_to(), heard.goes_elsewhere());
             self.cant_play = match self.start_from(self.stage.inside(next.tick), next) {
                 Ok(()) => None,
                 // Making a plan takes a while, so it isn't tried again and again.
                 Err(_) => Some(device.rate),
             };
+            if !goes {
+                // It only goes on where it was.
+                self.stage.still_went_to(went_to);
+            }
             news = true;
         }
         news
@@ -2426,6 +2448,7 @@ impl OpenSong {
             landed: vec![],
             told: tempo::Told::from(course),
         });
+        self.quiet_counts_from_here();
         self.tries.has_another_player();
         self.held.are_gone();
         self.guests.is_handed_over();
@@ -3173,6 +3196,7 @@ impl link::Dawai for OpenSong {
             is_heard: now.is_heard,
             by: self.started_by.clone().filter(|_| now.is_playing),
             stopped_by: self.stopped_by.clone().filter(|_| !now.is_playing),
+            stopped: self.stopped_itself().filter(|_| !now.is_playing),
         }
     }
 

@@ -45,7 +45,9 @@ fn fader(prepare: impl FnOnce(&mut OpenSong)) -> Fader {
     let its = |(_, clip): &(Id, &Record)| clip.owner() == Some(track);
     let clip = records.of(Kind::Clip).find(its).unwrap().0;
     let lasts = Step::set(clip, "for", Value::Time(Ticks(40 * 4 * 960)));
-    open.edit(vec![lasts], person()).unwrap();
+    // Also once that's gone, or the song would stop by itself.
+    let end = Step::set(Id::SONG, "end", Ticks(80 * 4 * 960));
+    open.edit(vec![lasts, end], person()).unwrap();
     open.play().unwrap();
     let solo = vec![Act::Solo { track }];
     open.cue("solo", solo, person().at(When::Now)).unwrap();

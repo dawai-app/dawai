@@ -1,6 +1,6 @@
 //! Some bars of a song that go round, as they're heard. crates/stage has the rules, and tests them.
 use dawai::{Moves, OpenSong, RATE, test_song};
-use song::{AddNode, By, ClipAt, Kind, NewClip, NewNote, Place, RowAt, SongDraft, Step, Who};
+use song::{AddNode, By, ClipAt, Id, Kind, NewClip, NewNote, Place, RowAt, SongDraft, Step, Who};
 use stage::{Act, Ask, Loops, When};
 use time::{BarBeat, Ticks};
 
@@ -102,6 +102,11 @@ fn from_outside_it_jumps_on_the_next_bar_line() {
 fn turned_off_it_plays_on() {
     let mut loops = open();
     let mut plain = open();
+    for each in [&mut loops, &mut plain] {
+        // Or it would stop by itself.
+        let end = Step::set(Id::SONG, "end", Ticks::from_quarters(400.0));
+        each.edit(vec![end], person()).unwrap();
+    }
     let two = bars(&loops, 1, 2);
     loops.cue("loop", two, person()).unwrap();
     loops.play().unwrap();

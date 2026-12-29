@@ -38,6 +38,8 @@ fn a_hand_takes(knob: &str, is_automated: bool) {
     let name = knob.to_lowercase();
     let mut steps = vec![
         json!({"set": {"song.tempo": 300}}),
+        // The clips last for two bars, and after its end a song stops by itself.
+        json!({"set": {"song.end": "200|1"}}),
         json!({"add": "macro", "name": knob}),
         json!({"set": {name.as_str(): "40 %"}}),
     ];

@@ -49,9 +49,12 @@ fn edit(open: &mut OpenSong) {
 #[test]
 fn it_goes_with_the_first_plan_half_a_minute_after_the_last_key() {
     let mut open = open();
+    // Its clips are long over by then, but it plays on.
+    let end = Step::set(Id::SONG, "end", time::Ticks::from_quarters(400.0));
+    open.edit(vec![end], Ask::person(by())).unwrap();
     open.play().unwrap();
     press(&mut open, 1).unwrap();
-    // The song has ended by then, but it plays on. The player lets go of a key after 30 seconds, and the guest stays while it's down.
+    // The player lets go of a key after 30 seconds, and the guest stays while it's down.
     plays(&mut open, 40 * SECOND);
     edit(&mut open);
     assert!(open.guests.plays().is_some(), "the key is down");

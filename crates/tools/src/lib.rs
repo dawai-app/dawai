@@ -175,9 +175,13 @@ pub trait Dawai {
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
-    /// Whether there's any of that. It stays to be told.
+    /// Whether there's any of that, or the song has stopped by itself. It stays to be told.
     fn has_to_tell(&mut self, _who: &Who) -> bool {
         false
+    }
+    /// How the song stopped by itself while this agent was here, once. Nothing if it knows, or if it has been played since.
+    fn stopped_itself(&mut self, _who: &Who) -> Option<StoppedItself> {
+        None
     }
     /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
     /// played again, or once a later one gets through and brings them along.
@@ -323,6 +327,15 @@ fn cant(what: &str) -> stage::Refused {
         wrong: format!("This dawai can't {what}"),
         fix: "Ask the person to open the song in dawai's window".into(),
     }
+}
+
+/// Why the song stopped though nobody stopped it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoppedItself {
+    /// It had played to its end and died away, and went back to its start.
+    Ended,
+    /// Nothing had been heard for five minutes. It stood here then.
+    Silent { at: Ticks },
 }
 
 /// Takes how each loop went, in the order they were asked for.
