@@ -136,7 +136,7 @@ fn a_note_ends_with_its_key_its_window_or_a_pause() {
     }
 }
 
-/// While stopped, an agent's edit is heard with the next key, though what rings doesn't hear it before that.
+/// While stopped, an agent's edit is heard on a key that's down, and with the next one.
 #[test]
 fn it_goes_through_the_track_as_it_is_now() {
     let mut open = open();
@@ -150,7 +150,9 @@ fn it_goes_through_the_track_as_it_is_now() {
     let down = Step::set(level(&open), "set.level", -40.0);
     open.edit(vec![down], Ask::agent(agent()).at(When::Now))
         .unwrap();
-    assert!(loudest(&plays(&mut open, SECOND)) > before / 2.0);
+    plays(&mut open, SECOND / 20);
+    let same = loudest(&plays(&mut open, SECOND));
+    assert!(same > 0.0 && same < before / 20.0, "{same} and {before}");
     Dawai::let_go_note(&mut open, (1, 1));
     plays(&mut open, ENDS);
     presses(&mut open, 2).unwrap();
