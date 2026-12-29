@@ -81,6 +81,7 @@ impl OpenSong {
         self.hand_over();
         if who.is_person() {
             self.what_rings_goes_by_it();
+            self.rings_for_longer();
         }
     }
 
@@ -102,6 +103,7 @@ impl OpenSong {
         self.hand_over();
         if had && who.is_person() {
             self.what_rings_goes_by_it();
+            self.rings_for_longer();
         }
         had
     }
@@ -116,14 +118,16 @@ impl OpenSong {
         if let Some(heard) = &mut self.heard {
             // It's always a tempo. So if it isn't taken, there's no room.
             heard.told.owes_what_rings = heard.remote.rings_at(tempo).is_err();
-            self.rings_for_longer();
         }
     }
 
-    /// The same if something that a person did has changed it from what it `was`. A song that stands elsewhere since hasn't.
-    pub(super) fn what_rings_goes_by(&mut self, was: f64) {
+    /// The same if an edit or a hand has changed it from what it `was`. A song that stands elsewhere since hasn't.
+    pub(super) fn what_rings_goes_by(&mut self, was: f64, is_person: bool) {
         if self.stage.tempo() != was {
             self.what_rings_goes_by_it();
+            if is_person {
+                self.rings_for_longer();
+            }
         }
     }
 
