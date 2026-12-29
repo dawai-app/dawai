@@ -113,6 +113,10 @@ fn put(song: &mut Song, to: ClipAt, (repeats, from): (i64, i64), inside: Vec<New
     put.clip
 }
 
+/// How long a note of these tracks still fades once it's let go, and the ticks that takes.
+const RELEASE_MS: f64 = 1.0;
+const RELEASE: i64 = (RELEASE_MS as usize * 48).div_ceil(TICK) as i64;
+
 /// Two tracks that say what they play, and nothing else.
 fn two_tracks() -> (Song, [Id; 2]) {
     let mut song = Song::new(translator::nodes());
@@ -132,7 +136,7 @@ fn two_tracks() -> (Song, [Id; 2]) {
             steps.push(Step::make(id, fields));
         }
         steps.push(Step::set(all, "set.attack", 0.1));
-        steps.push(Step::set(all, "set.release", 1.0));
+        steps.push(Step::set(all, "set.release", RELEASE_MS));
         steps.push(Step::set(says, "set.right", right));
         let mute = song.records().own_node(track, Part::Mute).unwrap();
         for (from, to, into) in [(says, all, "out"), (all, mute, "sound")] {
@@ -406,13 +410,13 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
                 continue;
             }
             // Before a written stretch the song can be another than was heard: somebody has edited it since, such as its end, and
-            // that edit stays. What's let go there now still fades for a few ticks in what's written.
+            // that edit stays. What's let go there now still fades in what's written, for as long as the box's release.
             let fades_in = |(at, _): &(Ticks, Ticks)| {
                 let into = place.0 - at.0;
                 let before = tick - into - 3;
                 let was = jam.heard.get(&before).zip(kept.get(&(before - from)));
                 let is_other = was.is_some_and(|(was, is)| (was[side] - is[side]).abs() >= 3e-8);
-                (0..12).contains(&into) && is_other
+                (0..RELEASE).contains(&into) && is_other
             };
             if written.iter().any(fades_in) {
                 continue;
