@@ -187,6 +187,14 @@ export class Pretend {
   soloed: Solo["tracks"] = [];
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);
   exports: Exporting[] = [];
+  /** The names of the folders that were picked for exports, the first one's number 1. */
+  exportFolders: string[] = [];
+  /** What the dialog for exports does next: a folder of this name is chosen, or it's refused, or cancelled. */
+  dialog: { name: string } | { wrong: string; fix?: string } | { name?: never; wrong?: never } = { name: "Bounces" };
+  pickExports() {
+    const d = this.dialog;
+    return "name" in d && d.name !== undefined ? { folder: this.exportFolders.push(d.name), name: d.name } : (d as { wrong?: string; fix?: string });
+  }
   measured: Measuring | FindingPush | null = null;
   louder: Louder | null = null;
   /** The racks that are saved for every song. */
@@ -497,8 +505,10 @@ export class Pretend {
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
     if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
     if (m.is === "export") { // it's taken on, and waits until the test says how it goes
+      const folder = m.folder === undefined ? undefined : this.exportFolders[m.folder - 1];
+      if (m.folder !== undefined && folder === undefined) return this.say(done({ is: "refused", ask: m.ask, wrong: "That folder isn't known any more", fix: "Choose it again", why: "not_there", field: "folder" }));
       const id = 1 + Math.max(0, ...this.exports.map((e) => e.export)), name = m.name ?? this.called;
-      this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), how: "waiting" }]);
+      this.exporting([...this.exports, { export: id, name: m.stems ? `${name} stems` : `${name}.wav`, by: "p1", ...(m.bars && { bars: m.bars }), ...(folder !== undefined && { folder }), how: "waiting" }]);
       return this.say(done({ is: "answer", ask: m.ask, export: id }));
     }
     if (m.is === "cut") { // it finds no hits: these are two made-up places and the start

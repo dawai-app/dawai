@@ -18,7 +18,8 @@ import { watching } from "./watching.ts";
 import { aheadOf, begun, comingOf, hereOf, leftOf, loopOf, marksOf, SOMEONE, peopleOf, Shapes, handsOf, movedTempoOf, songOf, rowNames, type More } from "./now.ts";
 import { rampsOf } from "./ramps.ts";
 import { useRinging } from "./ringing.ts";
-import { exportsOf } from "./exports.ts";
+import type { PickFor } from "./messages.ts";
+import { ExportFolder, exportsOf } from "./exports.ts";
 import { measurementsOf } from "./measuring.ts";
 import { RackAdds, savedRacksOf, savesRacks } from "./saved-racks.ts";
 import { launchedAt } from "./plays.ts";
@@ -37,7 +38,7 @@ const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, 
 
 /** `stuck`: dawai ended before it had a song, and why, or it ended by itself later. `onAgain` starts it again, and `onFirst` with First song.
  *  All three are for whoever hands out this window to know. */
-export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick, as: Shown = Window }: { pick?: () => Promise<Picking>; // the Mac's own dialog, in the Mac app only
+export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick, as: Shown = Window }: { pick?: (what: PickFor) => Promise<Picking>; // the Mac's own dialog, in the Mac app only
  as?: typeof Window; dawai: Dawai; quit?: string; stuck?: Stuck | Ended; onAgain?: () => void; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known, stuck = ended === "ended" ? undefined : ended;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
@@ -56,8 +57,10 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   useEffect(() => watching(dawai), [dawai]);
   const gesture = useGesture(dawai);
   const copied = useRef<Copying>(undefined), copies = useCallback((copy?: Copying) => { copied.current = copy; }, []);
+  const [saveIn] = useState(() => pick && new ExportFolder(dawai, () => pick("exports")));
+  useEffect(() => saveIn?.attend(), [saveIn]);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    saveIn, say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
@@ -216,10 +219,10 @@ function useRackAdds(dawai: Dawai, known: Known, act: Act) {
 }
 
 /** The folders of sounds that were picked, if dawai has them. */
-function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void, unsay: (id: string) => void, pick?: () => Promise<Picking>): FoldersHere | undefined {
+function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void, unsay: (id: string) => void, pick?: (what: PickFor) => Promise<Picking>): FoldersHere | undefined {
   const land = useRef(act.addSound);
   land.current = act.addSound;
-  const [folders] = useState(() => new Folders(dawai, REAL, { pick, land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
+  const [folders] = useState(() => new Folders(dawai, REAL, { pick: pick && (() => pick("browse")), land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
   const state = useSyncExternalStore(folders.watch, folders.state), takes = known.takes.has("folders");
   useEffect(() => { if (known.songs) folders.moved(); }, [known.songs]);
   return useMemo(() => (takes ? { ...folders.acts(), ...state } : undefined), [folders, state, takes]);
