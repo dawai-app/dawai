@@ -134,9 +134,9 @@ export function RackFrame({ far, rack, open, onFold, onSwitch, selected, state, 
       data-box-id={rack.id} data-rack {...(!open && { "data-part": "chain" })} style={track === undefined ? undefined : trackVars(track)}>
       <header>
         {renaming ? <Rename label={`Name of ${rack.name}`} name={rack.name} onDone={onRename} /> : (
-          <button type="button" className="rack-name" data-item aria-pressed={selected} onClick={onPress} onDoubleClick={() => onFold(!open)} {...props}
+          <button type="button" className="rack-name" data-item aria-pressed={selected} onClick={onPress} onDoubleClick={() => onFold(!open)} data-hint={far ? `${rack.name}, Rack` : undefined} {...props}
             aria-label={[rack.name, "rack", state, !open && `with ${inside}`].filter(Boolean).join(", ")}>
-            <Icon name="rack" /><b>{rack.name}</b>
+            <Icon name="rack" /><b>{rack.name}</b><span className="is-a">Rack</span>
           </button>
         )}
         {(bad || far) && state && <span className="state">{state}</span>}

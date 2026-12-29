@@ -24,7 +24,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   });
   await alone.nth(1).waitFor();
   await settled(page);
-  assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, Not mapped, in Notes box", "Wobble, Not mapped"]);
+  assert.deepEqual(await alone.locator("button[data-item]").evaluateAll((all) => all.map((b) => b.getAttribute("aria-label"))), ["LFO, LFO, Not mapped, in Notes box", "Wobble, LFO, Not mapped"]);
   // The one in the Notes box stands before what comes after it, and the track's at the end. Both are below every box in the row.
   const where = await patch.locator(".chain").evaluate((row) => [...row.children].map((c) => c.querySelector("b")!.textContent));
   assert.deepEqual(where, ["Notes box", "Sampler", "Filter", "LFO", "Compressor", "Level", "Wobble"]);
@@ -32,7 +32,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   for (const box of await alone.locator(".node").all()) assert.ok((await box.boundingBox())!.y > lowest);
   assert.deepEqual(await problems(page), []);
 
-  await alone.getByRole("button", { name: "Wobble, Not mapped" }).click({ button: "right" });
+  await alone.getByRole("button", { name: "Wobble, LFO, Not mapped" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Map to…" }).click();
   await page.getByText("Map Wobble: click a knob.").waitFor();
   await settled(page);
@@ -45,7 +45,7 @@ test("a control that moves nothing stands by itself, says so, and is connected t
   await page.locator(".box-panel").getByRole("slider", { name: "How far Wobble moves Compressor threshold" }).waitFor();
   await page.locator(".box-panel .back button").click();
   await alone.nth(1).waitFor({ state: "detached" });
-  assert.equal(await patch.getByRole("button", { name: "Wobble", exact: true }).count(), 1);
+  assert.equal(await patch.getByRole("button", { name: "Wobble, LFO", exact: true }).count(), 1);
   assert.equal(await page.locator(".about-bar.ask").count(), 0);
   await settled(page);
   assert.deepEqual(await problems(page), []);

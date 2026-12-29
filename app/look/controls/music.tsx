@@ -109,6 +109,8 @@ export interface BoxProps {
   /** An On switch at its top, right of the name. Without `onSwitch` it has none. */
   on?: boolean; onSwitch?: () => void;
   name: string;
+  /** What it is, such as "Compressor": a small line under the name, read right after it. Always, also when the name says it. */
+  what?: string;
   hint?: string; // on hover
   label?: string; // what's read aloud, when that says more than the name and the state
   within?: string; // the box it's in, read aloud: "in Notes box"
@@ -157,7 +159,7 @@ export function useReading(reading: BoxProps["reading"], hint: string | undefine
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ on, onSwitch, name, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
+export function Box({ on, onSwitch, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   const named = useReading(reading, hint);
@@ -166,9 +168,10 @@ export function Box({ on, onSwitch, name, within, hint, label, track, selected, 
       style={track === undefined ? undefined : trackVars(track)}>
       {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} {...named} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
-        aria-label={[...(label ? [label] : [name, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
+        aria-label={[...(label ? [label] : [name, what, state]), within && `in ${within}`, loading && "loading", moved && "mapped", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
+        {what && <span className="is-a">{what}</span>}
         {state && !(onSwitch && state === "Off") && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}

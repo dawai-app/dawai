@@ -435,14 +435,14 @@ test("a Notes box chosen in Sound brings what's inside it into sight too, or sta
   }, [name, inside] as const);
   await page.setViewportSize({ width: 1080, height: 900 });
   await choose(/^Kick/);
-  assert.ok((await places("Clap", 2)).right > (await places("Clap", 2)).wide, "what's in Clap starts out of sight");
+  assert.ok((await places("Clap, Notes box", 2)).right > (await places("Clap, Notes box", 2)).wide, "what's in Clap starts out of sight");
   await choose(/^Clap/);
-  const clap = await places("Clap", 2);
+  const clap = await places("Clap, Notes box", 2);
   assert.ok(clap.left >= 20 && clap.right <= clap.wide, JSON.stringify(clap));
   await choose(/^Kick/);
   await page.addStyleTag({ content: ".patch { width: 300px; }" });
   await choose(/^Hats/);
-  const hats = await places("Hats", 2);
+  const hats = await places("Hats, Notes box", 2);
   assert.ok(hats.right > hats.wide, "too wide to fit");
   assert.equal(hats.left, 20);
 });

@@ -48,7 +48,7 @@
 .board.small .at:not(.frame-box) .node { display: grid; min-width: 0; height: 100%; }
 .board.small .node > button { min-height: 28px; padding: 2px 8px; font-size: var(--text-small); }
 .board.small .at:not(.frame-box) .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.board.small .node .wait, .board.small .node:not(.failed) .state { display: none; }
+.board.small .node .wait, .board.small .node .is-a, .board.small .node:not(.failed) .state { display: none; }
 .board.small .node .state { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
 .board.small .frame-box > p { padding-left: 8px; }
 .board.small .frame-box > .edge-out { width: 8px; } /* so little room is left between it and the next box */

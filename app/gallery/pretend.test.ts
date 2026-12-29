@@ -564,13 +564,13 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
     await wholeSong(page);
     assert.equal(await row.getByRole("button", { name: /settings/ }).count(), 0, "not on the whole song's cards");
     await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
-    const node = patch.locator(".node", { has: page.getByRole("button", { name: box, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
+    const node = patch.locator(".node", { has: page.getByRole("button", { name: `${box}, Notes box`, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
     assert.deepEqual([await node.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await more.innerText()], [shown, says]);
     if (shown.length) await node.getByRole("slider", { name: "Decay" }).press("ArrowUp");
     await more.click();
     assert.deepEqual([await panel.getAttribute("aria-label"), await panel.getByRole("slider").count()], [box, 11]);
     await page.keyboard.press("Escape");
-    assert.equal(await patch.getByRole("button", { name: box, exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(await patch.getByRole("button", { name: `${box}, Notes box`, exact: true }).getAttribute("aria-pressed"), "true");
   }
   await page.waitForFunction(() => (window as unknown as Its).pretend.changes.length > 0);
   assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
@@ -597,10 +597,10 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
   const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
   const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", mapped", "")));
   await wholeSong(page);
-  assert.deepEqual(await says(row), ["Bass synth", "Saw, No sample", "Filter", "Duck"]);
+  assert.deepEqual(await says(row), ["Bass synth, Notes box", "Saw, Sampler, No sample", "Filter, Filter", "Duck, Compressor"]);
   await row.getByRole("button", { name: /^Duck/ }).click();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "Duck", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth, Notes box", "Saw, Sampler, No sample, in Bass synth", "Filter, Filter, in Bass synth", "Inner filter, Filter, Not connected, in Bass synth", "Duck, Compressor", "New filter, Filter, Not connected", "Squash, Compressor, Off, not connected"]);
   assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
   /** Which boxes a cable goes behind, or stops at an end of. */
   const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
@@ -611,8 +611,8 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
   assert.equal(await patch.getByRole("button", { name: /^New filter(?! on$)/ }).getAttribute("data-hint"), "Its sound doesn’t reach the mixer.");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
-  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
-  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck, Compressor", exact: true }).boundingBox();
+  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck, Compressor", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y - 10, { steps: 2 });
@@ -622,10 +622,10 @@ test("a box that nobody has joined up isn't on its track's card, and stands afte
     // From the synth into the new filter, and from there into the Duck.
     p.by("Moss", { set: out.id, field: "to", now: added } as never, { make: { id: "$1", kind: "cable", from: added, to: out.to, into: "sound" } } as never);
   }, added);
-  await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
+  await patch.getByRole("button", { name: "New filter, Filter", exact: true }).waitFor();
   await settled(page);
-  assert.deepEqual(await says(patch), ["Bass synth", "Saw, No sample, in Bass synth", "Filter, in Bass synth", "Inner filter, Not connected, in Bass synth", "New filter", "Duck", "Squash, Off, not connected"]);
-  assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
+  assert.deepEqual(await says(patch), ["Bass synth, Notes box", "Saw, Sampler, No sample, in Bass synth", "Filter, Filter, in Bass synth", "Inner filter, Filter, Not connected, in Bass synth", "New filter, Filter", "Duck, Compressor", "Squash, Compressor, Off, not connected"]);
+  assert.ok((await patch.getByRole("button", { name: "Duck, Compressor", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
   const halfway = await knob.getAttribute("aria-valuetext");
   await page.mouse.move(x, y - 40, { steps: 5 });
   await page.mouse.up();

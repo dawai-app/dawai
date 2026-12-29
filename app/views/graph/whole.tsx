@@ -9,7 +9,7 @@ import { useConnects } from "../connecting.tsx";
 import type { Kept } from "../kept.ts";
 import { Goes, GoesBox, saidLeaving } from "../leaving.tsx";
 import { boxReading } from "../turnsdown.tsx";
-import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, type Act, type Channel, type Node, type Rack, type Song, type Track } from "../model.ts";
+import { closes, lineOf, onLine, wayBack, whyLeaving, withGone, withWhat, type Act, type Channel, type Node, type Rack, type Song, type Track } from "../model.ts";
 import { useTaking } from "../taking.tsx";
 import { openSound, useBox } from "../tabs/sound.tsx";
 import { lettersOf } from "../mixer/letters.ts";
@@ -126,7 +126,7 @@ function Card({ song, now, act, track: channel, hub, chosen, playing, kept, onGr
             <div key={n.id} data-box data-box-id={n.id} data-node={at} inert={!!why}>
               <Box {...boxReading(n)} selected={chosen && box === n.id} onOpen={() => onDevice(n.id, true)} menu={boxMenu(act, n, { take: taking.take, across: acrossBoxes(act, song, t, n, (does) => run(n.id, does)), open: () => onDevice(n.id, true), ...(n.ways && act.sendSound && { send: () => connects.send(n.id) }), change: swaps.of(n), pickTrack: (what) => connects.pickTrack(n.id, what), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
                 onRename={renaming === n.id ? (to) => closes(to && to !== n.name ? act.renameBox(t.id, n.id, to) : undefined, () => rename(undefined)) : undefined}
-                name={n.name} hint={n.lack?.why} label={n.lack && `${n.name}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved}
+                name={n.name} what={n.what} hint={[withWhat(n), n.lack?.why].filter(Boolean).join(". ")} label={n.lack && `${withWhat(n)}, ${n.state}. ${n.lack.why}`} track={t.colour} state={state} coming={t.coming?.boxes.get(n.id)} bad={n.lack?.wrong} progress={n.progress} moved={moved}
                 pick={connects.picking === undefined ? undefined : connects.takes(n.id) ? "can" : "cannot"} onPress={() => onDevice(n.id)} />
             </div>) }];
         }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}

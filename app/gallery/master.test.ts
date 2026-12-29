@@ -36,14 +36,14 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   assert.deepEqual(await end.getByRole("button").allTextContents(), ["– LUFS"], "it goes nowhere else: there's only its loudness");
   await end.getByRole("slider", { name: "Master level" }).waitFor();
   // Its level comes between the two: the mixer stands there.
-  const left = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
+  const left = async (name: string) => (await patch.locator(".node").filter({ has: page.locator(`b:text-is("${name}")`) }).boundingBox())!.x, level = async () => (await end.boundingBox())!.x;
   assert.ok(await left("EQ") < await level() && await level() < await left("Limiter"));
   assert.equal(await patch.locator(".cable.sound").count(), 2);
   await settled(page);
   assert.deepEqual(await problems(page), []);
 
   // After Master's level, the limiter's way to the end can't be changed or removed: it couldn't be picked again.
-  await patch.getByRole("button", { name: "Limiter", exact: true }).focus();
+  await patch.getByRole("button", { name: "Limiter, Limiter", exact: true }).focus();
   await page.keyboard.press("Enter");
   const way = page.locator(".box-panel .ways");
   await way.getByText("The end of Master").waitFor();
@@ -60,7 +60,7 @@ test("Sound has Master last, its boxes open and turn, and M and S leave it alone
   await answered(page);
   assert.deepEqual([...new Set(await changes(page))], [limiter], "the box it's on, and no other");
   const before = await changes(page);
-  await patch.getByRole("button", { name: "Limiter", exact: true }).focus();
+  await patch.getByRole("button", { name: "Limiter, Limiter", exact: true }).focus();
   await page.keyboard.press("m");
   await page.keyboard.press("s");
   await answered(page);
@@ -159,9 +159,9 @@ test("in Clips the word Master selects it, and a box on it can be switched off",
   await page.locator(".editor .patch").waitFor();
   assert.equal(await name.getAttribute("aria-pressed"), "true");
   assert.deepEqual(await boxes(page, ".editor .patch"), [eq, limiter]);
-  await page.locator(".editor .patch").getByRole("button", { name: "EQ", exact: true }).focus();
+  await page.locator(".editor .patch").getByRole("button", { name: "EQ, EQ", exact: true }).focus();
   await page.keyboard.press("0");
-  await page.locator(".editor .patch").getByRole("button", { name: "EQ, Off" }).waitFor();
+  await page.locator(".editor .patch").getByRole("button", { name: "EQ, EQ, Off" }).waitFor();
   await answered(page);
   assert.equal((await changes(page)).at(-1), JSON.stringify([{ set: eq, field: "on", now: false }]));
   await settled(page);
@@ -185,7 +185,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   await graphOf(page, "Master");
   await patch.waitFor();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name, exact: true });
+  const sounds = page.locator(".sounds"), box = (name: string) => patch.getByRole("button", { name: `${name}, ${name.replace(/ \d+$/, "")}`, exact: true });
   await sounds.getByText("At the end of Master, before the limiter").waitFor();
   await sounds.getByText("Add makes a new track.").waitFor();
   await sounds.locator("li[id='sound-filter']").focus(); // its Add stands there then
@@ -193,7 +193,7 @@ test("an effect from Sounds goes onto Master before its limiter, and can be move
   await box("Filter").waitFor();
   await answered(page);
   assert.match((await changes(page)).at(-1)!, /"do":"add_sound".*"to":"main"/);
-  const x = async (name: string) => (await patch.locator(".node").filter({ has: page.getByText(name, { exact: true }) }).boundingBox())!.x;
+  const x = async (name: string) => (await patch.locator(".node").filter({ has: page.locator(`b:text-is("${name}")`) }).boundingBox())!.x;
   const level = (await page.locator(".graph-end").boundingBox())!.x;
   assert.ok(await x("EQ") < await x("Filter") && await x("Filter") < level && level < await x("Limiter"), "before Master's level");
 
@@ -246,7 +246,7 @@ const movesAfter = (page: Page, id: string, after: string) => page.evaluate(({ i
 }, { id, after });
 const own = (is: string) => mastered().song.find((t) => t.kind === "node" && t.in === "main" && t.is === is)!.id;
 /** Master's boxes and its level, from the left. */
-const across = (patch: Locator, ...names: string[]) => Promise.all(names.map(async (name) => (await (name === "Level" ? patch.locator(".graph-end") : patch.locator(".node").filter({ has: patch.page().getByText(name, { exact: true }) })).boundingBox())!.x)).then((x) => x.every((at, i) => !i || x[i - 1]! < at));
+const across = (patch: Locator, ...names: string[]) => Promise.all(names.map(async (name) => (await (name === "Level" ? patch.locator(".graph-end") : patch.locator(".node").filter({ has: patch.page().locator(`b:text-is("${name}")`) })).boundingBox())!.x)).then((x) => x.every((at, i) => !i || x[i - 1]! < at));
 const holds = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>("[data-box-id]")?.dataset.boxId);
 const lastStep = async (page: Page) => (await changes(page)).at(-1);
 
@@ -261,7 +261,7 @@ test("on Master a device steps past the level and back, and the Loudness panel s
   await answered(page);
   const move = async (name: string, way: "earlier" | "later", id: string, after: string) => {
     await movesAfter(page, id, after);
-    await patch.getByRole("button", { name, exact: true }).click({ button: "right" });
+    await patch.getByRole("button", { name: `${name}, ${name}`, exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: `Move ${way}`, exact: true }).click();
     await answered(page);
     assert.equal(await lastStep(page), JSON.stringify([{ do: "move_node", id, after }]));

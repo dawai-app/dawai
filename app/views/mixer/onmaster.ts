@@ -1,7 +1,7 @@
 // What stands for Master's devices in Song's row and in Master's column: each device, and each rack as one thing.
 import { failed } from "../../look/index.ts";
 import { rackState } from "../graph/rack.tsx";
-import type { Master, Node, Song } from "../model.ts";
+import { withWhat, type Master, type Node, type Song } from "../model.ts";
 
 const bad = (n: Node) => !!n.lack?.wrong || failed(n.state);
 
@@ -15,7 +15,7 @@ export function onMaster(song: Pick<Song, "racks">, m: Master): OnMaster[] {
   return m.nodes.filter((n) => !n.inside).flatMap((n): OnMaster[] => {
     const rack = n.rack === undefined ? undefined : racks.get(n.rack);
     if (!rack) return [{ id: n.id, holds: [n.id], name: n.name, state: n.state, bad: bad(n), coming: coming(n),
-      label: [n.name, n.state, n.lack?.why].filter(Boolean).join(", "), title: n.lack?.why ?? (n.state ? `${n.name}, ${n.state}` : n.name) }];
+      label: [withWhat(n), n.state, n.lack?.why].filter(Boolean).join(", "), title: n.lack ? `${withWhat(n)}. ${n.lack.why}` : [withWhat(n), n.state].filter(Boolean).join(", ") }];
     if (seen.has(rack.id)) return [];
     seen.add(rack.id);
     // It says of itself what it says folded in a graph.
