@@ -1,4 +1,5 @@
-//! With the song stopped, a person's hand is heard at once on whatever still rings (#1164). It's all judged by the sound itself.
+//! With the song stopped, a person's hand is heard at once on whatever still rings (#1164), and so is every edit, whoever's it is
+//! (#2108). It's all judged by the sound itself.
 use dawai::{Moves, OpenSong, test_song};
 use link::{Dawai, TryNote};
 use song::{By, Id, Kind, Part, Step, Value, Who};
@@ -306,10 +307,213 @@ fn undone_typed_or_given_up_what_rings_follows() {
     near(is(&mut open), -40.0);
     open.gives_up(vec![(level, "set.level".into())], drag("two"));
     near(is(&mut open), -20.0);
-    // What an agent does meanwhile waits for Play.
-    let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1));
-    open.edit(vec![to(0.0)], agent).unwrap();
+    // And an agent's edit and undo.
+    let two = open.edit(vec![to(0.0)], agents()).unwrap().unwrap();
+    near(is(&mut open), 0.0);
+    open.undo(two.number, agents()).unwrap();
     near(is(&mut open), -20.0);
+}
+
+fn agents() -> Ask {
+    Ask::agent(By::new(&Who::new("a1"), 0, 1))
+}
+
+/// An echo that grows by itself while the song stands still, and the last second of it. `ready` is done before Play.
+fn howling(ready: fn(&mut OpenSong)) -> (OpenSong, Vec<[f32; 2]>) {
+    let mut open = with_an_echo(110.0);
+    ready(&mut open);
+    stopped(&mut open);
+    played(&mut open, 10 * PIECE);
+    let before = played(&mut open, 10 * PIECE);
+    assert!(loudest(&before) > 0.05, "it doesn't howl");
+    (open, before)
+}
+
+/// The tune goes only through its echo, and that's in a rack.
+fn echo_in_a_rack(open: &mut OpenSong) {
+    let echo = node(open, "echo");
+    let own = tune(open);
+    let records = open.stage().song().records();
+    let mute = records.own_node(own, Part::Mute).unwrap();
+    let is_box = |r: &song::Record| r.owner() == Some(own) && r.get("is") == Some(&"notes".into());
+    let voices = records.of(Kind::Node).find(|(_, r)| is_box(r)).unwrap().0;
+    let is_dry = |(_, cable): &(Id, &song::Record)| {
+        cable.get("from") == Some(&voices.into()) && cable.get("to") == Some(&mute.into())
+    };
+    let cables = records.of(Kind::Cable).filter(is_dry);
+    let dry: Vec<Id> = cables.map(|(id, _)| id).collect();
+    assert_eq!(dry.len(), 1);
+    let rack = open.make_steps(|song| song.new_id(Kind::Rack));
+    let fields = [("in", tune(open).into()), ("name", "Far".into())];
+    let steps = vec![
+        Step::Remove(dry[0]),
+        Step::make(rack, fields),
+        Step::set(echo, "rack", rack),
+    ];
+    open.edit(steps, Ask::person(by())).unwrap();
+}
+
+/// Turning things down is the only way to end a howl. So each way does it at once, whoever does it: these steps, on a howl.
+fn ends_at_once(
+    ask: Ask,
+    ready: fn(&mut OpenSong),
+    steps: fn(&mut OpenSong) -> Vec<Step>,
+) -> OpenSong {
+    let (mut open, before) = howling(ready);
+    let at = open.sounding();
+    let steps = steps(&mut open);
+    open.edit(steps, ask).unwrap();
+    let after = played(&mut open, 4 * PIECE);
+    let last = before.last().unwrap();
+    let all = [&[*last][..], &after].concat();
+    let howl = loudest(&before);
+    let rings = |x: &[f32; 2]| x[0].abs().max(x[1].abs()) > howl / 1_000.0;
+    let quiet = after.iter().rposition(rings).map_or(0, |i| i + 1);
+    let (is, itself) = (steepest(&all), steepest(&before));
+    println!("quiet after {quiet} samples, steepest {is}, the howl {itself}");
+    assert!(quiet < 1_440, "{quiet} samples, not 30 ms");
+    assert!(is <= itself + howl / 50.0, "a click");
+    assert!(loudest(&after) <= 1.15 * howl, "louder");
+    assert_eq!(open.sounding(), at, "the song stands still");
+    assert!(!open.needs_waking(), "nothing is left to do");
+    open
+}
+
+fn echo_off(open: &mut OpenSong) -> Vec<Step> {
+    vec![Step::set(node(open, "echo"), "on", false)]
+}
+
+#[test]
+fn a_howl_ends_once_a_person_turns_its_echo_off() {
+    let mut open = ends_at_once(Ask::person(by()), |_| (), echo_off);
+    // And Play is what a song that never rang plays.
+    let mut new = OpenSong::new(open.stage().song().clone(), Moves::Steps);
+    new.jump(open.sounding().at).unwrap();
+    for each in [&mut open, &mut new] {
+        each.play().unwrap();
+    }
+    let [a, b] = [&mut open, &mut new].map(|open| loudest(&played(open, 10 * PIECE)));
+    assert!(a < 1.1 * b, "{a} after Play, and {b} without the howl");
+}
+
+#[test]
+fn a_howl_ends_once_an_agent_turns_its_echo_off() {
+    ends_at_once(agents(), |_| (), echo_off);
+}
+
+#[test]
+fn a_howl_ends_once_an_agent_removes_its_echo() {
+    let gone = |open: &mut OpenSong| vec![Step::Remove(node(open, "echo"))];
+    ends_at_once(agents(), |_| (), gone);
+}
+
+#[test]
+fn a_howl_ends_once_a_person_turns_its_rack_off() {
+    let off = |open: &mut OpenSong| {
+        let mut racks = open.stage().song().records().of(Kind::Rack);
+        vec![Step::set(racks.next().unwrap().0, "on", false)]
+    };
+    ends_at_once(Ask::person(by()), echo_in_a_rack, off);
+}
+
+/// With a dry way past the rack it can't be off: the tune would be heard twice. What it says to do instead ends the howl.
+#[test]
+fn where_a_rack_cant_go_off_its_advice_ends_the_howl() {
+    let ready = |open: &mut OpenSong| {
+        let rack = open.make_steps(|song| song.new_id(Kind::Rack));
+        let fields = [("in", tune(open).into()), ("name", "Far".into())];
+        let echo = Step::set(node(open, "echo"), "rack", rack);
+        let steps = vec![Step::make(rack, fields), echo];
+        open.edit(steps, Ask::person(by())).unwrap();
+    };
+    let away = |open: &mut OpenSong| {
+        let mut racks = open.stage().song().records().of(Kind::Rack);
+        let rack = racks.next().unwrap().0;
+        drop(racks);
+        let off = vec![Step::set(rack, "on", false)];
+        let no = format!("{:?}", open.edit(off, Ask::person(by())).unwrap_err());
+        let says = "without the one through Echo, nothing of Echo is heard";
+        assert!(no.contains(says), "{no}");
+        let echo = node(open, "echo");
+        let mut cables = open.stage().song().records().of(Kind::Cable);
+        let from = cables.find(|(_, cable)| cable.get("from") == Some(&echo.into()));
+        vec![Step::Remove(from.unwrap().0)]
+    };
+    ends_at_once(Ask::person(by()), ready, away);
+}
+
+#[test]
+fn a_howl_ends_once_a_person_mutes_its_track() {
+    let muted = |open: &mut OpenSong| {
+        let records = open.stage().song().records();
+        let mute = records.own_node(tune(open), Part::Mute).unwrap();
+        vec![Step::set(mute, "set.mute", true)]
+    };
+    ends_at_once(Ask::person(by()), |_| (), muted);
+}
+
+#[test]
+fn a_howl_ends_once_an_agent_turns_its_track_down() {
+    let down = |open: &mut OpenSong| vec![Step::set(tunes_level(open), "set.level", -60.0)];
+    ends_at_once(agents(), |_| (), down);
+}
+
+/// Its feedback turned down: what's there dies away by itself.
+#[test]
+fn a_howl_dies_away_when_an_agent_turns_its_feedback_down() {
+    let (mut open, before) = howling(|_| ());
+    let less = Step::set(node(&open, "echo"), "set.feedback", 10.0);
+    open.edit(vec![less], agents()).unwrap();
+    let after = played(&mut open, 30 * PIECE);
+    let last = before.last().unwrap();
+    let is = steepest(&[&[*last][..], &after].concat());
+    // What had come round last is a tenth louder than the time before.
+    let most = 1.1 * steepest(&before) + loudest(&before) / 50.0;
+    assert!(is <= most, "a click: {is}, not {most}");
+    assert!(loudest(&after) <= 1.15 * loudest(&before));
+    let ends = loudest(&after[20 * PIECE..]);
+    assert!(ends < loudest(&before) / 100.0, "it still rings: {ends}");
+}
+
+/// An edit can make what rings louder too. That's up to whoever does it, but it comes in evenly: with no step, and no sooner than
+/// a slide or a fade.
+#[test]
+fn an_edit_that_makes_what_rings_louder_comes_in_without_a_jump() {
+    let limiter = |open: &OpenSong| open.stage().song().records().final_mix_louder().unwrap().0;
+    let mute = |open: &OpenSong| {
+        let records = open.stage().song().records();
+        records.own_node(tune(open), Part::Mute).unwrap()
+    };
+    for is_mute in [false, true] {
+        let mut open = with_an_echo(110.0);
+        if is_mute {
+            let off = Step::set(mute(&open), "set.mute", true);
+            stopped(&mut open);
+            open.edit(vec![off], Ask::person(by())).unwrap();
+        } else {
+            // So that the limiter has something to hold back.
+            let up = Step::set(limiter(&open), "set.push", 12.0);
+            open.edit(vec![up], Ask::person(by())).unwrap();
+            stopped(&mut open);
+        }
+        played(&mut open, 10 * PIECE);
+        let before = played(&mut open, 10 * PIECE);
+        let step = match is_mute {
+            true => Step::set(mute(&open), "set.mute", false),
+            false => Step::set(limiter(&open), "on", false),
+        };
+        open.edit(vec![step], agents()).unwrap();
+        let up = played(&mut open, 10 * PIECE);
+        let later = played(&mut open, 10 * PIECE);
+        let [quiet, loud] = [&before, &later].map(|sound| loudest(sound));
+        let all = [&before[before.len() - 1..], &up].concat();
+        let (is, itself) = (steepest(&all), steepest(&later).max(steepest(&before)));
+        println!("mute {is_mute}: {quiet}, then {loud}. Steepest {is}, and {itself} by itself");
+        assert!(loud > 0.05, "nothing is heard of it");
+        // 5 ms are 240 samples, and a slide is up to twice as steep in its middle.
+        assert!(is <= itself + 0.02 * loud.max(quiet), "a step");
+        assert!(loudest(&up) <= 1.1 * loud.max(quiet), "a jump");
+    }
 }
 
 /// The tune's level is moved by a curve that holds each of these values from its place on. The other song has none.
@@ -401,12 +605,12 @@ fn given_back_right_on_a_step_it_has_the_value_from_there_on() {
     near(louder(&mut open, &mut same), shown);
 }
 
-/// A multiply's amount is in percent, and a drive's in decibels. One that was swapped while the song is stopped isn't there before
-/// Play, and what's meant for it never reaches the one that still rings.
+/// A multiply's amount is in percent, and a drive's in decibels. One that was swapped while the song is stopped is there with the
+/// next plan, and what's meant for it never reaches the one that still rings until then.
 #[test]
 fn a_node_that_was_swapped_since_never_gets_the_others_number() {
     let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
-    let _ = [&mut open, &mut same].map(stopped);
+    let before = [&mut open, &mut same].map(|open| loudest(&stopped(open)));
     let echo = node(&open, "echo");
     let records = open.stage().song().records();
     let had = records.get(echo).unwrap().fields();
@@ -414,13 +618,17 @@ fn a_node_that_was_swapped_since_never_gets_the_others_number() {
     let had = had.filter(|field| field.starts_with("set."));
     let mut steps: Vec<Step> = had.map(|field| Step::clear(echo, field)).collect();
     steps.push(Step::set(echo, "is", "delay"));
-    open.edit(steps, Ask::person(by())).unwrap();
     // 0.75 beats and 300 ms are both a `time`.
     let to = Step::set(echo, "set.time", 300.0);
+    let whole = steps.iter().cloned().chain([to.clone()]).collect();
+    same.edit(whole, Ask::person(by())).unwrap();
+    open.edit(steps, Ask::person(by())).unwrap();
     open.turns(vec![to.clone()], drag("one")).unwrap();
     open.lets_go(vec![to], drag("one")).unwrap();
     let [a, b] = [&mut open, &mut same].map(|open| played(open, 48_000));
     assert_eq!(apart(&a, &b), 0.0);
+    // What rang was in the echo, and went with it.
+    assert!(loudest(&a[1_440..]) < before[0] / 100.0);
 }
 
 /// Far more moves than there's room for before the player takes any. The last one is a hand that turns down, and it isn't lost.

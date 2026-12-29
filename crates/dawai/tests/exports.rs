@@ -832,7 +832,7 @@ fn the_whole_song_and_its_stems_end_exactly_where_the_song_does() {
             given: None,
         };
         let some = to_hear(&open, some);
-        let left = |at: usize| (long - 1 - at) as f32;
+        let left = |at: usize| (long - 1 - at).min(FADE) as f32;
         assert!(whole[..long - FADE] == some[..long - FADE]);
         for at in long - FADE..long {
             assert_eq!(whole[at], some[at].map(|x| x * left(at) / FADE as f32));

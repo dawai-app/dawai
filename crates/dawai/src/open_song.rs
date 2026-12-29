@@ -311,6 +311,8 @@ struct Heard {
     refused: Option<String>,
     /// While the song stands still, something has changed that isn't in its plan and that a tried note would go through.
     behind: bool,
+    /// Something of that is an edit, so what rings has to hear it too: see [`OpenSong::what_rings_catches_up`].
+    owes: bool,
     /// The cables it was last told are shut, because other tracks are soloed: by its newest plan, or asked for since.
     shut: BTreeSet<CableId>,
     /// The edits that can be heard and that no plan has brought to the player yet.
@@ -842,8 +844,8 @@ impl OpenSong {
         self.hand_over();
         if is_person {
             self.what_rings_follows(set, landed);
-            self.what_rings_goes_by(tempo);
         }
+        self.what_rings_goes_by(tempo, is_person);
         Ok(asked)
     }
 
@@ -953,8 +955,8 @@ impl OpenSong {
         self.hand_over();
         if is_person {
             self.what_rings_follows(vec![], asked.landed.as_ref());
-            self.what_rings_goes_by(tempo);
         }
+        self.what_rings_goes_by(tempo, is_person);
         Ok(asked)
     }
 
@@ -1380,8 +1382,10 @@ impl OpenSong {
             self.recordings.add(file, rate, sound);
             self.uses_may_differ = true; // the song may have stopped needing it meanwhile
         }
+        let tempo = self.stage.tempo();
         let landed = self.stage.loaded(&files);
         self.has_landed(landed.as_ref());
+        self.what_rings_goes_by(tempo, false);
         // Nothing lands if no edit waited for them, such as those that were in the song from the start. But now they sound.
         if is_new {
             self.sounds_different(self.stage.now().running);
@@ -1609,6 +1613,7 @@ impl OpenSong {
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
         if self.paused.is_some() || self.heard.is_none() {
             self.falls_behind(landed);
+            self.is_told_to_what_rings(&hands::set_in(landed));
             // What was to start again does so with that Play, and whoever asked is still told how it went.
             self.starts_again(landed);
             return;
@@ -1884,7 +1889,7 @@ impl OpenSong {
                 (heard.missing, heard.refused) = (None, None);
                 heard.told.is_told(*self.stage.course());
                 heard.shut = shut;
-                heard.behind = false;
+                (heard.behind, heard.owes) = (false, false);
                 // The plan is of everything that has landed, also what was refused before.
                 heard.landed.clear();
                 heard.afresh.clear();
@@ -2175,6 +2180,7 @@ impl OpenSong {
             // Before it's played, so that every new plan is there in time.
             landed.extend(self.run_ahead(much).0);
             self.tells_what_rings_again();
+            self.what_rings_catches_up();
             self.tells_which_keys_are_up();
             // Without a player it stays silent.
             if let Some(heard) = &mut self.heard {
@@ -2255,6 +2261,7 @@ impl OpenSong {
         self.moves_by_itself()
             || self.runs.is_busy()
             || self.owes_what_rings()
+            || self.owes_what_rings_a_plan()
             || self.owes_a_key()
             || matches!(self.moves, Moves::Speakers(_)) && comes_back()
     }
@@ -2279,6 +2286,7 @@ impl OpenSong {
                 heard.follow(&mut self.late);
             }
             self.tells_what_rings_again();
+            self.what_rings_catches_up();
             self.tells_which_keys_are_up();
             return news;
         }
@@ -2429,6 +2437,7 @@ impl OpenSong {
             was_free: 0,
             refused: None,
             behind: false,
+            owes: false,
             shut,
             landed: vec![],
             told: tempo::Told::from(course),
@@ -2814,6 +2823,8 @@ impl Heard {
         self.stopped = at.unwrap_or(0);
         // The plan that was owed isn't coming, and one on its way may be for a moment that isn't either.
         self.behind = self.missing.is_some() || !self.away.is_empty();
+        // An edit can have landed right before, or on the very moment of the stop.
+        self.owes = !self.landed.is_empty();
         (self.missing, self.by_hand) = (None, None);
         (self.went, self.goes_round, self.begins) = (false, false, false);
         self.afresh.clear();
