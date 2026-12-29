@@ -356,14 +356,6 @@ fn plays_from(song: Song, at: Ticks, ticks: i64) -> BTreeMap<i64, [f32; 2]> {
     jam.heard
 }
 
-/// From the least of these to the most.
-fn spread<'a>(all: impl Iterator<Item = &'a f32>) -> f32 {
-    let (low, high) = all.fold((f32::MAX, f32::MIN), |(low, high), one| {
-        (low.min(*one), high.max(*one))
-    });
-    high - low
-}
-
 /// Holds what was kept against what was heard, and says how many ticks were compared. `all` also those that weren't written,
 /// because they were in the song already.
 fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> usize {
@@ -425,14 +417,18 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
                 continue;
             }
             // A jump that the engine sees coming is over by its moment, so a setting slides there for 5 ms before it. When it was
-            // heard, nobody may have known of it yet. No slide is as much as from one note to the next. A note that begins right
-            // there can be in here too, and is no part of the slide.
-            let is_this_note = |one: &&f32| (**one - heard[side]).abs() < 4.5e-7;
-            if (1e-8..4.5e-7).contains(&spread(near.iter().filter(is_this_note))) {
+            // heard, nobody may have known of it yet. No slide is as much as from one note to the next.
+            let (low, high) = near.iter().fold((f32::MAX, f32::MIN), |(low, high), one| {
+                (low.min(*one), high.max(*one))
+            });
+            if (1e-8..4.5e-7).contains(&(high - low)) {
                 continue;
             }
-            // The same right before the end, towards a clip after these bars. It wasn't there when they were heard.
-            if tick >= to - 12 && spread(near.iter()) >= 1e-8 {
+            // The same right before the end, towards a clip after these bars. It wasn't there when they were heard. Nor may what
+            // comes after a written stretch have been: the song is as it's written there, and its end can have been another.
+            let ends_soon = |(_, b): &(Ticks, Ticks)| (b.0 - 12..b.0).contains(&place.0);
+            let is_at_an_end = tick >= to - 12 || written.iter().any(ends_soon);
+            if is_at_an_end && high - low >= 1e-8 {
                 continue;
             }
             // Before a written stretch the song can be another than was heard: somebody has edited it since, such as its end, and
