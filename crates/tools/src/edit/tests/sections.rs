@@ -78,8 +78,8 @@ fn a_section_needs_a_name_nothing_else_has_and_a_place() {
             "A section needs a name. Use {\"add\"",
         ),
         (
-            json!({"add": "section", "name": "Bass", "at": "17|1"}),
-            "There's already a track called Bass",
+            json!({"add": "section", "name": "Energy", "at": "17|1"}),
+            "There's already a macro called Energy",
         ),
     ] {
         let no = desk.refuses(json!([step]));
@@ -98,4 +98,42 @@ fn two_sections_of_one_name_can_be_added_in_one_edit() {
     let now = sections(&desk);
     assert!(now.contains(&(64.0, "Verse".to_string())), "{now:?}");
     assert!(now.contains(&(96.0, "Verse".to_string())), "{now:?}");
+}
+
+#[test]
+fn a_track_and_a_section_can_have_one_name_made_in_either_order() {
+    let mut desk = desk();
+    let says = desk.does(json!([{"add": "section", "name": "Bass", "at": "17|1"}]));
+    assert!(
+        says.contains("There's a section Bass too: section@17"),
+        "{says}"
+    );
+    let looked = desk.look("bass");
+    assert!(
+        looked.contains("There's a section Bass too: section@17"),
+        "{looked}"
+    );
+    // The edit that makes the second of the two says it, and no later one.
+    let says = desk.does(json!([{"set": {"bass.level": "-3 dB"}}]));
+    assert!(!says.contains("too:"), "{says}");
+
+    desk.does(json!([{"add": "section", "name": "Keys", "at": "25|1"}]));
+    let says = desk.does(json!([{"add": "track", "name": "Keys"}]));
+    assert!(
+        says.contains("There's a section Keys too: section@25"),
+        "{says}"
+    );
+
+    let no = desk.refuses(json!([{"remove": "bass"}]));
+    assert!(no.contains("could be two things"), "{no}");
+    assert!(
+        no.contains("the track Bass (") && no.contains("the section Bass ("),
+        "{no}"
+    );
+    let no = desk.refuses(json!([{"set": {"bass.name": "Low"}}]));
+    assert!(no.contains("could be two things"), "{no}");
+    let was = sections(&desk).len();
+    desk.does(json!([{"remove": "section@17"}]));
+    assert_eq!(sections(&desk).len(), was - 1);
+    desk.does(json!([{"remove": "bass"}]));
 }

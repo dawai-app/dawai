@@ -24,6 +24,8 @@ pub struct Before {
     unused: HashSet<Id>,
     /// What these steps may switch on again.
     off: HashSet<Id>,
+    /// Tracks whose name a section had too, so what's said of that is said once.
+    shared: HashSet<Id>,
 }
 
 /// The nodes on these tracks, in the order of their ids.
@@ -46,7 +48,9 @@ impl Before {
         tracks.sort();
         tracks.dedup();
         let with_sound = tracks.iter().filter(|id| reading.has_sound(**id));
+        let shared = reading.names.shared().into_iter();
         Before {
+            shared: shared.map(|(track, _)| track).collect(),
             has_sound: with_sound.copied().collect(),
             fed: fed(reading, &tracks),
             unused: tracks.iter().flat_map(|id| unused(reading, *id)).collect(),
@@ -150,6 +154,10 @@ pub fn lines(reading: &Reading, before: &Before, steps: &[Step], outcome: &Outco
         lines.push(format!("Macros: {}", macros.join(", ")));
     }
     lines.extend(worth_knowing(reading, before, &tracks, outcome));
+    let shared = reading.names.shared().into_iter();
+    for (_, sections) in shared.filter(|(track, _)| !before.shared.contains(track)) {
+        lines.push(reading.names.too(&sections));
+    }
     // Those on a track are in there. That a new one moves nothing yet is in its own line.
     let is_macro = |id: &&Id| {
         song.get(**id)
