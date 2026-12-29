@@ -389,6 +389,12 @@ fn a_reverb_track_is_fine_with_its_send() {
     let no = desk.refuses(json!([{"add": "track", "name": "Echo"}]));
     let fix = r#"Nothing would come out of Echo. In the same edit, connect another track to it, such as {"connect": "bass", "to": "echo", "by": "-12 dB"}, or add"#;
     assert!(no.starts_with(fix), "{no}");
+    // Nor is one with only a control.
+    let no = desk.refuses(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "lfo", "to": "echo"}
+    ]));
+    assert!(no.contains("Nothing would come out of Echo"), "{no}");
     // With only effects it can be made first and sent to later.
     let says = desk.does(json!([
         {"add": "track", "name": "Echo"},

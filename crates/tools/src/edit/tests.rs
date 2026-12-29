@@ -1235,8 +1235,6 @@ fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
     let first = r#"Nothing would come out of Hall. In the same edit, connect another track to it, such as {"connect": "bass", "to": "hall", "by": "-12 dB"}, or add a source"#;
     assert!(no.starts_with(first), "{no}");
     for more in [
-        // Only a control.
-        vec![json!({"add": "node", "is": "macro", "to": "hall", "name": "Wet"})],
         // A Notes box with no sound in it.
         vec![json!({"add": "node", "is": "notes", "to": "hall"})],
         // An effect that isn't on the way from in to out.
@@ -1247,7 +1245,7 @@ fn a_track_that_would_stay_silent_whatever_is_sent_to_it_is_refused() {
         // A clip with nothing to play it.
         vec![
             filter.clone(),
-            json!({"add": "clip", "name": "Idea", "to": "hall", "at": 1, "for": "1 bar"}),
+            json!({"add": "clip", "name": "Idea", "to": "hall", "at": "1|1", "for": "1 bar"}),
         ],
     ] {
         let steps = [vec![track.clone()], more].concat();
