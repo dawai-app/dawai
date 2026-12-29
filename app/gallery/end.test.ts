@@ -129,7 +129,7 @@ test("the menus set and remove it, what's after it says so, and Export and a new
   await says(page, "It’s after the end marker, so it isn’t heard.");
   await (await loudness(page)).getByRole("button", { name: "Export WAV…" }).click();
   await page.getByText("It ends at bar 9, with no tail.").waitFor();
-  await page.keyboard.press("Escape");
+  await (await loudness(page)).getByRole("button", { name: "Cancel", exact: true }).click();
   await page.keyboard.press("Escape");
   await ruler.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove end marker" }).click();
