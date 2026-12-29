@@ -443,7 +443,7 @@ fn too_long_says_how_many_bars_would_do() {
 #[test]
 fn too_long_with_an_aim_says_how_to_find_the_push_for_all_of_it() {
     let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
-    let mut dawai = pretend();
+    let dawai = pretend();
     let aimed = {
         let records = dawai.stage().song().records();
         push::aimed(&Names::new(records), -9.0).unwrap()
