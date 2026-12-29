@@ -861,11 +861,11 @@ fn too_long(bars: (i64, i64), ends: &[f64], fits: f64, aim: Option<&Aimed>) -> R
     let Aimed {
         name,
         set,
-        written,
+        written: unit,
         aim,
         ..
     } = aim;
-    let set = written.write(*set);
+    let set = unit.write(*set);
     let by_hand = format!(r#"{{"set": {{"{name}": "… dB"}}}}"#);
     let change = format!("{name} is {set} now: change it by what's missing to {aim} LUFS");
     let fix = match ends.last().is_some_and(|end| *end <= once) {
