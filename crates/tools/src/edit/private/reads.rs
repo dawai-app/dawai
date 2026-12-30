@@ -2,7 +2,7 @@
 use super::super::{LONGEST as LONGEST_LIST, Shelf, Tried, only_tried, short_of, steps_of};
 use super::{Refusal, Try, as_one, in_song, left_out, not_together, with_tries};
 use crate::Call;
-use crate::look::page::{Block, LONGEST, fit_in};
+use crate::look::page::{Block, LONGEST, fit_in, once};
 use crate::look::{MOST, full, values::Reading, written};
 use serde_json::{Value as Json, json};
 use song::{Id, Song};
@@ -124,5 +124,6 @@ fn all_of(reading: &Reading, at: &[String], bars: Option<&str>) -> Result<Vec<Bl
             }
         }
     }
+    once(&mut blocks);
     Ok(blocks)
 }

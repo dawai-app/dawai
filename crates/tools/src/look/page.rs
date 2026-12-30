@@ -1,8 +1,12 @@
 //! A reply that never gets too long. It's cut at a whole item, and then says what's missing and which call shows it.
 use super::MOST;
 use crate::about::counted;
+use crate::places::Note;
 use crate::seen::Shown;
 use song::Id;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use time::Ticks;
 
 /// The most characters in a reply.
 pub const LONGEST: usize = 8_000;
@@ -28,6 +32,21 @@ pub struct Block {
     pub last_bar: i64,
     /// The bars it was asked for with, if it was. They count what this thing counts.
     pub bars: Option<String>,
+    /// For a clip with notes: what another one in the same reply can have the same as it.
+    pub clip: Option<Clip>,
+}
+
+/// What two clips with the same notes agree on, and what one of them says of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Clip {
+    /// All of them, also those outside the bars asked for.
+    pub notes: Vec<Note>,
+    pub round: Ticks,
+    pub signature: String,
+    /// The name it's pointed to by, with its id.
+    pub with_id: String,
+    /// The first line without what says how many notes there are.
+    pub before: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +65,51 @@ pub enum Rest {
     Named(String),
     /// There's no way to.
     Lost,
+}
+
+/// Notes stand in a reply once. A later clip with the same ones says whose it has, and shows its own as read. That's
+/// true also of a cut reply: it ends at the first thing that doesn't fit, and this line stands after all those notes.
+pub fn once(blocks: &mut [Block]) {
+    // By all that has to be the same. The lines have the names the track gives the notes.
+    let mut first: HashMap<_, String> = HashMap::new();
+    for block in blocks {
+        let Some(clip) = &block.clip else {
+            continue;
+        };
+        if block.lines.is_empty() {
+            continue;
+        }
+        let texts: Vec<String> = block.lines.iter().map(|line| line.text.clone()).collect();
+        let key = (
+            clip.notes.clone(),
+            clip.round,
+            clip.signature.clone(),
+            block.bars.clone(),
+            texts,
+        );
+        match first.entry(key) {
+            Entry::Vacant(new) => {
+                new.insert(clip.with_id.clone());
+            }
+            Entry::Occupied(had) => {
+                let all = counted(clip.notes.len(), "note");
+                let mut head = format!(
+                    "{}. It has the same {all} as {} above",
+                    clip.before,
+                    had.get()
+                );
+                if let Some(bars) = &block.bars {
+                    let some = block.lines.len();
+                    head.push_str(&format!(", {some} of them in bars {bars}"));
+                }
+                block.head = head;
+                let lines = std::mem::take(&mut block.lines);
+                block
+                    .shows
+                    .extend(lines.into_iter().flat_map(|line| line.shows));
+            }
+        }
+    }
 }
 
 /// What fits in so many characters, and what that shows. `most` has to leave room for a few names.
