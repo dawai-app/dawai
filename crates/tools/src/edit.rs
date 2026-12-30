@@ -133,7 +133,7 @@ impl Found {
 }
 
 /// More than this and a reply can't have a line for each.
-const MOST_STEPS: usize = 50;
+pub(crate) const MOST_STEPS: usize = 50;
 /// The most lines of notes and points in one edit, and the most values. Everybody's changes wait while one is worked out.
 const MOST_NOTES: usize = 2_500;
 const MOST_VALUES: usize = 500;

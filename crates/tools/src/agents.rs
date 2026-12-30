@@ -3,8 +3,8 @@
 //!
 //! dawai keeps a list of its own, because a name has to work in every song. A song has its people too, and those go
 //! first: it may come from another Mac.
-use crate::{Refusal, random};
-use serde_json::{Value, json};
+use crate::{Refusal, again, random};
+use serde_json::{Map, Value, json};
 use song::Who;
 use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -15,6 +15,9 @@ pub const HERE: Duration = Duration::from_secs(10 * 60);
 
 /// How long a `hear` still says that the agent's newest edit was refused.
 const UNHEARD: Duration = Duration::from_secs(2 * 60);
+
+/// No agent reads a refusal and calls again this fast: a `hear` that comes this soon after one was sent with the edit.
+const AT_ONCE: Duration = Duration::from_secs(1);
 
 /// The longest name, in characters.
 const LONGEST: usize = 40;
@@ -66,6 +69,14 @@ struct Edits {
     /// The number of the newest that has ended, and when it was refused, if it was.
     ended: u64,
     refused: Option<Instant>,
+    /// The newest refused ones, for `again`.
+    kept: Vec<again::Kept>,
+}
+
+impl Edits {
+    fn newer_is_working(&self) -> bool {
+        self.working.iter().any(|number| *number > self.ended)
+    }
 }
 
 /// The one that's asking.
@@ -204,16 +215,66 @@ impl Agents {
     pub(crate) fn unheard(&self, who: &Who, now: Instant) -> Option<&'static str> {
         let all = self.all();
         let edits = &all.iter().find(|agent| agent.who == *who)?.edits;
-        let newer_is_working = edits.working.iter().any(|number| *number > edits.ended);
         let was_refused = edits
             .refused
             .is_some_and(|then| now.saturating_duration_since(then) <= UNHEARD);
-        if was_refused && !newer_is_working {
+        if was_refused && !edits.newer_is_working() {
             Some("Your last edit was refused, so it isn't in this.")
         } else if !edits.working.is_empty() {
             Some("An edit of yours isn't done yet, so it isn't in this.")
         } else {
             None
+        }
+    }
+
+    /// Whether the agent's newest edit was refused since a call that came at `came` was sent, so that it can't have known.
+    pub(crate) fn refused_since(&self, who: &Who, came: Instant) -> bool {
+        let all = self.all();
+        let edits = all.iter().find(|agent| agent.who == *who);
+        edits.is_some_and(|agent| {
+            let edits = &agent.edits;
+            let lately = edits.refused.is_some_and(|then| then + AT_ONCE > came);
+            lately && !edits.newer_is_working()
+        })
+    }
+
+    /// Keeps a refused edit, and gives its refusal with how to go on from it. See [`again::keep`].
+    pub(crate) fn keeps_edit(
+        &self,
+        who: &Who,
+        number: u64,
+        me: &str,
+        edit: again::Refused,
+        no: Refusal,
+    ) -> Refusal {
+        let mut all = self.all();
+        match all.iter_mut().find(|agent| agent.who == *who) {
+            Some(agent) => again::keep(&mut agent.edits.kept, number, me, edit, no),
+            None => no,
+        }
+    }
+
+    /// The edit that `sent` asks for with `again`. See [`again::mended`].
+    pub(crate) fn mended(
+        &self,
+        who: &Who,
+        song: u64,
+        sent: &Map<String, Value>,
+    ) -> Result<Map<String, Value>, Refusal> {
+        let mut all = self.all();
+        let agent = all.iter_mut().find(|agent| agent.who == *who);
+        let mut none = vec![];
+        let kept = agent.map_or(&mut none, |agent| &mut agent.edits.kept);
+        again::mended(kept, song, sent)
+    }
+
+    /// As if its newest refusal had been two seconds earlier.
+    #[cfg(test)]
+    pub(crate) fn a_while_passes(&self, who: &Who) {
+        let mut all = self.all();
+        if let Some(agent) = all.iter_mut().find(|agent| agent.who == *who) {
+            let then = agent.edits.refused.map(|then| then - 2 * AT_ONCE);
+            agent.edits.refused = then;
         }
     }
 

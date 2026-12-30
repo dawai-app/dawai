@@ -5,6 +5,9 @@ There's a page for each kind of step. `find` with `"kind": "help"` lists them. `
 
 edit {"me": "your name", "say": "a darker bass, with shorter notes", "steps": [{"set": {"bass/filter.cutoff": "250 Hz"}}, {"set": {"bass/voice.release": "60 ms"}}]}
 
+A refused edit of 500 characters or more is kept, and its refusal gives its number. Send only what was wrong, as the only step: {"again": 7, "with": {"12": {...}}} puts that in place of step 12. A list puts none or several there, and "51-56": [] leaves those out.
+The whole edit is then tried as new, with what was kept of `when`, `say` and `try`, unless you pass others. Without "with" it goes as it was. It can be used once, in the same song.
+
 `when` only matters while the song plays:
 
 edit {"me": "your name", "say": "the filter opens with the next line", "when": "4 bars", "steps": [{"set": {"bass/filter.cutoff": "900 Hz"}}]}
