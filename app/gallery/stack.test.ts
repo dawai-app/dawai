@@ -41,10 +41,10 @@ test("they stand over the clips only while Clips shows some, and otherwise at th
   };
   const beside = await inset();
   assert.ok(beside > 100, `in Clips, ${beside} px: left of Master`);
-  await page.getByRole("button", { name: "Song", exact: true }).click();
+  await page.getByRole("tab", { name: "Song" }).click();
   await page.locator(".clips-area").waitFor({ state: "detached" });
   assert.equal(await inset(), 14, "in Song");
-  await page.getByRole("button", { name: "Clips", exact: true }).click();
+  await page.getByRole("tab", { name: "Clips" }).click();
   await page.locator(".clips-area").waitFor();
   assert.equal(await inset(), beside, "back in Clips");
   const { page: empty, faults: more } = await gallery.open("layout=first&view=Clips&state=empty&said=kept");
