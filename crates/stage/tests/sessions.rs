@@ -1274,8 +1274,9 @@ impl Session {
             let is_in = song < now.to && song.0 >= now.from.0 - self.longest;
             assert!(is_in || self.is_free, "{song:?} {now:?}");
             count(match () {
-                _ if is_in => "goes round",
+                // Also when it's only a little before it.
                 _ if song < now.from => "plays towards the loop",
+                _ if is_in => "goes round",
                 _ => "is past the loop",
             });
             // A little before it is as good as in it, but if its bars move once more, nothing takes the song along.
