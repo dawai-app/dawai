@@ -18,7 +18,7 @@
 
 **Features before faults.** What's under "Building" in product.md goes ahead of mending faults, unless a fault is serious. The owner's words, on 26 December 2026: "i kinda think that we don't need to overindex on perfecting and testing, we want the features in plcae (and not buggy obviously) and then deal with rare issues later, unless they're particularly serious."
 - **Serious, so mended straight away:** work could be lost, or a song won't open; sudden loudness or dropouts; a crash or a freeze; something a person or an agent meets in normal use doesn't work.
-- **Anything rarer** gets a ticket with the label `later`. Nobody works on those for now.
+- **Anything rarer** is written down once and closed, and reopened if somebody meets it ("Tickets" in [AGENTS.md](../AGENTS.md)).
 
 **3. Bringing it together,** once the features are in:
 - One polish pass over every screen together, led by the chief designer, so that they all reach the same standard. Not screen by screen before that.
