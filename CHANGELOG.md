@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-30
 
+- A device can be folded to its name, picture and On, and "Fold all" folds a track's devices, the same in Song, Clips and Sound. ([#2154](https://github.com/dawai-app/dawai/pull/2154))
 - For building dawai: where notices go in Clips is set with a class, not a selector, so the page does less work while a song plays. Nothing should look different. ([#2149](https://github.com/dawai-app/dawai/pull/2149))
 - After a refused edit, an agent sends only the step it got wrong, and a refusal of a long edit says which step and how to fix it. ([#2150](https://github.com/dawai-app/dawai/pull/2150))
 - A device in the panel under Song and Clips looks the same as in Sound, with its picture and all its knobs, three to a row. ([#2152](https://github.com/dawai-app/dawai/pull/2152))
