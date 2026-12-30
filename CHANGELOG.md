@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-30
 
+- An agent's `find` on a node says which unit `by` takes, so its first `connect` isn't refused. ([#2167](https://github.com/dawai-app/dawai/pull/2167))
+- An agent can ask for only what changed, what's playing and what's waiting, and a long outline names every track. ([#2168](https://github.com/dawai-app/dawai/pull/2168))
+- For building dawai: tickets are sorted into five board columns, areas are labels rather than epics, and rare faults nobody met are closed with the label `rare`. Words only. ([#2175](https://github.com/dawai-app/dawai/pull/2175))
 - A device can be folded to its name, picture and On, and "Fold all" folds a track's devices, the same in Song, Clips and Sound. ([#2154](https://github.com/dawai-app/dawai/pull/2154))
 - For building dawai: where notices go in Clips is set with a class, not a selector, so the page does less work while a song plays. Nothing should look different. ([#2149](https://github.com/dawai-app/dawai/pull/2149))
 - After a refused edit, an agent sends only the step it got wrong, and a refusal of a long edit says which step and how to fix it. ([#2150](https://github.com/dawai-app/dawai/pull/2150))
