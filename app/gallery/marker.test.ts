@@ -82,3 +82,24 @@ test("“Previous section” and a loop dragged over the bar numbers move the ma
   assert.equal(await marker(page), loop!.from);
   assert.deepEqual(faults, []);
 });
+
+test("with the marker after the end the words say that Play starts at bar 1, and bars that go round there bring the usual ones back", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend="), ruler = page.locator(".ruler-strip"), box = (await ruler.boundingBox())!;
+  const x = box.width - 12, onFlag = async () => {
+    let at = x;
+    await page.mouse.move(0, 0);
+    do await page.mouse.move(box.x + (at -= 3), box.y + box.height - 3);
+    while (at > x - 90 && !(await ruler.getAttribute("data-hint")));
+    return ruler.getAttribute("data-hint");
+  };
+  await ruler.click({ position: { x, y: 30 } });
+  await answered(page);
+  assert.match((await read(page))!, /, Play starts at bar 1$/);
+  assert.equal(await onFlag(), "After the end marker, so Play starts at bar 1.");
+  const at = await marker(page);
+  await pretend(page, `(p) => p.looping({ now: { from: ${at - 8}, to: ${at + 8}, on: true, by: "p1", switched_by: "p1" } })` as never);
+  await answered(page);
+  assert.doesNotMatch((await read(page))!, /Play starts/);
+  assert.equal(await onFlag(), "Play starts here.");
+  assert.deepEqual(faults, []);
+});

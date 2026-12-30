@@ -7,7 +7,7 @@ import { barAt, beatFrom, startOf } from "./bars.ts";
 import { cutAt, drawEndLine, endItems } from "./end.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
 import { bandAt, inWords, pressLoop } from "./loop.ts";
-import { MARKER_HINT, awayFrom, drawMarkerFlag, onFlag } from "./marker.ts";
+import { awayFrom, beginsAt, drawMarkerFlag, markerHint, onFlag } from "./marker.ts";
 import { Marks } from "./marks.tsx";
 import { notYet, type Act, type Band, type Now, type Song } from "./model.ts";
 import type { Picked } from "./picked.ts";
@@ -56,7 +56,7 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picke
  *  those bars go round. */
 function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now: Now; act: Act; line: Timeline; strip: RefObject<HTMLDivElement | null>; covers: RefObject<number>; names: RefObject<Area[]> }) {
   const last = useSeen(line, () => line.last);
-  const shown = barAt(song, now.beat()) - 1, section = song.sections.findLast((s) => s.bar <= shown);
+  const shown = barAt(song, now.beat()) - 1, section = song.sections.findLast((s) => s.bar <= shown), begins = beginsAt(song);
   useWide(strip, line);
   const { draft, dragged, start, step, point } = useBand(line, song, act), menuAt = useRef<number>(undefined), loop = song.loop, on = !!loop?.now?.on, inside = on && now.beat() >= loop!.now!.from && now.beat() < loop!.now!.to;
   // What it offers is about the place that was right-clicked, or by keyboard the playhead's.
@@ -74,12 +74,12 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
     return band && song.playMarker !== undefined && !awayFrom(song.playMarker, band.from) ? LOOP_EDGE : 0;
   };
   return (<>
-    <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}${awayFrom(song.playMarker, now.beat()) ? `, Play starts at bar ${barAt(song, song.playMarker!)}` : ""}`}
+    <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}${awayFrom(begins, now.beat()) ? `, Play starts at bar ${barAt(song, begins!)}` : ""}`}
       onPointerDown={start} {...props}
       onPointerMove={(e) => {
         point(e);
         const box = e.currentTarget.getBoundingClientRect();
-        hintOn(e.currentTarget, onFlag(line, song.playMarker, e.clientX - box.left, box.bottom - e.clientY) ? MARKER_HINT : undefined);
+        hintOn(e.currentTarget, onFlag(line, song.playMarker, e.clientX - box.left, box.bottom - e.clientY) ? markerHint(song) : undefined);
       }}
       onPointerLeave={(e) => hintOn(e.currentTarget, undefined)}
       onContextMenu={props && ((e: MouseEvent<HTMLElement>) => { menuAt.current = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left); props.onContextMenu(e); })}

@@ -1,9 +1,24 @@
 // The play marker: where Play begins (dawai keeps it). A small pale flag at the foot of the bar numbers, with a thin dim
 // line down the tracks. It's a flag because a triangle is an agent.
 import { colours, type Area } from "../look/index.ts";
+import { endOf } from "./end.ts";
+import type { Song } from "./model.ts";
 import type { Stretch } from "./timeline.ts";
 
-export const MARKER_HINT = "Play starts here.";
+const HINT = "Play starts here.", PAST_HINT = "After the end marker, so Play starts at bar 1.";
+
+/** Where Play really begins, by dawai's own rule: at the marker, but at the song's start when the marker is at the end or after
+ *  it. Not while something keeps the song going there: bars that go round the marker, a launched clip, or a player that isn't
+ *  on a clip. */
+export function beginsAt({ playMarker: at, loop, leftOut, ...song }: Pick<Song, "playMarker" | "tracks" | "end" | "loop" | "leftOut">) {
+  const end = endOf(song), round = loop?.now;
+  if (at === undefined || end === undefined || at < end - 0.001) return at;
+  const kept = (round?.on && at >= round.from && at < round.to) || song.tracks.some((t) => typeof t.launched === "number") || leftOut?.some((p) => !p.between);
+  return kept ? at : 0;
+}
+
+/** What the flag says when it's pointed at. */
+export const markerHint = (song: Parameters<typeof beginsAt>[0]) => (beginsAt(song) === song.playMarker ? HINT : PAST_HINT);
 /** The flag, in pixels: how wide, and how far up from the foot it stands. */
 const WIDE = 8, TALL = 11, BELOW = 4; // `BELOW`: of it, how much is under the ruler's strip
 
