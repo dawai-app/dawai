@@ -140,6 +140,10 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 
 All the steps below are there. Anything else is refused, and the reply says so. A sample that something plays can't be removed: the reply names what plays it. Its sound file stays in the song's folder when it goes.
 
+**A refused edit is kept,** so that only what was wrong is sent again. Its refusal ends with how, and with the edit's number: `edit {"me": …, "steps": [{"again": 7, "with": {"12": {…}}}]}`. `again` is the only step of its edit. `with` names steps by the numbers the refusal counts them by: an object takes that step's place, a list puts none, one or several there, and a range such as `"51-56": []` takes a list. Without `with` it's sent as it was, which is for a refusal because someone else changed the same thing. `when`, `say` and `try` are kept with it. Passed beside `steps` they replace the kept ones, and passing `try` drops a kept `when`. Nothing else takes a `try` away. What comes of it is an ordinary edit from the start, on the song as it is then, with every check, so all happens or nothing.
+
+The newest 4 are kept for each agent, in memory, and only for the song they were refused in. One is taken out when it's used, so the same call twice does nothing twice. Refused again, it's kept as mended, under a new number. An `again` that's itself wrong leaves it kept. It's offered from 500 characters of steps on, and for up to 1 MB. Never for an edit with `keep`, whose bars are other bars later, nor one that didn't get to the song. For more than 50 steps the refusal says to leave the last ones out and send them after. Only the first wrong step is named: what comes after it is mostly wrong because of it.
+
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
 | Step | Also takes | |
@@ -379,6 +383,7 @@ Anything else is refused.
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats, and with `bars` which notes start late or make no sound, and how loud each section is, or every 8 bars | |
 | One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles, how far each range moves while it's held | which recording plays |
 
+- **A `hear` that's sent with an edit that's refused isn't measured.** If the agent's newest edit is refused after its `hear` came in, or less than a second before, it can't have read that. Then the `hear` is given up and says that nothing was measured, and the next one measures. Its first line says that the edit isn't in it, as it does for two minutes. While a newer edit is being worked on, nothing is given up.
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted. A note still held from before the first bar counts as beginning there.
 - **How a track moves** is only told of one track by itself, over bars or as one note. Movement slower than its notes doesn't show, notes shorter than about 1.2 seconds say nothing, and neither does a track that others go into. What's faster than about 10 times a second comes out smaller than it is.
