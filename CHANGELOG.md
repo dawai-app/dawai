@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-30
 
+- For building dawai: where notices go in Clips is set with a class, not a selector, so the page does less work while a song plays. Nothing should look different. ([#2149](https://github.com/dawai-app/dawai/pull/2149))
+- After a refused edit, an agent sends only the step it got wrong, and a refusal of a long edit says which step and how to fix it. ([#2150](https://github.com/dawai-app/dawai/pull/2150))
+- A device in the panel under Song and Clips looks the same as in Sound, with its picture and all its knobs, three to a row. ([#2152](https://github.com/dawai-app/dawai/pull/2152))
+- `hear` says where a track sits between left and right, and whether it moves, on each track's line. ([#2147](https://github.com/dawai-app/dawai/pull/2147))
 - An agent's `hear` along the bars names only the tracks that can be heard there. ([#2144](https://github.com/dawai-app/dawai/pull/2144))
 - An agent's `look` gives the notes of identical clips once, and says whose notes each copy has. ([#2145](https://github.com/dawai-app/dawai/pull/2145))
 - For building dawai: the notes builders found out now sit in the AGENTS.md of the folder they're about. Words only. ([#2130](https://github.com/dawai-app/dawai/pull/2130))
