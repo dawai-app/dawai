@@ -3,7 +3,7 @@
 use super::going::still_heard;
 use super::others::{a_macro, a_player, other, whole_song};
 use super::outline::{ends, first_in, knob, mix, patch, waiting, with_what_it_plays};
-use super::page::{Block, Line, Rest};
+use super::page::{self, Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
 use crate::about::{
@@ -323,9 +323,11 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
             _ => format!("{late} notes start after its loop ends, so nobody hears them"),
         });
     }
+    let every: Vec<Note> = notes.iter().map(|(note, _)| *note).collect();
     if let Some((from, to)) = stretch {
         notes.retain(|(note, _)| (from..to).contains(&note.at));
     }
+    let before = about.join(". ");
     about.push(match (notes.len(), bars) {
         (0, None) => "It has no notes".into(),
         (_, None) => format!("{all}:"),
@@ -336,7 +338,15 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
         shows: vec![*id],
         rest: Rest::FromBar(count.bar(note.at)),
     });
+    let same = page::Clip {
+        notes: every,
+        round,
+        signature: count.signature(),
+        with_id: reading.names.with_id(id),
+        before,
+    };
     let mut blocks = vec![Block {
+        clip: Some(same),
         name: reading.names.name(id),
         head: about.join(". "),
         shows: vec![id],
@@ -393,6 +403,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
         shows_field: None,
         last_bar: points.last().map_or(1, |(at, _)| count.bar(*at)),
         bars: bars.map(|bars| bars.trim().to_string()),
+        clip: None,
     })
 }
 
