@@ -22,7 +22,7 @@
 - **`problems(page)` can scroll the page and its lists,** so measure a box again after it, and set `scrollTop` yourself. It can't read a state such as "Off" on the selected track's row, whose `::after` mark is in the way. axe skips single letters.
 - **The pretend song can hide what `app/link/shown.ts` does to a real one:** try a change to the Sound tab on a real dawai too.
 - **The Song, Clips and Sound switch** has `role=tab`.
-- **After "Whole song" on First song the ruler is 72 bars wide,** and a click goes to the bar clicked, so click a beat past the line.
+- **After "Show all" on First song the ruler is 72 bars wide,** and a click goes to the bar clicked, so click a beat past the line.
 - **To select bars by dragging,** start on an empty bar, not on a clip.
 - **A test that fails now and then is mostly too early,** not the window too late. Set `p.delay` in `pretend.tsx` to 1500 on a throwaway branch to see it, and mend it with `answered(page)`.
 - **After a change to the top bar's width or layout,** run `views.test.ts` and the bar's tests many times: old ones can begin to fail now and then.
@@ -30,4 +30,4 @@
 - **The pretend dawai** answers edits of notes and racks for real only with `pretend.acts`, and can undo a `set` fact only if it has its `was`. `pretend.by` takes no steps with `do`.
 - **A notice that passes** goes by itself: press its Undo at once.
 - **A gallery scene on the real dawai:** `<Live as={…}>` in `window/main.tsx`, on a throwaway branch.
-- **A sound file in the real window:** drop one that the page made on `section[data-drop-track] .lane-of`. To try a missing one, delete `samples` in the song's folder and start again.
+- **A sound file in the real window:** drop one that the page made on `section[data-drop-track] .lane-of`. To try a missing one, use a song made for the test in a folder of its own, move its `samples` folder away and start again.
