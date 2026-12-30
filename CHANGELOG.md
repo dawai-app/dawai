@@ -2,6 +2,10 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-30
+
+- A loop that's on stays on until you turn it off, also when the song is outside it. Jump, Play and Pause work anywhere and leave the loop on. ([#2116](https://github.com/dawai-app/dawai/pull/2116))
+
 ## 2026-12-29
 
 - "Silence everything" is removed. Shift Space does nothing for now, and a second stop from an agent says nothing is playing, so turn down or switch off whatever still rings. ([#2111](https://github.com/dawai-app/dawai/pull/2111))
