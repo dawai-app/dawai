@@ -83,24 +83,54 @@ test("“Previous section” and a loop dragged over the bar numbers move the ma
   assert.deepEqual(faults, []);
 });
 
+/** Where the flag's pole is drawn, in pixels from the ruler's left: in the lowest row of its layer there's nothing else. */
+const pole = (page: Page) => page.locator(".ruler-flag canvas").evaluate((c: HTMLCanvasElement) => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const row = c.getContext("2d")!.getImageData(0, c.height - 1, c.width, 1).data, at = [...Array(c.width).keys()].find((i) => row[i * 4 + 3]! > 0);
+  done(at === undefined ? -1 : (at * c.clientWidth) / c.width);
+}))));
+
+test("the flag stands on its bar line, zoomed out and in: a click just right of it keeps the marker, one just left takes the bar before", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend="), box = (await page.locator(".ruler-strip").boundingBox())!;
+  const press = async (x: number) => {
+    await page.mouse.click(box.x + x, box.y + 30);
+    await answered(page);
+    return marker(page);
+  };
+  const stands = async () => {
+    const there = await press(box.width * 0.6), x = await pole(page);
+    assert.ok(x > 2, "the flag is in view");
+    assert.equal(await press(x + 2), there);
+    assert.ok(Math.abs((await pole(page)) - x) < 0.5);
+    assert.ok((await press(x - 2)) < there);
+    return there;
+  };
+  await stands();
+  const wide = await pole(page);
+  await page.keyboard.press("=");
+  await page.keyboard.press("=");
+  await page.waitForFunction(() => document.querySelector(".corner-tools")!.textContent!.includes("Show all"));
+  assert.notEqual(await pole(page), wide, "it moved with its bar");
+  await stands();
+  assert.deepEqual(faults, []);
+});
+
 test("with the marker after the end the words say that Play starts at bar 1, and bars that go round there bring the usual ones back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend="), ruler = page.locator(".ruler-strip"), box = (await ruler.boundingBox())!;
   const onFlag = async () => {
-    // Along the whole foot from the right end: the flag stands where a bar starts, which may be well left of the click.
-    let at = box.width;
-    await page.mouse.move(0, 0);
-    do await page.mouse.move(box.x + (at -= 4), box.y + box.height - 4);
-    while (at > 4 && !(await ruler.getAttribute("data-hint")));
+    const x = await pole(page);
+    await page.mouse.move(box.x + x + 5, box.y + box.height - 4);
     return ruler.getAttribute("data-hint");
   };
   await ruler.click({ position: { x: box.width - 12, y: 30 } });
   await answered(page);
   assert.match((await read(page))!, /, Play starts at bar 1$/);
+  await page.mouse.move(0, 0);
   assert.equal(await onFlag(), "After the end marker, so Play starts at bar 1.");
   const at = await marker(page);
   await pretend(page, `(p) => p.looping({ now: { from: ${at - 8}, to: ${at + 8}, on: true, by: "p1", switched_by: "p1" } })` as never);
   await answered(page);
   assert.doesNotMatch((await read(page))!, /Play starts/);
+  await page.mouse.move(0, 0);
   assert.equal(await onFlag(), "Play starts here.");
   assert.deepEqual(faults, []);
 });
