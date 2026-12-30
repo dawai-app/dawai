@@ -86,7 +86,8 @@ test("“Previous section” and a loop dragged over the bar numbers move the ma
 test("with the marker after the end the words say that Play starts at bar 1, and bars that go round there bring the usual ones back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend="), ruler = page.locator(".ruler-strip"), box = (await ruler.boundingBox())!;
   const x = box.width - 12, onFlag = async () => {
-    let at = x;
+    // From the right end: the flag stands at a bar line, which may be right of where the click was.
+    let at = box.width;
     await page.mouse.move(0, 0);
     do await page.mouse.move(box.x + (at -= 3), box.y + box.height - 3);
     while (at > x - 90 && !(await ruler.getAttribute("data-hint")));
