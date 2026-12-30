@@ -40,8 +40,8 @@ test("a folded device is its name, picture and On: by mouse and keyboard, the sa
   await pretend(page, (p) => p.by("a2", { set: "song", field: "name", now: "Another name" }));
   await settled(page);
   await arrow(page, "Unfold Filter").waitFor();
-  await page.reload();
-  await arrow(page, "Unfold Filter").waitFor();
+  // Under the new name only. A reload would bring the made-up song back under its old one.
+  assert.deepEqual(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("dawai.folds")!))), ["Another name"]);
   assert.deepEqual(faults, []);
 });
 
