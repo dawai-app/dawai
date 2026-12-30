@@ -404,7 +404,7 @@ fn some_bars(
             let listened = tracks.iter().zip(&track_names);
             let listened: Vec<(Id, &str)> = listened.map(|(&id, name)| (id, &name[..])).collect();
             let span = (from, to);
-            along::stretches(records, names.bars(), &listened, only_these, span, bars)
+            along::stretches(&names, &listened, only_these, span, bars)
         }
     };
     // What the tracks play besides what's in these bars.
