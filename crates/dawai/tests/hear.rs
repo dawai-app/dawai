@@ -159,7 +159,8 @@ fn a_reverb_and_a_chorus_are_not_said_to_move_until_the_pan_does() {
     let moved = desk.hears(pad);
     assert!(line(&moved, "Pad").contains(", moves between "), "{moved}");
     assert!(moved.contains("\nSide by beat: 33|1 "), "{moved}");
-    assert!(moved.ends_with(" times a second doesn't show."), "{moved}");
+    let under = "or once a second in a wide sound, doesn't show.";
+    assert!(moved.ends_with(under), "{moved}");
 }
 
 #[test]
