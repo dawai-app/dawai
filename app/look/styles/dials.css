@@ -106,17 +106,18 @@
 /* Held to its handle but drawn over everything, so no edge cuts it off and nothing scrolls. */
 :is(.level, .amount) { anchor-scope: --handle; }
 :is(.level, .amount) .handle { anchor-name: --handle; }
-.bubble { position: fixed; position-anchor: --handle; inset: auto; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; width: max-content; max-width: 300px; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none; visibility: hidden; }
+.bubble { position: fixed; position-anchor: --handle; inset: auto; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; width: max-content; max-width: 300px; overflow-wrap: anywhere; text-wrap: balance; pointer-events: none; display: none; }
 .level.up .bubble { position-area: inline-end span-all; margin: 0 5px; position-try-fallbacks: flip-inline; }
 .level.right .bubble, .amount .bubble { position-area: block-start span-all; margin: 3px 0; position-try-fallbacks: flip-block; }
-.slot:hover .bubble, .slot:focus-visible .bubble, .turning .bubble { visibility: visible; }
+/* Not only unseen while hidden: the browser would place each one against its handle again in every frame. */
+.slot:hover .bubble, .slot:focus-visible .bubble, .turning .bubble { display: block; }
 /* Typing a level or a pan is done where its bubble is, and like it nothing cuts it off. */
 .level > .typing, .amount > .slot:has(.bubble) ~ .typing { position: fixed; position-anchor: --handle; inset: auto; z-index: 6; margin: 0; }
 .level > .typing input, .amount > .slot:has(.bubble) ~ .typing input { width: 80px; margin: 0; }
 .level.up > .typing { position-area: inline-end span-all; margin: 0 5px; position-try-fallbacks: flip-inline; }
 .level.right > .typing, .amount > .slot:has(.bubble) ~ .typing { position-area: block-start span-all; margin: 3px 0; position-try-fallbacks: flip-block; }
 .typing .problem { max-width: 200px; padding: 2px 7px; border-radius: var(--size-radius); background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; text-wrap: balance; }
-:is(.level, .amount):has(> .typing) .bubble { visibility: hidden; }
+:is(.level, .amount):has(> .typing) .bubble { display: none; }
 
 /* signed amounts */
 .amount { display: inline-grid; width: 88px; }
