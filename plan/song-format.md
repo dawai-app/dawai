@@ -269,7 +269,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 ## Saving
 
-A song is a folder, `Name.dawai`:
+A song is a folder, `Name.dawai`. **The folder's name is only what the song was called when it was made.** What it's called now is its own `name`, everywhere, and a rename never touches the folder. If a new song's folder is taken, because the song in it has another name by now, the new one's gets a number: `Rain 2.dawai`, for a song called Rain. What's in it:
 
 | File | What's in it |
 |---|---|
