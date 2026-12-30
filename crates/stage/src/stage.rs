@@ -1,4 +1,5 @@
 use crate::about::About;
+use crate::ahead::TooLate;
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
@@ -635,7 +636,11 @@ impl Stage {
     /// worked out, less what has gone since. [`Stage::work_on_the_list`] brings it up to date.
     pub fn waiting(&self) -> Vec<Waiting> {
         let files = self.landing.files_to_come();
-        let mut all: Vec<Waiting> = self.queue.keys().map(|n| self.line(*n, &files)).collect();
+        let mut all: Vec<Waiting> = {
+            let too_late = self.too_late();
+            let line = |n: &u64| self.line(*n, &files, too_late.as_ref());
+            self.queue.keys().map(line).collect()
+        };
         all.sort_by_key(|w| (w.lands.is_none(), w.lands.map(|at| at.running), w.number));
         all
     }
@@ -666,7 +671,13 @@ impl Stage {
         self.queue.values().any(|item| item.who == *who)
     }
 
-    pub(crate) fn line(&self, number: u64, files: &BTreeMap<u64, BTreeSet<Arc<str>>>) -> Waiting {
+    /// `too_late`: what the song stops before, from [`Stage::too_late`].
+    pub(crate) fn line(
+        &self,
+        number: u64,
+        files: &BTreeMap<u64, BTreeSet<Arc<str>>>,
+        too_late: Option<&TooLate>,
+    ) -> Waiting {
         let item = &self.queue[&number];
         let title = item.cue.as_ref().map(|cue| cue.title.clone());
         let title = title.unwrap_or_else(|| self.change(number).shown_title().into());
@@ -682,6 +693,9 @@ impl Stage {
             number: undo,
             who: self.change(undo).by.who.clone(),
         });
+        let too_late = too_late.filter(|all| all.numbers.contains(&number));
+        let ends_first = too_late.map(|all| all.ends);
+        let moment = moment.filter(|_| ends_first.is_none());
         let lands = moment.map(|at| self.will_be_at(at));
         let ramps = item.acts().filter_map(|act| match act {
             Act::Ramp { over, .. } | Act::RampTempo { over, .. } => Some(*over),
@@ -700,6 +714,7 @@ impl Stage {
             acts: item.cue.as_ref().map_or(vec![], |cue| cue.acts.clone()),
             asked: item.asked,
             lands,
+            ends_first,
             ramp_ends,
             held: item.due,
             // Whatever is held needs something.

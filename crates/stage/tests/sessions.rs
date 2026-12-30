@@ -213,6 +213,16 @@ fn a_level(dice: &mut Dice) -> Moves {
     }
 }
 
+/// The song's end is so far off that only what waits for the top of a clip that's nearly as long as a song can be is after it.
+/// It's a little before [`FAR`] once bars have been taken out.
+fn is_after_the_end(line: &Waiting) -> bool {
+    line.ends_first.is_some_and(is_far_off)
+}
+
+fn is_far_off(at: Ticks) -> bool {
+    at.0 > FAR.0 / 2
+}
+
 /// The next bars, once it has been seen that this is what the stage plays.
 fn follows(stage: &Stage) -> Vec<NextBar> {
     let bars = stage.next_bars(8);
@@ -1168,7 +1178,11 @@ impl Session {
             // If something else landed, that could be a new tempo.
             Some(line) if asked.landed.is_none() => {
                 assert!(!line.held);
-                assert_eq!(line.lands.map(|at| at.running), moment.unwrap(), "{line:?}");
+                let moment = moment.unwrap();
+                match is_after_the_end(line) {
+                    true => assert!(moment.is_some_and(is_far_off), "{moment:?}: {line:?}"),
+                    false => assert_eq!(line.lands.map(|at| at.running), moment, "{line:?}"),
+                }
             }
             Some(_) => {}
             None if due => {}
@@ -1203,6 +1217,10 @@ impl Session {
             let Some(old) = old.filter(|_| self.asked.contains(&line.number)) else {
                 continue;
             };
+            // How many bars it had to go isn't said of one that the song ended before.
+            if is_after_the_end(old) {
+                continue;
+            }
             let bars = old.lands.map_or(1, |at| before.bars_to_go(at.running));
             let sound = self.stage.sound();
             // A bar that went by while a recording loaded became the next bar, and stays that.
@@ -1215,6 +1233,12 @@ impl Session {
                 }
                 _ => after.moment(asked, Some(bars), sound, &self.launched),
             };
+            // What's for so late that the song has ended keeps its moment, and only the list doesn't say it.
+            if is_after_the_end(line) {
+                let is_right = moment.is_ok_and(|at| at.is_some_and(is_far_off));
+                assert!(is_right, "{moment:?}: {line:?}");
+                continue;
+            }
             let lands = line.lands.map(|at| at.running);
             assert_eq!(Ok(lands), moment, "{old:?}\nnow {line:?}");
         }
@@ -1347,7 +1371,7 @@ impl Session {
                 assert!(!waiting.loading.is_empty(), "{waiting:?}");
                 count("a person's waited for a recording");
             }
-            if waiting.lands.is_none() && !waiting.held {
+            if waiting.lands.is_none() && !waiting.held && !is_after_the_end(waiting) {
                 assert!(matches!(ask.when, Some(When::AtBar(_))));
                 count("nowhere while going round");
             }
@@ -3560,7 +3584,8 @@ impl Session {
                 continue;
             }
             if !line.held {
-                assert!(matches!(line.asked, When::AtBar(_)));
+                let is_late = matches!(line.asked, When::AtBar(_)) || is_after_the_end(line);
+                assert!(is_late, "{line:?}");
                 continue;
             }
             assert!(

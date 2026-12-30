@@ -184,7 +184,7 @@ export class Pretend {
   plays: Whole["plays"] = [];
   loop: Looping = {};
   playMarker: PlayMarker = { at: 0 };
-  bars: NextBar[] = [];
+  bars: NextBar[] | undefined;
   /** Also the soloed tracks that have been removed, which don't count until they're back. */
   soloed: Solo["tracks"] = [];
   #soloTold = JSON.stringify({ tracks: [], unheard: [] } satisfies Solo);

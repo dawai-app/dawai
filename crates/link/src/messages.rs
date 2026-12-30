@@ -744,6 +744,8 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         });
         if let Some(at) = one.lands {
             line["lands"] = place(at.song, at.running);
+        } else if one.ends_first.is_some() {
+            line["after_the_end"] = true.into();
         } else if goes_round && !one.held {
             line["not_while_looping"] = true.into();
         }
@@ -2567,6 +2569,7 @@ mod tests {
             loading: vec![],
             undone_by: None,
             ramp_ends: None,
+            ends_first: None,
             makes: vec![],
         };
         let next_bar = |bar, running, goes| NextBar {
@@ -3231,6 +3234,7 @@ mod tests {
             loading: vec![],
             undone_by: None,
             ramp_ends: None,
+            ends_first: None,
             makes: vec![],
         };
         let first = line(
@@ -3279,6 +3283,19 @@ mod tests {
         let line = &waiting(&[first.clone(), not_yet], false);
         assert_eq!(line[0].get("worked_out"), None);
         assert_eq!(line[1]["worked_out"], false);
+        // The song stops before that, also if it would go round some bars.
+        let late = Waiting {
+            lands: None,
+            ends_first: Some(Ticks::from_quarters(64.0)),
+            ..first.clone()
+        };
+        let line = &waiting(&[first.clone(), late], true);
+        assert_eq!(line[0].get("after_the_end"), None);
+        assert_eq!(line[1]["after_the_end"], true);
+        assert_eq!(
+            line[1].get("lands").or(line[1].get("not_while_looping")),
+            None
+        );
         let example = example("dawai-waiting");
         let written = numbers(&waiting(&[first, second], true));
         assert_eq!(written, numbers(&example["waiting"]));
@@ -3307,6 +3324,7 @@ mod tests {
                 loading: vec![],
                 undone_by: None,
                 ramp_ends: None,
+                ends_first: None,
                 makes: vec![],
             };
         let launches = vec![

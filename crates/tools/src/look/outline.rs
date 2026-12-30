@@ -567,6 +567,7 @@ fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
                 false => format!("at {bars}, once it plays"),
             }
         }
+        None if one.ends_first.is_some() => format!("{}, after the song's end", one.asked),
         None if one.held => {
             let changes = one.needs.iter().map(|number| format!("#{number}"));
             let records = room.stage.song().records();

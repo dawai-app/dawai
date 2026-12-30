@@ -71,9 +71,15 @@ test("an agent's waiting launch says who and when, and of two at one moment the 
   const waits = (...all: Waiting[]) => pretend.say({ is: "waiting", waiting: all });
   waits(cue(1, "a2", 16, [{ launch: clips[1]! }]));
   assert.equal(is()[1]![2], "1 On Play (Moss)");
+  // Play wouldn't get there either.
+  const { lands: _, ...late } = { ...cue(1, "a2", 16, [{ launch: clips[1]! }]), after_the_end: true as const };
+  waits(late);
+  assert.equal(is()[1]![2], "1 After the end marker (Moss)");
   plays(pretend);
   waits(cue(1, "a2", 24, [{ launch: clips[1]! }]));
   assert.equal(is()[1]![2], "1 In 4 bars (Moss)");
+  waits(late);
+  assert.equal(is()[1]![2], "1 After the end marker (Moss)");
   waits(cue(1, "p1", 16, [{ launch: clips[0]! }]), cue(2, "a2", 16, [{ stop: track as `t${number}` }]), cue(3, "a2", 32, [{ launch: clips[1]! }]));
   assert.match(is()[1]![2] as string, /^0 .*\(You\)$/);
 });

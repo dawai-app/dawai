@@ -286,9 +286,13 @@ test("while bars go round: what's waiting counts them as they're heard, and what
   const all = [waiting(1, { asked: "bar 33", not_while_looping: true }), waiting(2, at(104)), waiting(3, at(108)), waiting(4, at(132)), waiting(5, at(140))];
   assert.deepEqual(comingOf(all, who, music!, 9, 101, bars).map((c) => [c.id, c.bar, c.when]), [["2", 1, undefined], ["3", 2, undefined], ["4", 8, undefined], ["5", 10, undefined], ["1", 0, "bar 33, not while looping"]]);
   assert.deepEqual(comingOf(all, who, music!, 14, 106, bars).slice(0, 3).map((c) => c.bar), [0, 1, 7], "one bar on, before dawai has told the next ones");
+  // Nor to what's after its end. It has no bar to be drawn at, and comes last too.
+  const ends = comingOf([waiting(1, { asked: "bar 70", after_the_end: true }), waiting(2, at(104)), waiting(3, {})], who, music!, 9, 101, bars);
+  assert.deepEqual(ends.map((c) => [c.id, c.bar, c.when]), [["2", 1, undefined], ["3", 0, "when it can"], ["1", 0, "bar 70, after the end marker"]]);
   const ahead = aheadOf(bars, music!, 9, 101)!;
   assert.deepEqual([ahead.into, ahead.bars.slice(0, 3).map((b) => [b.bar, !!b.goes])], [0.25, [[4, false], [3, true], [4, false]]]);
-  assert.deepEqual([aheadOf(bars, music!, 14, 106)!.into, aheadOf(bars, music!, 14, 106)!.bars[0]!.bar, aheadOf([], music!, 14, 106)], [0.5, 3, undefined]);
+  assert.deepEqual([aheadOf(bars, music!, 14, 106)!.into, aheadOf(bars, music!, 14, 106)!.bars[0]!.bar, aheadOf(undefined, music!, 14, 106)], [0.5, 3, undefined]);
+  assert.deepEqual(aheadOf([], music!, 14, 106), { into: 0.5, bars: [] }, "the song's last bar: nothing comes after it");
   // Its line on the track is in the bar it's heard in, also further on than dawai has told.
   const round = { time: music!.time, loop: { now: { from: 8, to: 16, on: true } } }, plays: Now = { playing: true, beat: () => 9, clipAt: () => 0, ahead: () => ahead };
   assert.deepEqual([0, 1, 2, 8, 9, 10, 11].map((many) => barAfter(round, plays, many)), [3, 4, 3, 3, 4, 3, 4]);
