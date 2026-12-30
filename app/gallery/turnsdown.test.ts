@@ -102,14 +102,14 @@ test("a gate is open or closed, a limiter shows the most, and one that's off say
   assert.deepEqual(faults, []);
 });
 
-test("the low graph has no bar, but the name still says it", async () => {
+test("the panel below has the same bar, and the name says it too", async () => {
   const { page, faults } = await gallery.open("lowgraph&pretend=pictures");
   await page.locator('[data-part="chain"] .node').first().waitFor();
   const comp = (await page.locator('[data-part="chain"]', { has: page.getByRole("button", { name: "Compressor" }) }).getAttribute("data-box-id"))!;
   await watched(page, comp);
-  assert.equal(await page.locator(".turns-down").count(), 0);
   await says(page, { [comp]: { turned_down: [0, 5] } });
   await page.waitForFunction((id) => document.querySelector(`[data-box-id="${id}"] [data-item]`)!.getAttribute("data-reading") === "Gain reduction −5.0 dB", comp);
+  assert.equal(await page.locator(`[data-box-id="${comp}"] .turns-down`).count(), 1);
   assert.deepEqual(faults, []);
 });
 
