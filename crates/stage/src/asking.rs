@@ -548,7 +548,10 @@ impl Stage {
         if self.unlisted.contains(&number) {
             self.say_what_it_lacks(number);
         }
-        let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
+        let waiting = waits.then(|| {
+            let (files, too_late) = (self.landing.files_to_come(), self.too_late());
+            self.line(number, &files, too_late.as_ref())
+        });
         Asked {
             number,
             landed,
