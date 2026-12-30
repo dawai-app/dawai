@@ -261,6 +261,14 @@ fn is_off(names: &Names, track: Id, moved: Moved) -> bool {
     )
 }
 
+/// Nothing of the track can be heard, all through: it's muted or its level is off and it sends nothing from before that,
+/// or a track further on holds it up.
+pub fn is_unheard(names: &Names, track: Id) -> bool {
+    let is_held = is_muted(names, track) || is_off(names, track, &|_, _| false);
+    let goes = names.records.goes_to(track);
+    is_held && goes.iter().all(|(_, after)| *after) || held_up(names, track).is_some()
+}
+
 /// `It goes to Band, and that's muted`: why nothing of a track arrives at the final mix, though it plays. `None` if it
 /// arrives, or if it isn't certain that it doesn't.
 pub fn held_up(names: &Names, track: Id) -> Option<String> {
@@ -399,6 +407,40 @@ mod tests {
         let rings = format!("{unclear}. {MAY_RING}");
         assert_eq!(reason(&small, reverb, (9, 12), 0), rings);
         assert_eq!(reason(&small, reverb, (1, 1), 0), unclear);
+    }
+
+    #[test]
+    fn unheard_when_it_or_all_it_goes_through_is_muted_or_off() {
+        let mut small = small();
+        let bass = small.bass;
+        let is_unheard = |small: &Small| {
+            let names = Names::new(small.made.song().records());
+            super::is_unheard(&names, bass)
+        };
+        assert!(!is_unheard(&small));
+        let level = small.made.own(bass, Part::Level);
+        small.made.set(level, "set.level", -60.0, "Robin");
+        assert!(is_unheard(&small));
+        small.made.set(level, "set.level", 0.0, "Robin");
+        // Only into a group, which is then muted.
+        let band = small.made.track("Band", 4.0);
+        let records = small.made.song().records();
+        let from_bass = |id: &Id| {
+            records
+                .get(*id)
+                .unwrap()
+                .get("from")?
+                .id()
+                .filter(|it| *it == bass)
+        };
+        let out = records
+            .naming_of(bass, Kind::Cable)
+            .find(|id| from_bass(id).is_some());
+        small.made.set(out.unwrap(), "to", Value::Id(band), "Robin");
+        assert!(!is_unheard(&small));
+        let mute = small.made.own(band, Part::Mute);
+        small.made.set(mute, "set.mute", true, "Robin");
+        assert!(is_unheard(&small));
     }
 
     #[test]

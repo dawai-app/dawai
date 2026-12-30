@@ -367,6 +367,33 @@ fn over_two_sections_each_gets_a_line_before_the_tracks() {
 }
 
 #[test]
+fn a_muted_track_isnt_named_along_the_bars() {
+    let mut dawai = pretend();
+    let (bass, made) = (dawai.song.bass, &mut dawai.song.made);
+    let records = made.song().records();
+    let pads = (records.of(Kind::Track).map(|(id, _)| id))
+        .find(|id| records.name(*id) == Some("Pads"))
+        .unwrap();
+    made.clip(pads, "Held", 0.0, 32.0, 4.0);
+    let mutes = [bass, pads].map(|track| made.own(track, Part::Mute));
+    let lines = |dawai: &mut Pretend| {
+        let said = hears(dawai, json!({"bars": "1-8"})).unwrap();
+        let (_, along) = said.split_once("Along the bars:\n").expect(&said);
+        let lines = along.lines().take(2).map(String::from);
+        lines.collect::<Vec<_>>()
+    };
+    let said = lines(&mut dawai);
+    assert!(said[1].ends_with(". Clips of Bass and Pads"), "{said:?}");
+    dawai.song.made.set(mutes[0], "set.mute", true, "Robin");
+    let said = lines(&mut dawai);
+    assert!(said[1].ends_with(". Clips of Pads"), "{said:?}");
+    // Pads sends to the reverb from before its mute, so it can still be heard.
+    dawai.song.made.set(mutes[1], "set.mute", true, "Robin");
+    let said = lines(&mut dawai);
+    assert!(said[1].ends_with(". Clips of Pads"), "{said:?}");
+}
+
+#[test]
 fn what_waits_to_land_is_named() {
     let mut dawai = pretend();
     dawai.song.made.stage.play();
