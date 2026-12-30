@@ -56,7 +56,7 @@ test("every example dawai can say is taken in", async () => {
   const { pretend, dawai } = await start(), known = () => dawai.known();
   pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "play_marker", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
   assert.deepEqual([known().people.length, known().playback.turn, known().next, known().music!.tracks[0]!.placed.length], [2, 4, { undo: 409 }, 2]);
-  assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars.map((b) => b.bar)], [64, 415, [20, 17]]);
+  assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars!.map((b) => b.bar)], [64, 415, [20, 17]]);
   assert.deepEqual(known().playMarker, { at: 64 });
   assert.deepEqual(known().happened.map((h) => [h.change.edit, h.undone?.by]), [[415, 416], [414, undefined]], "an undo marks what it undid");
   const was = known();

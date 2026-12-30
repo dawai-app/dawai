@@ -154,3 +154,25 @@ test("an end that waits for its bar leaves the one that's heard, and Export says
   await page.getByText("It ends at bar 17, with no tail.").waitFor();
   assert.deepEqual(faults, []);
 });
+
+test("what waits for a bar after the end says so in Upcoming changes and on the clip's button, and all of it can be read", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  await page.setViewportSize({ width: 1080, height: 700 });
+  const tile = page.locator(".tile", { hasText: "Reply" }), state = tile.locator(".state > span:last-child");
+  await tile.waitFor();
+  await pretend(page, (p) => {
+    const all = [...p.song.values()] as { id: `c${number}`; in?: `t${number}`; kind: string; name?: string }[], reply = all.find((x) => x.kind === "clip" && x.name === "Reply")!;
+    const late = { who: "a2", held: false, needs: [], loading: [], after_the_end: true as const, tracks: [reply.in!] };
+    p.say({ is: "waiting", waiting: (p.waiting = [{ ...late, number: 9001, title: "launch Reply", cue: true, asked: "bar 70", does: [{ launch: reply.id }] }, { ...late, number: 9002, title: "added 3 notes to Bass/Answer", cue: false, asked: "bar 72" }]) });
+  });
+  const list = page.locator("aside.side");
+  if (!(await list.isVisible())) await page.getByRole("button", { name: /^Agents/ }).first().click();
+  await list.getByText("bar 72, after the end marker").waitFor();
+  await list.getByText("bar 70, after the end marker").waitFor();
+  await tile.getByText("After the end marker").waitFor();
+  await settled(page);
+  assert.ok(await state.evaluate((e) => e.scrollWidth <= e.clientWidth), "the words on the clip aren't cut");
+  assert.deepEqual(await problems(page), []);
+  await shot(page, "end-waits-after");
+  assert.deepEqual(faults, []);
+});

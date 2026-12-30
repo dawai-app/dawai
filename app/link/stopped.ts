@@ -3,7 +3,7 @@ import { barAt } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
 import type { Known } from "./dawai.ts";
 import type { Stopped, Waiting } from "./messages.ts";
-import { later } from "./now.ts";
+import { later, notReached } from "./now.ts";
 import { signs } from "./units.ts";
 
 const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -11,7 +11,8 @@ const listed = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(", 
 
 /** When an edit that stays will be heard. */
 export function moment(w: Waiting, music: Known["music"]): string {
-  if (w.not_while_looping) return `${w.asked}, not while looping`;
+  const never = notReached(w);
+  if (never) return `${w.asked}, ${never}`;
   return w.lands && !w.held && music ? `at bar ${barAt(music, w.lands.at)}` : later(w);
 }
 

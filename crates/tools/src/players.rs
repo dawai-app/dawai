@@ -165,6 +165,9 @@ pub fn how_it_is(
             .into_iter()
             .find(|one| one.acts.contains(&start))
     {
+        if waits.ends_first.is_some() {
+            return format!("waits for {}, after the song's end", waits.asked);
+        }
         return match waits.lands.filter(|_| stage.is_playing()) {
             Some(at) => format!("starts at {}", bars.place(at.song)),
             None => "starts when the music plays".into(),

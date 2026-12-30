@@ -30,7 +30,7 @@ function nextOf(t: Track, waiting: readonly Waiting[], you: string) {
 /** When it happens, in the words on the button: "Next bar", "Stops in 4 bars", "On Play". `change`: the same one, counted in
  *  bars. `before`: what it does, as "Stops". One that's held for a recording waits for that, also while nothing plays. */
 function when(w: Waiting, change: Change | undefined, playing: boolean, before?: "Stops" | "Back") {
-  const words = w.held && w.loading.length ? "when loaded" : !playing ? "on Play" : w.not_while_looping ? "not while looping" : change?.loading ? "when loaded" : change?.when ? change.when
+  const words = w.held && w.loading.length ? "when loaded" : w.after_the_end ? "after the end marker" : !playing ? "on Play" : w.not_while_looping ? "not while looping" : change?.loading ? "when loaded" : change?.when ? change.when
     : w.asked === "now" || w.asked === "beat" ? "next beat" : (change?.bar ?? 1) <= 1 ? "next bar" : `in ${Math.ceil(change!.bar)} bars`;
   if (before) return `${before} ${words}`;
   return words === "on Play" ? "On Play" : words[0]!.toUpperCase() + words.slice(1);

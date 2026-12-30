@@ -70,12 +70,15 @@ function waitsFor(w: Waiting, waiting: readonly Waiting[], who: ReadonlyMap<stri
   return [needs.length && more(needs), files.length && `${more(files)} to load`].filter(Boolean).join(", and ");
 }
 
+/** Why the song doesn't get to it, as things are now: “bar 70, after the end marker”. */
+export const notReached = (w: Waiting) => (w.after_the_end ? "after the end marker" : w.not_while_looping ? "not while looping" : undefined);
+
 /** How many of the next bars have begun by then. They're told in time, so the first one or two may have. */
 export const begun = (bars: readonly NextBar[], running: number) => { const next = bars.findIndex((b) => b.running > running + 0.001); return next < 0 ? bars.length : next; };
 
 /** The bars from here on as they'll be heard, or nothing if dawai hasn't said. */
-export function aheadOf(bars: readonly NextBar[], music: Pick<Music, "time">, beat: number, running: number): { into: number; bars: Ahead[] } | undefined {
-  if (!bars.length) return undefined;
+export function aheadOf(bars: readonly NextBar[] | undefined, music: Pick<Music, "time">, beat: number, running: number): { into: number; bars: Ahead[] } | undefined {
+  if (!bars) return undefined;
   const from = begun(bars, running), next = bars[from], here = barAt(music, beat), long = bars[from - 1]?.long ?? startOf(music, here + 1) - startOf(music, here);
   return { into: next ? Math.max(0, Math.min(1, 1 - (next.running - running) / long)) : through(music, beat), bars: bars.slice(from).map(({ bar, goes, waits }) => ({ bar, goes, waits })) };
 }
@@ -105,7 +108,8 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     // A launch of a row, or a stop of everything, isn't about any track.
     const about = w.cue && w.tracks.length > 1 ? [] : w.tracks;
     const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(about.length && { about }), ...(w.cue && { cue: true }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
-    if (w.not_while_looping) return { ...change, bar: 0, when: `${w.asked}, not while looping` };
+    const never = notReached(w);
+    if (never) return { ...change, bar: 0, when: `${w.asked}, ${never}` };
     // Its moment has come and only a recording is missing: it's at the next bar line until that has loaded.
     if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };
     if (!w.lands || w.held) return { ...change, bar: 0, when: later(w) };
@@ -114,7 +118,7 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     const long = w.ramp_ends === undefined ? undefined : Math.max(1, countTo(w.ramp_ends, music, beat, running, bars) - bar);
     return { ...change, bar, ...(long && { long, bar: Math.max(1, bar) }), ...(w.loading.length && bar <= 1 && { loading: true }) };
   });
-  const never = new Set(waiting.filter((w) => w.not_while_looping).map((w) => String(w.number)));
+  const never = new Set(waiting.filter(notReached).map((w) => String(w.number)));
   const rank = (c: Change) => (never.has(c.id) ? Infinity : c.when === undefined ? landsAt(c) : c.when === "any moment" ? 0 : Number.MAX_VALUE);
   return all.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
 }
@@ -210,7 +214,7 @@ export function movedTempoOf(taken: TempoTaken, who: ReadonlyMap<string, Person>
 /** When a change lands: "bar 25", or what the list says where nobody can say one. */
 function whenOf(w: Waiting, coming: readonly Change[], music: Pick<Music, "time">): string {
   const c = coming.find((x) => x.id === String(w.number));
-  return c?.loading ? "when loaded" : w.lands && !w.held && !w.not_while_looping ? `bar ${barAt(music, w.lands.at)}` : c?.when ?? "soon";
+  return c?.loading ? "when loaded" : w.lands && !w.held && !notReached(w) ? `bar ${barAt(music, w.lands.at)}` : c?.when ?? "soon";
 }
 
 /** Each track with what's new on it and can't be heard yet. One without anything new stays the same object. */

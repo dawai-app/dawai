@@ -1,6 +1,5 @@
-//! Asking for a loop: whether it can be, when it starts, and what becomes of others that are waiting. And the next bars as
-//! they'll be heard, with everything that's waiting to take the song elsewhere.
-use crate::looping::{Went, bars_in_words, has, whole_bars};
+//! Asking for a loop: whether it can be, when it starts, and what becomes of others that are waiting.
+use crate::looping::{bars_in_words, has, whole_bars};
 use crate::stage::{Cue, Item};
 use crate::{Act, Landed, Looping, Loops, Place, Refused, Stage, Told, When, time_map};
 use song::{LONGEST, Who};
@@ -9,20 +8,6 @@ use time::{Line, SHORTEST_ROUND, Ticks};
 
 /// What to do about a loop that's too short to go round.
 pub const MORE_BARS: &str = "Use more bars";
-
-/// One of the next bars, as they'll be heard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NextBar {
-    pub bar: i64,
-    /// How long the whole bar is. Less of it is heard if the song goes elsewhere before its end.
-    pub long: Ticks,
-    /// The running tick it starts on.
-    pub running: Ticks,
-    /// It doesn't follow the bar before it: the song goes back right here, or elsewhere.
-    pub goes: bool,
-    /// And only does so because of something that's still waiting.
-    pub waits: bool,
-}
 
 fn loops_in(acts: &[Act]) -> Option<Loops> {
     acts.iter().find_map(|act| match act {
@@ -279,83 +264,5 @@ impl Stage {
             place.song = end;
         }
         place
-    }
-
-    /// The next so many bars as they'll be heard, as things are now: with the loop, and with every loop, jump and stop that's
-    /// waiting. The one that plays now isn't in it, unless it begins right here. It ends where the song stops.
-    pub fn next_bars(&self, count: usize) -> Vec<NextBar> {
-        let mut clock = self.clock.clone();
-        let waiting = self.queue.values().filter(|item| !item.due && item.turns());
-        let mut cues: Vec<Item> = waiting.cloned().collect();
-        if !clock.playing {
-            // It's what Play would give.
-            let before = clock.clone();
-            clock.goes_to(self.play_begins_at());
-            clock.playing = true;
-            let at = clock.now().running;
-            for item in &mut cues {
-                (item.moment, item.missed) = self.moment_again(item, &before, &clock, at);
-            }
-        }
-        let mut bars: Vec<NextBar> = vec![];
-        let mut from = clock.now().running;
-        // What goes round only does so by a cue that's still waiting.
-        let mut by_a_cue = false;
-        let mut went = false;
-        while bars.len() < count {
-            let line = clock.next_line(Line::Bar, from);
-            let next = cues.iter().filter_map(|item| item.moment).min();
-            let next = next.filter(|next| *next <= line);
-            let at = next.unwrap_or(line).max(from);
-            if next.is_some() {
-                let before = clock.clone();
-                clock.played_to(clock.place(at).sample);
-                let is_now = |item: &Item| item.moment.is_some_and(|moment| moment <= at);
-                let (now, later): (Vec<Item>, Vec<Item>) = cues.into_iter().partition(is_now);
-                cues = later;
-                for item in &now {
-                    if item.own && !clock.is_outside() {
-                        continue;
-                    }
-                    for act in item.acts() {
-                        match act {
-                            Act::Stop => return bars,
-                            Act::Play { from: Some(to) } => {
-                                clock.goes_to(*to);
-                                went = true;
-                            }
-                            Act::Loop(loops) => {
-                                let does = clock.loops(*loops, &item.who, item.person);
-                                went |= does == Went::Elsewhere;
-                                by_a_cue |= does != Went::No;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                for item in &mut cues {
-                    (item.moment, item.missed) = self.moment_again(item, &before, &clock, at);
-                }
-                // Where the song has gone to, something else can be due at once.
-                let more = cues.iter().any(|item| item.moment.is_some_and(|m| m <= at));
-                if more || !went && clock.next_line(Line::Bar, at) != at {
-                    from = at;
-                    continue;
-                }
-            }
-            let song = clock.place(at).song;
-            let goes_back = clock.next_round(Ticks(at.0 - 1)) == Some(at);
-            let (start, end) = whole_bars(clock.map(), (song, Ticks(song.0 + 1)));
-            bars.push(NextBar {
-                bar: clock.map().bar_beat(song).bar,
-                long: Ticks(end.0 - start.0),
-                running: at,
-                goes: went || goes_back,
-                waits: went || goes_back && by_a_cue,
-            });
-            from = Ticks(at.0 + 1);
-            went = false;
-        }
-        bars
     }
 }

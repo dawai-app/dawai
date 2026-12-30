@@ -460,6 +460,7 @@ export interface Waiting {
   lands?: Place; // not if its moment isn't known, or has come
   ramp_ends?: number; // only with `lands`: where its ramp ends, as `ends` in `Taken`. Of several it's the last end
   not_while_looping?: true; // it's for a bar that the song doesn't get to while some bars go round
+  after_the_end?: true; // the song stops at its end before it gets to this one's moment. While nothing plays: once it does
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for

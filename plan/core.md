@@ -72,7 +72,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
 - **What's too short to go round is refused,** and if a new tempo makes it so, it goes off.
 - **A bar inside that has gone by comes again,** so what's for it lands the next time round. If the loop goes off first, or the song leaves it, it lands on the next bar line, and whoever asked is told. Nothing waits for ever.
 - **A bar after it has no moment** while the song goes round or comes to it, and the list says so. It gets one when the loop goes off, or the song goes past it.
-- **The window is told the next 8 bars as they'll be heard,** with every loop, jump and stop that's waiting. It works nothing out itself.
+- **The window is told the next 8 bars as they'll be heard,** with every loop, jump and stop that's waiting. They end where the song will stop, also [by itself](#the-engine). It works nothing out itself.
 - **Going back starts a new loop for players,** and their `n` goes up. A player that's late only because someone has just moved an end isn't counted as late.
 
 ### The play marker
@@ -411,6 +411,11 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - **It asks the same whenever something lands or a player's loop is over.** Is the playhead at the end or after it, and nothing keeps the song going, then it stops where it is: when the end is moved back, the last clip is removed, a launched clip is stopped, the loop goes off, or somebody jumps past the end.
   - **What keeps it going past its end:** bars that go round with the playhead in them (from before the end it can come to them), a launched clip, and a player on the song or on a setting while it runs. Nothing else does: no loop somewhere else, no change or cue that waits, no player on a clip that's over, no ramp, no key that's held, no hand on a knob, no recording, and no automation after the last clip.
   - **Agents' changes and launches go on waiting.** Their cues that would play, stop or move the song are taken out, as after a Pause, and they're told.
+  - **What waits for a bar after the end says that the song ends first,** and where, instead of when it lands (#2113). Only what's said changes: it keeps its moment, so it lands if the end moves on by then.
+    - The list and the next 8 bars go by one walk ahead (`ahead.rs` in the stage), with what lands before the end counted: a clip can move the end, and a launch or a player keeps the song going. Right on the end still lands.
+    - While nothing plays, it's as Play would go from the play marker.
+    - Whenever that isn't sure, it's a time as before: while a recording loads that belongs to an edit that could move the end, for one. A time that turns out wrong does less harm than giving up on what would have come. A tempo or signature that waits isn't counted.
+    - Nobody gets news only because the end has moved.
   - **Going on at the end or after it begins at the [play marker](#the-play-marker),** unless something keeps it going there. It's decided in one place in the stage, once everything due there has landed, so it's the same for a person and an agent.
   - **Nobody did it:** it's one entry in the log, by nobody, and nothing in the song changes. `playback` says `"stopped": "ended"` until somebody plays the song or presses Pause, and `stopped_by` is empty.
   - **A song with nothing on the timeline and no end that's set has no end,** and plays on until somebody stops it.
