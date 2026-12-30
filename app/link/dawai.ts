@@ -87,7 +87,7 @@ export interface Known {
   looped: readonly Looped[]; // since this window opened, newest first
   turnedOn: readonly TurnedBackOn[]; // newest first
   beside: readonly Beside[]; // History’s lines that are no change to the song, newest first
-  bars: readonly NextBar[];
+  bars: readonly NextBar[] | undefined; // empty in the last bar before the song stops, and undefined until dawai has said
   playback: Playback;
   volume?: Volume; // nothing from a dawai that has none
   saving?: Saving; // nothing until this dawai has said it
@@ -234,7 +234,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", troubles: [], nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], beside: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], history: {}, gone: {}, songs: 0, restarted: 0 };
+    this.#known = { state: "opening", troubles: [], nodes: [], noteTools: [], sounds: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], clipped: false, peaks: {}, lately: [], looped: [], turnedOn: [], beside: [], bars: undefined, playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], history: {}, gone: {}, songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -763,7 +763,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], recording: undefined, tempoTaken: undefined, given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], measuring: undefined, louder: undefined, loop: undefined, playMarker: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], beside: [], bars: [], happened: [], history: {}, gone: {}, last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], goingClips: [], goingBoxes: [], moved: [], taken: [], recording: undefined, tempoTaken: undefined, given: [], notLoaded: [], failed: [], players: [], keeps: [], exports: [], measuring: undefined, louder: undefined, loop: undefined, playMarker: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], beside: [], bars: undefined, happened: [], history: {}, gone: {}, last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#forget();
     this.#noHands();
@@ -822,7 +822,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), beside: paged ? this.#known.beside : [...(m.beside ?? [])].reverse(), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, playMarker: m.play_marker, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, started: this.#hello?.started, ...(m.happened && !paged && { ...this.#replaced(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
+    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), beside: paged ? this.#known.beside : [...(m.beside ?? [])].reverse(), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, playMarker: m.play_marker, solo: m.solo, bars: m.bars, playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, started: this.#hello?.started, ...(m.happened && !paged && { ...this.#replaced(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     if (this.isAttended()) this.here();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });

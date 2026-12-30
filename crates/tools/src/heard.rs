@@ -118,6 +118,13 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
         };
         return format!("#{number} lands at {at}{again}, in {seconds} s.");
     }
+    if let Some(end) = waiting.ends_first {
+        let end = bar_words(dawai.stage().time_map().bar_beat(end));
+        return format!(
+            "#{number} waits for {}. The song ends before that, at {end}.",
+            waiting.asked
+        );
+    }
     if !waiting.held {
         return match while_looping(dawai.stage()) {
             Some(bars) => format!(

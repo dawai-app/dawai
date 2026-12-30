@@ -452,18 +452,23 @@ fn what_is_undone_in_the_grid_says_that_nobody_hears_it() {
 fn an_edit_that_was_still_waiting_is_never_heard() {
     let mut song = Pretend::new();
     song.song.made.stage.play();
-    let darker = |song: &mut Pretend| {
+    let darker = |song: &mut Pretend, bar| {
         let step = Step::set(song.song.filter, "set.cutoff", 400.0);
-        let ask = Ask::agent(by("me")).at(When::AtBar(3));
+        let ask = Ask::agent(by("me")).at(When::AtBar(bar));
         let asked = song.song.made.stage.edit(vec![step], ask);
         asked.unwrap().unwrap().number
     };
-    let number = darker(&mut song);
+    let number = darker(&mut song, 3);
     let says = format!("\n#{number} was still waiting, so it's never heard.\n");
     let said = song.undoes(json!({}));
     assert!(said.contains(&says), "{said}");
     // Undone later than it lands, it's heard until then.
-    darker(&mut song);
+    darker(&mut song, 3);
     let said = song.undoes(json!({"when": "bar 5"}));
     assert!(!said.contains("never heard"), "{said}");
+    // One that the song would have ended before.
+    let number = darker(&mut song, 40);
+    let says = format!("\n#{number} was still waiting, so it's never heard.\n");
+    let said = song.undoes(json!({}));
+    assert!(said.contains(&says), "{said}");
 }

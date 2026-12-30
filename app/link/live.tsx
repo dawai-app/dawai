@@ -320,11 +320,11 @@ function useComing(dawai: Dawai, { waiting, music, bars, taken, tempoTaken }: Kn
     const beat = dawai.beat();
     // Where a ramp goes comes with the place, and so does whether it's there.
     const heading = taken.map((t) => (t.does === "ramp" ? `${t.ends > dawai.running()} ${(dawai.mover(t.set, t.field.slice(4)) as { to?: number } | undefined)?.to}` : "")).join();
-    const now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars, dawai.running()), taken, tempoTaken, heading];
+    const now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars ?? [], dawai.running()), taken, tempoTaken, heading];
     if (now.every((x, i) => x === last.current[i])) return;
     last.current = now;
     const file = (name: string) => dawai.song.all("sample").find((s) => s.file === name)?.name ?? name;
-    set(music ? [...rampsOf(dawai, { taken, tempoTaken }, who, music, beat, dawai.running(), bars), ...comingOf(waiting, who, music, beat, dawai.running(), bars, file)] : []);
+    set(music ? [...rampsOf(dawai, { taken, tempoTaken }, who, music, beat, dawai.running(), bars ?? []), ...comingOf(waiting, who, music, beat, dawai.running(), bars, file)] : []);
   });
   return coming;
 }

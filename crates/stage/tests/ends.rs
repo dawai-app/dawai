@@ -1,5 +1,7 @@
 //! The song stops where the playhead comes to its end, and stays there. "At the end of the song" in plan/core.md has the rules.
 //!
+//! What's said of what's to come goes by it too: what waits for later, and the next bars.
+//!
 //! The song here ends after eight bars, where its two clips do.
 use common::{by, movers::*};
 use nodes as _;
@@ -351,4 +353,174 @@ fn play_at_the_end_or_after_it_begins_at_the_marker() {
         (t.stage.is_playing(), t.stage.now().song),
         (true, start(32))
     );
+}
+
+/// What the list says of one that waits: the bar it lands at, and the one the song ends at before it does.
+#[track_caller]
+fn said(stage: &Stage, number: u64) -> (Option<i64>, Option<i64>) {
+    let all = stage.waiting();
+    let one = all.iter().find(|one| one.number == number).unwrap();
+    let bar = |at: Ticks| at.0 / BAR + 1;
+    (one.lands.map(|at| bar(at.song)), one.ends_first.map(bar))
+}
+
+/// An agent's edit that waits for this bar and leaves the song's end alone.
+fn waits_for(t: &mut Tried, bar: i64) -> u64 {
+    let level = t.stage.song().records();
+    let level = level.own_node(t.tracks[1], Part::Level).unwrap();
+    let step = Step::set(level, "set.level", -(bar as f64));
+    let asked = t.stage.edit(vec![step], agent(When::AtBar(bar)));
+    asked.unwrap().unwrap().number
+}
+
+fn next_bars(stage: &Stage) -> Vec<i64> {
+    stage.next_bars(8).iter().map(|one| one.bar).collect()
+}
+
+#[test]
+fn what_waits_past_the_end_says_so_until_the_song_gets_there() {
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let on_it = waits_for(&mut t, END + 1);
+    let late = waits_for(&mut t, 12);
+    // What's due right at the end still lands.
+    assert_eq!(said(&t.stage, on_it), (Some(9), None));
+    assert_eq!(said(&t.stage, late), (None, Some(9)));
+    // The end moves on, and back.
+    t.edits(sets_the_end(20));
+    assert_eq!(said(&t.stage, late), (Some(12), None));
+    t.edits(sets_the_end(11));
+    assert_eq!(said(&t.stage, late), (None, Some(11)));
+    // Bars that go round before the end keep the song from it, and from the edit.
+    t.cue(vec![bars(1, 2)]);
+    assert_eq!(said(&t.stage, late), (None, None));
+    t.cue(vec![Act::Loop(Loops::Off)]);
+    assert_eq!(said(&t.stage, late), (None, Some(11)));
+    // It has kept its moment all along.
+    t.edits(sets_the_end(20));
+    let landed = t.stage.play_to(13 * SAMPLES);
+    let landed: Vec<u64> = landed.into_iter().flat_map(|one| one.edits).collect();
+    assert_eq!(landed, [on_it, late]);
+}
+
+#[test]
+fn a_clip_or_a_launch_that_waits_before_the_end_is_counted() {
+    // A clip that lands before the end, or right on it, and makes the song longer.
+    for bar in [5, END + 1] {
+        let mut t = tried(false);
+        t.stage.play_to(100);
+        let more = more_in(&mut t, 12);
+        let more = t.stage.edit(more, agent(When::AtBar(bar))).unwrap();
+        let [comes, late] = [13, 14].map(|bar| waits_for(&mut t, bar));
+        assert_eq!(said(&t.stage, comes), (Some(13), None), "bar {bar}");
+        assert_eq!(said(&t.stage, late), (None, Some(13)), "bar {bar}");
+        t.stage.cancel(more.unwrap().number, by("p1")).unwrap();
+        assert_eq!(said(&t.stage, comes), (None, Some(9)), "bar {bar}");
+    }
+
+    // An end that will be further forward.
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let ends = vec![sets_the_end(7)];
+    t.stage.edit(ends, agent(When::AtBar(3))).unwrap();
+    let [comes, late] = [7, 8].map(|bar| waits_for(&mut t, bar));
+    let ends = said(&t.stage, late);
+    // Unless nobody can hear that edit, and it has landed already.
+    assert_eq!(
+        (said(&t.stage, comes), ends),
+        ((Some(7), None), (None, Some(7)))
+    );
+
+    // A launch, and what follows it goes back to the song.
+    let mut t = tried(false);
+    let clip = in_the_grid(&mut t);
+    t.stage.play_to(100);
+    let mut cue = |act: Act, bar| {
+        let asked = t.stage.cue("it", vec![act], agent(When::AtBar(bar)));
+        asked.unwrap().number
+    };
+    cue(Act::Launch { clip }, 4);
+    let back = cue(Act::Back { track: None }, 15);
+    let late = waits_for(&mut t, 16);
+    assert_eq!(said(&t.stage, back), (Some(15), None));
+    assert_eq!(said(&t.stage, late), (None, Some(15)));
+    t.stage.play_to(20 * SAMPLES);
+    has_ended(&t.stage, 14.0, start(15));
+}
+
+/// A time that turns out wrong does less harm.
+#[test]
+fn while_a_recording_loads_that_comes_with_a_clip_nobody_is_sure() {
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let mut steps = more_in(&mut t, 9);
+    let sample = t.stage.make_steps(|song| song.new_id(Kind::Sample));
+    let fields = [
+        ("name", "Rain".into()),
+        ("file", "rain.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    steps.push(make(sample, &fields));
+    t.stage.edit(steps, agent(When::AtBar(3))).unwrap();
+    let late = waits_for(&mut t, 12);
+    assert_eq!(said(&t.stage, late), (Some(12), None));
+    // Also once its moment has come.
+    t.stage.play_to(3 * SAMPLES);
+    assert_eq!(said(&t.stage, late), (Some(12), None));
+    t.stage.loaded(&["rain.wav"]);
+    assert_eq!(said(&t.stage, late), (None, Some(10)));
+}
+
+/// As Play would go.
+#[test]
+fn while_nothing_plays_it_goes_by_the_marker() {
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let [comes, late] = [6, 12].map(|bar| waits_for(&mut t, bar));
+    t.stage.pause();
+    assert_eq!(said(&t.stage, comes), (Some(6), None));
+    assert_eq!(said(&t.stage, late), (None, Some(9)));
+    t.stage.moves_the_play_marker(start(7));
+    assert_eq!(said(&t.stage, late), (None, Some(9)));
+    assert_eq!(next_bars(&t.stage), [7, 8]);
+    t.edits(sets_the_end(20));
+    assert_eq!(said(&t.stage, late), (Some(12), None));
+    // It has stopped at its end, and Play would begin before that.
+    let mut t = tried(false);
+    t.stage.play_to(100);
+    let late = waits_for(&mut t, 12);
+    t.stage.play_to(20 * SAMPLES);
+    has_ended(&t.stage, 8.0, start(9));
+    assert_eq!(said(&t.stage, late), (None, Some(9)));
+}
+
+#[test]
+fn the_next_bars_stop_at_the_end() {
+    let mut t = tried(false);
+    t.stage.play_to(4 * SAMPLES + 100);
+    let next = t.stage.next_bars(8);
+    let told: Vec<_> = next.iter().map(|one| (one.bar, one.running)).collect();
+    assert_eq!(told, [6, 7, 8].map(|bar| (bar, start(bar))));
+    t.edits(sets_the_end(10));
+    assert_eq!(next_bars(&t.stage), [6, 7, 8, 9]);
+    // A clip that waits, and one that nobody has launched yet.
+    let more = more_in(&mut t, 11);
+    t.edits(Step::Set {
+        id: Id::SONG,
+        field: "end".into(),
+        to: None,
+    });
+    assert_eq!(next_bars(&t.stage), [6, 7, 8]);
+    t.stage.edit(more, agent(When::AtBar(8))).unwrap();
+    assert_eq!(next_bars(&t.stage), [6, 7, 8, 9, 10, 11]);
+    let clip = in_the_grid(&mut t);
+    let launch = vec![Act::Launch { clip }];
+    t.stage.cue("it", launch, agent(When::AtBar(10))).unwrap();
+    assert_eq!(next_bars(&t.stage), [6, 7, 8, 9, 10, 11, 12, 13]);
+    // It's at the end right after its last bar begins.
+    let mut t = tried(false);
+    t.stage.play_to(7 * SAMPLES + 100);
+    assert_eq!(next_bars(&t.stage), Vec::<i64>::new());
 }

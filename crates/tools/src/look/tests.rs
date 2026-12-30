@@ -495,6 +495,24 @@ fn what_is_waiting_to_land() {
     assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
 }
 
+#[test]
+fn what_waits_for_a_bar_after_the_end_says_so() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    let stage = &mut desk.song.made.stage;
+    stage.play();
+    stage.play_to(48_000);
+    desk.playing = true;
+    let step = Step::set(filter, "set.cutoff", 400.0);
+    let ask = Ask::agent(by("me")).at(When::AtBar(12));
+    let number = stage.edit(vec![step], ask).unwrap().unwrap().number;
+    let says = format!(
+        "#{number} me (you): changed Bass Cutoff from 1000 Hz to 400 Hz, bar 12, after the song's end"
+    );
+    let said = desk.look(&["waiting"]);
+    assert!(said.contains(&says), "{said}");
+}
+
 /// Changes a setting that nothing moves, to land at bar 3.
 fn waits_for_bar_3(desk: &mut Desk) -> u64 {
     let level = desk.song.made.own(desk.song.bass, song::Part::Level);

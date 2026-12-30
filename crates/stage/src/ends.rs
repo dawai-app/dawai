@@ -77,18 +77,13 @@ impl EndToCome {
     pub fn lands(&mut self, stage: &Stage, edit: u64) {
         for fact in stage.landing.still_to_do_to(MOVES_IT, edit) {
             match fact {
-                Fact::Set { id, field, now, .. } if *id == Id::SONG && *field == "end" => {
-                    self.set = now.as_ref().and_then(Value::time);
-                }
                 Fact::Set { id, field, now, .. } => {
-                    let Some(clip) = self.clips.get_mut(id) else {
-                        continue;
-                    };
                     let time = now.as_ref().and_then(Value::time);
-                    if *field == "at" {
-                        clip[0] = time;
-                    } else if *field == "for" {
-                        clip[1] = time;
+                    match (field.to_string().as_str(), self.clips.get_mut(id)) {
+                        ("end", _) if *id == Id::SONG => self.set = time,
+                        ("at", Some(clip)) => clip[0] = time,
+                        ("for", Some(clip)) => clip[1] = time,
+                        _ => {}
                     }
                 }
                 Fact::Made(id, clip) => {

@@ -279,3 +279,25 @@ fn what_cant_loop_is_refused() {
         assert_eq!(song.waits(), 0);
     }
 }
+
+#[test]
+fn what_waits_for_a_bar_after_the_end_says_that_the_song_ends_first() {
+    let mut song = playing();
+    let launch = |when: &str| json!({"do": [{"launch": "bass/idea"}], "when": when});
+    let said = song.cues(launch("bar 33"));
+    assert_eq!(
+        after_number(&said),
+        "waits for bar 33. The song ends before that, at bar 9: launch Bass/Idea."
+    );
+    // What's launched before the end keeps the song going.
+    let said = song.cues(launch("bar 9"));
+    assert!(
+        after_number(&said).starts_with("lands at bar 9, in "),
+        "{said}"
+    );
+    let said = song.cues(launch("bar 33"));
+    assert!(
+        after_number(&said).starts_with("lands at bar 33, in "),
+        "{said}"
+    );
+}
