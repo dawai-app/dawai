@@ -58,13 +58,21 @@
 /* nodes: solid, so cables pass behind them */
 .node { position: relative; z-index: 1; display: inline-grid; background: var(--raised); border-radius: var(--size-radius); }
 .node.switched { grid-template-columns: minmax(0, 1fr) auto; }
-.node.switched > :not([data-item], .renaming, .node-switch) { grid-column: 1 / -1; }
+.node.switched > :not([data-item], .renaming, .node-switch, .node-fold) { grid-column: 1 / -1; }
 .node.switched > [data-item] { padding-right: 5px; } /* the switch stands clear of it, and of the keyboard's ring round it */
 .node > button { position: relative; display: grid; justify-items: start; align-content: center; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
 .node > button:hover { background: var(--lifted); }
 .node > .node-switch { align-self: start; justify-items: center; min-width: 32px; min-height: 28px; margin: 2px 2px 0 0; padding: 0 4px; font-size: var(--text-small); color: var(--dim); border-radius: 3px; }
 .node > .node-switch:hover { color: var(--ink); }
 .node.switched > .node-switch[aria-pressed="false"] { background: var(--ink); color: var(--dark); }
+/* A device that folds has an arrow beside its On switch, as a rack has. Folded, it's its name, picture and On. */
+.node.folds { grid-template-columns: minmax(0, 1fr) auto auto; }
+.node.folds > :not([data-item], .renaming, .node-switch, .node-fold) { grid-column: 1 / -1; }
+.node.folds > .node-switch { grid-column: 3; grid-row: 1; }
+.node > .node-fold { grid-column: 2; grid-row: 1; align-self: start; justify-items: center; min-width: 24px; min-height: 28px; margin: 2px 0 0; padding: 0; color: var(--dim); border-radius: 3px; }
+.node > .node-fold:hover { color: var(--ink); }
+.node-fold .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.node.shut .knobs { grid-template-columns: minmax(0, 1fr); }
 .node b { font-weight: 560; white-space: nowrap; }
 .node > .renaming { padding: 4px 6px; }
 .node.selected { background: var(--lifted); box-shadow: inset 0 -2px var(--track, var(--ink)); }

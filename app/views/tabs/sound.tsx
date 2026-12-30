@@ -8,6 +8,7 @@ import { Ways } from "../ways.tsx";
 import { boxReading, TurnsDownMeter } from "../turnsdown.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
+import { useFolds } from "../folded.ts";
 import { Drums } from "../drums.tsx";
 import { channels, typing, wayBack, type Act, type Channel, type Control, type Node, type Song, type Track } from "../model.ts";
 import { Plays, Recordings } from "../recordings.tsx";
@@ -20,7 +21,7 @@ import { LowGraph } from "../graph/low.tsx";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. `link`: in the
  *  panel of an LFO or envelope, the keyboard goes to this connection. */
-export interface AtBox { box?: string; panel?: boolean; keys?: boolean; link?: string }
+export interface AtBox { box?: string; panel?: boolean; keys?: boolean; link?: string; unfold?: boolean }
 export const openSound = (open: Open, track: string, at: AtBox = {}) => open({ tab: "sound", track, at });
 /** The box that's chosen on a track, if any, and whether its panel shows. */
 export const useBox = (kept: Kept) => useKept<AtBox>(kept, "box", NONE);
@@ -31,12 +32,12 @@ const NOWHERE: Placed = {};
 export default tab({ order: 20, name: () => "Sound", Show: (p) => <LowGraph {...p} /> });
 
 export function Sound(p: TabPart) {
-  const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
+  const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), [, setFolded] = useFolds(song.name), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
   const chooses = useRef(false); // the panel was opened by Add, to choose its recording
   const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
   const [placed, setPlaced] = useKept<Placed>(p.kept, "placed", NOWHERE);
   const asked = useRef<{ link: string; n: number }>(undefined);
-  useOpened<AtBox>(p, ({ keys, link, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; asked.current = link === undefined ? undefined : { link, n: shows.current }; choose(at); });
+  useOpened<AtBox>(p, ({ keys, link, unfold, ...at }) => { if (unfold && at.box) setFolded({ [at.box]: false }); shows.current++; moves.current = !!at.panel; takes.current = !!keys; asked.current = link === undefined ? undefined : { link, n: shows.current }; choose(at); });
   const node = panel ? (track.nodes.find((n) => n.id === box) ?? track.controls.find((n) => n.id === box)) : undefined;
   // An LFO or envelope whose panel is open and that someone else removes is told of, as a macro is.
   const opened = useRef<{ track: string; id: string; name: string }>(undefined), lost = useRef(false), shown = useRef<HTMLDivElement>(null);
