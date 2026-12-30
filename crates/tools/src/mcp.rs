@@ -2,7 +2,8 @@
 //! - From 2026-07-28 on, every request says its version, and stands on its own.
 //! - Before that, an app first says `initialize`.
 //!
-//! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
+//! Neither needs a session here: who's asking is in each call. So nothing is kept for a connection.
+use crate::again;
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
 use crate::find::folders;
@@ -13,6 +14,7 @@ use crate::slow::{self, Turn};
 use crate::{Agents, Ask, Bell, Call, GoesOn, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
+use std::cell::Cell;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -231,30 +233,72 @@ impl Desk {
         match tool {
             // From here, because an edit can be refused before anything looks at who's asking.
             "edit" => {
-                let mut editing = me.and_then(|me| self.who(&me)).map(|who| Editing {
+                let who = me.as_deref().and_then(|me| self.who(me));
+                let mut editing = who.map(|who| Editing {
                     number: self.agents.begins_edit(&who),
                     agents: &self.agents,
                     who,
                     is_accepted: false,
                 });
-                let done = self.tells(tool, fields, is_there);
+                let mut refused = None;
+                let done = self.tells(tool, fields, is_there, &mut refused);
                 if let Some(editing) = &mut editing {
                     editing.is_accepted = done.is_ok();
                 }
-                done
-            }
-            // Asked once it has its answer: playing takes a while, and an edit can be refused in that time.
-            "hear" => {
-                let says = self.tells(tool, fields, is_there)?;
-                let who = me.and_then(|me| self.who(&me));
-                let first = who.and_then(|who| self.agents.unheard(&who, Instant::now()));
-                Ok(match first {
-                    Some(first) => format!("{first}\n\n{says}"),
-                    None => says,
+                done.map_err(|no| match (&editing, &me, refused) {
+                    // Not one that was given up: its agent isn't told how to go on.
+                    (Some(editing), Some(me), Some(edit)) if self.goes_on(is_there).is_ok() => {
+                        let Editing { who, number, .. } = editing;
+                        self.agents.keeps_edit(who, *number, me, edit, no)
+                    }
+                    _ => no,
                 })
             }
-            _ => self.tells(tool, fields, is_there),
+            "hear" => self.hears(fields, me, is_there),
+            _ => self.tells(tool, fields, is_there, &mut None),
         }
+    }
+
+    /// A `hear` that was sent along with an edit isn't measured once that's refused: the agent wants to hear the edit, and
+    /// would only be told that it isn't in it. The two come in either order.
+    fn hears(
+        &self,
+        fields: Map<String, Value>,
+        me: Option<String>,
+        is_there: IsThere,
+    ) -> Result<String, Refusal> {
+        let came = Instant::now();
+        let who = me.and_then(|me| self.who(&me));
+        let is_refused = || {
+            let who = who.as_ref();
+            who.is_some_and(|who| self.agents.refused_since(who, came))
+        };
+        let not_measured = || {
+            let wrong = "Not measured: your edit was refused, so it isn't in the song";
+            Refusal::new(wrong, "To hear the song without it, call `hear` again")
+        };
+        if is_refused() {
+            return Err(not_measured());
+        }
+        // Everything that waits asks this every so often, so what's being measured is given up.
+        let stopped = Cell::new(false);
+        let goes_on = || {
+            stopped.set(stopped.get() || is_refused());
+            !stopped.get() && is_there()
+        };
+        let says = self.tells("hear", fields, &goes_on, &mut None);
+        let says = says.map_err(|no| match stopped.get() {
+            true => not_measured(),
+            false => no,
+        })?;
+        // Asked once it has its answer: playing takes a while, and an edit can be refused in that time.
+        let first = who
+            .as_ref()
+            .and_then(|who| self.agents.unheard(who, Instant::now()));
+        Ok(match first {
+            Some(first) => format!("{first}\n\n{says}"),
+            None => says,
+        })
     }
 
     /// The agent with this name, if there is one.
@@ -270,9 +314,10 @@ impl Desk {
         tool: &'static str,
         fields: Map<String, Value>,
         is_there: IsThere,
+        refused: &mut Option<again::Refused>,
     ) -> Result<String, Refusal> {
         let mut saving = None;
-        let done = self.runs(tool, fields.clone(), is_there, &mut saving);
+        let done = self.runs(tool, fields.clone(), is_there, &mut saving, refused);
         let done = done.map(|says| self.bars_line(&fields) + &says);
         if let Some((who, failing)) = saving.filter(|_| done.is_ok()) {
             self.agents.told_about_saving(&who, failing);
@@ -303,6 +348,7 @@ impl Desk {
         mut fields: Map<String, Value>,
         is_there: IsThere,
         saving: &mut Option<(Who, bool)>,
+        refused: &mut Option<again::Refused>,
     ) -> Result<String, Refusal> {
         let until = Instant::now() + slow::MOST;
         words::check(tool, &mut fields)?;
@@ -388,6 +434,11 @@ impl Desk {
             format!("{says}\n\n")
         });
         let begins = begins + &says;
+        // From a refused edit and what's sent now, one ordinary edit.
+        let is_mended = tool == "edit" && again::is_asked(&fields);
+        if is_mended {
+            fields = self.agents.mended(&asker.who, song, &fields)?;
+        }
         if let Tool::Between(run) = run {
             let done = run(&Turns {
                 desk: self,
@@ -406,6 +457,12 @@ impl Desk {
         };
         if let Tool::InTurns(run) = run {
             let mut found = vec![];
+            // What's left of an edit that was refused, not of one that didn't get to the song.
+            let mut left = || {
+                if tool == "edit" {
+                    *refused = again::refused(song, &fields, is_mended);
+                }
+            };
             loop {
                 let turn = self.calls(&asker, song, is_new, &fields, move |call| {
                     if found.is_empty() {
@@ -415,10 +472,13 @@ impl Desk {
                         Turn::Done(says) => Turn::Done(crate::cue::news(call) + &says),
                         waits => waits,
                     })
-                })??;
-                match turn {
+                })?;
+                match turn.inspect_err(|_| left())? {
                     Turn::Done(says) => return Ok(begins + &waited + &says),
-                    Turn::Waits(waits) => found = waits.wait(until, || self.goes_on(is_there))?,
+                    Turn::Waits(waits) => {
+                        let waited = waits.wait(until, || self.goes_on(is_there));
+                        found = waited.inspect_err(|_| left())?;
+                    }
                 }
             }
         }
