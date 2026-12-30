@@ -332,9 +332,13 @@ impl Jam {
         if n % 4 == 0 {
             return self.plays();
         }
-        link::Dawai::moves_the_play_marker(&mut self.open, Ticks(n % 40 * 480)).unwrap();
+        let marker = Ticks(n % 40 * 480);
+        link::Dawai::moves_the_play_marker(&mut self.open, marker).unwrap();
+        let ends = self.open.stage().play_begins_at() != marker;
         link::Dawai::play(&mut self.open, false, by()).unwrap();
-        assert_eq!(self.open.stage().now().song, Ticks(n % 40 * 480));
+        // At the end or after it, the song begins at its start.
+        let begins = if ends { Ticks(0) } else { marker };
+        assert_eq!(self.open.stage().now().song, begins);
     }
 
     fn cue(&mut self, act: Act, when: When) {
