@@ -1,6 +1,7 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere. What it keeps and does is
 // in `window/`, a file for each part.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRenamedFolds } from "./folded.ts";
 import { flushSync } from "react-dom";
 import { AboutPanel } from "./about.tsx";
 import { AboutText } from "./about-text.ts";
@@ -93,6 +94,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
   const [keeping] = useState(() => new Keeping());
+  useRenamedFolds(live.song.name);
   const [picked] = useState(() => new Picked());
   const [line] = useState(() => first.line ?? new Timeline(live.song, live.now.beat()));
   const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });

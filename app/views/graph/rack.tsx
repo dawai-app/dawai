@@ -1,20 +1,19 @@
 // A rack in a graph: a frame with its name, its knobs and its devices, and folded one box with its knobs and the names of
-// what's inside. Whether it's open isn't in the song: each window keeps it, as it does with open panels.
+// what's inside. Whether it's open isn't in the song: this computer keeps it for each song (folded.ts).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Icon, Knob, Mark, Rename, failed, trackVars, useMenu, type MenuItem, type Point, type Waiting } from "../../look/index.ts";
 import { useConnects } from "../connecting.tsx";
 import { Ring } from "../pulling.tsx";
 import { moves } from "./cuts.tsx";
-import { useKept, type Kept } from "../kept.ts";
+import { useFolds } from "../folded.ts";
 import { closes, typing, wayBack, type Act, type Node, type Rack, type RackDoes, type Song } from "../model.ts";
 import "./rack.css";
 
 /** Which racks of a track are open. They start folded. */
-export function useOpenRacks(kept: Kept) {
-  const [open, set] = useKept<Readonly<Record<string, boolean>>>(kept, "racks", NONE);
-  return { open: (rack: string) => !!open[rack], fold: (rack: string, to: boolean) => set({ ...open, [rack]: to }) };
+export function useOpenRacks(song: string) {
+  const [open, set] = useFolds(song);
+  return { open: (rack: string) => !!open[rack], fold: (rack: string, to: boolean) => set({ [rack]: to }) };
 }
-const NONE: Readonly<Record<string, boolean>> = {};
 
 /** What a rack says of itself: that a device in it has failed, also while it's open. Folded, it also says what else is wrong
  *  inside, as that can't be seen then. */

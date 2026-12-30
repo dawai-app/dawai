@@ -5,6 +5,7 @@ import { useDial } from "../dial.ts";
 import { Drawing, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
+import { Icon } from "./icons.tsx";
 import { Spots } from "./shape.tsx";
 import { SELECTED_SAID } from "../several.ts";
 import { Button, Rename, cannotYet, keyName, useMenu, type MenuItem } from "./basic.tsx";
@@ -108,6 +109,8 @@ export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Perso
 export interface BoxProps {
   /** An On switch at its top, right of the name. Without `onSwitch` it has none. */
   on?: boolean; onSwitch?: () => void;
+  /** An arrow beside On that folds it. Without `onFold` there's none. Folded, give it no knobs. */
+  open?: boolean; onFold?: () => void;
   /** How many knobs it has: three stand beside each other, and more than six make it wider, so there are two rows at most. */
   knobs?: number;
   name: string;
@@ -161,12 +164,12 @@ export function useReading(reading: BoxProps["reading"], hint: string | undefine
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ on, onSwitch, knobs = 0, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
+export function Box({ on, onSwitch, open = true, onFold, knobs = 0, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   const named = useReading(reading, hint);
   return (<>
-    <div className={"node" + (selected ? " selected" : "") + (onSwitch ? " switched" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
+    <div className={"node" + (selected ? " selected" : "") + (onSwitch ? " switched" : "") + (onFold ? " folds" : "") + (open ? "" : " shut") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
       {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} {...hinted(hint)} {...named} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
@@ -178,9 +181,10 @@ export function Box({ on, onSwitch, knobs = 0, name, what, within, hint, label, 
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
       </button>}
+      {onFold && <button type="button" className="node-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Unfold"} ${name}`} disabled={pick === "cannot"} onClick={onFold}><Icon name={open ? "down" : "right"} /></button>}
       {onSwitch && <button type="button" className="node-switch" aria-pressed={on} aria-label={`${name} on`} disabled={pick === "cannot"} onClick={onSwitch}>{on ? "On" : "Off"}</button>}
       {children && <div className="knobs" style={{ "--cols": knobs ? Math.min(knobs, Math.max(3, Math.ceil(knobs / 2))) : 3 } as CSSProperties}>{children}</div>}
-      {!!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
+      {open && !!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
     </div>
     {menu}
   </>);

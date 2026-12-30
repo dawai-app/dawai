@@ -10,11 +10,11 @@ type Does = Parameters<Act["box"]>[2];
 
 /** `control`: it moves a setting and no sound goes through it. `connect`: picks what it should move. `run`: asks for it,
  *  and sees to where the keyboard goes then. `send`: picks where its sound should go. `change`: picks what takes its place. `pickTrack`: picks a track, to follow or to move to. `take`: which bars become a sample, and what asks how it should end. */
-export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, pickTrack, rename, run, take, across, racks }: { pickTrack?: (what: ForTrack) => void; take: Taking; across: MenuItem[]; racks?: Racks; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
+export function boxMenu(act: Act, n: Node, { control, open, connect, send, change, pickTrack, rename, run, take, across, racks, fold }: { fold?: { open: boolean; to: () => void }; pickTrack?: (what: ForTrack) => void; take: Taking; across: MenuItem[]; racks?: Racks; control?: boolean; open?: () => void; connect?: () => void; send?: () => void; change?: () => void; rename: () => void; run: (does: Does) => void }): MenuItem[] {
   const move = (name: string, does: "earlier" | "later", why: string): MenuItem => ({ name, cannot: n.order![does] ? undefined : n.order![does] === null ? "Two sounds join there." : why, onPress: () => run(does) });
   return [
     ...(failed(n.state) ? [{ name: "Restart", cannot: notYet(act, "restart"), onPress: () => run("restart") }] : []),
-    ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
+    ...(open ? [{ name: "Open", keys: "↩", onPress: open }] : []), ...(fold ? [{ name: fold.open ? "Fold" : "Unfold", onPress: fold.to }] : []), { name: "Rename", keys: "⌘R", onPress: rename },
     ...(change && n.is !== "macro" ? [{ name: "Replace…", onPress: change }] : []),
     { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => run("switch") },
     { name: "Duplicate", keys: "⌘D", cannot: control ? "A copy would move nothing yet." : notYet(act, "duplicate"), onPress: () => run("duplicate") },
