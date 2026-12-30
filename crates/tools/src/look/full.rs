@@ -41,10 +41,15 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let players = song.of(Kind::Player).map(|(id, _)| a_player(reading, id));
             some_or(players.collect(), "The song has no players.")
         }
+        // Only a try gets here with it: of the song, `look` answers it before this.
+        "now" => {
+            let wrong = "A try isn't playing, so it has no \"now\"";
+            return Err(Refusal::new(wrong, "Leave out `try`"));
+        }
         "log" | "waiting" => {
             let wrong = format!("look can't show \"{word}\" yet");
             let also = match reading.while_playing() {
-                true => "song, macros, samples, players or waiting",
+                true => "song, macros, samples, players, waiting or now",
                 false => "song, macros, samples or players",
             };
             let fix = format!("It can show a track, clip, node or setting, and {also}");

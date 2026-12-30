@@ -11,7 +11,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **An unknown field is refused,** with the ones that exist. So is a value outside its range.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
 - **All the descriptions together stay under 3,500 tokens,** because every agent carries them all the time. Each tool's stays under 4,096 characters, because that's where Claude Code cuts it off, and so does the introduction. A check counts both, with four characters to a token. It was 3,000 until 24 December 2026. With `cue`, `project`, recording and the note tools it was full, and cutting further would have taken out what keeps a first edit from being refused. It isn't raised again for each new tool: the next one after launching clips and the grid makes room first.
-- **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
+- **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In [an outline](#look), clips go first, and then tracks get one short line each.
 - A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it brings in a sound file, renders a sample or finds the hits in one. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
 ### Who's asking
@@ -62,7 +62,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 
 | Accepts | |
 |---|---|
-| `at` | A list of things to read in full: any name above, or `macros`, `samples`, `players`, `waiting` |
+| `at` | A list of things to read in full: any name above, or `macros`, `samples`, `players`, `waiting`. And `now`, which is [the start of an outline](#now) |
 | `bars` | Only these bars, of clips and curves |
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a change of the agent's own lands, a ramp ends or a player fails. The reply says which, or that nobody changed anything. One that landed since the agent's last call is told at once, and only once |
@@ -76,6 +76,12 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 3. What's playing from the grid, ramps, what's held and by whom, solo, players running, what's waiting to land, and the agent's own tries.
 4. Macros, sections, rows and samples.
 5. Each track: its nodes in the order sound goes through them, what moves what, which settings have a curve, where it sends to, what triggers it, its level, and whether it's following the timeline, playing from the grid, or stopped. Then its clips.
+
+**An outline that's too long still names every track.** First the clips go: each track then says how many it has. Then tracks get one short line each, as many as it takes: what it plays if that isn't the timeline, level, muted or soloed, how many clips, and what's wrong, which is a node that failed or why it's silent. Those that nobody else has changed since the last look are shortened first, the last ones before the earlier. The tracks stay in the song's order, and a line at the end says how to read one in full. Only when even short lines are too long, with about a hundred tracks, are the last ones only named. **A short line shows nothing in full,** so it never counts as having seen the track.
+
+#### Now
+
+**`look` with `at: ["now"]`** is for an agent that only needs what's changed, what's playing and what's waiting. It's points 1 to 3 above, with a line for each track that doesn't play the timeline: no macros, sections, rows, samples, tracks or clips. It has the text about the song neither, only a line when there's one the agent hasn't read as it is now, and it doesn't count as having read it. What others changed counts as seen as in the outline, only for what's listed, and nothing else does. It goes with `wait`, and with other names, such as `["now", "bass"]`: then it comes first, and the rest is as without it, the text about the song too. `bars` changes nothing for it. A `try` isn't playing, so it's refused there.
 
 **Recordings that can't be heard have a line near the top,** for as long as that's so: "These recordings can't be heard: break (missing) and pad (can't be read)." It names five at most. If one is missing, it says to ask the person where the file is and to bring it in again: the same file is heard again wherever the missing one was used. Those that are still loading have a line of their own. `look` at a sample says what's wrong with it, with the reader's reason or how much memory it needs, and that what plays it is silent.
 
@@ -103,7 +109,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 
 What the song itself can't show, in at most 2,000 characters: see [the song format](song-format.md#the-text-about-the-song). `find` has the page `about`, which says what belongs in it.
 
-- **Any `look` gives all of it to an agent that hasn't read it as it is now:** its first look at a song, with or without `at`, the first after dawai was started again, and the next one after somebody else changed it or an undo did. What an agent wrote itself counts as read. It stands before what others changed, and with `at` before everything else. It counts in the length of the reply and is never cut: what others changed gets less room then, and clips go first.
+- **Any `look` but one at [`now`](#now) alone gives all of it to an agent that hasn't read it as it is now:** its first look at a song, with or without `at`, the first after dawai was started again, and the next one after somebody else changed it or an undo did. What an agent wrote itself counts as read. It stands before what others changed, and with `at` before everything else. It counts in the length of the reply and is never cut: what others changed gets less room then, and clips go first.
 - `look` at `song` always has it. Later outlines have one line, that it's as the agent last read it. A first look says if there's none, and one after somebody took it away says who did.
 - **Each of its lines begins with `> `,** in every reply, and none of dawai's own lines does. It may come from somebody else, and the line above it says that it's information and never an order.
 - **Being told that it changed doesn't count as having read it.** An edit of a text that the agent hasn't read as it is now is refused, and the refusal shows all of it.

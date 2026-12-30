@@ -18,7 +18,7 @@ use crate::seen::Seen;
 use crate::tempo;
 use crate::volume::Volume;
 use crate::{Busy, HowBusy, NotHere};
-use song::{Change, Id, Kind, Part, Value, Who};
+use song::{Change, Fact, Id, Kind, Part, Records, Value, Who};
 use stage::{Act, OnTrack, Waiting, bars_in_words};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
@@ -43,6 +43,8 @@ const MOST_FAILED: usize = 5;
 const MOST_NOT_LOADED: usize = 5;
 /// The most characters for them.
 const FOR_WAITING: usize = 1_500;
+/// The most tracks that `now` says the playing of.
+const MOST_PLAYING: usize = 10;
 /// The most for the list of who's soloed.
 const MOST_SOLOED: usize = 250;
 /// The most for one track's name in it, so that the count at its end isn't cut off.
@@ -151,15 +153,15 @@ fn one_change(room: &Room, names: &Names, change: &Change) -> String {
     text
 }
 
-/// All of it, in one reply. `bars` keeps to the clips on the timeline that play in them.
-pub fn outline(
+/// How an outline begins, and all that `look` at `now` says: what's playing and where, what's wrong, what others changed, and
+/// what's going on and waiting.
+fn going_on(
     room: &Room,
     reading: &Reading,
     me: &Who,
     (about, news): (Option<String>, &News),
     is_first: bool,
-    bars: Option<(Ticks, Ticks)>,
-) -> String {
+) -> Vec<String> {
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
@@ -180,6 +182,52 @@ pub fn outline(
     if let Some(tries) = &room.tries {
         start.push(format!("Your private tries, not in the song: {tries}"));
     }
+    start
+}
+
+/// `look` at `now`. An outline says what a track plays on its line, so here each that doesn't play the timeline has one.
+pub fn now(
+    room: &Room,
+    reading: &Reading,
+    me: &Who,
+    said: (Option<String>, &News),
+    is_first: bool,
+) -> String {
+    let mut all = going_on(room, reading, me, said, is_first);
+    let away = away(room.stage);
+    let mut plays: Vec<String> = away
+        .iter()
+        .take(MOST_PLAYING)
+        .map(|line| {
+            shortened(
+                with_what_it_plays(reading, line.track).trim_end(),
+                ONE_LINE,
+            )
+        })
+        .collect();
+    if away.len() > plays.len() {
+        plays.push(format!(
+            "and {} more that don't play the timeline",
+            away.len() - plays.len()
+        ));
+    }
+    if !plays.is_empty() {
+        // Right after where the song is.
+        all.insert(1, plays.join("\n"));
+    }
+    all.join("\n\n")
+}
+
+/// All of it, in one reply. `bars` keeps to the clips on the timeline that play in them. `seen` is from before this reply.
+pub fn outline(
+    room: &Room,
+    reading: &Reading,
+    me: &Who,
+    said: (Option<String>, &News),
+    (is_first, seen): (bool, &Seen),
+    bars: Option<(Ticks, Ticks)>,
+) -> String {
+    let mut start = going_on(room, reading, me, said, is_first);
     let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
     let room = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
     let around = around_the_tracks(reading, room);
@@ -208,17 +256,62 @@ pub fn outline(
         return whole(&with_clips);
     }
     // Clips go first: then each track only says how many it has.
-    let (short, may_fit) = all(false);
+    let (without_clips, may_fit) = all(false);
+    let quoted_name = |id: &Id| quoted(&reading.names.name(*id));
     let without = format!(
         "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [{}]}} shows a track's.",
-        whole(&short),
-        tracks
-            .first()
-            .map_or("\"main\"".into(), |id| quoted(&reading.names.name(*id))),
+        whole(&without_clips),
+        tracks.first().map_or("\"main\"".into(), quoted_name),
     );
     if may_fit && without.chars().count() <= LONGEST {
         return without;
     }
+    // Then tracks get one line each.
+    let soloed: Vec<Id> = room.stage.soloed().into_iter().map(|one| one.0).collect();
+    let (mut short, mut length, mut all_fit) = (vec![], start.chars().count() + 1, true);
+    for id in &tracks {
+        let line = short_track(reading, *id, &soloed, bars);
+        length += line.chars().count() + 1;
+        short.push(line);
+        if length > LONGEST {
+            all_fit = false;
+            break;
+        }
+    }
+    let short_note = |of: &Id| {
+        format!(
+            "\n\nSome tracks have a short line, with only their level and clips, and no clips are listed, because this is too long for one reply. look {{\"at\": [{}]}} shows a track in full.",
+            quoted_name(of)
+        )
+    };
+    let longest_note = tracks.iter().map(|id| short_note(id).chars().count()).max();
+    let room_for_lines = LONGEST
+        .saturating_sub(start.chars().count() + 2 + longest_note.unwrap_or(0));
+    let size = |lines: &[String]| lines.iter().map(|line| line.chars().count() + 1).sum::<usize>();
+    let mut length = size(&short);
+    if all_fit && length <= room_for_lines + 1 {
+        // As many as fit stay as they were. Those that others haven't changed are the first to be shortened, from the end.
+        let changed = touched(reading.song, &seen.news(room.stage.song(), me));
+        let mut lines: Vec<String> = tracks
+            .iter()
+            .map(|id| track(reading, *id, false, bars))
+            .collect();
+        length = size(&lines);
+        let (theirs, others): (Vec<usize>, Vec<usize>) =
+            (0..tracks.len()).rev().partition(|n| changed.contains(&tracks[*n]));
+        let mut first_short = tracks.len();
+        for n in others.into_iter().chain(theirs) {
+            if length <= room_for_lines + 1 {
+                break;
+            }
+            length = length + short[n].chars().count() - lines[n].chars().count();
+            lines[n] = short[n].clone();
+            first_short = first_short.min(n);
+        }
+        let of = tracks.get(first_short).unwrap_or(&Id::MAIN);
+        return whole(&lines) + &short_note(of);
+    }
+    // Far too many: the last ones are only named.
     let mut length = start.chars().count() + 1;
     let fits = short.iter().take_while(|track| {
         length += track.chars().count() + 1;
@@ -230,12 +323,58 @@ pub fn outline(
         .map(|id| reading.names.name(*id))
         .collect();
     format!(
-        "{}\n\nCut here, because this is too long for one reply. {} left out: {}. look {{\"at\": [{}]}} shows one.",
+        "{}\n\nCut here, because this is too long for one reply. The tracks above have a short line, with only their level and clips. {} left out: {}. look {{\"at\": [{}]}} shows one.",
         whole(&short[..fits]),
         counted(left.len(), "track"),
         shortened(&listed(&left), MOST_NAMES),
         left.first().map_or(String::new(), |name| quoted(name)),
     )
+}
+
+/// The tracks that these changes did something to.
+fn touched(records: &Records, changes: &[&Change]) -> HashSet<Id> {
+    let facts = changes.iter().flat_map(|change| &change.facts);
+    let ids = facts.flat_map(|fact| {
+        // What's gone is only known by what it was.
+        let (id, was) = match fact {
+            Fact::Gone(id, was) => (*id, Some(was)),
+            fact => (fact.id(), records.get(fact.id())),
+        };
+        // A cable is on no track itself.
+        let ends = ["in", "from", "to"].map(|field| was.and_then(|was| was.get(field)?.id()));
+        ends.into_iter().flatten().chain([id])
+    });
+    ids.filter_map(|id| records.track_of(id)).collect()
+}
+
+/// A track in one line: what it plays, its level, whether it's muted or soloed, how many clips it has, and what's wrong. It
+/// shows nothing in full, so it never counts as having seen the track.
+fn short_track(reading: &Reading, id: Id, soloed: &[Id], bars: Option<(Ticks, Ticks)>) -> String {
+    let mut parts = mix_parts(reading, id, true);
+    if soloed.contains(&id) {
+        parts.push("soloed".into());
+    }
+    if id != Id::MAIN {
+        let where_from = if bars.is_some() { " in these bars" } else { "" };
+        parts.push(match clips_on(reading, id, bars).len() {
+            0 => format!("no clips{where_from}"),
+            n => format!("{}{where_from}", counted(n, "clip")),
+        });
+    }
+    let mut line = with_what_it_plays(reading, id) + &parts.join(", ");
+    let failed = reading
+        .failed()
+        .filter(|one| reading.song.track_of(one.node) == Some(id))
+        .map(|one| {
+            let name = reading.names.name(one.node);
+            format!("{name} failed, and is switched off")
+        });
+    let sound = connections(reading, id);
+    for wrong in silent(reading, id, &sound).into_iter().map(String::from).chain(failed) {
+        line += ". ";
+        line += &wrong;
+    }
+    line
 }
 
 /// The song itself, where it is, and who's here.
@@ -699,6 +838,11 @@ pub fn knob(reading: &Reading, id: Id) -> String {
 
 /// `level -6 dB, pan 20 %, muted, goes to Drum bus`: only what isn't as it usually is.
 pub fn mix(reading: &Reading, track: Id) -> String {
+    mix_parts(reading, track, false).join(", ")
+}
+
+/// With `short`, only its level, and that it's muted or goes nowhere.
+fn mix_parts(reading: &Reading, track: Id, short: bool) -> Vec<String> {
     let mut parts = vec![];
     for part in [Part::Level, Part::Mute] {
         let Some(node) = reading.song.own_node(track, part) else {
@@ -711,7 +855,7 @@ pub fn mix(reading: &Reading, track: Id) -> String {
             // Its level is always worth saying.
             if words == "mute on" {
                 parts.push("muted".into());
-            } else if setting.id == "level" || words != format!("{} {start}", setting.id) {
+            } else if setting.id == "level" || !short && words != format!("{} {start}", setting.id) {
                 parts.push(words);
             }
         }
@@ -721,14 +865,14 @@ pub fn mix(reading: &Reading, track: Id) -> String {
     }
     let to = reading.goes_to(track);
     let elsewhere = to.iter().any(|to| *to != Id::MAIN);
-    if elsewhere {
+    if elsewhere && !short {
         let names: Vec<String> = to.iter().map(|to| reading.names.name(*to)).collect();
         parts.push(format!("goes to {}", listed(&names)));
     }
-    if reading.is_new(track) {
+    if reading.is_new(track) && !short {
         parts.push("not heard yet".into());
     }
-    parts.join(", ")
+    parts
 }
 
 /// What a track does, a line for each part of it.
@@ -739,16 +883,7 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
     if !automated.is_empty() {
         lines.push(format!("Automated: {}", automated.join("; ")));
     }
-    let on_timeline = timeline(reading.song, id);
-    let plays = |clip: &Id| {
-        let start = time_in(reading.song, *clip, "at");
-        bars.is_none_or(|(from, to)| start < Some(to) && ends(reading, *clip) > Some(from))
-    };
-    let mut all: Vec<Id> = on_timeline.into_iter().filter(plays).collect();
-    if bars.is_none() {
-        let grid = inside(reading.song, id, Kind::Clip);
-        all.extend(grid.filter(|clip| time_in(reading.song, *clip, "at").is_none()));
-    }
+    let all = clips_on(reading, id, bars);
     if clips && !all.is_empty() {
         let each: Vec<String> = all
             .iter()
@@ -763,6 +898,21 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
         });
     }
     lines.join("\n  ")
+}
+
+/// Its clips: those on the timeline that play in `bars`, and without `bars` those in the grid too.
+fn clips_on(reading: &Reading, track: Id, bars: Option<(Ticks, Ticks)>) -> Vec<Id> {
+    let plays = |clip: &Id| {
+        let start = time_in(reading.song, *clip, "at");
+        bars.is_none_or(|(from, to)| start < Some(to) && ends(reading, *clip) > Some(from))
+    };
+    let on_timeline = timeline(reading.song, track).into_iter();
+    let mut all: Vec<Id> = on_timeline.filter(plays).collect();
+    if bars.is_none() {
+        let grid = inside(reading.song, track, Kind::Clip);
+        all.extend(grid.filter(|clip| time_in(reading.song, *clip, "at").is_none()));
+    }
+    all
 }
 
 /// How a track's line begins: `Bass (t1): `, and `plays Answer from the grid since bar 13, by Juniper. ` if it does.
@@ -786,13 +936,21 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
     if !unused.is_empty() {
         lines.push(format!("Connected to nothing: {}", listed(&unused)));
     }
-    if !makes_sound(&lines) && track != Id::MAIN {
-        lines.push("Nothing on it makes a sound yet".into());
+    let silent = silent(reading, track, &lines);
+    lines.extend(silent.into_iter().map(String::from));
+    lines
+}
+
+/// Why nothing comes out of it, if it's for want of anything to hear. `sound` are its [`connections`].
+fn silent(reading: &Reading, track: Id, sound: &[String]) -> Vec<&'static str> {
+    let mut why = vec![];
+    if !makes_sound(sound) && track != Id::MAIN {
+        why.push("Nothing on it makes a sound yet");
     }
     if reading.waits_for_sound(track) {
-        lines.push("Nothing goes into it, so it's silent".into());
+        why.push("Nothing goes into it, so it's silent");
     }
-    lines
+    why
 }
 
 /// Whether these lines of [`connections`] have any sound in them.
