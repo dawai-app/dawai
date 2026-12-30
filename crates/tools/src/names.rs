@@ -25,7 +25,7 @@ const BEFORE_A_SLASH: [Kind; 2] = [Kind::Track, Kind::Sample];
 
 /// These mean something of their own in one tool or another, so an agent can't call anything by them that goes by its name
 /// alone. What's on a track is always written with its track, so there it's only [`ON_EVERY_TRACK`].
-const DAWAIS_WORDS: [(&str, &str); 14] = [
+const DAWAIS_WORDS: [(&str, &str); 15] = [
     ("song", "the whole song"),
     ("main", "the final mix"),
     ("in", "where sound comes into a track"),
@@ -35,6 +35,7 @@ const DAWAIS_WORDS: [(&str, &str); 14] = [
     ("samples", "all the song's samples"),
     ("players", "all the song's players"),
     ("waiting", "what's waiting to land"),
+    ("now", "what's going on in the song"),
     ("log", "the list of changes"),
     ("section", "a section of the song"),
     ("tempo", "the song's tempo"),
@@ -46,7 +47,7 @@ const DAWAIS_WORDS: [(&str, &str); 14] = [
 const ON_EVERY_TRACK: [&str; 2] = ["in", "out"];
 
 /// The words `at` takes besides names. Something in the song that's called one of these goes by its id.
-const WORDS: [&str; 5] = ["macros", "samples", "players", "waiting", "log"];
+const WORDS: [&str; 6] = ["macros", "samples", "players", "waiting", "now", "log"];
 
 /// Something in the song, and which part of it if the name said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
