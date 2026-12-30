@@ -17,8 +17,7 @@ const NOTHING: &str = "Nothing is written about this song yet. What the song its
 const AS_YOU_READ_IT: &str =
     "What's written about this song is as you last read it: look {\"at\": [\"song\"]} shows it.";
 
-const UNREAD: &str =
-    "There's text about this song that you haven't read as it is now: look {\"at\": [\"song\"]} shows it.";
+const UNREAD: &str = "There's text about this song that you haven't read as it is now: look {\"at\": [\"song\"]} shows it.";
 
 /// All that ends a line for whoever reads it. Some of these can't be in a song, but a text could otherwise begin a line that
 /// isn't marked.

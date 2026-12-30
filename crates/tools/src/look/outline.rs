@@ -198,12 +198,7 @@ pub fn now(
     let mut plays: Vec<String> = away
         .iter()
         .take(MOST_PLAYING)
-        .map(|line| {
-            shortened(
-                with_what_it_plays(reading, line.track).trim_end(),
-                ONE_LINE,
-            )
-        })
+        .map(|line| shortened(with_what_it_plays(reading, line.track).trim_end(), ONE_LINE))
         .collect();
     if away.len() > plays.len() {
         plays.push(format!(
@@ -285,9 +280,14 @@ pub fn outline(
         )
     };
     let longest_note = tracks.iter().map(|id| short_note(id).chars().count()).max();
-    let room_for_lines = LONGEST
-        .saturating_sub(start.chars().count() + 2 + longest_note.unwrap_or(0));
-    let size = |lines: &[String]| lines.iter().map(|line| line.chars().count() + 1).sum::<usize>();
+    let room_for_lines =
+        LONGEST.saturating_sub(start.chars().count() + 2 + longest_note.unwrap_or(0));
+    let size = |lines: &[String]| {
+        lines
+            .iter()
+            .map(|line| line.chars().count() + 1)
+            .sum::<usize>()
+    };
     let mut length = size(&short);
     if all_fit && length <= room_for_lines + 1 {
         // As many as fit stay as they were. Those that others haven't changed are the first to be shortened, from the end.
@@ -297,8 +297,9 @@ pub fn outline(
             .map(|id| track(reading, *id, false, bars))
             .collect();
         length = size(&lines);
-        let (theirs, others): (Vec<usize>, Vec<usize>) =
-            (0..tracks.len()).rev().partition(|n| changed.contains(&tracks[*n]));
+        let (theirs, others): (Vec<usize>, Vec<usize>) = (0..tracks.len())
+            .rev()
+            .partition(|n| changed.contains(&tracks[*n]));
         let mut first_short = tracks.len();
         for n in others.into_iter().chain(theirs) {
             if length <= room_for_lines + 1 {
@@ -370,7 +371,11 @@ fn short_track(reading: &Reading, id: Id, soloed: &[Id], bars: Option<(Ticks, Ti
             format!("{name} failed, and is switched off")
         });
     let sound = connections(reading, id);
-    for wrong in silent(reading, id, &sound).into_iter().map(String::from).chain(failed) {
+    for wrong in silent(reading, id, &sound)
+        .into_iter()
+        .map(String::from)
+        .chain(failed)
+    {
         line += ". ";
         line += &wrong;
     }
@@ -855,7 +860,8 @@ fn mix_parts(reading: &Reading, track: Id, short: bool) -> Vec<String> {
             // Its level is always worth saying.
             if words == "mute on" {
                 parts.push("muted".into());
-            } else if setting.id == "level" || !short && words != format!("{} {start}", setting.id) {
+            } else if setting.id == "level" || !short && words != format!("{} {start}", setting.id)
+            {
                 parts.push(words);
             }
         }

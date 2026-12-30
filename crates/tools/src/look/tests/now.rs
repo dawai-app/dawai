@@ -56,7 +56,13 @@ fn full_song() -> (Made, Vec<Id>) {
         made.joined(feed, arrives, "sound");
         let mut first = None;
         for nth in 0..4 {
-            let clip = made.clip(track, &format!("Part {nth}"), f64::from(nth) * 16.0, 16.0, 16.0);
+            let clip = made.clip(
+                track,
+                &format!("Part {nth}"),
+                f64::from(nth) * 16.0,
+                16.0,
+                16.0,
+            );
             made.note(clip, 0.0, 36);
             first.get_or_insert(clip);
         }
@@ -76,16 +82,22 @@ fn full_song() -> (Made, Vec<Id>) {
 /// The line a track begins with, and what's indented under it.
 fn said_of<'a>(reply: &'a str, name: &str) -> (&'a str, bool) {
     let start = format!("\n{name} (");
-    let at = reply.find(&start).unwrap_or_else(|| panic!("no {name}: {reply}"));
+    let at = reply
+        .find(&start)
+        .unwrap_or_else(|| panic!("no {name}: {reply}"));
     let mut lines = reply[at + 1..].lines();
     let first = lines.next().unwrap();
-    (first, lines.next().is_some_and(|next| next.starts_with("  ")))
+    (
+        first,
+        lines.next().is_some_and(|next| next.starts_with("  ")),
+    )
 }
 
 fn node_of(made: &Made, track: Id, name: &str) -> Id {
     let records = made.song().records();
     let mut all = records.of(Kind::Node).map(|(id, _)| id);
-    let found = all.find(|id| records.track_of(*id) == Some(track) && records.name(*id) == Some(name));
+    let found =
+        all.find(|id| records.track_of(*id) == Some(track) && records.name(*id) == Some(name));
     found.unwrap()
 }
 
@@ -111,7 +123,12 @@ fn a_track_that_someone_changed_keeps_its_lines_longest() {
     assert!(!said_of(&before, "Impacts").1, "{before}");
     assert!(said_of(&before, "Kick").1, "{before}");
     assert!(before.contains("Some tracks have a short line"), "{before}");
-    made.set(node_of(&made, last, "Warm drive"), "set.amount", 12.0, "Robin");
+    made.set(
+        node_of(&made, last, "Warm drive"),
+        "set.amount",
+        12.0,
+        "Robin",
+    );
     let after = read_song(&made, &mut seen, false, &[], None).unwrap();
     assert!(said_of(&after, "Impacts").1, "{after}");
 }
@@ -152,7 +169,10 @@ fn a_short_line_says_what_s_wrong() {
     }
     let (line, _) = said_of(&outline, "Empty");
     let empty = made.song().records().name(empty).unwrap();
-    assert!(line.contains("Nothing on it makes a sound yet"), "{empty}: {line}");
+    assert!(
+        line.contains("Nothing on it makes a sound yet"),
+        "{empty}: {line}"
+    );
 }
 
 /// What an agent writes over without knowing is what it was never shown.
@@ -185,10 +205,19 @@ fn now_has_what_s_going_on_and_counts_only_what_it_lists() {
     let now = desk.look(&["now"]);
     assert!(now.starts_with("Night Bus: 120 bpm"), "{now}");
     assert!(now.contains("\nNot playing."), "{now}");
-    assert!(now.contains("Changed by others since you last looked:"), "{now}");
+    assert!(
+        now.contains("Changed by others since you last looked:"),
+        "{now}"
+    );
     assert!(now.contains("which your next look goes on with"), "{now}");
     assert!(now.contains("look {\"at\": [\"song\"]} shows it"), "{now}");
-    for never in ["Slow and dark", "Macros:", "Sections:", "Sound: ", "level 0 dB"] {
+    for never in [
+        "Slow and dark",
+        "Macros:",
+        "Sections:",
+        "Sound: ",
+        "level 0 dB",
+    ] {
         assert!(!now.contains(never), "{never}: {now}");
     }
     let (me, song) = (who("me"), desk.song.made.song());
@@ -200,7 +229,10 @@ fn now_has_what_s_going_on_and_counts_only_what_it_lists() {
     }
     let song = desk.song.made.song();
     assert!(desk.seen.unseen(song, &me, level, "set.pan").is_none());
-    assert!(desk.look(&["now"]).contains("Nobody else has changed anything"));
+    assert!(
+        desk.look(&["now"])
+            .contains("Nobody else has changed anything")
+    );
 }
 
 #[test]
