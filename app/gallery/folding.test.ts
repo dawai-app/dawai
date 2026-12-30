@@ -90,6 +90,19 @@ test("a song with no name keeps its folds only while it's open, and takes them a
   assert.deepEqual(faults, []);
 });
 
+test("a lost connection leaves what's remembered", async () => {
+  const { page, faults } = await open();
+  await arrow(page, "Fold Filter").click();
+  await arrow(page, "Unfold Filter").waitFor();
+  const stored = () => page.evaluate(() => localStorage.getItem("dawai.folds"));
+  const before = await stored();
+  await pretend(page, (p) => p.cut(true));
+  await device(page, "Filter").waitFor({ state: "detached" });
+  await settled(page);
+  assert.equal(await stored(), before);
+  assert.deepEqual(faults, []);
+});
+
 test("a track with one device has no \"Fold all\"", async () => {
   const { page, faults } = await open();
   await arrow(page, "Fold Saw").waitFor();
