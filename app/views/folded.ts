@@ -1,11 +1,14 @@
 // Which devices are folded and which racks are open: for each song, remembered in this computer's browser storage, never in
-// the song. A song is told by its name, and its devices and racks by their ids.
+// the song. A song is told by its name, and its devices and racks by their ids. A song with no name of its own yet keeps
+// them only while it's open, or a new one would begin as the last was left.
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 const KEPT = "dawai.folds";
 /** By id: `true` for a device that's folded, and for a rack that's open. */
 export type Folds = Readonly<Record<string, boolean>>;
 const NONE: Folds = {};
+/** What a song is called until someone names it: see crates/song/src/records.rs. */
+const unnamed = (song: string) => !song || song === "Untitled";
 
 const watching = new Set<() => void>();
 const watch = (look: () => void) => {
@@ -35,7 +38,9 @@ function songs() {
 function write(all: Record<string, Folds>) {
   read = { text: read.text, songs: all };
   try {
-    localStorage.setItem(KEPT, (read.text = JSON.stringify(all)));
+    const text = JSON.stringify(Object.fromEntries(Object.entries(all).filter(([song]) => !unnamed(song))));
+    localStorage.setItem(KEPT, text);
+    read.text = text;
   } catch {}
   watching.forEach((look) => look());
 }
@@ -46,9 +51,15 @@ export function useFolds(song: string): [Folds, (by: Folds) => void] {
   return [folds, (by) => write({ ...songs(), [song]: { ...songs()[song], ...by } })];
 }
 
-/** A song that's given another name while it's open keeps its folds. */
+/** For the window, which begins afresh with each song: a song that's given another name while it's open keeps its folds, and
+ *  one without a name starts with none. */
 export function useRenamedFolds(song: string) {
   const was = useRef(song);
+  useLayoutEffect(() => {
+    if (!unnamed(was.current)) return;
+    const { [was.current]: before, ...others } = songs();
+    if (before) write(others);
+  }, []);
   useLayoutEffect(() => {
     const all = songs(), kept = all[was.current];
     if (was.current !== song && kept) {

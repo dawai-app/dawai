@@ -78,6 +78,18 @@ test("folded devices show their knobs while something is picked, and there's no 
   assert.deepEqual(faults, []);
 });
 
+test("a song with no name keeps its folds only while it's open, and takes them along to its name", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => p.by("a2", { set: "song", field: "name", now: "Untitled" }));
+  await arrow(page, "Fold Filter").click();
+  await arrow(page, "Unfold Filter").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("dawai.folds")), "{}");
+  await pretend(page, (p) => p.by("a2", { set: "song", field: "name", now: "Night drive" }));
+  await page.waitForFunction(() => localStorage.getItem("dawai.folds")?.includes("Night drive"));
+  await arrow(page, "Unfold Filter").waitFor();
+  assert.deepEqual(faults, []);
+});
+
 test("a track with one device has no \"Fold all\"", async () => {
   const { page, faults } = await open();
   await arrow(page, "Fold Saw").waitFor();
