@@ -95,9 +95,10 @@ pub fn reply(
     whole(shown)
 }
 
-/// What goes under the numbers if a line says where its track is.
+/// What goes under the numbers if a line says where its track is, or was.
 fn sides_means(all: &[Track]) -> &'static str {
-    let says = |track: &Track| track.side.is_some() && !track.numbers.silent;
+    let says =
+        |track: &Track| (track.side.is_some() || track.by_part.is_some()) && !track.numbers.silent;
     match all.iter().any(says) {
         true => side::MEANS_AFTER,
         false => "",

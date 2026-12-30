@@ -15,8 +15,9 @@ const QUIET: f64 = 0.001;
 /// more windows each place is taken over: up to this many.
 const SMOOTHED: f64 = 8.0;
 
-/// It moves if from the 5th to the 95th of 100 windows, in order of place, there are at least this many points of pan,
-const SPAN: f64 = 10.0;
+/// Places that are this many points of pan apart differ enough to be told. It moves if from the 5th to the 95th of 100
+/// windows, in order of place, there are at least this many,
+pub const SPAN: f64 = 10.0;
 /// and this many dB between left and right for each part that the two sides are unlike, but never more than the next. For
 /// one sound on both sides, any. A chorus or several detuned saws on a bass really do swing by up to 8 dB, and a room by
 /// half that: those aren't told, and neither is a wide sound whose pan moves less than that.

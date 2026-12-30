@@ -148,7 +148,6 @@ fn a_reverb_and_a_chorus_are_not_said_to_move_until_the_pan_does() {
     for moves in [", moves between ", ", goes from "] {
         assert!(!says.contains(moves), "{still}");
     }
-    assert!(!still.contains("Side by"), "{still}");
     edits(
         &mut desk,
         json!([

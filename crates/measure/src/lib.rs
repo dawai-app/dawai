@@ -38,7 +38,7 @@ pub use lately::LatelyMeter;
 pub use moment::loudest_moment;
 pub use note::{Falls, Moves, Note, NoteMeter, Pitch};
 pub use pieces::PieceMeter;
-pub use sides::{Side, SideMeter, Sides, Spot};
+pub use sides::{SPAN, Side, SideMeter, Sides, Spot};
 use std::fmt;
 pub use swings::{Often, Swing, SwingMeter, Swings};
 pub use timing::{Timing, TimingMeter};

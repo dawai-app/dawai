@@ -1,12 +1,12 @@
 //! Where a track is between left and right, in words. Left and right are written as the window writes a pan.
 use super::say;
 use crate::places::Bars;
-use measure::{Often, Side, Sides, Spot};
+use measure::{Often, SPAN, Side, Sides, Spot};
 use song::Records;
 use time::Ticks;
 
 /// Said under the numbers when a line says where a track is.
-pub const MEANS_AFTER: &str = " Left and right are as `pan` counts them. Movement faster than about 5 times a second doesn't show.";
+pub const MEANS_AFTER: &str = " Left and right are as `pan` counts them. Movement faster than about 5 times a second, or once a second in a wide sound, doesn't show.";
 
 /// The most places that are told.
 const MOST_PLACES: i64 = 16;
@@ -95,13 +95,28 @@ pub fn parts(records: &Records, bars: &Bars, to: Ticks, (first, last): (i64, i64
     }
 }
 
-/// `Side by beat: 17|1 60 % left, 17|2 20 % left`, for one that moves.
+/// `Side by beat: 17|1 60 % left, 17|2 20 % left`, if the parts differ. Also for one that isn't said to move: these are
+/// only numbers, and an agent sees its pan in them.
 pub fn by_part(parts: &Parts, sides: &Sides) -> Option<String> {
-    if matches!(sides.side(), None | Some(Side::Sits(_))) {
+    let spots = parts.parts.iter();
+    let spots: Vec<(&str, Spot)> = spots
+        .map(|(name, from, to)| (&name[..], sides.spot(*from, *to)))
+        .collect();
+    let pans = spots.iter().flat_map(|(_, spot)| match *spot {
+        Spot::Silent => [None, None],
+        Spot::At(pan) => [Some(pan), None],
+        Spot::From(from, to) => [Some(from), Some(to)],
+    });
+    let (least, most) = pans
+        .flatten()
+        .fold((f64::MAX, f64::MIN), |(least, most), pan| {
+            (least.min(pan), most.max(pan))
+        });
+    if most - least < SPAN {
         return None;
     }
-    let each = parts.parts.iter().map(|(name, from, to)| {
-        let spot = match sides.spot(*from, *to) {
+    let each = spots.iter().map(|(name, spot)| {
+        let spot = match *spot {
             Spot::Silent => "silent".into(),
             Spot::At(pan) => at(pan),
             Spot::From(from, to) => format!("{} to {}", at(from), at(to)),
@@ -141,6 +156,34 @@ mod tests {
         let (each, named) = of(1, 33);
         assert_eq!((&each[..], named.len()), ("3 bars", 11));
         assert_eq!((&named[0][..], &named[10][..]), ("1-3", "31-33"));
+    }
+
+    #[test]
+    fn the_parts_are_told_when_they_differ_also_of_one_that_isnt_said_to_move() {
+        // Two unrelated tones, one on each side, and the right one a little quieter in the second second.
+        let sides = |quieter: f64| {
+            let sound: Vec<[f32; 2]> = (0..96_000)
+                .map(|i| {
+                    let t = f64::from(i) / 48_000.0;
+                    let right = if t < 1.0 { 0.5 } else { 0.5 * quieter };
+                    let [left, right] = [(440.0, 0.5), (600.0, right)]
+                        .map(|(hz, loud)| loud * (std::f64::consts::TAU * hz * t).sin());
+                    [left as f32, right as f32]
+                })
+                .collect();
+            let mut meter = measure::SideMeter::new(48_000).unwrap();
+            meter.add(&sound);
+            meter.finish()
+        };
+        let parts = Parts {
+            each: "beat".into(),
+            parts: vec![("1|1".into(), 0.0, 1.0), ("1|2".into(), 1.0, 2.0)],
+        };
+        let uneven = sides(0.85);
+        assert!(matches!(uneven.side(), None | Some(Side::Sits(_))));
+        let says = by_part(&parts, &uneven).unwrap();
+        assert_eq!(says, "Side by beat: 1|1 the middle, 1|2 35 % left");
+        assert_eq!(by_part(&parts, &sides(1.0)), None);
     }
 
     #[test]

@@ -33,7 +33,7 @@ One track by itself also gets `moves`: how far each of the six ranges of `balanc
 
 hear {"me": "your name", "what": ["bass"], "note": "C2 16"}
 
-A track's line also says where it sits if that isn't the middle, and if it moves from side to side, from where to where and how often. Name one track that moves in `what`, with `bars`, and `Side by beat` says where it is at each beat, or at each bar if there are many.
+A track's line also says where it sits if that isn't the middle, and if it moves from side to side, from where to where and how often. On a wide sound a small move isn't called one: name the track by itself to see the numbers. With one track in `what` and `bars`, `Side by beat` says where it is at each beat, or bar, if those differ.
 
 Over bars, the track's line also says if it gets clearly brighter or duller from the first to the last, such as when a filter opens. If it doesn't say so, that isn't proof: with a tune that climbs, it can't tell. Then measure the first and the last bar by themselves, with `"bars": "1"` and `"bars": "8"`.
 
