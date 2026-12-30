@@ -21,7 +21,7 @@
 .clips-master .mx-master > .mx-devices { grid-area: 2 / 2 / 4 / 3; }
 /* A level's value stands in a box only while it's moved: the bar at the bottom says it to whoever points or has the keyboard
    there. It stands clear of the buttons: at the foot of a track's level, and on Master's above its loudness. */
-.clips .strip .level.up:not(.turning) .bubble, .clips-master .level.up:not(.turning) .bubble { visibility: hidden; }
+.clips .strip .level.up:not(.turning) .bubble, .clips-master .level.up:not(.turning) .bubble { display: none; }
 .clips .strip .level.up { anchor-name: --foot; anchor-scope: --handle, --foot; }
 .clips .strip .level.up .bubble { position-anchor: --foot; position-area: inline-end span-block-start; max-width: 76px; }
 .clips-master .level.up { anchor-name: --foot; anchor-scope: --handle, --foot; }
