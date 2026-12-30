@@ -16,8 +16,7 @@ fn lines(made: &Made, tracks: &[(Id, &str)], first: i64, last: i64) -> (Vec<Stri
     let records = made.song().records();
     let names = Names::new(records);
     let cut = stretches(
-        records,
-        names.bars(),
+        &names,
         tracks,
         false,
         (bar(first), bar(last + 1)),

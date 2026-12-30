@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-30
 
+- An agent's `hear` along the bars names only the tracks that can be heard there. ([#2144](https://github.com/dawai-app/dawai/pull/2144))
+- An agent's `look` gives the notes of identical clips once, and says whose notes each copy has. ([#2145](https://github.com/dawai-app/dawai/pull/2145))
 - For building dawai: the notes builders found out now sit in the AGENTS.md of the folder they're about. Words only. ([#2130](https://github.com/dawai-app/dawai/pull/2130))
 - For building dawai: the page does less work while a song plays, since hidden value bubbles aren't laid out. Nothing should look different. ([#2131](https://github.com/dawai-app/dawai/pull/2131))
 - What's coming up stops at the song's end: the next 8 bars stop there, and a change set for after the end says so, both in the window and to agents. ([#2128](https://github.com/dawai-app/dawai/pull/2128))

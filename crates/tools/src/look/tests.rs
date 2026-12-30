@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 mod everything;
 mod keeps_up;
+mod same_notes;
 #[cfg(debug_assertions)]
 mod stays_fast;
 mod still_heard;
@@ -805,16 +806,17 @@ fn large(tracks: usize, clips: usize, notes: usize) -> Made {
         let id = made.track(&format!("Track {track}"), track as f64);
         made.bass(id);
         let mut steps = vec![];
-        for clip in 0..clips {
+        for nth in 0..clips {
             let long = 32.0;
-            let clip = made.clip(id, &format!("Part {clip}"), clip as f64 * long, long, long);
+            let clip = made.clip(id, &format!("Part {nth}"), nth as f64 * long, long, long);
             for note in 0..notes {
                 let id = made.stage.make_steps(|song| song.new_id(Kind::Note));
                 let at = note as f64 * long / notes as f64;
                 let fields = [
                     ("in", clip.into()),
                     ("at", quarters(at)),
-                    ("pitch", (36 + note as i64 % 24).into()),
+                    // Each clip has notes of its own: the same ones would stand in a reply once.
+                    ("pitch", (36 + (note + nth) as i64 % 24).into()),
                     ("len", quarters(0.25)),
                     ("vel", 96i64.into()),
                 ];
