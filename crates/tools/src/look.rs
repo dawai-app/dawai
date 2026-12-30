@@ -274,6 +274,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             }
         }
     }
+    page::once(&mut blocks);
     let is_asked = blocks.iter().any(|block| block.shows.contains(&Id::SONG));
     let about = written::for_look(room, me, seen, asked.is_first, (is_asked, false));
     let news = asked
