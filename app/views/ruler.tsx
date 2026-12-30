@@ -2,7 +2,7 @@
 // tempo and signature (marks.tsx), the playhead and the way back to it.
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { Button, Drawing, colours, drawPlayhead, hintOn, letters, useMenu, type Area, type BarStart, type MenuItem } from "../look/index.ts";
-import { SECTIONS, drawBand, useBand } from "./band.ts";
+import { LOOP_EDGE, SECTIONS, drawBand, useBand } from "./band.ts";
 import { barAt, beatFrom, startOf } from "./bars.ts";
 import { cutAt, drawEndLine, endItems } from "./end.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
@@ -52,8 +52,6 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline; picke
   );
 }
 
-const STRIP = 48; // pixels: `.ruler-strip` in song.css
-
 /** Click a bar to go to its start, or use the keys: a bar, a beat with Shift, or a section at a time. Drag along the numbers and
  *  those bars go round. */
 function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now: Now; act: Act; line: Timeline; strip: RefObject<HTMLDivElement | null>; covers: RefObject<number>; names: RefObject<Area[]> }) {
@@ -70,6 +68,11 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
   // The song ends at the start of the bar that was pressed, or by keyboard the playhead's.
   items.push(...endItems(song, act, startOf(song, barAt(song, Math.max(0, menuAt.current ?? now.beat())))));
   const { props, menu } = useMenu("The ruler", items);
+  /** A loop that's on, or one being dragged, starts right at the marker: its bright edge is there, and the flag stands beside it. */
+  const edgeAt = () => {
+    const band = draft.current ?? (loop?.now?.on ? loop.now : undefined);
+    return band && song.playMarker !== undefined && !awayFrom(song.playMarker, band.from) ? LOOP_EDGE : 0;
+  };
   return (<>
     <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}${inside ? ", in the loop" : ""}${awayFrom(song.playMarker, now.beat()) ? `, Play starts at bar ${barAt(song, song.playMarker!)}` : ""}`}
       onPointerDown={start} {...props}
@@ -104,14 +107,17 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
         act.seek(there);
         line.reveal(there);
       }}>
-      <Drawing moves={() => [now.beat(), song.playMarker, covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, draft.current)} />
+      <Drawing moves={() => [now.beat(), covers.current, names.current, draft.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, names.current, draft.current)} />
+    </div>
+    {/* The play marker's flag, over the playhead, which often stands right there. A layer of its own: it reaches further down than the ruler, and takes no presses. */}
+    <div className="ruler-flag">
+      <Drawing moves={() => [song.playMarker, edgeAt(), ...line.moves()]} draw={(c, _, h) => drawMarkerFlag(c, line, h, song.playMarker, edgeAt())} />
     </div>
     {menu}
   </>);
 }
 
-function drawRuler(c: CanvasRenderingContext2D, w: number, tall: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], draft?: Band) {
-  const h = Math.min(tall, STRIP); // the canvas goes a little further down, for the play marker's flag only
+function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, names: readonly Area[], draft?: Band) {
   const { now, waiting } = song.loop ?? {}, bright = draft ?? (now?.on ? now : undefined);
   if (now && !draft) drawBand(c, h, line, now, now.on ? "on" : "off");
   if (waiting && !draft) drawBand(c, h, line, waiting, "waiting");
@@ -120,7 +126,6 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, tall: number, song: S
   const numbers = drawNumbers(c, w, line, SECTIONS + 14, line.bars(), covers, (b) => !!bright && b.at >= bright.from && b.at < bright.to);
   // Out of view, it waits at the edge.
   drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, [...names, ...numbers]);
-  drawMarkerFlag(c, line, tall, song.playMarker); // over the playhead, which often stands right there
 }
 
 /** The numbers of those bars, with their feet at `y`: as many as there's room for. `bright`: those that aren't dim. Gives

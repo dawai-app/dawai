@@ -5,7 +5,7 @@ import type { Stretch } from "./timeline.ts";
 
 export const MARKER_HINT = "Play starts here.";
 /** The flag, in pixels: how wide, and how far up from the foot it stands. */
-const WIDE = 8, TALL = 9, BELOW = 4; // `BELOW`: of it, how much is under the ruler's strip
+const WIDE = 8, TALL = 11, BELOW = 4; // `BELOW`: of it, how much is under the ruler's strip
 
 /** The playhead is somewhere else than where Play begins. */
 export const awayFrom = (marker: number | undefined, beat: number) => marker !== undefined && Math.abs(beat - marker) > 0.001;
@@ -14,10 +14,11 @@ export const awayFrom = (marker: number | undefined, beat: number) => marker !==
 export const onFlag = (line: Stretch, marker: number | undefined, x: number, up: number) => {
   if (marker === undefined) return false;
   const from = x - line.x(marker);
-  return from >= -3 && from <= WIDE + 2 && up >= -BELOW && up <= TALL - BELOW + 3;
+  return from >= -3 && from <= WIDE + 6 && up >= 0 && up <= TALL - BELOW + 3;
 };
 
-export function drawMarkerFlag(c: CanvasRenderingContext2D, line: Stretch, h: number, marker: number | undefined) {
+/** `beside`: how far right of the pole the flag begins, where something bright stands at the marker. */
+export function drawMarkerFlag(c: CanvasRenderingContext2D, line: Stretch, h: number, marker: number | undefined, beside = 0) {
   if (marker === undefined) return;
   const x = Math.round(line.x(marker)), top = h - TALL;
   c.save();
@@ -26,11 +27,12 @@ export function drawMarkerFlag(c: CanvasRenderingContext2D, line: Stretch, h: nu
   c.fillRect(x, top, 1, TALL);
   // Swallow-tailed.
   c.beginPath();
-  c.moveTo(x, top);
-  c.lineTo(x + WIDE, top);
-  c.lineTo(x + WIDE - 3, top + 3);
-  c.lineTo(x + WIDE, top + 6);
-  c.lineTo(x, top + 6);
+  const at = x + beside;
+  c.moveTo(at, top);
+  c.lineTo(at + WIDE, top);
+  c.lineTo(at + WIDE - 3, top + 3);
+  c.lineTo(at + WIDE, top + 6);
+  c.lineTo(at, top + 6);
   c.fill();
   c.restore();
 }
