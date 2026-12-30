@@ -22,7 +22,7 @@
 - **When the stage makes something itself** as soon as the answer changes, try it in a pause: cancel while paused, then Play. `Stage::play` doesn't `settle`.
 - **When a mend lets the search in `src/landing.rs` find more,** ask whether `Together` itself forbids the new group.
 - **Keep's walk goes back only for a newer track or course** (`src/keep/heard.rs`): what else it notes by tick, `says` too, can keep a too-late one.
-- **Random sessions that stop on main too:** 1186, 3647, 4122 and 7115 (#1488), 7013 and 7465 (#2114), 5159 and 7144 (#2118). In `tests/moments.rs`, `--include-ignored` needs `--skip a_clip_that_comes_back_waits` (#1290).
+- **Random sessions that stop on main too** are on the tickets: #1488, #2114, #2118. In `tests/moments.rs`, `--include-ignored` needs `--skip a_clip_that_comes_back_waits` (#1290).
 - **A new random edit gets its own dice,** as `swaps` has, and a step that moves bars calls `follows_the_bars`. What `many_sessions` must see has to turn up in the queue's own sessions: run `checks/full/stage-random-sessions` first.
 - **Made-up nodes never begin a ramp:** a test with ramps uses `translator::nodes()`.
 - **What's due on tick T has happened once T was played:** look at T + 1.

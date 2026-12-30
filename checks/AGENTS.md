@@ -61,4 +61,3 @@
 - **What only runs on a Mac** goes in a run of its own, with `runs-on: macos-26`. When no Mac is free, GitHub cancels it after 15 minutes without a log, so put a Linux job beside it if that tells you something.
 - **A Node script with Playwright ignores the TERM of `timeout`:** use `timeout -s KILL`, and `"ignore"` for dawai's errors.
 - **A planted fault that doesn't compile proves nothing:** read the log. In a Rust test use `recv_timeout`, since `recv` hangs on one.
-- **Random sessions, to list all that stop:** run each seed by itself, with a `timeout`.
