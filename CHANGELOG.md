@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-30
 
+- Play begins at a play marker that you set, and Pause stops the song. The marker is shared with everyone who has the song open. ([#2119](https://github.com/dawai-app/dawai/pull/2119))
 - A loop that's on stays on until you turn it off, also when the song is outside it. Jump, Play and Pause work anywhere and leave the loop on. ([#2116](https://github.com/dawai-app/dawai/pull/2116))
 
 ## 2026-12-29
