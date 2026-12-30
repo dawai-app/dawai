@@ -133,3 +133,12 @@
 .shape .says > .on { color: var(--ink); }
 .shape .says.names > :not(.on) b { display: none; }
 .shape .says.crowded > :not(.on) { visibility: hidden; }
+/* Draft #2135: a device can be folded, and its knobs stand in two rows at most. */
+.node.switched.folds { grid-template-columns: minmax(0, 1fr) auto auto; }
+.node.switched.folds > .node-fold { grid-column: 2; grid-row: 1; align-self: start; display: grid; place-items: center; width: 24px; min-height: 24px; height: 24px; margin: 4px 0 0; padding: 0; background: none; border-radius: 3px; color: var(--dim); }
+.node.switched > :is(.node-fold, .node-switch) { grid-column: auto; }
+.node-fold .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.node .knobs { max-width: none; display: grid; grid-template-columns: repeat(var(--cols, 3), auto); justify-content: start; }
+.node .knobs > .device-picture { grid-column: 1 / -1; }
+.node.shut .knobs { grid-template-columns: minmax(0, 1fr); }
+.node.shut .knobs > .device-picture { margin-bottom: 0; }

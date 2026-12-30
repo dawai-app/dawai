@@ -1,0 +1,7 @@
+/* The low graph: see low.tsx. Its devices are the large graph's: only the room round them is less. */
+.graph-low { display: contents; }
+.graph-low .lane { border-radius: 0; }
+/* 16 at the top: a cable that passes boxes runs that high above them. */
+.graph-low .patch .inner { padding: 16px 12px 8px; }
+.graph-low .patch > .no-sound ~ .inner { min-height: 0; }
+.graph-low .box-panel > p { margin: 6px 0 0; }

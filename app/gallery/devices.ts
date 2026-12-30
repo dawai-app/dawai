@@ -76,3 +76,27 @@ export function pictured() {
   track("Strings", 9, [["pluck"], ["grains"], ["stutter"]]);
   return { song: w.song, bass, filter: made.filter!, drive: made.drive! };
 }
+
+/** Draft for #2135, never merged: a made-up song with one busy track. */
+export function busy() {
+  const w = new Writing(), eight = [0, 1, 2, 3, 4, 5, 6, 7], main = (t: Id) => w.cable(t, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  w.add("section", "s", { at: 0, name: "Intro" }); w.add("section", "s", { at: 32, name: "Drop" }); w.add("section", "s", { at: 96, name: "Break" });
+  const rows = [1, 2, 3].map((order) => w.add("row", "r", { name: `Row ${order}`, order }));
+  const chain = (t: { track: Id; mute: Id }, all: [is: string, set?: object, name?: string][]) => {
+    const made = all.map(([is, set, name]) => w.node(t.track, is, { name: name ?? DEVICES.find((d) => d.id === is)!.name, ...(set && { set }) }));
+    [...made, t.mute].reduce((a, b) => (w.cable(a, b), b)); main(t.track); return made;
+  };
+  const drums = w.track("Drums", 1); chain(drums, [["kick"], ["compressor"], ["limiter"]]);
+  const beat = [...eight.map((i): [number, number] => [i, 36]), ...eight.map((i): [number, number] => [i + 0.5, 42]), [1, 38], [3, 38], [5, 38], [7, 38]] as [number, number][];
+  w.clip(drums.track, "Four floor", { row: rows[0], loop: 8 }, beat); w.clip(drums.track, "Four floor", { at: 0, for: 96, loop: 8 }, beat);
+  const bass = w.track("Bass", 3);
+  const [, filter] = chain(bass, [["saw", { copies: 3, detune: 0.4 }], ["filter", { cutoff: 700, resonance: 55 }], ["eq", { low: 6, low_mid: -8, high_mid: 5, high: -6 }], ["drive", { amount: 18 }], ["compressor", { threshold: -24, ratio: 6 }], ["echo", { mix: 25 }], ["room"]]);
+  const lfo = w.node(bass.track, "lfo", { name: "LFO", set: { depth: 70 } }); w.cable(lfo, filter!, "cutoff", { amount: 12 });
+  const low = [0.5, 1.5, 2.75, 4.5, 5.5, 7.25, 8.5, 9.5, 10.75, 12.5, 13.5, 15.25].map((at, i): [number, number] => [at, 36 + [0, 0, 3, 0, 0, -2, 0, 0, 5, 3, 0, -2][i]!]);
+  w.clip(bass.track, "Answer", { row: rows[0] }, low); w.clip(bass.track, "Reply", { row: rows[1], loop: 8 }, low.filter(([at]) => at < 8)); w.clip(bass.track, "Answer", { at: 32, for: 64 }, low);
+  const chords = w.track("Chords", 5); chain(chords, [["tone"], ["chorus"]]);
+  const four = [0, 4, 8, 12].flatMap((at) => [48, 51, 55].map((p): [number, number] => [at, p + (at % 8 ? -2 : 0)]));
+  w.clip(chords.track, "Four chords", { row: rows[1] }, four); w.clip(chords.track, "Four chords", { at: 32, for: 96 }, four);
+  return { song: w.song, bass: bass.track };
+}

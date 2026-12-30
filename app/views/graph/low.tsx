@@ -3,6 +3,7 @@
 import { Sound } from "../tabs/sound.tsx";
 import type { TabPart } from "../slot.ts";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
+import { Pictured } from "./picture.tsx";
 import { heard } from "./wholeplaces.ts";
 import "./low.css";
 import "./picture.css";
@@ -12,7 +13,7 @@ export function LowGraph(p: TabPart) {
   return (
     <div className="graph-low" data-quiet={!heard(song, track, now.beat()) || undefined}>
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
-        <Sound {...p} />
+        <Pictured value><Sound {...p} /></Pictured>
       </EndOfGraph>
     </div>
   );

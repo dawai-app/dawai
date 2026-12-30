@@ -6,7 +6,7 @@ import { AddPanel } from "../addnode.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { acrossBoxes, boxMenu, useBoxActs } from "../boxmenu.ts";
 import { useTaking } from "../taking.tsx";
-import type { Kept } from "../kept.ts";
+import { useKept, type Kept } from "../kept.ts";
 import { useChangeTo } from "../changeto.tsx";
 import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, withWhat, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
@@ -47,8 +47,9 @@ function useUnheld<T>(now: T): [T, (e: PointerEvent) => void] {
 /** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
+const NOFOLD = {};
 export function Patch({ song, track, act, box: chosen, back, shows, take, onBox, barEnd, placed, onPlaced, onMoved, kept }: { kept: Kept; placed: Placed; onPlaced: (to: Placed) => void; onMoved: (to: string, box: string) => void; barEnd?: Element | null; song: Song; track: Channel; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean, choosing?: boolean) => void }) {
-  const connects = useConnects(), end = useContext(EndOfGraph), pictured = useContext(Pictured);
+  const connects = useConnects(), end = useContext(EndOfGraph), pictured = useContext(Pictured), [shut, setShut] = useKept<Readonly<Record<string, boolean>>>(kept, "folded", NOFOLD), isOpen = (n: Node) => !shut[n.id] || connects.picking !== undefined;
   // To pick a knob, the knobs have to be there.
   const far = useFar() && connects.picking === undefined && !connects.sending, lane = useRef<HTMLDivElement>(null);
   useWheelZoom(lane);
@@ -61,7 +62,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   const [renamingRack, renameRack] = useState<string>(), addKnob = useAddKnob(song, act, (id) => opens.fold(id, true));
   usePickingRack([...racks.values()], opens.open, opens.fold);
   const foldedIn = (n?: Node) => (n?.rack !== undefined && racks.has(n.rack) && !opens.open(n.rack) ? n.rack : undefined);
-  const folds = [...racks].map(([id, rack]) => `${id} ${opens.open(id)} ${rack.off}`).join(); // the cables are drawn by these
+  const folds = [...racks].map(([id, rack]) => `${id} ${opens.open(id)} ${rack.off}`).join() + JSON.stringify(shut); // the cables are drawn by these
   // Devices selected to be grouped into a rack. A new rack is open and chosen, and the keyboard goes to it.
   const grouping = useGrouping(act, track, chosen, box, (rack) => { opens.fold(rack, true); onBox(rack); setGrouped(rack); }), [grouped, setGrouped] = useState<string>();
   useLayoutEffect(() => {
@@ -201,7 +202,8 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
     e.preventDefault();
     add();
   };
-  const plusButton = adds && <span ref={plus}><Button small keys="A" onPress={add}>+ Add</Button></span>;
+  const foldable = [...track.nodes, ...track.controls].filter((n) => n.settings.length && !n.holds), allShut = foldable.length > 0 && foldable.every((n) => shut[n.id]);
+  const plusButton = adds && <><span ref={plus}><Button small keys="A" onPress={add}>+ Add</Button></span>{foldable.length > 1 && !far && <Button small onPress={() => setShut(allShut ? {} : Object.fromEntries(foldable.map((n) => [n.id, true])))}>{allShut ? "Unfold all" : "Fold all"}</Button>}</>;
   const target = [...track.nodes, ...track.controls].find((n) => n.id === chosen), hidden = foldedIn(target), showed = useRef(0);
   // What was chosen from outside is in a folded rack: that opens, and then it's shown.
   useLayoutEffect(() => { if (shows && hidden) opens.fold(hidden, true); }, [shows]);
@@ -236,7 +238,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const node = (control ? track.controls : track.nodes)[n]!, { id, settings, holds } = node; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
     s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" select={`knob:${id} ${s.id}`} name={s.name} value={s.value} start={s.start} round={s.round} at={s.at} cabled={s.cabled} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} changed={song.justSet?.get(`${id} ${s.id}`)} menu={node.is === "macro" ? macroMenu(node as Control) : connects.menu({ box: id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />])); };
-  const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => !far && here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{here}</PickIn>;
+  const marked = (node: Node, control: boolean, here: ReturnType<typeof knobs>) => !far && here.length > 0 && <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}>{pictured && <Picture node={node} />}{isOpen(node) && here}</PickIn>;
   const swaps = useChangeTo(song, track, act, box, (id) => onBox(id)), taking = useTaking(song, track.id, act, box);
   /** A node's menu, and its name's field while that's being typed. */
   const does = (n: Node, more: { control?: boolean; open?: () => void; connect?: () => void }) => ({
@@ -246,7 +248,7 @@ export function Patch({ song, track, act, box: chosen, back, shows, take, onBox,
   /** The name of the Notes box that a box is in. */
   const boxName = (id?: string) => track.nodes.find((n) => n.id === id)?.name;
   /** The On switch at a device's top. Zoomed out there's none, as on a rack, and a failed one is restarted, not switched. */
-  const switches = (n: Node) => (far || failed(n.state) ? {} : { on: !n.off, onSwitch: () => run(n.id, "switch") });
+  const switches = (n: Node) => (far || failed(n.state) ? {} : { ...(n.settings.length && !n.holds && { cols: n.settings.length, open: isOpen(n), onFold: () => setShut({ ...shut, [n.id]: isOpen(n) }) }), on: !n.off, onSwitch: () => run(n.id, "switch") });
   const control = (k: Control, c: number) => <Fragment key={k.id}><div data-part="control" data-box-id={k.id} style={placed[k.id] && { translate: `${placed[k.id]!.x}px ${placed[k.id]!.y}px` }}>{!far && <Ring from={k.id} />}<Box {...does(k, { control: true, open: () => onBox(k.id, true), connect: () => connects.start(k.id) })} name={k.name} what={k.what} hint={far ? withWhat(k) : undefined} within={boxName(k.inside ?? (k.moves && track.nodes[k.moves.node]?.inside))} coming={track.coming?.boxes.get(k.id)} state={k.moves ? undefined : k.state} selected={selected(k.id)} onPress={() => onBox(k.id)} onOpen={() => onBox(k.id, true)} {...switches(k)}>{marked(k, true, knobs(c, true))}</Box></div>{k.hears && <Listens song={song} node={k} act={act} />}</Fragment>;
   /** The labels of the cables that go back into one of the nodes, but for those from its own folded rack. */
   const returns = (n: Node, i: number) => rounds.filter((g) => g.to === i && (foldedIn(n) === undefined || foldedIn(track.nodes[g.from]) !== foldedIn(n))).map((g) => { const from = track.nodes[g.from]!; return (
