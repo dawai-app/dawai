@@ -1217,6 +1217,10 @@ impl Session {
             let Some(old) = old.filter(|_| self.asked.contains(&line.number)) else {
                 continue;
             };
+            // How many bars it had to go isn't said of one that the song ended before.
+            if is_after_the_end(old) {
+                continue;
+            }
             let bars = old.lands.map_or(1, |at| before.bars_to_go(at.running));
             let sound = self.stage.sound();
             // A bar that went by while a recording loaded became the next bar, and stays that.
