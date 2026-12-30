@@ -36,3 +36,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **Compare what a screen reader gets with what's drawn,** above all in 7/8.
 - **What's read through `useSyncExternalStore` can flicker** when the object it watches is replaced.
 - **Don't key what can be held by its place in a list:** when an agent removes one, a held knob turns another.
+- **A cable that dawai sends to a track has no `into`,** but one that `link/pretend.ts` makes does: `w.into === "sound"` passes the screen tests and is wrong for real. Write `(w.into ?? "sound")`. And several cables can go into one device.
+- **The window begins afresh with each song** (`key={known.songs}`), and its layout effects run before those of `link/live.tsx`. What `Live` keeps from song to song goes by the song's number, or it meets the new song's data first.
+- **An effect never returns what `scrollIntoView` or another `scroll…` gives:** newer Chrome gives a promise, and the window goes blank. `tsc` doesn't see it.
+- **A join with main without a clash can still break a screen,** such as the same React key twice: run its tests again.

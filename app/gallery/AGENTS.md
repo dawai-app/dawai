@@ -3,7 +3,7 @@
 - **How:** a throwaway script, never committed, that uses `openGallery()` and `settled()` from `open.ts`. With no browser, run the real parts in jsdom, installed outside the repository.
 - **What to try:** focus after a button goes away; Escape or the right button during a drag; a release that never comes; the page scrolling, or an agent moving things, under a drag; a graphics chip that starts again.
 - **After Chrome scrolls by itself,** `settled` waits 2 seconds. Wait for the event and a few frames instead, as `scroller` in `slots.test.ts` does.
-- **A drag or an arrow key on a knob** sends `turn` and then `let_go`, not `edit`: look in `pretend.changes`, and wait with `answered(page)`, as in `pretend.test.ts`.
+- **A drag or an arrow key on a knob** sends `turn` and then `let_go`, not `edit`, and a quick key only `let_go`. So compare which settings were touched, not how many messages: look in `pretend.changes`, and wait with `answered(page)`, as in `pretend.test.ts`.
 - **`openGallery().open` adds `?still`,** so nothing moves. For real playing, open the gallery's `url` without it.
 - **`?pretend=` pages change after opening:** wait for their words.
 - **`./check quick` runs no screen tests.**
@@ -19,8 +19,15 @@
 - **The window on the real program:** `npm run window`, hand out `dist/window/`, and start dawai with `--first-song --stepped --window-page <address>`, with no slash at the end. Write `{"do":"go on","samples":1584}` to its input every 33 ms: each answer's `loudest` shows whether there was sound. First song has no automation, and its Chord and Echo tracks are silent in the first bars. Without a build, take dawai from a draft release `rehearsal-<commit>` (`gh release download`).
 - **Trying Undo on a knob:** each arrow or PageUp press is its own edit, so drag once. A refusal line quotes other rows' titles, so press Cancel by its full name, `Cancel: <title>`.
 - **Make a scrolling box lower and drag back near its top:** the browser can move it.
-- **`problems(page)` can scroll the page,** so measure a box again after it. It can't read a state such as "Off" on the selected track's row, whose `::after` mark is in the way. axe skips single letters.
+- **`problems(page)` can scroll the page and its lists,** so measure a box again after it, and set `scrollTop` yourself. It can't read a state such as "Off" on the selected track's row, whose `::after` mark is in the way. axe skips single letters.
 - **The pretend song can hide what `app/link/shown.ts` does to a real one:** try a change to the Sound tab on a real dawai too.
 - **The Song, Clips and Sound switch** has `role=tab`.
 - **After "Whole song" on First song the ruler is 72 bars wide,** and a click goes to the bar clicked, so click a beat past the line.
 - **To select bars by dragging,** start on an empty bar, not on a clip.
+- **A test that fails now and then is mostly too early,** not the window too late. Set `p.delay` in `pretend.tsx` to 1500 on a throwaway branch to see it, and mend it with `answered(page)`.
+- **After a change to the top bar's width or layout,** run `views.test.ts` and the bar's tests many times: old ones can begin to fail now and then.
+- **In the note editor** a click or a key also sends `try_note` and `let_go_note`. After moves with the keyboard, measure again where to click.
+- **The pretend dawai** answers edits of notes and racks for real only with `pretend.acts`, and can undo a `set` fact only if it has its `was`. `pretend.by` takes no steps with `do`.
+- **A notice that passes** goes by itself: press its Undo at once.
+- **A gallery scene on the real dawai:** `<Live as={…}>` in `window/main.tsx`, on a throwaway branch.
+- **A sound file in the real window:** drop one that the page made on `section[data-drop-track] .lane-of`. To try a missing one, delete `samples` in the song's folder and start again.

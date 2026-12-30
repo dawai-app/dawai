@@ -15,3 +15,4 @@ The Mac app: Electron with our page and our program inside. It starts the progra
 - **Licences** in About are written while it's made, by `checks/full/licences --to`. **The icon** is `icon.svg`, the chief designer's; `icon.png` is the same at 1024.
 - **To press things in it by a script:** open it with `--args --remote-debugging-port=<port>` and use Playwright's `chromium.connectOverCDP`.
 - **A new Electron** is a new version in `app/package.json`. Its sum comes with its npm package.
+- **The real app on GitHub's Linux:** run Electron's `install.js`, put dawai beside it as `dawai-program`, and give it a folder with `main.js`, `window/`, `package.json` and `start.json`. Start it under `xvfb-run` with Playwright's `_electron`.

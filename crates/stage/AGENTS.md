@@ -16,9 +16,14 @@
 - **Prove a new stage action in `tests/sessions.rs`:** try it on `Stage::clone(&*self.stage)` with `self.dice.clone()`, so the sessions stay what they were, then play on until nothing waits (see `all_agents_stop_elsewhere`). In release, with `STAGE_SEED` and `STAGE_SESSIONS`.
 - **An item's `person` flag is false for a person's cancel of an agent's edit:** ask `who.is_person()` too.
 - **`waiting()` builds and sorts the whole list** (some 18 ms with 1,000 changes): for what's asked often use a small question such as `has_waiting`.
-- **A name-only edit lands at once,** so a test of a waiting edit changes the tempo.
+- **An agent's edit that nobody can hear before its moment lands at once,** such as a name: to see one wait, put in something audible or change the tempo.
 - **`Stage::edit` gives `None`** if the song already has the value. But a person's is a change if an older one waits to set the same. Try letting go of a knob at just that number.
 - **A large change:** test the shape our instructions to agents recommend too, and time a new rule on 200 tracks.
 - **When the stage makes something itself** as soon as the answer changes, try it in a pause: cancel while paused, then Play. `Stage::play` doesn't `settle`.
 - **When a mend lets the search in `src/landing.rs` find more,** ask whether `Together` itself forbids the new group.
 - **Keep's walk goes back only for a newer track or course** (`src/keep/heard.rs`): what else it notes by tick, `says` too, can keep a too-late one.
+- **Random sessions that stop on main too:** 1186, 3647, 4122 and 7115 (#1488), 7013 and 7465 (#2114), 5159 and 7144 (#2118). In `tests/moments.rs`, `--include-ignored` needs `--skip a_clip_that_comes_back_waits` (#1290).
+- **A new random edit gets its own dice,** as `swaps` has, and a step that moves bars calls `follows_the_bars`. What `many_sessions` must see has to turn up in the queue's own sessions: run `checks/full/stage-random-sessions` first.
+- **Made-up nodes never begin a ramp:** a test with ramps uses `translator::nodes()`.
+- **What's due on tick T has happened once T was played:** look at T + 1.
+- **A `Line` in `src/taken.rs` can hold an older one in `before`:** whatever you note on a line has to be carried over with it, or dropped on purpose.

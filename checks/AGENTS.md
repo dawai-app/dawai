@@ -48,12 +48,17 @@
 ## Trying things on GitHub
 
 - **A throwaway branch** whose `checks/first-build` runs your own script does a real try, many runs of a new test and a run without the mend in one go, or counts something in the random sessions. `first-build` shows what a step of its own said only when it failed, so end such a step with `exit 1`; a script in the place of `first-build` shows everything. Open no pull request from such a branch. Delete it after.
-- **Old against new:** put the old rule behind an environment variable, or have the script put the old files back. Parts side by side: in that branch's workflow, write `part: [with, without]` in the job `check`, and let the script go by `$PART`. Computers there differ by half, so time both in one job.
+- **Old against new:** put the old rule behind an environment variable, or have the script put the old files back. Parts side by side: in that branch's workflow, write `part: [with, without]` in the job `check`, and let the script go by `$PART`. Computers there differ by up to 1.8 times, so time both in one job, in turns. End its `case` with `*) echo FAILED; exit 1`, or a part with a wrong name passes. Several branches in one run: copy the script to `/tmp`, then let each part `git fetch` and check out its own.
 - **A long random run of one crate:** run only your test, with `set -o pipefail`. `deep` hides a failed step until the whole run ends, over 80 minutes.
 - **Name a test program together with its crate** (`sessions` is in both song and stage), and see that "N passed" isn't 0.
 - **Screen tests:** `npx playwright install --with-deps chromium`, then `checks/full/look`.
-- **To get files out** (pictures, WAVs), print them as base64 lines (`xz` first for sound), and keep them on an orphan branch of your own.
+- **To get files out** (pictures, WAVs), print them as base64 lines (`xz` first for sound), and keep them on an orphan branch of your own, about 5 pictures a push: 3 MB at once fails. Print them first, since a job stops at 30 minutes, and read such a log with Python: `grep` can hang on it.
 - **A log that answers 404** is in the zip of `actions/runs/<id>/logs`.
 - **A commit with a pull request open has a second run,** which tests nothing and ends in seconds: find yours by `display_title`. After a failed push, a run by hand takes the old commit: look with `git ls-remote` first.
 - **`checks/quick/rust-reads` compiles the whole workspace,** though its name doesn't say so.
 - **A new or changed `in_full` test** runs once by itself in your throwaway run before the queue.
+- **A changed workflow on a throwaway branch** fails `checks/quick/github-workflows`: that's meant to be. Try a new one in place of `checks.yml`.
+- **What only runs on a Mac** goes in a run of its own, with `runs-on: macos-26`. When no Mac is free, GitHub cancels it after 15 minutes without a log, so put a Linux job beside it if that tells you something.
+- **A Node script with Playwright ignores the TERM of `timeout`:** use `timeout -s KILL`, and `"ignore"` for dawai's errors.
+- **A planted fault that doesn't compile proves nothing:** read the log. In a Rust test use `recv_timeout`, since `recv` hangs on one.
+- **Random sessions, to list all that stop:** run each seed by itself, with a `timeout`.
