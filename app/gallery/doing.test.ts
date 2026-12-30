@@ -549,7 +549,7 @@ test("the next 8 bars: yours get their places first, the arrows go left to right
   assert.equal(shown.length, 2);
   assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
   const paused = (await road("waiting&paused")).page;
-  await paused.getByText("Paused. These land once you press Play.").waitFor();
+  await paused.getByText("Stopped. These land once you press Play.").waitFor();
   const row = (name: string) => paused.getByRole("list", { name: "Upcoming changes" }).getByRole("listitem").filter({ hasText: name });
   assert.match(await row("Launch scene 2").innerText(), /on Play/);
   assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);

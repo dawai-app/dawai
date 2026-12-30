@@ -54,9 +54,10 @@ test("it says hello, takes the song, and then each change", async () => {
 
 test("every example dawai can say is taken in", async () => {
   const { pretend, dawai } = await start(), known = () => dawai.known();
-  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
+  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "play_marker", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
   assert.deepEqual([known().people.length, known().playback.turn, known().next, known().music!.tracks[0]!.placed.length], [2, 4, { undo: 409 }, 2]);
   assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars.map((b) => b.bar)], [64, 415, [20, 17]]);
+  assert.deepEqual(known().playMarker, { at: 64 });
   assert.deepEqual(known().happened.map((h) => [h.change.edit, h.undone?.by]), [[415, 416], [414, undefined]], "an undo marks what it undid");
   const was = known();
   pretend.say({ is: "something new" } as unknown as FromDawai);
@@ -816,7 +817,7 @@ test("a lot at once, and one that falls behind gets the whole song in between", 
 test("the place: exact when paused, by the song's tempo while it plays, and never back", async () => {
   const { pretend, time, dawai } = await start(), beat = dawai.beat, beats = (ms: number) => (ms / 60_000) * 122;
   pretend.playback.place = { at: 8.3125, running: 20 };
-  await dawai.ask("play", {});
+  await dawai.ask("play", { going_on: true });
   assert.equal(beat(), 8.3125);
   await time.pass(500);
   assert.ok(Math.abs(beat() - 8.3125 - beats(500)) < 1e-6);

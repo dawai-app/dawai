@@ -3,7 +3,7 @@ also: why listen loud quiet loudness bright brightness wide clash silent silence
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
-Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Paused, it's what Play would give. With `bars` it's always the song as it's written.
+Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Stopped, it's what `play` would give from the play marker. With `bars` it's always the song as it's written.
 
 hear {"me": "your name"}
 hear {"me": "your name", "what": ["bass"]}

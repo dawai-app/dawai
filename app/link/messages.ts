@@ -163,16 +163,24 @@ export interface Asks {
   /** Everything that agents have waiting or running ends, at once. It isn't a lock: what they ask for afterwards counts as
    *  always. The edits that are cancelled go in one change, so one undo brings them all back. */
   stop_agents: object;
-  play: object;
+  /** It begins at the play marker, and clips that are launched begin at their top with it. If the song would stop right there,
+   *  because the marker is at its end or after it, it begins at its start. Bars that go round there or a launched clip keep it
+   *  going. `going_on`: from where it stands instead, and launched clips where they were. If it would stop right there again, it
+   *  begins at the play marker. While the song plays, neither does anything. */
+  play: { going_on?: true };
+  /** The play marker goes here, in quarter notes. It never moves the playhead or the music, also while the song stands still: for
+   *  that, `jump` too. It's no edit. A `loop` with bars moves it by itself. */
+  play_marker: { at: number };
   pause: object; // what still rings goes on
   jump: { at: number };
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
-   *  while nothing plays. `off` keeps the bars, for `on`. */
+   *  while nothing plays: then the song stays where it is. It stays on until somebody turns it off, also with the song outside it.
+   *  `off` keeps the bars, for `on`. With `from` and `to` the play marker goes to the first of the bars at once. */
   loop: { from: number; to: number } | { set: "on" | "off" | "remove" };
   /** A clip of the grid plays round and round on its track, in place of what the track played, or every clip of a row does.
    *  While the song plays it begins on the next bar line, unless `when` says another moment. While nothing plays it starts the
-   *  music, from the start of the bar the song stands in, or of the bars that go round if that's later. That counts as the
-   *  person's Play. */
+   *  music, from the start of the bar the play marker is in, by the same rules as `play`, and clips that are launched already
+   *  begin at their top with it. That counts as the person's Play. */
   launch: ({ clip: Id } | { row: Id }) & { when?: Moment };
   /** A track plays nothing, neither its timeline nor a clip, or `all` of them do. On the next bar line while the song plays,
    *  unless `when` says another moment, and at once while nothing plays. The music goes on: `pause` stops that. */
@@ -477,8 +485,8 @@ export interface Place { at: number; running: number }
 export interface Playing extends Place { back?: Place; tempo?: number }
 
 /** The bars that go round, or did, in quarter notes: the start of the first one, and the end of the last. There's one loop for
- *  everyone, and it isn't in the song. `by` chose them. `switched_by` last turned it on or off, or nobody: it went off because the
- *  song went elsewhere. `waiting`: another one that starts later. Then it's in what's waiting too, by its `number`. */
+ *  everyone, and it isn't in the song. `by` chose them. `switched_by` last turned it on or off, or nobody: it went off because it's
+ *  too short to go round at a new tempo. `waiting`: another one that starts later. Then it's in what's waiting too, by its `number`. */
 export interface Looping {
   now?: { from: number; to: number; on: boolean; by: string; switched_by?: string };
   waiting?: { number: number; from: number; to: number; who: string; lands?: Place };
@@ -488,6 +496,10 @@ export interface Looping {
  *  end. `goes`: it doesn't follow the one before, because the song goes back right there, or elsewhere. `waits`: and that only
  *  happens because of something that's still waiting. */
 export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
+
+/** Where Play begins, in quarter notes. There's one for everyone, and it isn't in the song: after a song is opened it's at the
+ *  start. Only a person moves it, and it goes along when bars go in or out before it. It can be after the song's end. */
+export interface PlayMarker { at: number }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. That's so while it plays, whoever started it, unless dawai is muted or has no sound device.
@@ -530,6 +542,7 @@ export interface Whole {
   waiting: Waiting[];
   plays: Plays[];
   loop?: Looping;
+  play_marker?: PlayMarker; // a dawai from before it had one leaves it out
   solo?: Solo;
   bars?: NextBar[];
   playback: Playback;
@@ -797,6 +810,8 @@ export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
 export interface PlaysNow { is: "plays"; plays: Plays[] }
 export interface LoopNow { is: "loop"; loop: Looping }
+/** Before the `playback` of the same moment, and before the answer to whoever moved it. */
+export interface PlayMarkerNow { is: "play_marker"; play_marker: PlayMarker }
 /** The tracks that are soloed, each with who did it, and the ones nothing is heard of because of it. Both are empty when
  *  nothing is soloed. A soloed track that's removed doesn't count, and isn't in here, until it's back. */
 export interface Solo { tracks: { track: Id; by: string }[]; unheard: Id[] }
@@ -894,6 +909,7 @@ export type FromDawai =
   | WaitingNow
   | PlaysNow
   | LoopNow
+  | PlayMarkerNow
   | SoloNow
   | BarsNow
   | BusyNow

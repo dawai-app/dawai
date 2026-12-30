@@ -325,7 +325,7 @@ fn an_end_that_comes_to_lie_behind_stops_it_right_there() {
 }
 
 #[test]
-fn play_at_the_end_or_after_it_begins_at_the_start() {
+fn play_at_the_end_or_after_it_begins_at_the_marker() {
     let mut t = tried(false);
     t.stage.play_to(20 * SAMPLES);
     has_ended(&t.stage, 8.0, start(9));
@@ -342,7 +342,7 @@ fn play_at_the_end_or_after_it_begins_at_the_start() {
     t.stage.pause();
 
     // Unless something keeps it going there.
-    t.stage.jump(start(30));
+    t.stage.moves_the_play_marker(start(30));
     let clip = in_the_grid(&mut t);
     let both = vec![Act::Play { from: None }, Act::Launch { clip }];
     t.cue(both);

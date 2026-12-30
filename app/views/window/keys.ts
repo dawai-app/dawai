@@ -65,14 +65,17 @@ export function useKeys({ go, act, selected, trouble, fault, view, line, song, n
       e.preventDefault();
       act.back(e.shiftKey ? "redo" : "undo");
     };
-    // After a fault in dawai Space stops the sound, as the button there does, while music may go on. Shift Space does nothing yet
-    // (#2107). Both come before what has the keyboard, or that would take them for a Space. Where one is typed, it's typed.
+    // After a fault in dawai Space stops the sound, as the button there does, while music may go on. Shift Space goes on from
+    // where the song stopped, or stops it. Both come before what has the keyboard, or that would take them for a Space. Where one
+    // is typed, it's typed.
     const stops = canStop(act, trouble, fault);
     const space = (e: KeyboardEvent) => {
       if (e.key !== " " || !(e.shiftKey || stops) || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat && !e.shiftKey) act.stopSound();
+      if (e.repeat) return;
+      if (!e.shiftKey) act.stopSound();
+      else if (!trouble) act.goOn?.();
     };
     addEventListener("keydown", stop, true);
     addEventListener("keydown", space, true);

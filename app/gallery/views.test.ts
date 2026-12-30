@@ -19,7 +19,7 @@ test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected tr
   await page.keyboard.press("1");
   assert.match((await shows(page))!, /^Song/);
   await page.keyboard.press("2");
-  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), was = await play.textContent();
+  const play = page.locator(".topbar .button.main"), was = await play.textContent();
   await page.keyboard.press("Space");
   assert.notEqual(await play.textContent(), was);
   const mute = page.getByRole("button", { name: "Mute Bass" }), solo = page.getByRole("button", { name: "Solo Bass" });
@@ -63,7 +63,7 @@ test("a waiting change on the strip shows its own row", async () => {
 
 test("keys held down act once, and caps lock doesn't matter", async () => {
   const { page } = await open("view=Clips");
-  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), mute = page.getByRole("button", { name: "Mute Bass" });
+  const play = page.locator(".topbar .button.main"), mute = page.getByRole("button", { name: "Mute Bass" });
   for (const _ of [1, 2, 3, 4]) await page.keyboard.down("Space");
   await page.keyboard.up("Space");
   assert.equal(await play.textContent(), "Play");
@@ -429,9 +429,9 @@ test("paused, nothing is lit, a launched clip says so, and Play lights it all ag
   assert.ok(playing.every((n) => n > 0), `playing: ${playing}`);
   await page.keyboard.press("Space");
   assert.deepEqual([await count("1"), await count("3"), await count("2")], [0, 0, 0]);
-  await page.getByRole("button", { name: /, playing, paused$/ }).first().waitFor();
+  await page.getByRole("button", { name: /, playing, song stopped$/ }).first().waitFor();
   await page.keyboard.press("1");
-  await page.getByRole("button", { name: /^Launch .*, playing, paused$/ }).first().waitFor();
+  await page.getByRole("button", { name: /^Launch .*, playing, song stopped$/ }).first().waitFor();
   await page.keyboard.press("Space");
   assert.deepEqual([await count("1"), await count("3"), await count("2")], playing);
   assert.deepEqual(faults, []);

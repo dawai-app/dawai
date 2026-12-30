@@ -38,6 +38,7 @@ pub mod levels;
 mod log;
 mod looping;
 mod loops_in_line;
+mod marker;
 mod moments;
 mod moved_bars;
 mod moving;

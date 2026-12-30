@@ -2,6 +2,7 @@
 //!
 //! The end is a moment like any other: `next_moment` has it, so the stage gets there on its exact tick. What's due right there
 //! lands first, and only then it's asked whether the song still ends there.
+use crate::clock::Clock;
 use crate::{Stage, Told};
 use song::{Fact, Kind};
 use time::Ticks;
@@ -15,10 +16,15 @@ impl Stage {
     /// The running tick on which the song stops by itself, as things are now: where it comes to its end, or right here if it's
     /// past that. None if something keeps it going, or if there's nothing on the timeline and no end is set.
     pub(crate) fn stops_on(&self) -> Option<Ticks> {
+        self.stops_on_by(&self.clock)
+    }
+
+    /// The same if this were the clock.
+    pub(crate) fn stops_on_by(&self, clock: &Clock) -> Option<Ticks> {
         let end = self.end.filter(|_| !self.is_kept_going())?;
-        let now = self.now();
+        let now = clock.now();
         // Bars that go round before the end, or right at it, keep the song from ever stopping there. It's in them, or comes to them.
-        let round = self.course().goes_round();
+        let round = clock.course().goes_round();
         if round.is_some_and(|(from, _)| from <= end.max(now.song)) {
             return None;
         }
@@ -33,15 +39,16 @@ impl Stage {
         self.on_tracks.launched(self.sound()).next().is_some() || self.has_a_player_on_the_song()
     }
 
-    /// If the song is at its end here or past it, and nothing keeps it going, it stops, or begins at its start if somebody has
-    /// just pressed Play here. It's asked once everything has landed that's due, and says whether it did one of those.
+    /// If the song is at its end here or past it, and nothing keeps it going, it stops. If somebody has just pressed Play here, it
+    /// begins at the play marker instead, or at its start if it would stop there too. It's asked once everything has landed
+    /// that's due, and says whether it did one of those.
     pub(crate) fn may_end(&mut self) -> bool {
         let now = self.now().running;
         if !self.is_playing() || self.stops_on().is_none_or(|at| at > now) {
             return false;
         }
         if self.clock.began == Some(now) {
-            self.goes_to(Ticks(0));
+            self.goes_to(self.play_begins_at());
             return true;
         }
         self.stops();

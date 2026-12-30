@@ -555,7 +555,7 @@ pub fn news(call: &mut Call) -> String {
     };
     says.extend(wont_happen(
         &those(Told::PersonFirst),
-        "the person pressed Play or Pause, or went to another place in the song",
+        "the person pressed Play or Stop, or went to another place in the song",
         [
             "If you still want it, ask them first",
             "If you still want them, ask the person first",

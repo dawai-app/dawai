@@ -121,7 +121,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
         })}
       </div>
       {(paused || hidden.length > 0) && <div className="road-end">
-        {paused && <span className="paused" ref={note}>Paused. These land once you press Play.</span>}
+        {paused && <span className="paused" ref={note}>Stopped. These land once you press Play.</span>}
         {hidden.length > 0 && <WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} />}
       </div>}
     </div>

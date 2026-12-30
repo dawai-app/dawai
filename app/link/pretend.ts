@@ -47,6 +47,7 @@ import type {
   Place,
   PlaceNow,
   Playback,
+  PlayMarker,
   Refused,
   Solo,
   Someone,
@@ -75,6 +76,7 @@ const TAKES = [
   "cancel",
   "stop_agents",
   "play",
+  "play_marker",
   "pause",
   "jump",
   "save",
@@ -181,6 +183,7 @@ export class Pretend {
   waiting: Whole["waiting"] = [];
   plays: Whole["plays"] = [];
   loop: Looping = {};
+  playMarker: PlayMarker = { at: 0 };
   bars: NextBar[] = [];
   /** Also the soloed tracks that have been removed, which don't count until they're back. */
   soloed: Solo["tracks"] = [];
@@ -441,6 +444,7 @@ export class Pretend {
       waiting,
       plays,
       loop,
+      playMarker,
       solo,
       bars,
       saving,
@@ -465,6 +469,7 @@ export class Pretend {
       waiting,
       plays,
       loop,
+      play_marker: playMarker,
       solo,
       bars,
       playback,
@@ -636,7 +641,9 @@ export class Pretend {
     if (this.quiet && m.is === "pause") return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
     if (m.is === "play" || m.is === "pause" || m.is === "jump") {
       const { place, unheard, by, stopped_by, stopped } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by, stopped }) };
+      // Play begins at the play marker, unless it's to go on from where the song stands. What plays goes on as it was.
+      const from = m.is === "jump" ? m.at : m.is === "play" && !m.going_on && !this.playback.playing ? this.playMarker.at : undefined;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: from !== undefined ? { ...place, at: from } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { by, stopped_by, stopped }) };
       this.say({ is: "playback", playback: this.playback });
     }
     // A player: at once, whether it starts or stops.
@@ -674,8 +681,10 @@ export class Pretend {
       this.soloed = m.is === "solo" ? [...rest, { track: m.track, by: "p1" }] : rest;
       this.#tellSolo();
     }
+    if (m.is === "play_marker") this.say({ is: "play_marker", play_marker: (this.playMarker = { at: m.at }) });
     if (m.is === "loop") { // at once, wherever the song is
       const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
+      if ("from" in m) this.say({ is: "play_marker", play_marker: (this.playMarker = { at: m.from }) }); // as dawai does
       this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });
     }
     if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });

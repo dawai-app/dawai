@@ -357,6 +357,7 @@ pub fn whole(
         ("waiting", &now.waiting),
         ("plays", &now.plays),
         ("loop", &now.loops),
+        ("play_marker", &now.play_marker),
         ("solo", &now.solo),
         ("bars", &now.bars),
         ("playback", &now.playback),
@@ -436,6 +437,7 @@ pub struct Now {
     pub waiting: Json,
     pub plays: Json,
     pub loops: Json,
+    pub play_marker: Json,
     pub solo: Json,
     pub bars: Json,
     pub playback: Json,
@@ -548,6 +550,7 @@ impl Now {
             ("waiting", &self.waiting, &before.waiting),
             ("plays", &self.plays, &before.plays),
             ("loop", &self.loops, &before.loops),
+            ("play_marker", &self.play_marker, &before.play_marker),
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
@@ -570,6 +573,11 @@ impl Now {
         let new = self.solo != before.solo;
         new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
+}
+
+/// Where Play begins.
+pub fn play_marker(at: Ticks) -> Json {
+    json!({ "at": at.quarters() })
 }
 
 /// Which box on Master makes it louder, such as its limiter, and by which setting: what
@@ -2738,6 +2746,13 @@ mod tests {
                 }),
             ),
             (
+                "dawai-play_marker",
+                now(Now {
+                    play_marker: play_marker(Ticks::from_quarters(64.0)),
+                    ..Now::default()
+                }),
+            ),
+            (
                 "dawai-solo",
                 json(
                     Now {
@@ -3707,6 +3722,7 @@ mod tests {
             waiting: example["waiting"].clone(),
             plays: example["plays"].clone(),
             loops: example["loop"].clone(),
+            play_marker: example["play_marker"].clone(),
             solo: example["solo"].clone(),
             bars: example["bars"].clone(),
             playback: example["playback"].clone(),

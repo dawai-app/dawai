@@ -8,6 +8,7 @@ import { notYet, type Act, type Band, type Song } from "./model.ts";
 import type { Timeline } from "./timeline.ts";
 
 export const SECTIONS = 24; // pixels, for the sections' own row. The bar numbers are below it, and the band is only there
+export const LOOP_EDGE = 4; // pixels, the bright line at each end of one that's on
 const GRAB = 24, OUTSIDE = 18; // how much of an end can be grabbed, and how much of that is outside the band
 const ANSWER = 500; // milliseconds until what was asked for isn't shown any more, if dawai says nothing
 
@@ -81,7 +82,7 @@ export function useBand(line: Timeline, song: Song, act: Act) {
 
 /** On, it's a little lighter than the ruler, with a bright line at its foot. Off, it's dim and thin. Waiting to start, it's dashed. */
 export function drawBand(c: CanvasRenderingContext2D, h: number, line: Timeline, { from, to }: Band, is: "on" | "off" | "waiting") {
-  const l = line.x(from), r = line.x(to) - 1, on = is === "on", foot = on ? 2 : 1, end = Math.min(on ? 4 : 2, (r - l) / 4);
+  const l = line.x(from), r = line.x(to) - 1, on = is === "on", foot = on ? 2 : 1, end = Math.min(on ? LOOP_EDGE : 2, (r - l) / 4);
   if (r < 0 || l > line.wide) return;
   c.save();
   c.fillStyle = c.strokeStyle = is === "off" ? colours.dim : colours.ink;

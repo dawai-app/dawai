@@ -409,7 +409,7 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     let (_other, mut later, _) = listens();
     hears(&mut later, 800.0);
     // While it plays it goes on, a beat and a half in a second.
-    let ask = window.asks(json!({"is": "play"}));
+    let ask = window.asks(json!({"is": "play", "going_on": true}));
     window.plays(ask);
     dawai.does(r#"{"do":"go on","samples":48000}"#);
     hears(&mut places, 800.0 * 16_f64.powf(91.0 / 60.0 / 8.0));
@@ -460,7 +460,7 @@ fn a_window_is_told_what_is_heard_while_an_agents_level_waits() {
     };
     let mut told = (0..100).map(|_| places.hears("place"));
     assert_eq!(told.find_map(|place| level(&place)), Some(json!(-30.0)));
-    let ask = window.asks(json!({"is": "play"}));
+    let ask = window.asks(json!({"is": "play", "going_on": true}));
     window.plays(ask);
     dawai.does(r#"{"do":"go on","samples":1000000}"#);
     let mut told = (0..100).map(|_| places.hears("place"));

@@ -347,8 +347,8 @@ fn a_stop_lands_on_its_exact_tick_and_nothing_goes_on_past_it() {
         (t.stage.now().song, t.stage.now().sample),
         (Ticks(BAR), SAMPLES)
     );
-    // Playing again goes on from right there.
-    let play = cued(&mut t, &[Act::Play { from: None }], agent(When::FourBars));
+    // Playing again from right there goes on.
+    let play = cued(&mut t, &[from(2)], agent(When::FourBars));
     assert!(play.landed.unwrap().turn.unwrap().is_playing);
     assert_eq!(t.lands(&later), Some((2 * BAR, 2 * SAMPLES)));
 }

@@ -58,8 +58,8 @@ struct LoopMoved {
 /// Bars that an edit moves, or that are moved back.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BarsMoved {
-    edit: u64,
-    group: Option<u64>,
+    pub edit: u64,
+    pub group: Option<u64>,
     bars: MovedBars,
 }
 

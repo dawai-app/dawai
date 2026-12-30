@@ -53,6 +53,7 @@ const TAKES: &[&str] = &[
     "cancel",
     "stop_agents",
     "play",
+    "play_marker",
     "pause",
     "jump",
     "loop",
@@ -781,6 +782,7 @@ impl Windows {
             loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
                 stage.band_of(loops)
             }),
+            play_marker: messages::play_marker(stage.play_marker()),
             plays: messages::plays(&stage.tracks()),
             solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
@@ -1658,7 +1660,14 @@ impl Windows {
                 Some(_) => Answer::no_such_measurement(number),
                 None => Answer::cannot(number, "it doesn't say which measurement"),
             },
-            ("play", _) => plain(dawai.play(by)),
+            ("play", _) => {
+                let goes_on = ask.get("going_on") == Some(&Json::Bool(true));
+                plain(dawai.play(goes_on, by))
+            }
+            ("play_marker", _) => match ask.get("at").and_then(Json::as_f64) {
+                Some(at) => plain(dawai.moves_the_play_marker(Ticks::from_quarters(at))),
+                None => Answer::cannot(number, "it doesn't say where to"),
+            },
             ("pause", _) => plain(dawai.pause(by)),
             // The only way there is to Volume: a person's hand on it, in a window.
             ("volume", _) => match wanted_volume(ask.get("to")) {

@@ -570,12 +570,12 @@ fn a_stop_by_itself_is_not_laid_on_who_stopped_it_before() {
     let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
     let person = || By::new(&Who::new("p1"), 0, 1);
     let agent = Who::new("a1");
-    link::Dawai::play(&mut open, person()).unwrap();
+    link::Dawai::play(&mut open, true, person()).unwrap();
     open.go_on(48_000, |_| {}).unwrap();
     let stop = Ask::agent(By::new(&agent, 0, 1)).at(When::Now);
     open.cue("stop", vec![Act::Stop], stop).unwrap();
     assert_eq!(link::Dawai::playback(&open).stopped_by, Some(agent));
-    link::Dawai::play(&mut open, person()).unwrap();
+    link::Dawai::play(&mut open, true, person()).unwrap();
     open.go_on(48_000, |_| {}).unwrap();
     open.refuses = Some("too much");
     assert!(open.jump(Ticks(960)).is_err());

@@ -14,7 +14,7 @@ test("launch in Clips, see it waiting and then playing, stop it, and go back to 
   await tile.waitFor();
   assert.equal(await back.count(), 0);
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await tile.click();
   await page.getByRole("button", { name: /^Reply, Bass, Next bar, asked for by You/ }).waitFor();
   assert.deepEqual(await problems(page), []);

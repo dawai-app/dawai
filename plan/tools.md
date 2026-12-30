@@ -303,7 +303,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 | Action | |
 |---|---|
-| `play: true`, `play: "17\|1"`, `stop: true` | |
+| `play: true`, `play: "17\|1"`, `stop: true` | Without a place, `play` begins at the [play marker](core.md#the-play-marker). With one it begins there, and the marker stays |
 | `loop: "bars 17-20"`, `loop: "off"`, `loop: "on"`, `loop: "remove"` | Whole bars of the song go round, for everyone: see [looping some bars](core.md#looping-some-bars). `17-20`, `bar 17` and `17` are read too |
 | `launch: "bass/Answer"`, `launch: "Scene 1"` | A row leaves tracks alone where it has no clip. The automation the clip has is turned on, also for a setting that had been moved. The reply says which |
 | `stop: "bass"` | Silent until it's launched or given back |
@@ -331,9 +331,10 @@ Anything else is refused.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **`stop_agents` happens at once too, and always alone.** The help says that it's for when the person asked to stop the agents, and not for clearing the way. The reply counts the players, ramps and changes that ended, gives the number of the change in the song, and says what plays or loops on. The song plays on, whoever started it. It names each change that stays because a later edit or cue builds on it. It also says that it's no lock, so the agent shouldn't ask for more until the person wants that. Every other agent reads in its next reply who stopped them and what of its own ended.
 - **The song stops at its end,** by the rules in [core.md](core.md#the-engine). Each agent that's here reads it once, unless somebody has played the song again: "The song came to its end and stands at 65." One whose cue would have played, stopped or moved the song later reads that this won't happen.
+- **The reply to `play` says the bar it begins at.** While nothing plays, `look` says where `play` would begin, and that it's the person's play marker if the song stands elsewhere. Agents can't move the marker.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already does nothing, and the reply says so. **`stop` while nothing plays does nothing,** and the reply says that nothing was playing, and what ends something that still rings: turning down or switching off what makes it, which is heard at once. It says so each time, because nobody looks whether anything rings. Neither is a refusal.
 - **What `play` starts is heard, at once.** The reply says so. If no sound comes out, because dawai was started muted, there's no sound device or Volume is off, it says that instead. After a person's Pause an agent can start the music again, but only does if the person asks: the instructions for agents say so.
-- **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
+- **If a person presses Play or Stop, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **A moved tempo is beside the song:** see [core.md](core.md#performing).
 - The reply to a ramp says that it isn't saved, and how to go back. `back: true` and `automation_on: true` leave the tempo alone, and say so if it's moved.
@@ -358,7 +359,7 @@ Anything else is refused.
 
 **So far `what` takes whole tracks, and without `bars` also a row or clips of the grid, a sample or a player.** `steps` or `try` can go with it. Clips on the timeline and nodes come later.
 
-- **Without `bars` it's what's playing now, for its next four bars,** from the next bar line on. Paused, it's what Play would give from where the song stands.
+- **Without `bars` it's what's playing now, for its next four bars,** from the next bar line on. Paused, it's what Play would give from the person's play marker.
   - What's launched, stopped, soloed, held and on a ramp counts, and so do bars that go round and a moved tempo. The first line names what's launched, stopped, soloed and moved.
   - Edits that wait to land are in it, as with `bars`. A cue that waits isn't, and the reply says which.
   - Without `what`, only what's soloed is measured if anything is. A track that's named is measured even if nobody hears it now, and the reply says so.

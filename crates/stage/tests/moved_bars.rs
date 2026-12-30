@@ -472,13 +472,15 @@ fn a_pause_before_a_jump_is_heard_stands_where_it_was_to_go() {
 /// out, with nothing new but empty bars. And what plays goes on, if it's still there.
 #[test]
 fn the_music_stays() {
-    let (mut moved, mut gone, mut longer) = (0, 0, 0);
+    let (mut moved, mut gone, mut longer, mut marked) = (0, 0, 0, 0);
     for seed in 0..60 {
         let mut dice = Dice::new(seed);
         let first = dice.whole(1, 12);
         let last = first + dice.whole(0, 5);
         let mut stage = looping(first, last, first, 0);
         let mut changes: Vec<u64> = vec![];
+        // The play marker is where the loop begins, and goes the same way. At the song's start it stays.
+        let mut goes_along = true;
         for _ in 0..12 {
             stage.play_to(stage.played() + dice.whole(0, 300_000));
             let (before, played) = (in_the_loop(&stage), plays(&stage));
@@ -494,6 +496,7 @@ fn the_music_stays() {
                     changes.push(moves(&mut stage, bar, count, ask).number);
                 }
             }
+            goes_along &= stage.play_marker() != Ticks(0);
             if stage.waiting().iter().any(|line| line.is_cue) {
                 // It's still on its way into its bars.
                 stage.play_to(stage.played() + SAMPLES);
@@ -503,9 +506,14 @@ fn the_music_stays() {
             let Some((first, last, _)) = is_looping(&stage) else {
                 gone += 1;
                 loops(&mut stage, bars(3, 6));
+                goes_along = true;
                 stage.play_to(stage.played() + SAMPLES);
                 continue;
             };
+            if goes_along {
+                assert_eq!(stage.play_marker(), start(first), "{seed}");
+                marked += 1;
+            }
             assert!((first..=last).contains(&is_in(&stage)), "{seed}");
             let clips = |all: &[Option<String>]| -> Vec<String> {
                 let there = all.iter().flatten();
@@ -529,8 +537,40 @@ fn the_music_stays() {
             }
         }
     }
-    let counts = (moved, gone, longer);
-    assert!(moved > 100 && gone > 5 && longer > 20, "{counts:?}");
+    let counts = (moved, gone, longer, marked);
+    let is_enough = moved > 100 && gone > 5 && longer > 20 && marked > 100;
+    assert!(is_enough, "{counts:?}");
+}
+
+/// A place that a person has chosen since isn't taken away by an undo, not even if the edit had moved the marker right there.
+#[test]
+fn an_undo_leaves_the_marker_where_a_person_has_put_it_since() {
+    for puts in [false, true] {
+        let mut stage = looping(5, 8, 5, 0);
+        stage.moves_the_play_marker(start(7));
+        let asked = moves(&mut stage, 6, -2, person());
+        assert_eq!(stage.play_marker(), start(6), "its music is gone");
+        if puts {
+            stage.moves_the_play_marker(start(6));
+        }
+        stage.undo(asked.number, person()).unwrap();
+        // The bar that was number 8 then is there now, and has its number back.
+        let is = if puts { 8 } else { 7 };
+        assert_eq!(stage.play_marker(), start(is), "{puts}");
+    }
+}
+
+/// The bars from the marker on go out, and it's where they were. So it is once they're back.
+#[test]
+fn an_undo_leaves_the_marker_at_the_first_of_the_bars_it_brings_back() {
+    let mut stage = looping(9, 12, 9, 0);
+    stage.moves_the_play_marker(start(5));
+    let mut last = moves(&mut stage, 5, -2, person()).number;
+    assert_eq!(stage.play_marker(), start(5));
+    for _ in 0..3 {
+        last = stage.undo(last, person()).unwrap().number;
+        assert_eq!(stage.play_marker(), start(5));
+    }
 }
 
 /// Bars that agents were to put in, and that never went in, aren't taken out again by what undoes them. That lands because of a

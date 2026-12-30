@@ -287,7 +287,10 @@ pub trait Dawai {
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep>;
     /// Makes clips of what was heard, and gives what it did.
     fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept>;
-    fn play(&mut self, by: song::By) -> Result<(), String>;
+    /// From the play marker, or if it `goes_on`, from where it stopped. What plays already goes on.
+    fn play(&mut self, goes_on: bool, by: song::By) -> Result<(), String>;
+    /// A person says where Play begins from now on. The song stays where it is.
+    fn moves_the_play_marker(&mut self, to: Ticks) -> Result<(), String>;
     /// What still rings goes on.
     fn pause(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;

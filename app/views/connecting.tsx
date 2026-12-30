@@ -347,7 +347,7 @@ export function useConnecting({ song, act, over, open, selected, onList, onNamed
         if (on.matches("input, textarea")) return; // what's typed is the field's
         const command = key.metaKey || key.ctrlKey, turns = on.matches("[role=slider]") && /^(Arrow|Home|End|Page)/.test(key.key);
         const does = turns || key.key === "Backspace" || key.key === "Delete" || (command && ["Enter", "d", "r", "t"].includes(key.key)) || (key.key === "0" && !!on.closest(".node"));
-        // Space is left to play and pause.
+        // Space is left to play and stop.
         const presses = key.key === "Enter" && on.matches("button, [role=slider], select, input, [tabindex]");
         if (!does && !presses) return;
         if (on.closest(goes) && !track && !does && !onTempo(on)) return;

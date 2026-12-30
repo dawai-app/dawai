@@ -305,8 +305,8 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     assert_eq!(open.sounding().at, at.song);
     assert!(loudest(&played(&mut open, 1_000)) < 0.001);
     // And it goes on from there. The bass is turned down by now, so it's not loud.
-    open.cue("play", vec![Act::Play { from: None }], agent())
-        .unwrap();
+    let from = Some(at.song);
+    open.cue("play", vec![Act::Play { from }], agent()).unwrap();
     let mut new = a_new_one_with(&song);
     new.jump(at.song).unwrap();
     new.play().unwrap();
@@ -320,13 +320,13 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
 #[test]
 fn a_persons_hand_takes_out_what_an_agent_would_do() {
     let mut open = open(1);
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     let stop = open.cue("stop", vec![Act::Stop], agent().at(When::Bar));
     let stop = stop.unwrap().number;
     link::Dawai::pause(&mut open, by()).unwrap();
     assert!(open.stage().waiting().is_empty());
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 3 * RATE as usize);
     assert!(open.sounding().is_playing);
     let who = Who::new("a1");
@@ -354,8 +354,8 @@ fn what_a_person_presses_is_in_the_log() {
     };
     link::Dawai::pause(&mut open, by()).unwrap();
     assert_eq!(presses(&open), []);
-    link::Dawai::play(&mut open, by()).unwrap();
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     link::Dawai::jump(&mut open, Ticks(2 * 3840), by()).unwrap();
     played(&mut open, 30_000);
@@ -378,7 +378,7 @@ fn what_a_person_presses_is_in_the_log() {
 #[test]
 fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
     let mut open = open_long(1);
-    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, true, by()).unwrap();
     played(&mut open, 1_000);
     open.cue("stop", vec![Act::Stop], agent()).unwrap();
     link::Dawai::jump(&mut open, Ticks(2 * 3840), by()).unwrap();
