@@ -32,6 +32,27 @@ test("in Clips they stand above the Stop buttons and left of Master, and the old
   assert.deepEqual(faults, []);
 });
 
+test("they stand over the clips only while Clips shows some, and otherwise at the bottom right as in Song", async () => {
+  const { page, faults } = await gallery.open("layout=first&view=Clips&said=kept");
+  /** How far the notices' right edge is from the window's, once they're there. */
+  const inset = async () => {
+    await settled(page);
+    return page.locator(".notices").evaluate((e) => innerWidth - e.getBoundingClientRect().right);
+  };
+  const beside = await inset();
+  assert.ok(beside > 100, `in Clips, ${beside} px: left of Master`);
+  await page.getByRole("button", { name: "Song", exact: true }).click();
+  await page.locator(".clips-area").waitFor({ state: "detached" });
+  assert.equal(await inset(), 14, "in Song");
+  await page.getByRole("button", { name: "Clips", exact: true }).click();
+  await page.locator(".clips-area").waitFor();
+  assert.equal(await inset(), beside, "back in Clips");
+  const { page: empty, faults: more } = await gallery.open("layout=first&view=Clips&state=empty&said=kept");
+  await settled(empty);
+  assert.equal(await empty.locator(".notices").evaluate((e) => innerWidth - e.getBoundingClientRect().right), 14, "in Clips with no tracks");
+  assert.deepEqual([...faults, ...more], []);
+});
+
 test("with Agents open at 1080 × 600 the panel can still be scrolled to its last line, which no notice covers", async () => {
   const { page, faults } = await gallery.open("layout=first&view=Song&said=several");
   await page.setViewportSize(SIZES[1]!);

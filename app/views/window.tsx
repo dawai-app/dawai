@@ -27,7 +27,7 @@ import { useGoto } from "./goto.tsx";
 import type { Grid } from "./grid.tsx";
 import { useBelow, useMixer, usePinned, useSides, type Mixed, type Sides } from "./layout.ts";
 import { Keeping } from "./kept.ts";
-import { everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type RacksAdding, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
+import { drawn, everyMacro, type InSong, type NewMacro, type Act, type Fault, type FoldersHere, type RacksAdding, type Importing, type Now, type Said, type Saved, type Song, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Picked, type Put } from "./picked.ts";
 import { PutBox } from "./put.tsx";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -274,7 +274,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   return (
     <PressedLoudness value={pressedLoudness}><AskExport value={showExport}><MappedNames value={macroNames}><Selected value={picked}><Tools value={slots.tools}><Connects value={connects}><SeveralIn value={several}><span id={SELECTED_SAID} hidden>Selected</span><Frame
       foot={askBar}
-      clips={!none && view === "Clips"}
+      clips={!none && view === "Clips" && drawn(song).length > 0}
       top={<TopBar song={song} last={trouble ? live.song : undefined} now={now} view={view} act={act} goto={goto} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} volume={volume} onView={setView} keepAt={keepAt} keeping={keepBox?.beside ? undefined : keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} sides={{ ...sides, agents: sides.agents && panel !== "About" }} onSide={onSide} onExport={showExport} onAbout={showAbout} pinned={pinned} onPinned={setPinned} />}
       pinned={!none && pinned && <Pinned song={song} act={act} off={!!trouble} knobs={(id, e) => macros.current.set(id, e)} added={addedMacro} onAdded={() => setAddedMacro(undefined)} shows={showLink} onShown={() => setShowLink(undefined)} onRack={(track, rack) => openSound(openTab, track, { box: rack, keys: true })} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : view !== "Sound" && road && <Road song={song} now={now} onOpen={showChange} />}
