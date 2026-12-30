@@ -61,6 +61,12 @@ fn a_start_says_whether_its_clip_plays_then() {
     song.player("gaps", answer);
     let says = "gaps plays on Bass/Answer from 2|1.";
     assert_eq!(song.starts("gaps", "bar"), says);
+    let said = song.cues(json!({"do": [{"start": "gaps"}], "when": "bar 10"}));
+    let says = "waits for bar 10. The song ends before that, at bar 9: start gaps.";
+    assert_eq!(after_number(&said), says);
+    // So that it plays on behind the clip.
+    let made = &mut song.song.made;
+    made.set(Id::SONG, "end", quarters(4_000.0), "Robin");
     let says = "Bass/Answer isn't playing then, so gaps begins when it does.";
     assert_eq!(song.starts("gaps", "bar 10"), says);
 }

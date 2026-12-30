@@ -1215,6 +1215,11 @@ impl Session {
                 }
                 _ => after.moment(asked, Some(bars), sound, &self.launched),
             };
+            // What's for so late that the song has ended keeps its moment, and only the list doesn't say it.
+            if line.ends_first.is_some_and(|end| end >= FAR) {
+                assert!(moment.is_ok_and(|at| at.is_some()), "{line:?}");
+                continue;
+            }
             let lands = line.lands.map(|at| at.running);
             assert_eq!(Ok(lands), moment, "{old:?}\nnow {line:?}");
         }
@@ -3560,7 +3565,9 @@ impl Session {
                 continue;
             }
             if !line.held {
-                assert!(matches!(line.asked, When::AtBar(_)));
+                let is_far = line.ends_first.is_some_and(|end| end >= FAR);
+                let is_late = matches!(line.asked, When::AtBar(_)) || is_far;
+                assert!(is_late, "{line:?}");
                 continue;
             }
             assert!(

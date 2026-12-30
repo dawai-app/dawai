@@ -175,14 +175,15 @@ impl Stage {
                         (item.moment, item.missed) = self.moment_again(item, &before, &clock, at);
                     }
                 }
-                // Where the song has gone to, something else can be due at once. And it can be past its end there.
-                if (waiting.iter()).any(|(_, item)| item.moment.is_some_and(|m| m <= at)) {
-                    from = at;
-                    continue;
-                }
+                // As in the stage, it's over right here if the song has gone past its end, before what else is due there.
                 if stops(&clock, &end, &going).is_some_and(|stop| stop <= at) {
                     let too_late = Some(TooLate::new(&waiting, clock.place(at).song));
                     return Ahead { bars, too_late };
+                }
+                // Where it has gone to, something else can be due at once.
+                if (waiting.iter()).any(|(_, item)| item.moment.is_some_and(|m| m <= at)) {
+                    from = at;
+                    continue;
                 }
                 if bars_to_go.is_none() || !went && clock.next_line(Line::Bar, at) != at {
                     from = at;
