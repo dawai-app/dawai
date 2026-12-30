@@ -88,10 +88,11 @@ fn while_nothing_plays_it_is_done_at_once() {
         after_number(&said),
         "is done: loop bars 1-2. They go round once the song plays."
     );
+    // Nothing moves.
     let said = song.cues(loops(json!("bars 5-6")));
     assert_eq!(
         after_number(&said),
-        "is done: loop bars 5-6. The song is at bar 5 now, and they go round once it plays."
+        "is done: loop bars 5-6. The song stands at 1|1, outside them. Play it from bar 5 to hear them."
     );
     let said = song.cues(json!({"do": [{"loop": "bar 3"}, {"play": true}]}));
     assert_eq!(
@@ -137,7 +138,7 @@ fn what_is_so_already_is_said() {
 }
 
 #[test]
-fn a_jump_outside_turns_it_off() {
+fn a_jump_outside_leaves_it_on() {
     let mut song = playing();
     song.cues(now(json!("bars 1-4")));
     let said = song.cues(json!({"do": [{"play": "3|1"}]}));
@@ -147,15 +148,26 @@ fn a_jump_outside_turns_it_off() {
     let end = quarters(4_000.0);
     song.song.made.set(Id::SONG, "end", end, "Robin");
     song.cues(now(json!("bars 1-4")));
-    let said = song.cues(json!({"do": [{"play": "9|1"}]}));
+    let said = song.cues(json!({"do": [{"play": "7|1"}]}));
     assert_eq!(
         after_number(&said),
-        "lands at bar 2, in 1.5 s: play from 9|1. Bars 1-4 stop looping then."
+        "lands at bar 2, in 1.5 s: play from 7|1. The loop of bars 1-4 stays on, but the song is past them then."
     );
-    let said = song.cues(json!({"do": [{"play": "9|1"}], "when": "now"}));
+    let said = song.cues(json!({"do": [{"play": "7|1"}], "when": "now"}));
     assert_eq!(
         after_number(&said),
-        "is done. It plays from 9|1. Bars 1-4 stopped looping with that."
+        "is done. It plays from 7|1. The loop of bars 1-4 stays on, but the song is past them."
+    );
+    assert!(song.goes_round());
+    // Asked for again, the song goes there. It's right on a bar line, so that's now.
+    let said = song.cues(loops(json!("bars 1-4")));
+    assert!(said.contains("The song is at bar 1 now."), "{said}");
+    // And from before the loop the song plays into it.
+    song.cues(now(json!("bars 5-6")));
+    let said = song.cues(json!({"do": [{"play": "3|1"}], "when": "now"}));
+    assert_eq!(
+        after_number(&said),
+        "is done. It plays from 3|1. The song plays on into bars 5-6, and those go round."
     );
 }
 
@@ -218,7 +230,7 @@ fn what_waits_for_a_bar_says_whether_it_comes() {
     assert_eq!(
         song.hears(),
         format!(
-            "#{number} was for bar 2, which had gone by when the loop went off. It lands at bar 4, in 1 s.\n\n"
+            "#{number} was for bar 2, which has gone by and doesn't come round any more. It lands at bar 4, in 1 s.\n\n"
         )
     );
 }
@@ -255,7 +267,7 @@ fn what_cant_loop_is_refused() {
     for (fields, says) in [
         (
             json!([{"loop": "bars 17-20"}, {"play": "33|1"}]),
-            "Bar 33 isn't in bars 17-20, so the song can't go there and loop those at once. Leave one of them out.",
+            "Bar 33 is after bars 17-20, so the song would never come to them. Leave one of them out.",
         ),
         (
             json!([{"loop": "bars 17-20"}, {"loop": "off"}]),

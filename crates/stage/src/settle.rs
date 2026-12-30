@@ -113,7 +113,7 @@ impl Stage {
                 Went::Elsewhere => did.turned = true,
                 // `goes_there_soon` takes it there, once everything has its moment by the new bars.
                 Went::Outside if self.is_playing() => {}
-                Went::Outside => did.turned |= self.clock.goes_there(),
+                Went::Outside => did.goes_round |= self.clock.stays_here() == Went::Round,
             }
             self.work_out_again(&before, at.running);
         }

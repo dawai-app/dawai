@@ -154,7 +154,7 @@ pub enum Act {
     StartPlayer { player: Id },
     /// What's written in its clip is heard again, from here on.
     EndPlayer { player: Id },
-    /// Some bars go round, or no more. If the song isn't in them then, it goes to the first.
+    /// Some bars go round, or no more. If the song plays elsewhere then, it goes to the first. If it stands still it stays there.
     Loop(Loops),
     /// This node begins anew if it has failed, or everything on this track that has. Whoever plays the song knows which those are.
     Restart { node: Id },

@@ -720,7 +720,7 @@ pub fn bars(all: &[NextBar]) -> Json {
     each.collect()
 }
 
-/// `goes_round`: some bars do, so what's for a bar outside them never comes until that's over.
+/// `goes_round`: the song goes round some bars, or comes to them, so what's for a bar after them never comes until that's over.
 pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
     let each = all.iter().map(|one| {
         let mut line = json!({

@@ -228,11 +228,40 @@ fn in_bars_that_go_it_keeps_its_number_as_long_as_that_is_in_the_loop() {
     assert_eq!(plays(&stage), Some(("10".into(), 100)));
     stage.play_to(SAMPLES);
     assert_eq!(plays(&stage).unwrap().0, "5");
-    // Standing still it's there at once.
+    // Standing still it stays there, and the loop stays on.
     let mut stage = looping(5, 8, 8, 100);
     stage.pause();
     moves(&mut stage, 7, -2, person());
-    assert_eq!(stage.now().song, start(5));
+    assert_eq!(stage.now().song, Ticks(start(8).0 + 100));
+    assert!(stage.looping().unwrap().is_on && stage.waiting().is_empty());
+}
+
+#[test]
+fn a_song_outside_the_loop_keeps_its_number_and_the_loop_stays_on() {
+    // Where the song is, where bars go in or out, and the loop after that. It was bars 5 to 8.
+    for (bar, at, count, first, last) in [
+        (3, 1, 4, 9, 12),
+        (14, 1, 4, 9, 12),
+        (12, 6, 2, 5, 10),
+        (12, 6, -2, 5, 6),
+        (2, 4, 1, 6, 9),
+    ] {
+        let mut stage = looping(5, 8, 5, 0);
+        stage.jump(Ticks(start(bar).0 + 100));
+        let asked = moves(&mut stage, at, count, person());
+        let landed = asked.landed.as_ref().unwrap();
+        assert!(landed.turn.is_none() && stage.waiting().is_empty());
+        for (first, last) in [(first, last), (5, 8)] {
+            let now = stage.looping().unwrap();
+            assert_eq!((now.from, now.to), (start(first), start(last + 1)));
+            assert!(now.is_on);
+            assert_eq!(stage.now().song, Ticks(start(bar).0 + 100));
+            assert_eq!(stage.course().goes_round().is_some(), bar <= last);
+            if (first, last) != (5, 8) {
+                stage.undo(asked.number, person()).unwrap();
+            }
+        }
+    }
 }
 
 #[test]

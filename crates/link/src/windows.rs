@@ -777,7 +777,7 @@ impl Windows {
         let settings = stage.settings();
         let mut now = Now {
             people: messages::people(dawai.people()),
-            waiting: messages::waiting(&waiting, stage.looping().is_some_and(|now| now.is_on)),
+            waiting: messages::waiting(&waiting, stage.course().goes_round().is_some()),
             loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
                 stage.band_of(loops)
             }),

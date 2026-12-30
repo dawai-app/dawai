@@ -16,19 +16,21 @@ impl Stage {
     /// past that. None if something keeps it going, or if there's nothing on the timeline and no end is set.
     pub(crate) fn stops_on(&self) -> Option<Ticks> {
         let end = self.end.filter(|_| !self.is_kept_going())?;
-        // Nothing goes round, so it only goes straight on.
         let now = self.now();
+        // Bars that go round before the end, or right at it, keep the song from ever stopping there. It's in them, or comes to them.
+        let round = self.course().goes_round();
+        if round.is_some_and(|(from, _)| from <= end.max(now.song)) {
+            return None;
+        }
+        // So it goes straight on until there.
         Some(Ticks(now.running.0 + (end.0 - now.song.0).max(0)))
     }
 
-    /// Whether somebody has started what plays on past the song's end: bars that go round, a launched clip, or a player that
-    /// isn't on a clip. One on a clip is over with that, or goes round with it once it's launched. A change or a cue that waits
+    /// Whether somebody has started what plays on past the song's end wherever that is: a launched clip, or a player that isn't on
+    /// a clip. One on a clip is over with that, or goes round with it once it's launched. A change or a cue that waits
     /// doesn't count, nor does a ramp or a hand.
     fn is_kept_going(&self) -> bool {
-        self.clock.band().is_some()
-            || self.clock.round().is_some()
-            || self.on_tracks.launched(self.sound()).next().is_some()
-            || self.has_a_player_on_the_song()
+        self.on_tracks.launched(self.sound()).next().is_some() || self.has_a_player_on_the_song()
     }
 
     /// If the song is at its end here or past it, and nothing keeps it going, it stops, or begins at its start if somebody has

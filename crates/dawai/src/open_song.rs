@@ -1080,11 +1080,7 @@ impl OpenSong {
         let (map, at) = (self.stage.time_map(), self.stage.now().song);
         let bar = map.bar_beat(at).bar;
         let line = map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
-        let line = line.unwrap_or(at);
-        match self.stage.looping() {
-            Some(round) if round.is_on => line.max(round.from),
-            _ => line,
-        }
+        line.unwrap_or(at)
     }
 
     /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. It's heard, whoever asks for it.
@@ -2324,7 +2320,7 @@ impl OpenSong {
                 },
                 false => heard.next(),
             };
-            self.cant_play = match self.start_from(self.stage.inside(next.tick), next) {
+            self.cant_play = match self.start_from(self.stage.goes_on_from(next.tick), next) {
                 Ok(()) => None,
                 // Making a plan takes a while, so it isn't tried again and again.
                 Err(_) => Some(device.rate),

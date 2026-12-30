@@ -85,8 +85,9 @@ impl Stage {
             Some((long, since, clip, Ticks(since.0 + played + left)))
         });
         let clip = clips.min_by_key(|(long, since, clip, _)| (Reverse(*long), *since, *clip));
-        // Only what goes round now, not bars that the song still has to go to. Their start counts if the song is right on it.
+        // Only what goes round now, not bars that the song still has to come to. Their start counts if the song is right on it.
         let bars = clock.course().goes_round();
+        let bars = bars.filter(|(from, _)| *from <= clock.place(running).song);
         let bars = bars.filter(|(from, to)| clip.is_none_or(|(long, ..)| to.0 - from.0 >= long));
         match bars {
             Some((from, _)) => comes_round(clock, from, running),
@@ -96,7 +97,7 @@ impl Stage {
 
     /// Gives everything that's waiting its moment again, after the song's course has changed at this running tick.
     pub(crate) fn work_out_again(&mut self, before: &Clock, running: Ticks) {
-        // Once the loop is off, or the song is in it, there's nowhere to take the song.
+        // Once what goes round is the loop, or nothing, there's nowhere to take the song.
         if !self.clock.is_outside() {
             self.queue.retain(|_, item| !item.own);
         }

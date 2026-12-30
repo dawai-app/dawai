@@ -144,7 +144,9 @@ impl Course {
     /// The start of the longest of everything that goes round, the next time it comes. Of equally long ones it's the first here:
     /// the bars that loop, and then what was launched first.
     fn top_of_the_round(&self, sound: &Records, launched: &Launched) -> Option<i64> {
-        let bars = self.round.map(|(from, to)| {
+        // Not while the song still plays towards them.
+        let bars = self.round.filter(|(from, _)| *from <= self.song);
+        let bars = bars.map(|(from, to)| {
             let mut legs = self.legs().take(2);
             let leg = legs.find(|leg| (leg.from..leg.to).contains(&from));
             let leg = leg.expect("it goes back to there");

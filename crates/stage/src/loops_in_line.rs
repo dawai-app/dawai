@@ -76,9 +76,10 @@ impl Stage {
         }
     }
 
-    /// What goes round if the song goes to this place, for a player that starts there.
-    pub fn round_from(&self, at: Ticks) -> Option<(Ticks, Ticks)> {
-        self.clock.round_from(at)
+    /// The bars that go round with the song in them now. A loop can be on without that: the song plays towards it, or is past it.
+    /// The song's [`course`](Stage::course) says whether it comes there.
+    pub fn goes_round_now(&self) -> Option<(Ticks, Ticks)> {
+        self.clock.goes_round_now()
     }
 
     /// Whether the song stays where it is if these bars go round from this running tick on. It's by how things are now, so
@@ -95,9 +96,9 @@ impl Stage {
         Some((at, self.clock.place(at).song))
     }
 
-    /// Where the song goes on if it was heard up to here: right there, or at the loop's start if that's outside the loop.
-    pub fn inside(&self, at: Ticks) -> Ticks {
-        self.clock.inside(at)
+    /// Where the song goes on if it was heard up to here: right there, or at the loop's start if it goes back right there.
+    pub fn goes_on_from(&self, at: Ticks) -> Ticks {
+        self.clock.goes_on_from(at)
     }
 
     /// Whether a cue can do what it does about the loop, together with everything else in it.
@@ -134,18 +135,32 @@ impl Stage {
             let wrong = format!("{words} {is} too short to loop at this tempo");
             return Err(Refused::stage(wrong, MORE_BARS));
         }
-        let mut outside = acts.iter().filter_map(|act| match act {
-            Act::Play { from } => from.filter(|at| !has(band, *at)),
+        let mut after = acts.iter().filter_map(|act| match act {
+            Act::Play { from } => from.filter(|at| *at >= band.1),
             _ => None,
         });
-        let Some(at) = outside.next() else {
+        let Some(at) = after.next() else {
             return Ok(());
         };
         let bar = map.bar_beat(at).bar;
-        let wrong = format!(
-            "Bar {bar} isn't in {words}, so the song can't go there and loop those at once"
-        );
+        let wrong = format!("Bar {bar} is after {words}, so the song would never come to them");
         Err(Refused::stage(wrong, "Leave one of them out"))
+    }
+
+    /// The same acts, so that a loop and a Play in one cue go together: the bars go round first, and then the song goes to its place,
+    /// also if that's before them. If it stood still and no place was asked for, it begins at the first of them.
+    pub(crate) fn loops_before_it_plays(&self, acts: &[Act]) -> Vec<Act> {
+        let band = loops_in(acts).and_then(|loops| self.band_of(loops));
+        let Some((first, _)) = band else {
+            return acts.to_vec();
+        };
+        let (mut all, others): (Vec<Act>, Vec<Act>) =
+            (acts.iter().cloned()).partition(|act| matches!(act, Act::Loop(_)));
+        all.extend(others.into_iter().map(|act| match act {
+            Act::Play { from: None } if !self.is_playing() => Act::Play { from: Some(first) },
+            act => act,
+        }));
+        all
     }
 
     /// A person's loop starts at once if the song is in it, and otherwise on the next bar. For anything else it's as for an
@@ -240,13 +255,13 @@ impl Stage {
         self.queue.insert(number, item);
     }
 
-    /// If the cue for that was taken back, the song stays where it is, so the loop goes off.
+    /// If the cue for that was taken back, the song plays on from where it is. The loop stays on, for when the song comes there.
     pub(crate) fn stays_outside(&mut self) -> Option<Landed> {
         if !self.clock.is_outside() {
             return None;
         }
         let before = self.clock.clone();
-        self.clock.goes_off(None);
+        self.clock.stays_here();
         let at = self.now();
         self.work_out_again(&before, at.running);
         Some(Landed {
@@ -277,6 +292,8 @@ impl Stage {
     /// waiting. The one that plays now isn't in it, unless it begins right here. It ends where the song stops.
     pub fn next_bars(&self, count: usize) -> Vec<NextBar> {
         let mut clock = self.clock.clone();
+        // In a pause it's what Play would give.
+        clock.playing = true;
         let waiting = self.queue.values().filter(|item| !item.due && item.turns());
         let mut cues: Vec<Item> = waiting.cloned().collect();
         let mut bars: Vec<NextBar> = vec![];

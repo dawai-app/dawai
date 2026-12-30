@@ -17,7 +17,7 @@ Some bars can go round while you work on them. This loops two bars, and later le
 cue {"me": "your name", "do": [{"loop": "bars 1-2"}]}
 cue {"me": "your name", "do": [{"loop": "off"}], "when": "4 bars"}
 
-`"on"` brings the same bars back, and `"remove"` takes the loop away.
+`"on"` brings the same bars back, and `"remove"` takes the loop away. It stays on until then, also when the song is elsewhere: from before it the song plays into it, and from after it on to the end. To begin right at the loop, send `loop` and `play` in one cue.
 
 There's one loop for everyone. It isn't saved in the song, and `hear` with `bars` and an export don't have it. Clips launched from the grid keep their own length.
 
