@@ -49,13 +49,8 @@ impl Listed {
         }
     }
 
-    /// The line about the tracks that have none, or nothing. `current` is the song as it is, without the steps.
-    pub(super) fn rest(
-        &self,
-        current: Option<&Records>,
-        hidden: &[One],
-        measured: &[Id],
-    ) -> String {
+    /// The line about the tracks that have none, or nothing. `compare` is from [`Listed::compare`].
+    pub(super) fn rest(&self, hidden: &[One], compare: &str) -> String {
         if hidden.is_empty() {
             return String::new();
         }
@@ -75,39 +70,36 @@ impl Listed {
             let has = if empty.len() == 1 { "has" } else { "have" };
             line += &format!(" {} {has} no clip in these bars.", few(&empty));
         }
-        if let (Listed::Touched { tracks, bars }, Some(current)) = (self, current) {
-            line += &compare(current, measured, tracks, bars.as_deref());
-        }
-        line
+        line + compare
     }
-}
 
-/// The call that gives the same lines for the song without the steps.
-fn compare(
-    current: &Records,
-    measured: &[Id],
-    touched: &HashSet<Id>,
-    bars: Option<&str>,
-) -> String {
-    let names = Names::new(current);
-    // One that's only tried isn't in the song.
-    let there = measured
-        .iter()
-        .filter(|id| touched.contains(id) && current.get(**id).is_some());
-    let there: Vec<String> = there.map(|&id| names.name(id)).collect();
-    let bars = bars.map(|bars| format!(r#""bars": {}"#, json!(bars)));
-    let start = "\nTo compare, hear the song without the steps";
-    if there.len() > MOST_WRITTEN {
-        let bars = bars.map_or_else(String::new, |bars| format!(", and {bars}"));
-        return format!(r#"{start}, with "main" and these tracks' names in `what`{bars}."#);
+    /// The call that gives the same lines for the song without the steps, or nothing if this isn't about steps. `current`
+    /// is the song as it is, without them, and `measured` the tracks that are.
+    pub(super) fn compare(&self, current: &Records, measured: &[Id]) -> String {
+        let Listed::Touched { tracks, bars } = self else {
+            return String::new();
+        };
+        // One that's only tried isn't in the song.
+        let there = measured
+            .iter()
+            .filter(|id| tracks.contains(id) && current.get(**id).is_some());
+        let there: Vec<Id> = there.copied().collect();
+        let bars = bars.as_ref();
+        let bars = bars.map(|bars| format!(r#""bars": {}"#, json!(bars)));
+        let start = "\nTo compare, hear the song without the steps";
+        if there.len() > MOST_WRITTEN {
+            let bars = bars.map_or_else(String::new, |bars| format!(", and {bars}"));
+            return format!(r#"{start}, with "main" and these tracks' names in `what`{bars}."#);
+        }
+        let names = Names::new(current);
+        let what: Vec<String> = ["main".to_string()]
+            .into_iter()
+            .chain(there.into_iter().map(|id| names.name(id)))
+            .map(|name| json!(name).to_string())
+            .collect();
+        let bars = bars.map_or_else(String::new, |bars| format!(", {bars}"));
+        format!(r#"{start}: "what": [{}]{bars}"#, what.join(", "))
     }
-    let what: Vec<String> = ["main".to_string()]
-        .into_iter()
-        .chain(there)
-        .map(|name| json!(name).to_string())
-        .collect();
-    let bars = bars.map_or_else(String::new, |bars| format!(", {bars}"));
-    format!(r#"{start}: "what": [{}]{bars}"#, what.join(", "))
 }
 
 /// The tracks that have something of their own that's changed from `was` to `then`, and those that such a track's sound

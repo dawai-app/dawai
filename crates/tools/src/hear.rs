@@ -406,8 +406,8 @@ fn some_bars(
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     let listed = asked.listed;
-    // The song as it is, for the names in a call without the steps.
-    let current = matches!(listed, Listed::Touched { .. }).then(|| stage.song().records().clone());
+    // The call without the steps is written now, from the song as it is, so that it needn't be copied.
+    let compare = listed.compare(stage.song().records(), &tracks);
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
@@ -471,7 +471,7 @@ fn some_bars(
         first,
         master,
         listed,
-        current,
+        compare,
         called: track_names,
         spelled: names.notes,
         bars: names.bars().clone(),
@@ -642,7 +642,8 @@ struct Words {
     master: String,
     /// Which tracks get a line.
     listed: Listed,
-    current: Option<Records>,
+    /// The call that gives the same lines without the steps, or nothing.
+    compare: String,
     /// What each track is called.
     called: Vec<String>,
     /// How the song's key spells their notes.
@@ -1121,8 +1122,7 @@ impl Words {
                 false => hidden.push(one),
             }
         }
-        let measured: Vec<Id> = found.tracks.iter().map(|its| its.id).collect();
-        let rest = self.listed.rest(self.current.as_ref(), &hidden, &measured);
+        let rest = self.listed.rest(&hidden, &self.compare);
         let mut after = say::broken(&found.broken) + &say::missing(&self.not_loaded);
         if let (Some(aimed), Some((push, broke))) = (aimed, &heard.push)
             && let Some(line) = say::push(aimed, found.mix.loudness, push, broke)
