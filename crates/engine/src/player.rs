@@ -4,7 +4,7 @@ use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
 use crate::place::{Course, Place, Start, Way};
-use crate::readings::wanted;
+use crate::readings::{loudest, wanted};
 use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
@@ -25,7 +25,7 @@ mod render;
 mod rests;
 pub(crate) mod tries;
 
-pub use render::{Render, render};
+pub use render::{InBlock, Render, render};
 
 /// Plays a plan from one place, and others after it.
 pub struct Player {
@@ -329,6 +329,9 @@ impl Player {
                 add_up(&mut trigger, &node.triggers, given, gates);
                 io.trigger = Some(&trigger);
             }
+            let reading = wanted(readings, node.reads);
+            // It writes over what came in.
+            let came = reading.map_or(0.0, |_| loudest(&io.sound));
             let set = node.settings.iter().map(|setting| setting.given());
             // A mistake that stops a node's code reserves memory while it does, once. That beats stopping the music.
             let played = self.spare.with(set, &node.list, |set, rows| {
@@ -346,8 +349,8 @@ impl Player {
                 a_delay_failed |= node.time.is_some();
                 let failed = Failed { node: node.id, why };
                 let _ = self.line.failed.push((node.serial, failed));
-            } else if let Some(reading) = wanted(readings, node.reads) {
-                reading.hear(&io.shown, Which::ALL);
+            } else if let Some(reading) = reading {
+                reading.hear(&io.shown, Which::ALL, came.max(loudest(&io.sound)));
                 reading.sees(Which::ALL, |i| node.settings[i].given());
             }
             out.take(&io, first);

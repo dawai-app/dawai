@@ -2,13 +2,18 @@
 //! draws them. Only for the nodes that
 //! somebody asks for. As with [`levels`](crate::levels), the audio thread writes with single steps, and the other thread takes what's
 //! there and leaves nothing, so nobody waits.
+//!
+//! A [`Render`](crate::Render) reads them too, after every block, and only of the nodes it's told to.
 use crate::plan::NodeId;
-use kit::describe::{Def, Setting};
+use kit::describe::{Def, Gives, Input, Setting};
 use kit::engine::{Given, SHOWS};
-use kit::{Which, Wide};
+use kit::{Sound, Which, Wide};
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+
+/// A block in which nothing louder than this came into a node or went out of it is one without sound: -60 dB.
+const SILENT: f32 = 0.001;
 
 /// Belongs to one plan. The player has it, and its [`Remote`](crate::Remote) too.
 pub(crate) type Readings = Arc<[Reading]>;
@@ -32,6 +37,11 @@ pub(crate) struct Reading {
     wanted: AtomicBool,
     /// Each with its id, in the order the node shows them.
     numbers: Box<[(&'static str, Span)]>,
+    shows: &'static [Setting],
+    /// The loudest that came in or went out, as the bits of an `f32`. Only a render looks at it.
+    loud: AtomicU32,
+    /// No sound ever goes through this node, so there's none to go by, and all of its blocks count.
+    has_no_sound: bool,
     /// The settings that a cable moves: which one of the node's it is, and what the node gets for it.
     moved: Box<[(usize, &'static Setting, Span)]>,
 }
@@ -83,12 +93,28 @@ impl Reading {
             node,
             wanted: AtomicBool::new(false),
             numbers: (is.shows.iter().map(|show| (show.id, Span::new()))).collect(),
+            shows: is.shows,
+            loud: AtomicU32::new(0),
+            has_no_sound: is.gives != Gives::Sound && !is.takes(Input::Sound),
             moved: (moved.iter().map(|&at| (at, &is.settings[at], Span::new()))).collect(),
         }
     }
 
-    /// Takes in what it showed in this block, for these of its voices. What isn't a number is left out.
-    pub fn hear<const V: usize>(&self, shown: &[Wide<V>; SHOWS], voices: Which<V>) {
+    pub fn node(&self) -> NodeId {
+        self.node
+    }
+
+    /// The numbers it shows, in the order that [`take_block`](Self::take_block) counts them.
+    pub fn shows(&self) -> &'static [Setting] {
+        self.shows
+    }
+
+    /// Takes in what it showed in this block, for these of its voices. What isn't a number is left out. `loud` is the loudest that
+    /// came in or went out. In a Notes box a voice counts while it plays, so there it's 1 if any does.
+    pub fn hear<const V: usize>(&self, shown: &[Wide<V>; SHOWS], voices: Which<V>, loud: f32) {
+        if loud > f32::from_bits(self.loud.load(Relaxed)) {
+            self.loud.store(loud.to_bits(), Relaxed);
+        }
         for ((_, span), x) in self.numbers.iter().zip(shown) {
             let all = x.0.iter().zip(voices.0);
             let sounds = all.filter(|(x, sounds)| *sounds && x.is_finite());
@@ -116,11 +142,24 @@ impl Reading {
     }
 
     /// It starts with nothing each time somebody begins to ask, so nobody gets a number from long ago.
-    fn want(&self, wanted: bool) {
+    pub fn want(&self, wanted: bool) {
         if wanted && !self.wanted.load(Relaxed) {
             for _ in self.take() {}
         }
         self.wanted.store(wanted, Relaxed);
+    }
+
+    /// For a render, after every block: hands over each number it showed in it, with its place in [`shows`](Self::shows). None if
+    /// no sound went through it.
+    pub fn take_block(&self, mut give: impl FnMut(usize, [f32; 2])) {
+        let loud = f32::from_bits(self.loud.swap(0, Relaxed));
+        let counts = loud > SILENT || self.has_no_sound;
+        for (at, (_, span)) in self.numbers.iter().enumerate() {
+            // What doesn't count is taken as well, or it would be in the next block.
+            if let Some(span) = span.take().filter(|_| counts) {
+                give(at, span);
+            }
+        }
     }
 
     fn take(&self) -> impl Iterator<Item = Read> {
@@ -135,7 +174,13 @@ impl Reading {
     }
 }
 
-/// The one at this place, if somebody asks for it. A render has none at all.
+/// How far from silence this gets on either side.
+pub(crate) fn loudest(sound: &Sound<1>) -> f32 {
+    let each = sound.iter().map(|x| x.loudest().0[0]);
+    each.fold(0.0, f32::max)
+}
+
+/// The one at this place, if somebody asks for it. A render has none at all until it's told to read some.
 pub(crate) fn wanted(readings: &[Reading], at: Option<usize>) -> Option<&Reading> {
     readings.get(at?).filter(|one| one.wanted.load(Relaxed))
 }

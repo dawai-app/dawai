@@ -6,6 +6,8 @@
 use crate::Off;
 use ends::Ends;
 use engine::{NodeId, Note, Ready, Start};
+use kit::describe::Setting;
+use measure::{RangeMeter, Ranged};
 use song::{Id, Kind, Part, Record, Records, Step, Value};
 use sound_files::NewWav;
 use stage::{PlayingNow, RUN_IN};
@@ -20,6 +22,7 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use tools::Tail;
 use translator::{
     ByPlayer, Given, Performed, Plays, Recordings, Translator, comes_from, node_id, shut_all_but,
+    song_id,
 };
 
 mod ends;
@@ -180,6 +183,8 @@ pub struct Rendering {
     rate: u32,
     /// For stems: after the final mix there's a piece for each cable to Master, and this is the track each comes from.
     stems: Vec<Id>,
+    /// The numbers that are read on the way, each with its node and its id in `shows`.
+    shown: Vec<(Id, &'static str, RangeMeter)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -407,6 +412,7 @@ impl Render {
             off: vec![],
             rate,
             stems: stems.into_iter().map(|(track, _)| track).collect(),
+            shown: vec![],
         })
     }
 
@@ -467,7 +473,10 @@ impl Rendering {
         if left == 0 {
             return None;
         }
-        let pieces = self.engine.next(left);
+        let (pieces, read) = self.engine.next_read(left);
+        for &(which, span) in read {
+            self.shown[which].2.add(span);
+        }
         // The final mix can have other tracks in it, and those may ring for longer.
         let first = match self.bars {
             Some(_) => pieces.len() - 1,
@@ -476,6 +485,25 @@ impl Rendering {
         self.ends.hears(self.done, &mut pieces[first..]);
         self.done += pieces.first().map_or(0, Vec::len);
         Some(pieces)
+    }
+
+    /// From the next piece on, keeps what these nodes show, such as how far a compressor turns the sound down. What was read before
+    /// is forgotten. Nobody else pays for it, and the sound stays the same.
+    pub fn read(&mut self, nodes: &[Id]) {
+        let nodes: Vec<NodeId> = nodes.iter().copied().map(node_id).collect();
+        // Each has a place of its own here, because the engine counts by that.
+        let meter = |(node, of): (NodeId, &'static Setting)| {
+            let node = song_id(node).expect("it was asked for by an id of the song");
+            (node, of.id, RangeMeter::new(of.lowest, of.highest))
+        };
+        self.shown = self.engine.read(&nodes).into_iter().map(meter).collect();
+    }
+
+    /// For each number that is read: its node, its id in `shows`, and what it did up to now while sound went through the node.
+    /// Nothing for one through which none did. A node that isn't played, because it's off, has none either.
+    pub fn shown(&self) -> impl Iterator<Item = (Id, &'static str, Option<Ranged>)> {
+        let each = self.shown.iter();
+        each.map(|(node, id, meter)| (*node, *id, meter.finish()))
     }
 
     /// For [`What::Stems`]: plays all of it and hands over what each track sends to Master. They come all at once, a piece

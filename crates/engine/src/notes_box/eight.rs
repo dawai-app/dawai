@@ -273,7 +273,7 @@ impl Group {
         } else if let Some(reading) = wanted(around.readings, node.reads) {
             let sounds = |v: usize| eight.on.0[v] && eight.voices[v].blocks >= node.late as i64;
             let sounds = Which(from_fn(sounds));
-            reading.hear(&io.shown, sounds);
+            reading.hear(&io.shown, sounds, f32::from(sounds.any()));
             reading.sees(sounds, given);
         }
         out.take(&io, new);
