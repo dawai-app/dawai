@@ -24,7 +24,12 @@ const pull = async (page: Page, ring: Locator, to: Locator) => {
   const at = await middle(to);
   await page.mouse.move(at.x, at.y, { steps: 6 });
 };
-const graph = () => gallery.open(`view=Clips&pretend=boxes&selected=${ids.bass}&tab=sound`);
+// The panel as high as it goes: an LFO under a device with its picture is below the edge of the usual one.
+const graph = async () => {
+  const opened = await gallery.open(`view=Clips&pretend=boxes&selected=${ids.bass}&tab=sound`);
+  await opened.page.getByRole("slider", { name: "Height of the editor" }).press("End");
+  return opened;
+};
 const ring = (page: Page) => page.locator(`[data-pull="${ids.lfo}"]`);
 const knob = (page: Page, device: string, name: string) => box(page, device).getByRole("slider", { name, exact: true });
 
