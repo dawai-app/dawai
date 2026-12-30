@@ -560,6 +560,19 @@ fn an_undo_leaves_the_marker_where_a_person_has_put_it_since() {
     }
 }
 
+/// The bars from the marker on go out, and it's where they were. So it is once they're back.
+#[test]
+fn an_undo_leaves_the_marker_at_the_first_of_the_bars_it_brings_back() {
+    let mut stage = looping(9, 12, 9, 0);
+    stage.moves_the_play_marker(start(5));
+    let mut last = moves(&mut stage, 5, -2, person()).number;
+    assert_eq!(stage.play_marker(), start(5));
+    for _ in 0..3 {
+        last = stage.undo(last, person()).unwrap().number;
+        assert_eq!(stage.play_marker(), start(5));
+    }
+}
+
 /// Bars that agents were to put in, and that never went in, aren't taken out again by what undoes them. That lands because of a
 /// level, which a person has changed since and changed back.
 #[test]

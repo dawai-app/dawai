@@ -51,7 +51,9 @@ impl Marker {
                 None if self.at == Ticks(0) => self.at,
                 None => moved(self.at, &bars),
             };
-            if now == self.at {
+            // Where bars go out from it on, it stays, but putting them back would push it on. So that's noted too.
+            let comes_back = moved(now, &bars.back()) == self.at;
+            if now == self.at && back.is_none() && comes_back {
                 continue;
             }
             let was = std::mem::replace(&mut self.at, now);
