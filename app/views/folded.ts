@@ -52,7 +52,7 @@ export function useFolds(song: string): [Folds, (by: Folds) => void] {
 }
 
 /** For the window, which begins afresh with each song: a song that's given another name while it's open keeps its folds, and
- *  one without a name starts with none. While the connection is lost the window has no song, and no name: nothing is moved. */
+ *  one without a name starts with none. After a fault in dawai the window has no song, and no name: nothing is moved. */
 export function useRenamedFolds(song: string) {
   const was = useRef(song);
   useLayoutEffect(() => {

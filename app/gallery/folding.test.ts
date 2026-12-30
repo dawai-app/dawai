@@ -90,13 +90,13 @@ test("a song with no name keeps its folds only while it's open, and takes them a
   assert.deepEqual(faults, []);
 });
 
-test("a lost connection leaves what's remembered", async () => {
+test("a fault in dawai leaves what's remembered", async () => {
   const { page, faults } = await open();
   await arrow(page, "Fold Filter").click();
   await arrow(page, "Unfold Filter").waitFor();
   const stored = () => page.evaluate(() => localStorage.getItem("dawai.folds"));
   const before = await stored();
-  await pretend(page, (p) => p.cut(true));
+  await pretend(page, (p) => p.say({ is: "fault", wrong: "The song has stopped", fix: "Open dawai again" }));
   await device(page, "Filter").waitFor({ state: "detached" });
   await settled(page);
   assert.equal(await stored(), before);
