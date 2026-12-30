@@ -103,7 +103,7 @@ test("in a narrow panel \"Group into rack\" goes first, and \"+ Add\", the zoom 
   await page.setViewportSize({ width: 1080, height: 720 });
   await page.getByRole("button", { name: "Browser" }).click();
   await pretend(page, (p) => p.by("a2", { set: [...p.song.values()].find((t) => t.kind === "track" && t.name === "Bass")!.id, field: "name", now: "A bass with a very long name of its own" }));
-  await panel.getByRole("button", { name: /very long name/ }).waitFor();
+  await panel.locator(".track-name", { hasText: "very long name" }).waitFor();
   await settled(page);
   assert.equal(await group.isVisible(), false);
   const cut = await panel.locator(".bar").evaluate((bar) => {
