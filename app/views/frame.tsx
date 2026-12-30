@@ -21,9 +21,9 @@ function SidePanel({ side, name, onEscape, children }: { side: "browser" | "side
 }
 
 /** Puts the parts in their places. */
-export function Frame({ top, browser, pinned, road, side, open, about, notices, foot, panel, onHideAbout, off, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; about?: ReactNode; notices?: ReactNode; foot?: ReactNode; panel: Panel; onHideAbout: () => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, browser, pinned, road, side, open, about, notices, foot, panel, onHideAbout, off, clips, children }: { top: ReactNode; browser?: ReactNode; pinned?: ReactNode; road: ReactNode; side: ReactNode; open: boolean; about?: ReactNode; notices?: ReactNode; foot?: ReactNode; panel: Panel; onHideAbout: () => void; off?: boolean; clips?: boolean; children: ReactNode }) {
   return (
-    <div className={"frame" + (browser ? " has-browser" : "") + (open ? " has-side" : "")}>
+    <div className={"frame" + (browser ? " has-browser" : "") + (open ? " has-side" : "") + (clips ? " shows-clips" : "")}>
       {top}
       {pinned}
       {browser && <SidePanel side="browser" name="Browser"><div className="scrolls" {...switchedOff(off)}>{browser}</div></SidePanel>}
