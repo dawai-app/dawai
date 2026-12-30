@@ -1,7 +1,6 @@
 //! Which tracks get a line of their own. Everything is played and measured the same either way: only the lines differ.
 use super::silence::Silence;
 use crate::about::{counted, few, info};
-use crate::names::Names;
 use serde_json::json;
 use song::{Id, Kind, Records, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -74,16 +73,23 @@ impl Listed {
     }
 
     /// The call that gives the same lines for the song without the steps, or nothing if this isn't about steps. `current`
-    /// is the song as it is, without them, and `measured` the tracks that are.
-    pub(super) fn compare(&self, current: &Records, measured: &[Id]) -> String {
+    /// is the song as it is, without them. `measured` are the tracks that are, and `then` and `called` the song with the steps
+    /// and what each of them is called there.
+    pub(super) fn compare(
+        &self,
+        current: &Records,
+        then: &Records,
+        (measured, called): (&[Id], &[String]),
+    ) -> String {
         let Listed::Touched { tracks, bars } = self else {
             return String::new();
         };
         // One that's only tried isn't in the song.
         let there = measured
             .iter()
-            .filter(|id| tracks.contains(id) && current.get(**id).is_some());
-        let there: Vec<Id> = there.copied().collect();
+            .zip(called)
+            .filter(|(id, _)| tracks.contains(id) && current.get(**id).is_some());
+        let there: Vec<(Id, &String)> = there.map(|(&id, name)| (id, name)).collect();
         let bars = bars.as_ref();
         let bars = bars.map(|bars| format!(r#""bars": {}"#, json!(bars)));
         let start = "\nTo compare, hear the song without the steps";
@@ -91,10 +97,15 @@ impl Listed {
             let bars = bars.map_or_else(String::new, |bars| format!(", and {bars}"));
             return format!(r#"{start}, with "main" and these tracks' names in `what`{bars}."#);
         }
-        let names = Names::new(current);
+        // Working out every name of a big song takes long, so only one that the steps rename is looked up.
+        let names = there.into_iter().map(|(id, called)| {
+            let is_renamed = current.name(id) != then.name(id);
+            let before = current.name(id).filter(|_| is_renamed);
+            before.map_or_else(|| called.clone(), str::to_string)
+        });
         let what: Vec<String> = ["main".to_string()]
             .into_iter()
-            .chain(there.into_iter().map(|id| names.name(id)))
+            .chain(names)
             .map(|name| json!(name).to_string())
             .collect();
         let bars = bars.map_or_else(String::new, |bars| format!(", {bars}"));
@@ -107,8 +118,10 @@ impl Listed {
 pub(super) fn touched(was: &Records, then: &Records) -> Option<HashSet<Id>> {
     let mut found = Touched::default();
     for (here, there) in [(was, then), (then, was)] {
+        let mut others = there.iter().peekable();
         for (id, record) in here.iter() {
-            if there.get(id) == Some(record) {
+            while others.next_if(|(other, _)| *other < id).is_some() {}
+            if others.peek() == Some(&(id, record)) {
                 continue;
             }
             let named = |field| record.get(field).and_then(Value::id);

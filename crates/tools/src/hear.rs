@@ -407,7 +407,7 @@ fn some_bars(
     let not_loaded = not_loaded(dawai, records, &tracks);
     let listed = asked.listed;
     // The call without the steps is written now, from the song as it is, so that it needn't be copied.
-    let compare = listed.compare(stage.song().records(), &tracks);
+    let compare = listed.compare(stage.song().records(), records, (&tracks, &track_names));
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
