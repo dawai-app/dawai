@@ -123,8 +123,8 @@ const NOTHING_CHOSEN = JSON.stringify({ is: "chosen", ids: [] } satisfies Chose)
 export type Turn = { set: Id; field: string; now: number };
 /** What an edit is if a hand makes it: it's still on, or it's off, and then it may be as if it had never been there. */
 type Turning = "on" | "off" | "back";
-type Latest = "jump" | "find" | "would_keep" | "volume";
-const isLatest = (is: string): is is Latest => is === "jump" || is === "find" || is === "would_keep" || is === "volume";
+type Latest = "jump" | "play_marker" | "find" | "would_keep" | "volume";
+const isLatest = (is: string): is is Latest => is === "jump" || is === "play_marker" || is === "find" || is === "would_keep" || is === "volume";
 /** A newer dawai may find kinds of thing that this window can't show. */
 const isKnown = ({ is }: Found) => is === "node" || is === "note tool" || is === "sample" || is === "sound";
 
@@ -187,7 +187,7 @@ export class Dawai {
   #plain: Pending[] = []; // the rest: they don't wait for those
   readonly #hands = new Map<string, { last: Turn[]; was: Map<Id, Gone["strip"]>; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
-  /** Of jumps and of searches only one is open at a time: the newest one that waits for it to be answered. */
+  /** Of jumps, of play markers and of searches only one is open at a time: the newest one that waits for it to be answered. */
   readonly #next = new Map<Latest, { what: Ask; made: Pending }>();
   readonly #keysDown = new Set<number>(); // the notes that are tried, by their numbers
   #keysUp = 0;

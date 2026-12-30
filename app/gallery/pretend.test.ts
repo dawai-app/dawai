@@ -55,11 +55,11 @@ const music = async (page: Page, playing: boolean, who?: string) => {
     p.playback = { ...p.playback, playing, turn: p.playback.turn + 1, by: playing ? who : undefined, stopped_by: playing ? undefined : who };
     p.say({ is: "playback", playback: p.playback });
   }, [playing, who] as const);
-  await main.filter({ hasText: playing ? "Pause" : "Play" }).waitFor();
+  await main.filter({ hasText: playing ? "Stop" : "Play" }).waitFor();
 };
 
-test("an agent starts the music: the button says Pause, all is lit as for your own Play, and one press pauses", async () => {
-  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), pause = page.getByRole("button", { name: "Pause", exact: true });
+test("an agent starts the music: the button says Stop, all is lit as for your own Play, and one press stops it", async () => {
+  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), pause = page.getByRole("button", { name: "Stop", exact: true });
   const looks = () => main.evaluate((e) => [e.textContent, e.getBoundingClientRect().width, e.getAttribute("data-hint"), getComputedStyle(document.querySelector(".position")!).color]);
   await page.keyboard.press("3");
   await wholeSong(page);
@@ -105,7 +105,7 @@ test("a notice says which agent started or stopped the music: one at a time, wit
   await pretend(page, (p) => p.cut(true));
   await gone();
   await pretend(page, (p) => { p.down = false; });
-  await page.getByRole("button", { name: "Pause", exact: true }).and(page.locator(":enabled")).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).and(page.locator(":enabled")).waitFor();
   await answered(page);
   await pretend(page, (p) => { p.playback = { ...p.playback, turn: p.playback.turn + 1, place: { ...p.playback.place, at: 0 } }; p.say({ is: "playback", playback: p.playback }); }); // a jump
   await answered(page);
@@ -121,7 +121,7 @@ test("a notice says which agent started or stopped the music: one at a time, wit
     }
   });
   await answered(page);
-  await main.filter({ hasText: "Pause" }).waitFor();
+  await main.filter({ hasText: "Stop" }).waitFor();
   await pretend(page, (p) => p.cut(true));
   await main.waitFor({ state: "detached" });
   await pretend(page, (p) => { p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, by: undefined, stopped_by: "a2" }; p.down = false; });
@@ -155,13 +155,13 @@ test("play and pause, the place in the bar, and the ruler", async () => {
   const { page } = await open(), place = page.locator(".position");
   assert.equal(await place.innerText(), "11.1");
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector(".position")!.textContent !== "11.1");
   await page.keyboard.press("Space");
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   await page.locator(".ruler-strip").first().click({ position: { x: 3, y: 30 } });
   await page.waitForFunction(() => document.querySelector(".position")!.textContent === "1.1");
-  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "pause", "jump"]);
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "pause", "play_marker", "jump"]);
 });
 
 test("a refused turn goes back and says why, once, until it's closed", async () => {
@@ -338,9 +338,9 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     assert.deepEqual(await notice.allInnerTexts(), ["dawai can’t stop agents yet."]);
     assert.deepEqual(await asked(page), []);
     await pretend(page, (p) => { p.playback = { ...p.playback, playing: true }; p.say({ is: "playback", playback: p.playback }); });
-    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
     await page.keyboard.press("Meta+.");
-    await says(page, "dawai can’t stop agents yet. To stop the sound, press Pause.");
+    await says(page, "dawai can’t stop agents yet. To stop the music, press Stop.");
     await gallery.done(page);
   }
 });
@@ -456,16 +456,16 @@ test("a knob and a level show where they are while something moves them, and a h
 
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {
   const { page } = await open("later"), button = page.getByRole("button", { name: "Restart to hear" });
-  await says(page, "You’ll hear Moss’s change after you pause and press Play again.");
+  await says(page, "You’ll hear Moss’s change after you stop and press Play again.");
   await button.click();
-  await page.getByText("Some changes were made while the song was playing. You’ll hear them after you pause and press Play again.").waitFor();
+  await page.getByText("Some changes were made while the song was playing. You’ll hear them after you stop and press Play again.").waitFor();
   await page.keyboard.press("Escape");
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
   await answered(page);
   assert.equal((await asked(page)).length, 1, "the change was made");
   assert.deepEqual((await page.locator(".notice").allInnerTexts()).filter((text) => !text.startsWith("You’ll hear Moss’s change")), [], "nothing is said for the next change");
-  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await button.click();
   await page.getByText("You’ll hear them when you press Play.").waitFor();
   await page.keyboard.press("Escape");
@@ -476,7 +476,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await pretend(page, (p) => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); });
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
-  await says(page, "You’ll hear this after you pause and press Play again.");
+  await says(page, "You’ll hear this after you stop and press Play again.");
 });
 
 test("a level and Mute in Song's header change that track, open or closed, and Clips and Sound show the same", async () => {
@@ -519,7 +519,7 @@ test("S alone is still Solo", async () => {
 test("a track's level shows how loud it is, on the scale of its handle", async () => {
   const { page } = await open();
   await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   const bass = await pretend(page, (p) => {
     const bass = [...p.song.values()].find((x) => x.kind === "track" && x.name === "Bass")!.id;
     p.place(p.playback.place.at, p.playback.place.running, undefined, { [bass]: [0.25, 0.5] });
@@ -828,14 +828,14 @@ test("Keep, then Play: Song shows, every track is back on the song, and it plays
   });
   await page.keyboard.press("2");
   await page.getByRole("button", { name: "Launch scene 1" }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await page.keyboard.press("Space"); // paused, so "back" is at once
   await capture(page);
   await says(page, "Captured the last 8 bars as bars 15–22. You’re still hearing Clips.");
   await asked(page);
   await page.getByRole("button", { name: "Play what was captured" }).click();
   await page.locator(".song").waitFor();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await answered(page);
   // Clips isn't heard any more, so the notice stops saying so. The rest of it stays.
   const notice = page.locator(".notice", { hasText: "Captured the last" });

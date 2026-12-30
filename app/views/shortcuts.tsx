@@ -39,7 +39,7 @@ export function Shortcuts({ view, soundTab, onClose }: { view: View; soundTab: b
       const command = e.metaKey || e.ctrlKey;
       // Chosen in the Mac's menu, such as Open: the page makes way for it.
       if (!e.isTrusted) return page.close();
-      // Play and pause, and what stops sound or agents, go on as ever.
+      // Play and stop, and what stops sound or agents, go on as ever.
       if (e.key === " " || (e.key === "." && command)) return;
       e.stopImmediatePropagation();
       if (e.key === "?" && !command) {

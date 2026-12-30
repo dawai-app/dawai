@@ -60,7 +60,7 @@ export function playedThrough({ tracks }: Pick<Song, "tracks">, t: Track) {
 }
 
 /** Why a track can't be heard, whatever is playing on it. */
-export const unheard = (t: Track) => (t.muted ? "muted" : reachesNothing(t) ? "not heard" : t.hushed ? "not soloed" : t.paused ? "paused" : undefined);
+export const unheard = (t: Track) => (t.muted ? "muted" : reachesNothing(t) ? "not heard" : t.hushed ? "not soloed" : t.paused ? "song stopped" : undefined);
 
 /** What a person does to levels, pans and sends. */
 export interface MixerActs {

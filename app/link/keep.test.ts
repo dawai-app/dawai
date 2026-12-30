@@ -119,7 +119,7 @@ test("Hear it asks to go back to the song, then to the bar, then to play, and le
   asked();
   launched();
   assert.equal(await act.hearIt!(56), true);
-  assert.deepEqual(asked(), [{ is: "back", all: true }, { is: "jump", at: 56 }, { is: "play" }]);
+  assert.deepEqual(asked(), [{ is: "back", all: true }, { is: "jump", at: 56 }, { is: "play", going_on: true }]);
 
   // It plays by now, and every track follows the song: only the jump.
   pretend.say({ is: "plays", plays: (pretend.plays = []) });

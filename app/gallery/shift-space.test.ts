@@ -1,30 +1,28 @@
-// Shift Space does nothing, until #2107 gives it a meaning of its own.
+// Shift Space goes on from where the song stopped, or stops it, whatever has the keyboard. While typing it types.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import { theGallery } from "./open.ts";
-import { frames, knob, type Its } from "./pretending.ts";
+import { answered, frames, knob, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
-const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is).filter((is) => ["play", "pause"].includes(is)));
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.splice(0).flatMap((m) => (m.is === "play" ? [m.going_on ? "go on" : "play"] : m.is === "pause" ? ["pause"] : [])));
 
-test("Shift Space neither plays nor pauses, whatever has the keyboard, and Space is as it was. While typing it types", async () => {
-  const { page, faults } = await gallery.open("view=Song&pretend="), press = async (where: string) => {
-    const before = (await asked(page)).length;
+test("Shift Space goes on or stops, whatever has the keyboard. While typing it types", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend="), playing = (is: boolean) => page.getByRole("button", { name: is ? "Stop" : "Play", exact: true }).waitFor();
+  const press = async (where: string, is: boolean) => {
     await page.keyboard.press("Shift+Space");
-    await frames(page);
-    assert.deepEqual((await asked(page)).slice(before), [], where);
+    await playing(is);
+    await answered(page);
+    assert.deepEqual(await asked(page), [is ? "go on" : "pause"], where);
   };
-  await press("nothing, paused");
+  await asked(page);
+  await press("nothing, stopped", true);
+  await press("nothing, playing", false);
   await knob(page).focus();
-  await press("a knob");
-  const play = page.getByRole("button", { name: "Play", exact: true });
-  await play.focus();
-  await press("the Play button");
-  await page.keyboard.press("Space");
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
-  assert.deepEqual(await asked(page), ["play"]);
-  await press("playing");
+  await press("a knob", true);
+  await page.getByRole("button", { name: "Stop", exact: true }).focus();
+  await press("the button", false);
   await page.getByRole("button", { name: /: tempo, signature and key$/ }).click();
   // The panel takes the keyboard to its first field a moment after it's open.
   await page.locator(":popover-open input:focus").waitFor();
@@ -33,6 +31,6 @@ test("Shift Space neither plays nor pauses, whatever has the keyboard, and Space
   await field.press("Shift+Space");
   await frames(page);
   assert.equal(await field.inputValue(), "9 ");
-  assert.deepEqual(await asked(page), ["play"]);
+  assert.deepEqual(await asked(page), []);
   assert.deepEqual(faults, []);
 });

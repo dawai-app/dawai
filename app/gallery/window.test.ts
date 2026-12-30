@@ -51,7 +51,7 @@ test("it shows the song that's in dawai, and what's done there gets to dawai", a
   await page.getByRole("button", { name: track.name, exact: true }).waitFor();
   assert.equal(await page.title(), "Rain song");
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   assert.deepEqual(pretend.heard.map((m) => m.is), ["hello", "play"]);
   assert.equal(pretend.again.length, 1, "the second connection too");
   assert.deepEqual(faults, []);
@@ -67,7 +67,7 @@ test("it's dark before anything has loaded", async () => {
 test("opened again, or loaded again: the same song, still playing", async () => {
   const { page, faults, pretend } = await open();
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  const pause = page.getByRole("button", { name: "Pause", exact: true });
+  const pause = page.getByRole("button", { name: "Stop", exact: true });
   await pause.waitFor();
   await page.reload();
   await pause.waitFor();

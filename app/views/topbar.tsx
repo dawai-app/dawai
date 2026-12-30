@@ -7,6 +7,7 @@ import { GotoButtons, type Goto } from "./goto.tsx";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import type { Sides } from "./layout.ts";
 import { aloud, inNumbers, inWords, pressLoop } from "./loop.ts";
+import { awayFrom } from "./marker.ts";
 import { drawn, notYet, type Act, type Now, type Saved, type Song, type Track, type Trouble, type View, type Volume as VolumeNow } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Shorter, Times } from "./times.tsx";
@@ -47,7 +48,7 @@ export function TopBar({ song, last, now, view, act, goto, trouble, none, saved,
   useSteps(bar);
   return (<>
     <header className="topbar" ref={bar}>
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play}>{now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(!now.playing && awayFrom(song.playMarker, now.beat()) && { title: "Shift Space goes on from where it stopped." })}>{now.playing ? "Stop" : "Play"}</Button>
       {!none && goto && <GotoButtons song={song} now={now} act={act} trouble={trouble} goto={goto} />}
       {!none && <Position song={song} now={now} />}
       {!none && !notYet(act, "record") && <Recording on={!!song.recording} playing={now.playing} off={off} onPress={() => act.record(!song.recording)} />}
@@ -114,7 +115,7 @@ function useSteps(bar: RefObject<HTMLElement | null>) {
   }, []);
 }
 
-/** "Record automation", there only when dawai can. Red ground means recording: while it's on and the song is paused it only
+/** "Record automation", there only when dawai can. Red ground means recording: while it's on and the song is stopped it only
  *  has a red edge. Either way the word stays beside the dot. */
 function Recording({ on, playing, off, onPress }: { on: boolean; playing: boolean; off: boolean; onPress: () => void }) {
   const hint = on ? (playing ? "Press again to stop." : "Press Play to record.") : "Records the knobs you turn.";
@@ -229,7 +230,7 @@ function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
 const NotHeard = ({ playing }: { playing: boolean }) => (
   <Popover kind="quiet" button={<Shorter whole="Restart to hear" short="Restart" />} hint="Restart to hear" label="Restart to hear">
-    <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you pause and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
+    <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you stop and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
   </Popover>
 );
 

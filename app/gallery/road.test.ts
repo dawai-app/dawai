@@ -103,7 +103,7 @@ test("launches alone don't bring it, so the grid stays where it is for the next 
   const { page, faults } = await gallery.open("view=Clips&pretend");
   await page.evaluate(() => addEventListener("pointerup", () => { (window as unknown as { let: number }).let = performance.now(); }, true));
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Stop", exact: true }).waitFor();
   const tiles = page.locator(".tile"), place = async () => (await tiles.first().boundingBox())!.y, was = await place();
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.waiting.length);
   for (const [i, tile] of [tiles.nth(0), tiles.nth(1)].entries()) {
