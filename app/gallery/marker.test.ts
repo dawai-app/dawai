@@ -102,15 +102,13 @@ test("the flag stands on its bar line, zoomed out and in: a click just right of 
     assert.equal(await press(x + 2), there);
     assert.ok(Math.abs((await pole(page)) - x) < 0.5);
     assert.ok((await press(x - 2)) < there);
-    return there;
+    return x - (await pole(page)); // how wide the bar before is
   };
-  await stands();
-  const wide = await pole(page);
+  const bar = await stands();
   await page.keyboard.press("=");
   await page.keyboard.press("=");
   await page.waitForFunction(() => document.querySelector(".corner-tools")!.textContent!.includes("Show all"));
-  assert.notEqual(await pole(page), wide, "it moved with its bar");
-  await stands();
+  assert.ok((await stands()) > bar * 1.5, "zoomed in, the bars are wider");
   assert.deepEqual(faults, []);
 });
 
