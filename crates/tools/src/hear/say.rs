@@ -82,7 +82,7 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        let mut means = means_for_bars(all) + sides_means(shown);
+        let mut means = means_for_bars(all) + &sides_means(shown);
         if !along.is_empty() {
             means = format!("{means} {}", super::along::MEANS);
         }
@@ -96,13 +96,15 @@ pub fn reply(
 }
 
 /// What goes under the numbers if a line says where its track is, or was.
-fn sides_means(all: &[Track]) -> &'static str {
-    let says =
-        |track: &Track| (track.side.is_some() || track.by_part.is_some()) && !track.numbers.silent;
-    match all.iter().any(says) {
-        true => side::MEANS_AFTER,
-        false => "",
+fn sides_means(all: &[Track]) -> String {
+    let heard = || all.iter().filter(|track| !track.numbers.silent);
+    if !heard().any(|track| track.side.is_some() || track.by_part.is_some()) {
+        return String::new();
     }
+    let moves = |track: &Track| matches!(track.side, Some(Side::Goes { .. } | Side::Moves { .. }));
+    let wanders = heard().any(|track| track.by_part.is_some() && !moves(track));
+    let wanders = if wanders { side::WANDERS } else { "" };
+    format!("{}{wanders}", side::MEANS_AFTER)
 }
 
 /// One note through one track.
@@ -679,6 +681,21 @@ mod tests {
             spelled: NoteNames::default(),
             goes_nowhere: false,
         }
+    }
+
+    #[test]
+    fn a_wide_sound_that_isnt_said_to_move_is_said_to_wander() {
+        let parts = |side| Track {
+            side,
+            by_part: Some("Side by bar: 1 the middle, 2 35 % left".into()),
+            ..drums(DRUMS)
+        };
+        assert!(sides_means(&[parts(None)]).ends_with(side::WANDERS));
+        let goes = Side::Goes {
+            from: -50.0,
+            to: 50.0,
+        };
+        assert_eq!(sides_means(&[parts(Some(goes))]), side::MEANS_AFTER);
     }
 
     #[test]

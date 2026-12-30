@@ -8,6 +8,10 @@ use time::Ticks;
 /// Said under the numbers when a line says where a track is.
 pub const MEANS_AFTER: &str = " Left and right are as `pan` counts them. Movement faster than about 5 times a second, or once a second in a wide sound, doesn't show.";
 
+/// Said after that when there's a `Side by` line of a track that isn't said to move.
+pub const WANDERS: &str =
+    " A wide sound wanders by itself too, so compare with the same bars before your change.";
+
 /// The most places that are told.
 const MOST_PLACES: i64 = 16;
 
