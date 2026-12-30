@@ -224,8 +224,8 @@ pub fn outline(
 ) -> String {
     let mut start = going_on(room, reading, me, said, is_first);
     let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
-    let room = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
-    let around = around_the_tracks(reading, room);
+    let left_for_around = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
+    let around = around_the_tracks(reading, left_for_around);
     if !around.is_empty() {
         start.push(around.join("\n"));
     }
