@@ -364,7 +364,7 @@ Anything else is refused.
 
 **Which tracks get a line.** Everything is played and measured the same either way, so the mix's figures and the clashes don't change.
 - With `main` in `what`, only the other tracks named there. `["main"]` alone is the whole mix without any. It goes with `bars`, with what's playing now and with `aim`, and not with `note`, a row or clips of the grid, a sample or a player.
-- With `steps` or `try` and no `what`, those with something of their own that they change, those a changed cable goes to or comes from, those a changed macro moves, and those their sound goes into or triggers. If the tempo, a signature, the song's end or anything else that isn't plainly one track's changes, all of them. If in doubt, a track is listed. If only Master changes, none. The last line says how many aren't listed, and gives the call for the song without the steps.
+- With `steps` or `try` and no `what`, those with something of their own that they change, those a changed cable goes to or comes from, those a changed macro moves, and those their sound goes into or triggers. If the tempo, a signature, the song's end or anything else that isn't plainly one track's changes, all of them. If in doubt, a track is listed. If only Master changes, none, unless something on Master moves or triggers a track: that one is listed. The last line says how many aren't listed, and gives the call for the song without the steps.
 - Either way a track that's silent or goes nowhere has its line, unless it simply has no clip in those bars.
 
 **So far `what` takes whole tracks, and without `bars` also a row or clips of the grid, a sample or a player.** `steps` or `try` can go with it. Clips on the timeline and nodes come later.

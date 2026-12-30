@@ -142,8 +142,8 @@ pub(super) fn touched(was: &Records, then: &Records) -> Option<HashSet<Id>> {
     let mut next: Vec<Id> = found.tracks.iter().copied().collect();
     let mut followed = HashSet::new();
     while let Some(track) = next.pop() {
-        // Everything goes into Master, so what's changed there is nobody else's.
-        if track == Id::MAIN || !followed.insert(track) {
+        // Master is followed too: something on it can move or trigger a track.
+        if !followed.insert(track) {
             continue;
         }
         for (song, cables) in &songs {

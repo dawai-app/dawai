@@ -53,6 +53,15 @@ fn a_macro_is_about_what_it_moves() {
 }
 
 #[test]
+fn what_something_on_master_moves_is_listed() {
+    let mut small = small();
+    let sweep = small.made.node(Id::MAIN, "macro", "Sweep");
+    small.made.moved(sweep, small.filter, "cutoff", 12.0);
+    let turned = vec![Step::set(sweep, "set.value", 0.7)];
+    assert_eq!(after(&small, turned), named(&["Bass"]));
+}
+
+#[test]
 fn what_is_for_every_track_lists_all() {
     let small = small();
     let tempo = small.made.song().records().of(Kind::Tempo).next();
