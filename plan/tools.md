@@ -360,14 +360,19 @@ Anything else is refused.
 
 | Accepts | |
 |---|---|
-| `what` | Tracks, clips, a row, a player, or a node for the sound coming out of it, heard together. Without it, the whole mix |
+| `what` | Tracks, clips, a row, a player, or a node for the sound coming out of it, heard together. Without it, the whole mix. `main` among tracks means all of it, with a line only for the others that are named |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
 | `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing. With `try`, on top of that |
 
-**It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
+**It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: with the same `what` the lines and their order are the same.
+
+**Which tracks get a line.** Everything is played and measured the same either way, so the mix's figures and the clashes don't change.
+- With `main` in `what`, only the other tracks named there. `["main"]` alone is the whole mix without any. It goes with `bars`, with what's playing now and with `aim`, and not with `note`, a row or clips of the grid, a sample or a player.
+- With `steps` or `try` and no `what`, those with something of their own that they change, those a changed cable goes to or comes from, those a changed macro moves, and those their sound goes into or triggers. If the tempo, a signature, the song's end or anything else that isn't plainly one track's changes, all of them. If in doubt, a track is listed. If only Master changes, none, unless something on Master moves or triggers a track: that one is listed. The last line says how many aren't listed, and gives the call for the song without the steps.
+- Either way a track that's silent or goes nowhere has its line, unless it simply has no clip in those bars.
 
 **So far `what` takes whole tracks, and without `bars` also a row or clips of the grid, a sample or a player.** `steps` or `try` can go with it. Clips on the timeline and nodes come later.
 

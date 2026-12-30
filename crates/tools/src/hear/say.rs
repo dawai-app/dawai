@@ -57,12 +57,13 @@ pub struct Track {
     pub goes_nowhere: bool,
 }
 
-/// All of it. If there are more tracks than fit, it's cut at a whole one, and says how to hear the rest.
+/// All of it. `all` are the tracks that get a line, and `rest` is the line about the others. If there are more tracks than
+/// fit, it's cut at a whole one, and says how to hear the rest.
 pub fn reply(
     first: &str,
     master: &str,
     numbers: &Numbers,
-    all: &[Track],
+    (all, rest_line): (&[Track], &str),
     clashes: &str,
     along: &str,
     after: &str,
@@ -82,6 +83,7 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
+        text += rest_line;
         let mut means = means_for_bars(all) + &sides_means(shown);
         if !along.is_empty() {
             means = format!("{means} {}", super::along::MEANS);
@@ -1035,7 +1037,7 @@ mod tests {
         };
         let first = "Bars 17-24 of the song after #417.";
         let some: Vec<Track> = (1..=30).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &some, "", "", "");
+        let said = reply(first, "Master", &DRUMS, (&some, ""), "", "", "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
         // They still fit with all there can be said about clashes, and notes on a kick.
         let worst = Clash {
@@ -1056,7 +1058,7 @@ mod tests {
             ..track(n)
         };
         let beating: Vec<Track> = (1..=30).map(on_a_kick).collect();
-        let full = reply(first, "Master", &DRUMS, &beating, &longest, "", "");
+        let full = reply(first, "Master", &DRUMS, (&beating, ""), &longest, "", "");
         assert!(full.chars().count() < MOST, "{}", full.chars().count());
         assert!(
             full.contains("\nTrack number 30: ") && !full.contains("don't fit"),
@@ -1070,7 +1072,7 @@ mod tests {
             first,
             "Master",
             &DRUMS,
-            &many,
+            (&many, ""),
             "",
             "",
             &missing(&[lacks("break", NotHere::Missing)]),
@@ -1089,7 +1091,7 @@ mod tests {
             lacks("break", NotHere::CantBeRead("This file is damaged.".into())),
             lacks("my kick", NotHere::Loading),
         ];
-        let said = reply(first, "Master", &DRUMS, &some, "", "", &missing(&two));
+        let said = reply(first, "Master", &DRUMS, (&some, ""), "", "", &missing(&two));
         let says = "\n\nThese recordings are silent here: \"break\" (can't be read) and \"my kick\" (still loading).\n\n";
         assert!(said.contains(says), "{said}");
     }

@@ -29,16 +29,19 @@ pub(in crate::edit) fn as_if(call: &mut Call, name: &str) -> Result<Tried, Refus
         let Some(on_top) = on_top else {
             return Err(not_together(call, one, &fit));
         };
+        let mut done = fit.steps.clone();
         let (song, is_nothing) = match on_top? {
             Err(song) => (song, fit.is_nothing),
             Ok(whole) => {
                 let (song, both) =
                     as_one(call, one, &fit, &whole, steps.len(), |song| song.clone())?;
+                done.extend(whole.steps);
                 (song, both.is_nothing)
             }
         };
         Ok(Tried {
             steps: steps.len(),
+            done,
             song: (!is_nothing).then_some(song),
             in_try: Some(one.name.clone()),
             left_out: left_out(call, one, &fit.left_out),
