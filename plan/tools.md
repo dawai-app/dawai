@@ -117,6 +117,7 @@ What the song itself can't show, in at most 2,000 characters: see [the song form
 | `kind` | `sound`, `node`, `note tool`, `sample`, `help` or `folder`. `sound` is a ready-made one that comes with dawai, or a rack that's saved for every song |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
+- **A setting whose `by` isn't in its own unit says which** on that page, as `"by": "+12 st"` or `"by": "x2"`: the same example that `connect` gives when it refuses. Most settings take their own unit and say nothing.
 - **A ready-made sound** is listed with what it's made of, and its exact name gives the nodes on the track it makes.
 - **A saved rack** (#1913) is found by its name, beside the ready-made sounds, with what it is and the names of what's in it. Its exact name gives the steps that use it. One from a newer dawai or a damaged one is listed as that. The list is the one in memory, so nothing waits for the disk. Until it has been read, or if it can't be, the reply says so. Names can hold anything, so they stand in quotes and are cut to a length.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.

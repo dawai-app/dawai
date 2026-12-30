@@ -1,7 +1,7 @@
 //! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
 //! comes from what it says about itself, so a new one turns up by itself. The pages of help are in `help.rs`.
 use crate::about::{counted, plain_spaces, slices, track_of};
-use crate::edit::{Role, role};
+use crate::edit::{Role, by_in_another_unit, role};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
 use crate::{MOST, Refusal, SavedRacks, pages};
@@ -571,8 +571,15 @@ fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String
             node.id
         );
     }
+    let in_song = song.nodes().get(node.id);
     for setting in &node.settings {
-        text += &setting_line("  ", setting);
+        let line = setting_line("  ", setting);
+        let by = in_song.and_then(|node| node.setting(setting.id));
+        let by = by.and_then(by_in_another_unit);
+        match by {
+            Some(by) => text += &format!("{} \"by\": \"{by}\".\n", line.trim_end()),
+            None => text += &line,
+        }
     }
     if let Some(list) = &node.list {
         let _ = writeln!(
@@ -729,7 +736,7 @@ mod tests {
     fn a_node_by_its_id_or_its_name() {
         let filter = "filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
   kind: Low, Band or High. Starts at Low. What it lets through. Low is a lowpass, High a highpass, Band a bandpass.
-  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
+  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it. \"by\": \"+12 st\".
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note. With several copies it's thick and wide.
 It plays notes, so it goes in a Notes box (notes).
