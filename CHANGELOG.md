@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-29
 
+- "Silence everything" is removed. Shift Space does nothing for now, and a second stop from an agent says nothing is playing, so turn down or switch off whatever still rings. ([#2111](https://github.com/dawai-app/dawai/pull/2111))
+- The song stops exactly where the playhead reaches its end, and an export ends at the same point. What still rings rings out. ([#2112](https://github.com/dawai-app/dawai/pull/2112))
 - With the song stopped, a ringing echo follows every edit at once: switching it off, removing it or cutting its cable stops it straight away, and so does an agent's edit. ([#2109](https://github.com/dawai-app/dawai/pull/2109))
 - A "Song end" tab sets where a song ends: drag it, or use right-click, the keyboard or Delete. What's after the end is dimmed, with a thin line down the tracks. ([#2101](https://github.com/dawai-app/dawai/pull/2101))
 - A song left playing stops by itself after its last sound has died away, and stands at its start again. After five minutes of silence it stops in any case. ([#2100](https://github.com/dawai-app/dawai/pull/2100))
