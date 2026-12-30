@@ -17,9 +17,12 @@ const SMOOTHED: f64 = 8.0;
 
 /// It moves if from the 5th to the 95th of 100 windows, in order of place, there are at least this many points of pan,
 const SPAN: f64 = 10.0;
-/// and this many dB between left and right for two unrelated sides. For one sound on both sides, any.
-const SPAN_WIDE: f64 = 6.0;
-/// It sits to one side if the middle window is at least this far out,
+/// and this many dB between left and right for each part that the two sides are unlike, but never more than the next. For
+/// one sound on both sides, any. A chorus or several detuned saws on a bass really do swing by up to 8 dB, and a room by
+/// half that: those aren't told, and neither is a wide sound whose pan moves less than that.
+const SPAN_UNLIKE: f64 = 12.0;
+const SPAN_MOST: f64 = 8.5;
+/// It sits to one side if the middle window is at least this far out, the windows don't go further to the other side than that,
 const OFF: f64 = 4.95;
 /// and this many dB from the centre for two unrelated sides.
 const OFF_WIDE: f64 = 1.0;
@@ -176,7 +179,8 @@ fn spread(places: &[Option<(f64, f64)>]) -> Option<[(f64, f64); 3]> {
 
 impl Sides {
     fn is_moving(&self, [low, _, high]: [(f64, f64); 3]) -> bool {
-        high.0 - low.0 >= SPAN && high.1 - low.1 >= SPAN_WIDE * self.unlike
+        let least = (SPAN_UNLIKE * self.unlike).min(SPAN_MOST);
+        high.0 - low.0 >= SPAN && high.1 - low.1 >= least
     }
 
     /// Nothing for one that's in the middle and stays there.
@@ -184,7 +188,11 @@ impl Sides {
         let spread = spread(&self.places)?;
         let [low, middle, high] = spread;
         if !self.is_moving(spread) {
-            let is_off = middle.0.abs() >= OFF && middle.1.abs() >= OFF_WIDE * self.unlike;
+            // One that swings far to the other side doesn't sit anywhere, though it's more on one side on the whole.
+            let other = if middle.0 < 0.0 { high.0 } else { -low.0 };
+            let is_off = middle.0.abs() >= OFF
+                && middle.1.abs() >= OFF_WIDE * self.unlike
+                && other <= middle.0.abs();
             return is_off.then_some(Side::Sits(middle.0));
         }
         let half = (high.0 - low.0) / 2.0;

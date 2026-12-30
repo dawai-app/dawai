@@ -1,7 +1,7 @@
 //! `hear` with real sound, as an agent's calls from the outside.
 use dawai::{Moves, OpenSong, test_song};
 use serde_json::{Value as Json, json};
-use song::{By, Id, Kind, Part, Records, Step, Value, Who};
+use song::{By, Id, Kind, Part, Records, Song, Step, Value, Who};
 use stage::Ask;
 use time::Ticks;
 use tools::{Call, Refusal, edit, look};
@@ -12,7 +12,11 @@ struct Desk {
 
 impl Desk {
     fn new() -> Desk {
-        let song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+        Desk::of(test_song(1).unwrap())
+    }
+
+    fn of(song: Song) -> Desk {
+        let song = OpenSong::new(song, Moves::Steps);
         let mut desk = Desk { song };
         desk.with_call(json!({}), look).unwrap();
         desk
@@ -124,20 +128,23 @@ fn a_track_by_itself_is_all_there_is_together() {
 
 #[test]
 fn a_reverb_and_a_chorus_are_not_said_to_move_until_the_pan_does() {
-    let mut desk = Desk::new();
+    // First song's pad: two saws far to each side, so already wide.
+    let mut song = Song::new(translator::nodes());
+    dawai::first_song(&mut song, "First song").unwrap();
+    let mut desk = Desk::of(song);
     let edits = |desk: &mut Desk, steps: Json| {
         desk.with_call(json!({"steps": steps}), edit).unwrap();
     };
     edits(
         &mut desk,
         json!([
-            {"add": "node", "is": "chorus", "name": "Twice", "to": "bass"},
-            {"add": "node", "is": "room", "name": "Hall", "to": "bass"},
+            {"add": "node", "is": "chorus", "name": "Twice", "to": "pad"},
+            {"add": "node", "is": "room", "name": "Hall", "to": "pad"},
         ]),
     );
-    let bass = json!({"bars": "1-2", "what": ["bass"]});
-    let still = desk.hears(bass.clone());
-    let says = line(&still, "Bass");
+    let pad = json!({"bars": "33-34", "what": ["pad"]});
+    let still = desk.hears(pad.clone());
+    let says = line(&still, "Pad");
     for moves in [", moves between ", ", goes from "] {
         assert!(!says.contains(moves), "{still}");
     }
@@ -145,13 +152,14 @@ fn a_reverb_and_a_chorus_are_not_said_to_move_until_the_pan_does() {
     edits(
         &mut desk,
         json!([
-            {"add": "node", "is": "lfo", "name": "Side", "to": "bass", "set": {"cycle": 4}},
-            {"connect": "bass/side", "to": "bass.pan", "by": "+80 %"},
+            {"set": {"pad.pan": "-80 %"}},
+            {"add": "node", "is": "lfo", "name": "Side", "to": "pad", "set": {"cycle": 4}},
+            {"connect": "pad/side", "to": "pad.pan", "by": "+160 %"},
         ]),
     );
-    let moved = desk.hears(bass);
-    assert!(line(&moved, "Bass").contains(", moves between "), "{moved}");
-    assert!(moved.contains("\nSide by beat: 1|1 "), "{moved}");
+    let moved = desk.hears(pad);
+    assert!(line(&moved, "Pad").contains(", moves between "), "{moved}");
+    assert!(moved.contains("\nSide by beat: 33|1 "), "{moved}");
     assert!(moved.ends_with(" times a second doesn't show."), "{moved}");
 }
 

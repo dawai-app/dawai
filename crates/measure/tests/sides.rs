@@ -122,7 +122,7 @@ fn a_wide_sound_that_stays_put_is_not_said_to_move() {
     // The same kind of noise, with its pan going from side to side.
     let (mut left, mut right) = (noise(200.0, 4_000.0, 1), noise(200.0, 4_000.0, 51));
     let moved = sound(16.0, |t| {
-        let pan = 60.0 * (TAU * t / 4.0).sin();
+        let pan = 80.0 * (TAU * t / 4.0).sin();
         [panned(left(), pan)[0], panned(right(), pan)[1]]
     });
     assert!(
