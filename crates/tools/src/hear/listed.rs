@@ -2,7 +2,7 @@
 use super::silence::Silence;
 use crate::about::{counted, few, info};
 use serde_json::json;
-use song::{Id, Kind, Record, Records, Value};
+use song::{Id, Kind, Record, Records, Step, Value};
 use std::collections::{BTreeMap, HashSet};
 
 /// With more tracks than this, the call for "before" doesn't write their names out.
@@ -113,24 +113,32 @@ impl Listed {
     }
 }
 
-/// The tracks that have something of their own that's changed from `was` to `then`, and those that such a track's sound
-/// goes into or triggers. Nothing if it isn't plain which tracks a change is about: then all are listed.
-pub(super) fn touched(was: &Records, then: &Records) -> Option<HashSet<Id>> {
-    let mut found = Touched::default();
-    // Both are in the order of their ids, so one walk side by side finds all that differs.
-    let (mut old, mut new) = (was.iter().peekable(), then.iter().peekable());
-    loop {
-        let ahead = [old.peek().map(|one| one.0), new.peek().map(|one| one.0)];
-        let Some(id) = ahead.into_iter().flatten().min() else {
-            break;
-        };
-        let before = old.next_if(|one| one.0 == id).map(|one| one.1);
-        let after = new.next_if(|one| one.0 == id).map(|one| one.1);
-        if before == after {
-            continue;
+/// The tracks that have something of their own that `steps` change, and those that such a track's sound goes into or
+/// triggers. `was` is the song without them and `then` with them. Nothing if it isn't plain which tracks a step is about:
+/// then all are listed.
+///
+/// It goes by the steps and not through the songs, which takes long for a big one.
+pub(super) fn touched(was: &Records, then: &Records, steps: &[Step]) -> Option<HashSet<Id>> {
+    let mut changed = HashSet::new();
+    for step in steps {
+        match step {
+            Step::Make { id, .. } | Step::Set { id, .. } => {
+                changed.insert(*id);
+            }
+            // What's in it and what names it goes too.
+            Step::Remove(id) => {
+                let mut next = vec![*id];
+                while let Some(id) = next.pop() {
+                    changed.insert(id);
+                    next.extend(was.naming(id).filter(|by| !changed.contains(by)));
+                }
+            }
         }
-        for (song, record) in [(was, before), (then, after)] {
-            if let Some(record) = record {
+    }
+    let mut found = Touched::default();
+    for id in changed {
+        for song in [was, then] {
+            if let Some(record) = song.get(id) {
                 found.changed(song, id, record)?;
             }
         }

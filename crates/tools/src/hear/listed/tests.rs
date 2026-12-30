@@ -1,5 +1,4 @@
 use super::*;
-use crate::names::Names;
 use crate::test_song::{Small, quarters, small};
 use song::{Part, Step};
 
@@ -15,10 +14,11 @@ fn level(small: &Small, name: &str) -> Id {
 /// The tracks that are touched when these are done to the song, by name.
 fn after(small: &Small, steps: Vec<Step>) -> Option<Vec<String>> {
     let was = small.made.song().records().clone();
-    let then = was.clone().with(steps).expect("the steps fit");
-    let names = Names::new(&then);
-    touched(&was, &then).map(|all| {
-        let mut all: Vec<String> = all.into_iter().map(|id| names.name(id)).collect();
+    let then = was.clone().with(steps.clone()).expect("the steps fit");
+    touched(&was, &then, &steps).map(|all| {
+        // One that's removed has its name in the song as it was.
+        let name = |id| then.name(id).or_else(|| was.name(id)).expect("a name");
+        let mut all: Vec<String> = all.into_iter().map(|id| name(id).to_string()).collect();
         all.sort();
         all
     })
@@ -44,6 +44,22 @@ fn a_track_and_what_its_sound_goes_into() {
     assert_eq!(after(&small, vec![]), named(&[]));
     // What's for Master is no track's.
     assert_eq!(after(&small, down(&small, "Master")), named(&[]));
+}
+
+#[test]
+fn what_a_removed_thing_was_cabled_to_is_listed() {
+    let small = small();
+    let song = small.made.song().records();
+    let mut tracks = song.of(Kind::Track);
+    let reverb = tracks.find(|(id, _)| song.name(*id) == Some("Reverb"));
+    let (reverb, _) = reverb.expect("there's one");
+    // The pads send to it.
+    let both = named(&["Pads", "Reverb"]);
+    assert_eq!(after(&small, vec![Step::Remove(reverb)]), both);
+    let mut nodes = song.of(Kind::Node);
+    let send = nodes.find(|(id, _)| song.name(*id) == Some("Reverb"));
+    let (send, _) = send.expect("the node that sends");
+    assert_eq!(after(&small, vec![Step::Remove(send)]), both);
 }
 
 #[test]

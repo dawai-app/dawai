@@ -185,7 +185,8 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
         })?),
         false => None,
     };
-    let is_tried = tried.is_some();
+    let mut tried = tried;
+    let done = tried.as_mut().map(|tried| std::mem::take(&mut tried.done));
     let song = Played::new(call.dawai, tried);
     let mut asked = asked::read(&Names::new(&song.records), call.fields)?;
     // Without `what`, a try or steps list only the tracks they touch.
@@ -193,9 +194,9 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
         .fields
         .get("what")
         .and_then(serde_json::Value::as_array);
-    if is_tried && is_named.is_none_or(Vec::is_empty) {
+    if let Some(done) = done.filter(|_| is_named.is_none_or(Vec::is_empty)) {
         let current = call.dawai.stage().song().records();
-        if let Some(tracks) = listed::touched(current, &song.records) {
+        if let Some(tracks) = listed::touched(current, &song.records, &done) {
             let bars = call.fields.get("bars").and_then(serde_json::Value::as_str);
             let bars = bars.map(str::to_string);
             let listed = Listed::Touched { tracks, bars };

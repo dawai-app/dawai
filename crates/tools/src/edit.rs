@@ -215,6 +215,8 @@ pub(crate) type Moves = HashSet<(Id, String)>;
 pub(crate) struct Tried {
     /// How many steps there were.
     pub steps: usize,
+    /// The plain steps that were done, with those of the try that's in it first.
+    pub done: Vec<Step>,
     /// `None` if they change nothing.
     pub song: Option<Records>,
     /// The private try that's in it, by its name.
@@ -237,6 +239,7 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     let song = song.map_err(|no| why_not(call, &whole, steps.len(), &no));
     Ok(Tried {
         steps: steps.len(),
+        done: whole.steps,
         song: song?,
         in_try: None,
         left_out: vec![],
