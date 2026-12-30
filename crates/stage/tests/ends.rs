@@ -6,6 +6,7 @@
 use common::{by, movers::*};
 use nodes as _;
 use players::Gave;
+use song::random::Dice;
 use song::{ClipAt, Id, Kind, NewClip, Part, RowAt, Song, Step};
 use stage::{Act, Ask, Long, Loops, Stage, Told, What, When};
 use time::Ticks;
@@ -523,4 +524,86 @@ fn the_next_bars_stop_at_the_end() {
     let mut t = tried(false);
     t.stage.play_to(7 * SAMPLES + 100);
     assert_eq!(next_bars(&t.stage), Vec::<i64>::new());
+}
+
+/// Some of all that can wait, before the end and after it. What the list and the next bars say of it is what then happens.
+#[test]
+fn what_is_foretold_is_what_happens() {
+    let (mut late, mut moved, mut kept) = (0, 0, 0);
+    for seed in 0..400 {
+        let mut dice = Dice::new(seed);
+        let mut t = tried(false);
+        let clip = in_the_grid(&mut t);
+        t.stage.play_to(dice.whole(0, 5 * SAMPLES));
+        // Where the song goes is known too, but the list goes by where it is now.
+        let mut goes = false;
+        // Each is for a later bar than the one before, or an older one would have nothing left to do.
+        let mut bar = 5;
+        for _ in 0..dice.whole(2, 7) {
+            bar += dice.whole(1, 4);
+            let when = agent(When::AtBar(bar));
+            let act = match dice.whole(0, 9) {
+                0..=2 => {
+                    waits_for(&mut t, bar);
+                    continue;
+                }
+                3 | 4 => {
+                    let more = more_in(&mut t, dice.whole(9, 24));
+                    t.stage.edit(more, when).unwrap();
+                    continue;
+                }
+                5 => {
+                    let mut steps = more_in(&mut t, 30);
+                    steps.retain(|step| matches!(step, Step::Set { .. }));
+                    steps.push(sets_the_end(dice.whole(6, 20)));
+                    t.stage.edit(steps, when).unwrap();
+                    continue;
+                }
+                6 | 7 => Act::Launch { clip },
+                8 => Act::Back { track: None },
+                _ if dice.one_in(2) => bars(dice.whole(2, 9), dice.whole(9, 12)),
+                _ => Act::Play {
+                    from: Some(start(dice.whole(1, 12))),
+                },
+            };
+            goes |= matches!(act, Act::Loop(_) | Act::Play { .. });
+            // Two loops for one moment are refused.
+            let _ = t.stage.cue("it", vec![act], when);
+        }
+        let waiting = t.stage.waiting();
+        let mut ahead = t.stage.clone();
+        for bar in t.stage.next_bars(8) {
+            while ahead.now().running < bar.running {
+                assert!(ahead.is_playing(), "seed {seed}: {bar:?}");
+                ahead.play_to(ahead.played() + SAMPLES / 64);
+            }
+            let song = ahead.now().song;
+            assert_eq!(song.0 / BAR + 1, bar.bar, "seed {seed}: {bar:?}");
+        }
+        let bars_told = t.stage.next_bars(300).len();
+
+        let mut ahead = t.stage.clone();
+        let landed = ahead.play_to(ahead.played() + 300 * SAMPLES);
+        let landed: Vec<u64> = (landed.iter())
+            .flat_map(|one| one.edits.iter().chain(&one.cues).copied())
+            .collect();
+        assert_eq!(bars_told < 300, !ahead.is_playing(), "seed {seed}");
+        for one in &waiting {
+            let has_landed = landed.contains(&one.number);
+            if let Some(ends) = one.ends_first {
+                assert!(!has_landed, "seed {seed}: {one:?}");
+                assert_eq!((ahead.is_playing(), ahead.now().song), (false, ends));
+                late += 1;
+                moved += i32::from(ends != start(END + 1));
+            } else if one.lands.is_some() && !goes {
+                assert!(has_landed, "seed {seed}: {one:?}");
+                kept += i32::from(one.lands.unwrap().song > start(END + 1));
+            }
+        }
+    }
+    // It has met them all.
+    assert!(
+        late > 100 && moved > 50 && kept > 50,
+        "{late}, {moved}, {kept}"
+    );
 }
