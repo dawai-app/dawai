@@ -164,6 +164,19 @@ fn only_blocks_with_sound_count_and_none_that_are_skipped() {
 }
 
 #[test]
+fn nothing_that_is_skipped_is_told_afterwards() {
+    let mut w = Write::default();
+    let steady = w.node("test_level", &[]);
+    let glue = w.node("compressor", &[]);
+    w.chain(&[steady, glue]);
+    let mut render = renders(&w.plan(tempo(120.0), glue));
+    render.read(&[glue]);
+    render.skip(48_000);
+    // As many as there are blocks in this one piece.
+    assert_eq!(render.next_read(512).1.len(), 16);
+}
+
+#[test]
 fn a_shut_gate_counts_while_sound_comes_into_it_and_one_that_is_off_never() {
     for (on, blocks) in [(true, 750), (false, 0)] {
         let mut w = Write::default();
