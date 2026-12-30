@@ -17,7 +17,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\", \"samples\" and \"waiting\""
+            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\", \"samples\", \"waiting\" and \"now\": what plays, waits and changed"
           },
           "bars": {
             "type": "string",

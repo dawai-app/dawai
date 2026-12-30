@@ -10,6 +10,7 @@
 use crate::about::plain_spaces;
 use crate::edit::private;
 use crate::heard::WHILE_PLAYING;
+use crate::places::plain;
 use crate::{Busy, Call, Failed, NotHere, Refusal, Seen, Shown, Volume};
 use song::{Id, Song, Who};
 use stage::Stage;
@@ -37,6 +38,9 @@ use values::Reading;
 
 /// The most things one call can ask for.
 pub(crate) const MOST: usize = 50;
+
+/// The least room for what `at` names, however much stands before it.
+const LEAST_FOR_THINGS: usize = 2_000;
 
 /// The song, and what's around it.
 pub struct Room<'a> {
@@ -256,7 +260,8 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let stretch = stretch.transpose()?;
         let about = written::for_look(room, me, seen, asked.is_first, (false, true));
         let news = outline::news(room, &reading.names, seen, me, about.as_deref());
-        let text = outline::outline(room, &reading, me, (about, &news), asked.is_first, stretch);
+        let first = (asked.is_first, &*seen);
+        let text = outline::outline(room, &reading, me, (about, &news), first, stretch);
         has_listed(&news, song, seen);
         seen.has_read(song);
         return Ok(plain_spaces(&text));
@@ -265,8 +270,12 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let wrong = format!("That's {} things at once", asked.at.len());
         return Err(Refusal::new(wrong, format!("Ask for {MOST} at most")));
     }
+    // `now` isn't a thing in the song: it's how an outline begins, and it comes first.
+    let (now, things): (Vec<&String>, Vec<&String>) =
+        asked.at.iter().partition(|at| plain(at) == "now");
+    let is_now = !now.is_empty();
     let mut blocks: Vec<page::Block> = vec![];
-    for at in &asked.at {
+    for at in &things {
         // A track has its clips and nodes with it, and an agent may ask for those too. Each is shown once.
         for block in full::full(&reading, at, bars)? {
             if !blocks.contains(&block) {
@@ -276,21 +285,44 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     }
     page::once(&mut blocks);
     let is_asked = blocks.iter().any(|block| block.shows.contains(&Id::SONG));
-    let about = written::for_look(room, me, seen, asked.is_first, (is_asked, false));
-    let news = asked
-        .with_news
+    // `now` by itself never has the text about the song, so it doesn't count as having read it either.
+    let is_only_now = is_now && things.is_empty();
+    let about = match is_only_now {
+        true => written::for_now(room, me, seen, asked.is_first),
+        false => written::for_look(room, me, seen, asked.is_first, (is_asked, false)),
+    };
+    let news = (asked.with_news || is_now)
         .then(|| outline::news(room, &reading.names, seen, me, about.as_deref()));
-    let said = news.as_ref().and_then(|news| news.said());
-    let first = about.into_iter().chain(said);
-    let first: String = first.map(|said| said + "\n\n").collect();
-    let room_for = page::LONGEST - first.chars().count();
-    let (text, shown): (String, Shown) = page::fit_in(&blocks, room_for);
+    let first: String = match &news {
+        Some(news) if is_now => {
+            outline::now(room, &reading, me, (about, news), asked.is_first) + "\n\n"
+        }
+        news => {
+            let said = news.as_ref().and_then(|news| news.said());
+            let first = about.into_iter().chain(said);
+            first.map(|said| said + "\n\n").collect()
+        }
+    };
+    // What's going on can be long, and what else was asked for still gets some room.
+    let room_for = page::LONGEST
+        .saturating_sub(first.chars().count())
+        .max(LEAST_FOR_THINGS);
+    let (text, shown): (String, Shown) = match blocks.is_empty() {
+        true => Default::default(),
+        false => page::fit_in(&blocks, room_for),
+    };
     if let Some(news) = news {
         has_listed(&news, song, seen);
     }
     seen.has_shown(song, shown);
-    seen.has_read(song);
-    Ok(plain_spaces(&(first + &text)))
+    if !is_only_now {
+        seen.has_read(song);
+    }
+    let reply = match blocks.is_empty() {
+        true => first.trim_end().to_string(),
+        false => first + &text,
+    };
+    Ok(plain_spaces(&reply))
 }
 
 fn has_listed(news: &outline::News, song: &Song, seen: &mut Seen) {

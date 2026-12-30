@@ -44,6 +44,7 @@ use time::BarBeat;
 mod act;
 mod add;
 pub(crate) use add::{Role, role};
+pub(crate) use connect::by_in_another_unit;
 mod bars;
 pub(crate) mod by_hand;
 mod connect;
