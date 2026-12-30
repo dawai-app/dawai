@@ -20,7 +20,7 @@ Owner ── Assistant
 - **The owner talks to the assistant,** which passes things on. They can also open any worker and talk to it.
 - **The assistant has the final say when the others can't settle something,** so the work never waits for the owner. Everyone directly under the coordinator can write to it when it's really needed. The rest go through their parent.
 - **A lead keeps its epic until the last piece merges,** and starts its own builders and reviewers.
-- **The work is tracked on [the board](https://github.com/orgs/dawai-app/projects/1).** Each epic is one card, owned by its lead, with its tickets under it.
+- **The work is tracked on [the board](https://github.com/orgs/dawai-app/projects/1).** An epic is a goal with an end, with its tickets under it.
 - **An epic can't change the core or the shared look** without the chief's yes.
 - **The Tester writes tests from the plan,** not from the code.
 
@@ -79,7 +79,7 @@ The quick check runs where the builder works. The full check runs on GitHub, in 
 - **Tests aren't deleted to save time.** They get faster or move to the deep check.
 - **A test that sometimes fails is a bug,** with a ticket. It isn't quietly run again.
 - **A full check that only took too long,** with every step passing, may go in the queue once more. Both runs are written on the pull request.
-- A serious fault found by the deep check becomes a ticket and a small, fast test. A rare one gets the label `later`.
+- A serious fault found by the deep check becomes a ticket and a small, fast test. A rare one is written down and closed, with the label `rare`.
 
 **A rule that can be checked should be a check,** not a sentence in a worker's instructions.
 
