@@ -108,6 +108,8 @@ export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Perso
 export interface BoxProps {
   /** An On switch at its top, right of the name. Without `onSwitch` it has none. */
   on?: boolean; onSwitch?: () => void;
+  /** How many knobs it has: three stand beside each other, and more than six make it wider, so there are two rows at most. */
+  knobs?: number;
   name: string;
   /** What it is, such as "Compressor": a small line under the name, read right after it. Always, also when the name says it. */
   what?: string;
@@ -159,7 +161,7 @@ export function useReading(reading: BoxProps["reading"], hint: string | undefine
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ on, onSwitch, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
+export function Box({ on, onSwitch, knobs = 0, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   const named = useReading(reading, hint);
@@ -177,7 +179,7 @@ export function Box({ on, onSwitch, name, what, within, hint, label, track, sele
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
       </button>}
       {onSwitch && <button type="button" className="node-switch" aria-pressed={on} aria-label={`${name} on`} disabled={pick === "cannot"} onClick={onSwitch}>{on ? "On" : "Off"}</button>}
-      {children && <div className="knobs">{children}</div>}
+      {children && <div className="knobs" style={{ "--cols": knobs ? Math.min(knobs, Math.max(3, Math.ceil(knobs / 2))) : 3 } as CSSProperties}>{children}</div>}
       {!!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
     </div>
     {menu}

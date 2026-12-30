@@ -21,9 +21,9 @@ const id = async (page: Page, name: string) => (await device(page, name).locator
 const watched = (page: Page, device: string) => page.waitForFunction((id) => (window as unknown as Its).pretend.watched.includes(id), device);
 const name = (page: Page, of: string) => device(page, of).getByRole("button", { name: of }).first();
 const bar = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".about-bar p")!.textContent === words, words);
-/** How wide the bar on the picture is, in parts of the picture, once it's `like`. It falls slowly. */
+/** How much of the picture's width the bar covers, once it's `like`. It falls slowly. It's cut from the left, never made narrower. */
 const cut = async (page: Page, of: string, like: [number, number]) => page.waitForFunction(([picture, low, high]) => {
-  const p = picture as Element, share = p.querySelector(".turns-down")!.getBoundingClientRect().width / p.getBoundingClientRect().width;
+  const i = (picture as Element).querySelector(".turns-down")!, gone = /^inset\(\S+ \S+ \S+ (?:calc\()?([\d.]+)%/.exec(getComputedStyle(i).clipPath), share = gone ? 1 - Number(gone[1]) / 100 : -1;
   return share >= (low as number) && share <= (high as number);
 }, [await device(page, of).locator(".device-picture").elementHandle(), ...like] as const);
 const meter = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".box-panel .turns-down-meter .words b")?.textContent === words, words);
@@ -102,14 +102,14 @@ test("a gate is open or closed, a limiter shows the most, and one that's off say
   assert.deepEqual(faults, []);
 });
 
-test("the low graph has no bar, but the name still says it", async () => {
+test("the panel below has the same bar, and the name says it too", async () => {
   const { page, faults } = await gallery.open("lowgraph&pretend=pictures");
   await page.locator('[data-part="chain"] .node').first().waitFor();
   const comp = (await page.locator('[data-part="chain"]', { has: page.getByRole("button", { name: "Compressor" }) }).getAttribute("data-box-id"))!;
   await watched(page, comp);
-  assert.equal(await page.locator(".turns-down").count(), 0);
   await says(page, { [comp]: { turned_down: [0, 5] } });
   await page.waitForFunction((id) => document.querySelector(`[data-box-id="${id}"] [data-item]`)!.getAttribute("data-reading") === "Gain reduction −5.0 dB", comp);
+  assert.equal(await page.locator(`[data-box-id="${comp}"] .turns-down`).count(), 1);
   assert.deepEqual(faults, []);
 });
 
