@@ -416,7 +416,7 @@ fn below(energies: &[f64]) -> Vec<(f64, f64)> {
 }
 
 /// How often it goes down by so many dB and up again by as much. `every` is the time from one window to the next, in seconds.
-fn often(levels: &[Vec<f64>], half: f64, every: f64) -> Option<Often> {
+pub(crate) fn often(levels: &[Vec<f64>], half: f64, every: f64) -> Option<Often> {
     let mut rounds = Vec::new();
     for levels in levels {
         // The highest since the last round, or once it's gone down, where it's lowest. And where the last round was lowest.
