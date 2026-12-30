@@ -21,9 +21,9 @@ const id = async (page: Page, name: string) => (await device(page, name).locator
 const watched = (page: Page, device: string) => page.waitForFunction((id) => (window as unknown as Its).pretend.watched.includes(id), device);
 const name = (page: Page, of: string) => device(page, of).getByRole("button", { name: of }).first();
 const bar = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".about-bar p")!.textContent === words, words);
-/** How wide the bar on the picture is, in parts of the picture, once it's `like`. It falls slowly. */
+/** How much of the picture's width the bar covers, once it's `like`. It falls slowly. It's cut from the left, never made narrower. */
 const cut = async (page: Page, of: string, like: [number, number]) => page.waitForFunction(([picture, low, high]) => {
-  const p = picture as Element, share = p.querySelector(".turns-down")!.getBoundingClientRect().width / p.getBoundingClientRect().width;
+  const i = (picture as Element).querySelector(".turns-down")!, gone = /^inset\(\S+ \S+ \S+ (?:calc\()?([\d.]+)%/.exec(getComputedStyle(i).clipPath), share = gone ? 1 - Number(gone[1]) / 100 : -1;
   return share >= (low as number) && share <= (high as number);
 }, [await device(page, of).locator(".device-picture").elementHandle(), ...like] as const);
 const meter = (page: Page, words: string) => page.waitForFunction((words) => document.querySelector(".box-panel .turns-down-meter .words b")?.textContent === words, words);

@@ -15,7 +15,6 @@ import { useNameMenu } from "../trackselect.ts";
 import { NoTracks, type ViewProps, type WithEditor } from "../views.tsx";
 import { EndOfGraph, GraphEnd } from "./end.tsx";
 import { heard } from "./wholeplaces.ts";
-import { Pictured } from "./picture.tsx";
 import { WholeSong } from "./whole.tsx";
 import "./large.css";
 
@@ -74,7 +73,7 @@ function Shown(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElemen
     : !main && t.leaving ? <Blank title={`${whyLeaving(t)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(act, t.leaving)} />
     : (
       <EndOfGraph key={track.id} value={(pick) => <GraphEnd song={song} now={now} act={act} track={track} pick={pick} />}>
-        <Pictured value><Guard name="Sound"><Sound {...tab} /></Guard></Pictured>
+        <Guard name="Sound"><Sound {...tab} /></Guard>
       </EndOfGraph>
     )}
   </>);

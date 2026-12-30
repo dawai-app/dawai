@@ -389,7 +389,6 @@ input { user-select: text; -webkit-user-select: text; }
 .foot .kn { grid-template-columns: 38px 1fr; align-items: center; justify-items: start; text-align: left; gap: 12px; width: 132px; } .foot .kn .fc { width: 38px; height: 38px; } .small .foot .kn { width: 124px; }
 .gmain::after, .gmain::before { content: ""; position: absolute; z-index: 3; pointer-events: none; opacity: 0; } .gmain::after { right: 0; top: 44px; bottom: 0; width: 34px; background: linear-gradient(90deg, transparent, #050b0a); } .gmain::before { left: 0; right: 0; bottom: 0; height: 30px; background: linear-gradient(transparent, #050b0a); } .gmain.more-r::after, .gmain.more-b::before { opacity: 1; }
 .morec { position: sticky; bottom: 0; z-index: 3; flex: none; min-height: 24px; width: 100%; background: var(--lifted); font-size: 12px; font-weight: 620; text-align: center; }
-.low1 .gk .kn { width: 55px; } .low1 .rkk .gk { flex-basis: 56px; } .low1 .gk .nm { font-stretch: 80%; }
 #body { display: flex; flex-direction: column; }
 .pan2 { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--line); }
 .mrowtop { display: flex; align-items: center; height: 54px; padding: 0 12px; gap: 2px; border-bottom: 1px solid var(--line); overflow: hidden; flex: none; }
@@ -923,8 +922,8 @@ function start() {
 // its own: it can stand anywhere, folds up to those knobs, and holds devices as a track does.
 S.z = 1; S.pos = {}; S.pick = []; S.map = null;
 let GAP = 22, HEAD = 28, PIC = 42, ROW = 72, COL = 63, low = false;
-/** A low graph: knobs in one row and no pictures, for where there's little height. */
-const measure = () => { low = !!LAYOUT.low?.() && S.z >= 1; GAP = low ? 14 : 22; PIC = low ? 0 : 42; COL = low ? 56 : 63; };
+/** A low graph: less room between devices, for where there's little height. The devices themselves are the same. */
+const measure = () => { low = !!LAYOUT.low?.() && S.z >= 1; GAP = low ? 14 : 22; PIC = 42; COL = 63; };
 
 // ——— the small picture on each device, drawn from its knobs ———
 const PW = 100, PH = 36;
@@ -944,7 +943,7 @@ const PICTURE = {
 const picture = (b) => `<svg class="pic" viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="none" aria-hidden="true"><path d="${(PICTURE[b.name] ?? PICTURE.Drive)(b.knobs.map((k) => k.v).concat(0.5, 0.5, 0.5))}"/></svg>`;
 
 // ——— where everything stands ———
-const colsOf = (b) => Math.min(low ? 4 : 2, Math.max(1, b.knobs.length));
+const colsOf = (b) => Math.min(3, Math.max(1, b.knobs.length));
 const far = (b) => S.z < 1 && !(LAYOUT.peek && S.pick.includes(b.id));
 const sizeOf = (b) => { if (far(b)) return { w: 118, h: 78 }; const c = colsOf(b), rows = Math.ceil(b.knobs.length / c); return { w: b.rack ? 176 : Math.max(134, c * COL + 12), h: HEAD + (b.rack ? 22 : PIC) + rows * ROW + 8 }; };
 /** Lays out a row of devices with what moves them below. Gives back the things to draw and how much room they take. */
@@ -1002,7 +1001,7 @@ function graph(t) {
 }
 const kn3 = (b) => `<div class="kns g" style="grid-template-columns:repeat(${colsOf(b)},1fr)">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}</div>`;
 const gknob = (b, k, i) => `<span class="gk${k.moved ? " mv" : ""}"${k.moved ? ` data-mod="${k.moved}"` : ""}>${knob(`knob:${b.id}:${i}`, k.n, k.v, k.t, "", k.off ? OFFMARK : k.moved ? `<i class="wavem">${icon("wavy")}</i>` : "")}${b.rack ? `<button type="button" class="port dn" data-port="rk:${b.id}:${i}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</span>`;
-const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : low && !far(b) ? "" : picture(b)}${far(b) ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
+const node = (a, t) => { const b = a.b, wait = b.waits ? " waits" : ""; return `<section class="gn dv${b.off ? " dead" : ""}${a.mod ? " mod" : ""}${b.rack ? " rk" : ""}${S.pick.includes(b.id) ? " pick" : ""}${wait}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" ${a.mod ? `data-modbox="${b.id}"` : `data-box="${b.id}"`} aria-label="${esc(b.name)}"><header data-drag="${a.mod ? "mod" : "box"}:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${a.mod ? "" : b.id}">${b.rack ? icon("rack") : ""}${esc(b.name)}</button>${b.rack ? ibtn("right", `Open ${b.name}`, `rack:${b.id}`, "", "tiny") : ""}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${b.rack ? `<p class="inrk">${esc(b.boxes.map((x) => x.name).join(", ") || "Empty")}</p>` : picture(b)}${far(b) ? "" : kn3(b)}${a.mod ? `<button type="button" class="port up" data-port="mod:${b.id}" data-tip="Drag to a knob to map it|" tabindex="-1" aria-hidden="true"></button>` : ""}</section>`; };
 const rackFrame = (a) => { const b = a.b; return `<section class="gn rkf${S.pick.includes(b.id) ? " pick" : ""}" style="left:${a.x}px;top:${a.y}px;width:${a.w}px;height:${a.h}px" data-box="${b.id}" aria-label="Rack ${esc(b.name)}"><header data-drag="box:${b.id}:${esc(b.name)}"><button type="button" class="grip" data-do="pick:${b.id}" data-f="g:${b.id}" data-box-key="${b.id}">${icon("rack")}${esc(b.name)}</button><span class="sp"></span>${ibtn("down", `Fold ${b.name}`, `rack:${b.id}`, "", "tiny")}${S.z < 1 ? "" : `<button type="button" class="sw" data-do="boxoff:${b.id}" data-f="boxoff:${b.id}" aria-pressed="${!b.off}" aria-label="${esc(b.name)} on">${b.off ? "Off" : "On"}</button>`}</header>${S.z < 1 ? "" : `<div class="rkk">${b.knobs.map((k, i) => gknob(b, k, i)).join("")}${btn("+ Knob", `rackknob:${b.id}`, "s", "Add a knob to this rack|")}</div>`}${b.boxes.length ? "" : `<p class="inrk">Empty. Drop a device here.</p>`}</section>`; };
 
 // ——— the whole song: every track, where it goes, and what feeds what ———

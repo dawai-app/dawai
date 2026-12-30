@@ -1,14 +1,11 @@
-// The small picture on a device in the large graph: what its knobs do, from their values as they're heard. A device with
+// The small picture on a device: what its knobs do, from their values as they're heard. A device with
 // nothing to show has none.
-import { createContext, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useFrame, useMeter } from "../../look/index.ts";
 import type { Node } from "../model.ts";
 import { HIGH, SHAPES, WIDE } from "./shapes.ts";
 import { isOff, shareOf } from "../turnsdown.tsx";
 import "./picture.css";
-
-/** Whether the devices in a graph have pictures. The low graph has none. */
-export const Pictured = createContext(false);
 
 export function Picture({ node }: { node: Node }) {
   const path = useRef<SVGPathElement>(null), drawn = useRef(""), shape = node.is === undefined ? undefined : SHAPES[node.is];

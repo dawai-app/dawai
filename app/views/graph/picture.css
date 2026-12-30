@@ -1,11 +1,12 @@
 /* See picture.tsx. It takes a line of its own above the knobs, as wide as they are, and never widens the device. */
-.node .knobs > .device-picture { flex: 0 0 100%; width: 0; min-width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
+.node .knobs > .device-picture { grid-column: 1 / -1; width: 0; min-width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
 .device-picture path { fill: none; stroke: var(--track, var(--ink)); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .device-picture[data-off] { opacity: 0.4; }
 /* A device that turns the sound down: its drawing fills the box, and the bar lies along the top. */
 .node .knobs > span.device-picture { position: relative; }
 span.device-picture > svg { display: block; width: 100%; height: 100%; }
-.device-picture > .turns-down { position: absolute; top: 0; right: 0; height: 3px; width: calc(var(--now, 0) * 100%); background: var(--ink); border-radius: 2px; }
+/* Cut from the left, never made narrower: it moves while a song plays, and a new width lays the whole page out again. */
+.device-picture > .turns-down { position: absolute; top: 0; right: 0; height: 3px; width: 100%; clip-path: inset(0 0 0 calc((1 - var(--now, 0)) * 100%) round 2px); background: var(--ink); }
 /* Bright means heard: on a track that's silent, its pictures and its cables are dim. */
 [data-quiet] .device-picture { opacity: 0.4; }
 [data-quiet] .patch .cable.sound { opacity: 0.35; }

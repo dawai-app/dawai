@@ -12,15 +12,14 @@ const clean = async (page: Page, where?: string) => { await settled(page); asser
 const chip = (page: Page, name: string) => page.locator(".low-bar").getByRole("button", { name, exact: true });
 const box = (page: Page, name: string) => page.locator('[data-part="chain"] .node > [data-item]', { hasText: name });
 const end = (page: Page) => page.locator(".graph-end");
-/** How far the graph goes on below what's seen, and the boxes whose knobs aren't side by side. */
+/** How far the graph goes on below what's seen, and the boxes with more than two rows of knobs. */
 const fit = (page: Page) => page.evaluate(() => {
   const lane = document.querySelector(".graph-low .lane")!;
-  // Knobs that wrap go back to the left.
-  const stacked = [...lane.querySelectorAll(".node .knobs")].filter((k) => [...k.children].some((c, i, all) => i > 0 && c.getBoundingClientRect().left < all[i - 1]!.getBoundingClientRect().right - 1));
+  const stacked = [...lane.querySelectorAll(".node .knobs")].filter((k) => new Set([...k.querySelectorAll(".knob")].map((c) => Math.round(c.getBoundingClientRect().top))).size > 2);
   return { below: lane.scrollHeight - lane.clientHeight, stacked: stacked.map((k) => k.closest(".node")!.textContent) };
 });
 
-test("an ordinary track fits the panel without scrolling down, each box's knobs in one row", async () => {
+test("an ordinary track fits the panel without scrolling down, no box with more than two rows of knobs", async () => {
   const { page, faults } = await open();
   await box(page, "Filter").waitFor();
   for (const [width, height] of [[1440, 900], [1080, 600]] as const) {

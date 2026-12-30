@@ -72,7 +72,7 @@ test("a picture follows its knob, turned by hand or moved while it plays, and di
   assert.deepEqual(faults, []);
 });
 
-test("a device with nothing to show has no frame, and the low graph has no pictures", async () => {
+test("a device with nothing to show has no frame, and the panel below has the same devices as Sound", async () => {
   const { page, faults } = await open("");
   await device(page, "Filter").waitFor();
   await tile(page, "Chords").click();
@@ -80,8 +80,36 @@ test("a device with nothing to show has no frame, and the low graph has no pictu
   assert.equal(await device(page, "Pad").locator(".device-picture").count(), 0);
   await gallery.done(page);
 
-  const low = await gallery.open("lowgraph&pretend=pictures");
-  await low.page.locator('[data-part="chain"] .node').first().waitFor();
-  assert.equal(await low.page.locator(".device-picture").count(), 0);
-  assert.deepEqual([...faults, ...low.faults], []);
+  // Each device's size, picture and where its knobs stand. An EQ has two rows of six and five, not four of three.
+  const devices = (page: Page) => page.locator('[data-part="chain"] .node, [data-part="control"] .node').evaluateAll((all) => all.map((node) => {
+    const size = node.getBoundingClientRect(), knobs = [...node.querySelectorAll(".knob")].map((k) => k.getBoundingClientRect());
+    return { name: node.querySelector("b")!.textContent, size: `${Math.round(size.width)} x ${Math.round(size.height)}`, pictures: node.querySelectorAll(".device-picture").length, rows: new Set(knobs.map((k) => Math.round(k.top))).size, knobs: knobs.length };
+  }));
+  const [sound, below] = [await gallery.open("view=Sound&pretend=busytrack"), await gallery.open("view=Song&open=bass&tab=sound&pretend=busytrack")];
+  for (const { page } of [sound, below]) await page.locator('[data-part="chain"] .node', { hasText: "EQ" }).waitFor();
+  await settled(sound.page);
+  await settled(below.page);
+  const there = await devices(below.page);
+  assert.deepEqual(there, await devices(sound.page));
+  assert.ok(there.every((d) => d.rows <= 2), JSON.stringify(there));
+  assert.deepEqual([there.find((d) => d.name === "EQ")!.pictures, there.find((d) => d.name === "EQ")!.knobs, there.find((d) => d.name === "EQ")!.rows], [1, 11, 2]);
+  assert.deepEqual([...faults, ...sound.faults, ...below.faults], []);
+});
+
+test("in a narrow panel \"Group into rack\" goes first, and \"+ Add\", the zoom and \"Hide\" stay whole", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&tab=sound&pretend=busytrack");
+  const panel = page.locator(".editor"), group = panel.getByRole("button", { name: /Group into rack/ });
+  await group.waitFor();
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.getByRole("button", { name: "Browser" }).click();
+  await pretend(page, (p) => p.by("a2", { set: [...p.song.values()].find((t) => t.kind === "track" && t.name === "Bass")!.id, field: "name", now: "A bass with a very long name of its own" }));
+  await panel.getByRole("button", { name: /very long name/ }).waitFor();
+  await settled(page);
+  assert.equal(await group.isVisible(), false);
+  const cut = await panel.locator(".bar").evaluate((bar) => {
+    const all = bar.getBoundingClientRect();
+    return [...bar.querySelectorAll("button, [role=tab]")].filter((e) => !e.closest("[data-groups]")).filter((e) => { const r = e.getBoundingClientRect(); return r.right > all.right + 0.5 || r.left < all.left - 0.5 || (!e.classList.contains("track-name") && e.scrollWidth > e.clientWidth); }).map((e) => e.textContent);
+  });
+  assert.deepEqual(cut, []);
+  assert.deepEqual(faults, []);
 });
