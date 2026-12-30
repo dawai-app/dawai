@@ -170,7 +170,7 @@
     },
     {
       "name": "hear",
-      "description": "Hear the song as numbers: what's playing now, some bars, a row of the grid or one note. For each track and for all together you get loudness, peak, brightness, width and balance, why something is silent, where tracks clash, and which notes start late or make no sound. Over many bars, also how loud each section is. One note also gives its pitch, and how its brightness and loudness move. Whether it sounds good is for the person's ears. Edits that haven't landed yet are in it, once edit has replied.",
+      "description": "Hear the song as numbers: what's playing now, some bars, a row of the grid or one note. For each track and all together: loudness, peak, brightness, width and balance, why something is silent, where tracks clash, and which notes start late or make no sound. Many bars also give each section's loudness, and one note its pitch and how its brightness and loudness move. Whether it sounds good is for the person's ears. Edits that haven't landed yet are in it, once edit has replied.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -187,11 +187,11 @@
             "items": {
               "type": "string"
             },
-            "description": "Tracks, heard together. Without it, the whole mix. Without `bars` also a row or clips of the grid, once round, or one sample, slice by slice: [\"Scene 1\"]"
+            "description": "Tracks, heard together, or with \"main\" the whole mix with only these listed. Without it, all. Without `bars` also a row or clips of the grid, once round, or one sample, slice by slice: [\"Scene 1\"]"
           },
           "bars": {
             "type": "string",
-            "description": "Bars of the song as written, such as \"17-24\". Without it, the next four of what's playing now"
+            "description": "Bars as written, such as \"17-24\". Without it, the next four of what's playing now"
           },
           "aim": {
             "type": "string",
@@ -203,14 +203,14 @@
           },
           "note": {
             "type": "string",
-            "description": "One note through one track, played alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""
+            "description": "One note through one track, alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""
           },
           "steps": {
             "type": "array",
             "items": {
               "type": "object"
             },
-            "description": "As in edit. Measures the song as if they had been made, and changes nothing"
+            "description": "As in edit: measured as if made, and nothing changes"
           }
         }
       }

@@ -3,10 +3,13 @@ also: why listen loud quiet loudness bright brightness wide clash silent silence
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
+With `main` among them it's the whole mix, played and measured just as without `what`, and only the other tracks you name get a line: `"what": ["main", "bass"]`. `["main"]` alone gives no track's line. Clashes are still looked for among all tracks, and a track that's silent, or goes nowhere, still has its line, unless it simply has no clip there. It goes with `bars`, with what's playing now and with `aim`.
+
 Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Stopped, it's what `play` would give from the play marker. With `bars` it's always the song as it's written.
 
 hear {"me": "your name"}
 hear {"me": "your name", "what": ["bass"]}
+hear {"me": "your name", "what": ["main", "bass"], "bars": "1-2"}
 
 What plays moves on, so two of these can be of different bars. To compare a change, measure the same `bars` before and after.
 
@@ -39,7 +42,7 @@ Over bars, the track's line also says if it gets clearly brighter or duller from
 
 With `bars` it also says which notes start 10 ms or more after the place they're written at, and which make no sound. That can come from silence at the start of a recording. A note that starts softly is never called late. Notes less than 30 ms apart count as one, so one note missing from a chord isn't noticed, and an echo can be taken for a note.
 
-To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is:
+To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is. With `steps` or `try` and no `what`, only the tracks they touch get a line: those with something of their own that's changed, and those such a track's sound goes into or triggers, such as a shared reverb. A change of the tempo or of something else for the whole song lists all of them. The reply gives the call that has the same lines without the steps, to compare with:
 
 hear {"me": "your name", "what": ["bass"], "bars": "1-2", "steps": [{"set": {"bass/filter.cutoff": "900 Hz"}}]}
 
