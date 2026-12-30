@@ -753,3 +753,15 @@ fn a_silent_track_that_isnt_touched_still_has_its_line() {
     assert!(!said.contains("\nPads: "), "{said}");
     assert!(said.contains(" Pads has no clip in these bars."), "{said}");
 }
+
+#[test]
+fn the_call_for_before_has_the_name_a_track_had_before_the_steps() {
+    let mut dawai = twenty_two_tracks();
+    let steps = json!([{"set": {"bass.name": "Low"}}, {"set": {"low.level": "-9 dB"}}]);
+    let said = hears(&mut dawai, json!({"bars": "2", "steps": steps})).unwrap();
+    assert_eq!(lines_of(&said), ["Low"], "{said}");
+    assert!(
+        said.contains(r#""what": ["main", "Bass"], "bars": "2""#),
+        "{said}"
+    );
+}

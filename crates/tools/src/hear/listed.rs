@@ -2,7 +2,7 @@
 use super::silence::Silence;
 use crate::about::{counted, few, info};
 use serde_json::json;
-use song::{Id, Kind, Records, Value};
+use song::{Id, Kind, Record, Records, Value};
 use std::collections::{BTreeMap, HashSet};
 
 /// With more tracks than this, the call for "before" doesn't write their names out.
@@ -117,36 +117,21 @@ impl Listed {
 /// goes into or triggers. Nothing if it isn't plain which tracks a change is about: then all are listed.
 pub(super) fn touched(was: &Records, then: &Records) -> Option<HashSet<Id>> {
     let mut found = Touched::default();
-    for (here, there) in [(was, then), (then, was)] {
-        let mut others = there.iter().peekable();
-        for (id, record) in here.iter() {
-            while others.next_if(|(other, _)| *other < id).is_some() {}
-            if others.peek() == Some(&(id, record)) {
-                continue;
-            }
-            let named = |field| record.get(field).and_then(Value::id);
-            match id.kind() {
-                Kind::Cable => {
-                    for end in [named("from"), named("to")] {
-                        found.moves(here, end?)?;
-                    }
-                }
-                Kind::Curve => {
-                    // One in a clip is that track's own, also when it moves a macro.
-                    if let Some(clip) = record.owner() {
-                        found.tracks.insert(here.track_of(clip)?);
-                    }
-                    found.moves(here, named("node")?)?;
-                }
-                Kind::Point => {
-                    let curve = here.get(record.owner()?)?;
-                    found.moves(here, curve.get("node").and_then(Value::id)?)?;
-                }
-                Kind::Track | Kind::Clip | Kind::Note | Kind::Node | Kind::Rack | Kind::Entry => {
-                    found.moves(here, id)?;
-                }
-                // The tempo, a signature, the song itself, and whatever else.
-                _ => return None,
+    // Both are in the order of their ids, so one walk side by side finds all that differs.
+    let (mut old, mut new) = (was.iter().peekable(), then.iter().peekable());
+    loop {
+        let ahead = [old.peek().map(|one| one.0), new.peek().map(|one| one.0)];
+        let Some(id) = ahead.into_iter().flatten().min() else {
+            break;
+        };
+        let before = old.next_if(|one| one.0 == id).map(|one| one.1);
+        let after = new.next_if(|one| one.0 == id).map(|one| one.1);
+        if before == after {
+            continue;
+        }
+        for (song, record) in [(was, before), (then, after)] {
+            if let Some(record) = record {
+                found.changed(song, id, record)?;
             }
         }
     }
@@ -194,6 +179,35 @@ struct Touched {
 }
 
 impl Touched {
+    /// This record is different, as `song` has it. Nothing if it isn't plain which tracks that's about.
+    fn changed(&mut self, song: &Records, id: Id, record: &Record) -> Option<()> {
+        let named = |field| record.get(field).and_then(Value::id);
+        match id.kind() {
+            Kind::Cable => {
+                for end in [named("from"), named("to")] {
+                    self.moves(song, end?)?;
+                }
+            }
+            Kind::Curve => {
+                // One in a clip is that track's own, also when it moves a macro.
+                if let Some(clip) = record.owner() {
+                    self.tracks.insert(song.track_of(clip)?);
+                }
+                self.moves(song, named("node")?)?;
+            }
+            Kind::Point => {
+                let curve = song.get(record.owner()?)?;
+                self.moves(song, curve.get("node").and_then(Value::id)?)?;
+            }
+            Kind::Track | Kind::Clip | Kind::Note | Kind::Node | Kind::Rack | Kind::Entry => {
+                self.moves(song, id)?;
+            }
+            // The tempo, a signature, the song itself, and whatever else.
+            _ => return None,
+        }
+        Some(())
+    }
+
     /// Something is different about this thing, or about what goes into it. A macro of the song is on no track, so it's about
     /// whatever it moves. Nothing if that can't be told, or it moves the tempo.
     fn moves(&mut self, song: &Records, thing: Id) -> Option<()> {
