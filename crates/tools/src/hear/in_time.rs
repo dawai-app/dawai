@@ -4,8 +4,8 @@ use super::along::{Along, Measured};
 use super::push::Push;
 use crate::names::Names;
 use measure::{
-    ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, PieceMeter, SwingMeter, Swings, Timing,
-    TimingMeter, UnusableRate,
+    ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, PieceMeter, SideMeter, Sides, SwingMeter,
+    Swings, Timing, TimingMeter, UnusableRate,
 };
 use song::{Id, Kind, Records};
 use stage::PlayingNow;
@@ -54,6 +54,8 @@ pub struct Heard {
     pub pitches: Vec<Vec<i64>>,
     /// Where every track's notes begin.
     pub starts: Vec<(Id, Vec<(Ticks, i64)>)>,
+    /// Where each track is between left and right.
+    pub sides: Vec<Sides>,
     /// How the last of those tracks comes and goes.
     pub last: Shape,
     /// Its pitch, and how its brightness moves, if this was one whole note.
@@ -246,6 +248,7 @@ pub fn all(
     let pitches = sound.pitches();
     let starts = sound.starts();
     let mut meters: Vec<Meter> = vec![];
+    let mut sides: Vec<SideMeter> = vec![];
     let new = || Meter::new(rate).map_err(|e| Stopped::CantPlay(e.to_string()));
     let fade = Fade {
         long: (f64::from(rate) * FADE) as usize,
@@ -283,6 +286,10 @@ pub fn all(
         while meters.len() < pieces.len() {
             meters.push(new()?);
         }
+        // The first place is the final mix, and it's only said of tracks.
+        while sides.len() + 1 < pieces.len() {
+            sides.push(SideMeter::new(rate).map_err(|e| Stopped::CantPlay(e.to_string()))?);
+        }
         let long = pieces.first().map_or(0, Vec::len);
         if let (Some(along), Some(mix)) = (&mut along, pieces.first()) {
             along.add(done, mix, fade.long);
@@ -298,6 +305,9 @@ pub fn all(
                 }
             };
             meter.add(heard);
+            if let Some(sides) = place.checked_sub(1).and_then(|track| sides.get_mut(track)) {
+                sides.add(heard);
+            }
             // It gets the sound as it is: a faded cut would look like a beginning.
             if let Some((_, meter)) = timing.iter_mut().find(|(track, _)| *track + 1 == place) {
                 meter.add(piece);
@@ -345,6 +355,7 @@ pub fn all(
     let still_sounds = over > 0 && done - over < quiet && sound.still_sounding();
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
+        sides: sides.into_iter().map(SideMeter::finish).collect(),
         along: along.map_or(vec![], Along::finish),
         pitches,
         starts,

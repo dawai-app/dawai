@@ -375,12 +375,13 @@ Anything else is refused.
 
 | | What it gives | Not there yet |
 |---|---|---|
-| Each track | loudness, peak, brightness, width, balance, notes and their range, notes on a kick, why it's silent. By itself also: how far each range goes down and comes back while a note is held, and how often; if it gets clearly brighter or duller along the bars; into how many separate pieces it falls, and how long those are | |
+| Each track | loudness, peak, brightness, width, balance, where it sits between left and right and how it moves, notes and their range, notes on a kick, why it's silent. By itself also: how far each range goes down and comes back while a note is held, and how often; if it gets clearly brighter or duller along the bars; into how many separate pieces it falls, and how long those are | |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats, and with `bars` which notes start late or make no sound, and how loud each section is, or every 8 bars | |
 | One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles, how far each range moves while it's held | which recording plays |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted. A note still held from before the first bar counts as beginning there.
+- **Left and right** are written as `pan` counts them: `sits 30 % left`, `moves between 60 % left and 60 % right (about every 2 s)`, or `goes from … to …`. Nothing is said of a track in the middle that stays there. For one track named in `what`, with `bars`, that moves, one more line says where it is at each beat, or else each bar or group of bars, 16 at most. It's measured in windows of 50 ms, taken over up to 0.4 s where the two sides are unrelated, so that a wide reverb isn't said to move. What's faster than about 5 times a second doesn't show.
 - **How a track moves** is only told of one track by itself, over bars or as one note. Movement slower than its notes doesn't show, notes shorter than about 1.2 seconds say nothing, and neither does a track that others go into. What's faster than about 10 times a second comes out smaller than it is.
 - A track with notes of its own that others go into isn't compared for clashes, and the reply says so.
 - A note is late if it begins 10 ms or more after where it's written, and notes less than 30 ms apart count as one. When in doubt it's only said that it isn't clear. A track with nothing wrong gets no line, and one that others go into isn't looked at.

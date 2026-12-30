@@ -123,6 +123,39 @@ fn a_track_by_itself_is_all_there_is_together() {
 }
 
 #[test]
+fn a_reverb_and_a_chorus_are_not_said_to_move_until_the_pan_does() {
+    let mut desk = Desk::new();
+    let edits = |desk: &mut Desk, steps: Json| {
+        desk.with_call(json!({"steps": steps}), edit).unwrap();
+    };
+    edits(
+        &mut desk,
+        json!([
+            {"add": "node", "is": "chorus", "name": "Twice", "to": "bass"},
+            {"add": "node", "is": "room", "name": "Hall", "to": "bass"},
+        ]),
+    );
+    let bass = json!({"bars": "1-2", "what": ["bass"]});
+    let still = desk.hears(bass.clone());
+    let says = line(&still, "Bass");
+    for moves in [", moves between ", ", goes from "] {
+        assert!(!says.contains(moves), "{still}");
+    }
+    assert!(!still.contains("Side by"), "{still}");
+    edits(
+        &mut desk,
+        json!([
+            {"add": "node", "is": "lfo", "name": "Side", "to": "bass", "set": {"cycle": 4}},
+            {"connect": "bass/side", "to": "bass.pan", "by": "+80 %"},
+        ]),
+    );
+    let moved = desk.hears(bass);
+    assert!(line(&moved, "Bass").contains(", moves between "), "{moved}");
+    assert!(moved.contains("\nSide by beat: 1|1 "), "{moved}");
+    assert!(moved.ends_with(" times a second doesn't show."), "{moved}");
+}
+
+#[test]
 fn silence_says_why() {
     let mut desk = Desk::new();
     let said = desk.hears(json!({"bars": "9"}));

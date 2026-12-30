@@ -51,6 +51,7 @@ mod push;
 mod recordings;
 mod sample;
 mod say;
+mod side;
 pub(crate) mod silence;
 pub(crate) use say::silent_in;
 
@@ -427,6 +428,9 @@ fn some_bars(
         }
     };
     let only_two = only_these && tracks.len() == 2;
+    // Where it is at a given moment is only told of one track that's named, over bars of the timeline.
+    let parts = (only_these && tracks.len() == 1 && !by_itself && playing.is_none())
+        .then(|| side::parts(records, names.bars(), to, bars));
     let measuring = Measuring::new(
         &names,
         tracks,
@@ -445,6 +449,7 @@ fn some_bars(
         bars: names.bars().clone(),
         playing,
         only_two,
+        parts,
         stretches,
         not_loaded,
         besides,
@@ -615,6 +620,8 @@ struct Words {
     playing: Option<Arc<PlayingNow>>,
     /// Only two tracks were asked for, so there's no closer look to offer.
     only_two: bool,
+    /// The parts that one track's place between left and right can be told for.
+    parts: Option<side::Parts>,
     stretches: along::Stretches,
     not_loaded: Vec<NotLoaded>,
     /// What the tracks play besides what's in these bars.
@@ -693,6 +700,8 @@ fn one_note(
             pieces: vec![],
             swing: heard.swings.and_then(|swings| swings.moves),
             brighter: None,
+            side: heard.sides.first().and_then(measure::Sides::side),
+            by_part: None,
             is_fed: false,
             spelled,
             goes_nowhere,
@@ -1045,7 +1054,8 @@ impl Words {
         };
         let each = known.tracks.iter().zip(&self.called);
         let each = each.zip(found.tracks.iter().zip(&heard.pitches));
-        let tracks = each.map(|((track, name), (its, pitches))| say::Track {
+        let each = each.zip(heard.sides.iter().map(Some).chain(std::iter::repeat(None)));
+        let tracks = each.map(|(((track, name), (its, pitches)), sides)| say::Track {
             name: name.clone(),
             numbers: its.numbers,
             why_silent: match its.silent {
@@ -1058,6 +1068,9 @@ impl Words {
             pieces: heard.pieces.clone().unwrap_or_default(),
             swing: heard.swings.and_then(|swings| swings.moves),
             brighter: heard.swings.and_then(|swings| swings.brighter),
+            side: sides.and_then(measure::Sides::side),
+            by_part: (self.parts.as_ref().zip(sides))
+                .and_then(|(parts, sides)| side::by_part(parts, sides)),
             is_fed: track.is_fed,
             goes_nowhere: track.goes_nowhere,
             spelled: self.spelled,

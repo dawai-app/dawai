@@ -2,9 +2,10 @@
 use super::NotLoaded;
 use super::in_time::{Broken, Shape};
 use super::push::{Aimed, Push, Reach};
+use super::side;
 use crate::about::{IN_TUNE, counted, few};
 use crate::{MOST, NotHere};
-use measure::{Clash, Note, Numbers, Swing};
+use measure::{Clash, Note, Numbers, Side, Swing};
 use song::NoteNames;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
@@ -45,6 +46,10 @@ pub struct Track {
     /// How many semitones brighter it gets along the bars, or duller below 0. None unless it's the only track listened to, and
     /// clearly does.
     pub brighter: Option<f64>,
+    /// Where it is between left and right, if that isn't simply the middle.
+    pub side: Option<Side>,
+    /// Where it is in each part of the bars, for the only track listened to, if it moves.
+    pub by_part: Option<String>,
     /// Other tracks go into it.
     pub is_fed: bool,
     /// How the song's key spells them.
@@ -77,7 +82,7 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        let mut means = means_for_bars(all);
+        let mut means = means_for_bars(all) + sides_means(shown);
         if !along.is_empty() {
             means = format!("{means} {}", super::along::MEANS);
         }
@@ -88,6 +93,15 @@ pub fn reply(
         shown -= 1;
     }
     whole(shown)
+}
+
+/// What goes under the numbers if a line says where its track is.
+fn sides_means(all: &[Track]) -> &'static str {
+    let says = |track: &Track| track.side.is_some() && !track.numbers.silent;
+    match all.iter().any(says) {
+        true => side::MEANS_AFTER,
+        false => "",
+    }
 }
 
 /// One note through one track.
@@ -103,7 +117,8 @@ pub fn note(
     let shape = shape.map_or(String::new(), |shape| format!("\n{shape}"));
     let tracks = tracks(std::slice::from_ref(track));
     let more = track.moves().map_or("", |_| MOVES);
-    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}{more}")
+    let sides = sides_means(std::slice::from_ref(track));
+    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}{more}{sides}")
 }
 
 /// One that falls by less than this stays about as loud.
@@ -475,6 +490,7 @@ pub fn tracks(tracks: &[Track]) -> String {
     let mut lines: Vec<String> = vec![];
     for track in tracks {
         lines.push(track.line());
+        lines.extend(track.by_part.clone().filter(|_| !track.numbers.silent));
         lines.extend(pieces(&track.name, &track.pieces));
     }
     if tracks.iter().any(|track| track.numbers.over > 0) {
@@ -518,6 +534,9 @@ impl Track {
         let Some(mut line) = measured(numbers) else {
             return format!("{}: {}", self.name, self.why_silent);
         };
+        if let Some(side) = self.side.filter(|_| !numbers.silent) {
+            line += &format!(", {}", side::words(side));
+        }
         line += &self.moves().unwrap_or_default();
         if numbers.over > 0 {
             line += &format!(", {} over 0 dB", samples(numbers.over));
@@ -653,6 +672,8 @@ mod tests {
             pieces: vec![],
             swing: None,
             brighter: None,
+            side: None,
+            by_part: None,
             is_fed: false,
             spelled: NoteNames::default(),
             goes_nowhere: false,
