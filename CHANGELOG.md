@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-31
 
+- A Drive shows how far it bends the sound: a thin bar on its picture, "Distortion 18 %" on the bottom bar, and a meter in its panel. ([#2191](https://github.com/dawai-app/dawai/pull/2191))
 - An agent that has just made a new song can edit it at once, and an agent that hasn't looked at a song is told to look first. ([#2188](https://github.com/dawai-app/dawai/pull/2188))
 - An agent's `hear` says how far the mix's peak is above its loudness, so nobody has to subtract. ([#2187](https://github.com/dawai-app/dawai/pull/2187))
 - Drive has a distortion amount from 0 to 100 %, and an agent's `hear` reports it. It only reports; the sound is the same. ([#2190](https://github.com/dawai-app/dawai/pull/2190))
