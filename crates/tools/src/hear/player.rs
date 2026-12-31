@@ -254,6 +254,7 @@ fn round(
         no_notes,
         given: Some(performed),
         only_these: false,
+        is_named: true,
         now: None,
         automated: is_in_grid.then_some(automated_by_the_timeline),
     }

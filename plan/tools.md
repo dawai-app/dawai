@@ -374,6 +374,10 @@ Anything else is refused.
 - With `steps` or `try` and no `what`, those with something of their own that they change, those a changed cable goes to or comes from, those a changed macro moves, and those their sound goes into or triggers. If the tempo, a signature, the song's end or anything else that isn't plainly one track's changes, all of them. If in doubt, a track is listed. If only Master changes, none, unless something on Master moves or triggers a track: that one is listed. The last line says how many aren't listed, and gives the call for the song without the steps.
 - Either way a track that's silent or goes nowhere has its line, unless it simply has no clip in those bars.
 
+**What devices did** (#2162). Any number that a node has in [`shows`](node-files.md) gets a line: what it usually was, the least and the most. "Usually" is the middle value, and only the time counts in which sound over -60 dB comes into the node or goes out of it, or a voice of its Notes box plays: `Drum bus/Glue, turned down: usually 3.2 dB, from 0 to 7.1 dB`. One that hardly moved is `3 dB throughout`.
+- It's told of the tracks that are named, or that a try touches, also inside their Notes boxes, and of Master whenever the whole mix is heard. Without `what`, a sentence says that naming a track shows its devices.
+- In the order of the sound, those outside a box first, 12 lines at most. A device that's off says so.
+
 **So far `what` takes whole tracks, and without `bars` also a row or clips of the grid, a sample or a player.** `steps` or `try` can go with it. Clips on the timeline and nodes come later.
 
 - **Without `bars` it's what's playing now, for its next four bars,** from the next bar line on. Paused, it's what Play would give from the person's play marker.
@@ -391,6 +395,7 @@ Anything else is refused.
 
 | | What it gives | Not there yet |
 |---|---|---|
+| Each device that shows something | what its numbers usually were, the least and the most, such as how far a compressor turned down | |
 | Each track | loudness, peak, brightness, width, balance, where it sits between left and right and how it moves, notes and their range, notes on a kick, why it's silent. By itself also: how far each range goes down and comes back while a note is held, and how often; if it gets clearly brighter or duller along the bars; into how many separate pieces it falls, and how long those are | |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats, and with `bars` which notes start late or make no sound, and how loud each section is, or every 8 bars | |
 | One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles, how far each range moves while it's held | which recording plays |

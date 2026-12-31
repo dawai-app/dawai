@@ -57,6 +57,8 @@ pub struct NodeInfo {
     pub inputs: Vec<&'static str>,
     pub settings: Vec<Setting>,
     pub lists: Vec<List>,
+    /// The numbers it says about itself while it plays, such as how far it turns the sound down. The song never has them.
+    pub shows: Vec<Setting>,
 }
 
 /// Which nodes every track has, by what a node record has in `is`.

@@ -62,6 +62,7 @@ pub(super) fn hear(
         first,
         by_itself: true,
         only_these,
+        is_named: !tracks.is_empty(),
         too_long: Some(too_long),
         is_in_grid: false,
         launched: vec![],

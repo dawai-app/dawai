@@ -16,8 +16,8 @@ use std::time::Instant;
 use time::Ticks;
 use tools::{
     Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Listens, NotHere, Other,
-    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
-    Tried, TriedLoops, Within,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Showed, Someone, Songs, Sound,
+    ToHear, Tried, TriedLoops, Within,
 };
 
 /// Every agent that ever connected, by its id and names.
@@ -495,12 +495,30 @@ impl Sound for Heard {
         Sound::starts(&self.rendering)
     }
 
+    fn reads(&mut self, nodes: &[Id]) {
+        self.rendering.read(nodes);
+    }
+
+    fn shown(&self) -> Vec<Showed> {
+        Sound::shown(&self.rendering)
+    }
+
     fn find_push(&mut self, find: &Find) -> Result<Push, String> {
         self.again.find_push(find)
     }
 }
 
 impl Sound for Rendering {
+    fn reads(&mut self, nodes: &[Id]) {
+        self.read(nodes);
+    }
+
+    fn shown(&self) -> Vec<Showed> {
+        let each = Rendering::shown(self);
+        let each = each.map(|(node, number, did)| Showed { node, number, did });
+        each.collect()
+    }
+
     fn rate(&self) -> u32 {
         Rendering::rate(self)
     }

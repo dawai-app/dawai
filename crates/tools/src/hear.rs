@@ -6,6 +6,7 @@
 //! - `now` hears what's playing now, with all that's performed.
 //! - `player` has a player's first loops run, and hears those.
 //! - `along` cuts some bars into their sections, and says how loud each is.
+//! - `devices` says what the devices showed while they played, such as how far a compressor turned the sound down.
 //! - `listed` knows which tracks get a line of their own.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
@@ -22,6 +23,8 @@ use crate::performed::{away, together};
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, NotHere, Refusal};
 pub(crate) use asked::{Asked, grid, is_in_grid, is_track, track_for, written};
+pub use devices::Showed;
+use devices::{Devices, Whose};
 use found::Known;
 pub use found::{Found, Measuring, OfTrack, Stretch};
 pub use in_time::loudness;
@@ -44,6 +47,7 @@ use time::Ticks;
 mod along;
 mod asked;
 mod boxes;
+mod devices;
 mod found;
 mod in_time;
 mod kick;
@@ -137,6 +141,12 @@ pub trait Sound {
     fn pitches(&self) -> Vec<Vec<i64>>;
     /// Where each note begins in there and its pitch, for every track, also one that isn't listened to. Only for bars.
     fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)>;
+    /// From the next piece on, it also keeps what these nodes show. The sound stays the same.
+    fn reads(&mut self, _: &[Id]) {}
+    /// For each number of those nodes, what it did up to now.
+    fn shown(&self) -> Vec<Showed> {
+        vec![]
+    }
     /// Looks for the push that reaches an aim, by playing the same bars again. It's only asked of bars.
     fn find_push(&mut self, _: &Find) -> Result<Push, String> {
         Err("it can't try another push".into())
@@ -226,6 +236,8 @@ struct Round {
     by_itself: bool,
     /// Of the tracks that are listened to, nobody hears the others. Those play too.
     only_these: bool,
+    /// Whoever asks named the tracks, their clips or their player. So what the tracks' devices did is told too.
+    is_named: bool,
     /// What to say if there's no time for it. Without it that's what is said of bars.
     too_long: Option<Refusal>,
     /// Its clips are in the grid.
@@ -328,6 +340,7 @@ fn once_round(
         first: first + &player::not_in_it(stage, &names, |clip| grid.clips.contains(&clip)),
         by_itself: true,
         only_these: false,
+        is_named: true,
         now: None,
         too_long: Some(too_long_round(&grid, &names)),
         is_in_grid: true,
@@ -409,6 +422,18 @@ fn some_bars(
     let listed = asked.listed;
     // The call without the steps is written now, from the song as it is, so that it needn't be copied.
     let compare = listed.compare(stage.song().records(), records, (&tracks, &track_names));
+    let is_named = (round.as_ref()).map_or(only_these, |round| round.is_named);
+    let devices = Devices::of(&Whose {
+        reading: &reading,
+        current: stage.song().records(),
+        tracks: &tracks,
+        called: &track_names,
+        listed: &listed,
+        is_named,
+        // Of only some tracks, what Master does to them says nothing about the song.
+        master: (!only_these || !is_named).then_some(&master[..]),
+    });
+    let reads = devices.reads();
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
@@ -472,6 +497,7 @@ fn some_bars(
         first,
         master,
         listed,
+        devices,
         compare,
         called: track_names,
         spelled: names.notes,
@@ -492,6 +518,7 @@ fn some_bars(
         Some(measuring.among),
         None,
         aim,
+        reads,
         called,
     )?;
     Ok(Box::new(move |goes_on| {
@@ -643,6 +670,7 @@ struct Words {
     master: String,
     /// Which tracks get a line.
     listed: Listed,
+    devices: Devices,
     /// The call that gives the same lines without the steps, or nothing.
     compare: String,
     /// What each track is called.
@@ -688,6 +716,16 @@ fn one_note(
     first += &song.tried;
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &[track]);
+    let devices = Devices::of(&Whose {
+        reading: &Reading::of(records),
+        current: stage.song().records(),
+        tracks: &[track],
+        called: std::slice::from_ref(&name),
+        listed: &Listed::All,
+        is_named: true,
+        master: Some(&master),
+    });
+    let reads = devices.reads();
     let mut why = Why::new(&names, track, Some((Ticks(0), note.length)));
     why.lacks(&not_loaded);
     let why_silent = why.says(&[note.pitch]);
@@ -713,6 +751,7 @@ fn one_note(
         None,
         Some(ends),
         None,
+        reads,
         called,
     )?;
     Ok(Box::new(move |goes_on| {
@@ -742,7 +781,7 @@ fn one_note(
         let note = heard.note.unwrap_or_default();
         let shape = say::shape(&heard.last, ends, &note);
         let shape = shape.map(|shape| shape + &say::moves(&note, spelled));
-        let mut after = String::new();
+        let mut after = devices.says(&heard.shown, spelled);
         if is_automated {
             after += &say::left_out(&alone_heard.name);
         }
@@ -771,6 +810,7 @@ fn measured(
     among: Option<Among>,
     held: Option<f64>,
     aim: Option<((Id, &'static str), f64)>,
+    reads: Vec<Id>,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
@@ -782,6 +822,7 @@ fn measured(
         let measured = match sound {
             Ok(sound) => {
                 let is_wanted = || is_wanted.strong_count() > 0;
+                sound.reads(&reads);
                 in_time::all(sound, cut, among.as_ref(), held, called, MOST, times)
                     .and_then(|heard| with_push(sound, heard, aim, called + MOST, &is_wanted))
             }
@@ -1131,7 +1172,8 @@ impl Words {
             after = format!("\n\n{line}{after}");
         }
         let off_time = say::timing(&self.off_time(&found, heard));
-        let after = off_time + &after + &self.besides;
+        let devices = self.devices.says(&heard.shown, self.spelled);
+        let after = off_time + &devices + &after + &self.besides;
         let clashes = self.clashes(known, &found);
         let along = along::says(&self.stretches, &heard.along);
         let (first, master) = (&self.first, &self.master);

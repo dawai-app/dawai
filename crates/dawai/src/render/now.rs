@@ -57,6 +57,7 @@ pub(super) fn begin(
         off: vec![],
         rate,
         stems: vec![],
+        shown: vec![],
     })
 }
 
