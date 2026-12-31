@@ -98,7 +98,7 @@ test("a device with nothing to show has no frame, and the panel below has the sa
 
 // Song's panel below has the track's colour around it, Sound hasn't. Clips has the same panel as Song.
 test("a picture is as wide as its device, and an envelope's is neutral in every view, also folded", async () => {
-  for (const url of ["view=Sound&state=boxes&open=perc", "view=Song&state=boxes&open=perc&tab=sound", "view=Clips&state=boxes&open=perc&tab=sound"]) {
+  for (const url of ["view=Sound&state=boxes&selected=perc", "view=Song&state=boxes&selected=perc&open=perc&tab=sound", "view=Clips&state=boxes&selected=perc&open=perc&tab=sound"]) {
     const { page, faults } = await gallery.open(url);
     const envelope = page.locator('[data-part="control"] > .node');
     await envelope.locator(".device-picture").waitFor();
