@@ -18,6 +18,8 @@ mod players;
 mod slices;
 #[path = "edits/stretches.rs"]
 mod stretches;
+#[path = "edits/units.rs"]
+mod units;
 
 /// dawai's own program runs players' code.
 fn helper() -> ::players::Helper {

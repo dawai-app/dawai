@@ -692,8 +692,9 @@ fn steps_are_measured_and_nothing_changes() {
     desk.with_call(macro_on_a_filter, edit).unwrap();
     let before = all_of(&desk);
     let mut all_tried = vec![];
+    // With the same `what`, steps give the same lines as the song.
     for what in [
-        json!({"bars": "1-2"}),
+        json!({"bars": "1-2", "what": ["main", "bass", "tune"]}),
         json!({"what": ["bass"], "note": "C2 1 v100"}),
     ] {
         let as_it_is = desk.hears(what.clone());
@@ -762,7 +763,9 @@ fn a_private_try_measures_just_as_it_does_once_it_is_applied() {
         fields.as_object_mut().unwrap().extend(all);
         fields
     };
-    let tried = desk.hears(with(json!({"try": "a"})));
+    // With the same `what`, a try gives the same lines as the song once it's applied.
+    let all = json!(["main", "bass", "tune", "lead"]);
+    let tried = desk.hears(with(json!({"try": "a", "what": all})));
     let first = tried.lines().next().unwrap();
     assert!(
         first.ends_with(" Your try \"a\" is in it too, but not in the song."),
@@ -781,7 +784,8 @@ fn a_private_try_measures_just_as_it_does_once_it_is_applied() {
 
     desk.with_call(json!({"apply": "a"}), edit).unwrap();
     let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
-    assert_eq!(numbers(&desk.hears(what.clone())), numbers(&tried));
+    let applied = desk.hears(with(json!({"what": all})));
+    assert_eq!(numbers(&applied), numbers(&tried));
 
     // What no longer fits is named, and isn't measured.
     for steps in [

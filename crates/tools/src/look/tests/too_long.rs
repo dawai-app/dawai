@@ -267,7 +267,7 @@ fn what_a_cut_reply_left_out_is_not_seen() {
 #[test]
 fn a_name_with_quotes_is_right_in_the_calls_of_an_outline() {
     // With the first the clips are left out, and with the second tracks are too.
-    for (tracks, clips) in [(24, 7), (100, 0)] {
+    for (tracks, clips) in [(24, 7), (200, 0)] {
         let mut made = large(tracks, clips, 1);
         let records = made.song().records();
         let all: Vec<Id> = in_order(records, Kind::Track);

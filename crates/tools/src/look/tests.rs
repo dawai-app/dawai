@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 mod everything;
 mod keeps_up;
+mod now;
 mod same_notes;
 #[cfg(debug_assertions)]
 mod stays_fast;
@@ -847,7 +848,7 @@ fn a_long_outline_leaves_out_clips_first() {
 
 #[test]
 fn an_outline_that_is_still_too_long_names_the_rest() {
-    let made = large(100, 0, 0);
+    let made = large(200, 0, 0);
     let mut seen = Seen::from_now(made.song());
     let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
     let shown = outline.matches(": level 0 dB").count();

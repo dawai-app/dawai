@@ -17,6 +17,8 @@ const NOTHING: &str = "Nothing is written about this song yet. What the song its
 const AS_YOU_READ_IT: &str =
     "What's written about this song is as you last read it: look {\"at\": [\"song\"]} shows it.";
 
+const UNREAD: &str = "There's text about this song that you haven't read as it is now: look {\"at\": [\"song\"]} shows it.";
+
 /// All that ends a line for whoever reads it. Some of these can't be in a song, but a text could otherwise begin a line that
 /// isn't marked.
 fn ends_a_line(c: char) -> bool {
@@ -104,6 +106,19 @@ pub(super) fn for_look(
             .then(|| now(song, room.name_of))
             .flatten(),
     }
+}
+
+/// What `look` at `now` says of it: never the text itself, only that there's something to read.
+pub(super) fn for_now(room: &Room, me: &Who, seen: &Seen, is_first: bool) -> Option<String> {
+    let song = room.stage.song();
+    if seen.knows_about(song) {
+        return None;
+    }
+    if text_of(song.records()).is_some() {
+        return Some(UNREAD.into());
+    }
+    // That there's none, or who took it away.
+    for_look(room, me, seen, is_first, (false, false))
 }
 
 /// An agent knows what it wrote itself, if this change of its own did.

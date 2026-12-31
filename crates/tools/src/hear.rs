@@ -6,6 +6,7 @@
 //! - `now` hears what's playing now, with all that's performed.
 //! - `player` has a player's first loops run, and hears those.
 //! - `along` cuts some bars into their sections, and says how loud each is.
+//! - `listed` knows which tracks get a line of their own.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
@@ -26,6 +27,7 @@ pub use found::{Found, Measuring, OfTrack, Stretch};
 pub use in_time::loudness;
 use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
+pub(crate) use listed::Listed;
 use push::Aimed;
 pub use push::{Find, NoPush, Push, Reach, can_find_push};
 use serde_json::json;
@@ -45,6 +47,7 @@ mod boxes;
 mod found;
 mod in_time;
 mod kick;
+mod listed;
 mod now;
 mod player;
 mod push;
@@ -182,12 +185,32 @@ pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
         })?),
         false => None,
     };
+    let mut tried = tried;
+    let done = tried.as_mut().map(|tried| std::mem::take(&mut tried.done));
     let song = Played::new(call.dawai, tried);
-    let asked = asked::read(&Names::new(&song.records), call.fields)?;
+    let mut asked = asked::read(&Names::new(&song.records), call.fields)?;
+    // Without `what`, a try or steps list only the tracks they touch.
+    let is_named = call
+        .fields
+        .get("what")
+        .and_then(serde_json::Value::as_array);
+    if let Some(done) = done.filter(|_| is_named.is_none_or(Vec::is_empty)) {
+        let current = call.dawai.stage().song().records();
+        if let Some(tracks) = listed::touched(current, &song.records, &done) {
+            let bars = call.fields.get("bars").and_then(serde_json::Value::as_str);
+            let bars = bars.map(str::to_string);
+            let listed = Listed::Touched { tracks, bars };
+            match &mut asked {
+                Asked::Bars(asked) => asked.listed = listed,
+                Asked::Now(_, all) => *all = listed,
+                _ => {}
+            }
+        }
+    }
     let later = match asked {
         Asked::Player(player, bars) => return player::hear(call, song, (player, bars), called),
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
-        Asked::Now(tracks) => now::hear(call.dawai, song, tracks, called),
+        Asked::Now(tracks, listed) => now::hear(call.dawai, song, (tracks, listed), called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
         Asked::Sample(asked) => sample::hear(call.dawai, song, asked, called),
@@ -296,6 +319,7 @@ fn once_round(
         to,
         bars: (1, names.bars().bar(Ticks(to.0 - 1))),
         tracks,
+        listed: Listed::All,
         aim: None,
     };
     let stage = dawai.stage();
@@ -382,6 +406,9 @@ fn some_bars(
     }
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
+    let listed = asked.listed;
+    // The call without the steps is written now, from the song as it is, so that it needn't be copied.
+    let compare = listed.compare(stage.song().records(), records, (&tracks, &track_names));
     let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
@@ -444,6 +471,8 @@ fn some_bars(
     let words = Words {
         first,
         master,
+        listed,
+        compare,
         called: track_names,
         spelled: names.notes,
         bars: names.bars().clone(),
@@ -612,6 +641,10 @@ fn reaches(records: &Records, reading: &Reading, track: Id) -> HashSet<Id> {
 struct Words {
     first: String,
     master: String,
+    /// Which tracks get a line.
+    listed: Listed,
+    /// The call that gives the same lines without the steps, or nothing.
+    compare: String,
     /// What each track is called.
     called: Vec<String>,
     /// How the song's key spells their notes.
@@ -1076,6 +1109,21 @@ impl Words {
             spelled: self.spelled,
         });
         let tracks: Vec<say::Track> = tracks.collect();
+        let (mut shown, mut hidden) = (vec![], vec![]);
+        for ((its, name), track) in found.tracks.iter().zip(&self.called).zip(tracks) {
+            let one = listed::One {
+                id: its.id,
+                name,
+                is_silent: its.numbers.silent,
+                why: its.silent,
+                goes_nowhere: its.goes_nowhere,
+            };
+            match self.listed.shows(&one) {
+                true => shown.push(track),
+                false => hidden.push(one),
+            }
+        }
+        let rest = self.listed.rest(&hidden, &self.compare);
         let mut after = say::broken(&found.broken) + &say::missing(&self.not_loaded);
         if let (Some(aimed), Some((push, broke))) = (aimed, &heard.push)
             && let Some(line) = say::push(aimed, found.mix.loudness, push, broke)
@@ -1087,7 +1135,8 @@ impl Words {
         let clashes = self.clashes(known, &found);
         let along = along::says(&self.stretches, &heard.along);
         let (first, master) = (&self.first, &self.master);
-        say::reply(first, master, &found.mix, &tracks, &clashes, &along, &after)
+        let lines = (&shown[..], &rest[..]);
+        say::reply(first, master, &found.mix, lines, &clashes, &along, &after)
     }
 
     /// The lines about clashes, and about tracks with notes of their own that aren't compared.

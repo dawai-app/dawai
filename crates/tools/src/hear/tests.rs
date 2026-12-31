@@ -660,3 +660,108 @@ fn bars_heard_while_something_is_launched_or_soloed_say_that_neither_is_in_them(
     let line = "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed. To hear what's playing now, leave out `bars`.";
     assert!(said.contains(line), "{said}");
 }
+
+/// The three tracks of the small song and 19 more that play a note each.
+fn twenty_two_tracks() -> Pretend {
+    let mut dawai = pretend();
+    for n in 4..=22 {
+        let track = dawai.song.made.track(&format!("Track {n}"), f64::from(n));
+        dawai.song.made.bass(track);
+    }
+    dawai.plays = Ok(vec![vec![60]; 22]);
+    dawai
+}
+
+/// The names that the lines under `Each track by itself` begin with.
+fn lines_of(said: &str) -> Vec<&str> {
+    let (_, tracks) = said.split_once("after its level:\n").unwrap_or_default();
+    let lines = tracks.lines().take_while(|line| !line.is_empty());
+    lines
+        .filter_map(|line| Some(line.split_once(": loudness")?.0))
+        .collect()
+}
+
+/// The mix's line, and all that's said of clashes.
+fn the_mix(said: &str) -> &str {
+    let from = said.find("Together, as it leaves").expect("the mix");
+    let to = said
+        .find("Each track by itself")
+        .or_else(|| said.find("other track"));
+    let to = to.expect("what's after it");
+    said[from..to].trim_end_matches(|c: char| c.is_ascii_digit() || c == '\n')
+}
+
+#[test]
+fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
+    let mut dawai = twenty_two_tracks();
+    let all = hears(&mut dawai, json!({"bars": "2"})).unwrap();
+    assert_eq!(lines_of(&all).len(), 22, "{all}");
+    let played = dawai.was_asked.clone();
+
+    let said = hears(&mut dawai, json!({"bars": "2", "what": ["main", "bass"]})).unwrap();
+    assert_eq!(dawai.was_asked, played);
+    assert_eq!(the_mix(&said), the_mix(&all));
+    assert_eq!(lines_of(&said), ["Bass"], "{said}");
+    assert!(
+        said.contains("\n21 other tracks aren't listed.\n"),
+        "{said}"
+    );
+    assert!(!said.contains("To compare"), "{said}");
+
+    let none = hears(&mut dawai, json!({"bars": "2", "what": ["main"]})).unwrap();
+    assert_eq!(lines_of(&none), Vec::<&str>::new(), "{none}");
+    assert!(
+        none.contains("\n22 other tracks aren't listed.\n"),
+        "{none}"
+    );
+}
+
+#[test]
+fn a_try_of_one_track_in_twenty_two_lists_that_one() {
+    let mut dawai = twenty_two_tracks();
+    let down = json!([{"set": {"bass.level": "-9 dB"}}]);
+    let fields = json!({"bars": "2", "steps": down});
+    let said = hears(&mut dawai, fields).unwrap();
+    assert_eq!(lines_of(&said), ["Bass"], "{said}");
+    let rest = "\n21 other tracks aren't listed: the steps don't touch them.\nTo compare, hear the \
+                song without the steps: \"what\": [\"main\", \"Bass\"], \"bars\": \"2\"\n";
+    assert!(said.contains(rest), "{said}");
+
+    // Named, every one of them has its line, and the mix's figures are the same.
+    let what: Vec<String> = lines_of(&hears(&mut dawai, json!({"bars": "2"})).unwrap())
+        .iter()
+        .map(|name| name.to_string())
+        .chain(["main".to_string()])
+        .collect();
+    let fields = json!({"bars": "2", "steps": down, "what": what});
+    let all = hears(&mut dawai, fields).unwrap();
+    assert_eq!(lines_of(&all).len(), 22, "{all}");
+    assert_eq!(the_mix(&said), the_mix(&all));
+}
+
+#[test]
+fn a_silent_track_that_isnt_touched_still_has_its_line() {
+    let mut dawai = twenty_two_tracks();
+    // Pads has no clip, so there's nothing wrong with it. Reverb has notes here, and nothing is heard of it.
+    let mut plays = vec![vec![60]; 22];
+    plays[1] = vec![];
+    dawai.plays = Ok(plays);
+    dawai.silent = vec![2, 3];
+    let fields = json!({"bars": "2", "steps": [{"set": {"bass.level": "-9 dB"}}]});
+    let said = hears(&mut dawai, fields).unwrap();
+    assert!(said.contains("\nReverb: silent"), "{said}");
+    assert!(!said.contains("\nPads: "), "{said}");
+    assert!(said.contains(" Pads has no clip in these bars."), "{said}");
+}
+
+#[test]
+fn the_call_for_before_has_the_name_a_track_had_before_the_steps() {
+    let mut dawai = twenty_two_tracks();
+    let steps = json!([{"set": {"bass.name": "Low"}}, {"set": {"low.level": "-9 dB"}}]);
+    let said = hears(&mut dawai, json!({"bars": "2", "steps": steps})).unwrap();
+    assert_eq!(lines_of(&said), ["Low"], "{said}");
+    assert!(
+        said.contains(r#""what": ["main", "Bass"], "bars": "2""#),
+        "{said}"
+    );
+}

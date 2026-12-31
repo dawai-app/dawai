@@ -3,7 +3,7 @@
 //!
 //! Its code is run away from the song. Then the song is needed once more, to have the sound rendered. Everything is about the song
 //! as it was at first, so it doesn't matter what has changed since.
-use super::{Halfway, Played, Round, asked, automated_by_the_timeline, busy, heard_with};
+use super::{Halfway, Listed, Played, Round, asked, automated_by_the_timeline, busy, heard_with};
 use super::{elsewhere, newest, some_bars, waiting, waits};
 use crate::about::{few, shown_name};
 use crate::cue::settings_in;
@@ -84,6 +84,7 @@ pub(super) fn hear(
                     to: loops.to,
                     bars: (bar(loops.from), bar(Ticks(loops.to.0 - 1))),
                     tracks: heard_with(&song.records, loops.on_clip.map(|(_, track)| track)),
+                    listed: Listed::All,
                     aim: None,
                 }
             });
