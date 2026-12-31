@@ -15,7 +15,7 @@ const setting = (k: Knob): SettingInfo => {
 const device = (id: string, name: string, takes: NodeInfo["inputs"], gives: NodeInfo["gives"], settings: Knob[]): NodeInfo =>
   ({ id, name, about: "", inputs: takes, notes: false, gives, once: false, holds: false, settings: settings.map(setting), add: name });
 
-/** What three of them show of themselves. */
+/** What the three that turn the sound down show of themselves. */
 const turns = (id: "turned_down" | "shut"): NodeInfo["shows"] => [{ id, help: "", ...(id === "shut" ? { unit: "percent", low: 0, high: 100 } : { unit: "db", low: 0, high: 24 }) }];
 
 const DEVICES: NodeInfo[] = [
@@ -29,7 +29,7 @@ const DEVICES: NodeInfo[] = [
   { ...device("grains", "Grains", [], "sound", [["place", "percent", 0, 100, 20], ["scatter", "percent", 0, 100, 10], ["size", "ms", 5, 500, 80], ["level", "level", -60, 6, -6], ["density", "count", 2, 8, 2], ["width", "percent", 0, 100, 0]]), notes: true },
   { ...device("filter", "Filter", ["sound"], "sound", [["kind", "choice", ["Low", "Band", "High"], "Low"], ["cutoff", "hz", 20, 20000, 1000], ["resonance", "percent", 0, 100, 10]]) },
   { ...device("eq", "EQ", ["sound"], "sound", [["low_cut", "hz", 20, 1000, 20], ["low", "db", -15, 15, 0], ["low_at", "hz", 20, 1000, 100], ["low_mid", "db", -15, 15, 0], ["low_mid_at", "hz", 20, 20000, 400], ["low_mid_width", "semitones", 1, 48, 12], ["high_mid", "db", -15, 15, 0], ["high_mid_at", "hz", 20, 20000, 2500], ["high_mid_width", "semitones", 1, 48, 12], ["high", "db", -15, 15, 0], ["high_at", "hz", 1000, 20000, 8000]]) },
-  { ...device("drive", "Drive", ["sound"], "sound", [["shape", "choice", ["Soft", "Hard", "Fold", "Crush"], "Soft"], ["amount", "db", 0, 36, 12], ["tone", "hz", 200, 20000, 20000], ["mix", "percent", 0, 100, 100], ["level", "level", -60, 6, -9]]) },
+  { ...device("drive", "Drive", ["sound"], "sound", [["shape", "choice", ["Soft", "Hard", "Fold", "Crush"], "Soft"], ["amount", "db", 0, 36, 12], ["tone", "hz", 200, 20000, 20000], ["mix", "percent", 0, 100, 100], ["level", "level", -60, 6, -9]]), shows: [{ id: "distortion", help: "", unit: "percent", low: 0, high: 100 }] },
   { ...device("compressor", "Compressor", ["sound", "trigger"], "sound", [["threshold", "db", -60, 0, -18], ["ratio", "ratio", 1, 20, 4], ["attack", "ms", 0.1, 200, 10], ["release", "ms", 5, 2000, 120], ["makeup", "db", 0, 24, 0]]), shows: turns("turned_down") },
   { ...device("limiter", "Limiter", ["sound"], "sound", [["push", "db", -12, 24, 0], ["ceiling", "db", -24, 0, -1], ["release", "ms", 5, 1000, 80]]), shows: turns("turned_down") },
   { ...device("gate", "Gate", ["sound", "trigger"], "sound", [["threshold", "db", -60, 0, -30], ["attack", "ms", 0.1, 200, 1], ["hold", "ms", 0.1, 2000, 50], ["release", "ms", 5, 2000, 100]]), shows: turns("shut") },

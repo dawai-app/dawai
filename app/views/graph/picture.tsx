@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useFrame, useMeter } from "../../look/index.ts";
 import type { Node } from "../model.ts";
 import { HIGH, SHAPES, WIDE } from "./shapes.ts";
-import { isOff, shareOf } from "../turnsdown.tsx";
+import { isOff, shareOf } from "../measured.tsx";
 import "./picture.css";
 
 export function Picture({ node }: { node: Node }) {
@@ -22,18 +22,18 @@ export function Picture({ node }: { node: Node }) {
   useLayoutEffect(draw);
   if (!shape) return null;
   const drawing = (
-    <svg className={node.turnsDown ? undefined : "device-picture"} data-off={isOff(node) || undefined} viewBox={`0 0 ${WIDE} ${HIGH}`} preserveAspectRatio="none" aria-hidden>
+    <svg className={node.measured ? undefined : "device-picture"} data-off={isOff(node) || undefined} viewBox={`0 0 ${WIDE} ${HIGH}`} preserveAspectRatio="none" aria-hidden>
       <path ref={path} />
     </svg>
   );
   // With a bar along its top, the two stand in one box.
-  if (!node.turnsDown) return drawing;
-  return <span className="device-picture" data-off={isOff(node) || undefined} data-watch={isOff(node) ? undefined : node.id}>{drawing}{!isOff(node) && <Cut node={node} />}</span>;
+  if (!node.measured) return drawing;
+  return <span className="device-picture" data-off={isOff(node) || undefined} data-watch={isOff(node) ? undefined : node.id}>{drawing}{!isOff(node) && <Bar node={node} />}</span>;
 }
 
-/** How far it turns the sound down, from the right. */
-function Cut({ node }: { node: Node }) {
+/** What it measures: what it takes away from the right, and what it adds from the left. */
+function Bar({ node }: { node: Node }) {
   const ref = useRef<HTMLElement>(null);
   useMeter(ref, () => shareOf(node));
-  return <i ref={ref} className="turns-down" aria-hidden />;
+  return <i ref={ref} className="measured-bar" data-from={node.measured!.id === "distortion" ? "left" : "right"} aria-hidden />;
 }
