@@ -579,8 +579,9 @@ fn distortion_falls_to_0_in_silence() {
         .set("shape", Shape::Hard)
         .set("amount", 36.0)
         .wave(|t| if t < 0.5 { tone(110.0, 1.0)(t) } else { 0.0 });
-    assert!(distortion(&hard.play(0.5)) > 30.0);
-    let after = distortion(&hard.play(3.0));
+    // In beats, so the tone stops after one, and this plays five more.
+    assert!(distortion(&hard.play(1.0)) > 30.0);
+    let after = distortion(&hard.play(6.0));
     assert!(after < 1.0, "{after}");
 }
 
