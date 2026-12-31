@@ -108,6 +108,29 @@ fn turning_a_track_down_is_heard_by_as_much() {
 }
 
 #[test]
+fn a_squashed_mix_is_closer_to_its_peak_than_an_open_one() {
+    let mut desk = Desk::new();
+    let bars = json!({"bars": "1-2"});
+    let above = |said: &str| {
+        let mix = line(said, "Together");
+        let mut above = number(mix, " dB (");
+        if mix.contains(" below that)") {
+            above = -above;
+        }
+        // It's the two numbers before it, apart from how each is rounded.
+        let apart = number(mix, "peak ") - number(mix, "loudness ");
+        assert!((above - apart).abs() < 0.11, "{mix}");
+        above
+    };
+    let open = desk.hears(bars.clone());
+    desk.sets("Master/Limiter.push", json!("24 dB"));
+    let squashed = desk.hears(bars);
+    assert!(above(&open) - above(&squashed) > 1.0, "{open}\n{squashed}");
+    // A track's line stays as short as it was.
+    assert!(!line(&squashed, "Bass").contains("that)"), "{squashed}");
+}
+
+#[test]
 fn a_track_by_itself_is_all_there_is_together() {
     let mut desk = Desk::new();
     let said = desk.hears(json!({"bars": "1", "what": ["bass"]}));
@@ -116,9 +139,12 @@ fn a_track_by_itself_is_all_there_is_together() {
         let all = line.split_once(": ").unwrap().1;
         all.split(", ").take(5).collect::<Vec<_>>().join(", ")
     };
-    // Master has only a limiter, and a bass by itself is far below that.
+    // Master has only a limiter, and a bass by itself is far below that. Only the mix says how far its peak is above.
+    let mix = line(&said, "Together");
+    let (before, after) = mix.split_once(" dB (").expect(mix);
+    let after = after.split_once(" that)").expect(mix).1;
     assert_eq!(
-        numbers(line(&said, "Together")),
+        numbers(&format!("{before} dB{after}")),
         numbers(line(&said, "Bass"))
     );
     let all = desk.hears(json!({"bars": "1"}));

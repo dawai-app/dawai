@@ -82,8 +82,16 @@ fn is_what_hear_says(open: &OpenSong, found: &Measured, said: &str) {
     let mix = mix.unwrap();
     let tenths = |x: Option<f64>| rounded(x.expect("it's heard"), 10.0);
     let (loudness, peak) = (tenths(found.loudness), tenths(found.peak));
-    let numbers = format!("loudness {loudness} LUFS, peak {peak} dB, ");
+    let numbers = format!("loudness {loudness} LUFS, peak {peak} dB (");
     assert!(mix.contains(&numbers), "{numbers} in {said}");
+    // From the numbers before rounding.
+    let above = found.peak.unwrap() - found.loudness.unwrap();
+    let side = match rounded(above, 10.0) < 0.0 {
+        true => "below",
+        false => "above",
+    };
+    let above = format!(" dB ({} dB {side} that), ", rounded(above.abs(), 10.0));
+    assert!(mix.contains(&above), "{above} in {said}");
     let balance = found.balance.map(|x| match x {
         Some(x) => rounded(x, 1.0).to_string(),
         None => "none".into(),

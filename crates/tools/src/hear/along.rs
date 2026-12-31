@@ -293,7 +293,8 @@ fn level(Measured { numbers, is_short }: &Measured) -> String {
         Some(loudness) => format!("{} LUFS", say::tenths(loudness)),
         None => "too quiet for a loudness".into(),
     };
-    format!("{loudness}, peak {} dB", say::tenths(peak))
+    let loudness_said = numbers.loudness.filter(|_| !*is_short);
+    format!("{loudness}, {}", say::peak_beside(peak, loudness_said))
 }
 
 #[cfg(test)]

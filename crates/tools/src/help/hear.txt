@@ -24,7 +24,7 @@ A player is measured by its name, without `bars`: `"what": ["gaps"]`. You get it
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
 
-Ask for all the song's bars at once to see its shape: with two sections or more in them, the reply says for each how loud it is and which tracks have clips there. Without sections it's for every 8 bars.
+Ask for all the song's bars at once to see its shape: with two sections or more in them, the reply says for each how loud it is and which tracks have clips there. Without sections it's for every 8 bars. The mix and each of those also say how far the peak is above the loudness.
 
 A sample is measured slice by slice, without `bars`. The page `record` shows how.
 
