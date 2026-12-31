@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-31
 
+- A click near the end of the bar numbers no longer slides the clicked bar away: the view stays, and "Show all" fits the added bars. ([#2194](https://github.com/dawai-app/dawai/pull/2194))
+- Plainer words for agents: an edit's "Always first" is now "Must be the first step", and the help says a section can't be called "Main". ([#2195](https://github.com/dawai-app/dawai/pull/2195))
 - A Drive shows how far it bends the sound: a thin bar on its picture, "Distortion 18 %" on the bottom bar, and a meter in its panel. ([#2191](https://github.com/dawai-app/dawai/pull/2191))
 - An agent that has just made a new song can edit it at once, and an agent that hasn't looked at a song is told to look first. ([#2188](https://github.com/dawai-app/dawai/pull/2188))
 - An agent's `hear` says how far the mix's peak is above its loudness, so nobody has to subtract. ([#2187](https://github.com/dawai-app/dawai/pull/2187))
