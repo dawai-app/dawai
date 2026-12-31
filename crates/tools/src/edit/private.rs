@@ -357,6 +357,7 @@ fn put_on_top(song: &mut Song, steps: &[Json], shelf: &Shelf, by: &str) -> Resul
 fn apply_it(call: &mut Call, tries: &mut Tries, name: &str) -> Result<String, Refusal> {
     let mut ask = heard::ask(call, text(call, "say"))?;
     let place = tries.find(name)?;
+    unseen::has_looked(call)?;
     let one = &tries.0[place];
     let cuts = one.edits.iter().flat_map(|edit| edit.cut.clone());
     let mut cut: Vec<(Id, Id)> = cuts.collect();

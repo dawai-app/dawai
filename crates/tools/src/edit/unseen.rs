@@ -31,6 +31,23 @@ const ONE_CHANGE: usize = 150;
 /// The most for the notes of all of them.
 const FOR_THE_NOTES: usize = 1_800;
 
+/// Asked before an edit's steps are read: an agent that hasn't looked can't get the song's names right, so that's said
+/// first.
+pub fn has_looked(call: &mut Call) -> Result<(), Refusal> {
+    let seen = call.dawai.take_seen(call.by).ok_or_else(not_looked)?;
+    call.dawai.keep_seen(call.by, seen);
+    Ok(())
+}
+
+/// An agent gets its name from a look, or makes the song. So one of which nothing is known was here before, or came with
+/// another song.
+fn not_looked() -> Refusal {
+    Refusal::new(
+        "dawai doesn't know what you've seen of this song",
+        "Look at what you want to change, then send this again",
+    )
+}
+
 /// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
 /// `moves` are set only because what has them moves along. `reads` aren't written, but the edit hangs on them.
 pub fn check(
@@ -40,13 +57,7 @@ pub fn check(
     moves: &Moves,
     reads: &[Read],
 ) -> Result<(), Refusal> {
-    // An agent gets its name from a look. So one that hasn't looked was here before, and what it had seen is lost.
-    let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
-        Refusal::new(
-            "dawai doesn't know what you've seen of this song",
-            "Look at what you want to change, then send this again",
-        )
-    })?;
+    let mut seen = call.dawai.take_seen(call.by).ok_or_else(not_looked)?;
     let answer = check_with(call, steps, numbers, moves, reads, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer

@@ -4,7 +4,7 @@
 //! thread of whoever [`Asks`], so the music and everyone's edits go on. The last turn looks again at everything that may have
 //! changed meanwhile, and only then puts the other song in place of this one. Until then, whatever goes wrong, the song that
 //! was open stays open as it is.
-use crate::{Call, Refusal};
+use crate::{Call, Refusal, Seen};
 use std::any::Any;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -203,7 +203,7 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
     };
     let other = made.map_err(cant)?;
     let notes = other.notes.clone();
-    let (others, closing) = swap(asks, other).map_err(|no| match which {
+    let (others, closing) = swap(asks, other, which).map_err(|no| match which {
         Which::Open => no,
         // It isn't taken away again: a whole song never is.
         _ => No::OnlyMade {
@@ -253,7 +253,7 @@ enum Turn {
 ///
 /// Letting go of the other song waits for the disk, so that's only ever done here, on the asker's thread. A turn takes it out in
 /// the moment it swaps, and one that's refused before it even begins hasn't got it.
-fn swap<A: Asks>(asks: &A, other: Other) -> Result<(Vec<String>, Closing), No> {
+fn swap<A: Asks>(asks: &A, other: Other, which: Which) -> Result<(Vec<String>, Closing), No> {
     let may: May = A::may;
     let made_after = other.made_after;
     let other = Arc::new(Mutex::new(Some(other)));
@@ -283,6 +283,12 @@ fn swap<A: Asks>(asks: &A, other: Other) -> Result<(Vec<String>, Closing), No> {
                 return Turn::NotYet;
             };
             let closing = call.dawai.opens(other, call.by, call.name);
+            // Whoever makes a song has missed nothing in it, so that's noted in the same turn. In a copy or a song that's
+            // opened there can be what it hasn't seen.
+            if which == Which::New && !call.by.is_person() {
+                let seen = Seen::from_now(call.dawai.stage().song());
+                call.dawai.keep_seen(call.by, seen);
+            }
             Turn::Swapped(others, closing)
         });
         match went {

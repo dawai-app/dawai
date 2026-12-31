@@ -220,3 +220,17 @@ fn more_steps_than_one_edit_takes_are_sent_as_two() {
     done(again(&desk, 1, json!({"51-56": []})));
     assert_eq!(there(&stand), names("Part", 1..=50));
 }
+
+/// One that hasn't looked is told so first, whatever is wrong with its steps, and its edit is still kept.
+#[test]
+fn an_edit_from_before_a_look_is_kept_and_sent_again_after_it() {
+    let (desk, stand) = juniper();
+    stand.lock().unwrap().seen.clear();
+    let says = refused(steps(&desk, with_wrong("Part", 20, &[5])), "are kept");
+    let first = "dawai doesn't know what you've seen of this song. ";
+    assert!(says.starts_with(first), "{says}");
+    look(&desk, json!({"me": "Juniper"}));
+    // Now the wrong step is read.
+    let says = refused(again(&desk, 1, json!({})), "Step 5: ");
+    assert!(!says.starts_with(first), "{says}");
+}

@@ -94,6 +94,57 @@ fn a_copy_is_open_and_the_original_stays_as_it_is() {
 }
 
 #[test]
+fn whoever_makes_a_song_can_edit_it_at_once_and_nobody_else_can() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let moss = Agent::joins(&place, &dawai);
+    let project = |act: &str, name: &str| json!({"do": act, "name": name, "anyway": true});
+    let not_looked = "dawai doesn't know what you've seen of this song. ";
+
+    // A copy can have what its maker never saw.
+    fern.does("project", project("copy", "Try"));
+    let said = fern.refused("edit", adds("Lost"));
+    assert!(said.starts_with(not_looked), "{said}");
+
+    // Nothing is looked at between these.
+    fern.does("project", project("new", "Rain"));
+    fern.does("edit", adds("Drops"));
+    fern.does(
+        "edit",
+        json!({"steps": [{"set": {"Drops.level": "-9 dB"}}]}),
+    );
+    fern.does("edit", json!({"steps": [{"set": {"song.tempo": 124}}]}));
+
+    // First it hears that another song is open, and then that it has to look, whatever is wrong with its steps.
+    moss.refused("edit", adds("Lost"));
+    let wrong = json!({"steps": [{"set": {"Nothing.level": "-9 dB"}}]});
+    let said = moss.refused("edit", wrong);
+    assert!(said.starts_with(not_looked), "{said}");
+
+    let (mut window, whole) = person(&dawai, &place);
+    let all = whole.as_array().expect("a list");
+    let is_it = |one: &&Value| {
+        let id = one["id"].as_str().unwrap_or_default();
+        id.starts_with('t') && one["name"] == "Drops"
+    };
+    let id = &all.iter().find(is_it).expect("the song has it")["id"];
+    let steps = json!([{"set": id, "field": "name", "now": "Beat"}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let last = window.until(ask).pop().expect("an answer");
+    assert_eq!(last["is"], "change", "{last}");
+    let said = fern.refused("edit", json!({"steps": [{"set": {"Beat.name": "Deep"}}]}));
+    let is_told = said.starts_with("Someone else changed this") && said.contains(" the person: ");
+    assert!(is_told, "{said}");
+
+    // One it made as a copy and never looked at is no better for having been opened.
+    fern.does("project", project("open", "Try"));
+    let said = fern.refused("edit", adds("Lost"));
+    assert!(said.starts_with(not_looked), "{said}");
+    assert!(!has(&song(&dawai, &place), "Lost"));
+}
+
+#[test]
 fn every_project_call_in_the_help_works() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
