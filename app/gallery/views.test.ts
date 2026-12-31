@@ -54,12 +54,17 @@ test("a waiting change on the strip shows its own row", async () => {
   await waiting.click();
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "none"], "the mouse gets no white edge");
+  // The row has the ground of one pointed at instead. Read with the pointer elsewhere: it was on the strip.
+  const ground = () => page.locator("#change-c2").evaluate((row) => getComputedStyle(row).backgroundColor);
+  const raised = await ground();
+  assert.notEqual(raised, "rgba(0, 0, 0, 0)", "the row the click opened");
   await waiting.focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
+  assert.notEqual(await ground(), raised, "by keyboard it's the edge, without the ground");
   const full = (await open("view=Song&state=full")).page;
   await full.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
   await full.locator("button.waiting-label", { hasText: "5 more" }).click(); // the names have a “5 more” too

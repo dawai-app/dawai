@@ -96,6 +96,32 @@ test("a device with nothing to show has no frame, and the panel below has the sa
   assert.deepEqual([...faults, ...sound.faults, ...below.faults], []);
 });
 
+// Song's panel below has the track's colour around it, Sound hasn't. Clips has the same panel as Song.
+test("a picture is as wide as its device, and an envelope's is neutral in every view, also folded", async () => {
+  for (const url of ["view=Sound&state=boxes&open=perc", "view=Song&state=boxes&open=perc&tab=sound", "view=Clips&state=boxes&open=perc&tab=sound"]) {
+    const { page, faults } = await gallery.open(url);
+    const envelope = page.locator('[data-part="control"] > .node');
+    await envelope.locator(".device-picture").waitFor();
+    for (const folded of [false, true]) {
+      if (folded) await envelope.getByRole("button", { name: "Fold Envelope" }).click();
+      await settled(page);
+      assert.equal(await envelope.locator(".knob").count(), folded ? 0 : 1, url);
+      // The device's own width, less the margin at each side. Offsets: zooming doesn't change them.
+      const short = await envelope.evaluate((n) => (n as HTMLElement).offsetWidth - (n.querySelector(".device-picture") as SVGElement).getBoundingClientRect().width / (n.getBoundingClientRect().width / (n as HTMLElement).offsetWidth));
+      assert.ok(Math.abs(short - 12) < 1, `${url} ${folded ? "folded" : ""}: ${short}`);
+      const [stroke, ink] = await envelope.locator(".device-picture path").evaluate((path) => {
+        const probe = path.ownerDocument.body.appendChild(path.ownerDocument.createElement("i"));
+        probe.style.color = "var(--ink)";
+        const ink = getComputedStyle(probe).color;
+        probe.remove();
+        return [getComputedStyle(path).stroke, ink];
+      });
+      assert.equal(stroke, ink, url);
+    }
+    assert.deepEqual(faults, []);
+  }
+});
+
 test("in a narrow panel \"Group into rack\" goes first, and \"+ Add\", the zoom and \"Hide\" stay whole", async () => {
   const { page, faults } = await gallery.open("view=Song&open=bass&tab=sound&pretend=busytrack");
   const panel = page.locator(".editor"), group = panel.getByRole("button", { name: /Group into rack/ });

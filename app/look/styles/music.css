@@ -72,7 +72,6 @@
 .node > .node-fold { grid-column: 2; grid-row: 1; align-self: start; justify-items: center; min-width: 24px; min-height: 28px; margin: 2px 0 0; padding: 0; color: var(--dim); border-radius: 3px; }
 .node > .node-fold:hover { color: var(--ink); }
 .node-fold .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.node.shut .knobs { grid-template-columns: minmax(0, 1fr); }
 .node b { font-weight: 560; white-space: nowrap; }
 .node > .renaming { padding: 4px 6px; }
 .node.selected { background: var(--lifted); box-shadow: inset 0 -2px var(--track, var(--ink)); }
@@ -94,6 +93,10 @@
 .node:is(.coming, .going):has(> button:hover) { background: var(--lifted); }
 .node > .button { justify-self: start; margin: -4px 0 6px 3px; }
 .node .wait .mark { width: 10px; height: 10px; }
+/* Outside the knobs' grid, whose one column is only as wide as a knob. */
+.node > .node-picture { grid-column: 1 / -1; display: grid; padding: 2px 6px 0; }
+.node > .node-picture:last-child { padding-bottom: 8px; }
+.node > .node-picture:empty { display: none; }
 .node .knobs { display: grid; grid-template-columns: repeat(var(--cols, 3), auto); justify-content: start; gap: 2px; padding: 2px 6px 8px; }
 .node .knob .face .track { stroke: var(--ground); }
 .node .knob .cap { fill: var(--lifted); }
