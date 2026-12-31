@@ -167,11 +167,12 @@ fn the_whole_mix_and_every_track() {
     let lines: Vec<&str> = said.lines().collect();
     let first = format!("Bars 2-3 of the song after #{}.", last(&dawai));
     assert_eq!(lines[0], first);
-    let numbers = "peak -6 dB, brightness 993 Hz, width 0 %, balance ";
+    let numbers = " that), brightness 993 Hz, width 0 %, balance ";
     assert!(
         lines[1].starts_with("Together, as it leaves Master: loudness -"),
         "{said}"
     );
+    assert!(lines[1].contains(" LUFS, peak -6 dB ("), "{said}");
     assert!(lines[1].contains(numbers), "{said}");
     let apart = "Not compared for clashes, as other tracks go into it: Reverb.";
     assert_eq!(
@@ -350,7 +351,8 @@ fn over_two_sections_each_gets_a_line_before_the_tracks() {
     let (_, along) = said.split_once("\n\nAlong the bars:\n").expect(&said);
     let lines: Vec<&str> = along.lines().take(4).collect();
     assert!(lines[0].starts_with("1-4: -"), "{said}");
-    assert!(lines[0].ends_with(" dB. Clips of Bass"), "{said}");
+    assert!(lines[0].contains(" LUFS, peak -6 dB ("), "{said}");
+    assert!(lines[0].ends_with(" that). Clips of Bass"), "{said}");
     assert_eq!(
         lines[1..],
         [

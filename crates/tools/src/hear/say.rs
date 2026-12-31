@@ -347,7 +347,7 @@ pub fn with_why(not_loaded: &[NotLoaded]) -> String {
 /// `Together, as it leaves Master: loudness -14.2 LUFS, …`
 pub fn together(master: &str, numbers: &Numbers) -> String {
     let mut line = format!("Together, as it leaves {master}: ");
-    line += &measured(numbers).unwrap_or("silent".into());
+    line += &measured(numbers, true).unwrap_or("silent".into());
     if numbers.over > 0 {
         line += &format!(", {} over 0 dB, so it clips", samples(numbers.over));
     }
@@ -536,7 +536,7 @@ fn pieces(name: &str, all: &[(f64, f64)]) -> Option<String> {
 impl Track {
     pub fn line(&self) -> String {
         let numbers = &self.numbers;
-        let Some(mut line) = measured(numbers) else {
+        let Some(mut line) = measured(numbers, false) else {
             return format!("{}: {}", self.name, self.why_silent);
         };
         if let Some(side) = self.side.filter(|_| !numbers.silent) {
@@ -589,12 +589,29 @@ impl Track {
     }
 }
 
-/// Nothing if there's no sound at all.
-fn measured(numbers: &Numbers) -> Option<String> {
-    let peak = tenths(numbers.peak?);
-    if numbers.silent {
-        return Some(format!("almost silent: its peak is {peak} dB"));
+/// `peak -1 dB (8.5 dB above that)`: "that" is the loudness, said just before. Without one there's nothing to be above.
+/// It's worked out before rounding, and it's below for a sound that's both very dense and wide.
+pub(super) fn peak_beside(peak: f64, loudness: Option<f64>) -> String {
+    let mut said = format!("peak {} dB", tenths(peak));
+    if let Some(loudness) = loudness {
+        let above = peak - loudness;
+        let side = match tenths(above).starts_with('-') {
+            true => "below",
+            false => "above",
+        };
+        said += &format!(" ({} dB {side} that)", tenths(above.abs()));
     }
+    said
+}
+
+/// Nothing if there's no sound at all. With `is_mix`, it says how far the peak is above the loudness: a track's line
+/// doesn't, to stay short.
+fn measured(numbers: &Numbers, is_mix: bool) -> Option<String> {
+    let peak = numbers.peak?;
+    if numbers.silent {
+        return Some(format!("almost silent: its peak is {} dB", tenths(peak)));
+    }
+    let peak = peak_beside(peak, numbers.loudness.filter(|_| is_mix));
     let loudness = match numbers.loudness {
         Some(loudness) => format!("loudness {} LUFS", tenths(loudness)),
         None => "too quiet for a loudness".into(),
@@ -606,7 +623,7 @@ fn measured(numbers: &Numbers) -> Option<String> {
     let balance = numbers.balance.map(|x| x.map_or("none".into(), whole));
     let balance = balance.join(" ");
     Some(format!(
-        "{loudness}, peak {peak} dB, brightness {brightness}, width {width}, balance {balance}"
+        "{loudness}, {peak}, brightness {brightness}, width {width}, balance {balance}"
     ))
 }
 
@@ -1005,6 +1022,34 @@ mod tests {
             format!("It's loudest 8 ms in, and {rings}")
         );
         assert!(!says(Some(60.0), 0.48).contains("While it's held"));
+    }
+
+    #[test]
+    fn the_mix_says_how_far_its_peak_is_above_its_loudness() {
+        // From the numbers before rounding: -4.06 is 13.88 above -17.94, though -4.1 is 13.8 above -17.9.
+        let mix = together("Master", &DRUMS);
+        assert!(
+            mix.contains(" LUFS, peak -4.1 dB (13.9 dB above that), "),
+            "{mix}"
+        );
+        assert_eq!(
+            peak_beside(-6.0, Some(-6.04)),
+            "peak -6 dB (0 dB above that)"
+        );
+        assert_eq!(
+            peak_beside(-6.0, Some(-5.96)),
+            "peak -6 dB (0 dB above that)"
+        );
+        assert_eq!(
+            peak_beside(-1.0, Some(0.5)),
+            "peak -1 dB (1.5 dB below that)"
+        );
+        let faint = Numbers {
+            loudness: None,
+            ..DRUMS
+        };
+        let mix = together("Master", &faint);
+        assert!(mix.contains("loudness, peak -4.1 dB, brightness "), "{mix}");
     }
 
     #[test]

@@ -80,6 +80,14 @@ fn but_for_moves(line: &str) -> String {
     format!("{before}{after}")
 }
 
+/// The mix's line without how far its peak is above its loudness, which no track's line says.
+#[track_caller]
+fn but_for_above(line: &str) -> String {
+    let (before, after) = line.split_once(" dB (").expect("it says how far above");
+    let (_, after) = after.split_once(" that)").expect("it says above what");
+    format!("{before} dB{after}")
+}
+
 #[test]
 fn turning_a_track_down_is_heard_by_as_much() {
     let mut desk = Desk::new();
@@ -108,6 +116,29 @@ fn turning_a_track_down_is_heard_by_as_much() {
 }
 
 #[test]
+fn a_squashed_mix_is_closer_to_its_peak_than_an_open_one() {
+    let mut desk = Desk::new();
+    let bars = json!({"bars": "1-2"});
+    let above = |said: &str| {
+        let mix = line(said, "Together");
+        let mut above = number(mix, " dB (");
+        if mix.contains(" below that)") {
+            above = -above;
+        }
+        // It's the two numbers before it, apart from how each is rounded.
+        let apart = number(mix, "peak ") - number(mix, "loudness ");
+        assert!((above - apart).abs() < 0.11, "{mix}");
+        above
+    };
+    let open = desk.hears(bars.clone());
+    desk.sets("Master/Limiter.push", json!("24 dB"));
+    let squashed = desk.hears(bars);
+    assert!(above(&open) - above(&squashed) > 1.0, "{open}\n{squashed}");
+    // A track's line stays as short as it was.
+    assert!(!line(&squashed, "Bass").contains("that)"), "{squashed}");
+}
+
+#[test]
 fn a_track_by_itself_is_all_there_is_together() {
     let mut desk = Desk::new();
     let said = desk.hears(json!({"bars": "1", "what": ["bass"]}));
@@ -116,9 +147,9 @@ fn a_track_by_itself_is_all_there_is_together() {
         let all = line.split_once(": ").unwrap().1;
         all.split(", ").take(5).collect::<Vec<_>>().join(", ")
     };
-    // Master has only a limiter, and a bass by itself is far below that.
+    // Master has only a limiter, and a bass by itself is far below that. Only the mix says how far its peak is above.
     assert_eq!(
-        numbers(line(&said, "Together")),
+        numbers(&but_for_above(line(&said, "Together"))),
         numbers(line(&said, "Bass"))
     );
     let all = desk.hears(json!({"bars": "1"}));
@@ -307,7 +338,7 @@ fn one_note_through_a_track_is_heard_as_its_played() {
     let numbers = |line: &str| line.split_once(": loudness ").unwrap().1.to_string();
     assert_eq!(
         numbers(&but_for_moves(line(&loud, "Bass"))),
-        numbers(line(&loud, "Together"))
+        numbers(&but_for_above(line(&loud, "Together")))
     );
     let soft = desk.hears(note(40));
     let peak = |said: &str| number(line(said, "Bass"), "peak ");
