@@ -314,6 +314,31 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   assert.deepEqual(faults, []);
 });
 
+test("Song: a click on the bar numbers leaves the bar that was clicked under the pointer", async () => {
+  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), whole = page.getByRole("button", { name: "Show all" }), box = (await ruler.boundingBox())!;
+  const read = () => ruler.evaluate((e) => [e.getAttribute("aria-valuenow"), e.getAttribute("aria-valuemax")].map(Number));
+  const click = async (x: number) => { await page.mouse.click(x, box.y + box.height - 6); await settled(page); };
+  const [, had] = await read(), end = box.x + box.width - 4, middle = box.x + box.width / 2;
+  // At the end, where the song gets longer.
+  await click(end);
+  await whole.waitFor();
+  const [at, longer] = await read();
+  assert.equal(at, had);
+  assert.ok(longer! > had!, `${longer} bars after ${had}`);
+  await click(end);
+  assert.deepEqual(await read(), [at, longer]);
+  // And back, where it gets shorter.
+  await whole.click();
+  await whole.waitFor({ state: "detached" });
+  await click(middle);
+  await whole.waitFor();
+  const [back, shorter] = await read();
+  assert.ok(shorter! < longer!, `${shorter} bars after ${longer}`);
+  await click(middle);
+  assert.deepEqual(await read(), [back, shorter]);
+  assert.deepEqual(faults, []);
+});
+
 test("Song: the way back to the playhead, and a double click that never reaches what's behind it", async () => {
   const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Bar \d+, follow the playhead$/ }), whole = page.getByRole("button", { name: "Show all" });
   const has = (e: Locator) => e.evaluate((e) => e === document.activeElement), place = () => page.locator(".position").textContent(), twice = async (e: Locator) => { const b = (await e.boundingBox())!; await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await settled(page); };
