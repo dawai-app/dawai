@@ -103,11 +103,12 @@ test("a picture is as wide as its device, and an LFO's is neutral in every view,
   const track = `selected=${boxed().bass}&tab=sound`;
   for (const url of ["view=Sound&pretend=boxes", `view=Song&pretend=boxes&${track}`, `view=Clips&pretend=boxes&${track}`]) {
     const { page, faults } = await gallery.open(url);
-    const lfo = page.locator('[data-part="control"] > .node'), duck = page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name: /^Duck/ }) });
-    for (const [node, name] of [[lfo, "LFO"], [duck, "Duck"]] as const) {
+    // Bass's: the LFO in its Notes box, and the compressor after that.
+    const lfo = page.locator('[data-part="control"] > .node'), compressor = page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name: /^compressor/i }) });
+    for (const [node, name] of [[lfo, "lfo"], [compressor, "compressor"]] as const) {
       await node.locator(".device-picture").waitFor();
       for (const folded of [false, true]) {
-        if (folded) await node.getByRole("button", { name: `Fold ${name}` }).click();
+        if (folded) await node.getByRole("button", { name: /^Fold / }).click();
         await settled(page);
         assert.equal(await node.locator(".knob").count(), folded ? 0 : 1, url);
         // The device's own width, less the margin at each side. By offsets, which zooming doesn't change.
