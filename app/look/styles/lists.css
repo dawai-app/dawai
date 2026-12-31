@@ -29,6 +29,8 @@
 .line.single .who { max-width: 100%; margin-right: 3px; vertical-align: bottom; }
 .line.single .who b { overflow: hidden; text-overflow: ellipsis; }
 .line:focus-visible { outline-offset: 1px; border-radius: 1px; }
+/* A click or "Show it" can send the keyboard to a row, and no edge shows then: the row has the ground of one pointed at. */
+:where(html:not([data-by-keys])) .side .line:focus-visible { background: var(--raised); }
 /* In a panel, the fill and the frame of a row begin 6px before its words. Its thin line begins where they do. */
 :is(.side, .popover) .list > .line { margin-left: -6px; padding-left: 6px; border-image: linear-gradient(to right, transparent 6px, var(--line) 6px) 1; }
 /* One to a line, on the plain ground with the thin line under each. Its fill comes when it's pointed at or the keyboard is in it. */

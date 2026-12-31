@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
+import { boxed } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { pictured } from "./devices.ts";
 import { settled, theGallery } from "./open.ts";
@@ -94,6 +95,38 @@ test("a device with nothing to show has no frame, and the panel below has the sa
   assert.ok(there.every((d) => d.rows <= 2), JSON.stringify(there));
   assert.deepEqual([there.find((d) => d.name === "EQ")!.pictures, there.find((d) => d.name === "EQ")!.knobs, there.find((d) => d.name === "EQ")!.rows], [1, 11, 2]);
   assert.deepEqual([...faults, ...sound.faults, ...below.faults], []);
+});
+
+// Song's panel below has the track's colour around it, Sound hasn't. Clips has the same panel as Song. The LFO and the
+// compressor of this song have one knob each, and are wider than it.
+test("a picture is as wide as its device, and an LFO's is neutral in every view, also folded", async () => {
+  const track = `selected=${boxed().bass}&tab=sound`;
+  for (const url of ["view=Sound&pretend=boxes", `view=Song&pretend=boxes&${track}`, `view=Clips&pretend=boxes&${track}`]) {
+    const { page, faults } = await gallery.open(url);
+    if (url.startsWith("view=Song")) await page.locator(".panel-shut .track-name").click(); // it starts shut there
+    // Bass's: the LFO in its Notes box, and the compressor after that.
+    const lfo = page.locator('[data-part="control"] > .node'), compressor = page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name: /^compressor/i }) });
+    for (const [node, name] of [[lfo, "lfo"], [compressor, "compressor"]] as const) {
+      await node.locator(".device-picture").waitFor();
+      for (const folded of [false, true]) {
+        if (folded) await node.getByRole("button", { name: /^Fold / }).click();
+        await settled(page);
+        assert.equal(await node.locator(".knob").count(), folded ? 0 : 1, url);
+        // The device's own width, less the margin at each side. By offsets, which zooming doesn't change.
+        const short = await node.evaluate((n) => { const e = n as HTMLElement; return e.offsetWidth - e.querySelector(".device-picture")!.getBoundingClientRect().width / (e.getBoundingClientRect().width / e.offsetWidth); });
+        assert.ok(Math.abs(short - 12) < 1, `${url} ${name}${folded ? ", folded" : ""}: ${short}`);
+      }
+    }
+    const [stroke, ink] = await lfo.locator(".device-picture path").evaluate((path) => {
+      const probe = path.ownerDocument.body.appendChild(path.ownerDocument.createElement("i"));
+      probe.style.color = "var(--ink)";
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(path).stroke, ink];
+    });
+    assert.equal(stroke, ink, url);
+    assert.deepEqual(faults, [], url);
+  }
 });
 
 test("in a narrow panel \"Group into rack\" goes first, and \"+ Add\", the zoom and \"Hide\" stay whole", async () => {
