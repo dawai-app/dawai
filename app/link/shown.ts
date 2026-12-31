@@ -647,17 +647,17 @@ export class Shown {
     const silent = recordings?.length === 0 || settings.some((s) => s.recording && !s.recording.id);
     const what = n.is === "feed" ? "Send" : this.#nodes.get(n.is)?.name;
     const now = { id: n.id, is: n.is, ...(what && { what }), name: this.#sendName(n) ?? nameOf(n, this.#nodes.get(n.is)), ...(this.#sendName(n) && { short: "Send" }), ...(hears && { hears }), ...(this.#rackOf(n) && { rack: this.#rackOf(n)!.id as string }), ...(recordings && { recordings }), ...drums, settings, ...(silent && { state: "No sample" }), ...(n.on ? {} : { state: "Off", off: true }), ...more, ...(n.on && this.#failed.has(n.id) && { state: "Failed, switched off" }) };
-    Object.assign(now, this.#turnsDown(n));
+    Object.assign(now, this.#measured(n));
     const lack = !now.state && this.#lack([n]);
     if (lack) Object.assign(now, { state: lack.says, lack });
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
   }
 
-  /** A compressor's, limiter's or gate's number for how far it turns the sound down. dawai's list of nodes says which have one. */
-  #turnsDown(n: Of<"node">): Pick<Node, "turnsDown"> {
-    const reading = this.#reading, shows = this.#nodes.get(n.is)?.shows?.find((s) => s.id === "turned_down" || s.id === "shut");
-    return !reading || !shows ? {} : { turnsDown: { id: shows.id as "turned_down" | "shut", high: shows.high, at: () => reading(n.id as Ref, shows.id) } };
+  /** A device's number for what it does to the sound, if it has one: dawai's list of nodes says which have. */
+  #measured(n: Of<"node">): Pick<Node, "measured"> {
+    const reading = this.#reading, shows = this.#nodes.get(n.is)?.shows?.find((s) => s.id === "turned_down" || s.id === "shut" || s.id === "distortion");
+    return !reading || !shows ? {} : { measured: { id: shows.id as "turned_down" | "shut" | "distortion", high: shows.high, at: () => reading(n.id as Ref, shows.id) } };
   }
 
   /** The rack a node is in, also by way of its Notes box. */

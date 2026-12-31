@@ -45,11 +45,11 @@ export interface SoundTo { into: string; setting?: number | string }
 /** `ways`: it gives sound, and these are where that goes, without the sends to other tracks, which `sends` says it has.
  *  `takes`: a sound can go into it. `fed`: the boxes whose sound goes into it besides the one that `after` says, by their
  *  ids. `moving`: the boxes whose settings its sound moves. */
-export interface Node { /** What it's called where there's little room. */ short?: string; /** Its type, such as "filter". */ is?: string; /** What it is, in the browser's names: "Compressor". */ what?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order; /** The rack it's in, also by way of its Notes box. */ rack?: string; turnsDown?: TurnsDown }
+export interface Node { /** What it's called where there's little room. */ short?: string; /** Its type, such as "filter". */ is?: string; /** What it is, in the browser's names: "Compressor". */ what?: string; ways?: readonly SoundWay[]; sends?: true; takes?: true; fed?: readonly string[]; moving?: readonly string[]; id: string; name: string; hears?: Hears; settings: Setting[]; state?: string; lack?: Lack; /* `state` says it */ progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; recordings?: readonly Recording[]; /** A Notes box's rows, and the lowest and highest note it plays. */ drums?: readonly Drum[]; range?: readonly [number, number]; loose?: "out" | "in"; inLoose?: boolean; order?: Order; /** The rack it's in, also by way of its Notes box. */ rack?: string; measured?: Measured }
 
-/** How far a device turns the sound down: a compressor's or limiter's dB, or how far a gate is shut in percent. `at`: the least
- *  and the most since the last time dawai said, and nothing at rest. */
-export interface TurnsDown { id: "turned_down" | "shut"; high: number; at: () => readonly [number, number] | undefined }
+/** What a device measures of the sound: the dB a compressor or limiter turns it down, how far a gate is shut in percent, or
+ *  how far a Drive bends it in percent. `at`: the least and the most since the last time dawai said, and nothing at rest. */
+export interface Measured { id: "turned_down" | "shut" | "distortion"; high: number; at: () => readonly [number, number] | undefined }
 
 /** The boxes it can change places with. `past`: on Master, for a step past the level, what it goes after. */
 export interface Order { earlier?: string | null; later?: string | null; past?: { earlier?: string; later?: string } }

@@ -5,7 +5,7 @@ import { Button, Heading, Holds, Knob, PickIn, failed } from "../../look/index.t
 import { Moves } from "../racks/moves.tsx";
 import { SILENCE, silences } from "../graph/soundcuts.ts";
 import { Ways } from "../ways.tsx";
-import { boxReading, TurnsDownMeter } from "../turnsdown.tsx";
+import { boxReading, DeviceMeter } from "../measured.tsx";
 import { pickable, useConnects } from "../connecting.tsx";
 import { useKept, useOpened, type Kept } from "../kept.ts";
 import { useFolds } from "../folded.ts";
@@ -67,7 +67,7 @@ function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { s
     if (take && !first) (at.current!.querySelector<HTMLElement>(chooses ? ".plays select, .plays button, .recordings button" : "button") ?? at.current!.querySelector("button")!).focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   }, [node.id, take]);
   const listens = node.hears && <div className="hears"><Listens key={node.id} song={song} node={node} act={act} always /><Taken song={song} node={node} act={act} /></div>;
-  // A screen reader hears how far it turns down once, when the keyboard comes into the panel.
+  // A screen reader hears what it measures once, when the keyboard comes into the panel.
   const says = boxReading(node).reading?.says;
   const arrives = (e: React.FocusEvent) => { if (says && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.setAttribute("aria-description", says()); };
   return (
@@ -77,7 +77,7 @@ function BoxPanel({ song, track, node, act, take, chooses, first, onClose }: { s
         <Heading>{node.name}</Heading>
       </div>
       {node.state && <p className={node.lack?.wrong || failed(node.state) ? "bad" : "dim"} data-hint={node.lack?.why} aria-label={node.lack && `${node.state}. ${node.lack.why}`}>{node.state}</p>}
-      {node.turnsDown && <TurnsDownMeter key={`turns down ${node.id}`} node={node} />}
+      {node.measured && <DeviceMeter key={`measured ${node.id}`} node={node} />}
       {Panel && <Panel key={`panel ${node.id}`} colour={(track as Track).colour ?? 0} node={node} turn={(i, v, exact) => act.setting(track.id, n, i, v, control, exact)} together={(turns) => (act.held ? act.held(node.id, turns) : turns())} reset={(turns) => (act.reset ? act.reset(turns) : turns())} />}
       {node.settings.length ? <PickIn value={connects.picking === undefined ? undefined : pickable(node, connects)}><div className="all">{node.settings.map((s, i) => s.recording ? <Plays key={s.name} song={song} node={node} setting={s} act={act} /> : s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} select={`knob:${node.id} ${s.id}`} name={s.name} value={s.value} start={s.start} round={s.round} at={s.at} cabled={s.cabled} says={s.says} mover={s.mover} coming={s.coming} live={s.live} notches={s.notches} text={s.text} movedBy={s.movedBy} changed={song.justSet?.get(`${node.id} ${s.id}`)} menu={connects.menu({ box: node.id, setting: i }, s.fixed)} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} onType={typing(s.read, (v, exact) => act.setting(track.id, n, i, v, control, exact))} />)}</div></PickIn> : !listens && <p className="dim">Nothing to set here.</p>}
       {node.drums && act.addDrum && track.id !== "main" && <Drums key={`drums ${node.id}`} song={song} track={track as Track} node={node} act={act} />}

@@ -11,7 +11,7 @@ import { useChangeTo } from "../changeto.tsx";
 import { useFolds } from "../folded.ts";
 import { closes, heardAt, listeners, typing, wayBack, whyLoose, withGone, withWhat, type Act, type Channel, type Control, type Node, type Song } from "../model.ts";
 import { GoesBox } from "../leaving.tsx";
-import { boxReading } from "../turnsdown.tsx";
+import { boxReading } from "../measured.tsx";
 import { Listens } from "../listens.tsx";
 import { EndOfGraph } from "./end.tsx";
 import { Picture } from "./picture.tsx";
