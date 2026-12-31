@@ -596,7 +596,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         }
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Node, Some(track), name)?;
                 name.trim().to_string()
             }
             None => names.free(track, &kind_name(kind)),

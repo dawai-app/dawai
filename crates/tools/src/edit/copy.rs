@@ -258,7 +258,11 @@ pub fn copy(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     let name = needed(fields, "copy", COPY)?;
     // What can be copied, so that a section with a track's name doesn't make it unclear.
     let names = draft.reading().names;
-    let id = names.find_one_of(name, &[Kind::Track, Kind::Clip])?.id;
+    // On a track a node can be copied too, so there a name that a clip and a node share is asked about.
+    let id = match name.contains('/') {
+        true => names.find(name)?.id,
+        false => names.find_one_of(name, &[Kind::Track, Kind::Clip])?.id,
+    };
     match id.kind() {
         Kind::Clip => clip(draft, fields, id),
         Kind::Track => track(draft, fields, id),
@@ -299,7 +303,7 @@ fn clip(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Ref
         }
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Clip, Some(track), name)?;
                 Some(name.trim().to_string())
             }
             None => None,

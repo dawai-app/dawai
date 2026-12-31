@@ -66,7 +66,7 @@ pub fn group(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         let track = track_of(reading.song, nodes[0]);
         let name = match (maybe(fields, "name")?, track) {
             (Some(name), Some(track)) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Rack, Some(track), name)?;
                 name.trim().to_string()
             }
             (Some(name), None) => name.trim().to_string(),
@@ -146,7 +146,7 @@ pub fn add_macro(draft: &mut Making, fields: &Fields, rack: Id) -> Result<String
             return Err(Refusal::new("A new macro needs a name", fix));
         };
         let track = track_of(reading.song, rack);
-        reading.names.can_call(None, track, name)?;
+        reading.names.can_call_on(Kind::Node, track, name)?;
         name.trim().to_string()
     };
     let knob = from_draft(draft, |draft| draft.add_macro(rack, &name))?;
@@ -213,7 +213,7 @@ pub fn copy(draft: &mut Making, fields: &Fields, rack: Id) -> Result<String, Ref
         let (Place::In(on) | Place::After(on)) = place;
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, track_of(reading.song, on), name)?;
+                names.can_call_on(Kind::Rack, track_of(reading.song, on), name)?;
                 Some(name.trim().to_string())
             }
             None => None,

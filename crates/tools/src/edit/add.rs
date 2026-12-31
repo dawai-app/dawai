@@ -302,10 +302,15 @@ pub(super) fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<I
     let id = id.filter(|id| id.kind() != Kind::Song && *id != Id::MAIN);
     let is_whole = after.contains('/') || id.is_some_and(|id| song.get(id).is_some());
     let found = match is_whole {
-        true => reading.names.find(after)?.id,
+        true => {
+            reading
+                .names
+                .find_one_of(after, &[Kind::Node, Kind::Rack])?
+                .id
+        }
         false => reading
             .names
-            .find(&format!("{track}/{after}"))
+            .find_one_of(&format!("{track}/{after}"), &[Kind::Node, Kind::Rack])
             .map_or(track, |thing| thing.id),
     };
     if ![Kind::Node, Kind::Rack].contains(&found.kind()) {
@@ -431,7 +436,7 @@ fn one(draft: &mut Making, fields: &Fields, into: Id, after: Option<&str>) -> Re
         let kind = kind_of(reading.song, maybe(fields, "is")?, &names.name(track))?;
         let name = match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, Some(track), name)?;
+                names.can_call_on(Kind::Node, Some(track), name)?;
                 name.trim().to_string()
             }
             None => names.free(track, &kind_name(kind)),
