@@ -38,7 +38,7 @@ impl Listed {
         is_wrong || self.asks_for(one.id)
     }
 
-    fn asks_for(&self, track: Id) -> bool {
+    pub(super) fn asks_for(&self, track: Id) -> bool {
         match self {
             Listed::All => true,
             Listed::Named(tracks) => tracks.contains(&track),

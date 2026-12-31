@@ -941,3 +941,133 @@ fn every_hit_of_a_recording_that_begins_with_silence_is_late_by_as_much() {
         "Kit: 8 of 8 start 40 ms late, at 1|1, 1|2, 1|3 and 5 more"
     );
 }
+
+impl Desk {
+    #[track_caller]
+    fn edits(&mut self, steps: Json) {
+        self.with_call(json!({"steps": steps}), edit).unwrap();
+    }
+
+    /// Test song 1 with another track: one note that fills the first bar of every four, from a saw.
+    fn with_one_long_note() -> Desk {
+        let mut desk = Desk::new();
+        desk.edits(json!([
+            {"add": "track", "name": "Try"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "try", "inside": [{"is": "saw"}]},
+            {"add": "clip", "to": "try", "name": "Long", "at": "1|1", "loop": "4 bars", "for": "8 bars",
+             "notes": "1|1 C2 4 v100"},
+        ]));
+        desk
+    }
+}
+
+/// The agent's own case (#2162): two busses with a compressor each, and on one of them makeup gain and a tape stage after it.
+#[test]
+fn how_far_a_compressor_turns_down_is_told_whatever_comes_after_it() {
+    let mut desk = Desk::new();
+    let glue = |bus: &str| {
+        json!({"add": "node", "is": "compressor", "name": "Glue", "to": bus,
+               "set": {"threshold": "-40 dB", "makeup": "0 dB"}})
+    };
+    desk.edits(json!([
+        {"add": "track", "name": "Drum bus"},
+        {"add": "track", "name": "Music bus"},
+        glue("drum bus"),
+        glue("music bus"),
+        {"connect": "bass", "to": "drum bus", "by": "0 dB"},
+        {"disconnect": "bass", "from": "main"},
+        {"connect": "tune", "to": "music bus", "by": "0 dB"},
+        {"disconnect": "tune", "from": "main"},
+    ]));
+    let asks = json!({"bars": "1-2", "what": ["main", "drum bus", "music bus"]});
+    let plain = desk.hears(asks.clone());
+    desk.edits(json!([
+        {"set": {"drum bus/glue.makeup": "9 dB"}},
+        {"add": "node", "is": "drive", "name": "Tape", "to": "drum bus", "after": "glue"},
+    ]));
+    let louder = desk.hears(asks);
+    // What the agent had to guess from is another number now, and what it wanted to know is the same.
+    assert_ne!(line(&plain, "Drum bus"), line(&louder, "Drum bus"));
+    for bus in ["Drum bus", "Music bus"] {
+        let name = format!("{bus}/Glue, turned down");
+        let says = line(&louder, &name);
+        assert_eq!(line(&plain, &name), says);
+        assert!(number(says, "usually ") > 1.0, "{louder}");
+    }
+    assert!(
+        louder.contains("\nMaster/Limiter, turned down: "),
+        "{louder}"
+    );
+    assert!(louder.contains("\nUsually is the middle value"), "{louder}");
+}
+
+#[test]
+fn only_the_time_with_sound_counts() {
+    let mut desk = Desk::with_one_long_note();
+    desk.edits(json!([
+        {"add": "node", "is": "compressor", "name": "Glue", "to": "try", "set": {"threshold": "-40 dB"}},
+    ]));
+    let mut says = |bars: &str| {
+        let said = desk.hears(json!({"bars": bars, "what": ["try"]}));
+        line(&said, "Try/Glue, turned down").to_string()
+    };
+    // One bar of four has the note.
+    let [alone, all] = [says("1"), says("1-4")].map(|line| number(&line, "usually "));
+    assert!(alone > 1.0 && (alone - all).abs() < 0.11, "{alone}, {all}");
+    // The run-in has it too, and isn't counted.
+    let nothing = "Try/Glue, turned down: no sound came to it";
+    assert_eq!(says("3"), nothing);
+}
+
+/// So whoever adds a device that shows something finds out here if `hear` doesn't tell it.
+#[test]
+fn every_number_that_a_node_shows_is_told() {
+    let nodes = translator::nodes();
+    let mut tried = 0;
+    for info in nodes.all().iter().filter(|info| !info.shows.is_empty()) {
+        let mut desk = Desk::with_one_long_note();
+        let to = if info.plays_notes { "try/voice" } else { "try" };
+        desk.edits(json!([{"add": "node", "is": info.id, "name": "Device", "to": to}]));
+        let said = desk.hears(json!({"bars": "1", "what": ["try"]}));
+        for number in &info.shows {
+            let what = format!("Device, {}: ", song::setting_in_a_sentence(number));
+            let says = said.lines().find(|line| line.contains(&what));
+            let says = says.unwrap_or_else(|| panic!("no {what} of {} in {said}", info.id));
+            assert!(!says.contains("no sound came"), "{says}");
+            tried += 1;
+        }
+    }
+    assert!(tried >= 5, "only {tried}");
+}
+
+#[test]
+fn devices_are_told_of_what_was_asked_for() {
+    let mut desk = Desk::with_one_long_note();
+    desk.edits(json!([{"add": "node", "is": "compressor", "name": "Glue", "to": "try"}]));
+    let [glue, master] = [
+        "\nTry/Glue, turned down: ",
+        "\nMaster/Limiter, turned down: ",
+    ];
+    let offer = "\nName a track in `what` to see what its devices did.";
+    let has = |said: &str| [glue, master, offer].map(|line| said.contains(line));
+    let whole = desk.hears(json!({"bars": "1"}));
+    assert_eq!(has(&whole), [false, true, true], "{whole}");
+    let both = desk.hears(json!({"bars": "1", "what": ["main", "try"]}));
+    assert_eq!(has(&both), [true, true, false], "{both}");
+    // Told or not, it's the same sound.
+    assert_eq!(line(&whole, "Together"), line(&both, "Together"));
+    let alone = desk.hears(json!({"bars": "1", "what": ["try"]}));
+    assert_eq!(has(&alone), [true, false, false], "{alone}");
+    let note = desk.hears(json!({"what": ["try"], "note": "C2 1 v100"}));
+    assert_eq!(has(&note), [true, true, false], "{note}");
+    let now = desk.hears(json!({"what": ["try"]}));
+    assert_eq!(has(&now), [true, false, false], "{now}");
+    // Steps tell of the tracks they touch, also of a device that's only in them.
+    let extra = json!([{"add": "node", "is": "gate", "name": "Extra", "to": "try"}]);
+    let tried = desk.hears(json!({"bars": "1", "steps": extra}));
+    assert_eq!(has(&tried), [true, true, false], "{tried}");
+    assert!(tried.contains("\nTry/Extra, shut: "), "{tried}");
+    desk.edits(json!([{"set": {"try/glue.on": "off"}}]));
+    let off = desk.hears(json!({"bars": "1", "what": ["try"]}));
+    assert!(off.contains("\nTry/Glue: it's off"), "{off}");
+}

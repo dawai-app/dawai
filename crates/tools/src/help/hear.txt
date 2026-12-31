@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops now live playing
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay shape sections whole song along player gaps first loops now live playing compressor limiter gate reduction devices
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
@@ -39,6 +39,8 @@ hear {"me": "your name", "what": ["bass"], "note": "C2 16"}
 A track's line also says where it sits if that isn't the middle, and if it moves from side to side, from where to where and how often. On a wide sound a small move isn't called one: name the track by itself to see the numbers. With one track in `what` and `bars`, `Side by beat` says where it is at each beat, or bar, if those differ.
 
 Over bars, the track's line also says if it gets clearly brighter or duller from the first to the last, such as when a filter opens. If it doesn't say so, that isn't proof: with a tune that climbs, it can't tell. Then measure the first and the last bar by themselves, with `"bars": "1"` and `"bars": "8"`.
+
+Under the tracks it says what devices did while sound went through them, such as how far a compressor or a limiter turned the sound down, how far a gate was shut, or where in its recording a sampler was: what it usually was, and from where to where it went. That's of the tracks you name, and of Master if you hear the whole mix. Makeup isn't in how far a compressor turns down, nor is anything after it.
 
 With `bars` it also says which notes start 10 ms or more after the place they're written at, and which make no sound. That can come from silence at the start of a recording. A note that starts softly is never called late. Notes less than 30 ms apart count as one, so one note missing from a chord isn't noticed, and an echo can be taken for a note.
 

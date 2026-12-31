@@ -54,6 +54,7 @@ fn info(def: &'static Def) -> NodeInfo {
         inputs,
         settings: def.settings.iter().map(setting).collect(),
         lists: def.list.iter().map(list).collect(),
+        shows: def.shows.iter().map(setting).collect(),
     }
 }
 
