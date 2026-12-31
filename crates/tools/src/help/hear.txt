@@ -40,7 +40,9 @@ A track's line also says where it sits if that isn't the middle, and if it moves
 
 Over bars, the track's line also says if it gets clearly brighter or duller from the first to the last, such as when a filter opens. If it doesn't say so, that isn't proof: with a tune that climbs, it can't tell. Then measure the first and the last bar by themselves, with `"bars": "1"` and `"bars": "8"`.
 
-Under the tracks it says what devices did while sound went through them, such as how far a compressor or a limiter turned the sound down, how far a gate was shut, or where in its recording a sampler was: what it usually was, and from where to where it went. That's of the tracks you name, and of Master if you hear the whole mix. Makeup isn't in how far a compressor turns down, nor is anything after it.
+Under the tracks it says what devices did while sound went through them, such as how far a compressor or a limiter turned the sound down, how much a Drive distorted it, how far a gate was shut, or where in its recording a sampler was: what it usually was, and from where to where it went. That's of the tracks you name, and of Master if you hear the whole mix. Makeup isn't in how far a compressor turns down, nor is anything after it.
+
+A Drive's line is like `Bass/Drive, distortion: usually 12 %, from 1 to 41 %`. It's how much of what comes out wasn't in what came in: 0 % is the same sound, only louder or softer. `mix` counts, `tone` and `level` don't. It's each Drive's own share: in a row, each says what it added to what it got, and the numbers can't be added up.
 
 With `bars` it also says which notes start 10 ms or more after the place they're written at, and which make no sound. That can come from silence at the start of a recording. A note that starts softly is never called late. Notes less than 30 ms apart count as one, so one note missing from a chord isn't noticed, and an echo can be taken for a note.
 

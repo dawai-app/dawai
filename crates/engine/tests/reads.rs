@@ -100,10 +100,15 @@ fn steady_sounds_are_turned_down_by_what_is_worked_out_by_hand_whatever_comes_af
     render.skip(48_000);
     let numbers = render.read(&[limit, tape, glue, NodeId(99)]);
     let numbers: Vec<_> = numbers.iter().map(|(node, of)| (*node, of.id)).collect();
-    assert_eq!(numbers, [(glue, "turned_down"), (limit, "turned_down")]);
+    let all = [
+        (glue, "turned_down"),
+        (tape, "distortion"),
+        (limit, "turned_down"),
+    ];
+    assert_eq!(numbers, all);
     let (_, read) = goes(&mut render, 48_000, &[512]);
-    assert_eq!(read.len(), 2 * 48_000 / 32, "every block counts once");
-    for (which, down) in [(0, 13.5), (1, 13.0)] {
+    assert_eq!(read.len(), 3 * 48_000 / 32, "every block counts once");
+    for (which, down) in [(0, 13.5), (2, 13.0)] {
         let [least, most] = span(&read, which).unwrap();
         near(least, down, 0.2);
         near(most, down, 0.2);

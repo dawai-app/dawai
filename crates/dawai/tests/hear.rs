@@ -1102,3 +1102,28 @@ fn devices_are_told_of_what_was_asked_for() {
     let off = desk.hears(json!({"bars": "1", "what": ["try"]}));
     assert!(off.contains("\nTry/Glue: it's off"), "{off}");
 }
+
+/// The agent's own case (#2186): Drives in a row, and a macro that pushes the first one harder. Only `distortion` tells.
+#[test]
+fn drives_in_a_row_show_how_far_each_bends_the_sound() {
+    let mut desk = Desk::with_one_long_note();
+    let drive = |name: &str, amount: &str| json!({"add": "node", "is": "drive", "name": name, "to": "try", "set": {"amount": amount}});
+    desk.edits(json!([
+        drive("First", "0 dB"),
+        drive("Second", "12 dB"),
+        {"add": "macro", "name": "Push"},
+        {"connect": "push", "to": "try/first.amount", "by": "+30 dB"},
+    ]));
+    let asks = json!({"bars": "1", "what": ["try"]});
+    // The usual value, or the only one.
+    let usual = |said: &str, name: &str| {
+        let line = line(said, &format!("Try/{name}, distortion"));
+        number(&line.replace("usually ", ""), ": ")
+    };
+    let before = desk.hears(asks.clone());
+    desk.edits(json!([{"set": {"push": "100 %"}}]));
+    let after = desk.hears(asks);
+    let [first, pushed] = [&before, &after].map(|said| usual(said, "First"));
+    assert!(pushed > first + 10.0, "{before}\n{after}");
+    assert!(usual(&after, "Second") > 0.0, "{after}");
+}
