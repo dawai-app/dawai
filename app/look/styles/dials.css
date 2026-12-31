@@ -51,6 +51,7 @@
 .heard-number[data-moving] { color: var(--ink); }
 .typing { display: grid; justify-items: center; }
 .typing input { width: 68px; height: 24px; margin: -2px 0; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
+:where(html:not([data-by-keys])) .typing input { outline: 1px solid var(--dim); }
 /* Under a knob the field takes exactly the room of the number it stands for, so nothing moves, and it's clear of the name. */
 .knob .typing input { position: relative; margin: -1px 0 calc(1.3 * var(--text-small) - 23px); }
 .knob .typing .problem { margin-top: 8px; }

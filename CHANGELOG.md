@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-31
 
+- An agent's `hear` says once that a refused edit isn't in it, not on every `hear` for two minutes. ([#2197](https://github.com/dawai-app/dawai/pull/2197))
+- The keyboard's white edge shows only once Tab or an arrow key has moved it, so a mouse press takes it away. ([#2196](https://github.com/dawai-app/dawai/pull/2196))
 - A click near the end of the bar numbers no longer slides the clicked bar away: the view stays, and "Show all" fits the added bars. ([#2194](https://github.com/dawai-app/dawai/pull/2194))
 - Plainer words for agents: an edit's "Always first" is now "Must be the first step", and the help says a section can't be called "Main". ([#2195](https://github.com/dawai-app/dawai/pull/2195))
 - A Drive shows how far it bends the sound: a thin bar on its picture, "Distortion 18 %" on the bottom bar, and a meter in its panel. ([#2191](https://github.com/dawai-app/dawai/pull/2191))

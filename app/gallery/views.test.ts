@@ -50,7 +50,14 @@ test("only edits can be undone", async () => {
 
 test("a waiting change on the strip shows its own row", async () => {
   const { page } = await open("view=Song");
-  await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: /Hats: open the filter/ }).click();
+  const waiting = page.getByRole("group", { name: "The next 8 bars" }).getByRole("button", { name: /Hats: open the filter/ });
+  await waiting.click();
+  await settled(page);
+  assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "none"], "the mouse gets no white edge");
+  await waiting.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
   await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;

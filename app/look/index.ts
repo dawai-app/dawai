@@ -1,6 +1,7 @@
 // dawai's look and shared controls. Import from here. See ../AGENTS.md.
 import "@fontsource-variable/archivo/wdth.css";
 import "./look.css";
+import "./by-keys.ts";
 import { cssVariables } from "./tokens.ts";
 
 if (!document.getElementById("look")) {
