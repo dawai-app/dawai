@@ -556,11 +556,38 @@ fn hear_says_that_a_refused_edit_isnt_in_it() {
         refuses(held);
         held.a_while_passes();
     }));
-    assert!(is_said(&me, &|_| {}));
+    // It was told.
+    assert!(!is_said(&me, &|_| {}));
+    // A newer one is told too, but not by a `hear` that's refused.
+    refuses(&held);
+    held.a_while_passes();
     assert!(!is_said("Marlow", &|_| {}));
+    let (says, is_error) = call(&held.desk, "hear", json!({"me": me, "bars": "one"}));
+    assert!(is_error, "{says}");
+    assert!(is_said(&me, &|_| {}));
+    assert!(!is_said(&me, &|_| {}));
+    refuses(&held);
+    held.a_while_passes();
     assert!(!is_said(&me, &accepts));
     // Refused before anything looks at who's asking.
     let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "stepz": []}));
+    assert!(is_error, "{says}");
+    held.a_while_passes();
+    assert!(is_said(&me, &|_| {}));
+    // Throwing a try away changes nothing that's measured, so a refused `drop` isn't told. It doesn't hide an edit
+    // that still has to be.
+    let drops = || {
+        let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "drop": "none"}));
+        assert!(is_error, "{says}");
+        held.a_while_passes();
+    };
+    drops();
+    assert!(!is_said(&me, &|_| {}));
+    refuses(&held);
+    drops();
+    assert!(is_said(&me, &|_| {}));
+    // A refused `apply` is told, as any edit.
+    let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "apply": "none"}));
     assert!(is_error, "{says}");
     held.a_while_passes();
     assert!(is_said(&me, &|_| {}));
