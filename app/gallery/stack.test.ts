@@ -76,18 +76,28 @@ test("in Song at 1080 they stand above Master’s row, and let through what’s 
   assert.equal(Math.round(master.y - at.bottom), 8, JSON.stringify({ at, master }));
   const words = (await page.locator(".notices .says").last().boundingBox())!;
   const point = { x: words.x + 10, y: words.y + words.height / 2 };
-  const look = () => page.evaluate(({ x, y }) => ({ faint: getComputedStyle(document.querySelector(".notices")!).opacity, onNotice: !!document.elementFromPoint(x, y)!.closest(".notices") }), point);
-  assert.deepEqual(await look(), { faint: "1", onNotice: true });
-  // A sound from the browser, held over a notice.
-  const row = (await page.locator(".sounds [data-sound]").first().boundingBox())!;
-  await page.mouse.move(row.x + 20, row.y + row.height / 2);
+  const look = () => page.evaluate(({ x, y }) => ({ faint: getComputedStyle(document.querySelector(".notices")!).filter, onNotice: !!document.elementFromPoint(x, y)!.closest(".notices") }), point);
+  assert.deepEqual(await look(), { faint: "none", onNotice: true });
+  // A track dragged by its name, over a notice.
+  const name = (await page.locator(".song [data-track-name]").first().boundingBox())!;
+  await page.mouse.move(name.x + 5, name.y + name.height / 2);
   await page.mouse.down();
   await page.mouse.move(point.x, point.y, { steps: 5 });
   await settled(page);
-  assert.deepEqual(await look(), { faint: "0.4", onNotice: false });
+  assert.deepEqual(await look(), { faint: "opacity(0.4)", onNotice: false });
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await settled(page);
-  assert.deepEqual(await look(), { faint: "1", onNotice: true });
+  assert.deepEqual(await look(), { faint: "none", onNotice: true });
+  // A file held over the window, and taken out of it again.
+  const file = (type: string) => page.evaluate((type) => {
+    const data = new DataTransfer();
+    data.items.add(new File([""], "Clap.wav"));
+    document.querySelector(".song")!.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+  }, type);
+  await file("dragover");
+  assert.deepEqual(await look(), { faint: "opacity(0.4)", onNotice: false });
+  await file("dragleave");
+  assert.deepEqual(await look(), { faint: "none", onNotice: true });
   assert.deepEqual(faults, []);
 });

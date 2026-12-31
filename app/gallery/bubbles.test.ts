@@ -30,7 +30,8 @@ test("a hidden value bubble takes no part in the layout, and shows when its leve
 });
 
 test("in Clips a pan’s value stands under it, clear of Mute and Solo", async () => {
-  const { page, faults } = await gallery.open("view=Clips");
+  const { page, faults } = await gallery.open("view=Clips&pretend=mixing&layout=first");
+  await page.locator(".clips .strip").first().waitFor();
   for (const size of [{ width: 1440, height: 900 }, { width: 1080, height: 600 }]) {
     await page.setViewportSize(size);
     await settled(page);

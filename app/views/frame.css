@@ -47,7 +47,7 @@ html { overscroll-behavior: none; }
 /* Master's row in Song sticks, and what sticks can't be anchored to: its top is marked from outside what scrolls. */
 .view .master-at { position: relative; top: -57px; height: 0; anchor-name: --master-row; }
 /* While something is dragged they're faint, and what's under them takes it. */
-:root[data-dragging] .notices { opacity: 0.4; pointer-events: none; }
+:root[data-dragging] .notices { filter: opacity(0.4); pointer-events: none; }
 /* In Clips the mixer is there, which can't be scrolled out from under anything: they stand over the clips, above the Stop
    buttons and left of Master. The window says when with a class: asked with :has(), it cost style work in every view. */
 .clips-master { anchor-name: --master; }
