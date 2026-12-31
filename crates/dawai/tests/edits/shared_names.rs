@@ -49,7 +49,8 @@ impl Desk {
             .call("Juniper", look, at)
             .expect_err("it could be either");
         assert!(no.contains("could be two things"), "{no}");
-        let reply = self.call("Juniper", cue, json!({"launch": "pads/panes"}));
+        let launch = json!({"do": [{"launch": "pads/panes"}]});
+        let reply = self.call("Juniper", cue, launch);
         assert!(reply.is_ok(), "{reply:?}");
     }
 }
@@ -70,7 +71,12 @@ fn a_clip_can_have_the_name_of_a_node_that_is_there() {
 #[test]
 fn a_node_can_have_the_name_of_a_clip_that_is_there() {
     let mut desk = Desk::new();
-    desk.does(json!([{"add": "track", "name": "Pads"}, clip_panes()]));
+    // A track with a clip needs something that sounds.
+    desk.does(json!([
+        {"add": "track", "name": "Pads"},
+        {"add": "node", "is": "notes", "name": "Lead", "to": "pads", "inside": [{"is": "saw"}]},
+        clip_panes(),
+    ]));
     let node = json!({"add": "node", "is": "notes", "name": "Panes", "to": "pads",
         "inside": [{"is": "saw"}, {"is": "filter"}, {"is": "envelope"}]});
     let reply = desk
