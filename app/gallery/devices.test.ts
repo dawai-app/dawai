@@ -103,6 +103,7 @@ test("a picture is as wide as its device, and an LFO's is neutral in every view,
   const track = `selected=${boxed().bass}&tab=sound`;
   for (const url of ["view=Sound&pretend=boxes", `view=Song&pretend=boxes&${track}`, `view=Clips&pretend=boxes&${track}`]) {
     const { page, faults } = await gallery.open(url);
+    if (url.startsWith("view=Song")) await page.locator(".panel-shut .track-name").click(); // it starts shut there
     // Bass's: the LFO in its Notes box, and the compressor after that.
     const lfo = page.locator('[data-part="control"] > .node'), compressor = page.locator('[data-part="chain"] > .node', { has: page.getByRole("button", { name: /^compressor/i }) });
     for (const [node, name] of [[lfo, "lfo"], [compressor, "compressor"]] as const) {
