@@ -111,3 +111,22 @@ fn only_a_clip_and_a_node_share() {
     assert!(desk.refuses(json!([node])).contains("already has"));
     assert!(desk.refuses(json!([clip_panes()])).contains("already has"));
 }
+
+/// A copy keeps its clip's name, and says nothing: the track shared it already.
+#[test]
+fn copies_of_a_shared_name_say_nothing() {
+    let mut desk = pads();
+    desk.does(json!([
+        {"add": "clip", "to": "pads", "name": "Panes", "at": "1|1", "loop": "1 bar", "for": "1 bar"},
+    ]));
+    let (clip, _) = desk.panes();
+    for steps in [
+        json!([{"copy": clip.to_string(), "at": "2|1"}, {"copy": clip.to_string(), "at": "3|1"}]),
+        json!([{"copy": ["pads"], "bars": "1-3", "at": "9|1"}]),
+    ] {
+        let reply = desk.call("Juniper", edit, json!({"steps": steps}));
+        let reply = reply.unwrap();
+        assert!(!reply.contains("Panes too"), "{reply}");
+    }
+    assert!(desk.records().of(Kind::Clip).count() > 3);
+}

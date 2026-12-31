@@ -10,7 +10,7 @@ use crate::volume;
 use song::{Id, Kind, NoteNames, Part, Record, Records};
 use stage::Stage;
 use std::cell::{OnceCell, RefCell};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use time::Ticks;
 
@@ -292,7 +292,13 @@ impl<'a> Names<'a> {
         if track.kind() != Kind::Track {
             return None;
         }
-        let all = self.called(Some(track), last_part(name)).iter().copied();
+        let name = last_part(name);
+        // An id always means its own thing, which `find` sees to.
+        let id = plain(name).parse::<Id>().ok();
+        if id.is_some_and(|id| id != Id::MAIN && track_of(self.records, id) == Some(track)) {
+            return None;
+        }
+        let all = self.called(Some(track), name).iter().copied();
         let fit: Vec<Id> = all.filter(|id| counts(*id)).collect();
         self.the_one(&fit)
     }
@@ -934,18 +940,18 @@ fn last_part(name: &str) -> &str {
     name.rsplit('/').next().unwrap_or(name).trim()
 }
 
-/// The clips that share a name with a node or a rack on their track, for the reply to say when an edit makes such a pair.
+/// The names that clips share with a node or a rack on their track, for the reply to say when an edit makes one shared.
 pub(crate) struct Shared {
-    /// The clip, then what has its name.
-    pairs: BTreeSet<(Id, Id)>,
+    /// By track and name, where there are both: the clips, then the nodes and racks.
+    names: BTreeMap<(Id, String), (Vec<Id>, Vec<Id>)>,
     /// Every clip, node and rack that was on a track.
     there: HashSet<Id>,
 }
 
 impl Shared {
     pub fn of(records: &Records) -> Shared {
-        let mut clips: HashMap<(Id, String), Vec<Id>> = HashMap::new();
-        let (mut pairs, mut there) = (BTreeSet::new(), HashSet::new());
+        let mut all: BTreeMap<(Id, String), (Vec<Id>, Vec<Id>)> = BTreeMap::new();
+        let mut there = HashSet::new();
         // The clips first, for the others to find.
         for kind in [Kind::Clip, Kind::Node, Kind::Rack] {
             for (id, _) in records.of(kind) {
@@ -958,34 +964,42 @@ impl Shared {
                     continue;
                 }
                 if kind == Kind::Clip {
-                    clips.entry((track, name)).or_default().push(id);
-                } else if let Some(clips) = clips.get(&(track, name)) {
-                    pairs.extend(clips.iter().map(|clip| (*clip, id)));
+                    all.entry((track, name)).or_default().0.push(id);
+                } else if let Some((_, others)) = all.get_mut(&(track, name)) {
+                    others.push(id);
                 }
             }
         }
-        Shared { pairs, there }
+        all.retain(|_, (_, others)| !others.is_empty());
+        Shared { names: all, there }
     }
 
     /// `Pads has a node Panes too. Where it could be either, say c12 for the clip and n5 for the node.` A line for each
-    /// pair that's in `records` and wasn't here.
+    /// track and name that's shared in `records` and wasn't here. Copies of a clip add none.
     pub fn new_in(&self, records: &Records) -> Vec<String> {
         let now = Shared::of(records);
-        let lines = now.pairs.difference(&self.pairs).filter_map(|&(clip, other)| {
+        let new = now.names.iter();
+        let new = new.filter(|(key, _)| !self.names.contains_key(*key));
+        let lines = new.filter_map(|(&(track, _), (clips, others))| {
+            let (&clip, &other) = clips.first().zip(others.first())?;
             let what = match other.kind() {
                 Kind::Rack => "rack",
                 _ => "node",
             };
             // The one that was there already is what the track "has".
-            let is_newer = self.there.contains(&clip) && !self.there.contains(&other);
-            let (has, id) = match is_newer {
-                true => ("clip", clip),
-                false => (what, other),
+            let was = |ids: &[Id]| ids.iter().copied().find(|id| self.there.contains(id));
+            let (has, id) = match (was(clips), was(others)) {
+                (Some(clip), None) => ("clip", clip),
+                _ => (what, other),
             };
-            let track = shown_name(records, track_of(records, clip)?);
+            let say = match clips.len() {
+                1 => format!("{clip} for the clip and {other} for the {what}"),
+                _ => format!("{other} for the {what}, and a clip by its bar or id"),
+            };
+            let track = shown_name(records, track);
             let name = shown_name(records, id);
             Some(format!(
-                "{track} has a {has} {name} too. Where it could be either, say {clip} for the clip and {other} for the {what}."
+                "{track} has a {has} {name} too. Where it could be either, say {say}."
             ))
         });
         lines.collect()
