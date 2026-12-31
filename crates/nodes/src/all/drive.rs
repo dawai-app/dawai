@@ -14,6 +14,9 @@ node! {
         mix:    Percent(0.0..100.0) = 100.0,   "How much of the bent sound is heard, against the sound as it came.";
         level:  Level(-60.0..6.0)   = -9.0,    "How loud it is afterwards.";
     }
+    shows: {
+        distortion: Percent(0.0..100.0), "How much of what comes out wasn't in what came in: 0 % is the same sound, only louder or softer.";
+    }
 }
 
 /// How long one shape takes to give way to another. At once, it would click.
@@ -28,6 +31,12 @@ const CRUSH_FROM: f32 = 3.0;
 /// Where Crush begins: how many times a second it takes the sound, and what it rounds it to.
 const OFTEN: f32 = 40_000.0;
 const FINEST: f32 = 1.0 / 16_384.0;
+/// How far back `distortion` looks, roughly. One block is shorter than a low note's wave, so it says nothing by itself.
+const OVER_MS: f32 = 50.0;
+/// Against this `distortion` falls to 0 in silence: -80 dB.
+const QUIET: f32 = 1e-8;
+/// Only keeps a division from being 0 by 0. With `QUIET` there, a clean sound at -60 dB would read 10 %.
+const NOTHING: f32 = 1e-20;
 
 pub struct State<const V: usize> {
     rate: SampleRate,
@@ -37,6 +46,42 @@ pub struct State<const V: usize> {
     filter: Filter<V>,
     /// How much of each shape is heard, from 0 to 1. Nothing of any, for a voice that's new.
     heard: [Wide<V>; 4],
+    bend: Bend<V>,
+}
+
+/// Works out `distortion`: how much of the bent sound, before `tone` and `level`, isn't the sound as it came, only louder
+/// or softer. It only looks, and the sound doesn't go through it.
+struct Bend<const V: usize> {
+    /// Running averages of in × in, in × out and out × out, left and right together.
+    averages: [Wide<V>; 3],
+    /// How far they go towards one block's.
+    part: f32,
+}
+
+impl<const V: usize> Bend<V> {
+    fn clear(&mut self, which: Which<V>) {
+        for average in &mut self.averages {
+            average.clear(which);
+        }
+    }
+
+    /// Takes a block's sums, and gives the number in percent. A block with something that isn't a number in it is left
+    /// out, or it would stay in the averages for good.
+    fn next(&mut self, sums: [Wide<V>; 3]) -> Wide<V> {
+        let [xx, _, yy] = sums;
+        let good = (xx + yy)
+            .map(|x| if x.is_finite() { 1.0 } else { 0.0 })
+            .above(0.5);
+        for (average, sum) in self.averages.iter_mut().zip(sums) {
+            let new = *average + (sum * (1.0 / BLOCK as f32) - *average) * self.part;
+            *average = good.pick(new, *average);
+        }
+        let [xx, xy, yy] = self.averages;
+        // What's left of `out` when the closest louder or softer `in` is taken away. Never `xy * xy`, which can be too
+        // large for a number.
+        let left = (yy - xy * (xy / (xx + NOTHING))).max(0.0);
+        (left / (yy + QUIET)).map(f32::sqrt).min(1.0) * 100.0
+    }
 }
 
 /// Takes the sound only now and then, rounds it to a few steps, and holds that until the next time.
@@ -94,7 +139,8 @@ impl<const V: usize> Node<V> for State<V> {
     fn new(rate: SampleRate) -> Self {
         State {
             rate,
-            came: Line::new(LATE.ceil() as usize),
+            // `distortion` reads one sample further back than `LATE`.
+            came: Line::new(3),
             clip: Clip::new(),
             crush: Crusher {
                 last: Stereo::SILENCE,
@@ -103,6 +149,10 @@ impl<const V: usize> Node<V> for State<V> {
             },
             filter: Filter::new(),
             heard: [Wide::ZERO; 4],
+            bend: Bend {
+                averages: [Wide::ZERO; 3],
+                part: 1.0 - (-(BLOCK as f32) * 1000.0 / (OVER_MS * rate.0)).exp(),
+            },
         }
     }
 
@@ -130,6 +180,8 @@ impl<const V: usize> Node<V> for State<V> {
         let needs_dry = crushes.any() || mixes.any();
 
         let turn = 1000.0 / (TURN_MS * self.rate.0);
+        // In × in, in × out and out × out, added up over this block.
+        let mut sums = [Wide::<V>::ZERO; 3];
         for i in 0..BLOCK {
             let shape = set.shape.at(i) as usize;
             for (k, heard) in self.heard.iter_mut().enumerate() {
@@ -177,6 +229,7 @@ impl<const V: usize> Node<V> for State<V> {
             // It's 1, but for when a third shape is chosen before the second is all there.
             let all = self.heard.iter().fold(Wide::ZERO, |sum, x| sum + *x);
             bent = bent * (1.0 / all);
+            let untoned = bent;
 
             if filters.any() {
                 let edge = Edge::new(self.rate, set.tone.at(i), Wide::all(0.5f32.sqrt()));
@@ -186,7 +239,22 @@ impl<const V: usize> Node<V> for State<V> {
             }
             let mix = set.mix.at(i) / 100.0;
             io.sound[i] = (dry * (1.0 - mix) + bent * mix) * set.level.at(i);
+
+            // For `distortion` alone. `came` is what `between` gives `LATE` samples back, and quicker to work out.
+            let near = self.came.ago(1) + self.came.ago(2);
+            let far = self.came.ago(0) + self.came.ago(3);
+            let came = near * 0.5625 + far * -0.0625;
+            // What comes out after `mix`, and without `tone` and `level`: they don't bend anything.
+            let out = if needs_dry {
+                dry * (1.0 - mix) + untoned * mix
+            } else {
+                untoned
+            };
+            for (sum, (a, b)) in sums.iter_mut().zip([(came, came), (came, out), (out, out)]) {
+                *sum += a.left * b.left + a.right * b.right;
+            }
         }
+        io.show(Shows::distortion, self.bend.next(sums));
 
         let not = |which: Which<V>| which.pick(0.0, 1.0).above(0.5);
         self.clip.clear(not(clips));
@@ -199,6 +267,7 @@ impl<const V: usize> Node<V> for State<V> {
         self.clip.clear(which);
         self.crush.clear(which);
         self.filter.clear(which);
+        self.bend.clear(which);
         for heard in &mut self.heard {
             heard.clear(which);
         }
@@ -419,8 +488,119 @@ fn a_used_voice_is_like_a_new_one_with_every_shape() {
             .wave(tone(220.0, 0.7))
             .note(57.0, 1.0);
         let new = note.play(0.5);
-        assert!(new.sound == note.reused(0.5).play(0.5).sound, "{shape:?}");
+        let used = note.reused(0.5).play(0.5);
+        assert!(new.sound == used.sound, "{shape:?}");
+        assert!(new.all_shown == used.all_shown, "{shape:?} shows");
         let beside_others = note.others_start(0.2).play(0.5);
         assert!(new.sound == beside_others.sound, "{shape:?} beside others");
+        assert!(
+            new.all_shown == beside_others.all_shown,
+            "{shape:?} beside others shows"
+        );
+    }
+}
+
+/// What `distortion` says at the end.
+#[cfg(test)]
+fn distortion(heard: &Heard) -> f32 {
+    heard.shown[0]
+}
+
+#[test]
+fn a_tone_cut_into_a_square_is_about_43_percent_distortion() {
+    let hard = Try::node("drive")
+        .set("shape", Shape::Hard)
+        .set("amount", 36.0)
+        .wave(tone(110.0, 1.0));
+    let shown = distortion(&hard.play(1.0));
+    assert!((40.0..=44.0).contains(&shown), "{shown}");
+}
+
+#[test]
+fn distortion_rises_with_amount() {
+    for shape in SHAPES {
+        let drive = Try::node("drive")
+            .set("shape", shape)
+            .wave(tone(100.0, 1.0));
+        let shown = [0.0, 6.0, 12.0, 24.0, 36.0]
+            .map(|amount| distortion(&drive.set("amount", amount).play(1.0)));
+        // Fold turns the tone back and forth, so past 12 dB some of what came in turns up again.
+        let rises = if shape == Shape::Fold { 3 } else { 5 };
+        assert!(
+            shown[..rises].is_sorted_by(|a, b| a < b),
+            "{shape:?}: {shown:?}"
+        );
+    }
+}
+
+#[test]
+fn a_clean_sound_shows_next_to_no_distortion_however_quiet() {
+    for shape in SHAPES {
+        // 0.00316 is -50 dB.
+        for loud in [0.05, 0.00316] {
+            for hz in [100.0, 1000.0, 5000.0] {
+                let drive = Try::node("drive").set("shape", shape).wave(tone(hz, loud));
+                for (amount, mix) in [(0.0, 100.0), (36.0, 0.0)] {
+                    let heard = drive.set("amount", amount).set("mix", mix).play(1.0);
+                    let most = heard.all_shown[heard.all_shown.len() / 2..]
+                        .iter()
+                        .fold(0.0f32, |most, shown| most.max(shown[0]));
+                    assert!(
+                        most < 1.0,
+                        "{shape:?}, {loud} at {hz} Hz, {amount} dB, mix {mix}: {most}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mix_counts_and_tone_and_level_dont() {
+    for shape in SHAPES {
+        let drive = Try::node("drive")
+            .set("shape", shape)
+            .set("amount", 24.0)
+            .wave(tone(220.0, 0.8));
+        let plain = drive.play(1.0);
+        for (tone, level) in [(500.0, -60.0), (18_000.0, 6.0)] {
+            let other = drive.set("tone", tone).set("level", level).play(1.0);
+            assert!(plain.all_shown == other.all_shown, "{shape:?} {tone}");
+        }
+        let half = distortion(&drive.set("mix", 50.0).play(1.0));
+        let all = distortion(&plain);
+        assert!(half > 0.0 && half < all, "{shape:?}: {half}, {all}");
+    }
+}
+
+#[test]
+fn distortion_falls_to_0_in_silence() {
+    let hard = Try::node("drive")
+        .set("shape", Shape::Hard)
+        .set("amount", 36.0)
+        .wave(|t| if t < 0.5 { tone(110.0, 1.0)(t) } else { 0.0 });
+    assert!(distortion(&hard.play(0.5)) > 30.0);
+    let after = distortion(&hard.play(3.0));
+    assert!(after < 1.0, "{after}");
+}
+
+#[test]
+fn something_that_isnt_a_number_doesnt_stay_in_distortion() {
+    for bad in [f32::NAN, f32::INFINITY, 1e30] {
+        let heard = Try::node("drive")
+            .set("shape", Shape::Hard)
+            .set("amount", 36.0)
+            .wave(move |t| {
+                if (0.2..0.21).contains(&t) {
+                    bad
+                } else {
+                    tone(110.0, 1.0)(t)
+                }
+            })
+            .play(1.0);
+        let good = |shown: &[f32; 8]| (0.0..=100.0).contains(&shown[0]);
+        assert!(heard.all_shown.iter().all(good), "{bad}");
+        let shown = distortion(&heard);
+        assert!((40.0..=44.0).contains(&shown), "{bad}: {shown}");
     }
 }
