@@ -80,6 +80,14 @@ fn but_for_moves(line: &str) -> String {
     format!("{before}{after}")
 }
 
+/// The mix's line without how far its peak is above its loudness, which no track's line says.
+#[track_caller]
+fn but_for_above(line: &str) -> String {
+    let (before, after) = line.split_once(" dB (").expect("it says how far above");
+    let (_, after) = after.split_once(" that)").expect("it says above what");
+    format!("{before} dB{after}")
+}
+
 #[test]
 fn turning_a_track_down_is_heard_by_as_much() {
     let mut desk = Desk::new();
@@ -140,11 +148,8 @@ fn a_track_by_itself_is_all_there_is_together() {
         all.split(", ").take(5).collect::<Vec<_>>().join(", ")
     };
     // Master has only a limiter, and a bass by itself is far below that. Only the mix says how far its peak is above.
-    let mix = line(&said, "Together");
-    let (before, after) = mix.split_once(" dB (").expect(mix);
-    let after = after.split_once(" that)").expect(mix).1;
     assert_eq!(
-        numbers(&format!("{before} dB{after}")),
+        numbers(&but_for_above(line(&said, "Together"))),
         numbers(line(&said, "Bass"))
     );
     let all = desk.hears(json!({"bars": "1"}));
@@ -333,7 +338,7 @@ fn one_note_through_a_track_is_heard_as_its_played() {
     let numbers = |line: &str| line.split_once(": loudness ").unwrap().1.to_string();
     assert_eq!(
         numbers(&but_for_moves(line(&loud, "Bass"))),
-        numbers(line(&loud, "Together"))
+        numbers(&but_for_above(line(&loud, "Together")))
     );
     let soft = desk.hears(note(40));
     let peak = |said: &str| number(line(said, "Bass"), "peak ");
