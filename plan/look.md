@@ -44,6 +44,7 @@ What stands where. [The design](design/index.html) shows it: open it in Chrome.
 - **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
 - **Undo** is only on edits to the song. What someone performed is one dim line.
 - **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
+- **Where the keyboard is** has a white edge, but only once Tab or an arrow key has moved it there. A press of the mouse takes it away, and no other key or shortcut brings it. A field that's typed in after a click has a thin dim edge.
 - **Text in a panel that's only there to be read** has no frame when the keyboard comes to it, or it would look like a field.
 - **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A sidechain is thin, in the colour of the track it follows, and dims with it.
 - **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. With neither, it's hollow and says "quiet", and an hour after its last call an agent's name leaves the bar. Its lines stay. A call shows for at least a second, because most take a few milliseconds. A "look" that waits isn't work. It never says that an agent is connected or gone, because dawai can't know. In lists they're all filled.

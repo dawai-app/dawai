@@ -1,6 +1,6 @@
 /* A track that’s removed or new and not heard yet. */
 /* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. A new one that can't be heard yet has the edge without words. */
-.song-track:is(.leaving, .coming), .strip:is(.leaving, .coming), .graph-rail button:is(.leaving, .coming):not(:focus-visible), .clips .names button:is(.leaving, .coming):not(:focus-visible) { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.song-track:is(.leaving, .coming), .strip:is(.leaving, .coming), .graph-rail button:is(.leaving, .coming):not([data-by-keys] :focus-visible), .clips .names button:is(.leaving, .coming):not([data-by-keys] :focus-visible) { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .song-track:is(.leaving, .coming) :is(.track-name, .goes-words), .clips .names button:is(.leaving, .coming) { padding-left: 6px; } /* clear of the edge */
 .goes-words { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; padding: 0; background: none; text-align: left; font-size: var(--text-small); line-height: 14px; }
 .goes-words .mark { flex: none; width: 10px; height: 10px; }
