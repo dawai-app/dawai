@@ -567,6 +567,7 @@ fn hear_says_that_a_refused_edit_isnt_in_it() {
     assert!(is_said(&me, &|_| {}));
     assert!(!is_said(&me, &|_| {}));
     refuses(&held);
+    held.a_while_passes();
     assert!(!is_said(&me, &accepts));
     // Refused before anything looks at who's asking.
     let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "stepz": []}));
