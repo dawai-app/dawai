@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-31
 
+- A device's small picture is as wide as the device, an LFO's picture is neutral, and a row the keyboard goes to in the panel has a ground. ([#2200](https://github.com/dawai-app/dawai/pull/2200))
 - An agent's `hear` says once that a refused edit isn't in it, not on every `hear` for two minutes. ([#2197](https://github.com/dawai-app/dawai/pull/2197))
 - The keyboard's white edge shows only once Tab or an arrow key has moved it, so a mouse press takes it away. ([#2196](https://github.com/dawai-app/dawai/pull/2196))
 - A click near the end of the bar numbers no longer slides the clicked bar away: the view stays, and "Show all" fits the added bars. ([#2194](https://github.com/dawai-app/dawai/pull/2194))
