@@ -1,10 +1,12 @@
-/* See picture.tsx. It takes a line of its own above the knobs, as wide as they are, and never widens the device. */
-.node .knobs > .device-picture { grid-column: 1 / -1; width: 0; min-width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
-.node.shut .knobs > .device-picture { margin-bottom: 0; }
+/* See picture.tsx. It takes a line of its own above the knobs, as wide as the device, and never widens it. */
+.node-picture > .device-picture { display: block; width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
+.node.shut .node-picture > .device-picture { margin-bottom: 0; }
 .device-picture path { fill: none; stroke: var(--track, var(--ink)); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+/* What moves knobs is drawn in the neutral colour, also where the panel has the track's. */
+[data-part="control"] .device-picture path { stroke: var(--ink); }
 .device-picture[data-off] { opacity: 0.4; }
 /* A device that measures the sound: its drawing fills the box, and the bar lies along the top. */
-.node .knobs > span.device-picture { position: relative; }
+.node-picture > span.device-picture { position: relative; }
 span.device-picture > svg { display: block; width: 100%; height: 100%; }
 /* Cut, never made narrower: it moves while a song plays, and a new width lays the whole page out again. What a device takes
    away comes from the right, and what a Drive adds from the left. */

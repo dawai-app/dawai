@@ -135,6 +135,8 @@ export interface BoxProps {
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
   onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
+  /** A small drawing over the knobs, as wide as the device. It doesn't widen it. */
+  picture?: ReactNode;
   /** What the device says of itself as it plays, for the bar at the bottom. `of`: its id, to ask dawai for it. A screen reader
    *  hears it once, when the keyboard comes to the name. */
   reading?: { of: string; says: () => string };
@@ -164,7 +166,7 @@ export function useReading(reading: BoxProps["reading"], hint: string | undefine
 
 export const failed = (state: string | undefined) => /fail|missing|not working/i.test(state ?? "");
 
-export function Box({ on, onSwitch, open = true, onFold, knobs = 0, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, reading }: BoxProps) {
+export function Box({ on, onSwitch, open = true, onFold, knobs = 0, name, what, within, hint, label, track, selected, state, bad: wrong, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children, picture, reading }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = wrong || failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   const named = useReading(reading, hint);
@@ -183,6 +185,7 @@ export function Box({ on, onSwitch, open = true, onFold, knobs = 0, name, what, 
       </button>}
       {onFold && <button type="button" className="node-fold" aria-expanded={open} aria-label={`${open ? "Fold" : "Unfold"} ${name}`} disabled={pick === "cannot"} onClick={onFold}><Icon name={open ? "down" : "right"} /></button>}
       {onSwitch && <button type="button" className="node-switch" aria-pressed={on} aria-label={`${name} on`} disabled={pick === "cannot"} onClick={onSwitch}>{on ? "On" : "Off"}</button>}
+      {picture && <div className="node-picture">{picture}</div>}
       {children && <div className="knobs" style={{ "--cols": knobs ? Math.min(knobs, Math.max(3, Math.ceil(knobs / 2))) : 3 } as CSSProperties}>{children}</div>}
       {open && !!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
     </div>
