@@ -25,7 +25,7 @@
 .grip { position: absolute; width: 24px; height: 24px; translate: -50% -50%; z-index: 0; background: none; border-radius: 12px; }
 .grip:hover { box-shadow: inset 0 0 0 1.5px var(--dim); }
 .grip[aria-pressed="true"] { box-shadow: inset 0 0 0 7px var(--ink); clip-path: circle(7px); background: var(--ink); }
-.grip[aria-pressed="true"]:focus-visible { clip-path: none; box-shadow: inset 0 0 0 5px var(--well); }
+[data-by-keys] .grip[aria-pressed="true"]:focus-visible { clip-path: none; box-shadow: inset 0 0 0 5px var(--well); }
 /* Where a cable can be dragged from. It shows while the pointer is on its box or near that edge. */
 .edge-out { position: absolute; z-index: 2; width: 20px; height: 28px; translate: -16px -50%; opacity: 0; cursor: crosshair; } /* mostly inside the box, so a short cable beside it can still be pressed */
 .edge-out.up { width: 28px; height: 18px; translate: -50% -8px; }
