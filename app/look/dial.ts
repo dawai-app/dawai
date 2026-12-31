@@ -18,6 +18,7 @@ export interface Setting {
   start?: number; // where Delete and double-click put it back
   round?: Round; // its round values, which Shift goes to. One that only has steps has none
   notches?: number; // on a choice or a switch, the steps from one end to the other: an arrow or Page key moves one of them
+  steps?: number; // the same for a knob that counts over a short range, for the keys alone
   movedBy?: string; // "Energy", or "3 things"
   cabled?: Cabled; // a cable goes into it
   mapped?: boolean; // `movedBy` is a macro, so it's said as "Mapped: Energy"
@@ -205,10 +206,10 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       }
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
-        const v = keyed(e.key, e.metaKey ? "fine" : e.shiftKey ? "round" : undefined, from, s.notches, s.round);
+        const notches = s.notches ?? s.steps, v = keyed(e.key, e.metaKey ? "fine" : e.shiftKey ? "round" : undefined, from, notches, s.round);
         if (v === undefined) return;
         // At its end a choice has nowhere to go. Asking for what's heard would take back a change that waits.
-        if (!s.notches || v !== from || !STEPS.test(e.key)) {
+        if (!notches || v !== from || !STEPS.test(e.key)) {
           keying.current ??= from;
           turn(v);
         }

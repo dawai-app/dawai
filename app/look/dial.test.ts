@@ -39,6 +39,8 @@ test("on a choice an arrow or Page key moves one choice, and stops at the ends",
   const to = (key: string, at: number, how?: "round" | "fine") => keyed(key, how, at / 3, 3)! * 3;
   for (const how of [undefined, "round", "fine"] as const) assert.deepEqual(["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "PageUp", "PageDown"].map((k) => to(k, 1, how)), [2, 2, 0, 0, 2, 0]);
   assert.deepEqual([to("ArrowDown", 0), to("ArrowUp", 3), to("Home", 2), to("End", 1)], [0, 3, 0, 3]);
+  // Copies, 1 to 7: one key, one copy.
+  assert.equal(keyed("ArrowUp", undefined, 0, 6)! * 6, 1);
   // A knob with no notches moves a hundredth, as before.
   assert.equal(keyed("ArrowUp", undefined, 0.5), 0.51);
 });

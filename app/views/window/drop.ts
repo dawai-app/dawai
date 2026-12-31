@@ -1,5 +1,6 @@
 // Files held over the window and dropped on it.
 import { useEffect, useRef, useState } from "react";
+import { dragging } from "../drag.ts";
 import type { Sides } from "../layout.ts";
 import type { Importing, Song, Trouble } from "../model.ts";
 
@@ -29,6 +30,7 @@ export function useDrop({ song, importing, onDrop, trouble, setSide }: { song: S
     };
     const imports = (e: DragEvent) => !trouble && !!dropped.current.importing && hasFiles(e);
     const over = (e: DragEvent) => {
+      dragging(true);
       if (!takes(e)) return void hold(undefined);
       e.preventDefault();
       e.dataTransfer!.dropEffect = imports(e) || (!trouble && dropped.current.onDrop) ? "copy" : "none";
@@ -38,6 +40,7 @@ export function useDrop({ song, importing, onDrop, trouble, setSide }: { song: S
       hold((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next)); // it's said again and again
     };
     const drop = (e: DragEvent) => {
+      dragging(false);
       hold(undefined);
       if (!takes(e)) return;
       e.preventDefault();
@@ -47,11 +50,16 @@ export function useDrop({ song, importing, onDrop, trouble, setSide }: { song: S
       setSide("browser", true);
       dropped.current.importing!.add(files, free(e)?.track);
     };
-    const leave = (e: DragEvent) => { if (!e.relatedTarget) hold(undefined); }; // it has left the window
+    const leave = (e: DragEvent) => {
+      if (e.relatedTarget) return;
+      dragging(false);
+      hold(undefined);
+    }; // it has left the window
     addEventListener("dragover", over);
     addEventListener("drop", drop);
     addEventListener("dragleave", leave);
     return () => {
+      dragging(false);
       hold(undefined);
       removeEventListener("dragover", over);
       removeEventListener("drop", drop);

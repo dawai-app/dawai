@@ -719,7 +719,7 @@ export class Shown {
     return t ? { ...s, back: { id: key, ...(t.curve ? { ...(t.since && { since: t.since }), ...(again && { again }) } : { held: s.text }) } } : s;
   }
 
-  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "start" | "round"> {
+  #reads(s: SettingInfo, set: Settings = {}): Pick<Setting, "value" | "text" | "words" | "recording" | "read" | "notches" | "steps" | "start" | "round"> {
     const value = set[s.id] ?? s.start;
     if (s.unit === "sample") {
       const id = value && typeof value === "object" && "id" in value ? value.id : undefined;
@@ -729,9 +729,11 @@ export class Shown {
     const x = asNumber(s, value) ?? 0;
     // A choice or a switch has nothing to type, and a key moves it from one to the next.
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
+    // A count over a short range: a hundredth of the way would round back to where it was. It still reads as a number with a range.
+    const wide = s.unit === "count" ? (s.high ?? 0) - (s.low ?? 0) : 0, steps = wide < 50 ? wide : 0;
     const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
     const start = asNumber(s, s.start), round = roundOf(s);
-    return { ...(round && { round }), value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(read && { read }) };
+    return { ...(round && { round }), value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(steps && { steps }), ...(read && { read }) };
   }
 
   /** Whether something may have a setting elsewhere than the song says: a curve, or a ramp or player that's moved it. */
