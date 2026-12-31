@@ -23,7 +23,7 @@ use crate::performed::{away, together};
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, NotHere, Refusal};
 pub(crate) use asked::{Asked, grid, is_in_grid, is_track, track_for, written};
-pub use devices::Shown;
+pub use devices::Showed;
 use devices::{Devices, Whose};
 use found::Known;
 pub use found::{Found, Measuring, OfTrack, Stretch};
@@ -144,7 +144,7 @@ pub trait Sound {
     /// From the next piece on, it also keeps what these nodes show. The sound stays the same.
     fn reads(&mut self, _: &[Id]) {}
     /// For each number of those nodes, what it did up to now.
-    fn shown(&self) -> Vec<Shown> {
+    fn shown(&self) -> Vec<Showed> {
         vec![]
     }
     /// Looks for the push that reaches an aim, by playing the same bars again. It's only asked of bars.

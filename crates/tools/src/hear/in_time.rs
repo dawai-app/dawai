@@ -1,7 +1,7 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
 use super::along::{Along, Measured};
-use super::devices::Shown;
+use super::devices::Showed;
 use super::push::Push;
 use crate::names::Names;
 use measure::{
@@ -74,7 +74,7 @@ pub struct Heard {
     /// What was found for an `aim`, and the nodes that broke while it was tried. It's found after all the rest.
     pub push: Option<(Push, Vec<Broken>)>,
     /// What the nodes that were read showed.
-    pub shown: Vec<Shown>,
+    pub shown: Vec<Showed>,
 }
 
 /// Which tracks are compared for clashes and looked at for timing, and what says where the beats are.

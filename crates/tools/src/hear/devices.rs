@@ -16,7 +16,7 @@ const MEANS: &str =
 
 /// What one number that a node shows did, up to now.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Shown {
+pub struct Showed {
     pub node: Id,
     /// Its id among the node's [`shows`](song::NodeInfo::shows).
     pub number: &'static str,
@@ -123,7 +123,7 @@ impl Devices {
     }
 
     /// `What devices did, while sound went through them:` and a line for each number, or nothing.
-    pub fn says(&self, shown: &[Shown], spelled: NoteNames) -> String {
+    pub fn says(&self, shown: &[Showed], spelled: NoteNames) -> String {
         let mut text = String::new();
         if !self.lines.is_empty() {
             text += "\n\nWhat devices did, while sound went through them:";

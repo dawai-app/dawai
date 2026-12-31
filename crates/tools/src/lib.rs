@@ -63,7 +63,7 @@ pub use edit::private::Tries;
 pub use find::find;
 pub use find::folders::{AddedFolder, FolderIs, Folders, FoundFile};
 pub use hear::{
-    Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Shown, Silence,
+    Find, Found, Listens, Measuring, NoPush, NotLoaded, OfTrack, Push, Reach, Showed, Silence,
     Sound, Stretch, Tail, ToHear, can_find_push, hear, loudness, not_loaded,
 };
 pub use help::{Example, Page, pages};

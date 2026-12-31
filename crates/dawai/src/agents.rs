@@ -16,7 +16,7 @@ use std::time::Instant;
 use time::Ticks;
 use tools::{
     Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Listens, NotHere, Other,
-    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Shown, Someone, Songs, Sound,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Showed, Someone, Songs, Sound,
     ToHear, Tried, TriedLoops, Within,
 };
 
@@ -499,7 +499,7 @@ impl Sound for Heard {
         self.rendering.read(nodes);
     }
 
-    fn shown(&self) -> Vec<Shown> {
+    fn shown(&self) -> Vec<Showed> {
         Sound::shown(&self.rendering)
     }
 
@@ -513,9 +513,9 @@ impl Sound for Rendering {
         self.read(nodes);
     }
 
-    fn shown(&self) -> Vec<Shown> {
+    fn shown(&self) -> Vec<Showed> {
         let each = Rendering::shown(self);
-        let each = each.map(|(node, number, did)| Shown { node, number, did });
+        let each = each.map(|(node, number, did)| Showed { node, number, did });
         each.collect()
     }
 
