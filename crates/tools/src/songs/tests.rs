@@ -128,7 +128,7 @@ fn a_song_that_came_too_late_isnt_closed_on_the_songs_thread() {
         made_after: None,
         song: Box::new(Held(tell)),
     };
-    assert!(swap(&Refused, other).is_err());
+    assert!(swap(&Refused, other, Which::Open).is_err());
     let here = std::thread::current().id();
     assert_eq!(told.try_iter().collect::<Vec<_>>(), [here]);
 }

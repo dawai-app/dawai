@@ -303,6 +303,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     if let Some(done) = private::edit(call) {
         return Ok(Turn::Done(plain_spaces(&done?)));
     }
+    unseen::has_looked(call)?;
     let steps = steps_of(call)?;
     let mut ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
     let by = call.name.to_string();
