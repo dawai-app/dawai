@@ -67,3 +67,27 @@ test("with Agents open at 1080 × 600 the panel can still be scrolled to its las
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("in Song at 1080 they stand above Master’s row, and let through what’s dragged over them", async () => {
+  const { page, faults } = await gallery.open("layout=first&view=Song&said=several");
+  await page.setViewportSize(SIZES[1]!);
+  await settled(page);
+  const at = await edges(page), master = (await page.locator(".master-row").boundingBox())!;
+  assert.equal(Math.round(master.y - at.bottom), 8, JSON.stringify({ at, master }));
+  const words = (await page.locator(".notices .says").last().boundingBox())!;
+  const point = { x: words.x + 10, y: words.y + words.height / 2 };
+  const look = () => page.evaluate(({ x, y }) => ({ faint: getComputedStyle(document.querySelector(".notices")!).opacity, onNotice: !!document.elementFromPoint(x, y)!.closest(".notices") }), point);
+  assert.deepEqual(await look(), { faint: "1", onNotice: true });
+  // A sound from the browser, held over a notice.
+  const row = (await page.locator(".sounds [data-sound]").first().boundingBox())!;
+  await page.mouse.move(row.x + 20, row.y + row.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(point.x, point.y, { steps: 5 });
+  await settled(page);
+  assert.deepEqual(await look(), { faint: "0.4", onNotice: false });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await settled(page);
+  assert.deepEqual(await look(), { faint: "1", onNotice: true });
+  assert.deepEqual(faults, []);
+});

@@ -39,10 +39,15 @@ html { overscroll-behavior: none; }
 .frame > .notices:not(:empty) { padding: 6px 12px 12px; }
 /* What a notice's "Change" opens stands beside where it was, left of that panel. */
 .put-at { position: fixed; right: var(--side-wide); bottom: 44px; }
-/* With it shut they float at the bottom right of the view, above the editor's panel, so they never cover its knobs. */
+/* With it shut they float at the bottom right of the view, above the editor's panel, so they never cover its knobs.
+   In Song, above Master's row too. */
 .view :is(.editor, .panel-shut) { anchor-name: --editor; }
-.frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--editor top, 36px) + 8px); width: 284px; border: 0; padding: 0; }
-.frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--editor top, 36px) + 8px); }
+.frame:not(.has-side) > .notices { position: fixed; z-index: 3; right: 14px; bottom: calc(anchor(--master-row top, anchor(--editor top, 36px)) + 8px); width: 284px; border: 0; padding: 0; }
+.frame:not(.has-side) > .put-at { right: 6px; bottom: calc(anchor(--master-row top, anchor(--editor top, 36px)) + 8px); }
+/* Master's row in Song sticks, and what sticks can't be anchored to: its top is marked from outside what scrolls. */
+.view .master-at { position: relative; top: -57px; height: 0; anchor-name: --master-row; }
+/* While something is dragged they're faint, and what's under them takes it. */
+:root[data-dragging] .notices { opacity: 0.4; pointer-events: none; }
 /* In Clips the mixer is there, which can't be scrolled out from under anything: they stand over the clips, above the Stop
    buttons and left of Master. The window says when with a class: asked with :has(), it cost style work in every view. */
 .clips-master { anchor-name: --master; }

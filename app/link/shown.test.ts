@@ -452,3 +452,12 @@ test("a send's device says where it goes, unless a person named it", () => {
   const names = now().tracks[0]!.nodes.filter((n) => sends.includes(n.id as Id)).map((n) => [n.name, n.short]);
   assert.deepEqual(names.sort(), [["Send to Room", "Send"], ["Send to Room", "Send"], ["Send to Room", "Send"], ["Wash", undefined]]);
 });
+
+test("a knob that counts over a short range moves one for each arrow key", () => {
+  const w = new Writing(), lead = w.track("Lead", 1), box = w.node(lead.track, "notes");
+  const { now } = shown(w.song), voices = now().tracks[0]!.nodes.find((n) => n.id === box)!.settings[0]!;
+  assert.deepEqual([voices.name, voices.steps, voices.notches], ["Voices", undefined, undefined], "1 to 64: a hundredth is nearly one");
+  const short = NODES.map((n) => ({ ...n, settings: n.settings.map((s) => (s.id === "voices" ? { ...s, low: 1, high: 7 } : s)) }));
+  const copies = shown(w.song, short).now().tracks[0]!.nodes[0]!.settings[0]!;
+  assert.deepEqual([copies.steps, copies.notches], [6, undefined]);
+});

@@ -134,6 +134,7 @@ export function SongView({ slots, tabs, tab, onTab, tall, part, keeping, selecte
       <Spoken song={song} picked={picked} />
       {lanes.menu}
     </div>
+    {song.master && !mixer?.shown && <i className="master-at" />}
     {mixer?.shown ? <MixerPanel under="Song" part={part} keeping={keeping} selected={selected} onPress={mixer.press} onHide={mixer.hide} />
       : open ? <Editor part={part} tabs={tabs} keeping={keeping} track={below} tab={tab} onTab={onTab} opened={opened} tall={tall} inSong={{ line, asked, addClip: () => void addClip() }} panel={{ onHide: close, onName: () => onOpen(false) }} onMixer={mixer?.show} />
       : <ShutPanel track={named} letter={letters.get(named.id)} onOpen={openNamed} onShow={mixer?.last ? mixer.show : openNamed} onMixer={mixer?.show} />}

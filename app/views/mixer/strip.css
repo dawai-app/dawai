@@ -25,3 +25,5 @@
 .goes .place > .off { display: flex; align-items: center; gap: 8px; }
 .strip > div > .button.quiet, .strip .turn-back > .button, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
+/* A pan's value, and where one is typed, stand under it: above are Mute and Solo. */
+.strip .amount .bubble, .strip .amount > .slot:has(.bubble) ~ .typing { position-area: block-end span-all; }
