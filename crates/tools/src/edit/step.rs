@@ -387,7 +387,7 @@ fn twice(reading: &Reading, thing: Thing) -> Refusal {
 }
 
 pub fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
-    let id = reading.names.find(name)?.id;
+    let id = reading.names.find_one_of(name, &[Kind::Clip])?.id;
     if id.kind() == Kind::Clip {
         return Ok(id);
     }
@@ -497,7 +497,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
     }
     let name = match maybe(fields, "name")? {
         Some(name) => {
-            names.can_call(None, Some(track), name)?;
+            names.can_call_on(Kind::Clip, Some(track), name)?;
             name.trim().to_string()
         }
         None => names.free(track, "Clip"),

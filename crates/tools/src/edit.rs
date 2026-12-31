@@ -25,7 +25,7 @@ use crate::look::Room;
 use crate::look::landings;
 use crate::look::values::Reading;
 use crate::look::written;
-use crate::names::{Known, Numbered, Of, Thing};
+use crate::names::{Known, Numbered, Of, Shared, Thing};
 use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
 use crate::{BroughtIn, Call, Refusal, SavedRacks, heard, tempo};
@@ -349,6 +349,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
+    let shared = Shared::of(call.dawai.stage().song().records());
     let mut ask = ask.cutting(&whole.outcome.cut);
     if !whole.outcome.moved_bars.is_empty() {
         // The stage moves the loop by these, and others are told that bar numbers have changed.
@@ -389,6 +390,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             .iter()
             .flat_map(|act| act.lines(reading, &whole.outcome, &mut told))
             .collect();
+        lines.extend(shared.new_in(reading.song));
         lines.extend(players::lines(reading, &whole, &found));
         let is_waiting = asked.as_ref().is_some_and(|asked| asked.waiting.is_some());
         if keep.is_some() && is_waiting {

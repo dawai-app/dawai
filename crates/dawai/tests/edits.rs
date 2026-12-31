@@ -14,6 +14,8 @@ mod help;
 mod keeps;
 #[path = "edits/players.rs"]
 mod players;
+#[path = "edits/shared_names.rs"]
+mod shared_names;
 #[path = "edits/slices.rs"]
 mod slices;
 #[path = "edits/stretches.rs"]

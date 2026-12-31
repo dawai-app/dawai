@@ -731,11 +731,13 @@ fn a_name_that_would_be_unclear_is_refused() {
     for name in ["none", "Main", "n12", "a/b", "Pads", "energy", " "] {
         desk.refuses(json!([{"set": {"bass.name": name}}]));
     }
-    for name in ["Filter", "idea"] {
-        desk.refuses(json!([{"set": {"bass/answer.name": name}}]));
-    }
+    desk.refuses(json!([{"set": {"bass/answer.name": "idea"}}]));
+    desk.refuses(json!([{"set": {"bass/filter.name": "Voice"}}]));
     // The name it has is no clash, and neither is one on another track.
     desk.does(json!([{"set": {"bass.name": "BASS", "bass/answer.name": "Reverb"}}]));
+    // Nor is a node's name for a clip, and the reply says that they share it.
+    let says = desk.does(json!([{"set": {"bass/reverb.name": "Filter"}}]));
+    assert!(says.contains("has a node Filter too"), "{says}");
 }
 
 /// The jam on #102: one long clip that's changed while it goes round.

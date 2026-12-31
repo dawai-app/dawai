@@ -58,7 +58,7 @@ pub fn end<'a>(reading: &Reading<'a>, to: &str) -> Result<End<'a>, Refusal> {
     }
     let before = to.trim().rsplit_once('.');
     if let Some((node, _)) = before.filter(|(_, last)| plain(last) == TRIGGER) {
-        let node = names.find(node)?.id;
+        let node = names.find_one_of(node, &[Kind::Track, Kind::Node])?.id;
         if has_trigger(reading, node) {
             return Ok(End::Trigger(node));
         }
@@ -97,7 +97,7 @@ pub fn end<'a>(reading: &Reading<'a>, to: &str) -> Result<End<'a>, Refusal> {
 pub fn start(reading: &Reading, from: &str, word: &str) -> Result<Id, Refusal> {
     let names = &reading.names;
     let found = names
-        .find(from)
+        .find_one_of(from, &[Kind::Track, Kind::Node])
         .map_err(|no| a_row(reading, from).unwrap_or(no))?;
     let knob = names.knob(found.id).map(Of::Setting);
     let is_whole = found.part.is_none() || found.part == knob;

@@ -561,3 +561,45 @@ fn a_free_name_is_the_same_wherever_its_asked_for() {
     }
     assert!(taken > 10, "{taken}");
 }
+
+/// Every place that takes a name either takes the one that can stand there, or asks.
+#[test]
+fn a_clip_and_a_node_of_one_name_are_never_guessed_between() {
+    let mut song = small();
+    let made = &mut song.made;
+    // A node with the name of a clip on the timeline, and of one in the grid.
+    let at = made.node(song.bass, "filter", "Answer");
+    let row = made.node(song.bass, "filter", "Idea");
+    for (name, clip, node) in [
+        ("bass/answer", song.answer, at),
+        ("bass/idea", song.idea, row),
+    ] {
+        let names = Names::new(made.song().records());
+        let part = |part| Thing {
+            id: node,
+            part: Some(part),
+        };
+        assert_eq!(
+            names.find(&format!("{name}.cutoff")),
+            Ok(part(Of::Setting("cutoff")))
+        );
+        let of_clip = names.find(&format!("{name}.loop"));
+        assert_eq!(of_clip.map(|thing| thing.id), Ok(clip));
+        for asked in [name.to_string(), format!("{name}.name")] {
+            let no = names.find(&asked).unwrap_err().to_string();
+            assert!(no.contains("could be two things"), "{no}");
+            assert!(no.contains(&format!("({clip})")), "{no}");
+            assert!(no.contains(&format!("({node})")), "{no}");
+        }
+        let only = |kind| names.find_one_of(name, &[kind]).map(|thing| thing.id);
+        assert_eq!(only(Kind::Clip), Ok(clip));
+        assert_eq!(only(Kind::Node), Ok(node));
+        for id in [clip, node] {
+            assert_eq!(
+                names.find(&names.name(id)).map(|thing| thing.id),
+                Ok(id),
+                "{id}"
+            );
+        }
+    }
+}

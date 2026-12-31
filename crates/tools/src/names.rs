@@ -10,7 +10,7 @@ use crate::volume;
 use song::{Id, Kind, NoteNames, Part, Record, Records};
 use stage::Stage;
 use std::cell::{OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use time::Ticks;
 
@@ -223,10 +223,16 @@ impl<'a> Names<'a> {
             }),
             Some(dot) => {
                 let (whole, part) = (&text[..dot], text[dot + 1..].trim());
-                let id = match whole.contains(['/', '@']) {
-                    true => self.whole(whole)?,
-                    // Only a track has a level, so `drums.level` is the track also when a row is called Drums.
-                    false => self.alone(whole, |id| self.has_part(id, part))?,
+                // Of several with one name, what has that part counts: only a track has a level, so `drums.level` is the
+                // track also when a row is called Drums, and only a node has a cutoff, also when a clip has its name.
+                let has = |id| self.has_part(id, part);
+                let id = match whole.split_once('/') {
+                    _ if whole.contains('@') => self.whole(whole)?,
+                    Some((holder, name)) => {
+                        let holder = self.holder(holder, &BEFORE_A_SLASH)?;
+                        self.inside(holder, name.trim(), has)?
+                    }
+                    None => self.alone(whole, has)?,
                 };
                 self.part(id, part)
             }
@@ -264,10 +270,13 @@ impl<'a> Names<'a> {
         let id = id.filter(|id| self.records.get(*id).is_some());
         let one = match id {
             Some(Id::MAIN) => Some(self.the_final_mix(text, is_one)?),
-            None if !text.contains(['/', '@', '.']) => {
-                let mut all = self.called(None, text).iter().filter(|id| is_one(**id));
-                all.next().filter(|_| all.next().is_none()).copied()
-            }
+            None if !text.contains(['@', '.']) => match text.split_once('/') {
+                Some((holder, name)) => self.one_on_a_track(holder, name, is_one),
+                None => {
+                    let mut all = self.called(None, text).iter().filter(|id| is_one(**id));
+                    all.next().filter(|_| all.next().is_none()).copied()
+                }
+            },
             _ => None,
         };
         match one {
@@ -275,6 +284,23 @@ impl<'a> Names<'a> {
             // It says what's wrong.
             None => self.find(text),
         }
+    }
+
+    /// `track/name`, where only what `counts` can stand. Nothing if that doesn't leave one.
+    fn one_on_a_track(&self, holder: &str, name: &str, counts: impl Fn(Id) -> bool) -> Option<Id> {
+        let track = self.holder(holder, &BEFORE_A_SLASH).ok()?;
+        if track.kind() != Kind::Track {
+            return None;
+        }
+        let name = last_part(name);
+        // An id always means its own thing, which `find` sees to.
+        let id = plain(name).parse::<Id>().ok();
+        if id.is_some_and(|id| id != Id::MAIN && track_of(self.records, id) == Some(track)) {
+            return None;
+        }
+        let all = self.called(Some(track), name).iter().copied();
+        let fit: Vec<Id> = all.filter(|id| counts(*id)).collect();
+        self.the_one(&fit)
     }
 
     /// The track that a name alone means while sections have it too, and those sections. Not for an id.
@@ -318,7 +344,10 @@ impl<'a> Names<'a> {
             return self.at_place(of.trim(), place.trim());
         }
         match text.split_once('/') {
-            Some((holder, name)) => self.inside(self.holder(holder, &BEFORE_A_SLASH)?, name.trim()),
+            Some((holder, name)) => {
+                let holder = self.holder(holder, &BEFORE_A_SLASH)?;
+                self.inside(holder, name.trim(), |_| true)
+            }
             None => match self.track_and_sections(text) {
                 Some((track, _)) => Ok(track),
                 None => self.alone(text, |_| true),
@@ -452,8 +481,9 @@ impl<'a> Names<'a> {
         })
     }
 
-    /// `bass/filter`, `bass/Answer` or `break/3`.
-    fn inside(&self, holder: Id, name: &str) -> Result<Id, Refusal> {
+    /// `bass/filter`, `bass/Answer` or `break/3`. Of several with one name, only what `counts` can make it unclear, if
+    /// any of them does.
+    fn inside(&self, holder: Id, name: &str, counts: impl Fn(Id) -> bool) -> Result<Id, Refusal> {
         let of = shown_name(self.records, holder);
         if holder.kind() == Kind::Sample {
             return self.slice(holder, &of, name);
@@ -462,8 +492,7 @@ impl<'a> Names<'a> {
             let wrong = format!("{of} isn't a track, so nothing is named inside it");
             return Err(Refusal::new(wrong, "Use the name of a track before the /"));
         }
-        // `bass/voice/saw` is the same as `bass/saw`: a node is on its track, wherever it is in the patch.
-        let name = name.rsplit('/').next().unwrap_or(name).trim();
+        let name = last_part(name);
         let id = plain(name).parse::<Id>().ok();
         // Inside something, `main` can only be a name.
         let id = id.filter(|id| *id != Id::MAIN);
@@ -482,8 +511,10 @@ impl<'a> Names<'a> {
                 Err(Refusal::new(wrong, format!("It has {}", listed(&all))))
             }
             several => {
-                let one = self.the_one(several);
-                one.ok_or_else(|| self.several(&format!("{of}/{name}"), several))
+                let fit: Vec<Id> = several.iter().copied().filter(|id| counts(*id)).collect();
+                let all = if fit.is_empty() { several } else { &fit };
+                let one = self.the_one(all);
+                one.ok_or_else(|| self.several(&format!("{of}/{name}"), all))
             }
         }
     }
@@ -584,6 +615,12 @@ impl<'a> Names<'a> {
         self.is_free_for(Some(kind), None, None, name)
     }
 
+    /// The same for a clip, a node or a rack that isn't there yet. On a track, a clip can have the name of a node or a
+    /// rack.
+    pub fn can_call_on(&self, kind: Kind, on: Option<Id>, name: &str) -> Result<(), Refusal> {
+        self.is_free_for(Some(kind), None, on, name)
+    }
+
     fn is_free_for(
         &self,
         kind: Option<Kind>,
@@ -616,12 +653,18 @@ impl<'a> Names<'a> {
             return Err(Refusal::new(wrong, fix));
         }
         // A song has two verses, and a row and a section called Chorus belong together.
+        // So do a clip and what it plays, on its track.
         let can_share = |other: Kind| {
             matches!(
                 (kind, other),
                 (Some(Kind::Section), Kind::Section | Kind::Row | Kind::Track)
                     | (Some(Kind::Row | Kind::Track), Kind::Section)
-            )
+            ) || on.is_some()
+                && matches!(
+                    (kind, other),
+                    (Some(Kind::Clip), Kind::Node | Kind::Rack)
+                        | (Some(Kind::Node | Kind::Rack), Kind::Clip)
+                )
         };
         let mut others = self.called(on, name).iter();
         let taken = others.find(|id| Some(**id) != is && !can_share(id.kind()));
@@ -889,6 +932,77 @@ impl Names<'_> {
             [one] if in_song || info.knob.is_some() => Some(one.id),
             _ => None,
         }
+    }
+}
+
+/// `bass/voice/saw` is the same as `bass/saw`: a node is on its track, wherever it is in the patch.
+fn last_part(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name).trim()
+}
+
+/// The names that clips share with a node or a rack on their track, for the reply to say when an edit makes one shared.
+pub(crate) struct Shared {
+    /// By track and name, where there are both: the clips, then the nodes and racks.
+    names: BTreeMap<(Id, String), (Vec<Id>, Vec<Id>)>,
+    /// Every clip, node and rack that was on a track.
+    there: HashSet<Id>,
+}
+
+impl Shared {
+    pub fn of(records: &Records) -> Shared {
+        let mut all: BTreeMap<(Id, String), (Vec<Id>, Vec<Id>)> = BTreeMap::new();
+        let mut there = HashSet::new();
+        // The clips first, for the others to find.
+        for kind in [Kind::Clip, Kind::Node, Kind::Rack] {
+            for (id, _) in records.of(kind) {
+                let Some(track) = track_of(records, id) else {
+                    continue;
+                };
+                there.insert(id);
+                let name = plain(records.name(id).unwrap_or_default());
+                if name.is_empty() {
+                    continue;
+                }
+                if kind == Kind::Clip {
+                    all.entry((track, name)).or_default().0.push(id);
+                } else if let Some((_, others)) = all.get_mut(&(track, name)) {
+                    others.push(id);
+                }
+            }
+        }
+        all.retain(|_, (_, others)| !others.is_empty());
+        Shared { names: all, there }
+    }
+
+    /// `Pads has a node Panes too. Where it could be either, say c12 for the clip and n5 for the node.` A line for each
+    /// track and name that's shared in `records` and wasn't here. Copies of a clip add none.
+    pub fn new_in(&self, records: &Records) -> Vec<String> {
+        let now = Shared::of(records);
+        let new = now.names.iter();
+        let new = new.filter(|(key, _)| !self.names.contains_key(*key));
+        let lines = new.filter_map(|(&(track, _), (clips, others))| {
+            let (&clip, &other) = clips.first().zip(others.first())?;
+            let what = match other.kind() {
+                Kind::Rack => "rack",
+                _ => "node",
+            };
+            // The one that was there already is what the track "has".
+            let was = |ids: &[Id]| ids.iter().copied().find(|id| self.there.contains(id));
+            let (has, id) = match (was(clips), was(others)) {
+                (Some(clip), None) => ("clip", clip),
+                _ => (what, other),
+            };
+            let say = match clips.len() {
+                1 => format!("{clip} for the clip and {other} for the {what}"),
+                _ => format!("{other} for the {what}, and a clip by its bar or id"),
+            };
+            let track = shown_name(records, track);
+            let name = shown_name(records, id);
+            Some(format!(
+                "{track} has a {has} {name} too. Where it could be either, say {say}."
+            ))
+        });
+        lines.collect()
     }
 }
 

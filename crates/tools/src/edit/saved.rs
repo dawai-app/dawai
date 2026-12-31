@@ -286,7 +286,10 @@ fn sources(reading: &Reading, track: Id) -> Vec<String> {
 fn where_to(reading: &Reading, fields: &Fields, name: &str) -> Result<Place, Refusal> {
     // Behind a device that's named with its track, there's nothing more to say.
     if let (None, Some(after)) = (maybe(fields, "to")?, maybe(fields, "after")?) {
-        let id = reading.names.find(after)?.id;
+        let id = reading
+            .names
+            .find_one_of(after, &[Kind::Node, Kind::Rack])?
+            .id;
         let track = track_of(reading.song, id).unwrap_or(id);
         return Ok(Place::After(node_after(reading, track, after)?));
     }

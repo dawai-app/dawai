@@ -27,7 +27,7 @@ pub fn launch(name: &str, records: &Records, names: &Names) -> Result<Action, Re
             id: row,
             part: None,
         },
-        None => names.find(name)?,
+        None => names.find_one_of(name, &[Kind::Clip])?,
     };
     let is_whole = thing.part.is_none();
     let id = thing.id;
