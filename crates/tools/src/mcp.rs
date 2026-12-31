@@ -240,6 +240,12 @@ impl Desk {
                     who,
                     is_accepted: false,
                 });
+                let only_drops = fields.contains_key("drop")
+                    && !fields.contains_key("steps")
+                    && !fields.contains_key("apply");
+                if let Some(editing) = editing.as_ref().filter(|_| only_drops) {
+                    self.agents.changes_nothing(&editing.who, editing.number);
+                }
                 let mut refused = None;
                 let done = self.tells(tool, fields, is_there, &mut refused);
                 if let Some(editing) = &mut editing {
