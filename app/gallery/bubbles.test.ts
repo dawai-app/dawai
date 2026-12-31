@@ -35,6 +35,9 @@ test("in Clips a pan’s value stands under it, clear of Mute and Solo", async (
   for (const size of [{ width: 1440, height: 900 }, { width: 1080, height: 600 }]) {
     await page.setViewportSize(size);
     await settled(page);
+    // Where the open panel takes the mixer's room, it's shut first.
+    if (await page.locator(".clips.gave").count()) await page.locator(".editor").getByRole("button", { name: "Hide" }).click();
+    await settled(page);
     const strip = page.locator(".clips .strip").first(), pan = strip.locator(".amount .slot"), bubble = strip.locator(".amount .bubble");
     await pan.hover();
     await bubble.waitFor();
