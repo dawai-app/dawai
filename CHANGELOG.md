@@ -2,6 +2,10 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-31
+
+- An agent's `hear` can give the whole mix's figures while listing only some tracks, such as the bass. ([#2170](https://github.com/dawai-app/dawai/pull/2170))
+
 ## 2026-12-30
 
 - An agent's `find` on a node says which unit `by` takes, so its first `connect` isn't refused. ([#2167](https://github.com/dawai-app/dawai/pull/2167))
