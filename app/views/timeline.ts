@@ -71,6 +71,8 @@ export abstract class Zooming extends Stretch {
   #playhead: number;
   #end = 0;
   #zoomed = false;
+  /** Zoomed only so that nothing moved under the pointer: once it ends where the view does again, it's all of it. */
+  #kept = false;
   /** While playing, the view turns a page when the playhead leaves it. */
   following: boolean;
   /** Something is being dragged along it: until it's let go, no page turns under the pointer. */
@@ -110,7 +112,7 @@ export abstract class Zooming extends Stretch {
 
   /** From its start to its end. */
   whole() {
-    this.#zoomed = false;
+    this.#zoomed = this.#kept = false;
     super.show(0, this.#end);
   }
 
@@ -125,8 +127,16 @@ export abstract class Zooming extends Stretch {
   }
 
   override show(from: number, to: number) {
+    this.#kept = false;
     this.#zoomed = true;
     super.show(from, to);
+  }
+
+  /** From here on it doesn't stretch or shrink to fit the end. */
+  protected keep() {
+    if (this.#zoomed) return;
+    this.#zoomed = this.#kept = true;
+    this.tell();
   }
 
   protected place(from: number, long: number) {
@@ -147,7 +157,7 @@ export abstract class Zooming extends Stretch {
   protected endAt(end: number) {
     if (end === this.#end) return;
     this.#end = end;
-    if (!this.#zoomed) this.whole();
+    if (!this.#zoomed || (this.#kept && end === this.view[1])) this.whole();
     this.tell();
   }
 }
@@ -203,14 +213,23 @@ export class Timeline extends Zooming {
 
   protected override barFrom(beat: number) { return startOf(this.#song, barAt(this.#song, beat)); }
 
+  /** A click on the bar numbers takes the playhead there. If that adds or takes bars at the end, the view stays. */
+  stay(there: number) {
+    if (this.#lastWith(there) !== this.#last) this.keep();
+  }
+
   #measure(playhead: number) {
+    this.#last = this.#lastWith(playhead);
+    this.endAt(startOf(this.#song, this.#last + 1));
+  }
+
+  #lastWith(playhead: number) {
     // The bars with music, or up to an end that's set or waits to be, whichever is later.
     const set = [this.#song.end, this.#song.endComing?.at].map((at) => (at === undefined ? 0 : barAt(this.#song, at - 0.001)));
     const usual = Math.max(0, this.#song.bars, ...set) + EMPTY, past = barAt(this.#song, playhead) - usual;
     // Bars that go round are always in it.
     const end = ends(this.#song), round = end ? barAt(this.#song, end) - 1 - usual : 0;
-    this.#last = usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));
-    this.endAt(startOf(this.#song, this.#last + 1));
+    return usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));
   }
 }
 

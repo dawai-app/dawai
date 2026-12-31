@@ -72,6 +72,19 @@ test("8 empty bars after the end, and 8 more each time the playhead reaches the 
   }
 });
 
+test("a click that adds or takes bars at the end leaves the view as it was", () => {
+  const line = new Timeline(song(20));
+  const click = (bar: number) => { line.stay((bar - 1) * 4); line.step((bar - 1) * 4, false); return [line.end, ...view(line), line.zoomed]; };
+  assert.deepEqual(click(5), [112, 0, 112, false], "nothing to keep");
+  assert.deepEqual(click(28), [144, 0, 112, true]);
+  assert.deepEqual(click(5), [112, 0, 112, false], "back to all of it");
+  line.step(27 * 4, true); // playing adds them, and they're all drawn
+  assert.deepEqual(view(line), [0, 144]);
+  assert.deepEqual(click(5), [112, 0, 144, true], "the bars aren't drawn wider");
+  line.whole();
+  assert.deepEqual(view(line), [0, 112]);
+});
+
 test("following turns a page at a time, from the bar the playhead is in", () => {
   const line = new Timeline(sevens, 0), pages: number[][] = [];
   line.show(0, 16);

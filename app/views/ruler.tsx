@@ -87,6 +87,7 @@ function Strip({ song, now, act, line, strip, covers, names }: { song: Song; now
       onClick={(e) => {
         if (e.detail > 1 || dragged.current) return; // the first of these may have been on the way back, which is gone now
         const there = startOf(song, Math.min(line.last, barAt(song, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))));
+        line.stay(there);
         act.seek(there);
         line.reveal(there); // zoomed in far, the bar may start before what's shown
       }}
