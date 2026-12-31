@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-31
 
+- A pan's value shows under the pan in Clips, arrow keys move a count knob one step at a time, and a notice no longer hides Master's row or blocks a drag. ([#2201](https://github.com/dawai-app/dawai/pull/2201))
 - A device's small picture is as wide as the device, an LFO's picture is neutral, and a row the keyboard goes to in the panel has a ground. ([#2200](https://github.com/dawai-app/dawai/pull/2200))
 - An agent's `hear` says once that a refused edit isn't in it, not on every `hear` for two minutes. ([#2197](https://github.com/dawai-app/dawai/pull/2197))
 - The keyboard's white edge shows only once Tab or an arrow key has moved it, so a mouse press takes it away. ([#2196](https://github.com/dawai-app/dawai/pull/2196))
