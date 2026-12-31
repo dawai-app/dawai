@@ -376,7 +376,9 @@ pub fn timing(all: &[OffTime]) -> String {
     if all.is_empty() {
         return String::new();
     }
-    let mut lines = "\n\nNotes that don't sound where they're written:".to_string();
+    let mut lines =
+        "\n\nNotes that don't sound where they're written (those at the same moment count as one):"
+            .to_string();
     for track in all.iter().take(OFF_TRACKS) {
         lines += &format!("\n{}: {}", track.name, off(track));
     }
@@ -745,7 +747,7 @@ mod tests {
         ];
         assert_eq!(
             timing(&all),
-            "\n\nNotes that don't sound where they're written:\n\
+            "\n\nNotes that don't sound where they're written (those at the same moment count as one):\n\
              Hats: 8 of 16 start 38 to 41 ms late, at 17|1, 17|1.5, 17|2 and 5 more\n\
              Snare: 2 of 4 make no sound, at 18|2 and 18|4\n\
              Bass: 1 of 8 starts 24 ms late, at 17|3, and for 3 it isn't clear\n\

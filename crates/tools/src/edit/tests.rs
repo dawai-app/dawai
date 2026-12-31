@@ -1022,6 +1022,20 @@ fn a_section_leaves_its_name_free_for_a_row() {
     assert!(no.contains("There's already a macro called Energy"), "{no}");
 }
 
+/// As the help for sections says (#2156). `Master` is the final mix's name, and a section may have a track's name.
+#[test]
+fn a_section_cant_be_called_main_but_can_be_called_master() {
+    let mut desk = desk();
+    let section = |name| json!([{"add": "section", "name": name, "at": "9|1"}]);
+    let no = desk.refuses(section("Main"));
+    assert!(
+        no.starts_with("\"Main\" already means the final mix in dawai. "),
+        "{no}"
+    );
+    let says = desk.does(section("Master"));
+    assert!(says.contains("Added the section Master"), "{says}");
+}
+
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.
 #[test]
 fn main_is_refused_while_something_else_is_called_that() {

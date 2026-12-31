@@ -963,10 +963,7 @@ fn every_hit_of_a_recording_that_begins_with_silence_is_late_by_as_much() {
     desk.song.loaded(vec![("late.wav", 48_000, sound)]);
 
     let said = desk.hears(json!({"what": ["kit"], "bars": "1-2"}));
-    let off = line(
-        said.split_once("where they're written:").expect(&said).1,
-        "Kit",
-    );
+    let off = line(said.split_once("count as one):").expect(&said).1, "Kit");
     assert_eq!(
         off,
         "Kit: 8 of 8 start 40 ms late, at 1|1, 1|2, 1|3 and 5 more"
