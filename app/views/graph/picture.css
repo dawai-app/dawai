@@ -1,5 +1,5 @@
 /* See picture.tsx. It takes a line of its own above the knobs, as wide as the device, and never widens it. */
-.node-picture > .device-picture { width: 0; min-width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
+.node-picture > .device-picture { display: block; width: 100%; height: 36px; margin-bottom: 4px; background: var(--well); border-radius: 3px; }
 .node.shut .node-picture > .device-picture { margin-bottom: 0; }
 .device-picture path { fill: none; stroke: var(--track, var(--ink)); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 /* What moves knobs is drawn in the neutral colour, also where the panel has the track's. */

@@ -93,8 +93,8 @@
 .node:is(.coming, .going):has(> button:hover) { background: var(--lifted); }
 .node > .button { justify-self: start; margin: -4px 0 6px 3px; }
 .node .wait .mark { width: 10px; height: 10px; }
-/* Outside the knobs' grid, whose one column is only as wide as a knob. */
-.node > .node-picture { grid-column: 1 / -1; display: grid; padding: 2px 6px 0; }
+/* Outside the knobs' grid, whose one column is only as wide as a knob. Nothing in it counts towards the device's width. */
+.node > .node-picture { grid-column: 1 / -1; contain: inline-size; padding: 2px 6px 0; }
 .node > .node-picture:last-child { padding-bottom: 8px; }
 .node > .node-picture:empty { display: none; }
 .node .knobs { display: grid; grid-template-columns: repeat(var(--cols, 3), auto); justify-content: start; gap: 2px; padding: 2px 6px 8px; }
