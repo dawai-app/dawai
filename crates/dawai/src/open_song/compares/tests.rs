@@ -2,7 +2,8 @@ use super::*;
 use crate::Moves;
 use serde_json::json;
 use song::{
-    AddNode, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft, Value, Who,
+    AddNode, AddSend, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft,
+    Value, Who,
 };
 
 type Set = &'static [(&'static str, f64)];
@@ -182,6 +183,86 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
     }
 }
 
+/// The track Old has a limiter in its rack, and the far louder Hum is sent into it. Both play. Gives the first.
+fn with_a_sent_track() -> (Song, Id) {
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let limits: Set = &[("ceiling", -20.0)];
+    let old = ("tone", -20.0);
+    let (track, _) = makes(&mut draft, "Old", old, &[("limiter", limits)]);
+    let (hum, _) = makes(&mut draft, "Hum", ("saw", 0.0), &[]);
+    plays(&mut draft, track);
+    plays(&mut draft, hum);
+    let send = AddSend {
+        from: hum,
+        to: track,
+        level: Some(0.0),
+        tap: None,
+        name: "Send".into(),
+    };
+    draft.send(send).unwrap();
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    (song, track)
+}
+
+/// A loud track that's sent into another goes through the limiter in the rack there. It's no louder once a saved rack takes that
+/// rack's place, and the new sound is still heard beside it.
+#[test]
+fn another_tracks_sound_is_no_louder_once_the_rack_it_went_through_is_replaced() {
+    let mut other = Song::new(translator::nodes());
+    let mut draft = other.draft();
+    let (_, rack) = makes(&mut draft, "New", ("tone", -10.0), &[]);
+    let (saved, _) = SavedRack::of(draft.records(), rack, None).unwrap();
+
+    let (song, track) = with_a_sent_track();
+    let mut open = OpenSong::new(song, Moves::Steps);
+
+    let saved = Arc::new(saved);
+    let mut compares = open.to_compare(1, &saved, track, &[]).unwrap();
+    // However slow this computer is.
+    compares.times = [Duration::from_secs(600); 2];
+    let instead = compares.compares(&[], &|| true).unwrap();
+    let one = BroughtRack {
+        number: 1,
+        rack: saved,
+        instead: Some(instead),
+    };
+    let (steps, new) = open.make_steps(|song| {
+        let mut draft = song.draft();
+        let added = link::add_saved(&mut draft, &one, Some(track));
+        let (new, _) = added.ok().expect("it's added");
+        (draft.done().0, new)
+    });
+    let was = open.stage.song().records().clone();
+    let is = was.clone().with(steps).unwrap();
+    let rack = |on_it: bool| {
+        let mut all = was.of(Kind::Rack);
+        let found = all.find(|(_, rack)| (rack.owner() == Some(track)) == on_it);
+        found.unwrap().0
+    };
+    let (old_rack, its_rack) = (rack(true), rack(false));
+    // Each song as it is, with only the sound of the other track, and with only the track's own.
+    let without = |song: &Records, rack: Id| {
+        let all = song.naming_of(rack, Kind::Node);
+        let sources = all.filter(|id| {
+            let is = song.value(*id, "is");
+            is.as_ref().and_then(Value::text) == Some("notes")
+        });
+        let off = sources.map(|id| Step::set(id, "on", false)).collect();
+        song.clone().with(off).unwrap()
+    };
+    let hears = |song: &Records| loud(&open, song, track, true);
+    let whole = [hears(&was), hears(&is)];
+    let others = [hears(&without(&was, old_rack)), hears(&without(&is, new))];
+    let own = [&was, &is].map(|song| hears(&without(song, its_rack)));
+    println!("LUFS before and after: all {whole:?}, the other track {others:?}, its own {own:?}");
+    println!("turned down by {:?} dB", instead.lower);
+    assert!((others[1] - others[0]).abs() < 0.1, "{others:?}");
+    assert!(whole[1] <= whole[0] + 6.1, "{whole:?}");
+    assert!((own[0] - 6.0..=own[0] + 1.05).contains(&own[1]), "{own:?}");
+}
+
 /// What's left out to save time isn't missed: a kick that ducks the bass still does.
 #[test]
 fn a_track_sounds_the_same_without_those_that_make_no_difference() {
@@ -346,10 +427,13 @@ fn asks(
     tool(&mut call).unwrap_or_else(|no| panic!("{no}"))
 }
 
-/// An agent goes the same way as the window. What it hears first is what the edit's earlier steps leave there.
-#[test]
-fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
-    let at = std::env::temp_dir().join(format!("agents-racks-{}", std::process::id()));
+/// A folder of its own for dawai, with this as the saved rack Loud.
+fn saves(
+    name: &str,
+    source: (&str, f64),
+    effects: &[(&str, Set)],
+) -> (crate::racks::Racks, std::path::PathBuf) {
+    let at = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at); // from a test that was stopped
     std::fs::create_dir(&at).unwrap();
     let folder = crate::folder::open(&at.join("own")).unwrap();
@@ -358,11 +442,17 @@ fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
     told.recv().unwrap();
     let mut other = Song::new(translator::nodes());
     let mut draft = other.draft();
-    let pushes: Set = &[("push", 24.0)];
-    let (_, rack) = makes(&mut draft, "Loud", ("saw", 0.0), &[("limiter", pushes)]);
+    let (_, rack) = makes(&mut draft, "Loud", source, effects);
     let to_save = crate::racks::RackToSave::new(draft.records(), None, rack, None).unwrap();
     racks.save(to_save).unwrap();
+    (racks, at)
+}
 
+/// An agent goes the same way as the window. What it hears first is what the edit's earlier steps leave there.
+#[test]
+fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
+    let pushes: Set = &[("push", 24.0)];
+    let (racks, at) = saves("agents-racks", ("saw", 0.0), &[("limiter", pushes)]);
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
     let (track, _) = makes(&mut draft, "Old", ("tone", -10.0), &[]);
@@ -410,5 +500,44 @@ fn what_an_agent_puts_in_the_place_of_a_sound_is_no_louder_either() {
         says.contains("dB lower, so it comes in no louder"),
         "{says}"
     );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// A loud track is sent into one whose limiter holds it. An agent puts a saved rack in that one's place, twice, and is told what
+/// stays. One undo each brings it all back.
+#[test]
+fn what_another_track_goes_through_stays_once_and_an_agent_is_told() {
+    let (racks, at) = saves("agents-racks-sent", ("tone", -10.0), &[]);
+    let (song, track) = with_a_sent_track();
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let all = |open: &OpenSong| -> Vec<_> {
+        let all = open.stage.song().records().iter();
+        all.map(|(id, one)| (id, one.clone())).collect()
+    };
+    let first = all(&open);
+    let old = loud(&open, &open.stage.song().records().clone(), track, true);
+    let swaps = json!({"steps": [{"swap": "old", "saved": "Loud"}]});
+    let tells = "limiter stays, because sound from another track goes through it";
+    for nth in 0..2 {
+        let says = asks(&mut open, tools::edit, swaps.clone());
+        println!("{says}");
+        assert_eq!(says.contains(tells), nth == 0, "{says}");
+        let song = open.stage.song().records().clone();
+        let limiters = song.of(Kind::Node).filter(|(_, node)| {
+            let is = node.get("is").and_then(Value::text);
+            is == Some("limiter") && node.owner() == Some(track)
+        });
+        assert_eq!(limiters.count(), 1);
+        let new = loud(&open, &song, track, true);
+        assert!(new <= old + 6.1, "{old} and then {new}");
+    }
+    for _ in 0..2 {
+        asks(&mut open, tools::undo, json!({}));
+    }
+    assert!(all(&open) == first);
     let _ = std::fs::remove_dir_all(&at);
 }

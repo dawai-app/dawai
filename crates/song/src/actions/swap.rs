@@ -47,6 +47,8 @@ pub struct Went {
     pub effects: Vec<Id>,
     /// Those that moved something, and only things that went.
     pub controls: Vec<Id>,
+    /// The effects that stayed of the racks that would have gone whole: another track's sound goes through them.
+    pub stayed: Vec<Id>,
 }
 
 /// Something of a node that was swapped, and that the new one has no place for. Or a cable of one that was moved into a box or out
@@ -92,6 +94,54 @@ fn in_words(role: Role) -> &'static str {
     }
 }
 
+/// Where sound from other tracks gets in: the nodes it goes straight into, and the track's own way in.
+fn arrivals(records: &Records, flow: &Flow, track: Id) -> Vec<Id> {
+    let is_from_elsewhere = |cable: &Record| {
+        let from = cable.get("from").and_then(Value::id);
+        from.is_some_and(|from| {
+            from != track && records.get(from).and_then(Record::owner) != Some(track)
+        })
+    };
+    let mut arrives: Vec<Id> = flow.nodes().collect();
+    arrives.retain(|id| {
+        flow.coming_into(*id)
+            .any(|(_, cable)| is_from_elsewhere(cable))
+    });
+    arrives.extend(
+        records
+            .own_node(track, Part::In)
+            .filter(|_| flow.comes_in()),
+    );
+    arrives
+}
+
+/// Those of `all`, which are on this track, that sound from another track goes through. Without them it could suddenly be
+/// louder, such as without a limiter. And the controls among `all` that move one of those.
+fn for_others(records: &Records, track: Id, all: &[Id]) -> (Vec<Id>, Vec<Id>) {
+    let flow = Flow::new(records, track);
+    let arrives = arrivals(records, &flow, track);
+    let is = |id: Id, is: Role| flow.info(id).is_some_and(|info| role(info) == is);
+    let effects = all.iter().copied().filter(|id| {
+        let gets_there = |from: &Id| from == id || flow.reaches(*from, *id, None);
+        is(*id, Role::Effect) && arrives.iter().any(gets_there)
+    });
+    let effects: Vec<Id> = effects.collect();
+    let mut controls: Vec<Id> = vec![];
+    loop {
+        let more = all.iter().copied().find(|id| {
+            let mut moves = records
+                .cables_from(*id)
+                .filter_map(|(_, cable)| cable.get("to")?.id());
+            is(*id, Role::Control)
+                && !controls.contains(id)
+                && moves.any(|to| effects.contains(&to) || controls.contains(&to))
+        });
+        let Some(more) = more else { break };
+        controls.push(more);
+    }
+    (effects, controls)
+}
+
 /// What makes the sound of a track, and what's only there for that.
 struct Instrument {
     sources: Vec<Id>,
@@ -114,22 +164,7 @@ impl Instrument {
         if heard.is_empty() {
             heard = sources.clone();
         }
-        let is_from_elsewhere = |cable: &Record| {
-            let from = cable.get("from").and_then(Value::id);
-            from.is_some_and(|from| {
-                from != track && record(from).and_then(Record::owner) != Some(track)
-            })
-        };
-        let mut arrives: Vec<Id> = flow.nodes().collect();
-        arrives.retain(|id| {
-            flow.coming_into(*id)
-                .any(|(_, cable)| is_from_elsewhere(cable))
-        });
-        arrives.extend(
-            records
-                .own_node(track, Part::In)
-                .filter(|_| flow.comes_in()),
-        );
+        let arrives = arrivals(records, &flow, track);
         let goes_too = |id: &Id| {
             let through = |source: &Id| flow.reaches(*source, *id, None);
             let is_effect = flow
@@ -454,6 +489,8 @@ impl SongDraft<'_> {
     }
 
     /// The same, and every rack with some of the old sound in it goes with all that's in it. So `add` can bring a rack of its own.
+    /// Only what sound from another track goes through stays there, with the controls that move it. The new sound doesn't go
+    /// through that: it goes where the old racks led.
     pub fn replace_sound_and_racks<T, E: From<Refusal>>(
         &mut self,
         track: Id,
@@ -479,12 +516,21 @@ impl SongDraft<'_> {
                     in_racks.extend(in_rack(records, rack)?);
                 }
             }
+            // As if the racks went whole, which also says where the new sound goes.
+            let mut old = Instrument::of(draft.records(), track, &in_racks);
+            let (kept, moves_it) = for_others(draft.records(), track, &in_racks);
+            if !kept.is_empty() {
+                in_racks.retain(|id| !kept.contains(id) && !moves_it.contains(id));
+                let into = old.into;
+                old = Instrument::of(draft.records(), track, &in_racks);
+                old.into = into;
+            }
             let Instrument {
                 sources,
                 effects,
                 controls,
                 into,
-            } = Instrument::of(draft.records(), track, &in_racks);
+            } = old;
             let rack_of = |id: &Id| rules::rack_of(draft.records(), *id);
             let went = sources.iter().chain(&effects).chain(&controls);
             let mut racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
@@ -495,7 +541,6 @@ impl SongDraft<'_> {
                 draft.step(Step::Remove(*id))?;
             }
             if and_racks {
-                // Sound from other tracks can go through the rest of a rack, and still has to get on.
                 for id in in_racks {
                     if draft.records().get(id).is_some() {
                         draft.take_out(id)?;
@@ -519,6 +564,7 @@ impl SongDraft<'_> {
                 sources,
                 effects,
                 controls,
+                stayed: kept,
             };
             Ok((made, went))
         })

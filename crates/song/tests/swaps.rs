@@ -530,6 +530,63 @@ fn a_sound_of_several_nodes_goes_where_the_old_one_went() {
     }
 }
 
+/// A rack goes with the old sound, but what another track's sound goes through stays in it, with what moves that. Then it isn't
+/// suddenly louder, such as without a limiter. The new sound goes past it, and a second one changes nothing more there.
+#[test]
+fn what_another_track_goes_through_stays_of_a_rack() {
+    let racked = |sends: bool| {
+        let mut desk = Desk::new(nodes());
+        let track = desk.track("Bass");
+        let hum = desk.adds(Place::In(track), "hum", "Hum");
+        let dirt = desk.adds(Place::In(track), "wide", "Dirt");
+        let own = desk.adds(Place::After(hum), "wide", "Own");
+        let [turn, idle] = ["Turn", "Idle"].map(|name| desk.adds(Place::In(track), "turn", name));
+        moves(&mut desk, turn, dirt, "cut");
+        moves(&mut desk, idle, own, "cut");
+        let all = [hum, own, dirt, turn, idle];
+        let (rack, _) = desk.does(|draft| draft.group(&all, "Old"));
+        desk.adds(Place::In(track), "wide", "Last");
+        let pad = desk.track("Pad");
+        if sends {
+            send(&mut desk, pad, track);
+        }
+        (desk, track, rack, all)
+    };
+    let puts = |desk: &mut Desk, track, name: &str| {
+        let add = |draft: &mut SongDraft| draft.add_node(node(Place::In(track), "hum", name));
+        desk.does(|draft| draft.replace_sound_and_racks(track, add))
+            .0
+    };
+    let (mut desk, track, rack, [hum, own, dirt, turn, idle]) = racked(true);
+    let arrives = desk.song.records().own_node(track, Part::In).unwrap();
+    let before = desk.ways(arrives);
+    assert!(before[0].contains(" > Dirt > Last > "), "{before:?}");
+    for name in ["New", "Newer"] {
+        let (new, went) = puts(&mut desk, track, name);
+        let stayed = if name == "New" { vec![dirt] } else { vec![] };
+        assert_eq!(went.stayed, stayed, "{name}");
+        let records = desk.song.records();
+        for gone in [hum, own, idle] {
+            assert!(records.get(gone).is_none(), "{gone}");
+        }
+        for stays in [dirt, turn] {
+            assert_eq!(records.value(stays, "rack"), Some(rack.into()), "{stays}");
+        }
+        assert_eq!(desk.ways(arrives), before);
+        let ways = desk.ways(new.node);
+        let start = format!("{name} > Last > ");
+        assert!(ways.len() == 1 && ways[0].starts_with(&start), "{ways:?}");
+    }
+
+    // With nobody sending in, all of it goes.
+    let (mut desk, track, rack, all) = racked(false);
+    let (_, went) = puts(&mut desk, track, "New");
+    assert_eq!(went.stayed, []);
+    let records = desk.song.records();
+    assert!(all.iter().all(|id| records.get(*id).is_none()));
+    assert!(records.get(rack).is_none());
+}
+
 /// Whoever adds can have reasons of its own not to, once the old sound is gone already.
 #[test]
 fn a_sound_that_is_not_added_after_all_leaves_the_old_one() {

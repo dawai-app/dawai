@@ -74,6 +74,14 @@ pub fn idle_but(records: &Records, tracks: &[Id]) -> Vec<Id> {
     all.filter(|track| !found.contains(track)).collect()
 }
 
+/// The cables that bring sound from other tracks to this one. Not those that only trigger or move something there.
+pub fn sound_into(records: &Records, track: Id) -> Vec<Id> {
+    let all = records.of(Kind::Cable);
+    let ways = all.filter_map(|(id, cable)| between_tracks(records, id, cable));
+    let ways = ways.filter(|way| way.is_sound && way.to == track);
+    ways.map(|way| way.cable).collect()
+}
+
 /// Where sound goes from track to track, seen from some of them.
 struct Walk {
     sound: Vec<Way>,
