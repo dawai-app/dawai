@@ -2,6 +2,11 @@
 
 What's new in dawai, newest first.
 
+## 2027-01-01
+
+- A value that isn't moving shows fewer decimals, such as "−19.4 dB" rather than "−19.41 dB", in the window. ([#2208](https://github.com/dawai-app/dawai/pull/2208))
+- Swapping a device no longer sends a number meant for the new device to the old one, which could make a setting suddenly loud. ([#2212](https://github.com/dawai-app/dawai/pull/2212))
+
 ## 2026-12-31
 
 - A pan's value shows under the pan in Clips, arrow keys move a count knob one step at a time, and a notice no longer hides Master's row or blocks a drag. ([#2201](https://github.com/dawai-app/dawai/pull/2201))
