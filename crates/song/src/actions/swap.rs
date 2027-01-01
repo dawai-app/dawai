@@ -149,6 +149,29 @@ fn for_others(records: &Records, track: Id, all: &[Id]) -> (Vec<Id>, Vec<Id>) {
     (effects.collect(), controls)
 }
 
+/// The controls on the track that stay and are triggered by something that goes, or by what's in it, each with that input. They
+/// hear the new sound instead: a Follow that holds something down would let go of it otherwise.
+fn listens_to(records: &Records, track: Id, gone: &BTreeSet<Id>) -> Vec<(Id, &'static str)> {
+    let flow = Flow::new(records, track);
+    let goes = |id: Id| {
+        let owner = records.get(id).and_then(Record::owner);
+        gone.contains(&id) || owner.is_some_and(|owner| gone.contains(&owner))
+    };
+    let all = flow.nodes().filter_map(|id| {
+        let info = flow.info(id).filter(|info| role(info) == Role::Control)?;
+        let trigger = info.trigger()?;
+        let mut cables = records.naming_of(id, Kind::Cable);
+        let is_heard = cables.any(|cable| {
+            let end = |field| records.get(cable).and_then(|cable| cable.get(field));
+            end("to").and_then(Value::id) == Some(id)
+                && end("into").and_then(Value::text) == Some(trigger)
+                && end("from").and_then(Value::id).is_some_and(goes)
+        });
+        (!goes(id) && is_heard).then_some((id, trigger))
+    });
+    all.collect()
+}
+
 /// What makes the sound of a track, and what's only there for that.
 struct Instrument {
     sources: Vec<Id>,
@@ -538,6 +561,9 @@ impl SongDraft<'_> {
                 controls,
                 into,
             } = old;
+            let gone = sources.iter().chain(&effects).chain(&controls);
+            let gone: BTreeSet<Id> = gone.chain(&in_racks).copied().collect();
+            let listens = listens_to(draft.records(), track, &gone);
             let rack_of = |id: &Id| rules::rack_of(draft.records(), *id);
             let went = sources.iter().chain(&effects).chain(&controls);
             let mut racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
@@ -561,6 +587,7 @@ impl SongDraft<'_> {
             let stayed: BTreeSet<Id> = Flow::new(draft.records(), track).nodes().collect();
             let made = add(draft)?;
             draft.send_into(track, &stayed, &into)?;
+            draft.is_heard_by(track, &stayed, &listens)?;
             if let Some(rack) = rack {
                 draft.put_what_came_in(rack, track, &stayed)?;
             }
@@ -575,6 +602,34 @@ impl SongDraft<'_> {
             };
             Ok((made, went))
         })
+    }
+
+    /// Whatever came gives its sound to these triggers too.
+    fn is_heard_by(
+        &mut self,
+        track: Id,
+        stayed: &BTreeSet<Id>,
+        listens: &[(Id, &'static str)],
+    ) -> Result<(), Refusal> {
+        let flow = Flow::new(self.records(), track);
+        let new = flow.nodes().filter(|id| !stayed.contains(id));
+        let heads = new.filter(|id| {
+            let mut next = flow.next(*id);
+            next.any(|(_, to)| to == track || stayed.contains(&to))
+        });
+        for head in heads.collect::<Vec<Id>>() {
+            for (to, into) in listens {
+                let cable = self.new_id(Kind::Cable);
+                let ends = [("from", Value::Id(head)), ("to", (*to).into())];
+                let into = [("into", Value::from(*into))];
+                self.step(Step::make(cable, ends.into_iter().chain(into)))?;
+                // Then it's lost, which the outcome tells.
+                if !self.fits(cable) {
+                    self.step(Step::Remove(cable))?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Where new nodes were joined by themselves is right for a track that had nothing. Here it's known where the sound goes.

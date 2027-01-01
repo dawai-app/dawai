@@ -73,6 +73,10 @@ fn nodes() -> Arc<Nodes> {
         control("turn", false),
         control("swell", true),
         NodeInfo {
+            inputs: vec!["trigger"],
+            ..control("ear", false)
+        },
+        NodeInfo {
             only_sends_on: true,
             ..effect(
                 "feed",
@@ -607,19 +611,27 @@ fn what_moves_another_track_stays_of_a_rack() {
     moves(&mut desk, round, between, "depth");
     moves(&mut desk, idle, own, "cut");
     let (rack, _) = desk.does(|draft| draft.group(&[hum, own], "Old"));
-    for id in [straight, round] {
+    // One that hears the old sound hears the new one. What it does to another track goes on.
+    let ear = desk.adds(Place::In(track), "ear", "Ear");
+    moves(&mut desk, ear, far, "cut");
+    sound(&mut desk, hum, ear, "trigger");
+    for id in [straight, round, ear] {
         desk.does(|draft| draft.step(Step::set(id, "rack", rack)));
     }
     let add = |draft: &mut SongDraft| draft.add_node(node(Place::In(track), "hum", "New"));
-    let (_, went) = desk
-        .does(|draft| draft.replace_sound_and_racks(track, add))
-        .0;
+    let ((new, went), outcome) = desk.does(|draft| draft.replace_sound_and_racks(track, add));
     assert_eq!(went.stayed, [], "no effect stays");
+    assert_eq!(outcome.lost_trigger, []);
     let records = desk.song.records();
     for gone in [hum, own, idle] {
         assert!(records.get(gone).is_none(), "{gone}");
     }
-    for stays in [straight, round] {
+    let heard = records.cables_from(new.node).filter(|(_, cable)| {
+        cable.get("to") == Some(&ear.into())
+            && cable.get("into").and_then(Value::text) == Some("trigger")
+    });
+    assert_eq!(heard.count(), 1);
+    for stays in [straight, round, ear] {
         assert_eq!(records.value(stays, "rack"), Some(rack.into()), "{stays}");
         assert_eq!(records.cables_from(stays).count(), 1, "{stays}");
     }

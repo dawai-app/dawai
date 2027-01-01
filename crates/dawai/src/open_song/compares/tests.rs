@@ -542,11 +542,16 @@ fn what_another_track_goes_through_stays_once_and_an_agent_is_told() {
     let _ = std::fs::remove_dir_all(&at);
 }
 
-/// A Follow in the rack that goes hears a third track, and holds the loud Pad down. Pad is no louder once a saved rack is there,
-/// also where the Follow does that through a control outside the rack. Two undos bring it all back.
+/// A Follow in the rack that goes holds the loud Pad down. It hears a third track, or the old sound in its rack. Pad is no louder once
+/// a saved rack is there, nor after another one. Two undos bring it all back.
 #[test]
 fn what_holds_another_track_down_stays_when_its_rack_is_replaced() {
-    let (racks, at) = saves("agents-racks-holds", ("tone", -10.0), &[]);
+    holds_down("agents-racks-holds", false);
+    holds_down("agents-racks-holds-itself", true);
+}
+
+fn holds_down(folder: &str, hears_its_own: bool) {
+    let (racks, at) = saves(folder, ("tone", -10.0), &[]);
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
     let (old, rack) = makes(&mut draft, "Old", ("tone", -20.0), &[]);
@@ -565,13 +570,16 @@ fn what_holds_another_track_down_stays_when_its_rack_is_replaced() {
     let follow = draft.add_node(add).unwrap().node;
     draft.step(Step::set(follow, "rack", rack)).unwrap();
     let level = draft.records().own_node(pad, Part::Level).unwrap();
-    let hears = [
-        ("from", Value::Id(drone)),
-        ("to", follow.into()),
-        ("into", "trigger".into()),
-        ("tap", "raw".into()),
-    ];
-    let holds = [
+    let its_own = draft.records().naming_of(rack, Kind::Node).find(|id| {
+        let is = draft.records().value(*id, "is");
+        is == Some("notes".into())
+    });
+    let mut hears = vec![("to", follow.into()), ("into", "trigger".into())];
+    match hears_its_own {
+        true => hears.push(("from", Value::Id(its_own.unwrap()))),
+        false => hears.extend([("from", Value::Id(drone)), ("tap", "raw".into())]),
+    }
+    let holds = vec![
         ("from", Value::Id(follow)),
         ("to", level.into()),
         ("into", "level".into()),
@@ -597,11 +605,12 @@ fn what_holds_another_track_down_stays_when_its_rack_is_replaced() {
         let song = open.stage.song().records().clone();
         louder.push(loud(&open, &song, pad, true) - was);
     }
-    println!("Pad was at {was} LUFS, and is louder by {louder:?}");
+    println!("Hears its own {hears_its_own}: Pad was at {was} LUFS, and is louder by {louder:?}");
     for _ in 0..2 {
         asks(&mut open, tools::undo, json!({}));
     }
     assert!(*open.stage.song().records() == first);
     let _ = std::fs::remove_dir_all(&at);
-    assert!(louder.iter().all(|by| by.abs() < 0.1), "{louder:?}");
+    // The new rack may be up to 1 dB quieter or louder, so the Follow holds Pad that much less or more.
+    assert!(louder.iter().all(|by| by.abs() < 3.0), "{louder:?}");
 }

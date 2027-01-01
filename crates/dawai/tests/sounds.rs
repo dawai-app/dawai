@@ -1848,6 +1848,7 @@ fn one_that_only_a_cable_lifts_is_no_louder_as_another() {
         ("metal_noise", "kick"),
         ("kick", "saw"),
         ("saw", "pluck"),
+        ("noise", "metal_noise"),
     ];
     for (old, new) in pairs {
         let mut open = empty();
@@ -1867,6 +1868,10 @@ fn one_that_only_a_cable_lifts_is_no_louder_as_another() {
         let mut numbers = vec![number];
         for is in [old, new, old, new] {
             numbers.push(swaps(&mut open, node, is));
+            if is == old {
+                let (back, _) = loud_and_peak(&mut open, track, 60);
+                assert!((back - was).abs() < 1.0, "{old} again: {was}, then {back}");
+            }
         }
         let (again, _) = loud_and_peak(&mut open, track, 60);
         let more = levels_on(&open, track);

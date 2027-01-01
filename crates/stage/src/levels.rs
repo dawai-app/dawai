@@ -96,6 +96,10 @@ const HOW_LOUD: [(&str, f64); 7] = [
     ("noise", 0.4),
 ];
 
+/// The settings of effects that make a sound quieter by as many dB as they're below their start. They act on all of it. A Drive's
+/// level starts at -9 dB because its `amount` starts at 12: with less of that, it's quieter too. That's rather too much than too little.
+const QUIETER: [(&str, &str); 3] = [("level", "level"), ("drive", "level"), ("drive", "amount")];
+
 fn how_loud(is: &str) -> Option<f64> {
     let mut all = HOW_LOUD.iter();
     all.find(|(id, _)| *id == is).map(|(_, over)| *over)
@@ -114,7 +118,11 @@ fn level_of(records: &Records, is: &str) -> Option<(f64, f64, f64)> {
 
 /// The points of all curves on its level, also of those in clips.
 fn points_of_level(records: &Records, node: Id) -> Vec<(Id, f64)> {
-    let points = points_of(records, node, "level").into_iter();
+    numbers_of(records, node, "level")
+}
+
+fn numbers_of(records: &Records, node: Id, setting: &str) -> Vec<(Id, f64)> {
+    let points = points_of(records, node, setting).into_iter();
     let numbers = points.filter_map(|(point, value)| Some((point, value.number()?)));
     numbers.collect()
 }
@@ -331,11 +339,15 @@ fn gives_sound(records: &Records, id: Id) -> bool {
 
 /// The highest this node's `level` gets, with its curves and with all that lifts it. It can be past the top of its range.
 fn highest(records: &Records, id: Id, start: f64) -> f64 {
-    let set = records.value(id, "set.level");
-    let set = set.and_then(|level| level.number()).unwrap_or(start);
-    let points = points_of_level(records, id).into_iter();
+    highest_of(records, id, "level", start)
+}
+
+fn highest_of(records: &Records, id: Id, setting: &str, start: f64) -> f64 {
+    let set = records.value(id, &format!("set.{setting}"));
+    let set = set.and_then(|set| set.number()).unwrap_or(start);
+    let points = numbers_of(records, id, setting).into_iter();
     let highest = points.map(|(_, value)| value).fold(set, f64::max);
-    let cables = cables_to_level(records, id).into_iter();
+    let cables = cables_to(records, id, setting).into_iter();
     let lifts = cables.map(|(cable, amount)| lifts(records, cable, amount));
     highest + lifts.sum::<f64>()
 }
@@ -416,34 +428,36 @@ fn lifted_less(records: &Records, id: Id, by: f64) -> Vec<Step> {
     steps
 }
 
-/// By how many dB the effects in its box make this source quieter, as far as their own `level` says: that's how far it's below
-/// where it starts. What a Filter takes away isn't known. Nothing if one of them lets no sound through.
+/// By how many dB the effects in its box make this source quieter, as far as [`QUIETER`] says. What a Filter takes away isn't known.
+/// Nothing if one of them lets no sound through.
 fn held_back(records: &Records, source: Id) -> Option<f64> {
     let mut by = 0.0;
     for id in song::goes_through_in_its_box(records, source) {
-        let info = is(records, id).and_then(|is| records.nodes().get(&is));
-        let Some(level) = info.and_then(|info| info.setting("level")) else {
-            continue;
-        };
-        let start = level.start.as_ref().and_then(Value::number);
-        let (Some(start), Hold::Number { low, .. }) = (start, &level.holds) else {
-            continue;
-        };
-        let highest = highest(records, id, start);
-        if highest <= *low {
-            return None;
+        let its = is(records, id)?;
+        for (_, setting) in QUIETER.iter().filter(|(is, _)| *is == its) {
+            let setting = records.nodes().get(&its)?.setting(setting)?;
+            let start = setting.start.as_ref()?.number()?;
+            let highest = highest_of(records, id, setting.id, start);
+            let is_least = matches!(setting.holds, Hold::Number { low, .. } if highest <= low);
+            if is_least && setting.id == "level" {
+                return None;
+            }
+            by += (start - highest).max(0.0);
         }
-        by += (start - highest).max(0.0);
     }
     Some(by)
 }
 
 /// The cables that move this source's level, and by how much.
 fn cables_to_level(records: &Records, node: Id) -> Vec<(Id, f64)> {
+    cables_to(records, node, "level")
+}
+
+fn cables_to(records: &Records, node: Id, setting: &str) -> Vec<(Id, f64)> {
     let cables = records.naming_of(node, Kind::Cable);
     let to_level = cables.filter_map(|id| {
         let cable = records.get(id)?;
-        let here = cable.get("to")?.id()? == node && cable.get("into")?.text()? == "level";
+        let here = cable.get("to")?.id()? == node && cable.get("into")?.text()? == setting;
         let amount = cable.get("amount")?.number()?;
         here.then_some((id, amount))
     });
