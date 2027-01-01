@@ -255,11 +255,11 @@ fn another_tracks_sound_is_no_louder_once_the_rack_it_went_through_is_replaced()
     let hears = |song: &Records| loud(&open, song, track, true);
     let whole = [hears(&was), hears(&is)];
     let others = [hears(&without(&was, old_rack)), hears(&without(&is, new))];
-    let own = [&was, &is].map(|song| hears(&without(song, its_rack)));
-    println!("LUFS before and after: all {whole:?}, the other track {others:?}, its own {own:?}");
-    println!("turned down by {:?} dB", instead.lower);
+    println!("LUFS before and after: all {whole:?}, the other track {others:?}");
     assert!((others[1] - others[0]).abs() < 0.1, "{others:?}");
     assert!(whole[1] <= whole[0] + 6.1, "{whole:?}");
+    let own = [&was, &is].map(|song| hears(&without(song, its_rack)));
+    println!("its own {own:?}, turned down by {:?} dB", instead.lower);
     assert!((own[0] - 6.0..=own[0] + 1.05).contains(&own[1]), "{own:?}");
 }
 
