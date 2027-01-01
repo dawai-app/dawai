@@ -7,7 +7,7 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { TEMPO_SCALE, type AmountScale, amountInFull, amountPlace, amountWords, asNumber, atPlace, inFull, moving as words, noteNames, panWords, place, readStanding, roundOf, written } from "./units.ts";
+import { TEMPO_SCALE, type AmountScale, amountInFull, amountPlace, amountWords, asNumber, atPlace, inFull, isPan, moving as words, noteNames, panWords, place, readStanding, roundOf, written } from "./units.ts";
 
 /** What a change that waits will set: a number, or a switch's or a choice's own value. */
 export interface WillSet { change: number; to?: number | boolean | string }
@@ -731,7 +731,7 @@ export class Shown {
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
     // A count over a short range: a hundredth of the way would round back to where it was. It still reads as a number with a range.
     const wide = s.unit === "count" ? (s.high ?? 0) - (s.low ?? 0) : 0, steps = wide < 50 ? wide : 0;
-    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s, inFull(s, x, this.#names));
+    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s, isPan(s) ? undefined : inFull(s, x, this.#names)); // a pan opens in its words, which have its side
     const start = asNumber(s, s.start), round = roundOf(s);
     return { ...(round && { round }), value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(steps && { steps }), ...(read && { read }) };
   }
@@ -860,10 +860,10 @@ export class Shown {
 const readers = new WeakMap<SettingInfo, Map<string, Reads>>();
 /** What typed words stand for on a setting, and `opens`, what the typing box starts with. The same function each time for
  *  both, so a song that's as it was compares as that. */
-export function reader(s: SettingInfo, opens: string) {
-  let all = readers.get(s), read = all?.get(opens);
+export function reader(s: SettingInfo, opens?: string) {
+  let all = readers.get(s), read = all?.get(opens ?? "");
   if (!all) readers.set(s, (all = new Map()));
-  if (!read) all.set(opens, (read = Object.assign((text: string, stands: string) => {
+  if (!read) all.set(opens ?? "", (read = Object.assign((text: string, stands: string) => {
     const is = readStanding(s, text, stands);
     return "wrong" in is ? is : { at: place(s, is.value), exact: is.value };
   }, { opens })));
