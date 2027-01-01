@@ -410,12 +410,41 @@ fn heard_by(desk: &Desk, node: Id) -> Vec<String> {
     all
 }
 
+/// What comes can be moved by the very thing that would hear it. That isn't joined, and only if nothing else is, it's told as lost.
+#[test]
+fn a_trigger_that_would_go_round_is_left_out() {
+    for (new, by, lost) in [
+        (vec!["Low"], vec![], true),
+        (vec!["Low", "High"], vec!["High"], false),
+    ] {
+        let mut desk = Desk::new(nodes());
+        let drums = desk.track("Drums");
+        let old = desk.adds(Place::In(drums), "hum", "Kick");
+        let pad = desk.track("Pad");
+        let ear = desk.adds(Place::In(pad), "ear", "Ear");
+        sound(&mut desk, old, ear, "trigger");
+        let add = |draft: &mut SongDraft| {
+            let mut made = vec![];
+            for name in &new {
+                made.push(draft.add_node(node(Place::In(drums), "hum", name))?.node);
+            }
+            let cable = draft.new_id(Kind::Cable);
+            let ends = [("from", Value::Id(ear)), ("to", made[0].into())];
+            let how = [("into", Value::from("tune")), ("amount", 1.0.into())];
+            draft.step(Step::make(cable, ends.into_iter().chain(how)))
+        };
+        let (_, outcome) = desk.does(|draft| draft.replace_sound(drums, add));
+        assert_eq!(heard_by(&desk, ear), by);
+        assert_eq!(outcome.lost_trigger, if lost { vec![ear] } else { vec![] });
+    }
+}
+
 /// One that heard only the Kick of a kit hears the next kit's Kick, and not its hats. Without one it hears all of the new sound,
 /// and so does one that heard all of the old sound.
 #[test]
 fn what_heard_one_of_several_hears_its_namesake() {
     for (new, by_one) in [
-        (["Kick", "Clap"], vec!["Kick"]),
+        (["kick", "Clap"], vec!["kick"]),
         (["Boom", "Clap"], vec!["Boom", "Clap"]),
     ] {
         let mut desk = Desk::new(nodes());
@@ -439,6 +468,13 @@ fn what_heard_one_of_several_hears_its_namesake() {
         };
         let (_, outcome) = desk.does(|draft| draft.replace_sound(drums, add));
         assert_eq!(outcome.lost_trigger, []);
+        let told = outcome.hears_all.iter().map(|now| (now.node, now.track));
+        let changed = match by_one.len() {
+            1 => vec![],
+            _ => vec![(one, drums), (own, drums)],
+        };
+        assert_eq!(told.collect::<Vec<_>>(), changed);
+        assert!(outcome.hears_all.iter().all(|now| now.heard == ["Kick"]));
         assert_eq!(heard_by(&desk, one), by_one);
         assert_eq!(heard_by(&desk, own), by_one);
         assert_eq!(heard_by(&desk, all), new);

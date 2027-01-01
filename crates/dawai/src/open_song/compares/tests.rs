@@ -956,7 +956,7 @@ fn what_a_waiting_swap_will_trigger_can_still_change() {
 }
 
 /// Pad is held down by the Kick's own box, or by all of its track. Another instrument on Kick holds it down as well, by hand at once
-/// and from an agent on its bar, and one undo brings it all back. Kick is muted, which no trigger minds, so only Pad is heard.
+/// and from an agent on its bar, also as a saved rack, and one undo brings it all back. Kick is muted, which no trigger minds, so only Pad is heard.
 #[test]
 fn what_another_track_s_sound_holds_down_stays_down_with_another_instrument() {
     let follow: Set = &[("gain", 24.0)];
@@ -968,9 +968,9 @@ fn what_another_track_s_sound_holds_down_stays_down_with_another_instrument() {
         ("gate", &[], false),
     ] {
         for by_track in [false, true] {
-            for by_agent in [false, true] {
-                let case = format!("{is}, hears the track {by_track}, by an agent {by_agent}");
-                let [was, now, back] = held_by_a_kick(is, set, kick_plays, by_track, by_agent);
+            for way in ["by hand", "by an agent", "a saved rack"] {
+                let case = format!("{is}, hears the track {by_track}, {way}");
+                let [was, now, back] = held_by_a_kick(is, set, kick_plays, by_track, way);
                 println!("{case}: {was:.1} dB, then {now:.1}, and undone {back:.1}");
                 // An agent's begins up to 6 dB lower, and holds down less by as much.
                 if now > was + 7.0 || (back - was).abs() > 1.0 {
@@ -1008,13 +1008,9 @@ fn hits(draft: &mut SongDraft, track: Id) {
 }
 
 /// The highest Pad gets before the swap, after it, and once it's undone.
-fn held_by_a_kick(
-    is: &str,
-    set: Set,
-    kick_plays: bool,
-    by_track: bool,
-    by_agent: bool,
-) -> [f64; 3] {
+fn held_by_a_kick(is: &str, set: Set, kick_plays: bool, by_track: bool, way: &str) -> [f64; 3] {
+    let by_agent = way != "by hand";
+    let (racks, at) = saves("agents-racks-kick", ("saw", 0.0), &[]);
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
     let (kick, rack) = makes(&mut draft, "Kick", ("saw", 0.0), &[]);
@@ -1059,6 +1055,9 @@ fn held_by_a_kick(
     let steps = draft.done().0;
     done(&mut song, steps);
     let mut open = OpenSong::new(song, Moves::Steps);
+    open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
     asks(&mut open, tools::look, json!({}));
     let first = open.stage.song().records().clone();
     open.play().unwrap();
@@ -1074,7 +1073,11 @@ fn held_by_a_kick(
     peak(&mut open, 48_000);
     let was = peak(&mut open, 48_000);
     if by_agent {
-        let swap = json!({"when": "bar 3", "steps": [{"swap": "kick", "is": "saw"}]});
+        let step = match way {
+            "a saved rack" => json!({"swap": "kick", "saved": "Loud"}),
+            _ => json!({"swap": "kick", "is": "saw"}),
+        };
+        let swap = json!({"when": "bar 3", "steps": [step]});
         println!("{}", asks(&mut open, tools::edit, swap));
         let waits = peak(&mut open, 90_000);
         assert!(
@@ -1106,5 +1109,7 @@ fn held_by_a_kick(
     open.undo(number, ask).unwrap();
     assert!(*open.stage.song().records() == first);
     peak(&mut open, 96_000);
-    [was, now, peak(&mut open, 48_000)]
+    let back = peak(&mut open, 48_000);
+    let _ = std::fs::remove_dir_all(&at);
+    [was, now, back]
 }

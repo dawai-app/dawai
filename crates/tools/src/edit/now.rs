@@ -4,7 +4,7 @@ use super::add::{Role, role};
 use super::ends::is_control;
 use super::members;
 use super::send::{is_loud, sent_to};
-use crate::about::{entries, in_order, info, inside, track_of};
+use crate::about::{entries, in_order, info, inside, listed, track_of};
 use crate::feeds_back;
 use crate::look::outline::{connections, knob, unused};
 use crate::look::values::Reading;
@@ -328,6 +328,13 @@ fn worth_knowing(
         let name = names.name(*node);
         lines.push(format!(
             "{name} has no trigger now, so it follows its own sound"
+        ));
+    }
+    for one in &outcome.hears_all {
+        let [name, on] = [one.node, one.track].map(|id| names.name(id));
+        let heard = listed(&one.heard);
+        lines.push(format!(
+            "{name} was triggered by {heard} only. That's gone, so all of {on}'s new sound triggers it now"
         ));
     }
     lines

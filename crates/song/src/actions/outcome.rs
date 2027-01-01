@@ -1,7 +1,7 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
 use super::curves::automation;
 use super::joining::Flow;
-use super::{Automated, Cleared, Deed, MovedBars, PastEnd, Unautomated};
+use super::{Automated, Cleared, Deed, HearsAll, MovedBars, PastEnd, Unautomated};
 use crate::{Fact, Id, Kind, Part, Record, Records, Value, lookup};
 use std::collections::BTreeSet;
 
@@ -23,6 +23,8 @@ pub struct Outcome {
     pub go_nowhere: Vec<Id>,
     /// Nodes that had a trigger before, and don't now.
     pub lost_trigger: Vec<Id>,
+    /// What was triggered by only some of the sound that a track had, and is by all of its new one.
+    pub hears_all: Vec<HearsAll>,
     /// Controls that moved something before, and don't now.
     pub move_nothing: Vec<Id>,
     /// What a swapped node had that the new one has no place for, and what a node couldn't keep when it was moved: cables, into a

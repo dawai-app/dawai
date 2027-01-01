@@ -54,6 +54,15 @@ pub struct Went {
     pub stayed: Vec<Id>,
 }
 
+/// Something that only some of a track's sound triggered, and that hears all of the new one, which has nothing called the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HearsAll {
+    pub node: Id,
+    pub track: Id,
+    /// What those it heard were called.
+    pub heard: Vec<String>,
+}
+
 /// Something of a node that was swapped, and that the new one has no place for. Or a cable of one that was moved into a box or out
 /// of one, and that isn't allowed there, or a cable or a curve that couldn't come along to another track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -725,25 +734,36 @@ impl SongDraft<'_> {
             next.any(|(_, to)| to == track || stayed.contains(&to))
         };
         let heads: Vec<Id> = new.iter().copied().filter(is_head).collect();
-        let mut joins = vec![];
+        // All that there is to hear for each, and what it heard if that's told.
+        let mut joins: Vec<(Id, &'static str, Vec<Id>, Vec<String>)> = vec![];
         for Listens { to, into, heard } in listens {
             let called = |name: &String| {
                 let mut all = new.iter().copied();
-                all.find(|id| records.name(*id) == Some(name.as_str()))
+                let is_it = |its: &str| plain_name(its) == plain_name(name);
+                all.find(|id| records.name(*id).is_some_and(is_it))
             };
             let same: Option<Vec<Id>> = heard.values().map(called).collect();
-            let same = same.filter(|same| !same.is_empty());
-            let from = same.unwrap_or_else(|| heads.clone());
-            joins.extend(from.into_iter().map(|from| (from, *to, *into)));
+            joins.push(match same {
+                Some(same) if !same.is_empty() => (*to, *into, same, vec![]),
+                _ => (*to, *into, heads.clone(), heard.values().cloned().collect()),
+            });
         }
-        for (from, to, into) in joins {
-            let cable = self.new_id(Kind::Cable);
-            let ends = [("from", Value::Id(from)), ("to", to.into())];
-            let into = [("into", Value::from(into))];
-            self.step(Step::make(cable, ends.into_iter().chain(into)))?;
-            // Then it's lost, which the outcome tells.
-            if !self.fits(cable) {
-                self.step(Step::Remove(cable))?;
+        for (to, into, all, heard) in joins {
+            let mut hears = false;
+            for from in all {
+                let cable = self.new_id(Kind::Cable);
+                let ends = [("from", Value::Id(from)), ("to", to.into())];
+                let into = [("into", Value::from(into))];
+                self.step(Step::make(cable, ends.into_iter().chain(into)))?;
+                // Without any it's lost, which the outcome tells.
+                match self.fits(cable) {
+                    true => hears = true,
+                    false => self.step(Step::Remove(cable))?,
+                }
+            }
+            if hears && !heard.is_empty() {
+                let node = to;
+                self.hears_all.push(HearsAll { node, track, heard });
             }
         }
         Ok(())

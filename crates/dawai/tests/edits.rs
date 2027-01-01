@@ -1734,6 +1734,16 @@ fn another_instrument_triggers_what_the_old_one_did_and_says_what_a_macro_no_lon
     let says = desk.call("Robin", look, json!({"at": "bass/compressor"}));
     let says = says.unwrap();
     assert!(says.contains("It's triggered by Drums/Noise"), "{says}");
+
+    // One that heard only some of the old sound hears more now, and that's told.
+    desk.does(json!([
+        {"add": "track", "name": "Kit"}, a_box("Kick", "kit"), a_box("Snare", "kit"),
+        {"add": "node", "is": "gate", "to": "bass"},
+        {"connect": "kit/kick", "to": "bass/gate.trigger"}
+    ]));
+    let says = desk.does(json!([{"swap": "kit", "is": "noise"}]));
+    let line = "Bass/Gate was triggered by Kick only. That's gone, so all of Kit's new sound triggers it now";
+    assert!(says.lines().any(|one| one == line), "{says}");
 }
 
 /// An agent is told to use the names a reply gives, so every reply has to give the same one.

@@ -37,9 +37,9 @@ mod words;
 
 pub use actions::{
     AddNode, AddSample, AddSend, AddTrack, Added, Along, Automated, Cleared, ClipAt, CopyBars,
-    CopyNode, CopyRack, CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint,
-    MoveRow, MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, PastEnd, Place, Put, PutPoints,
-    RackSort, ReplaceNotes, ReplaceStretch, RowAt, SecondStays, SongDraft, StayedBehind,
+    CopyNode, CopyRack, CopyTrack, CurveOf, Deed, Ends, HearsAll, Held, HoldSwitch, MoveNote,
+    MovePoint, MoveRow, MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, PastEnd, Place, Put,
+    PutPoints, RackSort, ReplaceNotes, ReplaceStretch, RowAt, SecondStays, SongDraft, StayedBehind,
     StaysBehind, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated, Went,
     effect_a_swap_takes, goes_through_in_its_box, heard_sources,
 };
