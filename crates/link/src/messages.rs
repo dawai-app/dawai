@@ -3486,6 +3486,8 @@ mod tests {
             unheard: vec![id("n73")],
             go_nowhere: vec![id("t11")],
             lost_trigger: vec![id("n21")],
+            // Only an agent is told.
+            hears_all: vec![],
             move_nothing: vec![id("n24")],
             cleared: vec![
                 Cleared {

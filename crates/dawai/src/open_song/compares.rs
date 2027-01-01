@@ -153,11 +153,17 @@ impl OpenSong {
 }
 
 /// By how many dB this track is quieter with the effects `of`, alone and with what it plays next, or else with middle C. Nothing if
-/// that's silent too, fails or takes too long.
+/// that's silent too, fails or takes too long. What [reacts to loudness](levels::reacts_to_loudness) on the way out is off for both:
+/// a Compressor would hold back only the louder one, and so hide some of it.
 fn taken(render: &Render, track: Id, of: &[Id], tells: &Tells) -> Option<f64> {
+    let switched_off = |song: Records, all: &[Id]| {
+        let off = all.iter().map(|id| Step::set(*id, "on", false));
+        song.with(off.collect()).ok()
+    };
     let with = by_itself(&render.song, track)?;
-    let off = of.iter().map(|id| Step::set(*id, "on", false));
-    let without = with.clone().with(off.collect()).ok()?;
+    let reacts = levels::reacts_to_loudness(&with);
+    let with = switched_off(with, &reacts)?;
+    let without = switched_off(with.clone(), of)?;
     for what in [render.what.clone(), middle_c(track)] {
         let render = Render {
             song: with.clone(),

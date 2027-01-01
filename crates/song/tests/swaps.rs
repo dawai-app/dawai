@@ -377,16 +377,119 @@ fn a_tracks_effects_stay_with_another_instrument() {
     moves(&mut desk, both, tone, "cut");
     let duck = desk.adds(Place::In(kick), "wide", "Duck");
     sound(&mut desk, around, duck, "trigger");
+    let first = desk.song.records().clone();
     let before = desk.ways(around);
     let (swapped, outcome) = desk.does(|draft| draft.swap_instrument(instrument(track, "drum")));
     assert_eq!((swapped.sources, swapped.effects), (vec![around], vec![]));
     assert_eq!(swapped.controls, [own, behind]);
-    assert_eq!(outcome.lost_trigger, [duck]);
+    // On another track too, what heard the old one hears the new one.
+    assert_eq!(outcome.lost_trigger, []);
+    assert_eq!(heard_by(&desk, duck), ["Box"]);
     let records = desk.song.records();
     let there = [tone, both, idle, horn.node].map(|id| records.get(id).is_some());
     assert_eq!(there, [true, true, true, false]);
     // Both boxes are called Box.
     assert_eq!(desk.ways(swapped.added.around.unwrap()), before);
+    let number = desk.song.since(0).next_back().unwrap().number;
+    desk.song.undo(number, common::by("a1")).unwrap();
+    assert!(*desk.song.records() == first);
+}
+
+/// What triggers it, by name.
+fn heard_by(desk: &Desk, node: Id) -> Vec<String> {
+    let records = desk.song.records();
+    let cables = records.naming_of(node, Kind::Cable);
+    let cables = cables.filter_map(|id| records.get(id));
+    let into = cables.filter(|cable| {
+        cable.get("to") == Some(&node.into())
+            && cable.get("into").and_then(Value::text) == Some("trigger")
+    });
+    let from = into.filter_map(|cable| records.name(cable.get("from")?.id()?));
+    let mut all: Vec<String> = from.map(String::from).collect();
+    all.sort();
+    all
+}
+
+/// What comes can be moved by the very thing that would hear it. That isn't joined, and only if nothing else is, it's told as lost.
+#[test]
+fn a_trigger_that_would_go_round_is_left_out() {
+    for (new, by, lost) in [
+        (vec!["Low"], vec![], true),
+        (vec!["Low", "High"], vec!["High"], false),
+    ] {
+        let mut desk = Desk::new(nodes());
+        let drums = desk.track("Drums");
+        let old = desk.adds(Place::In(drums), "hum", "Kick");
+        let pad = desk.track("Pad");
+        let ear = desk.adds(Place::In(pad), "ear", "Ear");
+        sound(&mut desk, old, ear, "trigger");
+        let add = |draft: &mut SongDraft| {
+            let mut made = vec![];
+            for name in &new {
+                made.push(draft.add_node(node(Place::In(drums), "hum", name))?.node);
+            }
+            let cable = draft.new_id(Kind::Cable);
+            let ends = [("from", Value::Id(ear)), ("to", made[0].into())];
+            let how = [("into", Value::from("tune")), ("amount", 1.0.into())];
+            draft.step(Step::make(cable, ends.into_iter().chain(how)))
+        };
+        let (_, outcome) = desk.does(|draft| draft.replace_sound(drums, add));
+        assert_eq!(heard_by(&desk, ear), by);
+        assert_eq!(outcome.lost_trigger, if lost { vec![ear] } else { vec![] });
+    }
+}
+
+/// One that heard only the Kick of a kit hears the next kit's Kick, and not its hats. Without one it hears all of the new sound,
+/// and so does one that heard all of the old sound.
+#[test]
+fn what_heard_one_of_several_hears_its_namesake() {
+    for (new, by_one) in [
+        (["kick", "Clap"], vec!["kick"]),
+        (["Boom", "Clap"], vec!["Boom", "Clap"]),
+    ] {
+        let mut desk = Desk::new(nodes());
+        let drums = desk.track("Drums");
+        let old = ["Kick", "Hats"].map(|name| desk.adds(Place::In(drums), "hum", name));
+        let bass = desk.track("Bass");
+        let one = desk.adds(Place::In(bass), "wide", "One");
+        let all = desk.adds(Place::In(bass), "ear", "All");
+        // The same goes for an effect on the track itself.
+        let own = desk.adds(Place::In(drums), "wide", "Own");
+        sound(&mut desk, old[0], one, "trigger");
+        sound(&mut desk, old[0], own, "trigger");
+        for from in old {
+            sound(&mut desk, from, all, "trigger");
+        }
+        // Another of that name is heard by the same one, and the new Kick only once.
+        let twin = desk.adds(Place::In(drums), "hum", "Kick");
+        sound(&mut desk, twin, one, "trigger");
+        sound(&mut desk, twin, all, "trigger");
+        let add = |draft: &mut SongDraft| {
+            new.iter().try_for_each(|name| {
+                let add = draft.add_node(node(Place::In(drums), "hum", name));
+                add.map(drop)
+            })
+        };
+        let (_, outcome) = desk.does(|draft| draft.replace_sound(drums, add));
+        assert_eq!(outcome.lost_trigger, []);
+        let told = outcome.hears_all.iter().map(|now| (now.node, now.track));
+        let changed = match by_one.len() {
+            1 => vec![],
+            _ => vec![(one, drums), (own, drums)],
+        };
+        assert_eq!(told.collect::<Vec<_>>(), changed);
+        assert!(
+            outcome
+                .hears_all
+                .iter()
+                .all(|now| now.heard.iter().all(|name| name == "Kick"))
+        );
+        assert_eq!(heard_by(&desk, one), by_one);
+        assert_eq!(heard_by(&desk, own), by_one);
+        let mut new = new;
+        new.sort_unstable();
+        assert_eq!(heard_by(&desk, all), new);
+    }
 }
 
 /// Two sources, one through an effect of its own: `Low > Dirt > Tone`, and `High > Tone`.

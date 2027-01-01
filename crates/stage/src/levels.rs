@@ -9,7 +9,7 @@ pub(crate) use heard::Heard;
 pub use rack::{room, turned_down};
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
 use taken::untold_of;
-pub use taken::{MOST_TAKEN, Measured, Measuring, NOT_MEASURED, Tells, untold};
+pub use taken::{MOST_TAKEN, Measured, Measuring, NOT_MEASURED, Tells, reacts_to_loudness, untold};
 
 pub const SAW: f64 = -14.5;
 pub const TONE: f64 = -16.0;

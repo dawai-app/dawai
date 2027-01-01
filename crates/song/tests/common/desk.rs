@@ -32,9 +32,8 @@ pub fn lost(before: &Records, after: &Records) -> [Vec<Id>; 3] {
             .collect::<BTreeSet<_>>()
     };
     let triggered = |records: &Records| {
-        nodes(records, "to", &|info, cable| {
-            let into = cable.get("into").and_then(Value::text);
-            into.is_some() && into == info.inputs.get(1).copied()
+        nodes(records, "to", &|_, cable| {
+            cable.get("into").and_then(Value::text) == Some("trigger")
         })
     };
     let moving = |records: &Records| nodes(records, "from", &|info, _| !info.gives_sound);

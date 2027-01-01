@@ -31,10 +31,22 @@ fn example(list: &List) -> &'static str {
     }
 }
 
+/// A `set` that changes one entry of this list.
+fn one_entry(list: &List) -> &'static str {
+    match list
+        .values
+        .iter()
+        .any(|value| value.holds == Hold::Recording)
+    {
+        true => "{\"set\": {\"i12.pan\": \"-20\"}}",
+        false => "{\"set\": {\"i12.note\": \"D2\"}}",
+    }
+}
+
 type Line = Vec<(&'static str, Value)>;
 
 pub fn set(draft: &mut Making, node: Id, list: &str, to: &Json) -> Result<Done, Refusal> {
-    let (old, new, same, on_notes) = {
+    let (old, new, same, on_notes, name) = {
         let reading = draft.reading();
         let song = reading.song;
         let name = format!("{}.{list}", reading.names.name(node));
@@ -44,9 +56,13 @@ pub fn set(draft: &mut Making, node: Id, list: &str, to: &Json) -> Result<Done, 
         };
         let use_this = || format!("Use {}", example(about));
         let Some(all) = to.as_array() else {
+            let one = one_entry(about);
             return Err(Refusal::new(
                 format!("{name} is a list, set whole"),
-                use_this(),
+                format!(
+                    "{}. To change one entry, set it by the id `look` shows: {one}",
+                    use_this()
+                ),
             ));
         };
         if all.len() > MOST {
@@ -90,8 +106,14 @@ pub fn set(draft: &mut Making, node: Id, list: &str, to: &Json) -> Result<Done, 
                     is == new
                 })
             });
-        (old, new, same, on_notes)
+        (old, new, same, on_notes, name)
     };
+    if let Some(id) = old.iter().find(|id| draft.entries_set.contains(id)) {
+        return Err(super::entries::both(&name, *id));
+    }
+    draft
+        .replaced
+        .extend(old.iter().map(|id| (*id, name.clone())));
     let done = Done {
         was: old.len(),
         is: new.len(),

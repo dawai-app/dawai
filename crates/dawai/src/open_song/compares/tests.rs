@@ -997,3 +997,236 @@ fn a_removed_limiter_still_goes_and_a_redone_swap_gives_way() {
     assert!(stage.sound().get(limiter).is_some());
     assert!(stage.sound() == stage.song().records());
 }
+
+/// While a swap waits for its bar, something else happens to the Follow on another track that will hear the new sound.
+#[test]
+fn what_a_waiting_swap_will_trigger_can_still_change() {
+    for what in [
+        "nothing",
+        "undone",
+        "removed",
+        "disconnected",
+        "swapped again",
+    ] {
+        let (mut stage, [old, hum, _, low]) = with_two_sources();
+        let mut follow = None;
+        edits(&mut stage, "a1", None, |draft| {
+            let add = AddNode {
+                place: Place::In(hum),
+                is: "follow".into(),
+                name: "Holds".into(),
+                box_name: String::new(),
+                set: vec![],
+            };
+            let node = draft.add_node(add).unwrap().node;
+            let cable = draft.new_id(Kind::Cable);
+            let ends = [("from", low.into()), ("to", node.into())];
+            let ends = ends.into_iter().chain([("into", "trigger".into())]);
+            draft.step(Step::make(cable, ends)).unwrap();
+            follow = Some(node);
+        });
+        let follow = follow.unwrap();
+        let hears = |song: &Records| -> Vec<Id> {
+            let cables = song.naming_of(follow, Kind::Cable);
+            cables
+                .filter_map(|id| song.value(id, "from")?.id())
+                .collect()
+        };
+        let swap = edits(&mut stage, "a1", Some(3), |draft| {
+            swaps(draft, old);
+        });
+        assert_eq!(hears(stage.sound()), [low], "{what}");
+        let new = hears(stage.song().records());
+        assert!(new.len() == 1 && new != [low], "{what}: {new:?}");
+        match what {
+            "undone" => {
+                let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1));
+                stage.undo(swap, ask.at(When::Now)).unwrap();
+            }
+            "removed" => {
+                edits(&mut stage, "p1", None, |draft| {
+                    draft.take_out(follow).unwrap()
+                });
+            }
+            "disconnected" => {
+                edits(&mut stage, "p1", None, |draft| {
+                    let cable = draft.records().naming_of(follow, Kind::Cable).next();
+                    draft.step(Step::Remove(cable.unwrap())).unwrap();
+                });
+            }
+            "swapped again" => {
+                edits(&mut stage, "a1", Some(4), |draft| {
+                    swaps(draft, old);
+                });
+            }
+            _ => {}
+        }
+        stage.play_to(5 * 96_000);
+        assert!(stage.waiting().is_empty(), "{what}");
+        assert!(stage.sound() == stage.song().records(), "{what}");
+        let at_last = hears(stage.sound());
+        match what {
+            "nothing" => assert_eq!(at_last, new),
+            "undone" => assert_eq!(at_last, [low]),
+            "swapped again" => assert!(at_last.len() == 1 && at_last != new, "{at_last:?}"),
+            _ => assert_eq!(at_last, [], "{what}"),
+        }
+    }
+}
+
+/// Pad is held down by the Kick's own box. Another instrument on Kick holds it down as well, by hand at once and from an agent on
+/// its bar, also as a saved rack: as much as if Pad heard the whole track, which no swap touches. One undo brings it all back.
+/// Kick is muted, which no trigger minds, so only Pad is heard.
+#[test]
+fn what_another_track_s_sound_holds_down_stays_down_with_another_instrument() {
+    let follow: Set = &[("gain", 24.0)];
+    let compressor: Set = &[("threshold", -40.0), ("ratio", 20.0)];
+    let mut wrong = vec![];
+    for (is, set) in [("follow", follow), ("compressor", compressor)] {
+        for way in ["by hand", "by an agent", "a saved rack"] {
+            let [box_s, track_s] = [false, true].map(|by_track| {
+                let all = held_by_a_kick(is, set, by_track, way);
+                let [was, now, back] = all;
+                println!(
+                    "{is}, hears the track {by_track}, {way}: {was:.1} dB, then {now:.1}, and undone {back:.1}"
+                );
+                all
+            });
+            let same = box_s.iter().zip(track_s).all(|(a, b)| (a - b).abs() < 1.0);
+            if !same || (box_s[2] - box_s[0]).abs() > 1.0 {
+                wrong.push(format!("{is}, {way}: {box_s:?}, and {track_s:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A note every half beat for eight bars, so that another instrument has one to begin with.
+fn hits(draft: &mut SongDraft, track: Id) {
+    let beats = Ticks::from_quarters;
+    let note = |nth: i32| NewNote {
+        at: beats(f64::from(nth) / 2.0),
+        pitch: 48,
+        len: beats(0.5),
+        vel: 100,
+    };
+    let clip = NewClip {
+        name: "Hits".into(),
+        repeats: beats(32.0),
+        from: Ticks(0),
+        notes: (0..64).map(note).collect(),
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(beats(32.0)),
+        },
+    };
+    draft.put_clip(clip).unwrap();
+}
+
+/// The highest Pad gets before the swap, after it, and once it's undone.
+fn held_by_a_kick(is: &str, set: Set, by_track: bool, way: &str) -> [f64; 3] {
+    let by_agent = way != "by hand";
+    let (racks, at) = saves("agents-racks-kick", ("saw", 0.0), &[]);
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let (kick, rack) = makes(&mut draft, "Kick", ("saw", 0.0), &[]);
+    let (pad, _) = makes(&mut draft, "Pad", ("tone", -40.0), &[]);
+    plays(&mut draft, pad);
+    hits(&mut draft, kick);
+    let mute = draft.records().own_node(kick, Part::Mute).unwrap();
+    draft.step(Step::set(mute, "set.mute", true)).unwrap();
+    let holds = AddNode {
+        place: Place::In(pad),
+        is: is.into(),
+        name: "Holds".into(),
+        box_name: String::new(),
+        set: set
+            .iter()
+            .map(|(name, to)| (name.to_string(), (*to).into()))
+            .collect(),
+    };
+    let holds = draft.add_node(holds).unwrap().node;
+    let its_own = draft.records().naming_of(rack, Kind::Node).next().unwrap();
+    let mut cables: Vec<Vec<(&str, Value)>> =
+        vec![vec![("to", holds.into()), ("into", "trigger".into())]];
+    match by_track {
+        true => cables[0].extend([("from", Value::Id(kick)), ("tap", "raw".into())]),
+        false => cables[0].push(("from", Value::Id(its_own))),
+    }
+    if is == "follow" {
+        let level = draft.records().own_node(pad, Part::Level).unwrap();
+        cables.push(vec![
+            ("from", Value::Id(holds)),
+            ("to", level.into()),
+            ("into", "level".into()),
+            ("amount", (-40.0).into()),
+        ]);
+    }
+    for cable in cables {
+        let id = draft.new_id(Kind::Cable);
+        draft.step(Step::make(id, cable)).unwrap();
+    }
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let first = open.stage.song().records().clone();
+    open.play().unwrap();
+    let peak = |open: &mut OpenSong, samples: usize| {
+        let mut highest = 0f32;
+        let took = open.go_on(samples, |piece| {
+            let all = piece.iter().flatten();
+            highest = all.fold(highest, |most, x| most.max(x.abs()));
+        });
+        took.unwrap();
+        20.0 * f64::from(highest.max(1e-5)).log10()
+    };
+    peak(&mut open, 48_000);
+    let was = peak(&mut open, 48_000);
+    if by_agent {
+        let step = match way {
+            "a saved rack" => json!({"swap": "kick", "saved": "Loud"}),
+            _ => json!({"swap": "kick", "is": "saw"}),
+        };
+        let swap = json!({"when": "bar 3", "steps": [step]});
+        println!("{}", asks(&mut open, tools::edit, swap));
+        let waits = peak(&mut open, 90_000);
+        assert!(
+            (waits - was).abs() < 1.0,
+            "{was}, and {waits} while it waits"
+        );
+        assert!(*open.stage.sound() == first);
+    } else {
+        let steps = open.make_steps(|song| {
+            let mut draft = song.draft();
+            let used = link::use_sound(&mut draft, &[], link::Of::Sound("saw"), kick, None);
+            assert!(used.is_ok());
+            draft.done().0
+        });
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        open.edit(steps, person).unwrap().unwrap();
+    }
+    peak(&mut open, 48_000);
+    assert!(open.stage.sound().get(its_own).is_none());
+    let now = peak(&mut open, 48_000);
+    let number = open.stage.song().since(0).next_back().unwrap().number;
+    let who = if by_agent { "a1" } else { "p1" };
+    let by = By::new(&Who::new(who), 0, 1);
+    let ask = if by_agent {
+        Ask::agent(by)
+    } else {
+        Ask::person(by)
+    };
+    open.undo(number, ask).unwrap();
+    assert!(*open.stage.song().records() == first);
+    peak(&mut open, 96_000);
+    let back = peak(&mut open, 48_000);
+    let _ = std::fs::remove_dir_all(&at);
+    [was, now, back]
+}
