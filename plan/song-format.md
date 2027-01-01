@@ -173,7 +173,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 - **An effect that only some of the sources went through goes with them,** unless sound from another track comes through it too. It was part of that sound. With one source, all effects stay.
 - A control on the track that moved only things that went goes too.
-- **If a saved rack comes instead, every rack with one of the old sources in it goes whole,** with its effects. Only what sound from another track goes through stays there, with the controls that move it: without a limiter, that sound could suddenly be louder (#1948). The new sound doesn't go through what stays, but to where the old rack led. The new rack stands by itself, and in no other.
+- **If a saved rack comes instead, every rack with one of the old sources in it goes whole,** with its effects. Only what sound from another track goes through stays there, and the controls there that move anything on the track that it goes through, also outside the rack: without a limiter, that sound could suddenly be louder (#1948). The new sound doesn't go through what stays, but to where the old rack led. The new rack stands by itself, and in no other.
 - The clips stay. The answer names each source, effect and control that went, what stayed of an old rack, and which other tracks lost a trigger.
 
 **Copying a track** makes everything on it again with new ids: its nodes with what's in them, clips, notes and curves. What named one of them names the copy. The copy comes right after the first, with a name and a colour of its own.

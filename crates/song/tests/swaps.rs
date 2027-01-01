@@ -540,12 +540,14 @@ fn what_another_track_goes_through_stays_of_a_rack() {
         let hum = desk.adds(Place::In(track), "hum", "Hum");
         let dirt = desk.adds(Place::In(track), "wide", "Dirt");
         let own = desk.adds(Place::After(hum), "wide", "Own");
-        let [turn, idle] = ["Turn", "Idle"].map(|name| desk.adds(Place::In(track), "turn", name));
+        let names = ["Turn", "Idle", "Far"];
+        let [turn, idle, far] = names.map(|name| desk.adds(Place::In(track), "turn", name));
         moves(&mut desk, turn, dirt, "cut");
         moves(&mut desk, idle, own, "cut");
-        let all = [hum, own, dirt, turn, idle];
+        let all = [hum, own, dirt, turn, idle, far];
         let (rack, _) = desk.does(|draft| draft.group(&all, "Old"));
-        desk.adds(Place::In(track), "wide", "Last");
+        let last = desk.adds(Place::In(track), "wide", "Last");
+        moves(&mut desk, far, last, "cut"); // from in the rack to what comes after it
         let pad = desk.track("Pad");
         if sends {
             send(&mut desk, pad, track);
@@ -557,7 +559,7 @@ fn what_another_track_goes_through_stays_of_a_rack() {
         desk.does(|draft| draft.replace_sound_and_racks(track, add))
             .0
     };
-    let (mut desk, track, rack, [hum, own, dirt, turn, idle]) = racked(true);
+    let (mut desk, track, rack, [hum, own, dirt, turn, idle, far]) = racked(true);
     let arrives = desk.song.records().own_node(track, Part::In).unwrap();
     let before = desk.ways(arrives);
     assert!(before[0].contains(" > Dirt > Last > "), "{before:?}");
@@ -569,7 +571,7 @@ fn what_another_track_goes_through_stays_of_a_rack() {
         for gone in [hum, own, idle] {
             assert!(records.get(gone).is_none(), "{gone}");
         }
-        for stays in [dirt, turn] {
+        for stays in [dirt, turn, far] {
             assert_eq!(records.value(stays, "rack"), Some(rack.into()), "{stays}");
         }
         assert_eq!(desk.ways(arrives), before);
