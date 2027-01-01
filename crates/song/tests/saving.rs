@@ -1494,3 +1494,55 @@ fn an_end_that_is_set_is_there_again_and_an_older_dawai_refuses_it_until_it_is_g
     let (opened, ..) = older(&saved(&song)).unwrap();
     assert!(opened.records() == song.records());
 }
+
+/// Until #1524 a swap could be undone under a cable made for the new node, also if that had the setting in another unit. Such songs
+/// still open. Here the two units are only different once it's opened.
+#[test]
+fn a_song_where_a_swap_was_undone_under_a_cable_still_opens() {
+    let nodes = |unit| {
+        let number = |low, high| Hold::Number { low, high };
+        let steps = Some(number(-120.0, 120.0));
+        let depth = common::setting("depth", number(0.0, 100.0), 0.0, steps);
+        let drive = NodeInfo {
+            id: "drive",
+            settings: vec![common::in_unit(unit, unit, depth)],
+            ..NodeInfo::default()
+        };
+        std::sync::Arc::new(common::with_tracks(vec![drive]))
+    };
+    let mut song = Song::new(nodes(""));
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, by("person")).unwrap();
+    let ids = [Kind::Node, Kind::Node, Kind::Cable].map(|kind| song.new_id(kind));
+    let [node, hand, cable] = ids;
+    let made = [(node, "drive"), (hand, "hand")].map(|(id, is)| {
+        let fields = [
+            ("in", track.into()),
+            ("is", is.into()),
+            ("name", is.into()),
+            ("on", true.into()),
+        ];
+        Step::make(id, fields)
+    });
+    song.edit(made.to_vec(), by("person")).unwrap();
+    let swap = vec![Step::set(node, "is", "sway")];
+    let swap = song.edit(swap, by("agent")).unwrap().unwrap();
+    let ends = [
+        ("from", hand.into()),
+        ("to", node.into()),
+        ("into", "depth".into()),
+        ("amount", 36.0.into()),
+    ];
+    song.edit(vec![Step::make(cable, ends)], by("person"))
+        .unwrap();
+    let undo = song.undo(swap, by("person")).unwrap();
+
+    let steps = Steps::make(Pretend::default(), &Song::new(nodes("")));
+    let disk = steps.unwrap().close(&song).unwrap();
+    let (mut opened, _, notes) = Steps::open(disk, nodes("dB")).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &opened);
+    // The swap can come back, and from then on it's asked.
+    opened.undo(undo, by("person")).unwrap();
+    assert!(opened.undo(swap, by("person")).is_err());
+}

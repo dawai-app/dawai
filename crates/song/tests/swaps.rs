@@ -544,6 +544,67 @@ fn a_sound_that_is_not_added_after_all_leaves_the_old_one() {
     assert!(no.wrong.contains("no device called"), "{no}");
 }
 
+/// Its number would be read in the old one's unit: 5 beats as 5 ms. Two that have it in the same unit go back as ever.
+#[test]
+fn a_swap_stays_while_something_was_made_for_the_new_one_in_another_unit() {
+    type Makes = fn(&mut Desk, Id, Id, &str);
+    let cable: Makes = |desk, turn, tone, on| {
+        moves(desk, turn, tone, on);
+    };
+    let setting: Makes = |desk, _, tone, on| sets(desk, tone, &[(on, 30.0)]);
+    let automation: Makes = |desk, _, tone, on| {
+        let ends = vec![("node", tone.into()), ("setting", on.into())];
+        made(desk, Kind::Curve, ends);
+    };
+    let player: Makes = |desk, _, tone, on| {
+        let fields = vec![
+            ("name", "Mover".into()),
+            ("on", tone.into()),
+            ("setting", on.into()),
+            ("code", "// 5".into()),
+            ("seed", 7i64.into()),
+            ("by", "Agent".into()),
+        ];
+        made(desk, Kind::Player, fields);
+    };
+    let last = |song: &Song| song.since(0).next_back().unwrap().number;
+    let by = || common::by("anna");
+    for (n, makes) in [cable, setting, automation, player].into_iter().enumerate() {
+        for (on, goes_back) in [("hold", false), ("cut", true)] {
+            let mut desk = Desk::new(nodes());
+            let track = desk.track("Bass");
+            let tone = desk.adds(Place::In(track), "wide", "Tone");
+            let turn = desk.adds(Place::In(track), "turn", "Turn");
+            let before = desk.song.records().clone();
+            desk.does(|draft| draft.swap(swap(tone, "narrow")));
+            let swapped = last(&desk.song);
+            makes(&mut desk, turn, tone, on);
+            let since = last(&desk.song);
+
+            let mut song = desk.song;
+            let all = song.cancel_all(&[swapped], by()).unwrap();
+            assert_eq!(all.stay.is_empty(), goes_back, "{n} {on}");
+            if goes_back {
+                continue;
+            }
+            let no = song.undo(swapped, by()).unwrap_err();
+            assert_eq!(no.fix, format!("{UNDO_CHANGE}{since} first"), "{n}");
+            // One undo of both, and that undone again.
+            let both = song.cancel_all(&[swapped, since], by()).unwrap();
+            assert!(both.stay.is_empty() && *song.records() == before, "{n}");
+            song.undo(both.undo.unwrap(), by()).unwrap();
+            // One after the other.
+            song.undo(since, by()).unwrap();
+            let undo = song.undo(swapped, by()).unwrap();
+            assert!(*song.records() == before, "{n}");
+            // What's made for the old one keeps the new one from coming back in the same way.
+            let mut desk = Desk { song };
+            makes(&mut desk, turn, tone, on);
+            assert!(desk.song.undo(undo, by()).is_err(), "{n}");
+        }
+    }
+}
+
 /// A box can only be in itself in a draft, but nothing may follow it for ever.
 #[test]
 fn a_half_done_draft_does_not_hang_it() {
