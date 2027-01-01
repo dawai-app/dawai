@@ -613,6 +613,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
         return another("copy_song", name).then((no) => { if (no) copies(undefined); return no; });
       } }),
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
+      // The ordinary edit of the song's name. Only what's wrong is said, not what to do: the field is right there.
+      renameSong: (name) => change([{ set: "song" as Ref, field: "name", now: name }]).then((o) => (o.is === "refused" ? { wrong: sentence(o.why.wrong).trim() }
+        : o.is === "not made" || o.is === "unknown" ? { wrong: "The connection to dawai broke, so that may not have happened." } : undefined)),
+      notRenamed: ({ wrong }) => say({ id: "not renamed", stays: true, text: `The song wasn’t renamed. ${wrong}` }),
     }),
     // The name from the news, which comes before the answer: dawai takes spaces off both ends.
     ...(takes.has("your_name") && { yourName: (name: string) => {
