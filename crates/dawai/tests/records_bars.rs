@@ -623,7 +623,7 @@ fn a_node_that_is_silent_without_its_recording_says_so() {
     let mut desk = desk.without_its_recordings();
     let step = json!([{"add": "sample", "name": "A", "render": ["slab/box"], "bars": "1"}]);
     let says = desk.refuses(step);
-    let why = "Nothing comes out of Slab/Box in bar 1. The recording \"Chop\" is missing, so it's silent there. ";
+    let why = "Nothing comes out of Slab/Box in bar 1. The sample \"Chop\" is missing, so it's silent there. ";
     assert!(says.starts_with(why), "{says}");
 }
 

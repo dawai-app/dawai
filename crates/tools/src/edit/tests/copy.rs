@@ -141,7 +141,7 @@ fn a_clip_goes_into_a_row() {
             json!({"copy": "bass/filter", "at": "17|1"}),
             "A \"copy\" step has no \"at\"",
         ),
-        (json!({"copy": "main"}), "The final mix can't be copied"),
+        (json!({"copy": "main"}), "Master can't be copied"),
         (
             json!({"copy": "bass", "at": "17|1"}),
             "A \"copy\" step has no \"at\"",

@@ -573,16 +573,12 @@ fn not_loaded(room: &Room, reading: &Reading) -> Vec<String> {
     let mut lines = vec![];
     if !gone.is_empty() {
         let mut line = match gone[..] {
-            [(id, why)] => format!(
-                "The recording {} can't be heard: {}.",
-                name(*id),
-                why.it_is()
-            ),
+            [(id, why)] => format!("The sample {} can't be heard: {}.", name(*id), why.it_is()),
             _ => {
                 let named = gone.iter();
                 let named = named.map(|(id, why)| format!("{} ({})", name(*id), why.word()));
                 let named = some(named.collect());
-                format!("These recordings can't be heard: {named}.")
+                format!("These samples can't be heard: {named}.")
             }
         };
         if gone.iter().any(|(_, why)| *why == NotHere::Missing) {

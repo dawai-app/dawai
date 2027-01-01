@@ -119,8 +119,8 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file_in_full() {
     assert!(sample.contains(end), "{sample}");
     let silent = fern.does("hear", bar());
     for says in [
-        "Chops: silent. The recording \"Break\", which its notes play, is missing",
-        "\n\nThe recording \"Break\" is missing, so it's silent here.",
+        "Chops: silent. The sample \"Break\", which its notes play, is missing",
+        "\n\nThe sample \"Break\" is missing, so it's silent here.",
     ] {
         assert!(silent.contains(says), "{silent}");
     }
@@ -132,7 +132,7 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file_in_full() {
 
     // Nobody has read this one yet, so its undo has to wait for it.
     let waits = fern.does("undo", json!({"change": gone}));
-    let says = " waits for the recording \"Spare\" to load. ";
+    let says = " waits for the sample \"Spare\" to load. ";
     assert!(waits.contains(says), "{waits}");
 
     fern.does(

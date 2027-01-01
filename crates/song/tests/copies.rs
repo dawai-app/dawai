@@ -129,7 +129,7 @@ fn a_copy_comes_right_after_the_first_with_a_colour_of_its_own() {
     let records = desk.song.records();
     assert_eq!(names(records, Kind::Track), ["Bass", "Copy", "Pad"]);
     assert_eq!(records.value(new, "colour"), Some(3i64.into()));
-    for (id, wrong) in [(Id::MAIN, "one final mix"), (Id::SONG, "no track")] {
+    for (id, wrong) in [(Id::MAIN, "one Master"), (Id::SONG, "no track")] {
         let refusal = desk.refuses(|draft| draft.copy_track(copy(id)));
         assert!(refusal.wrong.contains(wrong), "{refusal}");
     }
@@ -534,7 +534,7 @@ fn a_box_goes_to_another_track_with_everything_in_it() {
     assert_eq!(records.track_of(horn), Some(pad));
 
     let refusal = desk.refuses(|draft| draft.move_node(case, Place::In(Id::MAIN)));
-    assert!(refusal.wrong.contains("the final mix"), "{refusal}");
+    assert!(refusal.wrong.contains("Master"), "{refusal}");
 }
 
 #[test]

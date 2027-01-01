@@ -377,7 +377,7 @@ fn nothing_that_makes_sound_and_no_box_is_put_on_the_final_mix() {
     let is_refused = |no: Refusal| {
         assert_eq!((no.why, no.id), (Why::NotAllowed, Some(Id::MAIN)), "{no}");
         assert!(no.name.is_some(), "{no}");
-        assert_eq!(no.wrong, "the final mix plays what the tracks send to it");
+        assert_eq!(no.wrong, "Master plays what the tracks send to it");
         assert_eq!(no.fix, "Add a new track instead");
     };
     for is in ["tape", "case"] {
