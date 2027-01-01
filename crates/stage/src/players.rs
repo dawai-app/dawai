@@ -162,6 +162,8 @@ struct Runs {
 struct Now {
     round: Round,
     n: u64,
+    /// The code that it began with.
+    code: String,
     /// Where it began to be heard. After a jump into the middle of it that's where the song went on.
     began: Place,
     is: Is,
