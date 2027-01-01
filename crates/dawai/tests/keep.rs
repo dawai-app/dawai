@@ -3087,7 +3087,7 @@ fn a_clip_without_automation_before_a_launch_and_a_turn_is_kept_as_it_was_heard(
     jam.goes(BAR + BAR / 2);
     jam.cue(Act::Launch { clip }, When::Bar);
     jam.goes(2 * BAR);
-    hand(&mut jam, says, [20.0, 45.0, 70.0]);
+    hand(&mut jam, says, (1..=35).map(|n| 2.0 * f64::from(n)));
     jam.goes(BAR);
 
     let before = jam.song();
@@ -3095,7 +3095,6 @@ fn a_clip_without_automation_before_a_launch_and_a_turn_is_kept_as_it_was_heard(
     assert_eq!((keep.at, keep.until), (Ticks(0), Ticks(4 * BAR)));
     assert_eq!(keep.writes_on(track), [(Ticks(2 * BAR), Ticks(4 * BAR))]);
     let number = jam.keeps(&keep);
-    sounds_the_same(&jam, &keep);
     let mut fresh = Jam::new(jam.song());
     fresh.plays();
     let there = [960, BAR + 960, 2 * BAR + 960, 3 * BAR + 2_880].map(|at| {
@@ -3104,6 +3103,7 @@ fn a_clip_without_automation_before_a_launch_and_a_turn_is_kept_as_it_was_heard(
         is_at(&fresh, says)
     });
     assert_eq!(there, [60.0, 0.0, 0.0, 70.0]);
+    sounds_the_same(&jam, &keep);
 
     jam.open.undo(number, person()).unwrap();
     assert!(jam.song().records() == before.records(), "it isn't undone");
