@@ -749,7 +749,7 @@ fn main_is_the_whole_song_where_only_a_track_makes_sense() {
     let says = desk.call(|call| hear(call)?(&|| Ok(())), hears).unwrap();
     // In `what` it's the whole mix with no track's line.
     assert!(says.contains("\nTogether, as it leaves Master: "), "{says}");
-    assert!(says.contains(" listed."), "{says}");
+    assert!(says.contains(" measured by themselves,"), "{says}");
     assert!(!says.contains("Each track by itself"), "{says}");
     // Here the section or the row can be meant.
     let unclear = "could be 3 things";

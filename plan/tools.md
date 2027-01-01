@@ -369,10 +369,10 @@ Anything else is refused.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: with the same `what` the lines and their order are the same.
 
-**Which tracks get a line.** Everything is played and measured the same either way, so the mix's figures and the clashes don't change.
-- With `main` in `what`, only the other tracks named there. `["main"]` alone is the whole mix without any. It goes with `bars`, with what's playing now and with `aim`, and not with `note`, a row or clips of the grid, a sample or a player.
+**Which tracks get a line.** Everything is played the same either way, so the mix's figures don't change.
+- With `main` in `what`, only the other tracks named there are measured by themselves (#2165), so clashes and late or silent notes are only looked for among them, and a line says how many weren't. What's said of the sections is of all the tracks. `["main"]` alone is the whole mix without any, and more bars fit in one call. It goes with `bars`, with what's playing now and with `aim`, and not with `note`, a row or clips of the grid, a sample or a player.
 - With `steps` or `try` and no `what`, those with something of their own that they change, those a changed cable goes to or comes from, those a changed macro moves, and those their sound goes into or triggers. If the tempo, a signature, the song's end or anything else that isn't plainly one track's changes, all of them. If in doubt, a track is listed. If only Master changes, none, unless something on Master moves or triggers a track: that one is listed. The last line says how many aren't listed, and gives the call for the song without the steps.
-- Either way a track that's silent or goes nowhere has its line, unless it simply has no clip in those bars.
+- With `steps` or `try`, and with `what` but no `main`, a track that's measured and is silent or goes nowhere has its line, unless it simply has no clip in those bars.
 
 **What devices did** (#2162). Any number that a node has in [`shows`](node-files.md) gets a line: what it usually was, the least and the most. "Usually" is the middle value, and only the time counts in which sound over -60 dB comes into the node or goes out of it, or a voice of its Notes box plays: `Drum bus/Glue, turned down: usually 3.2 dB, from 0 to 7.1 dB`. One that hardly moved is `3 dB throughout`.
 - It's told of the tracks that are named, or that a try touches, also inside their Notes boxes, and of Master whenever the whole mix is heard. Without `what`, a sentence says that naming a track shows its devices.

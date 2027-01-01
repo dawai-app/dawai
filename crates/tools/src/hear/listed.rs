@@ -113,6 +113,18 @@ impl Listed {
     }
 }
 
+/// The line about the tracks that weren't measured, because `main` was named, or nothing.
+pub(super) fn unmeasured(many: usize) -> String {
+    let (others, werent, them, their) = match many {
+        0 => return String::new(),
+        1 => ("other track", "wasn't", "it", "its"),
+        _ => ("other tracks", "weren't", "them", "their"),
+    };
+    format!(
+        "\n{many} {others} {werent} measured by themselves, so nothing is said of {them} or of {their} clashes."
+    )
+}
+
 /// The tracks that have something of their own that `steps` change, and those that such a track's sound goes into or
 /// triggers. `was` is the song without them and `then` with them. Nothing if it isn't plain which tracks a step is about:
 /// then all are listed.

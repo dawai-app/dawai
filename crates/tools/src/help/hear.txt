@@ -3,7 +3,7 @@ also: why listen loud quiet loudness bright brightness wide clash silent silence
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
-With `main` among them it's the whole mix, played and measured just as without `what`, and only the other tracks you name get a line: `"what": ["main", "bass"]`. `["main"]` alone gives no track's line. Clashes are still looked for among all tracks, and a track that's silent, or goes nowhere, still has its line, unless it simply has no clip there. It goes with `bars`, with what's playing now and with `aim`.
+With `main` among them it's the whole mix, and only the other tracks you name are measured besides: `"what": ["main", "bass"]`. That takes less time, so more bars fit in one call: use `["main"]` for the shape of a long song. The mix and the sections are as without `what`, but clashes and late or silent notes are only looked for among the tracks you name, and one you don't name has no line, even if it's silent or goes nowhere. It goes with `bars`, with what's playing now and with `aim`.
 
 Without `bars` it's what's playing now, for its next four bars, with what's launched, soloed, moved by hand or on a ramp. Stopped, it's what `play` would give from the play marker. With `bars` it's always the song as it's written.
 
