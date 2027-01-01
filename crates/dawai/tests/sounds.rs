@@ -2228,7 +2228,10 @@ fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
         let back = loud_while_it_plays(&mut open, track) - was;
         println!("{case}: {louder:+.1} LU, later {louder_later:+.1}, and back {back:+.1}");
         assert!((-6.0..=3.0).contains(&louder), "{case}: {louder} LU louder");
-        assert!(louder_later <= 3.0, "{case}: {louder_later} LU louder later");
+        assert!(
+            louder_later <= 3.0,
+            "{case}: {louder_later} LU louder later"
+        );
         assert!(back.abs() < 1.0, "{case}: {back} LU louder there and back");
         if let Some(amount) = shakes {
             assert_eq!(amount, Some(3.0.into()), "{case}: it stays");
