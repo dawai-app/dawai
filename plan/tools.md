@@ -448,6 +448,15 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
 
+### Coming: versions, and songs in folders
+
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). The words aren't settled: they're tried with a fresh agent first, and something else gets shorter to make room.
+
+- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version and see the list. It can't open one: that changes everybody's work at once, so it's the person's.
+- **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, written `Album/Rain` and never as a path. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
+- It can't put a song in the Bin or show it in Finder.
+- **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.
+
 ## A player's code
 
 JavaScript with one function, `loop`. dawai runs it before each loop. What it returns plays instead of what's written, which isn't changed.
