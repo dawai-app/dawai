@@ -45,7 +45,8 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 
 pub type Fields = Map<String, Json>;
 
-/// What this step needs first, if it isn't there yet: the hits of a sample, a recording, a sound file or a saved rack.
+/// What this step needs first, if it isn't there yet: the hits of a sample, a recording, a sound file or a
+/// saved rack, or how loud the sound was that it swaps.
 pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let Some(fields) = step.as_object() else {
         return Ok(None);
@@ -56,6 +57,9 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     }
     if let Some(wanted) = saved::wants(draft, fields)? {
         return Ok(Some(wanted));
+    }
+    if word == Some("swap") {
+        return Ok(super::swap::wants(draft, fields).map(Wanted::Old));
     }
     if word == Some("add") && fields["add"] == "sample" {
         return record::wants(draft, fields);

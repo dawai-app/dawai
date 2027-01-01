@@ -10,6 +10,7 @@ use song::{
     Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
     Why,
 };
+use stage::levels::Measured;
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
 
@@ -49,6 +50,8 @@ pub struct Doing<'a> {
     /// What the window has just brought.
     pub brought: Option<Brought>,
     pub uses_file: bool,
+    /// What effects in the old sound took away, for a new one in its place.
+    pub measured: Option<Measured>,
     /// The sounds that have files.
     pub ready: &'a [song::saving::Sound],
 }
@@ -560,8 +563,9 @@ fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         _ => return Err(wrong_field("it takes `sound`, `sample` or `saved`, one of them").into()),
     };
     let (draft, ready) = (&mut doing.draft, doing.ready);
+    let measured = doing.measured.as_ref();
     let track = match (to, instead) {
-        (Some(to), true) => sounds::use_sound(draft, ready, of, to),
+        (Some(to), true) => sounds::use_sound(draft, ready, of, to, measured),
         (None, true) => return Err(wrong_field("`instead` is for a track, in `to`").into()),
         (to, false) => sounds::add_sound(draft, ready, of, to),
     };

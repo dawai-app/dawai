@@ -3,10 +3,13 @@
 //! A ready-made sound of several sources keeps their balance, and is turned down as a whole: see [`Old::turns_down`].
 mod heard;
 mod rack;
+mod taken;
 
 pub(crate) use heard::Heard;
 pub use rack::{room, turned_down};
 use song::{Hold, Id, Kind, Records, Refusal, SongDraft, Step, Value};
+use taken::untold_of;
+pub use taken::{MOST_TAKEN, Measured, Measuring, NOT_MEASURED, Tells, untold};
 
 pub const SAW: f64 = -14.5;
 pub const TONE: f64 = -16.0;
@@ -232,16 +235,27 @@ pub struct Old {
     number: Option<f64>,
     /// How far below its [`untouched`] level the least lowered of its sources is, in dB. Below 0 when that one was turned up.
     turned_down: Option<f64>,
+    /// Effects took away some of it, and nobody measured how much.
+    is_a_guess: bool,
 }
 
 impl Old {
-    /// Read it before the old instrument goes. Only what can be heard counts.
-    pub fn of(records: &Records, track: Id) -> Old {
+    /// Read it before the old instrument goes. Only what can be heard counts. `measured`: what [`untold`] effects took away. It
+    /// only counts for the sources that go through them, and as [`NOT_MEASURED`] says without it.
+    pub fn of(records: &Records, track: Id, measured: Option<&Measured>) -> Old {
+        let untold = untold(records, track);
+        let by = measured.filter(|its| its.of == untold);
+        let by = by.and_then(|its| its.by);
+        let taken = by.unwrap_or(NOT_MEASURED).clamp(0.0, MOST_TAKEN);
         let heard = song::heard_sources(records, track).into_iter();
         let heard = heard.filter_map(|node| {
             let is = records.get(node)?.get("is")?.text()?;
             let set = highest_level(records, node, is)?;
-            let level = set - held_back(records, node)?;
+            let taken = match untold_of(records, node).is_empty() {
+                true => 0.0,
+                false => taken,
+            };
+            let level = set - held_back(records, node)? - taken;
             let loud = how_loud(is).map(|over| level + over - fall(records, node, is));
             let down = untouched(records, node, is) - level;
             Some((level, loud, down))
@@ -254,7 +268,13 @@ impl Old {
                 .reduce(f64::max),
             number: heard.iter().map(|(level, ..)| *level).reduce(f64::max),
             turned_down: heard.iter().map(|(.., down)| *down).reduce(f64::min),
+            is_a_guess: by.is_none() && !untold.is_empty(),
         }
+    }
+
+    /// Whether effects took away some of it that nobody measured, so what comes may be quieter than it was.
+    pub fn is_a_guess(&self) -> bool {
+        self.is_a_guess
     }
 
     /// Where the source `node`, which is an `is`, begins in the old one's place: no louder than that was, and never above
@@ -278,7 +298,7 @@ impl Old {
         let records = draft.records();
         let down = self.turned_down.unwrap_or(0.0);
         // Where nobody has measured one of the two, only the old one's numbers count.
-        let louder = Old::of(records, track).loud.zip(self.loud);
+        let louder = Old::of(records, track, None).loud.zip(self.loud);
         let by = louder.map_or(down, |(new, old)| down.min(new - old));
         let by = (by * 10.0).round() / 10.0;
         if by <= 0.0 {
@@ -428,7 +448,8 @@ fn lifted_less(records: &Records, id: Id, by: f64) -> Vec<Step> {
     steps
 }
 
-/// By how many dB the effects in its box make this source quieter, as far as [`QUIETER`] says. What a Filter takes away isn't known.
+/// By how many dB the effects in its box make this source quieter, as far as [`QUIETER`] says. What others take away has to be
+/// measured: see [`untold`].
 /// Nothing if one of them lets no sound through.
 fn held_back(records: &Records, source: Id) -> Option<f64> {
     let mut by = 0.0;

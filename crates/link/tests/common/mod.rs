@@ -80,6 +80,8 @@ pub struct Program {
     pub beside: song::saving::Beside,
     /// What takes in the next file that a window brings.
     pub takes: Option<Box<dyn link::TakesFile>>,
+    /// The next times that an old sound is to be measured.
+    pub measures: Vec<stage::levels::Measuring>,
     /// How many of those are over.
     pub over: usize,
     /// How often the person was at a window.
@@ -176,6 +178,9 @@ impl Dawai for Program {
         self.silent.clone()?;
         self.tried_racks.push((by, rack));
         Ok(())
+    }
+    fn measures_old(&mut self, _: Id, _: std::time::Instant) -> Option<stage::levels::Measuring> {
+        (!self.measures.is_empty()).then(|| self.measures.remove(0))
     }
     fn tried_in_folder(&mut self) -> Vec<link::TriedInFolder> {
         std::mem::take(&mut self.read)
@@ -449,6 +454,7 @@ impl Desk {
                 your_name: "Sam".into(),
                 beside: song::saving::Beside::default(),
                 takes: None,
+                measures: vec![],
                 over: 0,
                 here: 0,
             };
@@ -485,6 +491,7 @@ impl Desk {
                     Work::Stop => windows.stop(Duration::from_secs(5)),
                 }
                 if is_right {
+                    windows.does_what_was_measured(&mut program);
                     windows.look(&program);
                     windows.tell_who_waits(&mut program);
                     program.songs.extend(windows.wants_songs());

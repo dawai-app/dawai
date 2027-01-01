@@ -56,11 +56,13 @@ pub use windows::{Busy, Failed, HowBusy, NotHere, Playback, Saving, Volume, Wind
 
 use song::saving::Trouble;
 use song::{Id, Song, Step, Who};
+use stage::levels::Measuring;
 use stage::{
     Act, Ask, Asked, Cancelled, CantKeep, Keep, KeepPress, Moving, NotKept, RecordingOver, Refused,
     Stage, StoppedAgents, Waits, When,
 };
 use std::collections::BTreeSet;
+use std::time::Instant;
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -221,6 +223,11 @@ pub trait Dawai {
             wrong,
             "Quit dawai and open it again",
         ))
+    }
+    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, for what comes in its place. It
+    /// returns at once. Nothing if there are none that have to be measured.
+    fn measures_old(&mut self, _track: Id, _until: Instant) -> Option<Measuring> {
+        None
     }
     /// What came over this connection, for the song as it is now. Nothing if none has been read there, or it's gone.
     fn brought(&self, _line: u64) -> Option<Brought> {
