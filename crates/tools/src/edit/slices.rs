@@ -2,7 +2,7 @@
 //! with whatever plays it.
 use super::hits::{Places, Wanted};
 use super::step::Fields;
-use super::{Making, from_draft};
+use super::{Making, from_draft, values};
 use crate::Refusal;
 use crate::about::{counted, entries, few, info, slices};
 use crate::cuts::{Measure, rounded};
@@ -422,17 +422,20 @@ fn plays_on(reading: &Reading, node: Id, list: &str, line: Id) -> Option<String>
 /// Refuses a name of one of these samples' slices beside the cut itself: nobody could tell whether it's one from before the
 /// cut or after it.
 pub fn not_used_too(reading: &Reading, cut: &[Id], thing: Thing, to: &Json) -> Result<(), Refusal> {
-    let Some(info) = info(reading.song, thing.id).filter(|_| !cut.is_empty()) else {
+    if cut.is_empty() {
         return Ok(());
-    };
+    }
+    let info = info(reading.song, thing.id);
     let is_recording = |hold: Hold| hold == Hold::Recording;
     let named: Vec<&str> = match thing.part {
         Some(Of::Setting(name)) => {
-            let setting = info.setting(name).filter(|s| is_recording(s.holds));
+            let setting = values::setting(reading, thing.id, name);
+            let setting = setting.filter(|s| is_recording(s.holds));
             setting.and_then(|_| to.as_str()).into_iter().collect()
         }
         Some(Of::List(name)) => {
-            let values = info.list(name).into_iter().flat_map(|list| &list.values);
+            let list = info.and_then(|info| info.list(name));
+            let values = list.into_iter().flat_map(|list| &list.values);
             let values: Vec<&str> = values
                 .filter(|value| is_recording(value.holds))
                 .map(|value| value.id)
