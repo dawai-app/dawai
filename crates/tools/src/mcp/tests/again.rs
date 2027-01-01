@@ -250,6 +250,10 @@ fn sent_as_given(desk: &Desk, says: &str) -> (String, bool) {
 #[test]
 fn a_try_names_all_it_cant_have_and_gives_the_call_that_sends_the_rest() {
     let (desk, stand) = juniper();
+    // The sound files are read on another thread, as in dawai.
+    let (tell, slow) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+    stand.lock().unwrap().slow = Some(tell);
+    thread::spawn(move || slow.into_iter().for_each(|job| job()));
     let file = |name: &str| json!({"add": "sample", "file": format!("/Loops/{name}.wav")});
     let files: Vec<Value> = ["kick", "snare", "hat"].map(file).into();
     // The files aren't all in a row.
