@@ -4,8 +4,8 @@ use super::*;
 /// A box with two rows and a sampler with two entries, each playing a slice of "Break".
 fn kit() -> Desk {
     let mut desk = Desk::new();
-    let sample = desk.song.new_id(Kind::Sample);
-    let slices = [(); 3].map(|()| desk.song.new_id(Kind::Entry));
+    let sample = desk.song.make_steps(|song| song.new_id(Kind::Sample));
+    let slices = [(); 3].map(|()| desk.song.make_steps(|song| song.new_id(Kind::Entry)));
     let mut steps = vec![Step::make(
         sample,
         [
@@ -24,7 +24,8 @@ fn kit() -> Desk {
         ];
         steps.push(Step::make(slice, fields));
     }
-    desk.song.edit(steps, by()).unwrap();
+    let robin = Ask::person(By::new(&Who::new("Robin"), 0, 1));
+    desk.song.edit(steps, robin).unwrap();
     // A slice's number means nothing to an agent that hasn't seen the slices.
     desk.call("Juniper", look, json!({})).unwrap();
     let rows = json!([{"name": "low", "note": "C2"}, {"name": "high", "note": "D2"}]);
@@ -35,10 +36,6 @@ fn kit() -> Desk {
          "inside": [{"is": "sampler", "set": {"samples": samples}}]}
     ]));
     desk
-}
-
-fn by() -> By {
-    By::new(Who::new("Robin"))
 }
 
 fn line(slice: &str, note: &str) -> Json {
