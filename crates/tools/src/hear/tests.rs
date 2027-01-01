@@ -514,6 +514,17 @@ fn with_no_time_for_all_the_bars_it_answers_with_the_first_of_them() {
     assert!(said.contains("\n5-8, Verse: "), "{said}");
 }
 
+/// 43.5 s of the 45: too near to go on past the last place where it could still stop. 41.6 s isn't.
+#[test]
+fn with_hardly_any_time_to_spare_it_ends_early_too() {
+    let mut dawai = slow_eight_bars(2.72);
+    let said = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
+    assert!(said.starts_with("Bars 1-6 of 1-8: "), "{said}");
+    let mut dawai = slow_eight_bars(2.6);
+    let said = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
+    assert!(said.starts_with("Bars 1-8 of the song"), "{said}");
+}
+
 #[test]
 fn a_try_that_ends_early_compares_with_the_same_bars() {
     let mut dawai = slow_eight_bars(4.0);

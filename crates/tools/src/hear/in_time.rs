@@ -26,6 +26,9 @@ const TRIES: Duration = Duration::from_millis(1_500);
 
 /// A Mac can become busier than it was, so not everything that would just fit is offered.
 const SPARE: f64 = 0.8;
+/// All the bars are only gone on with past the last good place to stop if they're expected within this much of the time.
+/// There's no stopping in the middle of the last bar, and a song that takes nearly all of it was refused there.
+const SURE: f64 = 0.95;
 /// A sound that hasn't been heard for this long is over. The render counts it the same way.
 const QUIET: f64 = 2.0; // seconds
 
@@ -539,8 +542,8 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
-    /// Whether to end at the bar line that's just ahead: all of it takes too long, and going on to the next line, `next`
-    /// seconds in, would leave nothing to spare.
+    /// Whether to end at the bar line that's just ahead: all of it takes too long, or nearly so, and going on to the next
+    /// line, `next` seconds in, would leave nothing to spare.
     fn ends_here(&self, next: f64, waited: Duration, most: Duration) -> bool {
         if self.took < TRIES {
             return false;
@@ -551,7 +554,7 @@ impl Pace {
             most.as_secs_f64(),
         );
         let until = |at: f64| waited + took * at / self.done * self.times;
-        until(self.all) > most && until(next) > most * SPARE
+        until(self.all) > most * SURE && until(next) > most * SPARE
     }
 
     pub fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
