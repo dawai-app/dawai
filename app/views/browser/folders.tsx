@@ -41,7 +41,7 @@ export function folderRows(folders: FoldersHere) {
   const { list, canPick, refused } = folders;
   if (!list) return []; // dawai hasn't said yet
   return [
-    ...(folders.wrong ? [<li key="wrong" className="list-wrong" role="status">{[folders.wrong, folders.fix].flatMap((t) => (t ? [full(t).replaceAll("'", "’")] : [])).join(" ")}</li>] : []),
+    ...(folders.wrong ? [<li key="wrong" className="list-wrong"><span role="status">{[folders.wrong, folders.fix].flatMap((t) => (t ? [full(t).replaceAll("'", "’")] : [])).join(" ")}</span></li>] : []),
     ...(list.length === 0 ? [<li key="none" className="dim none">{canPick ? "Your own sounds, from any folder on this Mac." : "Folders can be added in the Mac app."}</li>] : []),
     ...list.map((f) => (
       <Row key={`folder ${f.folder}`} id={`folder-${f.folder}`} flat title="" hint={f.name}

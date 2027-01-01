@@ -16,7 +16,7 @@ const says = (page: Page) => panel(page).locator(".says").allInnerTexts();
 const press = async (page: Page, name: string) => { await row(page, name).locator(".name").click(); await answered(page); };
 const key = async (page: Page, k: string) => { await page.keyboard.press(k); await answered(page); };
 const focused = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).innerText.replace(/\s+/g, " "));
-const buttons = (page: Page) => panel(page).getByRole("list", { name: "Sounds" }).getByRole("button").allInnerTexts();
+const buttons = (page: Page) => panel(page).getByRole("list", { name: "Devices" }).getByRole("button").allInnerTexts();
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const open = async () => {
   const got = await gallery.open("view=Song&pretend=");
@@ -60,6 +60,7 @@ test("pressing a row plays it, again or another stops it, and nothing moves when
 test("by keyboard: arrows move, Enter plays and stops, → goes to Add, and Space is the song's Play", async () => {
   const { page, faults } = await open();
   await page.keyboard.press("/");
+  await key(page, "ArrowDown"); // the heading
   await key(page, "ArrowDown");
   await key(page, "ArrowDown");
   assert.match(await focused(page), /^Tone/);
@@ -123,21 +124,24 @@ test("Playing stands for as long as it's heard: a drum plays at every press, and
   assert.equal(await aloud(), "Kick: Playing", "and nothing new is said of it");
   await press(page, "Kick");
   assert.deepEqual(await asked(page), ["kick", "up", "kick", "up", "kick"]);
+  // The samples are under the song, in Files. Leaving the drum's half stops what still rings.
+  await half(page, "Files").click();
+  await answered(page);
   const id = (name: string) => row(page, name).evaluate((e) => e.id.slice("sound-".length));
   const once = await id("Once"), round = await id("Round");
   assert.match(await row(page, "Once").innerText(), /0:02/);
   await press(page, "Once");
   await press(page, "Once"); // while it says so, a press stops it
-  assert.deepEqual((await asked(page)).slice(5), ["up", once, "up"]);
+  assert.deepEqual((await asked(page)).slice(6), ["up", once, "up"]);
   await press(page, "Once");
   await gone();
   assert.ok(await row(page, "Once").locator(".dim").evaluate((e) => e.scrollWidth <= e.clientWidth), "the length is whole on the chosen row");
   await press(page, "Once"); // and after that it plays it again
-  assert.deepEqual((await asked(page)).slice(8), [once, "up", once]);
+  assert.deepEqual((await asked(page)).slice(9), [once, "up", once]);
   assert.deepEqual(await says(page), ["Playing"]);
   // One that loops is held, as an instrument is.
   await press(page, "Round");
-  await press(page, "Saw");
+  await press(page, "Once");
   await press(page, "Round");
   await page.waitForTimeout(1500);
   assert.deepEqual(await says(page), ["Playing"]);

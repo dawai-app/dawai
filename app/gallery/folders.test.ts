@@ -21,7 +21,7 @@ async function open(more = "&mac", show: "Devices" | "Files" = "Files") {
   const opened = await gallery.open(`view=Song&pretend=folders${more}`), { page } = opened;
   await page.getByRole("button", { name: "Browser", exact: true }).click();
   await half(page, show).click();
-  if (show === "Files") await folder(page, 1).or(panel(page).locator(".none")).first().waitFor();
+  if (show === "Files") await folder(page, 1).or(panel(page).locator(".none:not(.under)")).first().waitFor();
   return opened;
 }
 
@@ -88,7 +88,7 @@ test("a window that isn't the Mac app has no button to add one", async () => {
   const { page, faults } = await open("");
   assert.equal(await panel(page).getByRole("button", { name: "Add a folder" }).count(), 0);
   await pretend(page, (p) => p.picks([]));
-  assert.equal(await panel(page).locator(".none").innerText(), "Folders can be added in the Mac app.");
+  assert.equal(await panel(page).locator(".none:not(.under)").innerText(), "Folders can be added in the Mac app.");
   await clean(page);
   assert.deepEqual(faults, []);
 });

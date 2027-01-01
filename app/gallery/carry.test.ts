@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { type Its, answered, fold, says } from "./pretending.ts";
+import { type Its, answered, fold, half, says } from "./pretending.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
@@ -142,6 +142,7 @@ const edits = (page: Page) => page.evaluate(() => (window as unknown as Its).pre
 test("a sample on an empty slot of a track with no sound gives the track the sample and a clip that plays it once", async () => {
   const { page, faults } = await open("Clips");
   const { bpm, vox, chant, brk, rows } = await voice(page);
+  await half(page, "Files").click();
   const empty = slot(page, vox, 0);
   await hold(page, panel(page).locator(`#sound-${chant}`), empty);
   assert.match(await ghost(page).innerText(), /New clip on Vox/);
@@ -172,6 +173,7 @@ test("a sample on an empty slot of a track with no sound gives the track the sam
 test("a sample that's a hair over a bar gets one bar, and it takes no clip where there's a sound or for an instrument", async () => {
   const { page, faults } = await open("Clips");
   const { vox, brk, rows } = await voice(page);
+  await half(page, "Files").click();
   const bass = await track(page, "Bass"), instrument = await sound(page, "instrument");
   await hold(page, await rowOf(page, "instrument"), slot(page, vox, 0));
   assert.match(await ghost(page).innerText(), /To Vox/);

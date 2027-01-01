@@ -433,7 +433,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
       {heading("effects", "Effects", effects.length, { children: open("effects") && <span className="where" role="status">{where}</span> })}
       {open("effects") && effects.map(row)}
       {saved && heading("racks", "Racks", saved.how === "read" ? racks.length : undefined)}
-      {saved && open("racks") && (rackNote ? <li className="dim none" role="status">{rackNote}</li> : racked.map(rackOf))}
+      {saved && open("racks") && (rackNote ? <li className="dim none"><span role="status">{rackNote}</span></li> : racked.map(rackOf))}
     </List>
   );
   const own = (
