@@ -1714,9 +1714,9 @@ fn loudness(left: &[f32]) -> f64 {
     meter.finish().loudness.expect("it's heard")
 }
 
-/// Something elsewhere hung on the old instrument. A trigger or a macro that goes with it would go without a word.
+/// Something elsewhere hung on the old instrument. What it triggered goes on, and a macro that moved it would go without a word.
 #[test]
-fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_moves() {
+fn another_instrument_triggers_what_the_old_one_did_and_says_what_a_macro_no_longer_moves() {
     let mut desk = Desk::new();
     desk.does(bass());
     desk.does(kick());
@@ -1729,7 +1729,20 @@ fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_move
     let lost =
         ". Bite no longer moves Drums/Body.tail. It begins low: Drums/Noise.level is -19.6 dB";
     assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
-    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    // That hears the new one now.
+    assert!(!says.contains("has no trigger now"), "{says}");
+    let says = desk.call("Robin", look, json!({"at": "bass/compressor"}));
+    let says = says.unwrap();
+    assert!(says.contains(" triggers Bass/Compressor"), "{says}");
+
+    // One that heard only some of the old sound hears more now, and that's told.
+    desk.does(json!([
+        {"add": "track", "name": "Kit"}, a_box("Kick", "kit"), a_box("Snare", "kit"),
+        {"add": "node", "is": "gate", "to": "bass"},
+        {"connect": "kit/kick", "to": "bass/gate.trigger"}
+    ]));
+    let says = desk.does(json!([{"swap": "kit", "is": "noise"}]));
+    let line = "Bass/Gate was triggered by Kick only. That's gone, so all of Kit's new sound triggers it now";
     assert!(says.lines().any(|one| one == line), "{says}");
 }
 

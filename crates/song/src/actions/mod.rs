@@ -38,7 +38,7 @@ pub use joining::{AddNode, Added, Place, goes_through_in_its_box, heard_sources}
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use saved_rack::{RackSort, StayedBehind, StaysBehind};
-pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went, effect_a_swap_takes};
+pub use swap::{Cleared, HearsAll, Swap, SwapInstrument, Swapped, Went, effect_a_swap_takes};
 pub use whole_racks::CopyRack;
 
 use crate::{
@@ -58,6 +58,7 @@ pub struct SongDraft<'a> {
     /// Each box that was put round a node, and that node.
     boxes: Vec<(Id, Id)>,
     cleared: Vec<Cleared>,
+    hears_all: Vec<HearsAll>,
     /// Each thing that was copied, and its copy.
     copied: Vec<(Id, Id)>,
     /// Each clip that was cut in two, and the new clip that's its second part.
@@ -141,6 +142,7 @@ impl Song {
             facts: vec![],
             boxes: vec![],
             cleared: vec![],
+            hears_all: vec![],
             copied: vec![],
             cut: vec![],
             left_out: vec![],
@@ -223,7 +225,7 @@ impl SongDraft<'_> {
         let (boxes, cleared) = (self.boxes.len(), self.cleared.len());
         let (copied, left_out) = (self.copied.len(), self.left_out.len());
         let (cut, moved_bars) = (self.cut.len(), self.moved_bars.len());
-        let past_end = self.past_end.len();
+        let (past_end, hears_all) = (self.past_end.len(), self.hears_all.len());
         act(self).inspect_err(|_| {
             let undone = self.facts.split_off(facts);
             self.song.records_mut().put_back(undone);
@@ -235,6 +237,7 @@ impl SongDraft<'_> {
             self.moved_bars.truncate(moved_bars);
             self.left_out.truncate(left_out);
             self.past_end.truncate(past_end);
+            self.hears_all.truncate(hears_all);
         })
     }
 
@@ -254,6 +257,12 @@ impl SongDraft<'_> {
         cleared.sort();
         cleared.dedup();
         cleared.retain(|c| !c.is_in(self.records()));
+        let mut hears_all = std::mem::take(&mut self.hears_all);
+        hears_all.retain(|one| {
+            [one.node, one.track]
+                .iter()
+                .all(|id| self.records().get(*id).is_some())
+        });
         let mut copied = std::mem::take(&mut self.copied);
         copied.retain(|(_, copy)| self.records().get(*copy).is_some());
         let mut cut = std::mem::take(&mut self.cut);
@@ -268,6 +277,7 @@ impl SongDraft<'_> {
         outcome.lost(&outcome::Has::new(self.records(), &touched), &after);
         (outcome.cleared, outcome.copied, outcome.left_out) = (cleared, copied, left_out);
         outcome.cut = cut;
+        outcome.hears_all = hears_all;
         outcome.past_end = std::mem::take(&mut self.past_end);
         outcome.moved_bars = std::mem::take(&mut self.moved_bars);
         outcome.deed = self.only_deed();
