@@ -68,7 +68,11 @@ fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {
     Refusal::new(format!("\"{text}\" can't be {name}"), fix)
 }
 
-fn setting<'a>(reading: &Reading<'a>, node: Id, name: &str) -> Option<&'a Setting> {
+/// A node's, or one of the values of an entry in one of its lists.
+pub(super) fn setting<'a>(reading: &Reading<'a>, node: Id, name: &str) -> Option<&'a Setting> {
+    if node.kind() == Kind::Entry {
+        return super::entries::setting(reading.song, node, name);
+    }
     crate::about::info(reading.song, node).and_then(|info| info.setting(name))
 }
 

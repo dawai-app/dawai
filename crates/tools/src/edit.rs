@@ -10,8 +10,8 @@
 //!   and `connect_tempo` is a macro on the tempo.
 //! - `node` is `copy` and `move` for a node.
 //! - `rack` is what's done with a rack, and `saved` brings in one that's saved for every song.
-//! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
-//!   sample is cut, with `hits` for finding where.
+//! - `values` is one value of anything that has one, read and written. `lists` is a whole list, `entries` one entry of it
+//!   by its id, and `slices` is where a sample is cut, with `hits` for finding where.
 //! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
 //! - `record` turns some bars of the song into a new sample. `by_hand` is that for a person.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
@@ -36,7 +36,7 @@ use serde_json::Value as Json;
 use song::saving::Sound as Ready;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step, Who};
 use stage::{Ask, Refused, When};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 pub(crate) use swap::OldMeasured;
@@ -54,6 +54,7 @@ mod copy;
 mod curve;
 mod double;
 mod ends;
+mod entries;
 pub(crate) mod files;
 mod from_file;
 mod hits;
@@ -237,6 +238,7 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
         return private::reads::as_if(call, name);
     }
     let steps = steps_of(call)?;
+    entries::gone(call, &steps)?;
     let by = call.name.to_string();
     let shelf = Shelf::of(call);
     let whole = in_song(call, |song| only_tried(song, &steps, &shelf, &by))?;
@@ -310,6 +312,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     }
     unseen::has_looked(call)?;
     let steps = steps_of(call)?;
+    entries::gone(call, &steps)?;
     let mut ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
     let by = call.name.to_string();
     let keep = keep::read(call, &steps)?;
@@ -683,6 +686,10 @@ pub(crate) struct Making<'a> {
     is_tried: bool,
     /// The samples that the steps so far have cut.
     cut: HashSet<Id>,
+    /// The entries of lists that the steps so far have set one value of.
+    entries_set: HashSet<Id>,
+    /// Those that they took out by setting their list whole, and what that's called.
+    replaced: HashMap<Id, String>,
     /// Set by a step that put bars in or took them out: the clips it cut.
     bars_cut: Option<HashSet<Id>>,
     /// How many notes the note tools have been given so far.
@@ -701,6 +708,8 @@ impl<'a> Making<'a> {
             found,
             shelf,
             cut: HashSet::new(),
+            entries_set: HashSet::new(),
+            replaced: HashMap::new(),
             bars_cut: None,
             shaped: 0,
             reads: vec![],

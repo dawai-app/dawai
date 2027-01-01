@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, bars, connect, copy, curve, double, files, from_draft, keep, lists, marks,
-    node, players, rack, record, remove, saved, shape, slices, swap, values,
+    Making, Wanted, bars, connect, copy, curve, double, entries, files, from_draft, keep, lists,
+    marks, node, players, rack, record, remove, saved, shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, inside, shown_name, time_in, timeline, track_of};
@@ -14,6 +14,7 @@ use crate::places::{Bars, Rows, plain};
 use crate::volume;
 use serde_json::{Map, Value as Json, json};
 use song::{ClipAt, Id, Kind, NewNote, Record, RowAt};
+use std::collections::HashMap;
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
@@ -71,7 +72,7 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     }
     draft.is_still_there()?;
     let reading = draft.reading();
-    let (_, lists) = values_of(&reading, fields)?;
+    let (_, lists) = values_of(&reading, fields, &draft.replaced)?;
     let cut = lists
         .into_iter()
         .filter(|(thing, _, to)| thing.id.kind() == Kind::Sample && slices::is_hits(to));
@@ -240,7 +241,11 @@ pub fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a s
 
 /// Settings and fields all at once, and then each list.
 fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
-    let (mut changes, lists) = values_of(&draft.reading(), fields)?;
+    let (mut changes, lists) = values_of(&draft.reading(), fields, &draft.replaced)?;
+    let of_entries = changes.iter().map(|change| change.thing.id);
+    draft
+        .entries_set
+        .extend(of_entries.filter(|id| id.kind() == Kind::Entry));
     moved_onto(&draft.reading(), &mut changes)?;
     let mut acts = vec![];
     if !changes.is_empty() {
@@ -331,9 +336,17 @@ fn moved_onto(reading: &Reading, changes: &mut [Change]) -> Result<(), Refusal> 
 
 type Lists<'a> = Vec<(Thing, &'static str, &'a Json)>;
 
+/// What a step is, and its fields.
+pub fn words_of(step: &Json) -> Option<(&'static str, &Fields)> {
+    let fields = step.as_object()?;
+    let word = WORDS.into_iter().find(|word| fields.contains_key(*word))?;
+    Some((word, fields))
+}
+
 fn values_of<'a>(
     reading: &Reading,
     fields: &'a Fields,
+    replaced: &HashMap<Id, String>,
 ) -> Result<(Vec<Change>, Lists<'a>), Refusal> {
     only(fields, "set", &["set"])?;
     let Some(all) = fields["set"].as_object().filter(|all| !all.is_empty()) else {
@@ -341,7 +354,10 @@ fn values_of<'a>(
         return Err(Refusal::new("\"set\" takes names and values", fix));
     };
     let things = all.iter().map(|(name, to)| {
-        let thing = reading.names.find(name)?;
+        let thing = match entries::named(name) {
+            Some(named) => entries::find(reading, name, &named, replaced)?,
+            None => reading.names.find(name)?,
+        };
         Ok((thing, to))
     });
     let things: Vec<(Thing, &Json)> = things.collect::<Result<_, Refusal>>()?;
