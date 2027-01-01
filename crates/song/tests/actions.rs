@@ -537,7 +537,7 @@ fn what_cannot_be_is_refused_with_the_reason() {
         (Place::After(feed), "wobbler", feed, "to another track"),
         (Place::In(hum), "wobbler", hum, "no device can be in"),
         (Place::In(Id::SONG), "hum", Id::SONG, "no device can be in"),
-        (Place::In(track), "swell", track, "has to be in the box"),
+        (Place::In(track), "swell", track, "be in the Notes box with"),
         (Place::In(track), "sender", track, "silent until it goes"),
         (Place::In(track), "sofa", track, "called \"sofa\""),
         (
