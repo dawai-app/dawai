@@ -131,9 +131,12 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       // A recording's length is in the song only once it's there, so the clip is a second edit, undone with the first.
       const group = row === undefined ? undefined : `drop ${gesture()} ${++added}`;
       const steps: Step[] = [...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? ("saved" in what ? rackStepsTo : stepsTo)(dawai, "?new", to, place) : [])];
-      // A new track takes its sample's name, so the two are named once both are made.
+      // A new track would take its sample's name, and the sample is numbered when the file is read: so the track is made
+      // first, with its name, and the sample is renamed once the track has its devices. A set after the track is made would
+      // leave History with the name it was born with, which it shows once that's undone.
       const names = brought && !to && "file" in what ? trackAndSample(what.name, [...song.all("track"), ...song.all("row"), ...song.all("sample"), ...song.all("player"), ...song.naming("song", "node")].map((x) => x.name)) : undefined;
-      let o = await change(names ? [...steps, { set: "?new", field: "name", now: names.track }, { set: "?sample", field: "name", now: names.sample }] : steps, group);
+      const named: Step[] = names && "file" in what ? [{ do: "add_track", as: "?new", name: names.track }, { do: "add_sample", as: "?sample", file: what.file }, { do: "add_sound", sample: "?sample", to: "?new" }, { set: "?sample", field: "name", now: names.sample }] : steps;
+      let o = await change(named, group);
       // A drop never fails over a name: the sound comes in with the names dawai gives.
       if (o.is === "refused" && names) o = await change(steps, group);
       // Why not stands under the row that was pressed.
