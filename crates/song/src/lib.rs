@@ -41,7 +41,7 @@ pub use actions::{
     MoveRow, MovedBars, NewClip, NewCurve, NewNote, Order, Outcome, PastEnd, Place, Put, PutPoints,
     RackSort, ReplaceNotes, ReplaceStretch, RowAt, SecondStays, SongDraft, StayedBehind,
     StaysBehind, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated, Went,
-    heard_sources,
+    goes_through_in_its_box, heard_sources,
 };
 pub use few::{Timed, few_points};
 pub use history::{TOO_OLD, UNDO_CHANGE};

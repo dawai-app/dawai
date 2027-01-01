@@ -1801,3 +1801,141 @@ fn a_moved_box_is_turned_down_by_all_that_can_make_it_louder() {
     });
     assert_eq!(lower, 15.0);
 }
+
+/// Adds a control there that moves this setting. Gives the control and its cable.
+fn moved_by(
+    draft: &mut SongDraft,
+    (is, place, set): (&str, Where, &[(&str, f64)]),
+    (node, into): (Id, &str),
+    amount: f64,
+) -> (Id, Id) {
+    let control = AddNode {
+        place,
+        is: is.into(),
+        name: is.into(),
+        box_name: String::new(),
+        set: set
+            .iter()
+            .map(|(name, to)| ((*name).into(), (*to).into()))
+            .collect(),
+    };
+    let control = draft.add_node(control).unwrap().node;
+    let cable = draft.new_id(Kind::Cable);
+    let ends = [("from", control.into()), ("to", node.into())];
+    let how = [("into", into.into()), ("amount", amount.into())];
+    let made = Step::make(cable, ends.into_iter().chain(how));
+    draft.step(made).unwrap();
+    (control, cable)
+}
+
+/// Its level is off, and an envelope lifts it to this.
+fn lifted_to(open: &mut OpenSong, track: Id, node: Id, level: f64) -> Id {
+    let around = the(open, track, "notes");
+    does(open, |draft| {
+        draft.step(Step::set(node, "set.level", -60.0)).unwrap();
+        let envelope = ("envelope", Where::In(around), &[("sustain", 100.0)][..]);
+        moved_by(draft, envelope, (node, "level"), level + 60.0).1
+    })
+    .0
+}
+
+/// "Change to…" can't turn down a level that's off already, so the lift gets smaller. One undo brings it back.
+#[test]
+fn one_that_only_a_cable_lifts_is_no_louder_as_another() {
+    let pairs = [
+        ("pluck", "saw"),
+        ("metal_noise", "noise"),
+        ("metal_noise", "kick"),
+        ("kick", "saw"),
+        ("saw", "pluck"),
+    ];
+    for (old, new) in pairs {
+        let mut open = empty();
+        let (track, node) = added_by_hand(&mut open, old);
+        let level = setting_of_level(&open, node);
+        lifted_to(&mut open, track, node, level);
+        let before = open.stage().song().records().clone();
+        let (was, _) = loud_and_peak(&mut open, track, 60);
+        let number = swaps(&mut open, node, new);
+        let (now, _) = loud_and_peak(&mut open, track, 60);
+        println!("{new} for {old}: {:+.1} LU", now - was);
+        assert!(
+            (now - was).abs() <= 6.0,
+            "{new} for {old}: {was}, then {now}"
+        );
+        let ends = levels_on(&open, track);
+        let mut numbers = vec![number];
+        for is in [old, new, old, new] {
+            numbers.push(swaps(&mut open, node, is));
+        }
+        let (again, _) = loud_and_peak(&mut open, track, 60);
+        let more = levels_on(&open, track);
+        assert!(
+            (again - now).abs() < 1.0,
+            "{new} for {old}: {ends:?}, then {more:?}"
+        );
+        for number in numbers.into_iter().rev() {
+            open.undo(number, ask()).unwrap();
+        }
+        assert!(*open.stage().song().records() == before, "{new} for {old}");
+    }
+}
+
+/// A Level or a Drive in the old box that was turned down goes with it.
+#[test]
+fn a_new_one_is_no_louder_than_what_the_old_box_let_out() {
+    let cases: [(&str, &[(&str, f64)]); 5] = [
+        ("level", &[("level", -30.0)]),
+        ("level", &[("level", -12.0)]),
+        ("drive", &[("level", -40.0)]),
+        ("drive", &[("amount", 0.0), ("level", -40.0)]),
+        // Louder doesn't count, and nor does one that changes nothing.
+        ("drive", &[]),
+    ];
+    for (is, set) in cases {
+        for (new, pitch) in [("saw", 60), ("pluck", 60), ("snare", 38)] {
+            let mut open = empty();
+            let (track, node) = added_by_hand(&mut open, "saw");
+            let around = the(&open, track, "notes");
+            does(&mut open, |draft| {
+                draft.step(Step::set(node, "set.level", -15.0)).unwrap();
+                let effect = link::add_node(draft, is, Where::In(around)).ok().unwrap();
+                for (name, to) in set {
+                    let field = format!("set.{name}");
+                    draft.step(Step::set(effect, field, *to)).unwrap();
+                }
+            });
+            let (was, _) = loud_and_peak(&mut open, track, 60);
+            uses(&mut open, Of::Sound(new), track);
+            let (now, _) = loud_and_peak(&mut open, track, pitch);
+            println!("{new} for a saw with {is} {set:?}: {:+.1} LU", now - was);
+            assert!(now <= was + 6.0, "{new}, {is} {set:?}: {was}, then {now}");
+            assert!(now > -65.0, "{new}, {is} {set:?}: it's as good as silent");
+        }
+    }
+}
+
+/// The macro is off with its rack, and lifts the old one again once the rack is on. The new one is in that rack too then.
+#[test]
+fn one_lifted_by_a_control_in_its_rack_that_is_off_still_counts() {
+    for (new, pitch) in [("saw", 60), ("pluck", 60), ("snare", 38)] {
+        let mut open = empty();
+        let (track, saw) = added_by_hand(&mut open, "saw");
+        let around = the(&open, track, "notes");
+        let (rack, _) = does(&mut open, |draft| {
+            draft.step(Step::set(saw, "set.level", -60.0)).unwrap();
+            let knob = ("macro", Where::In(track), &[("value", 100.0)][..]);
+            let (knob, _) = moved_by(draft, knob, (saw, "level"), 15.0);
+            let rack = draft.group(&[around], "Growl").unwrap();
+            assert_eq!(draft.records().value(knob, "rack"), Some(rack.into()));
+            rack
+        });
+        let (was, _) = loud_and_peak(&mut open, track, 60);
+        does(&mut open, |draft| draft.switch_rack(rack, false).unwrap());
+        uses(&mut open, Of::Sound(new), track);
+        does(&mut open, |draft| draft.switch_rack(rack, true).unwrap());
+        let (now, _) = loud_and_peak(&mut open, track, pitch);
+        println!("{new} for a lifted saw: {:+.1} LU", now - was);
+        assert!((now - was).abs() <= 3.0, "{new}: {was}, then {now}");
+    }
+}

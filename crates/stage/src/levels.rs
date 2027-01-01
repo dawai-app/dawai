@@ -133,6 +133,8 @@ fn points_of(records: &Records, node: Id, setting: &str) -> Vec<(Id, Value)> {
 
 /// What a source's `level` becomes when it's another, and by how much that's up from what was there.
 pub struct Level {
+    /// The old one's level.
+    there: f64,
     by: f64,
     to: f64,
     low: f64,
@@ -161,6 +163,7 @@ impl Level {
         let by = to - there;
         let to = to.clamp(low, high);
         Some(Level {
+            there,
             by,
             to,
             low,
@@ -169,11 +172,13 @@ impl Level {
         })
     }
 
-    /// Sets it, and moves the points of the level's curves by as much, or they'd be as far off as the number.
-    /// Gives how many points it moved.
-    pub fn put(&self, draft: &mut SongDraft, node: Id) -> Result<usize, Refusal> {
+    /// Sets it, and moves the points of the level's curves by as much, or they'd be as far off as the number. What the bottom of
+    /// the range doesn't let it go down by, what lifts it goes down by: a level can be stored as off, with an envelope that
+    /// lifts it.
+    pub fn put(&self, draft: &mut SongDraft, node: Id) -> Result<Moved, Refusal> {
         let points = points_of_level(draft.records(), node);
         let mut moved = 0;
+        let (mut was_top, mut top) = (self.there, self.to);
         for (point, was) in points {
             let mut value = (was + self.by).clamp(self.low, self.high);
             // Nor does a curve end above the new one's own level, unless it was past the old one's.
@@ -182,14 +187,30 @@ impl Level {
             {
                 value = value.min(new);
             }
+            was_top = was_top.max(was);
+            top = top.max(value);
             if value != was {
                 draft.step(Step::set(point, "value", value))?;
                 moved += 1;
             }
         }
         draft.step(Step::set(node, "set.level", self.to))?;
-        Ok(moved)
+        let lifts = lifted_less(draft.records(), node, -self.by - (was_top - top));
+        let less_lift = !lifts.is_empty();
+        lifts.into_iter().try_for_each(|step| draft.step(step))?;
+        Ok(Moved {
+            points: moved,
+            less_lift,
+        })
     }
+}
+
+/// What moved with a source's level.
+pub struct Moved {
+    /// How many points of its curves.
+    pub points: usize,
+    /// Whether what lifts it lifts it less now.
+    pub less_lift: bool,
 }
 
 /// The most that a Notes box whose notes die away takes off what's in it, in LU. That's one with a sustain of 0.
@@ -211,7 +232,8 @@ impl Old {
         let heard = song::heard_sources(records, track).into_iter();
         let heard = heard.filter_map(|node| {
             let is = records.get(node)?.get("is")?.text()?;
-            let level = highest_level(records, node, is)?;
+            let set = highest_level(records, node, is)?;
+            let level = set - held_back(records, node)?;
             let loud = how_loud(is).map(|over| level + over - fall(records, node, is));
             let down = untouched(records, node, is) - level;
             Some((level, loud, down))
@@ -376,16 +398,44 @@ fn lowered(records: &Records, sources: impl Iterator<Item = Id>, by: f64) -> Vec
             steps.push(Step::set(point, "value", lower(value)));
         }
         // What the bottom of the range didn't let the number go down by, what lifts it goes down by.
-        let mut left = by - (top - lower(top));
-        for (cable, amount) in cables_to_level(records, id) {
-            let less = left.min(lifts(records, cable, amount));
-            if less > 1e-6 {
-                steps.push(Step::set(cable, "amount", amount - less * amount.signum()));
-                left -= less;
-            }
+        steps.extend(lifted_less(records, id, by - (top - lower(top))));
+    }
+    steps
+}
+
+/// The steps for what lifts this source's level to lift it by so many dB less.
+fn lifted_less(records: &Records, id: Id, by: f64) -> Vec<Step> {
+    let (mut steps, mut left) = (vec![], by);
+    for (cable, amount) in cables_to_level(records, id) {
+        let less = left.min(lifts(records, cable, amount));
+        if less > 1e-6 {
+            steps.push(Step::set(cable, "amount", amount - less * amount.signum()));
+            left -= less;
         }
     }
     steps
+}
+
+/// By how many dB the effects in its box make this source quieter, as far as their own `level` says: that's how far it's below
+/// where it starts. What a Filter takes away isn't known. Nothing if one of them lets no sound through.
+fn held_back(records: &Records, source: Id) -> Option<f64> {
+    let mut by = 0.0;
+    for id in song::goes_through_in_its_box(records, source) {
+        let info = is(records, id).and_then(|is| records.nodes().get(&is));
+        let Some(level) = info.and_then(|info| info.setting("level")) else {
+            continue;
+        };
+        let start = level.start.as_ref().and_then(Value::number);
+        let (Some(start), Hold::Number { low, .. }) = (start, &level.holds) else {
+            continue;
+        };
+        let highest = highest(records, id, start);
+        if highest <= *low {
+            return None;
+        }
+        by += (start - highest).max(0.0);
+    }
+    Some(by)
 }
 
 /// The cables that move this source's level, and by how much.
@@ -409,9 +459,15 @@ fn highest_level(records: &Records, node: Id, is: &str) -> Option<f64> {
     let points = points_of_level(records, node).into_iter();
     let highest = points.map(|(_, value)| value).fold(set, f64::max);
     let cables = cables_to_level(records, node).into_iter();
+    let holder = records.get(node)?.owner()?;
+    let rack = [node, holder].map(|id| records.value(id, "rack"));
+    let rack = rack.into_iter().flatten().next();
     let lifts = cables.filter_map(|(cable, amount)| {
-        // A control that's switched off moves nothing.
-        let on = song::is_on(records, records.get(cable)?.get("from")?.id()?);
+        let from = records.get(cable)?.get("from")?.id()?;
+        // A control that's switched off moves nothing. But one in the same rack does whenever the source is heard.
+        let with_it = rack.is_some() && records.value(from, "rack") == rack;
+        let is_off = records.value(from, "on") == Some(false.into());
+        let on = song::is_on(records, from) || with_it && !is_off;
         on.then_some(amount.max(0.0))
     });
     let level = (highest + lifts.sum::<f64>()).min(high);

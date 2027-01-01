@@ -541,3 +541,67 @@ fn what_another_track_goes_through_stays_once_and_an_agent_is_told() {
     assert!(all(&open) == first);
     let _ = std::fs::remove_dir_all(&at);
 }
+
+/// A Follow in the rack that goes hears a third track, and holds the loud Pad down. Pad is no louder once a saved rack is there,
+/// also where the Follow does that through a control outside the rack. Two undos bring it all back.
+#[test]
+fn what_holds_another_track_down_stays_when_its_rack_is_replaced() {
+    let (racks, at) = saves("agents-racks-holds", ("tone", -10.0), &[]);
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let (old, rack) = makes(&mut draft, "Old", ("tone", -20.0), &[]);
+    let (pad, _) = makes(&mut draft, "Pad", ("saw", 0.0), &[]);
+    let (drone, _) = makes(&mut draft, "Drone", ("saw", 0.0), &[]);
+    for track in [old, pad, drone] {
+        plays(&mut draft, track);
+    }
+    let add = AddNode {
+        place: Place::In(old),
+        is: "follow".into(),
+        name: "Holds".into(),
+        box_name: String::new(),
+        set: vec![("gain".into(), 24.0.into())],
+    };
+    let follow = draft.add_node(add).unwrap().node;
+    draft.step(Step::set(follow, "rack", rack)).unwrap();
+    let level = draft.records().own_node(pad, Part::Level).unwrap();
+    let hears = [
+        ("from", Value::Id(drone)),
+        ("to", follow.into()),
+        ("into", "trigger".into()),
+        ("tap", "raw".into()),
+    ];
+    let holds = [
+        ("from", Value::Id(follow)),
+        ("to", level.into()),
+        ("into", "level".into()),
+        ("amount", (-40.0).into()),
+    ];
+    for cable in [hears, holds] {
+        let id = draft.new_id(Kind::Cable);
+        draft.step(Step::make(id, cable)).unwrap();
+    }
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let first = open.stage.song().records().clone();
+    let was = loud(&open, &first, pad, true);
+    let swaps = json!({"steps": [{"swap": "old", "saved": "Loud"}]});
+    let mut louder = vec![];
+    for _ in 0..2 {
+        println!("{}", asks(&mut open, tools::edit, swaps.clone()));
+        let song = open.stage.song().records().clone();
+        louder.push(loud(&open, &song, pad, true) - was);
+    }
+    println!("Pad was at {was} LUFS, and is louder by {louder:?}");
+    for _ in 0..2 {
+        asks(&mut open, tools::undo, json!({}));
+    }
+    assert!(*open.stage.song().records() == first);
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(louder.iter().all(|by| by.abs() < 0.1), "{louder:?}");
+}

@@ -308,6 +308,26 @@ pub fn heard_sources(records: &Records, track: Id) -> Vec<Id> {
     all
 }
 
+/// The effects that are on and that all sound of this source goes through in its Notes box. None for one that's in no box.
+pub fn goes_through_in_its_box(records: &Records, source: Id) -> Vec<Id> {
+    let holder = records.get(source).and_then(Record::owner);
+    let Some(holder) = holder.filter(|holder| holder.kind() == Kind::Node) else {
+        return vec![];
+    };
+    let flow = Flow::new(records, holder);
+    let end = flow.end(Part::Out);
+    let all = flow.nodes().filter(|id| {
+        let is_effect = flow
+            .info(*id)
+            .is_some_and(|info| role(info) == Role::Effect);
+        is_effect
+            && rules::is_on(records, *id)
+            && flow.reaches(source, *id, None)
+            && !flow.reaches(source, end, Some(*id))
+    });
+    all.collect()
+}
+
 impl SongDraft<'_> {
     /// Adds a node and joins it to what's there.
     pub fn add_node(&mut self, add: AddNode) -> Result<Added, Refusal> {
