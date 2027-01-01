@@ -27,11 +27,11 @@ export default function Eq({ colour, node, turn, together, reset }: PanelPart) {
   if (!(Object.keys(EQ) as EqId[]).every(setting)) return null;
   const left = (id: EqId) => setting(id)!.value, now = (id: EqId) => heard(setting(id)!);
   const moved = () => (Object.keys(EQ) as EqId[]).some((id) => Math.abs(now(id) - left(id)) > 0.001);
-  const values = eqValues(left), band = (p: (typeof POINTS)[number]) => setting(p.db ?? p.at)!;
+  const values = eqValues(left), band = (p: (typeof POINTS)[number]) => setting(p.db ?? p.at)!, opens = (id: EqId) => setting(id)!.read?.opens;
   const points: Spot[] = POINTS.map((p) => ({
     id: p.at, name: band(p).name, x: across(values[p.at]),
     roundX: acrossRound(p.at),
-    ...(p.db ? { y: up(values[p.db]), roundY: setting(p.db)!.round, text: `${setting(p.at)!.text}, ${band(p).text}` } : { text: band(p).text, only: "across" }),
+    ...(p.db ? { y: up(values[p.db]), roundY: setting(p.db)!.round, text: `${setting(p.at)!.text}, ${band(p).text}`, opens: `${opens(p.at)}, ${opens(p.db as EqId)}` } : { text: band(p).text, opens: opens(p.at), only: "across" }),
   }));
 
   /** A pitch's round values, along the drawing and not along its knob. */

@@ -60,13 +60,24 @@ export function asNumber(s: Scale, value: Value | undefined): number | undefined
 /** And what a song keeps for that number, exactly. */
 export const asValue = (s: Scale, x: number): Value => (s.unit === "choice" ? s.choices![x]! : s.unit === "switch" ? x > 0 : x);
 
-/** Such as "1.2 kHz", "off" or "Sine". `names`: of the notes. Without them a note is as dawai writes it. `figures`: of a
- *  number in Hz or ms. A screen has room for three, and dawai writes six. */
-export function written(s: Scale, x: number, names: readonly string[] = NOTES, figures = 3): string {
-  return s.unit === "choice" ? asKept(s, x, names, figures) : minus(asKept(s, x, names, figures)); // a choice is a name
+/** The most decimals a person reads of a value that isn't moving, without zeros at the end. Hz and ms have three figures. */
+const PLACES: Partial<Record<SettingInfo["unit"], number>> = { level: 1, db: 1, semitones: 2, percent: 1, ratio: 2, beats: 3 };
+const short = (x: number, places: number | undefined) => (places === undefined ? digits(x) : Number(digits(x).toFixed(places)) + 0); // never "-0"
+
+/** Such as "1.2 kHz", "−19.4 dB", "off" or "Sine", as a person reads it. `names`: of the notes. Without them a note is as
+ *  dawai writes it. */
+export function written(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  return words(s, x, names, true);
 }
-function asKept(s: Scale, x: number, names: readonly string[], figures: number): string {
-  const n = digits(x);
+/** The same with all of it, as dawai writes it to agents: what a typing box opens with, so nothing is lost. */
+export function inFull(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  return words(s, x, names, false);
+}
+function words(s: Scale, x: number, names: readonly string[], rounded: boolean): string {
+  return s.unit === "choice" ? asKept(s, x, names, rounded) : minus(asKept(s, x, names, rounded)); // a choice is a name
+}
+function asKept(s: Scale, x: number, names: readonly string[], rounded: boolean): string {
+  const n = short(x, rounded ? PLACES[s.unit] : undefined), figures = rounded ? 3 : 6;
   /** Rounded before the unit is picked, so it's never "1000 Hz". */
   const big = (unit: string, thousands: string) => { const m = digits(n, figures); return m >= 1000 ? `${digits(m / 1000, figures)} ${thousands}` : `${m} ${unit}`; };
   switch (s.unit) {
@@ -74,7 +85,7 @@ function asKept(s: Scale, x: number, names: readonly string[], figures: number):
     case "db": return `${n} dB`;
     case "hz": return big("Hz", "kHz");
     case "ms": return big("ms", "s");
-    case "semitones": return `${signed(x)} st`;
+    case "semitones": return `${signed(n)} st`;
     case "percent": return `${n} %`;
     case "beats": return n === 1 ? "1 beat" : `${n} beats`;
     case "ratio": return `${n}:1`;
@@ -350,12 +361,18 @@ export function firstAmount(scale: AmountScale): number {
 
 /** Such as "+12 semitones", "−6 dB", "+20 %", "×2" or "+3". */
 export function amountWords(scale: AmountScale, x: number): string {
-  return minus(amountKept(scale, x));
+  return minus(amountKept(scale, x, true));
 }
-function amountKept({ unit, moves }: AmountScale, x: number): string {
-  if (moves === "times") return `×${digits(x)}`;
-  const n = signed(x);
-  if (moves === "semitones" || unit === "semitones") return `${n} ${Math.abs(digits(x)) === 1 ? "semitone" : "semitones"}`;
+/** The same with all of it, for the typing box. */
+export function amountInFull(scale: AmountScale, x: number): string {
+  return minus(amountKept(scale, x, false));
+}
+function amountKept({ unit, moves }: AmountScale, x: number, rounded: boolean): string {
+  const as = moves === "times" ? "ratio" : moves === "semitones" ? "semitones" : unit === "bpm" ? undefined : unit;
+  const kept = short(x, rounded && as ? PLACES[as] : undefined);
+  if (moves === "times") return `×${kept}`;
+  const n = signed(kept);
+  if (as === "semitones") return `${n} ${Math.abs(kept) === 1 ? "semitone" : "semitones"}`;
   return unit === "db" || unit === "level" ? `${n} dB` : unit === "percent" ? `${n} %` : unit === "bpm" ? `${n} bpm` : n;
 }
 

@@ -33,11 +33,11 @@ export function Line({ link, says, how, act, onRemove, onChange }: { link: Macro
       <span className="does">{onChange && <Button small kind="quiet" label={`Change: ${how}`} onPress={onChange}>Change…</Button>}<Button small kind="quiet" label={`Remove: ${how}`} onPress={onRemove}>Remove</Button></span>
       {scale && <Amount name={`How far ${how}`} value={value} coming={link.coming} round={amountRound(scale)} text={held === undefined ? link.text : `up to ${amountWords(scale, amountAt(scale, held))}`}
         onTurn={(v) => { refuse(undefined); hold(v); }} onDone={(v) => send(amountAt(scale, v))}
-        onType={(text) => {
+        onType={Object.assign((text: string) => {
           const is = readAmount(scale, text);
           if ("wrong" in is) return is.wrong;
           send(is.value);
-        }} />}
+        }, { opens: link.opens })} />}
       {link.note && <p className="dim">{link.note}</p>}
       {wrong && <p className="problem" role="alert">{wrong}</p>}
     </div>

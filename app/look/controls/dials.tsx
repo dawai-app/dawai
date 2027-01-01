@@ -267,7 +267,7 @@ export function Holds({ name, text, size = "normal" }: { name: string; text: str
 /** `back`: puts the keyboard back, when it isn't a dial. */
 export function Type({ setting, close, back, first }: { setting: Setting; close: () => void; back?: () => void; first?: string }) { // `first`: what has been typed already
   // What's heard stands in it, also while a ramp or a curve has it elsewhere than where it was left.
-  const [stands] = useState(() => { const at = setting.at?.(); return at !== undefined && setting.says ? setting.says(at) : setting.text; });
+  const [stands] = useState(() => { const at = setting.at?.(); return at !== undefined && setting.says ? setting.says(at) : (setting.onType?.opens ?? setting.text); });
   const [text, setText] = useState(first ?? stands);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
