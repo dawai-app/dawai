@@ -835,6 +835,22 @@ fn a_swap_gives_way_with_all_that_needs_it() {
     stage.play_to(5 * 96_000);
     assert!(stage.waiting().is_empty() && stage.sound().get(limiter).is_some());
     assert!(stage.sound() == stage.song().records());
+
+    // The send needs the swap itself, so it isn't heard before that, and both land.
+    let (mut stage, [old, hum, limiter, _]) = with_two_sources();
+    let mut new = None;
+    let swap = edits(&mut stage, "a1", Some(3), |draft| {
+        new = Some(swaps(draft, old));
+    });
+    let sent = edits(&mut stage, "a1", Some(2), |draft| {
+        sends(draft, hum, old);
+        let set = Step::set(new.unwrap(), "set.level", -12.0);
+        draft.step(set).unwrap();
+    });
+    assert_eq!(undone(&stage, &[swap, sent]), [false, false]);
+    stage.play_to(5 * 96_000);
+    assert!(stage.waiting().is_empty() && stage.sound().get(limiter).is_none());
+    assert!(stage.sound() == stage.song().records());
 }
 
 /// Whoever removes the limiter by name has chosen that. A swap that's brought back for a bar gives way like any other.

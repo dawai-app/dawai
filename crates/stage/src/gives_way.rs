@@ -84,8 +84,9 @@ impl Stage {
                 Ok(undo) => break undo,
                 Err(refusal) => refusal,
             };
+            // The send always goes through. One that needs the swap itself can't be heard before it.
             let can_go = |one: &u64| {
-                let item = self.queue.get(one);
+                let item = self.queue.get(one).filter(|_| *one != send);
                 item.is_some_and(|item| item.cue.is_none() && item.is_an_agents())
             };
             let in_the_way = refusal.causes.iter().filter_map(|cause| cause.change);
