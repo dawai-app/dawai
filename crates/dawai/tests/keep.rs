@@ -3252,7 +3252,10 @@ fn a_player_is_still_in_the_same_loop_once_a_keep_over_its_clip_is_undone() {
         long: Some(Ticks(32 * BAR)),
     };
     let clip = put(&mut song, to, (BAR, 0), notes(&[(0, BAR, 50)]));
-    let code = "function loop({n, notes}) { return {notes, set: {'One/test_says.more': 10 * n}} }";
+    // Other notes than what's written, or the keep would leave its clip alone.
+    let code = "function loop({n}) {
+        return {notes: [note(0, 50 + n, 4)], set: {'One/test_says.more': 10 * n}}
+    }";
     let player = a_player(&mut song, clip, code);
     let mut jam = Jam::new(song);
     jam.plays();
@@ -3262,6 +3265,7 @@ fn a_player_is_still_in_the_same_loop_once_a_keep_over_its_clip_is_undone() {
         let before = is_at(&jam, says);
         let here = jam.open.stage().now().song.0;
         let keep = jam.would(1, Some(here / BAR * BAR)).unwrap();
+        assert_eq!(keep.tracks().collect::<Vec<_>>(), [track]);
         let number = jam.keeps(&keep);
         assert_eq!(is_at(&jam, says), before, "the press");
         jam.goes(later);
