@@ -3064,6 +3064,51 @@ fn a_knob_without_automation_is_held_by_a_keep_as_long_as_that_stands() {
     assert_eq!((keep.moved.len(), keep.stay().count()), (1, 0));
 }
 
+/// Of two clips side by side only the first has automation for the knob. Keep writes a clip from the launch on and leaves those two
+/// alone, and the second has to play with the knob where it was before the turn.
+#[test]
+fn a_clip_without_automation_before_a_launch_and_a_turn_is_kept_as_it_was_heard() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    let one_note = || notes(&[(0, BAR, 50)]);
+    let [first, _] = [0, BAR].map(|at| {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(at),
+            long: Some(Ticks(BAR)),
+        };
+        put(&mut song, to, (BAR, 0), one_note())
+    });
+    curve_in(&mut song, first, vec![(0, 60.0, false)]);
+    let row = RowAt::New("Row".into());
+    let clip = put(&mut song, ClipAt::Grid { track, row }, (BAR, 0), one_note());
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR + BAR / 2);
+    jam.cue(Act::Launch { clip }, When::Bar);
+    jam.goes(2 * BAR);
+    hand(&mut jam, says, [20.0, 45.0, 70.0]);
+    jam.goes(BAR);
+
+    let before = jam.song();
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.at, keep.until), (Ticks(0), Ticks(4 * BAR)));
+    assert_eq!(keep.writes_on(track), [(Ticks(2 * BAR), Ticks(4 * BAR))]);
+    let number = jam.keeps(&keep);
+    sounds_the_same(&jam, &keep);
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [960, BAR + 960, 2 * BAR + 960, 3 * BAR + 2_880].map(|at| {
+        link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
+        fresh.goes(480);
+        is_at(&fresh, says)
+    });
+    assert_eq!(there, [60.0, 0.0, 0.0, 70.0]);
+
+    jam.open.undo(number, person()).unwrap();
+    assert!(jam.song().records() == before.records(), "it isn't undone");
+}
+
 #[test]
 fn what_a_player_set_is_kept() {
     let (mut song, tracks, says, clip) = that_can_be_heard();
