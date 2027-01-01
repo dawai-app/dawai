@@ -1,6 +1,7 @@
 // This window's connection to dawai: takes in what it says, sends what the person asks for, and finds its way back when the
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
+import { stir } from "../look/clock.ts";
 import { barAt, startOf } from "../views/bars.ts";
 import { channels } from "../views/model.ts";
 import { bring, cut, type Bringing, type Brought, type FileHere } from "./bring.ts";
@@ -606,7 +607,7 @@ export class Dawai {
       opened: (secret) => {
         line.send(JSON.stringify({ is: "hello", version: VERSION, secret, ...(this.#hello && { back: { run: this.#hello.run, window: this.#hello.window, answered: this.#answered } }) }));
       },
-      heard: (text) => { if (!over && this.#line === line) this.#hear(JSON.parse(text) as FromDawai); },
+      heard: (text) => { if (!over && this.#line === line) { stir(); this.#hear(JSON.parse(text) as FromDawai); } },
       closed,
     });
     this.#line = line;
@@ -878,6 +879,7 @@ export class Dawai {
       heard: (text) => {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
         if (this.#places !== line || m.is !== "place") return;
+        stir();
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
         this.#lufs = m.loud;
         this.#moving = m.moving;

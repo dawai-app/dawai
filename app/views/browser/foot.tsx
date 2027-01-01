@@ -1,7 +1,7 @@
 // The browser's foot: the sound that was last listened to, with its waveform and a line that moves while it plays. It's
 // the same preview as a press on the row, so sounds.tsx starts and stops it. The window keeps what it shows.
 import { useRef, type ReactNode } from "react";
-import { colours, Drawing, IconButton, useFrame } from "../../look/index.ts";
+import { colours, Drawing, IconButton, useFrame, stir } from "../../look/index.ts";
 import type { Wave } from "../../link/listen.ts";
 import type { Item } from "./sounds.tsx";
 
@@ -40,6 +40,7 @@ function Shape({ wave: { parts, seconds, since }, plays }: { wave: NonNullable<L
     if (e && e.dataset.at !== String(at)) {
       e.dataset.at = String(at);
       e.style.left = `${at * 100}%`;
+      stir(); // it moves by time alone, so the clock stays awake for it
     }
   });
   return (

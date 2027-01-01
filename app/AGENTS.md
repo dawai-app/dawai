@@ -19,7 +19,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
   - "Turn one and they all turn" went: you see it when you turn one
   - "Agents get the same ones" went: whoever reads it can do nothing with it
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
-- **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
+- **Things that move on every frame** (meters, playheads) use `useFrame`, never React state. After 3 s with no message from dawai and nothing from the person, it steps ten times a second (`look/clock.ts`): what moves by time alone calls `stir()` when it moves.
 - **Where a beat is** comes from the timeline object in `views/timeline.ts`, for everything along the song: `x`, `beatAt`, `view` and `bars()`. Read it while drawing. The window keeps the one for Song.
 - **To add a tab, a drawing over a track or a note tool,** add one file to `views/tabs/`, `over/` or `tools/`. It's found by its name. `views/slot.ts` says what each is given and gives back, and `gallery/examples/` has a small one of each: `?view=Song&examples&open=bass&tab=example` shows them.
 - **Draw only what changed.** Give a `Drawing` a `moves` list of what it reads that no render changes, such as the playhead. A costly one gets `when` too: it keeps its picture until something in that list changes, and what moves goes in `over`. A lot of notes go in `notes`. `npm run speed` times the largest songs, `state=big` in Song and `state=long` in Clips.
