@@ -960,13 +960,15 @@ fn what_a_waiting_swap_will_trigger_can_still_change() {
 /// Kick is muted, which no trigger minds, so only Pad is heard.
 #[test]
 fn what_another_track_s_sound_holds_down_stays_down_with_another_instrument() {
+    let follow: Set = &[("gain", 24.0)];
     let compressor: Set = &[("threshold", -40.0), ("ratio", 20.0)];
+    // It's shut while the Kick plays nothing, and would open for Pad itself.
+    let gate: Set = &[("threshold", -55.0)];
     let mut wrong = vec![];
     for (is, set, kick_plays) in [
-        ("follow", &[("gain", 24.0)][..], true),
+        ("follow", follow, true),
         ("compressor", compressor, true),
-        // It's shut while the Kick plays nothing, and would open for Pad itself.
-        ("gate", &[("threshold", -55.0)], false),
+        ("gate", gate, false),
     ] {
         for way in ["by hand", "by an agent", "a saved rack"] {
             let [box_s, track_s] = [false, true].map(|by_track| {
