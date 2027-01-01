@@ -4,9 +4,10 @@ use super::racks::in_rack;
 use super::{SongDraft, refuse};
 use crate::value::Field;
 use crate::{
-    Fact, Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, rules,
+    Fact, Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, lookup,
+    rules,
 };
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Puts another node in a node's place. It's the same record: only what it is changes, so what fits just stays.
 #[derive(Clone, Debug)]
@@ -223,27 +224,55 @@ pub fn effect_a_swap_takes(records: &Records, facts: &[Fact], at: Id) -> Option<
     effects.next().map(|(id, _)| *id)
 }
 
-/// The controls on the track that stay and are triggered by something that goes, or by what's in it, each with that input. They
-/// hear the new sound instead: a Follow that holds something down would let go of it otherwise.
-fn listens_to(records: &Records, track: Id, gone: &BTreeSet<Id>) -> Vec<(Id, &'static str)> {
-    let flow = Flow::new(records, track);
-    let goes = |id: Id| {
+/// Something that stays, on any track, and was triggered by what goes.
+struct Listens {
+    to: Id,
+    into: &'static str,
+    /// Which ones it heard, if that wasn't all of the old sound, and what each was called.
+    heard: BTreeMap<Id, String>,
+}
+
+/// All that stay and are triggered by something that goes, or by what's in it. They hear the new sound instead: a Follow or a
+/// compressor that holds something down would let go of it otherwise. `sources` is all of `gone` that made the sound.
+fn listens_to(records: &Records, sources: &[Id], gone: &BTreeSet<Id>) -> Vec<Listens> {
+    let goes = move |id: Id| {
         let owner = records.get(id).and_then(Record::owner);
         gone.contains(&id) || owner.is_some_and(|owner| gone.contains(&owner))
     };
-    let all = flow.nodes().filter_map(|id| {
-        let info = flow.info(id).filter(|info| role(info) == Role::Control)?;
-        let trigger = info.trigger()?;
-        let mut cables = records.naming_of(id, Kind::Cable);
-        let is_heard = cables.any(|cable| {
-            let end = |field| records.get(cable).and_then(|cable| cable.get(field));
-            end("to").and_then(Value::id) == Some(id)
-                && end("into").and_then(Value::text) == Some(trigger)
-                && end("from").and_then(Value::id).is_some_and(goes)
-        });
-        (!goes(id) && is_heard).then_some((id, trigger))
+    let inside = gone.iter().flat_map(|id| {
+        let all = records.naming_of(*id, Kind::Node);
+        all.filter(move |id| goes(*id))
     });
-    all.collect()
+    let all: BTreeSet<Id> = gone.iter().copied().chain(inside).collect();
+    let mut listens: BTreeMap<Id, Listens> = BTreeMap::new();
+    for from in all {
+        for (_, cable) in records.cables_from(from) {
+            let to = cable.get("to").and_then(Value::id);
+            let Some(to) = to.filter(|to| !goes(*to)) else {
+                continue;
+            };
+            let trigger = lookup::node(records, to).and_then(NodeInfo::trigger);
+            let Some(into) =
+                trigger.filter(|trigger| cable.get("into").and_then(Value::text) == Some(*trigger))
+            else {
+                continue;
+            };
+            let one = listens.entry(to).or_insert_with(|| Listens {
+                to,
+                into,
+                heard: BTreeMap::new(),
+            });
+            let name = records.name(from).unwrap_or_default();
+            one.heard.insert(from, name.into());
+        }
+    }
+    let mut listens: Vec<Listens> = listens.into_values().collect();
+    for one in &mut listens {
+        if sources.iter().all(|id| one.heard.contains_key(id)) {
+            one.heard.clear();
+        }
+    }
+    listens
 }
 
 /// What makes the sound of a track, and what's only there for that.
@@ -637,7 +666,7 @@ impl SongDraft<'_> {
             } = old;
             let gone = sources.iter().chain(&effects).chain(&controls);
             let gone: BTreeSet<Id> = gone.chain(&in_racks).copied().collect();
-            let listens = listens_to(draft.records(), track, &gone);
+            let listens = listens_to(draft.records(), &sources, &gone);
             let rack_of = |id: &Id| rules::rack_of(draft.records(), *id);
             let went = sources.iter().chain(&effects).chain(&controls);
             let mut racks: BTreeSet<Id> = went.clone().filter_map(rack_of).collect();
@@ -678,29 +707,43 @@ impl SongDraft<'_> {
         })
     }
 
-    /// Whatever came gives its sound to these triggers too.
+    /// What came triggers these too. One that heard only some of the old sound hears what's called the same in the new one, such
+    /// as the Kick of another drum kit, if all that it heard is there. Otherwise it hears all of the new sound.
     fn is_heard_by(
         &mut self,
         track: Id,
         stayed: &BTreeSet<Id>,
-        listens: &[(Id, &'static str)],
+        listens: &[Listens],
     ) -> Result<(), Refusal> {
-        let flow = Flow::new(self.records(), track);
+        let records = self.records();
+        let flow = Flow::new(records, track);
         let new = flow.nodes().filter(|id| !stayed.contains(id));
-        let heads = new.filter(|id| {
+        let new = new.filter(|id| flow.info(*id).is_some_and(|info| info.gives_sound));
+        let new: Vec<Id> = new.collect();
+        let is_head = |id: &Id| {
             let mut next = flow.next(*id);
             next.any(|(_, to)| to == track || stayed.contains(&to))
-        });
-        for head in heads.collect::<Vec<Id>>() {
-            for (to, into) in listens {
-                let cable = self.new_id(Kind::Cable);
-                let ends = [("from", Value::Id(head)), ("to", (*to).into())];
-                let into = [("into", Value::from(*into))];
-                self.step(Step::make(cable, ends.into_iter().chain(into)))?;
-                // Then it's lost, which the outcome tells.
-                if !self.fits(cable) {
-                    self.step(Step::Remove(cable))?;
-                }
+        };
+        let heads: Vec<Id> = new.iter().copied().filter(is_head).collect();
+        let mut joins = vec![];
+        for Listens { to, into, heard } in listens {
+            let called = |name: &String| {
+                let mut all = new.iter().copied();
+                all.find(|id| records.name(*id) == Some(name.as_str()))
+            };
+            let same: Option<Vec<Id>> = heard.values().map(called).collect();
+            let same = same.filter(|same| !same.is_empty());
+            let from = same.unwrap_or_else(|| heads.clone());
+            joins.extend(from.into_iter().map(|from| (from, *to, *into)));
+        }
+        for (from, to, into) in joins {
+            let cable = self.new_id(Kind::Cable);
+            let ends = [("from", Value::Id(from)), ("to", to.into())];
+            let into = [("into", Value::from(into))];
+            self.step(Step::make(cable, ends.into_iter().chain(into)))?;
+            // Then it's lost, which the outcome tells.
+            if !self.fits(cable) {
+                self.step(Step::Remove(cable))?;
             }
         }
         Ok(())
