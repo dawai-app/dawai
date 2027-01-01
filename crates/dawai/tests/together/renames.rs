@@ -1,12 +1,14 @@
-//! A song has one name, whoever gave it: the same in the list, after an undo and after a restart. Its folder stays where it is.
+//! A song has one name, whoever gave it: the same in the list, after an undo and after a restart. Its folder gets it once the song
+//! is closed.
 use super::agent::{Agent, number, person, song};
 use super::common::{Dawai, Place};
 use super::window::Window;
+use super::{has, until};
 use serde_json::{Value, json};
 use std::fs;
-use std::path::Path;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
+const HOW: &str = r#"{"do":"how are you"}"#;
 
 fn opened(place: &Place) -> Dawai {
     Dawai::keeps(place, "data", &SONGS)
@@ -38,31 +40,6 @@ fn folders(place: &Place) -> Vec<String> {
     names
 }
 
-/// Every file of this song, and what's in it.
-fn files(place: &Place, folder: &str) -> Vec<(String, Vec<u8>)> {
-    let all = fs::read_dir(place.at("songs").join(folder)).unwrap();
-    let files = all.map(|one| one.unwrap().path());
-    let mut files: Vec<_> = files
-        .filter(|at| at.is_file())
-        .map(|at| (at.display().to_string(), fs::read(&at).unwrap()))
-        .collect();
-    files.sort();
-    files
-}
-
-/// As Finder does.
-fn duplicates(from: &Path, to: &Path) {
-    fs::create_dir(to).unwrap();
-    for one in fs::read_dir(from).unwrap() {
-        let at = one.unwrap().path();
-        let there = to.join(at.file_name().unwrap());
-        match at.is_dir() {
-            true => duplicates(&at, &there),
-            false => drop(fs::copy(&at, &there).unwrap()),
-        }
-    }
-}
-
 #[test]
 fn a_song_has_one_name_also_after_an_undo_and_a_restart() {
     let place = Place::new();
@@ -70,14 +47,17 @@ fn a_song_has_one_name_also_after_an_undo_and_a_restart() {
     let fern = Agent::joins(&place, &dawai);
     fern.does("edit", named("Dusk"));
     assert_eq!(list(&fern), ["Dusk (open)"]);
+    // Nothing moves while it's being saved there.
+    assert_eq!(folders(&place), ["First song.dawai"]);
     let said = goes(&fern, "new", "Rain");
     assert!(said.contains("Before it, \"Dusk\" was open."), "{said}");
     assert_eq!(list(&fern), ["Dusk", "Rain (open)"]);
+    assert_eq!(folders(&place), ["Dusk.dawai", "Rain.dawai"]);
 
     // Another song has it, however it's written. Nothing changes then.
     let before = song(&dawai, &place);
     let said = fern.refused("edit", named("dusk"));
-    let taken = "There's already a song called \"dusk\". Give another name.";
+    let taken = "There's already a song called \"dusk\" in this folder. Give another name.";
     assert!(said.contains(taken), "{said}");
     for wrong in ["a/b", ".Rain", " "] {
         fern.refused("edit", named(wrong));
@@ -91,7 +71,9 @@ fn a_song_has_one_name_also_after_an_undo_and_a_restart() {
     fern.does("edit", named("Hail"));
 
     dawai.stops("TERM");
+    assert_eq!(folders(&place), ["Dusk.dawai", "Hail.dawai"]);
     let dawai = opened(&place);
+    assert!(dawai.song().ends_with("Hail.dawai"));
     let fern = Agent::again(&place, &dawai, &fern.name);
     assert_eq!(list(&fern), ["Dusk", "Hail (open)"]);
     // It's known right after the start, too.
@@ -99,35 +81,55 @@ fn a_song_has_one_name_also_after_an_undo_and_a_restart() {
     fern.refused("edit", named("Dusk"));
     goes(&fern, "open", "Dusk");
     assert_eq!(list(&fern), ["Dusk (open)", "Hail"]);
-    assert_eq!(folders(&place), ["First song.dawai", "Rain.dawai"]);
+
+    // In Finder, while it's closed.
+    fs::rename(place.at("songs/Hail.dawai"), place.at("songs/Storm.dawai")).unwrap();
+    assert_eq!(list(&fern), ["Dusk (open)", "Storm"]);
+    goes(&fern, "open", "Storm");
+    assert!(has(&song(&dawai, &place), "Storm"));
+    assert_eq!(list(&fern), ["Dusk", "Storm (open)"]);
+    assert_eq!(folders(&place), ["Dusk.dawai", "Storm.dawai"]);
+}
+
+/// Killed, so nothing is done in order: the next start gives the folder its name.
+#[test]
+fn a_rename_outlives_a_crash() {
+    let place = Place::new();
+    let mut dawai = opened(&place);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", named("Dusk"));
+    until("it's saved", || dawai.does(HOW)["saved"] == true);
+    dawai.dies();
+    assert_eq!(folders(&place), ["First song.dawai"]);
+    let dawai = opened(&place);
+    assert!(dawai.song().ends_with("Dusk.dawai"));
+    let fern = Agent::again(&place, &dawai, &fern.name);
+    assert_eq!(list(&fern), ["Dusk (open)"]);
+    assert_eq!(folders(&place), ["Dusk.dawai"]);
 }
 
 /// A new song may have the name that another had before, and then nobody can bring that back.
 #[test]
 fn a_name_thats_taken_since_stays_with_the_song_that_has_it() {
     let place = Place::new();
-    let dawai = opened(&place);
+    let mut dawai = opened(&place);
     let fern = Agent::joins(&place, &dawai);
     let renamed = number(&fern.does("edit", named("Dusk")));
-    goes(&fern, "new", "Snow");
-    let dusk = files(&place, "First song.dawai");
-
-    // Its folder is there already, with Dusk in it.
+    // The folder of that name is still the one that's open. So this one's gets the name when it's closed itself.
     goes(&fern, "new", "First song");
-    assert_eq!(list(&fern), ["Dusk", "First song (open)", "Snow"]);
-    let all = ["First song 2.dawai", "First song.dawai", "Snow.dawai"];
-    assert_eq!(folders(&place), all);
-    assert_eq!(files(&place, "First song.dawai"), dusk);
+    assert_eq!(list(&fern), ["Dusk", "First song (open)"]);
+    assert_eq!(folders(&place), ["Dusk.dawai", "First song 2.dawai"]);
 
     goes(&fern, "open", "Dusk");
+    assert_eq!(folders(&place), ["Dusk.dawai", "First song.dawai"]);
     let before = song(&dawai, &place);
     let said = fern.refused("undo", json!({"change": renamed}));
-    let taken = "There's already a song called \"First song\"";
+    let taken = "There's already a song called \"First song\" in this folder";
     assert!(said.contains(taken), "{said}");
     let (mut window, _) = person(&dawai, &place);
     let ask = window.asks(json!({"is": "undo", "number": renamed}));
     let no = window.until(ask).pop().unwrap();
-    let taken = "There's already a song called “First song”";
+    let taken = "There's already a song called “First song” in this folder";
     assert_eq!(
         (&no["is"], &no["wrong"]),
         (&json!("refused"), &json!(taken))
@@ -139,9 +141,36 @@ fn a_name_thats_taken_since_stays_with_the_song_that_has_it() {
     fern.does("edit", named("Morning"));
     goes(&fern, "open", "Dusk");
     let undo = number(&fern.does("undo", json!({"change": renamed})));
-    assert_eq!(list(&fern), ["First song (open)", "Morning", "Snow"]);
+    assert_eq!(list(&fern), ["First song (open)", "Morning"]);
     fern.does("undo", json!({"change": undo}));
-    assert_eq!(list(&fern), ["Dusk (open)", "Morning", "Snow"]);
+    assert_eq!(list(&fern), ["Dusk (open)", "Morning"]);
+    dawai.stops("TERM");
+    assert_eq!(folders(&place), ["Dusk.dawai", "Morning.dawai"]);
+}
+
+/// Somebody puts another thing there in Finder after the rename.
+#[test]
+fn a_folder_that_cant_follow_keeps_its_name_and_thats_told() {
+    let place = Place::new();
+    let mut dawai = opened(&place);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", named("Dusk"));
+    let dusk = place.at("songs/Dusk.dawai");
+    fs::create_dir(&dusk).unwrap();
+    let said = goes(&fern, "new", "Rain");
+    let told = "“Dusk” is still called “First song” in Finder.";
+    assert_eq!(said.matches(told).count(), 1, "{said}");
+    assert!(dawai.does(HOW)["notes"].to_string().contains(told));
+    assert_eq!(list(&fern), ["First song", "Rain (open)"]);
+    goes(&fern, "open", "First song");
+    assert!(has(&song(&dawai, &place), "First song"));
+    assert!(
+        dawai.does(HOW)["notes"]
+            .to_string()
+            .contains("was called “Dusk”")
+    );
+    assert_eq!(fs::read_dir(dusk).unwrap().count(), 0);
+    let all = ["Dusk.dawai", "First song.dawai", "Rain.dawai"];
     assert_eq!(folders(&place), all);
 }
 
@@ -164,7 +193,10 @@ fn a_person_renames_the_song_by_the_same_rules() {
     };
     let no = names(&mut window, "first song");
     assert_eq!(no["is"], "refused", "{no}");
-    assert_eq!(no["wrong"], "There's already a song called “first song”");
+    assert_eq!(
+        no["wrong"],
+        "There's already a song called “first song” in this folder"
+    );
     assert_eq!(no["fix"], "Give another name");
     let no = names(&mut window, "a/b");
     assert_eq!(no["wrong"], "A name can't have /, \\ or : in it");
@@ -179,51 +211,6 @@ fn a_person_renames_the_song_by_the_same_rules() {
     // The same name again is no change.
     let same = names(&mut window, "Dusk");
     assert_eq!((&same["is"], same.get("change")), (&json!("answer"), None));
-}
-
-#[test]
-fn two_songs_with_one_name_are_told_apart_and_a_damaged_one_goes_by_its_folder() {
-    let place = Place::new();
-    let mut dawai = opened(&place);
-    let fern = Agent::joins(&place, &dawai);
-    goes(&fern, "new", "Rain");
-    dawai.stops("TERM");
-    let at = |name: &str| place.at("songs").join(name);
-    duplicates(&at("Rain.dawai"), &at("Rain copy.dawai"));
-    fs::create_dir(at("Broken.dawai")).unwrap();
-    fs::write(at("Broken.dawai/song.jsonl"), "nonsense").unwrap();
-
-    let dawai = opened(&place);
-    let fern = Agent::again(&place, &dawai, &fern.name);
-    let copy = "Rain (in Rain copy)";
-    let all = ["Broken", "First song", "Rain (open)", copy];
-    assert_eq!(list(&fern), all);
-    fern.does("look", json!({}));
-    let said = goes(&fern, "open", copy);
-    assert!(said.contains("Before it, \"Rain\" was open."), "{said}");
-    let open = format!("{copy} (open)");
-    assert_eq!(list(&fern), ["Broken", "First song", "Rain", &open]);
-    // Now it has a name of its own, so its folder is no matter.
-    fern.does("edit", named("Drizzle"));
-    let all = ["Broken", "Drizzle (open)", "First song", "Rain"];
-    assert_eq!(list(&fern), all);
-    let said = fern.refused("project", json!({"do": "open", "name": "Broken"}));
-    assert!(said.contains("Broken.dawai"), "{said}");
-    fern.refused("project", json!({"do": "new", "name": "broken"}));
-    goes(&fern, "new", "Rain copy");
-    assert!(at("Rain copy 2.dawai").is_dir());
-    let all = [
-        "Broken",
-        "Drizzle",
-        "First song",
-        "Rain",
-        "Rain copy (open)",
-    ];
-    assert_eq!(list(&fern), all);
-    assert_eq!(
-        fs::read(at("Broken.dawai/song.jsonl")).unwrap(),
-        b"nonsense"
-    );
 }
 
 #[test]

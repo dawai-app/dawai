@@ -286,6 +286,8 @@ fn a_person_changes_the_name_that_goes_with_their_songs() {
     // Another song is open when it's changed.
     one.asks(json!({"is": "new_song", "name": "Snow"}));
     while one.hear().is_some() {}
+    let first = place.at("songs/Rain.dawai");
+    until("its folder has its name", || first.exists());
     let unread = first.join("people-unread-1.json");
     fs::write(&unread, format!("damaged {OLD}")).expect("it's written");
     let (mut one, _, _) = sits_down(&place, BEN, &dawai);
@@ -314,7 +316,7 @@ fn a_person_changes_the_name_that_goes_with_their_songs() {
     }
     assert_eq!(person(&place, BEN), kept);
 
-    // The other song gets it when it's opened. It's called Rain since the start.
+    // The other song gets it when it's opened.
     assert!(!with_text(&first, OLD).is_empty());
     one.asks(json!({"is": "open_song", "name": "Rain"}));
     while one.hear().is_some() {}

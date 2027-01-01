@@ -5,80 +5,108 @@
 //!
 //! Nothing here writes over anything: a song is only made where nothing is.
 //!
-//! A song is called what it calls itself, also after it's renamed. Its folder keeps the name it was made with, and only counts
-//! where two songs have one name, or where a song can't say its own.
+//! A song is called what its folder is called. Only the open one can have another name for a while: its folder gets that once it's
+//! closed. See `follows.rs`.
 //!
 //! [`OpenSong::opens`]: crate::OpenSong::opens
 use crate::folder::Folder;
+use crate::follows::Follows;
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
 use crate::songs::{ENDS, LAST, Then, folder_name, remember, why};
 use crate::{Kept, PERSON, you};
-use song::saving::{self, Opened, Samples};
+use song::saving::{self, Note, Opened, Samples, Trouble};
 use song::{By, Id, Song, Step, Who, folders};
-use std::collections::HashMap;
 use std::fs;
 use std::io::{self, ErrorKind};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tools::{Cant, Listed, Other, Songs};
 
-/// How long dawai waits at its start to hear what the other songs are called. Only a disk that hangs takes this long.
-const FIRST_LOOK: Duration = Duration::from_secs(2);
-
-/// The most folders of one name, each with a number.
-const MOST_FOLDERS: usize = 1_000;
-
-/// Where each song is, and what it calls itself.
-type Names = Vec<(PathBuf, String)>;
+/// How many songs of one name can wait for a folder of that name. It's only ever one or two.
+const MOST_WAITING: usize = 20;
 
 /// What every song needs that's opened here.
 pub struct Shelf {
     /// Where new ones are made, and what's listed. None if dawai was given only one song, and no folder of songs.
     songs: Option<PathBuf>,
-    /// Every song that has been open since dawai started, each once, wherever it is. The last one is open now.
-    open: Vec<PathBuf>,
-    /// The songs as they were last looked at, so the song's thread can tell whether a name is taken without the disk. What it
-    /// says of the open one may be old.
-    names: Arc<Mutex<Names>>,
+    /// None if dawai was given only one song.
+    follows: Option<Follows>,
+    been: Been,
+    /// Which of those is open.
+    open: usize,
+    taken: Arc<Mutex<Taken>>,
     /// How many bytes the recordings of one song may take.
     memory: u64,
     /// Says whether the person has changed their name.
     person: Kept,
-    remembers: Arc<Mutex<Remembers>>,
+    places: Arc<Mutex<Places>>,
 }
 
-/// Says in dawai's own folder which song was open last.
-struct Remembers {
+/// Every song that has been open since dawai started, each once, wherever it is. Its number here stays the same when its folder
+/// gets another name. It's only locked for a moment, never while the disk is asked: the song's thread needs it too.
+type Been = Arc<Mutex<Vec<One>>>;
+
+#[derive(Clone)]
+struct One {
+    at: PathBuf,
+    /// What it calls itself, while it's being closed. Its folder may not have that name yet.
+    closing_as: Option<String>,
+}
+
+/// The names that the song that's open can't have, because something beside its folder has them. So the song's thread can tell
+/// without the disk. It's as the disk was when it was last looked at, and a folder never follows onto anything all the same.
+struct Taken {
+    /// The number of the song they're about.
+    by: usize,
+    names: Vec<String>,
+}
+
+/// Says in dawai's own folder which song was open last. Whoever has this can rename a song's folder, so it's also taken to look
+/// which there are. Never on the song's thread, except to quit.
+struct Places {
     kept: Kept,
     /// Which of the songs since dawai started that was.
     newest: u64,
 }
 
+/// What came of closing the song before, each with what went wrong in a sentence.
+pub(crate) struct Closed {
+    pub remembered: Result<(), String>,
+    /// Whether its folder has its name now.
+    pub followed: Result<(), String>,
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Shelf {
     /// `songs`: the person's folder of songs, if dawai was given one. `open`: the song that's open. `own`: dawai's own folder.
-    /// It looks what the songs are called, so not on the song's thread.
+    /// It looks what's beside that song, so not on the song's thread.
     pub fn new(songs: Option<PathBuf>, open: PathBuf, own: &Folder, memory: u64) -> Shelf {
-        let open = vec![open];
-        let names = Arc::default();
-        let (tell, told) = channel();
-        let look = looks(songs.clone(), open.clone(), &names);
-        // Without a thread, or with a disk that hangs, dawai starts all the same.
-        let _ = thread::Builder::new().name("songs".into()).spawn(move || {
-            look();
-            let _ = tell.send(());
-        });
-        let _ = told.recv_timeout(FIRST_LOOK);
+        let follows = songs.clone();
+        let follows = follows.map(|songs| Follows::new(songs, own.keeps(LAST)));
+        let names = match follows {
+            Some(_) => names_beside(&open).unwrap_or_default(),
+            None => vec![],
+        };
+        let one = One {
+            at: open,
+            closing_as: None,
+        };
         Shelf {
             songs,
-            open,
-            names,
+            follows,
+            been: Arc::new(Mutex::new(vec![one])),
+            open: 0,
+            taken: Arc::new(Mutex::new(Taken { by: 0, names })),
             memory,
             person: own.keeps(PERSON),
-            remembers: Arc::new(Mutex::new(Remembers {
+            places: Arc::new(Mutex::new(Places {
                 kept: own.keeps(LAST),
                 newest: 0,
             })),
@@ -90,29 +118,25 @@ impl Shelf {
         self.songs.as_deref()
     }
 
-    /// Where the open song is.
-    pub fn at(&self) -> &Path {
-        self.open.last().expect("one is always open")
+    /// The number of the open song. It's the same one whenever that's open, until dawai stops.
+    pub(crate) fn open(&self) -> usize {
+        self.open
     }
 
-    /// The list as it was last looked at. `name`: what the open song calls itself now.
-    fn listed(&self, name: &str) -> Vec<Listed> {
-        let names = lock(&self.names).clone();
-        let names = with_open(names, self.at(), name);
-        listed(names, self.songs.as_deref(), self.at())
+    fn at(&self) -> PathBuf {
+        lock(&self.been)[self.open].at.clone()
     }
 
-    /// Every song but the one that's open. `name`: what that one calls itself now.
-    pub fn others(&self, name: &str) -> Vec<Listed> {
-        let mut all = self.listed(name);
-        all.retain(|one| !one.is_open);
-        all
+    /// What the song with this number is called in the list. `name`: what the open one calls itself now.
+    pub(crate) fn called(&self, number: usize, name: &str) -> String {
+        let one = lock(&self.been)[number].clone();
+        let name = (number == self.open).then(|| name.to_string());
+        called(&one, name, self.songs.as_deref())
     }
 
-    /// What the song that's here is called in the list. `name`: what the open one calls itself now.
-    pub fn called(&self, at: &Path, name: &str) -> String {
-        let one = self.listed(name).into_iter().find(|one| one.at == at);
-        one.map_or_else(|| folder_name(at), |one| one.name)
+    /// The names the open song can't have.
+    pub(crate) fn taken(&self) -> Vec<String> {
+        lock(&self.taken).names.clone()
     }
 
     /// `name`: what the open song calls itself now. `copies`: that song, what it was opened with, and its newest change, if it's
@@ -120,46 +144,109 @@ impl Shelf {
     pub fn there(&self, name: &str, copies: Option<(Song, Samples, u64)>) -> There {
         There {
             songs: self.songs.clone(),
-            open: self.open.clone(),
+            follows: self.follows.clone(),
+            been: self.been.clone(),
+            open: self.open,
             name: name.into(),
-            names: self.names.clone(),
+            taken: self.taken.clone(),
             memory: self.memory,
             person: self.person.clone(),
+            places: self.places.clone(),
             copies,
         }
     }
 
-    /// This one is open from now on. Gives what remembers that, and looks again what the songs are called, for once the one before
-    /// is closed. It waits for the disk, so not on the song's thread. `names`: what the one before calls itself, and this one.
-    pub fn opens(
+    /// This one is open from now on. `name`: what the one before calls itself.
+    ///
+    /// Gives what's left to do once that one is closed: remembering this one, and then giving the folder of the one before its
+    /// name. It's told whether the one before was closed well: if not, its folder stays as it is. It waits for the disk, so not on
+    /// the song's thread.
+    pub(crate) fn opens(
         &mut self,
         at: PathBuf,
-        names: [&str; 2],
+        name: &str,
         run: u64,
-    ) -> impl FnOnce() -> Result<(), String> + Send + use<> {
+    ) -> impl FnOnce(bool) -> Closed + Send + use<> {
+        let before = self.open;
+        let (was_at, number) = {
+            let mut been = lock(&self.been);
+            been[before].closing_as = Some(name.into());
+            let number = been.iter().position(|one| one.at == at);
+            if number.is_none() {
+                been.push(One {
+                    at: at.clone(),
+                    closing_as: None,
+                });
+            }
+            (
+                been[before].at.clone(),
+                number.unwrap_or_else(|| been.len() - 1),
+            )
+        };
+        self.open = number;
         {
-            // They're right until that look, too.
-            let mut all = lock(&self.names);
-            for (at, name) in [self.at(), at.as_path()].into_iter().zip(names) {
-                *all = with_open(std::mem::take(&mut *all), at, name);
+            // Until the disk has been looked at, which is right after the one before is closed.
+            let mut taken = lock(&self.taken);
+            taken.by = number;
+            match self.follows.is_some() && was_at.parent() == at.parent() {
+                true => taken.names.extend([name.into(), folder_name(&was_at)]),
+                false => taken.names.clear(),
             }
+            let own = folder_name(&at);
+            taken.names.retain(|name| *name != own);
         }
-        self.open.retain(|one| *one != at);
-        self.open.push(at.clone());
-        let look = looks(self.songs.clone(), self.open.clone(), &self.names);
-        let remembers = self.remembers.clone();
-        move || {
-            look();
-            let mut last = lock(&remembers);
+        let (been, taken) = (self.been.clone(), self.taken.clone());
+        let (follows, places) = (self.follows.clone(), self.places.clone());
+        let name = name.to_string();
+        move |is_closed| {
+            let mut places = lock(&places);
             // Yet another can have been opened since.
-            if last.newest < run {
-                remember(&last.kept, &at).map_err(|why| {
+            let remembered = match places.newest < run {
+                true => remember(&places.kept, &at).map_err(|why| {
                     format!("dawai can't remember which song was open last: {why}.")
-                })?;
-                last.newest = run;
+                }),
+                false => Ok(()),
+            };
+            if remembered.is_ok() {
+                places.newest = places.newest.max(run);
             }
-            Ok(())
+            let went = match &follows {
+                Some(follows) if is_closed => follows.closed(&was_at, &name),
+                _ => Ok(was_at),
+            };
+            {
+                let mut been = lock(&been);
+                been[before].closing_as = None;
+                if let Ok(now) = &went {
+                    been[before].at.clone_from(now);
+                }
+            }
+            if follows.is_some() {
+                looks_beside(&taken, number, &at);
+            }
+            Closed {
+                remembered,
+                followed: went.map(drop),
+            }
         }
+    }
+
+    /// dawai is quitting, and the song is closed well: its folder gets its name. If something has hung since long before, such as a
+    /// disk that's gone, it's left at that after this moment, and the folder follows when the song is next opened.
+    pub(crate) fn quits(&self, name: &str, until: Instant) {
+        let Some(follows) = &self.follows else {
+            return;
+        };
+        let _places = loop {
+            match self.places.try_lock() {
+                Ok(places) => break places,
+                Err(TryLockError::Poisoned(places)) => break places.into_inner(),
+                Err(TryLockError::WouldBlock) if Instant::now() >= until => return,
+                Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(2)),
+            }
+        };
+        // Nobody is left to tell why it couldn't. The next opening does.
+        let _ = follows.closed(&self.at(), name);
     }
 }
 
@@ -168,127 +255,87 @@ pub struct Ready {
     pub opened: Opened,
     pub reader: Reader,
     pub at: PathBuf,
+    /// Its notes say already that the folder of the song before won't get its name.
+    pub is_told: bool,
 }
 
 /// The songs as they were when it was asked for, on any thread but the song's.
 pub struct There {
     songs: Option<PathBuf>,
-    open: Vec<PathBuf>,
-    /// What the open one calls itself.
+    follows: Option<Follows>,
+    been: Been,
+    /// The number of the open one, and what it calls itself.
+    open: usize,
     name: String,
-    names: Arc<Mutex<Names>>,
+    taken: Arc<Mutex<Taken>>,
     memory: u64,
     person: Kept,
+    places: Arc<Mutex<Places>>,
     copies: Option<(Song, Samples, u64)>,
 }
 
-/// What the songs are called is only ever locked to copy it, never while the disk is asked: the song's thread needs it too.
-fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// What the song there calls itself, or its folder's name if it can't say.
-fn own_name(at: &Path) -> String {
-    let name = saving::name_in(at).filter(|name| !name.trim().is_empty());
-    name.unwrap_or_else(|| folder_name(at))
-}
-
-/// Every song in the folder and every one that has been open, by the disk. `open` can be outside that folder, or be gone since.
-/// Then opening it says so.
-fn look(songs: Option<&Path>, open: &[PathBuf]) -> Result<Names, String> {
-    let mut all = songs.map_or(Ok(vec![]), songs_in)?;
-    for at in open {
-        if !all.contains(at) {
-            all.push(at.clone());
-        }
-    }
-    let named = all.into_iter().map(|at| {
-        let name = own_name(&at);
-        (at, name)
-    });
-    Ok(named.collect())
-}
-
-/// Looks, and keeps what it saw. If the folder can't be read, what was known stays.
-fn looks(
-    songs: Option<PathBuf>,
-    open: Vec<PathBuf>,
-    names: &Arc<Mutex<Names>>,
-) -> impl FnOnce() + Send + use<> {
-    let names = names.clone();
-    move || {
-        if let Ok(all) = look(songs.as_deref(), &open) {
-            *lock(&names) = all;
-        }
+/// `Rain` for `Rain.dawai`. For one that isn't in the songs folder, also where it is. `name`: what it calls itself, if it's open.
+fn called(one: &One, name: Option<String>, songs: Option<&Path>) -> String {
+    let name = name.or_else(|| one.closing_as.clone());
+    let name = name.filter(|name| !name.trim().is_empty());
+    let name = name.unwrap_or_else(|| folder_name(&one.at));
+    match one.at.parent() {
+        Some(folder) if Some(folder) != songs => format!("{name} (in {})", folder.display()),
+        _ => name,
     }
 }
 
-/// These, with what the song that's open calls itself now: its file can be a minute behind.
-fn with_open(mut names: Names, open: &Path, name: &str) -> Names {
-    names.retain(|(at, _)| at != open);
-    let name = match name.trim().is_empty() {
-        true => folder_name(open),
-        false => name.into(),
+/// The names that are taken beside this song's folder: of songs, and of whatever else ends like one.
+fn names_beside(at: &Path) -> io::Result<Vec<String>> {
+    let Some(folder) = at.parent() else {
+        return Ok(vec![]);
     };
-    names.push((open.into(), name));
-    names
+    let mut names = vec![];
+    for file in fs::read_dir(folder)? {
+        let path = file?.path();
+        if path.file_name() != at.file_name() && path.extension().is_some_and(|ends| ends == ENDS) {
+            names.push(folder_name(&path));
+        }
+    }
+    Ok(names)
 }
 
-/// The list. Each is called what it calls itself, and one that isn't in the songs folder also says where it is. If two are then
-/// called the same, capitals aside, each whose folder is called something else says that too: `Rain (in Rain copy)`.
-fn listed(names: Names, songs: Option<&Path>, open: &Path) -> Vec<Listed> {
-    let elsewhere = |at: &Path| {
-        let folder = at.parent().filter(|folder| Some(*folder) != songs);
-        folder.map(Path::to_path_buf)
+/// If the folder can't be read, what was known stays. Nor does it change once yet another song is open.
+fn looks_beside(taken: &Mutex<Taken>, number: usize, at: &Path) {
+    let Ok(names) = names_beside(at) else {
+        return;
     };
-    let shown = |at: &Path, own: &str| match elsewhere(at) {
-        Some(folder) => format!("{own} (in {})", folder.display()),
-        None => own.into(),
-    };
-    let mut so_many: HashMap<String, usize> = HashMap::new();
-    for (at, own) in &names {
-        *so_many.entry(shown(at, own).to_lowercase()).or_default() += 1;
+    let mut taken = lock(taken);
+    if taken.by == number {
+        taken.names = names;
     }
-    let all = names.into_iter().map(|(at, own)| {
-        let mut name = shown(&at, &own);
-        let folder = folder_name(&at);
-        if so_many[&name.to_lowercase()] > 1 && folder != own {
-            let its = elsewhere(&at).unwrap_or_default().join(&folder);
-            name = format!("{own} (in {})", its.display());
-        }
-        Listed {
-            is_open: at == open,
-            name,
-            own,
-            at,
-        }
-    });
-    let mut all: Vec<Listed> = all.collect();
-    all.sort_by_cached_key(|one| (one.name.to_lowercase(), one.name.clone()));
-    all
 }
 
 impl There {
-    /// A folder that isn't there yet, for a song with a name that no other has. The song in the folder of that name can be called
-    /// something else since. Then this one's gets a number.
+    fn open_at(&self) -> PathBuf {
+        lock(&self.been)[self.open].at.clone()
+    }
+
+    /// A folder that isn't there yet, for a song with a name that no other has. If the open song was called that until now, its
+    /// folder still is. Then this one's gets a number, and its name once both are closed.
     fn place(&self, name: &str) -> Result<PathBuf, String> {
         let songs = self.songs.as_ref();
         let songs = songs.ok_or("dawai was started with one song and no folder for others")?;
         let folder = |name: &str| songs.join(format!("{name}.{ENDS}"));
         // Also a link that leads to where nothing is yet, or the song would be made there.
-        let is_there = |at: &Path| match fs::symlink_metadata(at) {
-            Ok(_) => Ok(true),
-            Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        let there = |at: &Path| match fs::symlink_metadata(at) {
+            Ok(there) => Ok(Some((there.dev(), there.ino()))),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             Err(e) => Err(format!("{} can't be looked at: {e}", at.display())),
         };
         let at = folder(name);
-        if !is_there(&at)? {
+        let Some(its) = there(&at)? else {
             return folders::ours(&at);
-        }
-        if saving::is_song(&at) {
-            for n in 2..=MOST_FOLDERS {
+        };
+        if self.follows.is_some() && there(&self.open_at())? == Some(its) {
+            for n in 2..=MOST_WAITING {
                 let at = folder(&format!("{name} {n}"));
-                if !is_there(&at)? {
+                if there(&at)?.is_none() {
                     return folders::ours(&at);
                 }
             }
@@ -296,35 +343,90 @@ impl There {
         Err(format!("there's already something at {}", at.display()))
     }
 
-    fn ready(&self, opened: Opened, at: PathBuf, made_after: Option<u64>) -> Result<Other, String> {
+    fn ready(
+        &self,
+        mut opened: Opened,
+        at: PathBuf,
+        made_after: Option<u64>,
+    ) -> Result<Other, String> {
+        let wont = self.follows.as_ref();
+        let wont = wont.and_then(|follows| follows.wont(&self.open_at(), &self.name));
+        let is_told = wont.is_some();
+        let wont = wont.map(|says| Note::new(Trouble::Other, says));
+        opened.notes.extend(wont);
         let reader = Reader::start(Memory::new(self.memory), find_in(opened.samples.clone()))?;
         let notes = opened.notes.iter().map(|note| note.says.clone()).collect();
         Ok(Other {
             notes,
             made_after,
-            song: Box::new(Ready { opened, reader, at }),
+            song: Box::new(Ready {
+                opened,
+                reader,
+                at,
+                is_told,
+            }),
         })
     }
 }
 
 impl Songs for There {
     fn all(&self) -> Result<Vec<Listed>, String> {
+        // So that no folder gets another name meanwhile.
+        let _places = lock(&self.places);
         let songs = self.songs.as_deref();
-        let open = self.open.last().expect("one is always open");
-        let all = with_open(look(songs, &self.open)?, open, &self.name);
-        lock(&self.names).clone_from(&all);
-        Ok(listed(all, songs, open))
+        let in_folder = songs.map_or(Ok(vec![]), songs_in)?;
+        let been = lock(&self.been).clone();
+        let open = &been[self.open].at;
+        if self.follows.is_some() {
+            looks_beside(&self.taken, self.open, open);
+        }
+        // From outside, or taken away since. Then opening it says so.
+        let others = in_folder.into_iter();
+        let others = others.filter(|at| been.iter().all(|one| one.at != *at));
+        let others = others.map(|at| One {
+            at,
+            closing_as: None,
+        });
+        let mut all: Vec<Listed> = vec![];
+        for one in been.iter().cloned().chain(others) {
+            // One that's gone, and another that got its place.
+            if all.iter().any(|there| there.at == one.at) {
+                continue;
+            }
+            let is_open = one.at == *open;
+            let name = is_open.then(|| self.name.clone());
+            all.push(Listed {
+                name: called(&one, name, songs),
+                is_open,
+                at: one.at,
+            });
+        }
+        all.sort_by_cached_key(|one| (one.name.to_lowercase(), one.name.clone()));
+        Ok(all)
     }
 
     fn opens(&self, at: &Path) -> Result<Other, Cant> {
-        let at = folders::ours(at)?;
-        let opened = you::open_song(&at, &self.person).map_err(|cant| {
+        let was_at = folders::ours(at)?;
+        let opened = match &self.follows {
+            Some(follows) => {
+                let _places = lock(&self.places);
+                follows.opens(was_at.clone(), &self.person)
+            }
+            None => you::open_song(&was_at, &self.person).map(|opened| (opened, was_at.clone())),
+        };
+        let (opened, at) = opened.map_err(|cant| {
             let exactly = cant.details.clone();
             Cant {
                 why: exactly,
-                said: Some(why(&at, &own_name(&at), cant, Then::Open).said),
+                said: Some(why(&was_at, cant, Then::Open).said),
             }
         })?;
+        // It's the same song, also if its folder has just got its name.
+        for one in lock(&self.been).iter_mut() {
+            if one.at == was_at {
+                one.at.clone_from(&at);
+            }
+        }
         Ok(self.ready(opened, at, None)?)
     }
 

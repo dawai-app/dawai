@@ -5,6 +5,7 @@
 //! song of their own, to hear and to change.
 use crate::first_song::{FIRST, first_song};
 use crate::folder::Folder;
+use crate::follows::Follows;
 use crate::kept::Kept;
 use crate::{PERSON, you};
 use serde_json::{Value, json};
@@ -15,6 +16,9 @@ use std::path::{Path, PathBuf};
 
 /// Where dawai's own folder says which song was open last.
 pub const LAST: &str = "last-song.json";
+
+/// In that file, where the song is if it isn't at the first place.
+const OR: &str = "or";
 
 /// What a song's folder ends with.
 pub const ENDS: &str = "dawai";
@@ -81,11 +85,11 @@ pub(crate) fn folder_name(folder: &Path) -> String {
     name.to_string_lossy().into()
 }
 
-/// `folder`: the song's. `name`: what a person knows it by.
+/// `folder`: the song's. It's called what that is called, because a damaged song can't say its own name.
 ///
 /// chief-designer-1 settled the words (#467). cant-open.json has them too, for this crate's tests and for the window's gallery.
-pub(crate) fn why(folder: &Path, name: &str, cant: CantOpen, then: Then) -> Why {
-    let name = format!("“{name}”");
+pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
+    let name = format!("“{}”", folder_name(folder));
     const AS_IT_WAS: &str = "Nothing in its folder was changed.";
     let then = match then {
         Then::Start => "try again",
@@ -123,11 +127,21 @@ pub(crate) fn why(folder: &Path, name: &str, cant: CantOpen, then: Then) -> Why 
     }
 }
 
-/// `person`: where [`PERSON`] is kept.
-fn opens(folder: &Path, person: &Kept) -> Result<Opened, Why> {
-    // A damaged song may not be able to say its own name.
-    let name = folder_name(folder);
-    you::open_song(folder, person).map_err(|cant| why(folder, &name, cant, Then::Start))
+/// How to open one. `person`: where [`PERSON`] is kept.
+struct How {
+    person: Kept,
+    follows: Option<Follows>,
+}
+
+impl How {
+    /// Also gives where it is then: its folder may have got the song's name.
+    fn opens(&self, folder: &Path) -> Result<(Opened, PathBuf), Why> {
+        let opened = match &self.follows {
+            Some(follows) => follows.opens(folder.into(), &self.person),
+            None => you::open_song(folder, &self.person).map(|opened| (opened, folder.into())),
+        };
+        opened.map_err(|cant| why(folder, cant, Then::Start))
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -151,28 +165,33 @@ impl From<String> for Couldnt {
 
 /// `own`: dawai's own folder.
 pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
-    let (kept, person) = (own.keeps(LAST), own.keeps(PERSON));
+    let kept = own.keeps(LAST);
+    let how = How {
+        person: own.keeps(PERSON),
+        follows: asked
+            .songs()?
+            .map(|songs| Follows::new(songs, kept.clone())),
+    };
     let (opened, folder) = match asked {
         Asked::This(folder) => {
             let folder = folders::ours(folder)?;
-            let opened = match folder.symlink_metadata() {
-                Ok(_) => opens(&folder, &person)?,
-                Err(_) => saving::make(&folder, translator::nodes())?,
-            };
-            (opened, folder)
+            match folder.symlink_metadata() {
+                Ok(_) => how.opens(&folder)?,
+                Err(_) => (saving::make(&folder, translator::nodes())?, folder),
+            }
         }
-        Asked::First(songs) => first_that_opens(&folders::ours(songs)?, &person)?,
+        Asked::First(songs) => first_that_opens(&folders::ours(songs)?, &how)?,
         Asked::Last(songs) => match last(&kept).map_err(Couldnt::Last)? {
             None => {
                 let songs = folders::ours(songs)?;
                 // It's there and can't be opened, so there's the same way out as for the last one.
                 let is_there = named(&songs, FIRST).exists();
-                first(&songs, FIRST, &person).map_err(|why| match is_there {
+                first(&songs, FIRST, &how).map_err(|why| match is_there {
                     true => Couldnt::Last(why),
                     false => Couldnt::Open(why),
                 })?
             }
-            Some(folder) => (opens(&folder, &person).map_err(Couldnt::Last)?, folder),
+            Some(folder) => how.opens(&folder).map_err(Couldnt::Last)?,
         },
     };
     let mut found = Found { opened, folder };
@@ -184,17 +203,21 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
     Ok(found)
 }
 
-/// The song that was open last, if there ever was one.
-fn last(kept: &Kept) -> Result<Option<PathBuf>, Why> {
+/// The song that was open last, if there ever was one. If dawai ended while its folder was getting another name, it's in one of two
+/// places.
+pub(crate) fn last(kept: &Kept) -> Result<Option<PathBuf>, Why> {
     let text = match kept.read() {
         Ok(Some(text)) => text,
         Ok(None) => return Ok(None),
         Err(e) => return Err(cant_tell(&e.to_string())),
     };
     let said: Value = serde_json::from_slice(&text).unwrap_or_default();
-    match said["song"].as_str() {
-        Some(song) => Ok(Some(song.into())),
-        None => Err(cant_tell("it doesn't name a song")),
+    let at = |which: &str| said[which].as_str().map(PathBuf::from);
+    let is_there = |at: &Path| at.symlink_metadata().is_ok();
+    match (at("song"), at(OR)) {
+        (Some(song), Some(or)) if !is_there(&song) && is_there(&or) => Ok(Some(or)),
+        (Some(song), _) => Ok(Some(song)),
+        (None, _) => Err(cant_tell("it doesn't name a song")),
     }
 }
 
@@ -206,9 +229,18 @@ fn cant_tell(why: &str) -> Why {
 }
 
 pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
+    kept.write(&format!("{}\n", json!({ "song": in_text(song)? })))
+}
+
+/// The same while its folder gets another name. An older dawai only reads the first.
+pub(crate) fn remember_both(kept: &Kept, song: &Path, or: &Path) -> io::Result<()> {
+    let both = json!({"song": in_text(song)?, OR: in_text(or)?});
+    kept.write(&format!("{both}\n"))
+}
+
+fn in_text(song: &Path) -> io::Result<&str> {
     let name = song.to_str();
-    let name = name.ok_or_else(|| io::Error::other("its folder's name isn't text"))?;
-    kept.write(&format!("{}\n", json!({ "song": name })))
+    name.ok_or_else(|| io::Error::other("its folder's name isn't text"))
 }
 
 /// Where our first song is in the person's folder of songs, or another by that name and a number.
@@ -218,28 +250,26 @@ fn named(songs: &Path, name: &str) -> PathBuf {
 
 /// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.
 /// How we made it isn't in its history, so they can't undo a part of it.
-fn first(songs: &Path, name: &str, person: &Kept) -> Result<(Opened, PathBuf), Why> {
+fn first(songs: &Path, name: &str, how: &How) -> Result<(Opened, PathBuf), Why> {
     let there = named(songs, name);
-    let opened = if there.symlink_metadata().is_ok() {
-        opens(&there, person)?
-    } else {
-        let mut song = Song::new(translator::nodes());
-        first_song(&mut song, name)?;
-        saving::make_from(&there, song)?
-    };
-    Ok((opened, there))
+    if there.symlink_metadata().is_ok() {
+        return how.opens(&there);
+    }
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, name)?;
+    Ok((saving::make_from(&there, song)?, there))
 }
 
 /// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
 /// there's another beside it, such as "First song 2". But nothing is wrong with one that's only open already.
-fn first_that_opens(songs: &Path, person: &Kept) -> Result<(Opened, PathBuf), Why> {
+fn first_that_opens(songs: &Path, how: &How) -> Result<(Opened, PathBuf), Why> {
     let others = (2..=MOST_FIRST).map(|n| format!("{FIRST} {n}"));
     let mut why = None;
     for name in std::iter::once(FIRST.to_string()).chain(others) {
         let there = named(songs, &name);
         // Only then is the song the trouble. Otherwise it's the folder, and another name is no help.
         let is_there = there.symlink_metadata().is_ok();
-        match first(songs, &name, person) {
+        match first(songs, &name, how) {
             Ok(found) => return Ok(found),
             Err(this) if !is_there || saving::is_in_use(&there) => return Err(this),
             Err(this) => why = why.or(Some(this)),
@@ -263,8 +293,7 @@ mod tests {
             (Because::Unreadable, "unreadable"),
         ] {
             let details = "exactly why".to_string();
-            let cant = CantOpen { because, details };
-            let why = why(folder, &folder_name(folder), cant, Then::Start);
+            let why = why(folder, CantOpen { because, details }, Then::Start);
             assert_eq!(why.said, words[which].as_str().unwrap());
             assert_eq!(why.details.as_deref(), Some("exactly why"));
         }

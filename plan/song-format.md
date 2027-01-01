@@ -271,7 +271,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 ## Saving
 
-A song is a folder, `Name.dawai`. **The folder's name is only what the song was called when it was made.** What it's called now is its own `name`, everywhere, and a rename never touches the folder. If a new song's folder is taken, because the song in it has another name by now, the new one's gets a number: `Rain 2.dawai`, for a song called Rain. What's in it:
+A song is a folder, `Name.dawai`. **A song's name is its folder's name** ([below](#a-songs-name-and-its-folder)). What's in it:
 
 | File | What's in it |
 |---|---|
@@ -279,6 +279,7 @@ A song is a folder, `Name.dawai`. **The folder's name is only what the song was 
 | `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, the names an agent had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all. 0 if that isn't known. A second number says up to which change it isn't known what the agent has seen, 0 as a rule |
 | `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
+| `folder.json` | What the folder was called when that was last the song's own name too: `{"dawai":"folder","version":1,"name":"Rain"}`. An older dawai doesn't look at it, and a song from before it has none |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
 | `beside.jsonl` | Lines for History that are no change to the song, such as that an agent saved a rack to the browser: after which change, when, who, and what the agent was called then. The newest 200. It's only there once there has been one |
 | `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once. The ending says what's in the file, such as `.wav` or `.flac`, so other programs can open it |
@@ -318,6 +319,18 @@ A song is a folder, `Name.dawai`. **The folder's name is only what the song was 
 - **A recording is on disk before the edit that uses it.**
 - A sample's file goes only when neither the song nor its history uses it. So far none ever goes ([#619](https://github.com/dawai-app/dawai/issues/619)).
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
+
+### A song's name and its folder
+
+The song has its name in its own record, and so has its folder. They're one name ([#2159](https://github.com/dawai-app/dawai/issues/2159)), and differ only while a song that was renamed is open.
+
+- **A rename in dawai is an ordinary edit,** for people and agents alike. dawai shows the new name at once. The folder gets it when the song is closed or dawai quits, and is never moved while the song is saved there.
+- **When a song is opened and the two differ,** `folder.json` tells who changed theirs. If the folder is still called that, or there's no such file, the song was renamed in dawai: its name wins, and the folder follows before the song is open. If the folder is called something else, somebody renamed it in Finder, and that wins: the song gets the name as a change by dawai itself (`d1`), which anyone can undo and which nobody's ⌘Z takes for their own.
+- **If the folder can't have the song's name,** because something beside it has that, no file can be called that, or a link in the songs folder leads to it, the song gets the folder's name when it's next opened, and the person is told. What was there isn't touched.
+- **No folder is ever moved onto anything,** also not onto an empty folder. The Mac looks and renames in one step. On a disk that can't do that, and wherever dawai can't be sure, the folder keeps its name and the person is told. A wrong name is small, and a lost song isn't.
+- **The order is:** the song is closed; `last-song.json` has both places, if it's the song that was open last; the folder is renamed, with the lock on `in-use` held; `folder.json` has the new name; `last-song.json` has the new place alone. After a crash between any two the next opening finds the song and does the rest. If a step before the renaming fails, such as on a full disk, nothing is moved.
+- **Something that's wrong with a song comes first:** if it opens with a note, or can't be saved, neither name is touched.
+- **With `--song` the folder keeps its name,** because whoever started dawai gave it.
 
 **A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list.
 

@@ -2,7 +2,7 @@
 use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::from_window::no_more_files;
-use crate::shelf::{Ready, Shelf};
+use crate::shelf::{Closed, Ready, Shelf};
 use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
 use song::{Id, Song, Step, Who};
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use time::Ticks;
 use tools::{
-    Closing, Exporter, Exporting, HowItIs, OtherSong, Refusal, Saved, Songs, check_new_name,
+    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, Songs, check_new_name,
 };
 
 impl OpenSong {
@@ -152,7 +152,12 @@ impl OpenSong {
         // If it can't be paused, there's no player to stop.
         let _ = self.pause();
         self.drops_its_player();
-        let Ready { opened, reader, at } = ready;
+        let Ready {
+            opened,
+            reader,
+            at,
+            is_told,
+        } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
         let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
         let mut old = std::mem::replace(self, next);
@@ -182,16 +187,15 @@ impl OpenSong {
         self.knows = std::mem::take(&mut old.knows);
         let (mut before, mut remembers) = (String::new(), None);
         if let Some(mut shelf) = old.shelf.take() {
-            let was_at = shelf.at().to_path_buf();
-            let names = [old.calls_itself(), self.calls_itself()];
-            remembers = Some(shelf.opens(at, names, self.run));
-            before = shelf.called(&was_at, self.calls_itself());
+            let was = shelf.open();
+            remembers = Some(shelf.opens(at, old.calls_itself(), self.run));
+            before = shelf.called(was, self.calls_itself());
             // One that hasn't been told of the last song still thinks of the one before that.
             for one in old.people.iter().filter(|one| !one.is_person) {
                 let who = Who::new(&one.id);
-                self.knows.entry(who).or_insert_with(|| was_at.clone());
+                self.knows.entry(who).or_insert(was);
             }
-            self.knows.insert(by.clone(), shelf.at().to_path_buf());
+            self.knows.insert(by.clone(), shelf.open());
             self.shelf = Some(shelf);
         }
         self.opened_by = Some(OpenedBy {
@@ -238,21 +242,28 @@ impl OpenSong {
                     "The song that was open before is saved, but it couldn't be closed well: {why}."
                 )
             });
-            let remembered = remembers.map_or(Ok(()), |remembers| remembers());
+            let Some(remembers) = remembers else {
+                return closed.err().into_iter().collect();
+            };
+            let Closed {
+                remembered,
+                followed,
+            } = remembers(closed.is_ok());
             not_remembered.store(remembered.is_err(), Ordering::Relaxed);
-            [closed, remembered]
+            let followed = followed.or_else(|why| if is_told { Ok(()) } else { Err(why) });
+            [closed, remembered, followed]
                 .into_iter()
                 .filter_map(Result::err)
                 .collect()
         })
     }
 
-    /// That another song is open than this agent thinks, and which one that was. Only once. It goes by where the songs
-    /// are: with a new name it's still the same song.
+    /// That another song is open than this agent thinks, and which one that was. Only once. With a new name it's still the same
+    /// song.
     pub(crate) fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
         let shelf = self.shelf.as_ref()?;
-        let now = shelf.at();
-        let knows = self.knows.get(who).filter(|knows| knows.as_path() != now)?;
+        let now = shelf.open();
+        let knows = *self.knows.get(who).filter(|knows| **knows != now)?;
         let told = OtherSong {
             by: match &self.opened_by {
                 Some(OpenedBy {
@@ -264,13 +275,12 @@ impl OpenSong {
             before: shelf.called(knows, self.calls_itself()),
             now: shelf.called(now, self.calls_itself()),
         };
-        let now = now.to_path_buf();
         self.knows.insert(who.clone(), now);
         Some(told)
     }
 
     /// The song's own name, with every edit in it.
-    fn calls_itself(&self) -> &str {
+    pub(super) fn calls_itself(&self) -> &str {
         let records = self.stage.song().records();
         records.name(Id::SONG).unwrap_or_default()
     }
@@ -326,14 +336,20 @@ impl OpenSong {
         let Some(name) = name.filter(|name| name != now) else {
             return Ok(());
         };
-        let others = self.shelf.as_ref().map(|shelf| shelf.others(now));
-        check_new_name(&name, &others.unwrap_or_default()).map_err(|no| {
+        // Only within its own folder: another one can have a song of the same name.
+        let taken = self.shelf.as_ref().map(Shelf::taken).unwrap_or_default();
+        check_new_name(&name, taken.iter().map(String::as_str)).map_err(|no| {
+            let here = match no {
+                No::Taken(_) => " in this folder",
+                _ => "",
+            };
             let said = no.for_a_person();
             let Refusal { wrong, fix } = no.for_agents();
-            match is_person {
-                true => Refusal::new(said.trim_end_matches('.'), fix),
-                false => Refusal { wrong, fix },
-            }
+            let wrong = match is_person {
+                true => said.trim_end_matches('.').into(),
+                false => wrong,
+            };
+            Refusal::new(format!("{wrong}{here}"), fix)
         })
     }
 }

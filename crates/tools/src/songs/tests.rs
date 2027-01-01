@@ -3,7 +3,6 @@ use super::*;
 fn all(names: &[&str]) -> Vec<Listed> {
     let each = names.iter().map(|name| Listed {
         name: name.to_string(),
-        own: name.to_string(),
         at: PathBuf::from(name),
         is_open: false,
     });
@@ -33,15 +32,22 @@ fn a_name_makes_one_file_in_one_folder() {
 
 #[test]
 fn a_new_name_is_one_that_no_other_song_has() {
-    let mut songs = all(&["Rain", "Snow"]);
-    songs[0].name = "Rain (in Rain copy)".into();
-    for taken in ["Rain", "rAIN", "Rain (in Rain copy)", "snow"] {
-        let no = check_new_name(taken, &songs);
+    let others = ["Rain", "Snow"];
+    for taken in ["Rain", "rAIN", "snow"] {
+        let no = check_new_name(taken, others);
         assert_eq!(no, Err(No::Taken(taken.into())));
     }
-    assert_eq!(check_new_name("Rain copy", &songs), Ok(()));
-    assert_eq!(check_new_name(" ", &songs), Err(No::NoName));
-    assert!(matches!(check_new_name("a/b", &songs), Err(No::Name(_))));
+    assert_eq!(check_new_name("Rain copy", others), Ok(()));
+    assert_eq!(check_new_name(" ", others), Err(No::NoName));
+    assert!(matches!(check_new_name("a/b", others), Err(No::Name(_))));
+}
+
+/// The open one has a name that its folder gets later, and in Finder another got it first.
+#[test]
+fn one_that_has_the_open_ones_name_can_be_opened() {
+    let mut songs = all(&["Rain", "Rain"]);
+    songs[0].is_open = true;
+    assert!(!named(&songs, "Rain").unwrap().is_open);
 }
 
 #[test]

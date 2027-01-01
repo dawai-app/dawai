@@ -343,8 +343,8 @@ fn a_song_that_cant_be_saved_stays_open() {
     assert!(has(&first, "Lead") && has(&first, "Bells"));
 }
 
-/// One that's given by itself isn't in a folder of songs, so there's nowhere to make another. Its folder is Mine, and nobody has
-/// given the song a name yet.
+/// One that's given by itself isn't in a folder of songs, so there's nowhere to make another.
+/// Its folder is Mine, and nobody has given the song a name yet.
 #[test]
 fn with_only_one_song_nothing_is_made() {
     let place = Place::new();

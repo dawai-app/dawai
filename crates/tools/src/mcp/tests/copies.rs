@@ -14,7 +14,6 @@ impl Songs for Shelf {
     fn all(&self) -> Result<Vec<Listed>, String> {
         Ok(vec![Listed {
             name: "Rain".into(),
-            own: "Rain".into(),
             at: "Rain.dawai".into(),
             is_open: true,
         }])

@@ -2,8 +2,7 @@
 use crate::common::{all_nodes, by};
 use song::saving::testing::open_nearly_full;
 use song::saving::{
-    Because, BesideLine, Did, Ending, Found, Glance, Opened, Saver, State, make, make_from,
-    name_in, open,
+    Because, BesideLine, Did, Ending, Found, Glance, Opened, Saver, State, make, make_from, open,
 };
 use song::*;
 use std::fs::{self, Permissions};
@@ -68,39 +67,6 @@ fn until(saver: &Saver, what: &str, so: impl Fn(State) -> bool) {
     while !so(saver.state()) {
         assert!(since.elapsed() < LONG, "waited too long until {what}");
         std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-/// The list of songs goes by this, so it's read from the start of the file alone.
-#[test]
-fn a_song_that_isnt_open_says_its_name() {
-    let place = Place::new();
-    let folder = place.song();
-    assert_eq!(name_in(&folder), None, "nothing is there");
-    let mut opened = make(&folder, all_nodes()).unwrap();
-    assert_eq!(name_in(&folder).as_deref(), Some("Untitled"));
-    let long = "é\"\n".repeat(600);
-    let steps = vec![
-        Step::set(Id::SONG, "name", "Rain \"é\""),
-        Step::set(Id::SONG, "about", long),
-    ];
-    opened.song.edit(steps, by("person")).unwrap();
-    opened.saver.save(&opened.song);
-    opened.saver.close(&opened.song).unwrap();
-    assert_eq!(name_in(&folder).as_deref(), Some("Rain \"é\""));
-
-    let file = folder.join("song.jsonl");
-    let right = fs::read_to_string(&file).unwrap();
-    let lines: Vec<&str> = right.lines().collect();
-    // What comes after the song's own record doesn't matter to it.
-    fs::write(&file, format!("{}\n{}\nnonsense", lines[0], lines[1])).unwrap();
-    assert_eq!(name_in(&folder).as_deref(), Some("Rain \"é\""));
-    let newer = right.replacen("\"version\":1", "\"version\":2", 1);
-    let without = [lines[0], lines[2]].join("\n");
-    let half = &right[..lines[0].len() + 20];
-    for wrong in ["", "nonsense\n", &newer, &without, half] {
-        fs::write(&file, wrong).unwrap();
-        assert_eq!(name_in(&folder), None, "{wrong}");
     }
 }
 
