@@ -283,17 +283,27 @@ impl Before {
             (true, _) if !self.was_playing || has_jump => vec![],
             (true, true) => vec![format!("The song is at bar {first} now.")],
             (true, false) => vec![],
-            (false, _) if stage.goes_round_now().is_some() => {
-                vec![format!("{} round once the song plays.", begins(they))]
-            }
+            // Nothing plays, so what counts is where Play would begin, and not where the song stands.
             (false, _) => {
-                let at = stage.time_map().bar_beat(stage.now().song);
+                let play_at = stage.play_begins_at();
+                // A loop that starts after the song's end doesn't keep the song going to it.
+                let end = stage.song().records().ends_at();
+                let before_end = end.is_none_or(|end| band.0 <= end.max(play_at));
+                let place = |at: Ticks| {
+                    let at = stage.time_map().bar_beat(at);
+                    format!("{}|{}", at.bar, (at.beat * 1000.0).round() / 1000.0)
+                };
+                let them = go(&bars, "it", "them");
+                let stands = if play_at >= band.1 {
+                    format!("Play begins at {}, past {them}", place(play_at))
+                } else if before_end || stage.goes_round_now().is_some() {
+                    return vec![format!("{} round once the song plays.", begins(they))];
+                } else {
+                    let at = place(stage.now().song);
+                    format!("The song stands at {at}, outside {them}")
+                };
                 vec![format!(
-                    "The song stands at {}|{}, outside {}. Play it from bar {first} to hear {}.",
-                    at.bar,
-                    (at.beat * 1000.0).round() / 1000.0,
-                    go(&bars, "it", "them"),
-                    go(&bars, "it", "them"),
+                    "{stands}. Play it from bar {first} to hear {them}."
                 )]
             }
         }

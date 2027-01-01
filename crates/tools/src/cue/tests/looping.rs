@@ -92,13 +92,44 @@ fn while_nothing_plays_it_is_done_at_once() {
     let said = song.cues(loops(json!("bars 5-6")));
     assert_eq!(
         after_number(&said),
-        "is done: loop bars 5-6. The song stands at 1|1, outside them. Play it from bar 5 to hear them."
+        "is done: loop bars 5-6. They go round once the song plays."
     );
     let said = song.cues(json!({"do": [{"loop": "bar 3"}, {"play": true}]}));
     assert_eq!(
         after_number(&said),
         format!("is done. It plays from 3|1, and bar 3 goes round. {HEARD}")
     );
+}
+
+#[test]
+fn while_nothing_plays_it_goes_by_where_play_would_begin() {
+    let goes = "They go round once the song plays.";
+    // The song stands at 1|1 in each, and ends after bar 8.
+    for (marker, bars, says) in [
+        (3, "bars 3-4", goes),
+        (3, "bars 5-6", goes),
+        (
+            5,
+            "bars 1-2",
+            "Play begins at 5|1, past them. Play it from bar 1 to hear them.",
+        ),
+        // The song ends first, so Play never comes there.
+        (
+            1,
+            "bars 12-13",
+            "The song stands at 1|1, outside them. Play it from bar 12 to hear them.",
+        ),
+    ] {
+        let mut song = paused();
+        let marker = time::Ticks((marker - 1) * 3840);
+        song.song.made.stage.moves_the_play_marker(marker);
+        let said = song.cues(loops(json!(bars)));
+        assert_eq!(
+            after_number(&said),
+            format!("is done: loop {bars}. {says}"),
+            "{bars}"
+        );
+    }
 }
 
 #[test]
