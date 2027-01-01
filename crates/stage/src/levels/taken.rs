@@ -1,5 +1,6 @@
 //! What the effects in an old sound's Notes boxes took away, such as a Filter. Their settings don't say, so it has to be measured:
 //! the program plays the old sound with them and without, and [`Old`](super::Old) goes by the difference.
+use super::heard::IN_STEP;
 use super::{cables_to, highest_level, is};
 use song::{Id, Kind, Records, Value};
 use std::collections::BTreeSet;
@@ -67,6 +68,22 @@ pub fn untold(records: &Records, track: Id) -> Vec<Id> {
         .flat_map(|source| untold_of(records, source))
         .collect();
     all.into_iter().collect()
+}
+
+/// The effects on tracks, outside any box, that do more or less to a sound by how loud it is: all that aren't [`IN_STEP`], and the
+/// Gate. They bring loud and quiet closer together, or further apart, so with them on nobody hears how much the ones in a box took
+/// away. A new sound that gets to them as loud as the old one did also leaves them about as loud.
+pub fn reacts_to_loudness(records: &Records) -> Vec<Id> {
+    let all = records.of(Kind::Node).filter(|(_, node)| {
+        let is = node.get("is").and_then(Value::text).unwrap_or_default();
+        let info = records.nodes().get(is);
+        let is_effect =
+            info.is_some_and(|info| info.gives_sound && info.takes_sound() && !info.only_sends_on);
+        let on_a_track = node.owner().is_some_and(|on| on.kind() == Kind::Track);
+        let is_added = on_a_track && node.get("own").is_none();
+        is_effect && is_added && (is == "gate" || !IN_STEP.contains(&is))
+    });
+    all.map(|(id, _)| id).collect()
 }
 
 /// What was measured, before a new sound comes in.
