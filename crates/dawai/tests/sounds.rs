@@ -2029,6 +2029,77 @@ fn a_new_one_is_no_louder_than_what_a_filter_let_out() {
     }
 }
 
+/// The mix of one note, in LUFS.
+fn loud_in_the_mix(open: &mut OpenSong, track: Id, pitch: i64) -> f64 {
+    let render = open.to_hear(What::Note {
+        track,
+        pitch,
+        velocity: 127,
+        long: Ticks(960),
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([mix, _]) = rendering.next() {
+        sound.extend_from_slice(mix);
+    }
+    numbers(sound).loudness.unwrap_or(-99.0)
+}
+
+/// An effect that holds the sound down after the box would hide some of what the Filter in there took away. So it's off while that's
+/// measured, but what shapes the sound stays on.
+#[test]
+fn a_new_one_is_no_louder_where_a_compressor_comes_after_the_filter() {
+    type Effects = &'static [(&'static str, &'static [(&'static str, f64)])];
+    const SQUASH: (&str, &[(&str, f64)]) = ("compressor", &[("threshold", -45.0), ("ratio", 8.0)]);
+    let cases: [(&str, f64, Effects, bool); 5] = [
+        ("compressor", 60.0, &[SQUASH], false),
+        ("compressor on its group", 60.0, &[SQUASH], true),
+        (
+            "limiter",
+            60.0,
+            &[("limiter", &[("push", 24.0), ("ceiling", -12.0)])],
+            false,
+        ),
+        ("drive", 60.0, &[("drive", &[("amount", 36.0)])], false),
+        (
+            "low cut and compressor",
+            400.0,
+            &[("eq", &[("low_cut", 1000.0)]), SQUASH],
+            false,
+        ),
+    ];
+    for (name, cutoff, effects, on_group) in cases {
+        let mut open = empty();
+        let (track, _) = behind(&mut open, "saw", "filter", &[("cutoff", cutoff)]);
+        let mut on = track;
+        if on_group {
+            on = new_track(&mut open, "Group");
+            let records = open.stage().song().records();
+            let mut cables = records.of(Kind::Cable);
+            let is_out =
+                |cable: &song::Record| cable.get("from").and_then(|id| id.id()) == Some(track);
+            let out = cables.find(|(_, cable)| is_out(cable)).unwrap().0;
+            drop(cables);
+            turns(&mut open, out, "to", on.into());
+        }
+        for (is, set) in effects {
+            does(&mut open, |draft| {
+                let effect = link::add_node(draft, is, Where::In(on)).ok().unwrap();
+                for (setting, to) in *set {
+                    let step = Step::set(effect, format!("set.{setting}"), *to);
+                    draft.step(step).unwrap();
+                }
+            });
+        }
+        let was = loud_in_the_mix(&mut open, track, 60);
+        uses(&mut open, Of::Sound("saw"), track);
+        let now = loud_in_the_mix(&mut open, track, 60);
+        println!("{name}: {was:.1} LUFS, then {:+.1} LU", now - was);
+        assert!(now <= was + 3.0, "{name}: {was}, then {now}");
+        assert!(now >= was - 6.0, "{name}: {was}, then {now}");
+    }
+}
+
 /// There's no Filter any more on the way back, and it still ends as loud as it began.
 #[test]
 fn there_and_back_from_behind_a_filter_ends_as_loud() {
