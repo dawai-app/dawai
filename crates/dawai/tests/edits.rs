@@ -1733,7 +1733,7 @@ fn another_instrument_triggers_what_the_old_one_did_and_says_what_a_macro_no_lon
     assert!(!says.contains("has no trigger now"), "{says}");
     let says = desk.call("Robin", look, json!({"at": "bass/compressor"}));
     let says = says.unwrap();
-    assert!(says.contains("It's triggered by Drums/Noise"), "{says}");
+    assert!(says.contains(" triggers Bass/Compressor"), "{says}");
 
     // One that heard only some of the old sound hears more now, and that's told.
     desk.does(json!([

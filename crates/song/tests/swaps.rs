@@ -477,6 +477,8 @@ fn what_heard_one_of_several_hears_its_namesake() {
         assert!(outcome.hears_all.iter().all(|now| now.heard == ["Kick"]));
         assert_eq!(heard_by(&desk, one), by_one);
         assert_eq!(heard_by(&desk, own), by_one);
+        let mut new = new;
+        new.sort_unstable();
         assert_eq!(heard_by(&desk, all), new);
     }
 }

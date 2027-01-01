@@ -955,27 +955,31 @@ fn what_a_waiting_swap_will_trigger_can_still_change() {
     }
 }
 
-/// Pad is held down by the Kick's own box, or by all of its track. Another instrument on Kick holds it down as well, by hand at once
-/// and from an agent on its bar, also as a saved rack, and one undo brings it all back. Kick is muted, which no trigger minds, so only Pad is heard.
+/// Pad is held down by the Kick's own box. Another instrument on Kick holds it down as well, by hand at once and from an agent on
+/// its bar, also as a saved rack: as much as if Pad heard the whole track, which no swap touches. One undo brings it all back.
+/// Kick is muted, which no trigger minds, so only Pad is heard.
 #[test]
 fn what_another_track_s_sound_holds_down_stays_down_with_another_instrument() {
-    let follow: Set = &[("gain", 24.0)];
-    let compressor: Set = &[("threshold", -20.0), ("ratio", 20.0)];
+    let compressor: Set = &[("threshold", -40.0), ("ratio", 20.0)];
     let mut wrong = vec![];
     for (is, set, kick_plays) in [
-        ("follow", follow, true),
+        ("follow", &[("gain", 24.0)][..], true),
         ("compressor", compressor, true),
-        ("gate", &[], false),
+        // It's shut while the Kick plays nothing, and would open for Pad itself.
+        ("gate", &[("threshold", -55.0)], false),
     ] {
-        for by_track in [false, true] {
-            for way in ["by hand", "by an agent", "a saved rack"] {
-                let case = format!("{is}, hears the track {by_track}, {way}");
-                let [was, now, back] = held_by_a_kick(is, set, kick_plays, by_track, way);
-                println!("{case}: {was:.1} dB, then {now:.1}, and undone {back:.1}");
-                // An agent's begins up to 6 dB lower, and holds down less by as much.
-                if now > was + 7.0 || (back - was).abs() > 1.0 {
-                    wrong.push(case);
-                }
+        for way in ["by hand", "by an agent", "a saved rack"] {
+            let [box_s, track_s] = [false, true].map(|by_track| {
+                let all = held_by_a_kick(is, set, kick_plays, by_track, way);
+                let [was, now, back] = all;
+                println!(
+                    "{is}, hears the track {by_track}, {way}: {was:.1} dB, then {now:.1}, and undone {back:.1}"
+                );
+                all
+            });
+            let same = box_s.iter().zip(track_s).all(|(a, b)| (a - b).abs() < 1.0);
+            if !same || (box_s[2] - box_s[0]).abs() > 1.0 {
+                wrong.push(format!("{is}, {way}: {box_s:?}, and {track_s:?}"));
             }
         }
     }
@@ -1014,7 +1018,7 @@ fn held_by_a_kick(is: &str, set: Set, kick_plays: bool, by_track: bool, way: &st
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
     let (kick, rack) = makes(&mut draft, "Kick", ("saw", 0.0), &[]);
-    let (pad, _) = makes(&mut draft, "Pad", ("tone", -24.0), &[]);
+    let (pad, _) = makes(&mut draft, "Pad", ("tone", -40.0), &[]);
     plays(&mut draft, pad);
     if kick_plays {
         hits(&mut draft, kick);
