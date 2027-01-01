@@ -791,11 +791,7 @@ impl SongDraft<'_> {
     /// Takes away each cable of a node that has come into a box or out of one, if it isn't allowed any more: by itself, or because
     /// sound or a control would go round across the edge of the box.
     pub(super) fn leave_what_cannot_cross(&mut self, node: Id) -> Result<(), Refusal> {
-        // Boxes that are in each other would be followed for ever. The whole edit is refused then.
-        let can_follow = self
-            .records()
-            .of(Kind::Node)
-            .all(|(id, _)| self.is_somewhere(id));
+        let can_follow = self.can_follow();
         let cables: Vec<Id> = self.records().naming_of(node, Kind::Cable).collect();
         for cable in cables {
             let goes_round = can_follow && rules::goes_round_an_edge(self.records(), cable);
@@ -804,6 +800,13 @@ impl SongDraft<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Whether a way round can be looked for. Boxes that are in each other would be followed for ever. The whole edit is refused
+    /// then.
+    pub(super) fn can_follow(&self) -> bool {
+        let mut nodes = self.records().of(Kind::Node);
+        nodes.all(|(id, _)| self.is_somewhere(id))
     }
 
     /// Whatever sound comes into it goes on to where it goes as well. A cable that's there already isn't made again.

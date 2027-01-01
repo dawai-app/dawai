@@ -748,6 +748,7 @@ impl SongDraft<'_> {
                 _ => (*to, *into, heads.clone(), heard.values().cloned().collect()),
             });
         }
+        let can_follow = !joins.is_empty() && self.can_follow();
         for (to, into, all, heard) in joins {
             let mut hears = false;
             for from in all {
@@ -756,7 +757,8 @@ impl SongDraft<'_> {
                 let into = [("into", Value::from(into))];
                 self.step(Step::make(cable, ends.into_iter().chain(into)))?;
                 // Without any it's lost, which the outcome tells.
-                match self.fits(cable) {
+                let goes_round = can_follow && rules::feeds_itself(self.records(), cable);
+                match self.fits(cable) && !goes_round {
                     true => hears = true,
                     false => self.step(Step::Remove(cable))?,
                 }

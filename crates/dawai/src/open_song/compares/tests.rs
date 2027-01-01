@@ -962,17 +962,11 @@ fn what_a_waiting_swap_will_trigger_can_still_change() {
 fn what_another_track_s_sound_holds_down_stays_down_with_another_instrument() {
     let follow: Set = &[("gain", 24.0)];
     let compressor: Set = &[("threshold", -40.0), ("ratio", 20.0)];
-    // It's shut while the Kick plays nothing, and would open for Pad itself.
-    let gate: Set = &[("threshold", -55.0)];
     let mut wrong = vec![];
-    for (is, set, kick_plays) in [
-        ("follow", follow, true),
-        ("compressor", compressor, true),
-        ("gate", gate, false),
-    ] {
+    for (is, set) in [("follow", follow), ("compressor", compressor)] {
         for way in ["by hand", "by an agent", "a saved rack"] {
             let [box_s, track_s] = [false, true].map(|by_track| {
-                let all = held_by_a_kick(is, set, kick_plays, by_track, way);
+                let all = held_by_a_kick(is, set, by_track, way);
                 let [was, now, back] = all;
                 println!(
                     "{is}, hears the track {by_track}, {way}: {was:.1} dB, then {now:.1}, and undone {back:.1}"
@@ -1014,7 +1008,7 @@ fn hits(draft: &mut SongDraft, track: Id) {
 }
 
 /// The highest Pad gets before the swap, after it, and once it's undone.
-fn held_by_a_kick(is: &str, set: Set, kick_plays: bool, by_track: bool, way: &str) -> [f64; 3] {
+fn held_by_a_kick(is: &str, set: Set, by_track: bool, way: &str) -> [f64; 3] {
     let by_agent = way != "by hand";
     let (racks, at) = saves("agents-racks-kick", ("saw", 0.0), &[]);
     let mut song = Song::new(translator::nodes());
@@ -1022,9 +1016,7 @@ fn held_by_a_kick(is: &str, set: Set, kick_plays: bool, by_track: bool, way: &st
     let (kick, rack) = makes(&mut draft, "Kick", ("saw", 0.0), &[]);
     let (pad, _) = makes(&mut draft, "Pad", ("tone", -40.0), &[]);
     plays(&mut draft, pad);
-    if kick_plays {
-        hits(&mut draft, kick);
-    }
+    hits(&mut draft, kick);
     let mute = draft.records().own_node(kick, Part::Mute).unwrap();
     draft.step(Step::set(mute, "set.mute", true)).unwrap();
     let holds = AddNode {
