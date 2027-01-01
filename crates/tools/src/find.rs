@@ -582,9 +582,14 @@ fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String
         }
     }
     if let Some(list) = &node.list {
+        let one = match list.each.iter().any(|setting| setting.id == "pan") {
+            true => "\"i12.pan\": \"-20\"",
+            false => "\"i12.note\": \"D2\"",
+        };
         let _ = writeln!(
             text,
-            "  {}, a list. {} Set the whole list at once. Each entry has:",
+            "  {}, a list. {} Set the whole list at once. To change only some of it, set an entry's own values by the id \
+             `look` shows: {{\"set\": {{{one}}}}}. Each entry has:",
             list.id, list.help
         );
         for setting in &list.each {
