@@ -460,6 +460,7 @@ fn is_for_agents(what: &Told) -> bool {
         | Told::HeardEarly { .. }
         | Told::WaitsAgain { .. }
         | Told::Cancelled { .. }
+        | Told::GaveWay { .. }
         | Told::AgentsStopped { .. }
         | Told::PersonFirst
         | Told::SongEnded
@@ -1299,13 +1300,16 @@ impl OpenSong {
             }
             let went_by = matches!(news.what, Told::WentBy { .. });
             // Each turn and undo of a knob makes the same change heard early again, and what became of it since says more.
-            let is_over =
-                is_early || matches!(news.what, Told::CameForward { .. } | Told::Cancelled { .. });
+            let is_over = is_early
+                || matches!(
+                    news.what,
+                    Told::CameForward { .. } | Told::Cancelled { .. } | Told::GaveWay { .. }
+                );
             all.retain(|(number, what)| match what {
                 _ if *number != news.number => true,
                 Told::HeardEarly { .. } | Told::WaitsAgain { .. } => !(is_over || is_back),
                 // What undid it was undone too.
-                Told::Cancelled { .. } => !(is_early || is_back),
+                Told::Cancelled { .. } | Told::GaveWay { .. } => !(is_early || is_back),
                 Told::Moved { .. } => is_early || !(is_over || went_by),
                 _ => true,
             });

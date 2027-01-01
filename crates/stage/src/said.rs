@@ -309,6 +309,13 @@ pub enum Told {
     },
     /// Someone else took it back before it landed: cancelled it, or undid it and that has landed.
     Cancelled { by: Who },
+    /// It would have put another source on a track and taken this effect away. Before that, `sent`, a track, was sent in and goes
+    /// through the effect, so it could have been louder all at once. It was given up, and so were these, which needed it.
+    GaveWay {
+        sent: Id,
+        effect: Id,
+        with: Vec<u64>,
+    },
     /// Everything that agents had waiting or running was ended, and this was theirs. The number is the entry's in the log.
     AgentsStopped { by: Who, yours: Yours },
     /// It would have started, stopped or moved the song, and a person did that first.

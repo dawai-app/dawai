@@ -814,7 +814,7 @@ impl Session {
                 self.missed.insert(news.number);
                 self.went_by += 1;
             }
-            if let Told::Cancelled { .. } = news.what {
+            if let Told::Cancelled { .. } | Told::GaveWay { .. } = news.what {
                 self.wont_happen.insert(news.number);
             }
         }

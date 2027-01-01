@@ -667,6 +667,12 @@ impl Song {
         })
     }
 
+    /// Cancels all of these in one change, which nobody has heard yet, or none of them. Refused if something else needs one.
+    pub fn cancel_together(&mut self, numbers: &[u64], by: By) -> Result<u64, Refusal> {
+        let all = self.history.standing(numbers);
+        self.undo_all(&all, None, by)
+    }
+
     fn undo_all(&mut self, targets: &[u64], ends: Option<u64>, by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
