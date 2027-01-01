@@ -234,3 +234,69 @@ fn an_edit_from_before_a_look_is_kept_and_sent_again_after_it() {
     let says = refused(again(&desk, 1, json!({})), "Step 5: ");
     assert!(!says.starts_with(first), "{says}");
 }
+
+/// The call that a refusal gives, sent as it stands.
+#[track_caller]
+fn sent_as_given(desk: &Desk, says: &str) -> (String, bool) {
+    let at = says.find("edit {\"me\"").expect("a call");
+    let given = says[at..]
+        .strip_prefix("edit ")
+        .unwrap()
+        .strip_suffix('.')
+        .unwrap();
+    call(desk, "edit", serde_json::from_str(given).unwrap())
+}
+
+#[test]
+fn a_try_names_all_it_cant_have_and_gives_the_call_that_sends_the_rest() {
+    let (desk, stand) = juniper();
+    let file = |name: &str| json!({"add": "sample", "file": format!("/Loops/{name}.wav")});
+    let files: Vec<Value> = ["kick", "snare", "hat"].map(file).into();
+    // The files aren't all in a row.
+    let mut all = files[..2].to_vec();
+    all.extend(sections("Part", 12));
+    all.push(files[2].clone());
+    let samples = || {
+        let stand = stand.lock().unwrap();
+        stand.stage.song().records().of(Kind::Sample).count()
+    };
+    let tried = || edits(&desk, json!({"try": "a", "steps": all.clone()}));
+    let says = refused(tried(), "Steps 1-2, 15 can't be in a try yet");
+    let offer = "Nothing was changed. All 15 steps are kept, and the try with them. After that `edit`, send the \
+                 others in the try: edit {\"me\": \"Juniper\", \"steps\": [{\"again\": 1, \"with\": {\"1-2\": [], \
+                 \"15\": []}}]}.";
+    assert!(says.ends_with(offer), "{says}");
+    // Sent again without `try` it's still for the try, and nothing goes into the song.
+    let says = refused(steps(&desk, vec![json!({"again": 1})]), "Steps 1-2, 15 ");
+    assert_eq!((samples(), there(&stand).len()), (0, 0));
+
+    done(steps(&desk, files));
+    done(sent_as_given(&desk, &says));
+    assert_eq!((samples(), there(&stand).len()), (3, 0));
+    done(edits(&desk, json!({"apply": "a"})));
+    assert_eq!(there(&stand), names("Part", 1..=12));
+}
+
+#[test]
+fn a_players_code_is_left_for_after_the_try_is_applied() {
+    let (desk, stand) = desk();
+    stand.lock().unwrap().stage = small().made.stage;
+    look(&desk, json!({}));
+    let level = json!({"set": {"bass.level": "-6 dB"}});
+    let mut all = vec![level; 20];
+    all.push(json!({"add": "player", "name": "gaps", "to": "bass/answer", "code": "1"}));
+    let says = refused(
+        edits(&desk, json!({"try": "a", "steps": all})),
+        "Step 21: The code of a player",
+    );
+    assert!(
+        says.contains("once the try is applied. Nothing was changed"),
+        "{says}"
+    );
+    assert!(
+        says.contains("To send the others in the try now: "),
+        "{says}"
+    );
+    let said = done(sent_as_given(&desk, &says));
+    assert!(said.starts_with("Your try \"a\" has 1 edit now."), "{said}");
+}

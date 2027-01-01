@@ -8,12 +8,14 @@
 //! **Nothing that's said about a try counts as seen,** because it shows things as they are in the try. What others changed is
 //! looked at when it's applied, as for any edit. `reads` is `hear` and `look` with one.
 use super::unseen::Read;
-use super::{Act, Moves, Put, Shelf, Whole, act, from_song, in_song, in_step, now, players};
-use super::{put_together, short, steps_of, unseen, why_in};
-use crate::about::{counted, dawais_title, listed, shortened};
+use super::{Act, Moves, Put, Shelf, Whole, act, from_song, in_song, now, players};
+use super::{not_done, put_together, short, steps_of, unseen, why_in};
+use crate::about::{counted, dawais_title, listed, plain_spaces, shortened};
+use crate::again::{self, Leaves};
 use crate::look::values::Reading;
 use crate::look::written;
 use crate::names::Numbered;
+use crate::slow::Turn;
 use crate::{Call, Refusal, heard, undo};
 use serde_json::{Value as Json, json};
 use song::{
@@ -160,11 +162,12 @@ fn text<'a>(call: &Call<'a>, field: &str) -> Option<&'a str> {
 }
 
 /// Does what an `edit` asks of a try. `None` if it isn't about one.
-pub(super) fn edit(call: &mut Call) -> Option<Result<String, Refusal>> {
+pub(super) fn edit(call: &mut Call) -> Option<Result<Turn, Refusal>> {
     let (tried, apply, drop) = (text(call, "try"), text(call, "apply"), text(call, "drop"));
     tried.or(apply).or(drop)?;
     let has = |field| call.fields.contains_key(field);
     let (has_steps, has_when) = (has("steps"), has("when"));
+    let done = |says: String| Turn::Done(plain_spaces(&says));
     Some(match (tried, apply, drop) {
         (Some(_), None, None) if has_when => Err(Refusal::new(
             "Nothing in a try lands, so there's no `when`",
@@ -172,9 +175,11 @@ pub(super) fn edit(call: &mut Call) -> Option<Result<String, Refusal>> {
         )),
         (Some(name), None, None) => add(call, name),
         (None, Some(name), None) if !has_steps => {
-            with_tries(call, |call, tries| apply_it(call, tries, name))
+            with_tries(call, |call, tries| apply_it(call, tries, name)).map(done)
         }
-        (None, None, Some(name)) if !has_steps => with_tries(call, |_, tries| drop_it(tries, name)),
+        (None, None, Some(name)) if !has_steps => {
+            with_tries(call, |_, tries| drop_it(tries, name)).map(done)
+        }
         _ => Err(Refusal::new(
             "`edit` takes `steps`, with or without `try`, or `apply`, or `drop`, and only one of these at a time",
             "Send a call for each",
@@ -182,7 +187,20 @@ pub(super) fn edit(call: &mut Call) -> Option<Result<String, Refusal>> {
     })
 }
 
-fn add(call: &mut Call, name: &str) -> Result<String, Refusal> {
+/// Why an edit can't go on top of a try.
+struct Unfit {
+    no: Refusal,
+    /// If the others can be sent without the steps it's about.
+    leaves: Option<Leaves>,
+}
+
+impl From<Refusal> for Unfit {
+    fn from(no: Refusal) -> Unfit {
+        Unfit { no, leaves: None }
+    }
+}
+
+fn add(call: &mut Call, name: &str) -> Result<Turn, Refusal> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > LONGEST_NAME || name.contains(char::is_control) {
         let fix = format!("Give it a short name on one line, {LONGEST_NAME} characters at most");
@@ -190,7 +208,14 @@ fn add(call: &mut Call, name: &str) -> Result<String, Refusal> {
     }
     let steps = steps_of(call)?;
     let said = heard::ask(call, text(call, "say"))?.by.title;
-    with_tries(call, |call, tries| add_to(call, tries, name, &steps, said))
+    match with_tries(call, |call, tries| add_to(call, tries, name, &steps, said)) {
+        Ok(says) => Ok(Turn::Done(plain_spaces(&says))),
+        Err(Unfit { no, leaves: None }) => Err(no),
+        Err(Unfit {
+            no,
+            leaves: Some(leaves),
+        }) => Ok(Turn::Leaves(not_done(no, &[]), leaves)),
+    }
 }
 
 fn newest_change(call: &Call) -> u64 {
@@ -210,13 +235,13 @@ fn add_to(
     name: &str,
     steps: &[Json],
     said: Option<String>,
-) -> Result<String, Refusal> {
+) -> Result<String, Unfit> {
     let place = tries.0.iter().position(|one| is_called(one, name));
     if place.is_none() && tries.0.len() >= MOST_TRIES {
         let wrong = format!("You have {MOST_TRIES} tries already, and that's the most");
         let yours = tries.in_short().unwrap_or_default();
         let fix = format!("Apply or drop one first. Yours: {yours}");
-        return Err(Refusal::new(wrong, fix));
+        return Err(Refusal::new(wrong, fix).into());
     }
     let new = || Try {
         name: name.into(),
@@ -229,7 +254,7 @@ fn add_to(
         song.on_top(&one.edits(), |song| put_on_top(song, steps, &shelf, &by))
     });
     let Some(put) = put else {
-        return Err(not_together(call, &one, &fit));
+        return Err(not_together(call, &one, &fit).into());
     };
     let Added { whole, before } = put?;
     let there: usize = one.edits.iter().map(|edit| edit.steps.len()).sum();
@@ -237,7 +262,7 @@ fn add_to(
     if all > MOST_STEPS {
         let wrong = format!("With this the try would make {all} single changes, such as notes");
         let fix = format!("{MOST_STEPS} is the most. Apply it first, and go on in another");
-        return Err(Refusal::new(wrong, fix));
+        return Err(Refusal::new(wrong, fix).into());
     }
 
     // What the reply says is from the song as it's applied, and not as this edit alone would leave it.
@@ -324,31 +349,91 @@ fn as_one<T>(
     }
 }
 
+/// Whether the step itself shows that it takes work of its own first: a sound file, `render` or `keep`.
+fn is_outside(step: &Json) -> bool {
+    let has = |field| step.get(field).is_some_and(|value| !value.is_null());
+    let is_sample = step.get("add").is_some_and(|what| what == "sample");
+    has("keep") || (is_sample && (has("file") || has("render")))
+}
+
+/// The refusal of an edit of `all` steps, for those at these places, which can't be in a try. `one` is what's wrong if
+/// there's only one of them, and `first` says how it goes in.
+fn outside(places: Vec<usize>, all: usize, one: &str, first: &str, after_apply: bool) -> Unfit {
+    let is_one = places.len() == 1;
+    let wrong = match (all, is_one) {
+        (1, _) => one.to_string(),
+        (_, true) => format!("Step {}: {one}", places[0] + 1),
+        _ => {
+            let ranges = again::ranges(&places).join(", ");
+            format!(
+                "Steps {ranges} can't be in a try yet, because they take work of their own first"
+            )
+        }
+    };
+    let has_others = places.len() < all;
+    let fix = match has_others {
+        true => format!("{first}, then send the others in the try"),
+        false => format!("{first}, and use it in the try"),
+    };
+    let leaves = has_others.then_some(Leaves {
+        steps: places,
+        after_apply,
+    });
+    Unfit {
+        no: Refusal::new(wrong, fix),
+        leaves,
+    }
+}
+
 /// The agent's steps put together on a try. What can't be in one is refused.
-fn put_on_top(song: &mut Song, steps: &[Json], shelf: &Shelf, by: &str) -> Result<Added, Refusal> {
+fn put_on_top(song: &mut Song, steps: &[Json], shelf: &Shelf, by: &str) -> Result<Added, Unfit> {
     let all = steps.len();
-    if let Some(n) = steps.iter().position(|step| step.get("keep").is_some()) {
-        let fix = "Send `keep` in an edit of its own, without `try`";
-        let no = Refusal::new("What was heard can't be kept in a try", fix);
-        return Err(in_step(n, all, no));
+    // All that can be told from the steps themselves are named at once.
+    let places = steps.iter().enumerate();
+    let places: Vec<usize> = places
+        .filter_map(|(n, step)| is_outside(step).then_some(n))
+        .collect();
+    let keeps = places.iter().filter(|n| steps[**n].get("keep").is_some());
+    let keeps = keeps.count();
+    if !places.is_empty() {
+        let (one, first) = if keeps > 0 && keeps == places.len() {
+            (
+                "What was heard can't be kept in a try",
+                "Send `keep` in an edit of its own, without `try`",
+            )
+        } else {
+            let first = match (places.len(), keeps) {
+                (1, _) => "Make it with a plain `edit` first, without `try`",
+                (_, 0) => "Make them with a plain `edit` first, without `try`",
+                _ => {
+                    "Make them first, without `try`, each `keep` in an edit of its own and the rest in a plain `edit`"
+                }
+            };
+            let one = "That can't be in a try yet, because it takes work of its own first";
+            (one, first)
+        };
+        return Err(outside(places, all, one, first, false));
     }
     let whole = match put_together(song, steps, &[], shelf, (by, true))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
-            let wrong = "That can't be in a try yet, because it takes work of its own first";
-            let no = Refusal::new(wrong, "Make it with a plain `edit`, and use it in the try");
-            return Err(in_step(wanted.step(), all, no));
+            let one = "That can't be in a try yet, because it takes work of its own first";
+            let first = "Make it with a plain `edit` first, without `try`";
+            return Err(outside(vec![wanted.step()], all, one, first, false));
         }
     };
     if whole.acts.iter().any(|act: &Act| act.to_launch().is_some()) {
         let wrong = "Nothing in a try plays, so no clip in it can be launched";
         let fix = "Leave `launch` out, and launch it with `cue` once the try is applied";
-        return Err(Refusal::new(wrong, fix));
+        return Err(Refusal::new(wrong, fix).into());
     }
     if let Some((_, n)) = players::with_new_code(&whole).first() {
         let wrong = "The code of a player can't be in a try yet, because it has to be run first";
-        let no = Refusal::new(wrong, "Add it with a plain `edit` once the try is applied");
-        return Err(in_step(*n, all, no));
+        let first = "Add it with a plain `edit` once the try is applied";
+        let mut unfit = outside(vec![*n], all, wrong, first, true);
+        // Its words say already when it goes in.
+        unfit.no.fix = first.into();
+        return Err(unfit);
     }
     let before = now::Before::new(&Reading::of(song.records()), &whole.steps);
     Ok(Added { whole, before })

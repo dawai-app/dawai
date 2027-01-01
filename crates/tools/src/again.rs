@@ -24,6 +24,35 @@ pub(crate) struct Refused {
     fields: Map<String, Value>,
     /// How many steps it has.
     steps: usize,
+    leaves: Option<Leaves>,
+}
+
+/// The steps a `try` can't have. Its refusal gives the call that sends the others.
+#[derive(Clone)]
+pub(crate) struct Leaves {
+    /// By their places from 0, in order. Never all of them.
+    pub steps: Vec<usize>,
+    /// They go in once the try is applied, and not before the others are sent.
+    pub after_apply: bool,
+}
+
+impl Refused {
+    pub(crate) fn leaving(self, leaves: Leaves) -> Refused {
+        Refused {
+            leaves: Some(leaves),
+            ..self
+        }
+    }
+}
+
+/// Numbers from 0 in a row, as their first and last from 1: `1-12` and `15`.
+pub(crate) fn ranges(steps: &[usize]) -> Vec<String> {
+    let runs = steps.chunk_by(|one, next| one + 1 == *next);
+    let runs = runs.map(|run| match run {
+        [one] => format!("{}", one + 1),
+        _ => format!("{}-{}", run[0] + 1, run[run.len() - 1] + 1),
+    });
+    runs.collect()
 }
 
 /// One that's kept.
@@ -54,6 +83,7 @@ pub(crate) fn refused(song: u64, fields: &Map<String, Value>, is_mended: bool) -
         song,
         steps: steps.len(),
         fields: kept,
+        leaves: None,
     })
 }
 
@@ -72,8 +102,21 @@ pub(crate) fn keep(
             json!(me)
         )
     };
-    no.fix += &match steps.checked_sub(MOST_STEPS) {
-        Some(over) if over > 0 => {
+    no.fix += &match (&edit.leaves, steps.checked_sub(MOST_STEPS)) {
+        (Some(leaves), _) => {
+            let without = ranges(&leaves.steps);
+            let without: Vec<String> = without
+                .iter()
+                .map(|range| format!("\"{range}\": []"))
+                .collect();
+            let call = call(without.join(", "));
+            let then = match leaves.after_apply {
+                true => "To send the others in the try now",
+                false => "After that `edit`, send the others in the try",
+            };
+            format!(". All {steps} steps are kept, and the try with them. {then}: {call}")
+        }
+        (None, Some(over)) if over > 0 => {
             let first = MOST_STEPS + 1;
             let (range, rest) = match over {
                 1 => (format!("{first}"), "the last one in another edit".into()),
