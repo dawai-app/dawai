@@ -1,5 +1,6 @@
 //! How far a saved rack has to be turned down to be no louder than the sound whose place it takes. Nobody can tell that from their
-//! settings, so both are played where nobody hears them: that track alone, with all that comes after it.
+//! settings, so both are played where nobody hears them: that track alone, with all that comes after it. What other tracks send into
+//! it is left out of both: nothing that's done to the new one makes that any quieter.
 use super::OpenSong;
 use crate::{RATE, Render, Renders, What};
 use link::{BroughtRack, Cant, Instead, Not, NotAdded, NotTaken};
@@ -147,7 +148,7 @@ impl ToCompare {
     fn lower(&self, old: &Render, wanted: &Weak<AtomicBool>) -> Result<Option<f64>, Unknown> {
         let [begins, until] = self.times.map(|time| Instant::now() + time);
         let goes_on = |_| wanted.strong_count() > 0 && Instant::now() < until;
-        let was = without_the_others(&old.song, self.track).ok_or(FAILS)?;
+        let was = by_itself(&old.song, self.track).ok_or(FAILS)?;
         let new = was.clone().with(self.steps.clone());
         let new = new.map_err(|_| FAILS)?;
         let note = What::Note {
@@ -190,6 +191,13 @@ impl ToCompare {
         }
         Ok(None)
     }
+}
+
+/// The song as [`without_the_others`], and without the sound that others send into this track. What they trigger there stays.
+fn by_itself(song: &Records, track: Id) -> Option<Records> {
+    let cables = translator::sound_into(song, track).into_iter();
+    let song = song.clone().with(cables.map(Step::Remove).collect()).ok()?;
+    without_the_others(&song, track)
 }
 
 /// The song with everything off on the tracks that make no difference to how this one sounds. Playing them takes most of the time.

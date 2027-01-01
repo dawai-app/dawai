@@ -545,7 +545,11 @@ fn with_saved(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         let on = reading.names.name(track);
         (on, Before::of(&reading, track))
     };
-    let (new, lower) = from_draft(draft, |draft| {
+    let stage::Used {
+        rack: new,
+        lower,
+        stayed,
+    } = from_draft(draft, |draft| {
         stage::use_rack(draft, &rack, track, measured)
     })?;
     let reading = draft.reading();
@@ -558,6 +562,17 @@ fn with_saved(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     let all = before.nodes.iter().map(|(id, _)| *id);
     let went: Vec<Id> = all.filter(|id| reading.song.get(*id).is_none()).collect();
     says.push_str(&before.gone(&reading, went.iter()));
+    if !stayed.is_empty() {
+        let (stay, them) = match stayed.len() {
+            1 => ("stays", "it"),
+            _ => ("stay", "them"),
+        };
+        let stayed: Vec<String> = stayed.iter().map(|id| reading.names.name(*id)).collect();
+        let stayed = listed(&stayed);
+        says.push_str(&format!(
+            ". {stayed} {stay}, because sound from another track goes through {them}"
+        ));
+    }
     if lower > 0.0 {
         says.push_str(&format!(". It's {lower} dB lower than it was saved, "));
         says.push_str(match measured {
