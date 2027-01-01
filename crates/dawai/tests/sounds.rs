@@ -2090,3 +2090,131 @@ fn only_what_the_settings_dont_tell_is_measured() {
         }
     }
 }
+
+/// What the track gives while two notes of its clip play, with all automation. How loud, in LUFS.
+fn loud_while_it_plays(open: &mut OpenSong, track: Id) -> f64 {
+    let render = open.to_hear(What::Bars {
+        from: Ticks(0),
+        to: Ticks(2 * 960),
+        tracks: vec![track],
+        only_these: false,
+        launched: vec![],
+        given: None,
+    });
+    let mut rendering = render.begin().unwrap();
+    let mut sound = vec![];
+    while let Some([_, track]) = rendering.next() {
+        sound.extend_from_slice(track);
+    }
+    numbers(sound).loudness.unwrap()
+}
+
+/// What lifts a level: what it is, what it's set to, and by how much.
+type Lift = (&'static str, (&'static str, f64), f64);
+
+/// Three ways in which the lift was reckoned wrongly, and the new one was 16 to 28 LU louder: it went past the top, something
+/// that lifts nothing took the cut, or the number that a curve covers counted.
+#[test]
+fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
+    let envelope = |by| ("envelope", ("sustain", 100.0), by);
+    let a_macro = |at| ("macro", ("value", at), 50.0);
+    let tremolo = ("lfo", ("depth", 100.0), 3.0);
+    // The level, a curve over it, and whether the first thing that lifts it is off.
+    let cases: [(&str, f64, Option<f64>, bool, Vec<Lift>); 5] = [
+        ("past the top", -3.5, None, false, vec![envelope(30.0)]),
+        (
+            "a macro that's off comes first",
+            -60.0,
+            None,
+            true,
+            vec![a_macro(100.0), envelope(50.0)],
+        ),
+        (
+            "a macro at 0 comes first",
+            -60.0,
+            None,
+            false,
+            vec![a_macro(0.0), envelope(50.0)],
+        ),
+        (
+            "a curve far below the number",
+            -3.5,
+            Some(-60.0),
+            false,
+            vec![envelope(50.0)],
+        ),
+        (
+            "a small tremolo comes first",
+            -60.0,
+            None,
+            false,
+            vec![tremolo, envelope(50.0)],
+        ),
+    ];
+    for (case, level, curve, first_is_off, lifts) in cases {
+        let mut open = empty();
+        let (track, node) = added_by_hand(&mut open, "pluck");
+        plays_on(&mut open, track, 60);
+        let around = the(&open, track, "notes");
+        let (made, _) = does(&mut open, |draft| {
+            draft.step(Step::set(node, "set.level", level)).unwrap();
+            if let Some(value) = curve {
+                let of = song::CurveOf {
+                    node,
+                    setting: "level".into(),
+                    clip: None,
+                };
+                let points = vec![song::Timed {
+                    at: Ticks(0),
+                    value: value.into(),
+                    line: false,
+                }];
+                let put = song::PutPoints {
+                    of,
+                    points,
+                    jump: false,
+                };
+                draft.put_points(put).unwrap().unwrap();
+            }
+            let mut made = vec![];
+            for (is, set, by) in &lifts {
+                let place = if *is == "envelope" { around } else { track };
+                let set = [*set];
+                let control = (*is, Where::In(place), &set[..]);
+                made.push(moved_by(draft, control, (node, "level"), *by));
+            }
+            if first_is_off {
+                draft.step(Step::set(made[0].0, "on", false)).unwrap();
+            }
+            made
+        });
+        // The same once the macro lifts it too.
+        let turned_up = |open: &mut OpenSong| {
+            let (_, number) = does(open, |draft| {
+                let (first, _) = made[0];
+                draft.step(Step::set(first, "on", true)).unwrap();
+                draft.step(Step::set(first, "set.value", 100.0)).unwrap();
+            });
+            let loud = loud_while_it_plays(open, track);
+            open.undo(number, ask()).unwrap();
+            loud
+        };
+        let has_macro = lifts[0].0 == "macro";
+        let was = loud_while_it_plays(&mut open, track);
+        let most = has_macro.then(|| turned_up(&mut open));
+        swaps(&mut open, node, "saw");
+        let louder = loud_while_it_plays(&mut open, track) - was;
+        let records = open.stage().song().records();
+        let first = records.value(made[0].1, "amount");
+        let up = most.map(|most| turned_up(&mut open) - most);
+        swaps(&mut open, node, "pluck");
+        let back = loud_while_it_plays(&mut open, track) - was;
+        println!("{case}: {louder:+.1} LU, turned up {up:?}, and back {back:+.1}");
+        assert!((-6.0..=3.0).contains(&louder), "{case}: {louder} LU louder");
+        assert!(up.is_none_or(|up| up <= 3.0), "{case}: turned up, {up:?}");
+        assert!(back.abs() < 1.0, "{case}: {back} LU louder there and back");
+        if lifts[0] == tremolo {
+            assert_eq!(first, Some(3.0.into()), "the tremolo stays");
+        }
+    }
+}
