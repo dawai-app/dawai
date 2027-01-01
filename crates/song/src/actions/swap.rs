@@ -116,8 +116,9 @@ fn arrivals(records: &Records, flow: &Flow, track: Id) -> Vec<Id> {
 }
 
 /// Those of `all`, which are on this track, that sound from another track goes through. Without them it could suddenly be
-/// louder, such as without a limiter. And the controls among `all` that move anything on the track that such sound goes through,
-/// also what isn't among `all`: an LFO in a rack can move what comes after it.
+/// louder, such as without a limiter. And the controls among `all` that move anything that such sound goes through, also what
+/// isn't among `all`, such as an effect after the rack, or that move anything off this track: an LFO can hold another track down.
+/// It counts also when they do that through other controls.
 fn for_others(records: &Records, track: Id, all: &[Id]) -> (Vec<Id>, Vec<Id>) {
     let flow = Flow::new(records, track);
     let arrives = arrivals(records, &flow, track);
@@ -129,17 +130,21 @@ fn for_others(records: &Records, track: Id, all: &[Id]) -> (Vec<Id>, Vec<Id>) {
     let through: Vec<Id> = through.collect();
     let mut controls: Vec<Id> = vec![];
     loop {
-        let more = all.iter().copied().find(|id| {
+        let more = flow.nodes().find(|id| {
             let mut moves = records
                 .cables_from(*id)
                 .filter_map(|(_, cable)| cable.get("to")?.id());
             is(*id, Role::Control)
                 && !controls.contains(id)
-                && moves.any(|to| through.contains(&to) || controls.contains(&to))
+                && moves.any(|to| {
+                    let is_elsewhere = records.track_of(to) != Some(track);
+                    is_elsewhere || through.contains(&to) || controls.contains(&to)
+                })
         });
         let Some(more) = more else { break };
         controls.push(more);
     }
+    controls.retain(|id| all.contains(id));
     let effects = all.iter().copied().filter(|id| through.contains(id));
     (effects.collect(), controls)
 }
@@ -491,8 +496,8 @@ impl SongDraft<'_> {
     }
 
     /// The same, and every rack with some of the old sound in it goes with all that's in it. So `add` can bring a rack of its own.
-    /// Only what sound from another track goes through stays there, with the controls that move it. The new sound doesn't go
-    /// through that: it goes where the old racks led.
+    /// Only what sound from another track goes through stays there, with the controls that move it, and those that move
+    /// something off this track. The new sound doesn't go through what stays: it goes where the old racks led.
     pub fn replace_sound_and_racks<T, E: From<Refusal>>(
         &mut self,
         track: Id,

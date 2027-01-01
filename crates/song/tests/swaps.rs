@@ -589,6 +589,42 @@ fn what_another_track_goes_through_stays_of_a_rack() {
     assert!(records.get(rack).is_none());
 }
 
+/// A control in the old rack can hold something on another track down. It stays, also if it does that through a control outside the
+/// rack. What moves only the track's own sound goes, as nobody sends into it.
+#[test]
+fn what_moves_another_track_stays_of_a_rack() {
+    let mut desk = Desk::new(nodes());
+    let track = desk.track("Bass");
+    let hum = desk.adds(Place::In(track), "hum", "Hum");
+    let own = desk.adds(Place::After(hum), "wide", "Own");
+    let names = ["Straight", "Round", "Idle", "Between"];
+    let [straight, round, idle, between] =
+        names.map(|name| desk.adds(Place::In(track), "turn", name));
+    let pad = desk.track("Pad");
+    let far = desk.adds(Place::In(pad), "wide", "Far");
+    moves(&mut desk, straight, far, "cut");
+    moves(&mut desk, between, far, "cut");
+    moves(&mut desk, round, between, "depth");
+    moves(&mut desk, idle, own, "cut");
+    let (rack, _) = desk.does(|draft| draft.group(&[hum, own], "Old"));
+    for id in [straight, round] {
+        desk.does(|draft| draft.step(Step::set(id, "rack", rack)));
+    }
+    let add = |draft: &mut SongDraft| draft.add_node(node(Place::In(track), "hum", "New"));
+    let (_, went) = desk
+        .does(|draft| draft.replace_sound_and_racks(track, add))
+        .0;
+    assert_eq!(went.stayed, [], "no effect stays");
+    let records = desk.song.records();
+    for gone in [hum, own, idle] {
+        assert!(records.get(gone).is_none(), "{gone}");
+    }
+    for stays in [straight, round] {
+        assert_eq!(records.value(stays, "rack"), Some(rack.into()), "{stays}");
+        assert_eq!(records.cables_from(stays).count(), 1, "{stays}");
+    }
+}
+
 /// Whoever adds can have reasons of its own not to, once the old sound is gone already.
 #[test]
 fn a_sound_that_is_not_added_after_all_leaves_the_old_one() {
