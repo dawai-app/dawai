@@ -130,6 +130,9 @@ test("Add brings a sound from a folder into the song, and Use puts it on the cho
   await says(page, "Added the track");
   await answered(page);
   assert.deepEqual((await added(page)).map((s) => "do" in s && s.do), ["add_sample", "add_sound"]);
+  // One edit: the sound, then the new track's name and its sample's.
+  const sent = await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])).at(-1));
+  assert.deepEqual(sent!.slice(2), [{ set: "?new", field: "name", now: "Kick dry" }, { set: "?sample", field: "name", now: "Kick dry sample" }]);
   await clean(page);
   await row(page, "Rain on tin.wav").click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Use on / }).click();

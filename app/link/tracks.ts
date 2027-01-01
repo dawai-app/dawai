@@ -7,7 +7,7 @@ import { rackStepsTo, stepsTo } from "./boxes.ts";
 import { startOf } from "../views/bars.ts";
 import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";
 import type { Place } from "../views/graph/places.ts";
-import type { Ref } from "./messages.ts";
+import type { Ref, Step } from "./messages.ts";
 import type { Of } from "./held.ts";
 import type { Id, Thing } from "./records.ts";
 import { noteNames } from "./units.ts";
@@ -39,6 +39,22 @@ export const used = (track: string, sound: string, { effects, went, stayed = [],
   `${track} now plays ${sound}${effects ? `, through the ${effects === 1 ? "effect" : "effects"} it had` : ""}.`
   + (went.length ? ` ${and(went)} went with the old sound.` : "") + stays(stayed, through > 1 ? "other tracks go" : "another track goes") + each(lost, "lost its sidechain.", "lost their sidechain.")
   + (only.length ? ` ${sound} only plays ${and(only)}, so ${all ? "" : "some of "}${track}’s notes are silent.` : "");
+
+/** The name, or with the next free number if it's taken, as dawai's `free_name` does: after `Chop 2` that's `Chop 3`. */
+export function freeName(name: string, taken: readonly string[]) {
+  const plain = (n: string) => n.replace(/\u00a0/g, " ").trim().toLowerCase(), there = new Set(taken.map(plain));
+  const [, start = name, last = "1"] = /^(.*) (\d{1,3})$/.exec(name) ?? [];
+  let free = name;
+  for (let n = Number(last) + 1; there.has(plain(free)); n++) free = `${start} ${n}`;
+  return free;
+}
+
+/** What a sound file that makes a new track is called there, and its sample: they never share a name, so that "Chop" is the
+ *  track. `taken`: the names of the song's tracks, rows, samples, players and macros. */
+export function trackAndSample(file: string, taken: readonly string[]) {
+  const track = freeName(file.slice(0, 180), taken); // there's room for " sample": a name has 200 characters at most
+  return { track, sample: freeName(`${track} sample`, [...taken, track]) };
+}
 
 let added = 0; // for a name of its own for each new track's and drop's group
 /** A recording that's this little over whole bars, in quarter notes, fits in them: its length is a count of samples, and
@@ -114,7 +130,12 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const elsewhere = place && to && (place.on === to || song.is(place.on as Ref, "node")) && (place.before !== undefined || place.on !== to || to === "main");
       // A recording's length is in the song only once it's there, so the clip is a second edit, undone with the first.
       const group = row === undefined ? undefined : `drop ${gesture()} ${++added}`;
-      const o = await change([...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? ("saved" in what ? rackStepsTo : stepsTo)(dawai, "?new", to, place) : [])], group);
+      const steps: Step[] = [...(brought && "file" in what ? [{ do: "add_sample", as: brought, file: what.file } as const] : []), { do: "add_sound", as: "?new", ...given, ...(to && { to: to as Ref }), ...(to && instead && { instead: true as const }) }, ...(elsewhere ? ("saved" in what ? rackStepsTo : stepsTo)(dawai, "?new", to, place) : [])];
+      // A new track takes its sample's name, so the two are named once both are made.
+      const names = brought && !to && "file" in what ? trackAndSample(what.name, [...song.all("track"), ...song.all("row"), ...song.all("sample"), ...song.all("player"), ...song.naming("song", "node")].map((x) => x.name)) : undefined;
+      let o = await change(names ? [...steps, { set: "?new", field: "name", now: names.track }, { set: "?sample", field: "name", now: names.sample }] : steps, group);
+      // A drop never fails over a name: the sound comes in with the names dawai gives.
+      if (o.is === "refused" && names) o = await change(steps, group);
       // Why not stands under the row that was pressed.
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
       if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });
@@ -128,7 +149,7 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
         return { id: effect ? rack : to ?? track };
       }
       const id = o.ids?.["?new"], sound = "sound" in what ? dawai.known().sounds.find((s) => s.id === what.sound) : undefined;
-      const name = "sound" in what ? sound?.name : "file" in what ? song.is((what.same ?? o.ids?.["?sample"]) as Ref, "sample")?.name ?? what.name : song.is(what.sample as Ref, "sample")?.name;
+      const name = "sound" in what ? sound?.name : "file" in what ? names?.track ?? song.is((what.same ?? o.ids?.["?sample"]) as Ref, "sample")?.name ?? what.name : song.is(what.sample as Ref, "sample")?.name;
       if (to && instead) {
         const lost = (o.outcome?.lost_trigger ?? []).flatMap((x) => { const n = song.is(x as Ref, "node"), t = trackOf(x); return n && t ? [`${t.name}’s ${n.name}`] : []; });
         notice("added sound", curly(used(nameOf(to), name ?? "it", { ...did(to, o.number), lost })), o.number);
