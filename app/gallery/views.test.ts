@@ -66,7 +66,6 @@ test("a waiting change on the strip shows its own row", async () => {
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   assert.notEqual(await ground(), raised, "by keyboard it's the edge, without the ground");
   const full = (await open("view=Song&state=full")).page;
-  await full.setViewportSize({ width: 1316, height: 900 }); // the view as wide as this test was written for
   await full.locator("button.waiting-label", { hasText: "5 more" }).click(); // the names have a “5 more” too
   await settled(full);
   assert.match((await focused(full)).id, /^change-c\d/);

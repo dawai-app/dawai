@@ -135,21 +135,21 @@ async function marked() {
   await settled(page);
   return { ...opened, row };
 }
-/** Where a bar starts, as a place on the screen in the row. */
-async function place(page: Page, bar: number) {
+/** A beat, as a place on the screen in the row. */
+async function place(page: Page, beat: number) {
   const box = (await page.getByRole("slider", { name: "Tempo and signature changes" }).boundingBox())!;
-  const share = await page.evaluate((bar) => {
+  const share = await page.evaluate((beat) => {
     const { time, bars } = (window as unknown as { dawai: { known: () => { music: { bars: number; time: { ticksAtBarBeat: (bar: number, beat: number) => number } } } } }).dawai.known().music;
-    return time.ticksAtBarBeat(bar, 1) / time.ticksAtBarBeat(bars + 9, 1); // the whole song shows, with 8 empty bars after it
-  }, bar);
+    return (beat * 960) / time.ticksAtBarBeat(bars + 9, 1); // the whole song shows, with 8 empty bars after it
+  }, beat);
   return { x: box.x + share * box.width, y: box.y + box.height / 2 };
 }
 
 test("a mark is dragged to another bar with one request on letting go, and Escape asks for none", async () => {
   const { page, faults } = await marked();
-  await page.setViewportSize({ width: 1392, height: 900 }); // at some other widths the mark lands a bar early: #1749
-  await settled(page);
-  const before = await music(page), from = await place(page, 9), to = await place(page, 13);
+  // The mark snaps to the bar lines the song has without it, which are 4/4 all along: bar 13 is then at beat 48. The 13 in the
+  // ruler is at 46 until the drop, halfway between two of them, where a pixel's rounding decides.
+  const before = await music(page), from = await place(page, 32), to = await place(page, 48);
   await page.mouse.move(from.x + 3, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x + 3, to.y, { steps: 5 });
@@ -182,7 +182,7 @@ test("a click on a mark opens the panel for its place, and a typed tempo is one 
   await pretend(page, (p) => p.by("a2", ...[33, 34, 35].map((at, i) => ({ make: { id: `?t${i}` as const, kind: "tempo" as const, at: at + 3, bpm: 140 + i, then: "line" as const } }))));
   await settled(page);
   assert.deepEqual(await problems(page), [], "marks close together");
-  const at = await place(page, 9);
+  const at = await place(page, 32);
   await page.mouse.click(at.x + 3, at.y);
   const tempo = panel(page).getByRole("textbox", { name: "In the song" });
   await panel(page).getByRole("region", { name: "Signature" }).getByText("From bar 9").waitFor();
