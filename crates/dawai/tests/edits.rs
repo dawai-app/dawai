@@ -8,6 +8,8 @@ use tools::{Call, cue, edit, find, look, undo};
 
 #[path = "edits/bars.rs"]
 mod bars;
+#[path = "edits/entries.rs"]
+mod entries;
 #[path = "edits/help.rs"]
 mod help;
 #[path = "edits/keeps.rs"]

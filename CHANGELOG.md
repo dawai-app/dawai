@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2027-01-01
 
+- A Compressor after the box no longer makes a new instrument come in too loud. ([#2250](https://github.com/dawai-app/dawai/pull/2250))
+- The page stops redrawing every frame while the pointer rests on a control, so it uses less processor. Nothing looks different. ([#2247](https://github.com/dawai-app/dawai/pull/2247))
+- For building dawai: a test for the restart now tries again when the agents' port was taken meanwhile. ([#2246](https://github.com/dawai-app/dawai/pull/2246))
+- A sidechain keeps working with the new sound when the track it hears gets another instrument. ([#2240](https://github.com/dawai-app/dawai/pull/2240))
 - A sound from the browser that makes a new track is named "Chop", and its sample "Chop sample". ([#2244](https://github.com/dawai-app/dawai/pull/2244))
 - Changing a track's instrument no longer makes the new one far louder than the old one was heard, including when the old one sat behind a nearly shut Filter. ([#2238](https://github.com/dawai-app/dawai/pull/2238))
 - An agent's waiting swap for a saved rack gives way to a track sent through the rack it would take away, so that track isn't suddenly louder on that bar. The agent is told, and can send the swap again. ([#2233](https://github.com/dawai-app/dawai/pull/2233))
