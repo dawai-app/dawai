@@ -60,6 +60,22 @@
 .songs-panel .field .box { width: 100%; }
 .songs-panel .buttons { display: flex; gap: 8px; }
 .songs-panel .hints { display: grid; gap: 6px; }
+.popover:has(> .songs-panel) { max-width: none; max-height: calc(100vh - 64px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel.versioned { width: 408px; }
+.songs-panel.versioned .names { max-height: min(256px, 24vh); }
+.songs-panel > hr { width: 100%; margin: 0; }
+.songs-panel .versions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.songs-panel .versions-list { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 -8px; max-height: min(192px, 24vh); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.songs-panel .version { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 28px; align-items: center; gap: 8px; min-height: 32px; padding: 0 0 0 8px; border-radius: var(--size-radius); }
+.songs-panel .version:hover, .songs-panel .version:focus-within { background: var(--lifted); }
+.songs-panel .version:focus-visible { outline-offset: -2px; }
+.songs-panel .version.on > .name { font-weight: var(--weight-strong); }
+.songs-panel .version > .when { text-align: right; }
+.songs-panel .version > .more { display: flex; justify-content: center; }
+/* "Open" shows on the row that's in hand. It's still there for the keyboard. */
+.songs-panel .version > .does .button { opacity: 0; }
+.songs-panel .version:is(:hover, :focus-within) > .does .button { opacity: 1; }
+.songs-panel .versions > .problem { margin: 0; }
 .topbar .not-saved { color: var(--ink); }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
@@ -149,3 +165,4 @@
 .keep-box .says { margin: 0; min-height: 2lh; }
 .keep-box .newest .button { max-width: 100%; white-space: normal; }
 .keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
+.songs-panel .rename-version { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }

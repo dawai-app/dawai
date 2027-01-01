@@ -140,7 +140,7 @@ function menus() {
     { label: NAME, submenu: [{ label: "About dawai", click: showAbout }, { type: "separator" }, { role: "hide", label: "Hide dawai" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit dawai" }] },
     { label: "File", submenu: [
       { label: "Open…", accelerator: "Cmd+O", click: () => void asks((to) => press(to, "o")) },
-      { label: "Save", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
+      { label: "New version", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
       { type: "separator" },
       { label: "Rename…", click: () => void asks(rename) },
       { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },

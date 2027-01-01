@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step, PickFor } from "../link/messages.ts";
+import type { Fault, MadeUp, PickedFolder, Ref, SavedRack, Saving, SoundInFolder, Step, PickFor, Version } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
 import type { Id, Thing } from "../link/records.ts";
@@ -84,6 +84,18 @@ const ends = (p: Pretend) => {
   }); });
 };
 
+/** Versions of the song, made some days ago. Open Chorus with strings has been changed. */
+const ago = (days: number, hour: number, minute: number) => { const at = new Date(); at.setDate(at.getDate() - days); return at.setHours(hour, minute, 0, 0); };
+const VERSIONS: Version[] = [
+  { version: 4, name: "Chorus with strings", date: ago(0, 0, 5), by: "You" },
+  { version: 3, date: ago(0, 0, 0), by: "You" },
+  { version: 2, name: "Warmer bass", date: ago(1, 21, 16), by: "a2" },
+  { version: 1, name: "First idea", date: ago(5, 18, 30), by: "You" },
+];
+/** `versions-many` has a long list, with ones that can't be read and a long name. */
+const MANY: Version[] = [{ version: 30, name: "A very long name for a version that goes on and on past the end", date: ago(0, 0, 10), by: "You" },
+  ...Array.from({ length: 27 }, (_, i): Version => ({ version: 29 - i, date: ago(i + 1, 12, 0), by: "You", ...(i === 1 ? { cant: "newer" } : i === 2 && { cant: "damaged" }) }))];
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   history: longHistory,
@@ -144,6 +156,12 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
     if (scene === "master") p.louder = { set: mastered().limiter, field: "set.push" };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
+    // A dawai with versions says so when the window comes, and sends them after the song.
+    if (scene?.startsWith("versions")) {
+      p.takes = [...p.takes, "versions", "open_versions"];
+      if (scene === "versions") Object.assign(p, { versions: VERSIONS.map((v) => (v.by === "a2" ? { ...v, by: AGENTS[0]! } : v)), versionOn: { version: 4, changed: true } });
+      if (scene === "versions-many") Object.assign(p, { versions: MANY, versionOn: { version: 30, changed: false } });
+    }
     p.delay = 30;
     if (scene === "never" || STUCK[scene ?? ""]) p.down = true;
     if (scene === "slow") p.whole = () => {};

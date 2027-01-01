@@ -4,6 +4,7 @@ import { LAST_LOST, kept, type Said, type Saved } from "../views/model.ts";
 import { curly, reason } from "./act.ts";
 import type { Dawai, Known, Outcome } from "./dawai.ts";
 import type { Saving } from "./messages.ts";
+import { makeVersion } from "./versions.ts";
 
 export const savedAs = (s?: Saving): Saved => (!s ? "unsaid" : s.saving === "failing" ? { failing: curly(s.why) } : s.saving);
 
@@ -34,6 +35,8 @@ export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, un
     const save = async () => {
       const { saving } = dawai.known();
       if (saving?.saving === "never") return say({ id: "save", text: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone." });
+      // With versions, Cmd S makes one. It's on the disk once it's answered, and so is all before it.
+      if (dawai.known().takes.has("versions")) return void makeVersion(dawai, say, unsay, () => { unsay("save"); ask((n) => n + 1); });
       if (waiting.current) { again.current = true; return; } // something may have changed since the first
       waiting.current = true;
       let what: Outcome;

@@ -56,7 +56,7 @@ import type {
   WindowHello,
   Whole,
   Silent,
- Racks, SavedRack, SavedWithout } from "./messages.ts";
+ Racks, SavedRack, SavedWithout, Version, VersionsNow } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -137,6 +137,9 @@ export class Pretend {
   run = "run 1";
   takes = TAKES;
   yourName = "Ana";
+  /** The song's versions, newest first, and the one that's open. It knows no music: whether that one is `changed` is as it was set. */
+  versions: Version[] = [];
+  versionOn?: VersionsNow["on"];
   /** Why the name can't be written, if it can't. */
   nameUnwritten: string | undefined;
   /** It can't be reached. */
@@ -493,6 +496,19 @@ export class Pretend {
       ...(happened && { happened, gone: this.gone }),
       answers,
     });
+    if (this.takes.includes("versions")) this.versioned();
+  }
+
+  versioned(versions = this.versions, on = this.versionOn) {
+    this.say({ is: "versions", versions: (this.versions = versions), ...((this.versionOn = on) && { on }) });
+  }
+
+  /** The song as it is becomes a version, unless the open one has it already. */
+  #version(name?: string): { version: number; same?: true } {
+    if (this.versionOn && !this.versionOn.changed) return { version: this.versionOn.version, same: true };
+    const version = 1 + Math.max(0, ...this.versions.map((v) => v.version));
+    this.versioned([{ version, ...(name !== undefined && { name }), date: Date.now(), by: "You" }, ...this.versions], { version, changed: false });
+    return { version };
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -507,6 +523,22 @@ export class Pretend {
     this.refusal = undefined;
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
+    if (m.is === "new_version") {
+      if (this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
+      const made = this.#version(m.name);
+      return this.say(done({ is: "answer", ask: m.ask, ...made }));
+    }
+    if (m.is === "name_version") {
+      if (!m.name.trim()) return this.say(done({ is: "refused", ask: m.ask, wrong: "Give it a name" }));
+      this.versioned(this.versions.map((v) => (v.version === m.version ? { ...v, name: m.name.trim() } : v)));
+      return this.say(done({ is: "answer", ask: m.ask }));
+    }
+    if (m.is === "open_version") {
+      if (this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
+      const kept = !this.versionOn || this.versionOn.changed ? this.#version().version : undefined;
+      this.versioned(this.versions, { version: m.version, changed: false });
+      return this.say(done({ is: "answer", ask: m.ask, change: ++this.number, ...(kept !== undefined && { made: kept }) }));
+    }
     if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
     if (m.is === "export") { // it's taken on, and waits until the test says how it goes
       const folder = m.folder === undefined ? undefined : this.exportFolders[m.folder - 1];
