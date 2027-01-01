@@ -3,6 +3,7 @@
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
 //! `settings` what's about settings, `tempo` what's about the tempo, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
+use crate::hear::Halfway;
 use crate::look::landings;
 use crate::names::Names;
 use crate::performed::together;
@@ -19,6 +20,7 @@ mod in_step;
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
+mod opening;
 mod players;
 mod restarting;
 pub(crate) use restarting::how as how_to_restart;
@@ -64,8 +66,23 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     })
 }
 
-/// The same, and it waits for how a restart goes that lands at once. By then it doesn't have the song any more.
-pub(crate) fn in_time(call: &mut Call) -> Result<Later, Refusal> {
+/// The same, and a `play` waits a little for a sound device that's still being opened. It doesn't have the song meanwhile.
+pub(crate) fn in_turns(call: &mut Call) -> Result<Halfway, Refusal> {
+    let Some(opens) = opening::before(call) else {
+        return in_time(call).map(Halfway::Answer);
+    };
+    Ok(Halfway::Again(Box::new(move |goes_on| {
+        opening::waits(&opens, opening::MOST, goes_on)?;
+        Ok(Box::new(|call: &mut Call| {
+            // Somebody may have moved the bars since.
+            crate::moved::hold("cue", call)?;
+            in_time(call)
+        }))
+    })))
+}
+
+/// It waits for how a restart goes that lands at once. By then it doesn't have the song any more.
+fn in_time(call: &mut Call) -> Result<Later, Refusal> {
     let mut waits = None;
     let said = landings::around(call, |call| says(call, &mut waits))?;
     let said = news(call) + &said;

@@ -363,7 +363,6 @@ impl Desk {
         let is = TOOLS.iter().find(|(name, _)| *name == tool);
         let run = match is.expect("it's there").1 {
             with_song @ (Tool::WithSong(_)
-            | Tool::TakesLong(_)
             | Tool::InTurns(_)
             | Tool::Halfway(_)
             | Tool::Between(_)) => with_song,
@@ -513,13 +512,11 @@ impl Desk {
         }
         // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
         let answer = self.calls(&asker, song, is_new, &fields, move |call| match run {
-            Tool::TakesLong(_) if let Err(no) = crate::moved::hold(tool, call) => Err(no),
             // Only with an answer. After a refusal it's still to be told, and what takes long leaves it for the next one.
             Tool::WithSong(run) => run(call).map(|said| {
                 let said = crate::cue::news(call) + &said;
                 Box::new(|_: GoesOn| Ok(said)) as Later
             }),
-            Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => {
                 let stage = call.dawai.stage();
                 let (records, ready) = (stage.song().records(), stage.ready_sounds());
