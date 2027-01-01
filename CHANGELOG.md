@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2027-01-01
 
+- Scrolling a large song costs about a fifth less in each frame. ([#2220](https://github.com/dawai-app/dawai/pull/2220))
+- A knob turned late in the kept bars keeps its old value on a bar before the turn, where it was heard, not where it was left. ([#2216](https://github.com/dawai-app/dawai/pull/2216))
+- For building dawai: the dragged tempo mark's test aims at a bar line, so it stops failing by a pixel's rounding. Tests only. ([#2217](https://github.com/dawai-app/dawai/pull/2217))
+- Four more setups where putting another sound in a sound's place made something suddenly much louder are mended, and what a sound held down stays down. ([#2225](https://github.com/dawai-app/dawai/pull/2225))
 - When a saved rack takes the place of an old one, another track's sound keeps the effects it went through, so a limiter no longer drops out and makes it suddenly louder. ([#2213](https://github.com/dawai-app/dawai/pull/2213))
 - A value that isn't moving shows fewer decimals, such as "−19.4 dB" rather than "−19.41 dB", in the window. ([#2208](https://github.com/dawai-app/dawai/pull/2208))
 - Swapping a device no longer sends a number meant for the new device to the old one, which could make a setting suddenly loud. ([#2212](https://github.com/dawai-app/dawai/pull/2212))
