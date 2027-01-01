@@ -84,3 +84,31 @@ test("in a small window a line too long runs to the edge: the name gives way fir
   assert.deepEqual([long.value[0], long.ends], [long.value[1], "ellipsis"]);
   assert.deepEqual(faults, []);
 });
+
+test("with the pointer or the keyboard left on something the page rests, and the bar still follows", async () => {
+  const { page, faults } = await gallery.own("view=Song", (page) => page.clock.install()), stop = page.getByRole("button", { name: "Stop", exact: true });
+  /** How many frames the page asks for in a second, once nothing has happened for a while. */
+  const asked = async () => {
+    await page.clock.runFor(5000);
+    await page.evaluate(() => {
+      const w = window as unknown as { asked: number; real?: typeof requestAnimationFrame };
+      const real = (w.real ??= requestAnimationFrame);
+      w.asked = 0;
+      window.requestAnimationFrame = (f) => { w.asked++; return real(f); };
+    });
+    await page.clock.runFor(1000);
+    return page.evaluate(() => (window as unknown as { asked: number }).asked);
+  };
+  for (const [how, reach] of [["pointer", () => stop.hover()], ["keyboard", async () => { await page.mouse.move(-1, -1); await stop.focus(); }]] as const) {
+    await reach();
+    await says(page, "Stop");
+    const frames = await asked();
+    assert.ok(frames < 30, `${how}: ${frames} frames asked for in a second, of 60`); // ten steps, and room for a busy computer
+    // Changed with nothing to stir the clock: it's still read, at the next of its steps.
+    await stop.evaluate((e, how) => e.setAttribute("data-hint", how), how);
+    await page.clock.runFor(200);
+    await says(page, `Stop${how}`);
+    await stop.evaluate((e) => e.removeAttribute("data-hint"));
+  }
+  assert.deepEqual(faults, []);
+});
