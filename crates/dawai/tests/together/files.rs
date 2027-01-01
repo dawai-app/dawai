@@ -111,7 +111,7 @@ fn a_missing_recording_is_named_and_comes_back_with_its_file_in_full() {
     }
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::again(&place, &dawai, &fern.name);
-    let missing = "\nThe recording Break can't be heard: it's missing. Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
+    let missing = "\nThe sample Break can't be heard: it's missing. Ask the person where the file is, and bring it in again: see \"sound file\" in find.\n";
     let look = || fern.does("look", json!({}));
     until("it's known to be missing", || look().contains(missing));
     let sample = fern.does("look", json!({"at": ["break"]}));
@@ -190,7 +190,7 @@ fn a_recording_that_is_put_back_is_heard_again_in_full() {
     let fern = Agent::again(&place, &dawai, &fern.name);
     let look = || fern.does("look", json!({}));
     let says = |what: &str| until(what, || look().contains(what));
-    says("The recording Break can't be heard: it's missing.");
+    says("The sample Break can't be heard: it's missing.");
     let (mut window, whole) = opens(&dawai, &place);
     let ask = window.asks(json!({"is": "jump", "at": 64 * 4}));
     window.until(ask);
@@ -211,7 +211,7 @@ fn a_recording_that_is_put_back_is_heard_again_in_full() {
     assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
 
     fs::write(there, "text").unwrap();
-    says("The recording Break can't be heard: it can't be read.");
+    says("The sample Break can't be heard: it can't be read.");
     hears(Some("cant_be_read"));
     assert_eq!(dawai.does(a_bar)["loudest"], 0.0);
     fs::rename(&aside, there).unwrap();
