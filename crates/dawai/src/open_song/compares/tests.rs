@@ -5,6 +5,7 @@ use song::{
     AddNode, AddSend, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft,
     Value, Who,
 };
+use stage::{Ask, Stage, Told, When};
 
 type Set = &'static [(&'static str, f64)];
 
@@ -694,7 +695,7 @@ fn a_track_sent_in_while_a_saved_rack_waits_is_not_louder_on_its_bar() {
 }
 
 /// Old has two sources, one of them through a limiter that what's sent in goes through too. Plays already.
-fn with_two_sources() -> (stage::Stage, [Id; 4]) {
+fn with_two_sources() -> (Stage, [Id; 4]) {
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
     let (old, _) = makes(&mut draft, "Old", ("tone", -20.0), &[]);
@@ -726,19 +727,14 @@ fn with_two_sources() -> (stage::Stage, [Id; 4]) {
     plays(&mut draft, hum);
     let steps = draft.done().0;
     done(&mut song, steps);
-    let mut stage = stage::Stage::new(song, 48_000.0);
+    let mut stage = Stage::new(song, 48_000.0);
     stage.play();
     stage.play_to(1_000);
     (stage, [old, hum, limiter, low])
 }
 
 /// One edit for this bar, or right now.
-fn edits(
-    stage: &mut stage::Stage,
-    who: &str,
-    bar: Option<i64>,
-    does: impl FnOnce(&mut SongDraft),
-) -> u64 {
+fn edits(stage: &mut Stage, who: &str, bar: Option<i64>, does: impl FnOnce(&mut SongDraft)) -> u64 {
     let steps = stage.make_steps(|song| {
         let mut draft = song.draft();
         does(&mut draft);
@@ -749,7 +745,7 @@ fn edits(
         "p1" => Ask::person(by),
         _ => Ask::agent(by),
     };
-    let ask = ask.at(bar.map_or(stage::When::Now, stage::When::AtBar));
+    let ask = ask.at(bar.map_or(When::Now, When::AtBar));
     stage.edit(steps, ask).unwrap().unwrap().number
 }
 
@@ -765,7 +761,7 @@ fn swaps(draft: &mut SongDraft, track: Id) -> Id {
 }
 
 /// Which of them have been taken back.
-fn undone(stage: &stage::Stage, all: &[u64]) -> Vec<bool> {
+fn undone(stage: &Stage, all: &[u64]) -> Vec<bool> {
     let all = all.iter();
     all.map(|n| stage.song().undone_by(*n).is_some()).collect()
 }
@@ -793,7 +789,7 @@ fn a_waiting_swap_gives_way_only_to_what_is_heard_through_its_effect_first() {
             let is_it = news.to == Who::new("a1") && news.number == swap;
             is_it.then_some(news.what)
         });
-        let what = stage::Told::GaveWay {
+        let what = Told::GaveWay {
             sent: hum,
             effect: limiter,
             with: vec![],
@@ -831,7 +827,7 @@ fn a_swap_gives_way_with_all_that_needs_it() {
     let told = stage.take_news().into_iter().map(|news| news.what);
     let with: Vec<Vec<u64>> = told
         .filter_map(|what| match what {
-            stage::Told::GaveWay { with, .. } => Some(with),
+            Told::GaveWay { with, .. } => Some(with),
             _ => None,
         })
         .collect();
@@ -856,9 +852,9 @@ fn a_removed_limiter_still_goes_and_a_redone_swap_gives_way() {
         swaps(draft, old);
     });
     let by = || By::new(&Who::new("a1"), 0, 1);
-    let now = Ask::agent(by()).at(stage::When::Now);
+    let now = Ask::agent(by()).at(When::Now);
     let back = stage.undo(swap, now).unwrap().number;
-    let later = Ask::agent(by()).at(stage::When::AtBar(3));
+    let later = Ask::agent(by()).at(When::AtBar(3));
     let again = stage.undo(back, later).unwrap().number;
     edits(&mut stage, "p1", None, |draft| sends(draft, hum, old));
     assert_eq!(undone(&stage, &[again]), [true]);
