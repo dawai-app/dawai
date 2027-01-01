@@ -167,7 +167,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Whatever didn't fit is told,** each thing.
 - **Only like for like:** a source for a source, an effect for an effect, a control for a control. A box can't take the place of what isn't one, or the other way round. A track's own nodes and a `feed` can't be swapped. In a Notes box, only one that may be in a box can come.
 - A source that plays notes, put where there's no Notes box, gets one round it. What it was connected to is then connected to the box.
-- **A source's level is set too,** by hand and by an agent that gives none, and its curves move by as much, so that it's no louder than the old one was and never above its own level. If the level is off and only an envelope lifts it, say, the lift gets smaller instead (#1593). When a track's whole instrument is replaced, what's in a rack that's off doesn't count as heard. Only if all of it was in that rack does it count, because the new one goes in there too and is heard once the rack is on. A Level or a Drive in the old Notes box that was turned down counts too, but not what a Filter there took away. The curves move also when the agent gives a level. By hand, a name that dawai gave becomes the new one's.
+- **A source's level is set too,** by hand and by an agent that gives none, and its curves move by as much, so that it's no louder than the old one was and never above its own level. If the level is off and only an envelope lifts it, say, the lift gets smaller instead (#1593). So does one that goes past the top of the range. A number that a curve in the arrangement covers doesn't count, but goes down far enough to be no louder once the curve is removed. Of a macro that's half up, only half counts (#2226). When a track's whole instrument is replaced, what's in a rack that's off doesn't count as heard. Only if all of it was in that rack does it count, because the new one goes in there too and is heard once the rack is on. A Level or a Drive in the old Notes box that was turned down counts too, but not what a Filter there took away. The curves move also when the agent gives a level. By hand, a name that dawai gave becomes the new one's.
 
 **Swapping a track's instrument** takes away every source on the track, with what's in it, and puts a new sound there: one source, or whatever else the one who asks adds, such as a sound with a file. It goes into whatever got sound from the old ones, so the track's effects stay, and a sound that went two ways still does.
 
@@ -346,6 +346,36 @@ The person's name starts as the Mac account's, and they can change it. It's one 
 - So far a file has nodes, entries and cables. Recordings beside it, each with a line saying where it came from, come when a sound needs one.
 - **A file is right if a new song takes it.** If not, dawai says which line is wrong. It writes down every setting that matters to the sound, also one at its starting value.
 - `crates/dawai/tests/sounds.rs` plays every file, and holds them all to how loud the first press may be.
+
+### Coming: songs as projects
+
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until then it's as above, and whoever builds a part moves its lines there. Nothing in the files above changes for it. An older copy of dawai still opens these songs, and leaves the two new things alone.
+
+| In the song's folder | What's in it |
+|---|---|
+| `name.json` | What the folder was called when it and the song last had the same name: `{"folder":"Rain"}` |
+| `versions/<number>/` | A version: the whole song as it was, in the form of `song.jsonl`, and a small file with its name, when, who made it and which version the song had grown from |
+
+**A song's name is its folder's name** ([#2159](https://github.com/dawai-app/dawai/issues/2159)).
+- While the song is open dawai shows a new name at once, and the folder gets it when the song is closed or dawai quits. So nothing moves while it's being saved.
+- If the two differ when a song is opened, `name.json` says who changed it. If the folder is still called what's in there, the name in dawai wins and the folder follows. If not, somebody renamed it in Finder, and that wins. A song from before has no such file: dawai's name wins, unless it's taken there.
+- A name is taken only within its own folder, capitals aside. A taken one is refused, also by Undo. A folder is never moved onto anything.
+
+**Versions** ([#2259](https://github.com/dawai-app/dawai/issues/2259), [#2260](https://github.com/dawai-app/dawai/issues/2260)). The owner: "a version is just a version", and none is lost or rewound.
+- **Once it's made, nothing in a version changes but its name.** dawai never removes one, and a number is never used twice. A damaged one, or one from a newer dawai, is listed as that and never touched.
+- It has the song with what still waits to land, but not what's only played, and no private try.
+- The thread that saves makes it, beside the others, and gives it its number once it's whole on the disk. After a crash it's there whole or not at all.
+- It shares the song's recordings, and each is on disk before a version that names it. **A recording that any version uses is never cleared away** ([#619](https://github.com/dawai-app/dawai/issues/619)).
+- With nothing changed since the version the song is on, none is made. The song's own name doesn't count as a change.
+- **Opening one is one ordinary change,** with one line in History and one Undo. It brings back everything but the song's name. Work that's in no version yet is made one first. If that can't be written, nothing is opened.
+- Agents' changes that still wait are taken out first, and the agents are told. They're in the version that was just made, and Undo doesn't bring them back.
+- Undo never touches a version. Which version the song is on goes back with it.
+- Which version was opened is a line in `beside.jsonl`, so an older dawai can still open the song.
+
+**Save as** ([#2266](https://github.com/dawai-app/dawai/issues/2266)) makes a song of its own and brings everything along: History, Undo, people, versions, and every recording that one of them or a private try needs. It takes the place of the copy that starts with an empty history.
+- The recordings are copied first, while everybody goes on. Then the thread that saves stops at one change, copies the song's own files, gives the new folder its name, locks it and goes on there. Only then does it let go of the old one. So no change is ever in neither, and the music plays on.
+- If it fails or is cancelled, the person is in the old song as if nothing had been, and the half copy goes. 1 GB of the disk stays free.
+- It also works when the old song can't be saved. It says which recordings couldn't come along.
 
 ### A saved rack
 

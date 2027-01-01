@@ -103,6 +103,14 @@ const HOW_LOUD: [(&str, f64); 7] = [
 /// level starts at -9 dB because its `amount` starts at 12: with less of that, it's quieter too. That's rather too much than too little.
 const QUIETER: [(&str, &str); 3] = [("level", "level"), ("drive", "level"), ("drive", "amount")];
 
+/// So many dB past the top of a level's range still count, though nobody heard them. A swap leaves them there: a Noise at the level
+/// it's added with gets to 3.5 dB past the top as a Metal noise, and without them it'd come back quieter than it was.
+const STILL_COUNTS: f64 = 4.0;
+
+/// What's lifted by a knob that's only partly up needn't get below this much above the bottom of a level's range, where it's hardly
+/// heard. To get lower, a low knob would lose all of its lift, and turning it up would give nothing any more.
+const HARDLY_HEARD: f64 = 10.0;
+
 fn how_loud(is: &str) -> Option<f64> {
     let mut all = HOW_LOUD.iter();
     all.find(|(id, _)| *id == is).map(|(_, over)| *over)
@@ -147,6 +155,8 @@ pub struct Level {
     /// The old one's level.
     there: f64,
     by: f64,
+    /// By how much it may be up where something lifts it, so that it's as loud as the old one.
+    as_loud: f64,
     to: f64,
     low: f64,
     high: f64,
@@ -162,7 +172,8 @@ impl Level {
         let set = set.and_then(|level| level.number());
         let there = set.or_else(|| level_of(records, was).map(|(start, ..)| start))?;
         let own = listed(was).zip(listed(is));
-        let to = match (own, how_loud(was).zip(how_loud(is))) {
+        let measured = how_loud(was).zip(how_loud(is));
+        let to = match (own, measured) {
             // As loud as the old one was. But never above its own level, or one that's mostly peak would clip. That limit
             // doesn't move with the old one's level, so changing back and forth doesn't end quieter each time.
             (Some((_, limit)), Some((old, new))) => (there + (old - new)).min(limit),
@@ -176,6 +187,7 @@ impl Level {
         Some(Level {
             there,
             by,
+            as_loud: measured.map_or(by, |(old, new)| old - new),
             to,
             low,
             high,
@@ -189,7 +201,12 @@ impl Level {
     pub fn put(&self, draft: &mut SongDraft, node: Id) -> Result<Moved, Refusal> {
         let points = points_of_level(draft.records(), node);
         let mut moved = 0;
-        let (mut was_top, mut top) = (self.there, self.to);
+        // A curve in the arrangement covers the number all along, so that isn't heard.
+        let covered = is_covered(draft.records(), node);
+        let (mut was_top, mut top) = match covered {
+            true => (f64::NEG_INFINITY, f64::NEG_INFINITY),
+            false => (self.there, self.to),
+        };
         for (point, was) in points {
             let mut value = (was + self.by).clamp(self.low, self.high);
             // Nor does a curve end above the new one's own level, unless it was past the old one's.
@@ -205,10 +222,23 @@ impl Level {
                 moved += 1;
             }
         }
-        draft.step(Step::set(node, "set.level", self.to))?;
-        let lifts = lifted_less(draft.records(), node, -self.by - (was_top - top));
-        let less_lift = !lifts.is_empty();
-        lifts.into_iter().try_for_each(|step| draft.step(step))?;
+        let all_lifts = |records: &Records| -> f64 {
+            let all = cables_to_level(records, node).into_iter();
+            all.map(|(cable, amount)| lifts(records, cable, amount))
+                .sum()
+        };
+        let lifted = all_lifts(draft.records());
+        let (tops, range) = ((was_top, top), (self.low, self.high));
+        let less = lifted_less(draft.records(), node, tops, self.as_loud, Some(range));
+        let less_lift = !less.is_empty();
+        less.into_iter().try_for_each(|step| draft.step(step))?;
+        // Without its curve the number is heard, and what lifts it was only made smaller for the curve. So it goes down by the rest.
+        let most = (self.there + lifted).min(self.high + STILL_COUNTS) + self.as_loud;
+        let to = match covered && most < self.high {
+            true => self.to.min(most - all_lifts(draft.records())).max(self.low),
+            false => self.to,
+        };
+        draft.step(Step::set(node, "set.level", to))?;
         Ok(Moved {
             points: moved,
             less_lift,
@@ -430,22 +460,114 @@ fn lowered(records: &Records, sources: impl Iterator<Item = Id>, by: f64) -> Vec
             steps.push(Step::set(point, "value", lower(value)));
         }
         // What the bottom of the range didn't let the number go down by, what lifts it goes down by.
-        steps.extend(lifted_less(records, id, by - (top - lower(top))));
+        // The number counts here also when a curve covers it.
+        let tops = (top, lower(top));
+        steps.extend(lifted_less(records, id, tops, -by, None));
     }
     steps
 }
 
-/// The steps for what lifts this source's level to lift it by so many dB less.
-fn lifted_less(records: &Records, id: Id, by: f64) -> Vec<Step> {
-    let (mut steps, mut left) = (vec![], by);
-    for (cable, amount) in cables_to_level(records, id) {
-        let less = left.min(lifts(records, cable, amount));
+/// The steps for what lifts this source's level, once the highest of its number and curves went from `was` to `now`: together
+/// they lift it to `by` dB above where they did, at most.
+///
+/// `range`: the bottom and the top of its level. What was far past the top, nobody heard: see [`STILL_COUNTS`]. And of a macro
+/// that's half up only half is heard. Without a range, as for a moved box, everything counts in full.
+///
+/// What surely lifts it now goes first, and of that the largest. So a small tremolo beside a fade-in stays, and one that's off or
+/// at 0 doesn't take the cut from the others. Nor can it be louder than it would have been, once everything is turned up.
+fn lifted_less(
+    records: &Records,
+    id: Id,
+    (was, now): (f64, f64),
+    by: f64,
+    range: Option<(f64, f64)>,
+) -> Vec<Step> {
+    let cables = cables_to_level(records, id).into_iter();
+    let mut all: Vec<_> = cables
+        .map(|(cable, amount)| {
+            let (surely, part) = match range {
+                Some(_) => lifts_now(records, id, cable),
+                None => (lifts_now(records, id, cable).0, 1.0),
+            };
+            let lift = lifts(records, cable, amount);
+            (surely, part, lift, cable, amount)
+        })
+        .collect();
+    all.sort_by(|a, b| b.0.cmp(&a.0).then((b.1 * b.2).total_cmp(&(a.1 * a.2))));
+    let (low, high) = range.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
+    let mut steps = vec![];
+    // As it's heard now, and with everything turned up.
+    let mut both = [(was, now); 2];
+    for (_, part, lift, cable, amount) in all {
+        let mut less: f64 = 0.0;
+        let parts = [(part, low + HARDLY_HEARD), (1.0, f64::NEG_INFINITY)];
+        for ((was, now), (part, least)) in both.iter_mut().zip(parts) {
+            *was += lift * part;
+            let most = (was.min(high + STILL_COUNTS) + by).max(least);
+            if part > 0.0 && most < high {
+                less = less.max((*now + lift * part - most) / part);
+            }
+        }
+        let less = less.min(lift);
         if less > 1e-6 {
             steps.push(Step::set(cable, "amount", amount - less * amount.signum()));
-            left -= less;
+        }
+        for ((_, now), part) in both.iter_mut().zip([part, 1.0]) {
+            *now += (lift - less) * part;
         }
     }
     steps
+}
+
+/// Whether what this cable comes from surely moves this source's level as things are, and how much of the amount comes through: a
+/// macro does as much as its knob is up, and any other control as its depth says. What moves those isn't known, so then it's all.
+fn lifts_now(records: &Records, source: Id, cable: Id) -> (bool, f64) {
+    let from = records.value(cable, "from").and_then(|from| from.id());
+    let Some(from) = from.filter(|from| !gives_sound(records, *from)) else {
+        return (false, 1.0);
+    };
+    if !is_on_with(records, source, from) {
+        return (false, 0.0);
+    }
+    let info = is(records, from).and_then(|is| records.nodes().get(&is));
+    let is_played = records.naming_of(from, Kind::Player).next().is_some();
+    let mut part = 1.0;
+    for setting in ["value", "depth"] {
+        let its = info.and_then(|info| info.setting(setting));
+        let Some(start) = its.and_then(|its| its.start.as_ref()?.number()) else {
+            continue;
+        };
+        let moved = !numbers_of(records, from, setting).is_empty()
+            || !cables_to(records, from, setting).is_empty();
+        if is_played || moved {
+            return (false, 1.0);
+        }
+        let set = records.value(from, &format!("set.{setting}"));
+        let set = set.and_then(|set| set.number()).unwrap_or(start);
+        part *= (set / 100.0).clamp(0.0, 1.0);
+    }
+    (part > 0.0, part)
+}
+
+/// Whether this control is on when the source is heard. One that's switched off moves nothing. But one in the same rack does
+/// whenever the source is heard.
+fn is_on_with(records: &Records, source: Id, control: Id) -> bool {
+    let holder = records.get(source).and_then(|source| source.owner());
+    let rack = [Some(source), holder].into_iter().flatten();
+    let rack = rack.filter_map(|id| records.value(id, "rack")).next();
+    let with_it = rack.is_some() && records.value(control, "rack") == rack;
+    let is_off = records.value(control, "on") == Some(false.into());
+    song::is_on(records, control) || with_it && !is_off
+}
+
+/// Whether its level has a curve in the arrangement. That holds its first value before its first point and its last after its last.
+fn is_covered(records: &Records, node: Id) -> bool {
+    records.naming_of(node, Kind::Curve).any(|curve| {
+        let of = records.value(curve, "setting");
+        let is_level = of.as_ref().and_then(Value::text) == Some("level");
+        let along_the_song = records.get(curve).is_some_and(|it| it.owner().is_none());
+        is_level && along_the_song && records.naming_of(curve, Kind::Point).next().is_some()
+    })
 }
 
 /// By how many dB the effects in its box make this source quieter, as far as [`QUIETER`] says. What others take away has to be
@@ -494,16 +616,9 @@ fn highest_level(records: &Records, node: Id, is: &str) -> Option<f64> {
     let points = points_of_level(records, node).into_iter();
     let highest = points.map(|(_, value)| value).fold(set, f64::max);
     let cables = cables_to_level(records, node).into_iter();
-    let holder = records.get(node)?.owner()?;
-    let rack = [node, holder].map(|id| records.value(id, "rack"));
-    let rack = rack.into_iter().flatten().next();
     let lifts = cables.filter_map(|(cable, amount)| {
         let from = records.get(cable)?.get("from")?.id()?;
-        // A control that's switched off moves nothing. But one in the same rack does whenever the source is heard.
-        let with_it = rack.is_some() && records.value(from, "rack") == rack;
-        let is_off = records.value(from, "on") == Some(false.into());
-        let on = song::is_on(records, from) || with_it && !is_off;
-        on.then_some(amount.max(0.0))
+        is_on_with(records, node, from).then_some(amount.max(0.0))
     });
     let level = (highest + lifts.sum::<f64>()).min(high);
     (level > low).then_some(level)
