@@ -79,7 +79,7 @@ fn renames(at: &Path, name: &str) {
 }
 
 fn is_from_before_this(at: &Path) {
-    fs::remove_file(at.join("folder.json")).unwrap();
+    fs::remove_file(at.join("name.json")).unwrap();
 }
 
 /// Each file right in this folder, and what's in it.

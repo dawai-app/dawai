@@ -1,16 +1,16 @@
 //! What a song's folder was called when that was last the song's own name too, and giving a folder another name.
 //!
-//! It's in a small file in the folder: `{"dawai":"folder","version":1,"name":"Rain"}`. If the two names differ when the song is
+//! It's in a small file in the folder: `{"folder":"Rain"}`. If the two names differ when the song is
 //! opened, it tells who changed theirs: if the folder is still called that, the song was renamed in dawai, and if not, somebody
 //! renamed the folder in Finder. An older dawai doesn't look at it. Without it nothing is lost but that.
 use super::disk::{Disk, Folder, swap_in};
-use super::{IN_USE, VERSION, is_song, sync_names};
+use super::{IN_USE, is_song, sync_names};
 use crate::folders::{self, NotTaken};
 use serde_json::{Value, json};
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
-const AGREED: &str = "folder.json";
+const AGREED: &str = "name.json";
 
 /// Of a song that's open.
 #[derive(Debug)]
@@ -24,7 +24,7 @@ impl Agreed {
     pub(super) fn read(mut disk: Folder) -> Agreed {
         let read = disk.read(AGREED).ok().flatten();
         let said: Option<Value> = read.and_then(|read| serde_json::from_slice(&read).ok());
-        let name = said.and_then(|said| said["name"].as_str().map(String::from));
+        let name = said.and_then(|said| said["folder"].as_str().map(String::from));
         Agreed { disk, name }
     }
 
@@ -45,7 +45,7 @@ impl Agreed {
 
 /// If there's no room for it the old one goes too: a wrong one would be worse than none.
 pub(super) fn write(disk: &mut impl Disk, name: &str) -> io::Result<()> {
-    let says = json!({"dawai": "folder", "version": VERSION, "name": name});
+    let says = json!({"folder": name});
     let written = swap_in(disk, AGREED, format!("{says}\n").as_bytes());
     if written.is_err() {
         let _ = disk.remove(AGREED);
