@@ -431,7 +431,8 @@ pub fn add_saved(
             return Err(makes_no_sound(draft, its.track));
         }
         draft.takes_sources(its.track)?;
-        return Ok(stage::use_rack(draft, rack, its.track, its.lower)?);
+        let used = stage::use_rack(draft, rack, its.track, its.lower)?;
+        return Ok((used.rack, used.lower));
     }
     let track = match to {
         to if is_instrument => track_for(draft, &rack.name, to)?,
