@@ -77,6 +77,8 @@ pub fn stretches(
         }
         let starts = (first..=last).step_by(each as usize);
         begins.extend(starts.filter_map(|bar| Some((bars.start_of(bar)?, None))));
+        // `to` is sooner than the end of `last` if there was no time for all of them.
+        begins.retain(|(at, _)| *at < to);
     } else {
         // The last one that begins by `from` is the one the bars begin in.
         let before = sections.iter().take_while(|(at, _)| *at <= from).count();
@@ -217,6 +219,12 @@ impl Along {
             done: vec![],
             faded: vec![],
         }))
+    }
+
+    /// The sound ends at this sample, sooner than was thought. It's called before the fade into that is added.
+    pub fn ends_at(&mut self, end: usize) {
+        self.ends.retain(|&one| one < end);
+        self.ends.push(end);
     }
 
     /// The next piece of the final mix, `at` samples from the start.

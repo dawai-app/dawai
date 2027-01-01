@@ -16,12 +16,21 @@ struct Pretend {
     /// It forgets to answer, as after a fault.
     is_broken: bool,
     is_loaded: bool,
+    /// So many seconds of sound, rendered so many times slower than it's played. Nothing: half a second, at once.
+    slow: Option<(usize, f64)>,
+    starts: Vec<(Id, Vec<(Ticks, i64)>)>,
     /// These go wrong while it plays.
     broken: Vec<Id>,
 }
 
 struct Tone {
     left: usize,
+    /// How many there are, and how many a second.
+    long: usize,
+    rate: u32,
+    /// So many seconds of work for each second of sound, as a Mac that's too slow would take. 0: the clock says.
+    slow: f64,
+    starts: Vec<(Id, Vec<(Ticks, i64)>)>,
     pitches: Vec<Vec<i64>>,
     silent: Vec<usize>,
     pieces: Vec<Vec<[f32; 2]>>,
@@ -33,16 +42,20 @@ const LONG: usize = 24_000;
 
 impl Sound for Tone {
     fn rate(&self) -> u32 {
-        48_000
+        self.rate
     }
     fn samples(&self) -> usize {
-        LONG
+        self.long
+    }
+    fn took(&self) -> Option<Duration> {
+        let done = (self.long - self.left) as f64 / f64::from(self.rate);
+        (self.slow > 0.0).then(|| Duration::from_secs_f64(done * self.slow))
     }
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
         if self.left == 0 {
             return None;
         }
-        let from = LONG - self.left;
+        let from = self.long - self.left;
         let tone = |i: usize| [((from + i) as f32 * 0.13).sin() * 0.5; 2];
         let places = 0..=self.pitches.len();
         self.pieces = places
@@ -67,7 +80,7 @@ impl Sound for Tone {
         self.pitches.clone()
     }
     fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
-        vec![]
+        self.starts.clone()
     }
 }
 
@@ -110,9 +123,18 @@ impl Dawai for Pretend {
         if self.is_broken {
             return Ok(());
         }
+        let (rate, long, slow) = match self.slow {
+            // A low rate, so that many seconds of it are measured quickly.
+            Some((seconds, slow)) => (8_000, 8_000 * seconds, slow),
+            None => (48_000, LONG, 0.0),
+        };
         match self.plays.clone() {
             Ok(pitches) => listens(Ok(&mut Tone {
-                left: LONG,
+                left: long,
+                long,
+                rate,
+                slow,
+                starts: self.starts.clone(),
                 pitches,
                 silent: self.silent.clone(),
                 pieces: vec![],
@@ -137,6 +159,8 @@ fn pretend() -> Pretend {
         silent: vec![],
         is_broken: false,
         is_loaded: true,
+        slow: None,
+        starts: vec![],
         broken: vec![],
     }
 }
@@ -218,6 +242,10 @@ fn what_was_measured_is_there_without_words() {
         let it = Measuring::new(&names, all.clone(), false, bars, None, vec![]);
         let mut sound = Tone {
             left: LONG,
+            long: LONG,
+            rate: 48_000,
+            slow: 0.0,
+            starts: vec![],
             pitches: vec![vec![36, 48, 43], vec![], vec![60]],
             silent: silent.to_vec(),
             pieces: vec![],
@@ -451,6 +479,59 @@ fn whatever_goes_wrong_is_said() {
     dawai.is_broken = true;
     let says = "dawai couldn't play that: there was a fault in dawai. Try other bars, or ask the person to look at dawai.";
     assert_eq!(hears(&mut dawai, json!({"bars": "1"})), Err(says.into()));
+}
+
+/// Eight bars of two seconds, which take four times as long to render as to play: 64 s, and a call has 45.
+fn slow_eight_bars(slow: f64) -> Pretend {
+    let mut dawai = pretend();
+    dawai.slow = Some((16, slow));
+    let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
+    // One note in bar 1, and one in bar 7.
+    let bass = dawai.song.bass;
+    dawai.starts = vec![(bass, vec![(bar(1), 36), (bar(7), 48)])];
+    dawai
+}
+
+#[test]
+fn with_no_time_for_all_the_bars_it_answers_with_the_first_of_them() {
+    let mut dawai = slow_eight_bars(4.0);
+    let fields = json!({"bars": "1-8", "what": ["bass"]});
+    let said = hears(&mut dawai, fields).unwrap();
+    let first = "Bars 1-4 of 1-8: there's no time for more in one call. Go on with \"bars\": \"5-8\".";
+    let lines: Vec<&str> = said.lines().collect();
+    assert_eq!(lines[0], first, "{said}");
+    assert!(lines[1].starts_with("Bars 1-4 of Bass after #"), "{said}");
+    // The note in bar 7 isn't among what was heard, and nor is the section that begins at bar 5.
+    assert!(said.contains(", 1 note C2"), "{said}");
+    assert!(!said.contains("Along the bars"), "{said}");
+
+    // Quick enough, it's all of them and not a word about time.
+    let mut dawai = slow_eight_bars(2.0);
+    let said = hears(&mut dawai, json!({"bars": "1-8", "what": ["bass"]})).unwrap();
+    assert!(said.starts_with("Bars 1-8 of Bass"), "{said}");
+    assert!(said.contains(", 3 notes C2 to C3"), "{said}");
+    assert!(said.contains("\n5-8, Verse: "), "{said}");
+}
+
+#[test]
+fn a_try_that_ends_early_compares_with_the_same_bars() {
+    let mut dawai = slow_eight_bars(4.0);
+    let steps = json!([{"set": {"bass.level": "-3 dB"}}]);
+    let said = hears(&mut dawai, json!({"bars": "1-8", "steps": steps})).unwrap();
+    let compare = "hear the song without the steps: \"what\": [\"main\", \"Bass\"], \"bars\": \"1-4\"";
+    assert!(said.contains(compare), "{said}");
+}
+
+#[test]
+fn what_would_say_nothing_by_halves_is_still_refused() {
+    // Not even the first bar fits: 2 s of it would take 100 s.
+    let mut dawai = slow_eight_bars(50.0);
+    let said = hears(&mut dawai, json!({"bars": "1-8"})).unwrap_err();
+    assert!(said.starts_with("Bars 1-8 would take too long."), "{said}");
+    // Half of a row's loop says nothing about the row.
+    let mut dawai = slow_eight_bars(4.0);
+    let said = hears(&mut dawai, json!({"what": ["Row 1"]})).unwrap_err();
+    assert!(said.starts_with("Row 1 would take too long"), "{said}");
 }
 
 #[test]
