@@ -626,14 +626,24 @@ fn what_moves_another_track_stays_of_a_rack() {
     for gone in [hum, own, idle] {
         assert!(records.get(gone).is_none(), "{gone}");
     }
-    let heard = records.cables_from(new.node).filter(|(_, cable)| {
-        cable.get("to") == Some(&ear.into())
-            && cable.get("into").and_then(Value::text) == Some("trigger")
-    });
-    assert_eq!(heard.count(), 1);
-    for stays in [straight, round, ear] {
+    let goes = |from: Id, to: Id, into: &str| {
+        let cables = records.naming_of(from, Kind::Cable);
+        let cables = cables.filter_map(|id| records.get(id));
+        let same = cables.filter(|cable| {
+            cable.get("from") == Some(&from.into())
+                && cable.get("to") == Some(&to.into())
+                && cable.get("into").and_then(Value::text) == Some(into)
+        });
+        same.count()
+    };
+    assert_eq!(goes(new.node, ear, "trigger"), 1);
+    for (stays, to, into) in [
+        (straight, far, "cut"),
+        (round, between, "depth"),
+        (ear, far, "cut"),
+    ] {
         assert_eq!(records.value(stays, "rack"), Some(rack.into()), "{stays}");
-        assert_eq!(records.cables_from(stays).count(), 1, "{stays}");
+        assert_eq!(goes(stays, to, into), 1, "{stays}");
     }
 }
 
