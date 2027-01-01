@@ -172,6 +172,7 @@ impl Measuring {
         let now = round.and_then(|round| round.now.clone());
         let among = Among {
             ends,
+            lines: vec![],
             all: tracks.clone(),
             tracks: compared.clone(),
             counts: match &now {

@@ -414,7 +414,7 @@ Anything else is refused.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
 - **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
-- **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
+- **Some bars that would take over 45 seconds end early,** at the last bar line there's time for (#2165). The first line says so, and with which `bars` to go on. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed, and a call that would take nearly all the time ends early too. With an `aim`, one note, a row or a player it's refused as soon as that's clear, because part of those says nothing. So are bars when not even one fits. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
 ## `undo`
 
