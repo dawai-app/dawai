@@ -497,7 +497,8 @@ fn with_no_time_for_all_the_bars_it_answers_with_the_first_of_them() {
     let mut dawai = slow_eight_bars(4.0);
     let fields = json!({"bars": "1-8", "what": ["bass"]});
     let said = hears(&mut dawai, fields).unwrap();
-    let first = "Bars 1-4 of 1-8: there's no time for more in one call. Go on with \"bars\": \"5-8\".";
+    let first =
+        "Bars 1-4 of 1-8: there's no time for more in one call. Go on with \"bars\": \"5-8\".";
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines[0], first, "{said}");
     assert!(lines[1].starts_with("Bars 1-4 of Bass after #"), "{said}");
@@ -518,7 +519,8 @@ fn a_try_that_ends_early_compares_with_the_same_bars() {
     let mut dawai = slow_eight_bars(4.0);
     let steps = json!([{"set": {"bass.level": "-3 dB"}}]);
     let said = hears(&mut dawai, json!({"bars": "1-8", "steps": steps})).unwrap();
-    let compare = "hear the song without the steps: \"what\": [\"main\", \"Bass\"], \"bars\": \"1-4\"";
+    let compare =
+        "hear the song without the steps: \"what\": [\"main\", \"Bass\"], \"bars\": \"1-4\"";
     assert!(said.contains(compare), "{said}");
 }
 

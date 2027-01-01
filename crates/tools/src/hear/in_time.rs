@@ -279,7 +279,9 @@ pub fn all(
         let sample = |at| among.counts.sample(at, rate);
         let first = sample(among.from);
         let lines = among.lines.iter();
-        lines.map(|&at| (sample(at) - first).max(0) as usize).collect()
+        lines
+            .map(|&at| (sample(at) - first).max(0) as usize)
+            .collect()
     });
     let (mut line, mut ended) = (0, None);
     let seconds = |at: usize| at as f64 / f64::from(rate);
