@@ -314,9 +314,9 @@ fn a_person_changes_the_name_that_goes_with_their_songs() {
     }
     assert_eq!(person(&place, BEN), kept);
 
-    // The other song gets it when it's opened.
+    // The other song gets it when it's opened. It's called Rain since the start.
     assert!(!with_text(&first, OLD).is_empty());
-    one.asks(json!({"is": "open_song", "name": "First song"}));
+    one.asks(json!({"is": "open_song", "name": "Rain"}));
     while one.hear().is_some() {}
     until("the other song has it", || {
         !with_text(&first, NEW).is_empty() && with_text(&first, OLD).is_empty()

@@ -29,9 +29,9 @@
 use crate::aside::{Aside, Counts, LOT, Numbers};
 use crate::folders::{self, NotTaken};
 use crate::sentence::capital;
-use crate::{Change, Nodes, People, Song};
+use crate::{Change, Id, Nodes, People, Song};
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, BufRead, BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -71,6 +71,9 @@ const VERSION: u64 = 1;
 /// The history has everything that's done at once. The song's own file only makes opening it quick, so it's written this
 /// often at most, and when it's closed.
 const SONG_EVERY: Duration = Duration::from_secs(60);
+
+/// The two lines [`name_in`] reads are shorter: the longest text in the second has 2,000 characters.
+const MOST_BEFORE_A_NAME: u64 = 64 * 1024;
 
 const FAULT: &str = "Saving has stopped, because of a fault in dawai.";
 
@@ -406,6 +409,24 @@ fn open_on<D: Disk + 'static>(
 /// Whether there's a song in this folder. It may still not open.
 pub fn is_song(folder: &Path) -> bool {
     folder.join(SONG).is_file()
+}
+
+/// What the song in this folder calls itself, if its file says so at the start. It reads the first line and the song's own
+/// record, which is always the second, and never the rest. While the song is open the file can be a minute old. Nothing is
+/// written, and nothing is locked.
+pub fn name_in(folder: &Path) -> Option<String> {
+    // Anything else could be waited on for ever.
+    if !is_song(folder) {
+        return None;
+    }
+    let file = fs::File::open(folder.join(SONG)).ok()?;
+    // Whatever is in the file, no more of it than this.
+    let mut lines = BufReader::new(file).take(MOST_BEFORE_A_NAME).split(b'\n');
+    read::read_start(&lines.next()?.ok()?, "song").ok()?;
+    let song: serde_json::Value = serde_json::from_slice(&lines.next()?.ok()?).ok()?;
+    let is_its_own = song["id"] == Id::SONG.to_string();
+    let name = song["name"].as_str().filter(|_| is_its_own)?;
+    Some(name.into())
 }
 
 /// Whether the song in this folder is open now, here or in another dawai.

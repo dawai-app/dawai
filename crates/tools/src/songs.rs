@@ -30,11 +30,12 @@ const ENDS: Duration = Duration::from_secs(5);
 
 /// The songs there are. It touches the disk, so never on the song's thread.
 pub trait Songs: Send {
-    /// By name. Every song that has been open since dawai started is in it too, wherever it is.
+    /// By name, which is the song's own and not its folder's. Every song that has been open since dawai started is in it too,
+    /// wherever it is.
     fn all(&self) -> Result<Vec<Listed>, String>;
     /// `at`: from [`all`](Self::all).
     fn opens(&self, at: &Path) -> Result<Other, Cant>;
-    /// An empty one. It's refused if there's anything with that name.
+    /// An empty one, in a folder that wasn't there. Whether a song has that name is asked before.
     fn makes(&self, name: &str) -> Result<Other, String>;
     /// A copy of the one that's open. Asks `goes_on` now and then, and leaves nothing behind if that says no.
     fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, String>;
@@ -43,7 +44,10 @@ pub trait Songs: Send {
 /// A song in the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
+    /// Only one in the list has it: where two songs are called the same, it also says which this is.
     pub name: String,
+    /// What the song calls itself.
+    pub own: String,
     pub at: PathBuf,
     pub is_open: bool,
 }
@@ -133,6 +137,19 @@ pub fn check_name(name: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Whether a song may be called this, beside these others: a new one, a copy, or one that's renamed.
+pub fn check_new_name(name: &str, others: &[Listed]) -> Result<(), No> {
+    if name.trim().is_empty() {
+        return Err(No::NoName);
+    }
+    check_name(name).map_err(No::Name)?;
+    let has_it = |one: &Listed| is_same(&one.own, name) || is_same(&one.name, name);
+    match others.iter().any(has_it) {
+        true => Err(No::Taken(name.into())),
+        false => Ok(()),
+    }
+}
+
 /// The one with this name. Capitals only matter if that tells two apart.
 fn named<'a>(all: &'a [Listed], name: &str) -> Result<&'a Listed, No> {
     if let Some(one) = all.iter().find(|one| one.name == name) {
@@ -166,10 +183,8 @@ pub fn list_songs(asks: &impl Asks) -> Result<Vec<Listed>, No> {
 /// the new one. After a refusal the song that was open still is.
 pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went, No> {
     if which != Which::Open {
-        if name.trim().is_empty() {
-            return Err(No::NoName);
-        }
-        check_name(name).map_err(No::Name)?;
+        // Before the disk is asked which others there are.
+        check_new_name(name, &[])?;
     }
 
     // First whether it may be done at all, so that nothing is made for nothing.
@@ -188,8 +203,8 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
             return Err(No::IsOpen(one.name.clone()));
         }
         at.clone_from(&one.at);
-    } else if all.iter().any(|one| is_same(&one.name, name)) {
-        return Err(No::Taken(name.into()));
+    } else {
+        check_new_name(name, &all)?;
     }
     until_saved(asks)?;
 

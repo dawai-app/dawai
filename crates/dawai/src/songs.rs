@@ -75,12 +75,17 @@ pub(crate) enum Then {
     Open,
 }
 
-/// `folder`: the song's. It's called what that is called, because a damaged song can't say its own name.
+/// What the folder of a song is called, without its ending.
+pub(crate) fn folder_name(folder: &Path) -> String {
+    let name = folder.file_stem().unwrap_or(folder.as_os_str());
+    name.to_string_lossy().into()
+}
+
+/// `folder`: the song's. `name`: what a person knows it by.
 ///
 /// chief-designer-1 settled the words (#467). cant-open.json has them too, for this crate's tests and for the window's gallery.
-pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
-    let name = folder.file_stem().unwrap_or(folder.as_os_str());
-    let name = format!("“{}”", name.to_string_lossy());
+pub(crate) fn why(folder: &Path, name: &str, cant: CantOpen, then: Then) -> Why {
+    let name = format!("“{name}”");
     const AS_IT_WAS: &str = "Nothing in its folder was changed.";
     let then = match then {
         Then::Start => "try again",
@@ -120,7 +125,9 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
 
 /// `person`: where [`PERSON`] is kept.
 fn opens(folder: &Path, person: &Kept) -> Result<Opened, Why> {
-    you::open_song(folder, person).map_err(|cant| why(folder, cant, Then::Start))
+    // A damaged song may not be able to say its own name.
+    let name = folder_name(folder);
+    you::open_song(folder, person).map_err(|cant| why(folder, &name, cant, Then::Start))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -256,7 +263,8 @@ mod tests {
             (Because::Unreadable, "unreadable"),
         ] {
             let details = "exactly why".to_string();
-            let why = why(folder, CantOpen { because, details }, Then::Start);
+            let cant = CantOpen { because, details };
+            let why = why(folder, &folder_name(folder), cant, Then::Start);
             assert_eq!(why.said, words[which].as_str().unwrap());
             assert_eq!(why.details.as_deref(), Some("exactly why"));
         }

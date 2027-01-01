@@ -5,6 +5,7 @@ use super::*;
 fn all(names: &[&str]) -> Vec<Listed> {
     let each = names.iter().map(|name| Listed {
         name: name.to_string(),
+        own: name.to_string(),
         at: PathBuf::from(name),
         is_open: false,
     });

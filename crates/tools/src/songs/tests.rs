@@ -3,6 +3,7 @@ use super::*;
 fn all(names: &[&str]) -> Vec<Listed> {
     let each = names.iter().map(|name| Listed {
         name: name.to_string(),
+        own: name.to_string(),
         at: PathBuf::from(name),
         is_open: false,
     });
@@ -28,6 +29,19 @@ fn a_name_makes_one_file_in_one_folder() {
     ] {
         assert!(check_name(wrong).is_err(), "{wrong:?}");
     }
+}
+
+#[test]
+fn a_new_name_is_one_that_no_other_song_has() {
+    let mut songs = all(&["Rain", "Snow"]);
+    songs[0].name = "Rain (in Rain copy)".into();
+    for taken in ["Rain", "rAIN", "Rain (in Rain copy)", "snow"] {
+        let no = check_new_name(taken, &songs);
+        assert_eq!(no, Err(No::Taken(taken.into())));
+    }
+    assert_eq!(check_new_name("Rain copy", &songs), Ok(()));
+    assert_eq!(check_new_name(" ", &songs), Err(No::NoName));
+    assert!(matches!(check_new_name("a/b", &songs), Err(No::Name(_))));
 }
 
 #[test]
