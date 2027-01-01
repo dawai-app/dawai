@@ -619,19 +619,27 @@ fn holds_down(folder: &str, hears_its_own: bool) {
 fn filtered_noise() -> (OpenSong, Id) {
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
-    let (track, _) = makes(&mut draft, "Old", ("noise", -15.0), &[]);
-    let inside = draft.records().of(Kind::Node).find(|(_, node)| {
-        let is = node.get("is").and_then(Value::text);
-        is == Some("notes")
+    let track = draft.add_track(AddTrack {
+        name: "Old".into(),
+        ..AddTrack::default()
     });
-    let add = AddNode {
-        place: Place::In(inside.unwrap().0),
-        is: "filter".into(),
-        name: "Dark".into(),
-        box_name: String::new(),
-        set: vec![("cutoff".into(), 400.0.into())],
+    let track = track.unwrap();
+    let mut add = |place, is: &str, name: &str, set: &[(&str, f64)]| {
+        let set = set
+            .iter()
+            .map(|(name, to)| (name.to_string(), (*to).into()));
+        let add = AddNode {
+            place: Place::In(place),
+            is: is.into(),
+            name: name.into(),
+            box_name: String::new(),
+            set: set.collect(),
+        };
+        draft.add_node(add).unwrap().node
     };
-    draft.add_node(add).unwrap();
+    let around = add(track, "notes", "Voice", &[]);
+    add(around, "noise", "Hiss", &[("level", -15.0)]);
+    add(around, "filter", "Dark", &[("cutoff", 400.0)]);
     plays(&mut draft, track);
     let steps = draft.done().0;
     done(&mut song, steps);
@@ -688,7 +696,9 @@ fn what_cant_be_measured_comes_in_lower_and_is_never_refused() {
     let (mut open, _) = filtered_noise();
     open.times_to_compare = Some([Duration::ZERO; 2]);
     let (goes_on, waits) = channel::<()>();
-    open.renders().unwrap().ask(move || drop(waits.recv()));
+    open.renders()
+        .unwrap()
+        .ask(move || waits.recv().unwrap_or_default());
     asks(&mut open, tools::look, json!({}));
     let says = asks(&mut open, tools::edit, json!({"steps": swap}));
     assert!(says.contains(guess), "{says}");

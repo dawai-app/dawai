@@ -2783,14 +2783,15 @@ fn found_in_full(window: &mut Window, words: &str) -> Vec<Value> {
 }
 
 /// One that has a file, of this crate's made-up nodes.
-#[test]
-fn a_window_finds_a_sound_and_adds_it() {
-    let hands = r#"{"dawai":"sound","version":1,"name":"Hands","sort":"drum","short":"Two","about":"A wobbly noise.","words":["snap"]}
+const HANDS: &str = r#"{"dawai":"sound","version":1,"name":"Hands","sort":"drum","short":"Two","about":"A wobbly noise.","words":["snap"]}
 {"id":"n1","kind":"node","in":"t1","is":"wobbler","name":"Hand","on":true}
 {"id":"w1","kind":"cable","from":"n1","to":"t1"}"#;
+
+#[test]
+fn a_window_finds_a_sound_and_adds_it() {
     let nodes = common::song_tests::all_nodes();
     let desk = Desk::with(Song::new(nodes.clone()));
-    let hands = Sound::read("hands", hands, &nodes).unwrap();
+    let hands = Sound::read("hands", HANDS, &nodes).unwrap();
     desk.does(move |dawai| dawai.stage = dawai.stage.clone().with_sounds([hands].into()));
     let mut window = desk.window();
     window.greet(SECRET, None);
@@ -3474,13 +3475,18 @@ fn where_cables_have_settings_is_told_once_each_time_it_changes_while_the_song_s
     assert_eq!(places.hears("place")["swings"], json!({}));
 }
 
-/// A track with a Saw, and the edit that puts a Tone in its place.
-fn uses_a_tone(desk: &Desk) -> (Id, Value) {
-    let track = desk.does(|dawai| {
+/// A dawai with a sound on a track, and the edit that puts it there anew in the place of that one.
+fn uses_hands() -> (Desk, Id, Value) {
+    let nodes = common::song_tests::all_nodes();
+    let desk = Desk::with(Song::new(nodes.clone()));
+    let hands = Arc::new([Sound::read("hands", HANDS, &nodes).unwrap()]);
+    let track = desk.does(move |dawai| {
+        dawai.stage = dawai.stage.clone().with_sounds(hands.clone());
         let mut made = None;
         link::Dawai::draft(dawai, &mut |song| {
             let mut draft = song.draft();
-            let track = link::add_sound(&mut draft, &[], link::Of::Sound("saw"), None).ok();
+            let of = link::Of::Sound("hands");
+            let track = link::add_sound(&mut draft, &hands[..], of, None).ok();
             made = Some((track.unwrap(), draft.done().0));
         });
         let (track, steps) = made.unwrap();
@@ -3489,8 +3495,8 @@ fn uses_a_tone(desk: &Desk) -> (Id, Value) {
         track
     });
     let step =
-        json!({"do": "add_sound", "sound": "tone", "to": track.to_string(), "instead": true});
-    (track, json!({"is": "edit", "steps": [step]}))
+        json!({"do": "add_sound", "sound": "hands", "to": track.to_string(), "instead": true});
+    (desk, track, json!({"is": "edit", "steps": [step]}))
 }
 
 fn measures(desk: &Desk) -> Tells {
@@ -3503,10 +3509,18 @@ fn measures(desk: &Desk) -> Tells {
 /// Its answer comes once the old sound is measured, and nothing else waits for that.
 #[test]
 fn a_sound_in_the_place_of_another_waits_until_that_is_measured() {
-    let desk = Desk::new();
+    let (desk, track, edit) = uses_hands();
     let mut window = desk.window();
     window.greet(SECRET, None);
-    let (track, edit) = uses_a_tone(&desk);
+    let sources = move |desk: &Desk| {
+        desk.does(move |dawai| {
+            let song = dawai.stage.song().records();
+            let all = song.of(Kind::Node).map(|(id, _)| id);
+            let all = all.filter(|id| song.track_of(*id) == Some(track));
+            all.collect::<Vec<Id>>()
+        })
+    };
+    let old = sources(&desk);
     let tells = measures(&desk);
     let newest =
         |desk: &Desk| desk.does(|dawai| dawai.stage.song().since(0).next_back().unwrap().number);
@@ -3521,22 +3535,15 @@ fn a_sound_in_the_place_of_another_waits_until_that_is_measured() {
     let all = window.until(ask);
     assert_ne!(all.last().unwrap()["is"], "refused", "{all:?}");
     assert_eq!(newest(&desk), first + 1);
-    let has_tone = desk.does(move |dawai| {
-        let song = dawai.stage.song().records();
-        song.of(Kind::Node).any(|(id, node)| {
-            song.track_of(id) == Some(track) && node.get("is") == Some(&"tone".into())
-        })
-    });
-    assert!(has_tone);
+    assert_ne!(sources(&desk), old);
 }
 
 /// An undo that's pressed meanwhile comes after it, and doesn't wait either.
 #[test]
 fn an_undo_while_its_measured_comes_after_it() {
-    let desk = Desk::new();
+    let (desk, _, edit) = uses_hands();
     let mut window = desk.window();
     window.greet(SECRET, None);
-    let (_, edit) = uses_a_tone(&desk);
     let tells = measures(&desk);
     let before = desk.does(|dawai| dawai.stage.song().records().clone());
     let first = desk.does(|dawai| dawai.stage.song().since(0).next_back().unwrap().number);
