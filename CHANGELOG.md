@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2027-01-01
 
+- Changing a track's instrument no longer makes the new one far louder than the old one was heard, including when the old one sat behind a nearly shut Filter. ([#2238](https://github.com/dawai-app/dawai/pull/2238))
 - An agent's waiting swap for a saved rack gives way to a track sent through the rack it would take away, so that track isn't suddenly louder on that bar. The agent is told, and can send the swap again. ([#2233](https://github.com/dawai-app/dawai/pull/2233))
 - When an agent's edit with a `try` is refused for steps a try can't hold, the refusal names those steps and gives the call that sends the rest. ([#2234](https://github.com/dawai-app/dawai/pull/2234))
 - Keep and its undo no longer make a knob jump while it plays. Joined clips keep their automation, so the knob stays where it's heard. ([#2227](https://github.com/dawai-app/dawai/pull/2227))
