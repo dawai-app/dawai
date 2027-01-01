@@ -23,6 +23,7 @@
 //! - `ends` says whether the song has played to its end, and what could still begin.
 //! - `ahead` is what's to come up to there: the next bars, and what waits that the song stops before.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
+//! - `gives_way` is what becomes of an agent's waiting swap when another track is sent through what it would take away.
 //! - `stop_agents` ends everything that agents have waiting or running.
 //! - `keep` makes clips of the last bars that were heard, from the log.
 //! - `played` says which bars were played since a change landed, from the log.
@@ -34,6 +35,7 @@ mod asking;
 mod clock;
 mod ends;
 mod find;
+mod gives_way;
 mod keep;
 mod landing;
 pub mod levels;
