@@ -142,15 +142,16 @@ pub fn gone(call: &mut Call, steps: &[Json]) -> Result<(), Refusal> {
             if song.records().get(id).is_some() {
                 continue;
             }
-            let mut facts = song.since(0).rev().flat_map(|change| &change.facts);
-            let was: Option<&Record> = facts.find_map(|fact| match fact {
-                Fact::Gone(gone, record) if *gone == id => Some(record),
-                _ => None,
-            });
-            let was = was.and_then(|record| {
-                let list = record.get("list")?.text()?.to_string();
-                Some((record.owner()?, list))
-            });
+            let facts = song.since(0).rev().flat_map(|change| &change.facts);
+            let was: Option<(Id, String)> = facts
+                .filter_map(|fact| match fact {
+                    Fact::Gone(gone, record) if *gone == id => Some(record),
+                    _ => None,
+                })
+                .find_map(|record: &Record| {
+                    let list = record.get("list")?.text()?.to_string();
+                    Some((record.owner()?, list))
+                });
             // Its sampler or box can be gone too.
             let Some((holder, list)) = was.filter(|(holder, _)| {
                 holder.kind() == Kind::Node && song.records().get(*holder).is_some()
