@@ -616,7 +616,9 @@ export class Pretend {
     const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
     const sound = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sound");
     const brought = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "add_sample");
-    if (brought) this.#sample((brought as { file: string }).file, sound as unknown as { sample?: string; to?: string } | undefined);
+    const track = m.is === "edit" ? m.steps.find((s) => "do" in s && s.do === "add_track") as { name?: string } | undefined : undefined;
+    // A sound that goes on a track of the same edit: that's a new track, with the name it's given.
+    if (brought) this.#sample((brought as { file: string }).file, sound ? { ...(sound as unknown as { sample?: string; to?: string }), ...(track && { to: undefined, called: track.name }) } : undefined);
     else if (sound && !("saved" in sound)) this.#sound(sound as unknown as { sound?: string; sample?: string; to?: string; instead?: true });
     const clip = m.is === "edit" && m.steps.find((s) => "do" in s && s.do === "put_clip");
     if (clip && !this.acts) this.#clip(clip as unknown as { name: string; loop: number; from: number; to: { in: Id; row: string }; notes: { at: number; pitch: number; len: number; vel: number }[] });
@@ -801,7 +803,7 @@ export class Pretend {
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}), tracks: this.about }); }
 
   /** The one action it knows: a track with a box, or a box on the track. */
-  #sound({ sound, sample, to, instead }: { sound?: string; sample?: string; to?: string; instead?: true }) {
+  #sound({ sound, sample, to, instead, called }: { sound?: string; sample?: string; to?: string; instead?: true; called?: string }) {
     const all = [...this.song.values()], name = this.sounds.find((s) => s.id === sound)?.name ?? all.flatMap((t) => (t.id === sample && t.kind === "sample" ? [t.name] : []))[0] ?? "Sound";
     const track = (to ?? `t${this.#ids++}`) as Id, box = `n${this.#ids++}` as Id, mute = all.find((t) => t.kind === "node" && t.in === track && t.is === "mute");
     const wire = (from: Id, into: Id): Thing => ({ id: `w${this.#ids++}` as Id, kind: "cable", from, to: into, into: "sound" });
@@ -813,7 +815,7 @@ export class Pretend {
       return;
     }
     const tracks = all.filter((t) => t.kind === "track"), taken = tracks.filter((t) => t.name === name || t.name.startsWith(`${name} `)).length;
-    const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: taken ? `${name} ${taken + 1}` : name, colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
+    const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: called ?? (taken ? `${name} ${taken + 1}` : name), colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
     // In place of what makes sound there, with all that's in it or on it, and into what that went into.
     const makes = (is: string) => { const i = this.#nodes.find((n) => n.id === is); return !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
     const old = new Set<string>(instead ? all.flatMap((t) => (t.kind === "node" && t.in === track && !t.own && makes(t.is) ? [t.id] : [])) : []);
@@ -868,7 +870,7 @@ export class Pretend {
   records(recording: Whole["recording"]) { this.say({ is: "recording", recording: (this.recording = recording ?? null) as Recording | null }); }
 
   /** A recording of a file that was brought, and with `sound` the track it's put on. */
-  #sample(file: string, sound?: { sample?: string; to?: string }) {
+  #sample(file: string, sound?: { sample?: string; to?: string; called?: string }) {
     const id = `s${this.#ids++}` as Id;
     const made = { id, kind: "sample", name: this.#named, file, rate: 48000, frames: 48000, channels: 2 } as Thing;
     this.#apply({ made });
