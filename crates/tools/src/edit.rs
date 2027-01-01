@@ -151,6 +151,7 @@ pub fn edit(call: &mut Call) -> Result<String, Refusal> {
     loop {
         match in_turns(call, found)? {
             Turn::Done(says) => return Ok(says),
+            Turn::Leaves(no, _) => return Err(no),
             Turn::Waits(waits) => found = waits.wait(until, || Ok(()))?,
         }
     }
@@ -301,7 +302,7 @@ fn why_in(song: &mut Song, whole: &Whole, all: usize, no: &song::Refusal) -> Ref
 
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     if let Some(done) = private::edit(call) {
-        return Ok(Turn::Done(plain_spaces(&done?)));
+        return done;
     }
     unseen::has_looked(call)?;
     let steps = steps_of(call)?;

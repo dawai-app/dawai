@@ -4,6 +4,7 @@
 //! says what it waits for. That's worked out where the program has room for it, and the call waits on its own thread, so
 //! music and everyone's edits go on. Then the tool runs again from the start, with what was found. Whichever run needs
 //! nothing more is the one that changes the song, so everything is checked afresh.
+use crate::again::Leaves;
 use crate::edit::{Found, not_done};
 use crate::{Call, Listens, Refusal, Sound, ToHear};
 use std::sync::Arc;
@@ -19,6 +20,8 @@ const LOOKS: Duration = Duration::from_millis(250);
 pub(crate) enum Turn {
     Done(String),
     Waits(Waits),
+    /// An edit with a `try` that's refused only for some of its steps.
+    Leaves(Refusal, Leaves),
 }
 
 /// What a tool waits for.

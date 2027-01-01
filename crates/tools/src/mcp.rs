@@ -464,9 +464,13 @@ impl Desk {
         if let Tool::InTurns(run) = run {
             let mut found = vec![];
             // What's left of an edit that was refused, not of one that didn't get to the song.
-            let mut left = || {
+            let mut left = |leaves: Option<again::Leaves>| {
                 if tool == "edit" {
-                    *refused = again::refused(song, &fields, is_mended);
+                    let edit = again::refused(song, &fields, is_mended);
+                    *refused = match leaves {
+                        Some(leaves) => edit.map(|edit| edit.leaving(leaves)),
+                        None => edit,
+                    };
                 }
             };
             loop {
@@ -479,11 +483,15 @@ impl Desk {
                         waits => waits,
                     })
                 })?;
-                match turn.inspect_err(|_| left())? {
+                match turn.inspect_err(|_| left(None))? {
                     Turn::Done(says) => return Ok(begins + &waited + &says),
+                    Turn::Leaves(no, leaves) => {
+                        left(Some(leaves));
+                        return Err(no);
+                    }
                     Turn::Waits(waits) => {
                         let waited = waits.wait(until, || self.goes_on(is_there));
-                        found = waited.inspect_err(|_| left())?;
+                        found = waited.inspect_err(|_| left(None))?;
                     }
                 }
             }
