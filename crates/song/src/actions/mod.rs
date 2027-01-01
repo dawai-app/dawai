@@ -38,7 +38,7 @@ pub use joining::{AddNode, Added, Place, goes_through_in_its_box, heard_sources}
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use saved_rack::{RackSort, StayedBehind, StaysBehind};
-pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went};
+pub use swap::{Cleared, Swap, SwapInstrument, Swapped, Went, effect_a_swap_takes};
 pub use whole_racks::CopyRack;
 
 use crate::{

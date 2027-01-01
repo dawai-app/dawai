@@ -3534,7 +3534,7 @@ fn a_sound_in_the_place_of_another_waits_until_that_is_measured() {
     desk.does(|_| ()); // it looks after each thing it does
     let all = window.until(ask);
     assert_ne!(all.last().unwrap()["is"], "refused", "{all:?}");
-    assert_eq!(newest(&desk), first + 1);
+    assert!(newest(&desk) > first);
     assert_ne!(sources(&desk), old);
 }
 

@@ -46,7 +46,7 @@ fn is_agent(who: &Who) -> bool {
 impl Item {
     /// Not a cue that the stage made itself to keep a loop going: the loop stays. Nor what a person did to take back an agent's edit,
     /// which lands as late as that and so isn't marked as a person's.
-    fn is_an_agents(&self) -> bool {
+    pub(crate) fn is_an_agents(&self) -> bool {
         !self.person && !self.own && is_agent(&self.who)
     }
 }
@@ -167,7 +167,7 @@ impl Stage {
     }
 
     /// What people's waiting cues are about. An edit that makes one of these stays, or the cue would find nothing there.
-    fn needed_by_persons_cues(&self) -> BTreeSet<Id> {
+    pub(crate) fn needed_by_persons_cues(&self) -> BTreeSet<Id> {
         let theirs = self.queue.values().filter(|item| item.person);
         let about = theirs.flat_map(Item::acts).filter_map(|act| match act {
             Act::Launch { clip: id }
@@ -197,7 +197,7 @@ impl Stage {
 
     /// `undo` took these back in the song. Mostly they leave the queue, as if none had ever been. Where somebody has changed the
     /// same thing since, theirs and what undid them land together, right now.
-    fn take_out(&mut self, cancelled: &[u64], undo: u64, who: &Who) {
+    pub(crate) fn take_out(&mut self, cancelled: &[u64], undo: u64, who: &Who) {
         let all: BTreeSet<u64> = cancelled.iter().copied().collect();
         let Some(oldest) = all.first().copied() else {
             return;
@@ -318,7 +318,7 @@ fn join<T: Ord>(some: Vec<T>, more: impl IntoIterator<Item = T>) -> Vec<T> {
 }
 
 /// Whether it makes one of these, or makes one another type of node.
-fn makes(fact: &Fact, those: &BTreeSet<Id>) -> bool {
+pub(crate) fn makes(fact: &Fact, those: &BTreeSet<Id>) -> bool {
     match fact {
         Fact::Made(id, _) => those.contains(id),
         Fact::Set { id, field, .. } => those.contains(id) && field.to_string() == "is",

@@ -5,6 +5,7 @@ use song::{
     AddNode, AddSend, AddTrack, By, ClipAt, Kind, NewClip, NewNote, Part, Place, Song, SongDraft,
     Value, Who,
 };
+use stage::{Ask, Stage, Told, When};
 
 type Set = &'static [(&'static str, f64)];
 
@@ -183,8 +184,8 @@ fn a_rack_in_the_place_of_a_sound_is_no_louder() {
     }
 }
 
-/// The track Old has a limiter in its rack, and the far louder Hum is sent into it. Both play. Gives the first.
-fn with_a_sent_track() -> (Song, Id) {
+/// The track Old has a limiter in its rack, and Hum is far louder. Both play.
+fn with_a_loud_track() -> (Song, Id, Id) {
     let mut song = Song::new(translator::nodes());
     let mut draft = song.draft();
     let limits: Set = &[("ceiling", -20.0)];
@@ -193,14 +194,27 @@ fn with_a_sent_track() -> (Song, Id) {
     let (hum, _) = makes(&mut draft, "Hum", ("saw", 0.0), &[]);
     plays(&mut draft, track);
     plays(&mut draft, hum);
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    (song, track, hum)
+}
+
+fn sends(draft: &mut SongDraft, from: Id, to: Id) {
     let send = AddSend {
-        from: hum,
-        to: track,
+        from,
+        to,
         level: Some(0.0),
         tap: None,
         name: "Send".into(),
     };
     draft.send(send).unwrap();
+}
+
+/// The same with Hum sent into Old. Gives that one.
+fn with_a_sent_track() -> (Song, Id) {
+    let (mut song, track, hum) = with_a_loud_track();
+    let mut draft = song.draft();
+    sends(&mut draft, hum, track);
     let steps = draft.done().0;
     done(&mut song, steps);
     (song, track)
@@ -732,4 +746,254 @@ fn a_swap_that_lands_later_is_measured_when_its_asked() {
     let song = open.stage.song().records().clone();
     let now = loud(&open, &song, track, true) - was;
     assert!((-6.0..3.0).contains(&now), "{now}");
+}
+
+/// An agent's swap waits for its bar, and a person sends a loud track through the limiter that it would take away (#2211).
+#[test]
+fn a_track_sent_in_while_a_saved_rack_waits_is_not_louder_on_its_bar() {
+    let (racks, at) = saves("agents-racks-waiting", ("tone", -10.0), &[]);
+    let (mut song, old, hum) = with_a_loud_track();
+    // Nothing of Hum is heard until it's sent in.
+    let ways = song.records().naming_of(Id::MAIN, Kind::Cable);
+    let own = |id: &Id| {
+        let from = song.records().value(*id, "from");
+        from.and_then(|from| song.records().track_of(from.id()?)) == Some(hum)
+    };
+    let ways: Vec<Step> = ways.filter(own).map(Step::Remove).collect();
+    assert_eq!(ways.len(), 1);
+    done(&mut song, ways);
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.has_racks(racks);
+    // However slow this computer is.
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let before = json!({"steps": [{"set": {"old.level": -1}}]});
+    asks(&mut open, tools::edit, before);
+    let newest = |open: &OpenSong| open.stage.song().since(0).next_back().unwrap().number;
+    let before = newest(&open);
+    open.play().unwrap();
+    let highest = |open: &mut OpenSong, samples: usize| {
+        let mut highest = 0f32;
+        let took = open.go_on(samples, |piece| {
+            let all = piece.iter().flatten();
+            highest = all.fold(highest, |most, x| most.max(x.abs()));
+        });
+        took.unwrap();
+        highest
+    };
+    highest(&mut open, 24_000);
+    let swap = json!({"when": "bar 2", "steps": [{"swap": "old", "saved": "Loud"}]});
+    println!("{}", asks(&mut open, tools::edit, swap));
+    let swap = newest(&open);
+    let steps = open.make_steps(|song| {
+        let mut draft = song.draft();
+        sends(&mut draft, hum, old);
+        draft.done().0
+    });
+    let person = Who::new("p1");
+    let sent = open.edit(steps, Ask::person(By::new(&person, 0, 1)));
+    let sent = sent.unwrap().unwrap().number;
+    let until = highest(&mut open, 70_000);
+    let after = highest(&mut open, 48_000);
+    println!("the highest sample is {until} until bar 2, and then {after}");
+    assert!(until > 0.05 && after < until * 1.2, "{until}, then {after}");
+
+    let says = asks(&mut open, |call| Ok(tools::news(call)), json!({}));
+    println!("{says}");
+    let tells = format!(
+        "Your swap on Old (#{swap}) won't happen: Hum now goes through Old/limiter, which it would have taken away, so Hum could \
+         have been suddenly louder. If you still want it, send that edit again: what Hum goes through then stays."
+    );
+    assert_eq!(says.trim_end(), tells);
+    // A person's next undo takes back the send, and the agent's what it did before the swap.
+    assert_eq!(open.stage.song().next_undo(&person).0, Some(sent));
+    asks(&mut open, tools::undo, json!({}));
+    let song = open.stage.song();
+    assert!(song.undone_by(before).is_some() && song.undone_by(swap).is_some());
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// Old has two sources, one of them through a limiter that what's sent in goes through too. Plays already.
+fn with_two_sources() -> (Stage, [Id; 4]) {
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let (old, _) = makes(&mut draft, "Old", ("tone", -20.0), &[]);
+    let (hum, _) = makes(&mut draft, "Hum", ("saw", 0.0), &[]);
+    let low = draft.records().naming_of(old, Kind::Node).find(|id| {
+        let is = draft.records().value(*id, "is");
+        is == Some("notes".into())
+    });
+    let low = low.unwrap();
+    let mut adds = |place, is: &str| {
+        let add = AddNode {
+            place,
+            is: is.into(),
+            name: is.into(),
+            box_name: "Notes".into(),
+            set: vec![],
+        };
+        draft.add_node(add).unwrap().node
+    };
+    adds(Place::In(old), "saw");
+    let limiter = adds(Place::After(low), "limiter");
+    let arrives = draft.records().own_node(old, Part::In).unwrap();
+    let into = draft.records().nodes().get("limiter").unwrap().inputs[0];
+    let cable = draft.new_id(Kind::Cable);
+    let ends = [("from", arrives.into()), ("to", limiter.into())];
+    let ends = ends.into_iter().chain([("into", into.into())]);
+    draft.step(Step::make(cable, ends)).unwrap();
+    plays(&mut draft, old);
+    plays(&mut draft, hum);
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    let mut stage = Stage::new(song, 48_000.0);
+    stage.play();
+    stage.play_to(1_000);
+    (stage, [old, hum, limiter, low])
+}
+
+/// One edit for this bar, or right now.
+fn edits(stage: &mut Stage, who: &str, bar: Option<i64>, does: impl FnOnce(&mut SongDraft)) -> u64 {
+    let steps = stage.make_steps(|song| {
+        let mut draft = song.draft();
+        does(&mut draft);
+        draft.done().0
+    });
+    let by = By::new(&Who::new(who), 0, 1);
+    let ask = match who {
+        "p1" => Ask::person(by),
+        _ => Ask::agent(by),
+    };
+    let ask = ask.at(bar.map_or(When::Now, When::AtBar));
+    stage.edit(steps, ask).unwrap().unwrap().number
+}
+
+fn swaps(draft: &mut SongDraft, track: Id) -> Id {
+    let swap = song::SwapInstrument {
+        track,
+        is: "tone".into(),
+        name: "New".into(),
+        box_name: "Notes".into(),
+        set: vec![],
+    };
+    draft.swap_instrument(swap).unwrap().added.node
+}
+
+/// Which of them have been taken back.
+fn undone(stage: &Stage, all: &[u64]) -> Vec<bool> {
+    let all = all.iter();
+    all.map(|n| stage.song().undone_by(*n).is_some()).collect()
+}
+
+#[test]
+fn a_waiting_swap_gives_way_only_to_what_is_heard_through_its_effect_first() {
+    // Who sends, for which bar, and whether the swap for bar 3 gives way.
+    let cases = [
+        ("p1", None, true),
+        ("a1", None, true),
+        ("a2", Some(2), true),
+        ("a2", Some(3), false),
+        ("a2", Some(4), false),
+    ];
+    for (who, bar, gives_way) in cases {
+        let (mut stage, [old, hum, limiter, _]) = with_two_sources();
+        let swap = edits(&mut stage, "a1", Some(3), |draft| {
+            swaps(draft, old);
+        });
+        assert!(stage.song().records().get(limiter).is_none());
+        let sent = edits(&mut stage, who, bar, |draft| sends(draft, hum, old));
+        let all = undone(&stage, &[swap, sent]);
+        assert_eq!(all, [gives_way, false], "{who} for {bar:?}");
+        let told = stage.take_news().into_iter().find_map(|news| {
+            let is_it = news.to == Who::new("a1") && news.number == swap;
+            is_it.then_some(news.what)
+        });
+        let what = Told::GaveWay {
+            sent: hum,
+            effect: limiter,
+            with: vec![],
+        };
+        assert_eq!(told, gives_way.then_some(what));
+        // Past bar 5, so everything has landed.
+        stage.play_to(5 * 96_000);
+        assert!(stage.waiting().is_empty());
+        assert_eq!(stage.sound().get(limiter).is_some(), gives_way);
+        assert!(stage.sound() == stage.song().records());
+    }
+}
+
+/// A later edit on the new sound, and a second swap of it, go along. Nothing does if a person's edit needs the swap too.
+#[test]
+fn a_swap_gives_way_with_all_that_needs_it() {
+    let (mut stage, [old, hum, limiter, _]) = with_two_sources();
+    let mut new = None;
+    let first = edits(&mut stage, "a1", Some(3), |draft| {
+        new = Some(swaps(draft, old));
+    });
+    let knob = edits(&mut stage, "a1", Some(4), |draft| {
+        let set = Step::set(new.unwrap(), "set.level", -12.0);
+        draft.step(set).unwrap();
+    });
+    let second = edits(&mut stage, "a1", Some(4), |draft| {
+        swaps(draft, old);
+    });
+    let other = edits(&mut stage, "a1", Some(4), |draft| {
+        draft.step(Step::set(hum, "name", "Hum 2")).unwrap();
+    });
+    let sent = edits(&mut stage, "p1", None, |draft| sends(draft, hum, old));
+    let all = undone(&stage, &[first, knob, second, other, sent]);
+    assert_eq!(all, [true, true, true, false, false]);
+    let told = stage.take_news().into_iter().map(|news| news.what);
+    let with: Vec<Vec<u64>> = told
+        .filter_map(|what| match what {
+            Told::GaveWay { with, .. } => Some(with),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(with, [[knob, second]]);
+    stage.play_to(5 * 96_000);
+    assert!(stage.waiting().is_empty() && stage.sound().get(limiter).is_some());
+    assert!(stage.sound() == stage.song().records());
+
+    // The send needs the swap itself, so it isn't heard before that, and both land.
+    let (mut stage, [old, hum, limiter, _]) = with_two_sources();
+    let mut new = None;
+    let swap = edits(&mut stage, "a1", Some(3), |draft| {
+        new = Some(swaps(draft, old));
+    });
+    let sent = edits(&mut stage, "a1", Some(2), |draft| {
+        sends(draft, hum, old);
+        let set = Step::set(new.unwrap(), "set.level", -12.0);
+        draft.step(set).unwrap();
+    });
+    assert_eq!(undone(&stage, &[swap, sent]), [false, false]);
+    stage.play_to(5 * 96_000);
+    assert!(stage.waiting().is_empty() && stage.sound().get(limiter).is_none());
+    assert!(stage.sound() == stage.song().records());
+}
+
+/// Whoever removes the limiter by name has chosen that. A swap that's brought back for a bar gives way like any other.
+#[test]
+fn a_removed_limiter_still_goes_and_a_redone_swap_gives_way() {
+    let (mut stage, [old, hum, limiter, _]) = with_two_sources();
+    let removes = edits(&mut stage, "a1", Some(3), |draft| {
+        draft.take_out(limiter).unwrap();
+    });
+    let sent = edits(&mut stage, "p1", None, |draft| sends(draft, hum, old));
+    assert_eq!(undone(&stage, &[removes, sent]), [false, false]);
+
+    let (mut stage, [old, hum, limiter, _]) = with_two_sources();
+    let swap = edits(&mut stage, "a1", None, |draft| {
+        swaps(draft, old);
+    });
+    let by = || By::new(&Who::new("a1"), 0, 1);
+    let now = Ask::agent(by()).at(When::Now);
+    let back = stage.undo(swap, now).unwrap().number;
+    let later = Ask::agent(by()).at(When::AtBar(3));
+    let again = stage.undo(back, later).unwrap().number;
+    edits(&mut stage, "p1", None, |draft| sends(draft, hum, old));
+    assert_eq!(undone(&stage, &[again]), [true]);
+    stage.play_to(4 * 96_000);
+    assert!(stage.sound().get(limiter).is_some());
+    assert!(stage.sound() == stage.song().records());
 }

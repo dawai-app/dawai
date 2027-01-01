@@ -3,8 +3,10 @@ use super::joining::{AddNode, Added, Flow, Place, Role, known, role};
 use super::racks::in_rack;
 use super::{SongDraft, refuse};
 use crate::value::Field;
-use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, rules};
-use std::collections::BTreeSet;
+use crate::{
+    Fact, Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, rules,
+};
+use std::collections::{BTreeSet, HashMap};
 
 /// Puts another node in a node's place. It's the same record: only what it is changes, so what fits just stays.
 #[derive(Clone, Debug)]
@@ -147,6 +149,78 @@ fn for_others(records: &Records, track: Id, all: &[Id]) -> (Vec<Id>, Vec<Id>) {
     controls.retain(|id| all.contains(id));
     let effects = all.iter().copied().filter(|id| through.contains(id));
     (effects.collect(), controls)
+}
+
+/// Everything that sound goes through on its way from here, in boxes and on other tracks too.
+fn goes_on_through(records: &Records, from: Id) -> BTreeSet<Id> {
+    let arrives = |id: Id| match id.kind() {
+        Kind::Track => records.own_node(id, Part::In).unwrap_or(id),
+        _ => id,
+    };
+    let mut next = vec![arrives(from)];
+    let mut all = BTreeSet::from([arrives(from)]);
+    while let Some(id) = next.pop() {
+        // A track's own cables leave from one of its own nodes.
+        let node = records.get(id).filter(|node| node.get("own").is_some());
+        let track = node.and_then(Record::owner);
+        for from in [Some(id), track].into_iter().flatten() {
+            for (_, cable) in records.cables_from(from) {
+                let is_trigger = cable.get("into").and_then(Value::text) == Some("trigger");
+                let to = cable.get("to").and_then(Value::id);
+                let Some(to) = to.filter(|_| !is_trigger && cable.get("amount").is_none()) else {
+                    continue;
+                };
+                if all.insert(arrives(to)) {
+                    next.push(arrives(to));
+                }
+            }
+        }
+    }
+    all
+}
+
+/// The effect that sound arriving at `at` goes through in this song, and that a change with these facts would take away to put
+/// another source in the place of one on its track. Nobody named it then, as when an effect is removed by itself. One that's off
+/// doesn't count, nor one that only sends on.
+pub fn effect_a_swap_takes(records: &Records, facts: &[Fact], at: Id) -> Option<Id> {
+    let info = |node: &Record| records.nodes().get(node.get("is")?.text()?);
+    let (mut made, mut gone) = (HashMap::new(), vec![]);
+    for fact in facts {
+        match fact {
+            Fact::Made(id, record) if id.kind() == Kind::Node => {
+                made.insert(*id, record);
+            }
+            Fact::Gone(id, record) if id.kind() == Kind::Node => {
+                gone.extend(info(record).map(|info| (*id, info)));
+            }
+            _ => {}
+        }
+    }
+    // What it makes can be in a box that it makes too, and a later change can have removed both from the newest song.
+    let track_of = |id: Id| {
+        let up = std::iter::successors(Some(id), |id| made.get(id)?.owner());
+        records.track_of(up.take(made.len() + 1).last()?)
+    };
+    let is_source = |info: &NodeInfo| role(info) == Role::Source;
+    let came = made
+        .iter()
+        .filter(|(_, node)| info(node).is_some_and(is_source));
+    let came: BTreeSet<Id> = came.filter_map(|(id, _)| track_of(*id)).collect();
+    let went = gone.iter().filter(|(_, info)| is_source(info));
+    let went: BTreeSet<Id> = went.filter_map(|(id, _)| records.track_of(*id)).collect();
+    if came.is_disjoint(&went) {
+        return None;
+    }
+    let through = goes_on_through(records, at);
+    let mut effects = gone.iter().filter(|(id, info)| {
+        let track = records.track_of(*id);
+        role(info) == Role::Effect
+            && !info.only_sends_on
+            && track.is_some_and(|track| came.contains(&track) && went.contains(&track))
+            && through.contains(id)
+            && rules::is_on(records, *id)
+    });
+    effects.next().map(|(id, _)| *id)
 }
 
 /// The controls on the track that stay and are triggered by something that goes, or by what's in it, each with that input. They
