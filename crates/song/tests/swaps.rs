@@ -460,6 +460,10 @@ fn what_heard_one_of_several_hears_its_namesake() {
         for from in old {
             sound(&mut desk, from, all, "trigger");
         }
+        // Another of that name is heard by the same one, and the new Kick only once.
+        let twin = desk.adds(Place::In(drums), "hum", "Kick");
+        sound(&mut desk, twin, one, "trigger");
+        sound(&mut desk, twin, all, "trigger");
         let add = |draft: &mut SongDraft| {
             new.iter().try_for_each(|name| {
                 let add = draft.add_node(node(Place::In(drums), "hum", name));
@@ -474,7 +478,12 @@ fn what_heard_one_of_several_hears_its_namesake() {
             _ => vec![(one, drums), (own, drums)],
         };
         assert_eq!(told.collect::<Vec<_>>(), changed);
-        assert!(outcome.hears_all.iter().all(|now| now.heard == ["Kick"]));
+        assert!(
+            outcome
+                .hears_all
+                .iter()
+                .all(|now| now.heard.iter().all(|name| name == "Kick"))
+        );
         assert_eq!(heard_by(&desk, one), by_one);
         assert_eq!(heard_by(&desk, own), by_one);
         let mut new = new;

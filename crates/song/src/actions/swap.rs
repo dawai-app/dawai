@@ -742,9 +742,10 @@ impl SongDraft<'_> {
                 let is_it = |its: &str| plain_name(its) == plain_name(name);
                 all.find(|id| records.name(*id).is_some_and(is_it))
             };
-            let same: Option<Vec<Id>> = heard.values().map(called).collect();
+            // Two that it heard can have had the same name.
+            let same: Option<BTreeSet<Id>> = heard.values().map(called).collect();
             joins.push(match same {
-                Some(same) if !same.is_empty() => (*to, *into, same, vec![]),
+                Some(same) if !same.is_empty() => (*to, *into, same.into_iter().collect(), vec![]),
                 _ => (*to, *into, heads.clone(), heard.values().cloned().collect()),
             });
         }
