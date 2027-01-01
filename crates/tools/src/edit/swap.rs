@@ -306,9 +306,9 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
         .and_then(|was| levels::Level::of(song, id, was, &swap.is));
     let before = draft.draft.steps().len();
     let added = from_draft(draft, |draft| draft.swap(swap))?;
-    let new_level = match level {
+    let (new_level, less_lift) = match level {
         Some(level) => made_as_loud(draft, id, &level)?,
-        None => None,
+        None => (None, false),
     };
     if let Some(set) = set {
         settings(draft, id, set)?;
@@ -350,16 +350,19 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
             ));
         }
     }
+    if less_lift {
+        says.push_str(". What lifts its level lifts it less now, so it's no louder than before");
+    }
     Ok(says)
 }
 
-/// Sets the level a source has in another's place. Gives how many points of its curves moved with it, or nothing if it's
-/// as loud as it would have been anyway.
+/// Sets the level a source has in another's place. Gives how many points of its curves moved with it, or nothing if its level
+/// is what it would have been anyway. And whether what lifts it lifts it less now.
 fn made_as_loud(
     draft: &mut Making,
     node: Id,
     level: &levels::Level,
-) -> Result<Option<usize>, Refusal> {
+) -> Result<(Option<usize>, bool), Refusal> {
     let song = draft.records();
     let set = song
         .value(node, "set.level")
@@ -368,10 +371,10 @@ fn made_as_loud(
         .and_then(|kind| kind.setting("level"))
         .and_then(|level| level.start.as_ref()?.number());
     let would_be = set.or(start);
-    let points = from_draft(draft, |draft| level.put(draft, node))?;
+    let levels::Moved { points, less_lift } = from_draft(draft, |draft| level.put(draft, node))?;
     let is = draft.records().value(node, "set.level");
     let same = is.and_then(|level| level.number()) == would_be;
-    Ok((points > 0 || !same).then_some(points))
+    Ok(((points > 0 || !same).then_some(points), less_lift))
 }
 
 /// A cable that moves a setting, with the names at both ends while they're still there.

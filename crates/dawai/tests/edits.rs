@@ -1970,4 +1970,16 @@ fn a_source_an_agent_puts_in_the_place_of_another_is_no_louder() {
         says.contains("1 point of its level's curves moved too"),
         "{says}"
     );
+    // Nor can the number go down if it's off until something lifts it, so the lift does.
+    desk.does(json!([
+        {"add": "track", "name": "Keys"},
+        {"add": "node", "is": "notes", "name": "Box", "to": "keys",
+         "inside": [{"is": "pluck"}, {"is": "envelope"}]},
+        {"set": {"keys/pluck.level": "-60 dB"}},
+        {"connect": "keys/envelope", "to": "keys/pluck.level", "by": "+50 dB"}]));
+    let says = desk.does(json!([{"swap": "keys/pluck", "is": "saw"}]));
+    assert!(
+        says.contains("What lifts its level lifts it less now"),
+        "{says}"
+    );
 }

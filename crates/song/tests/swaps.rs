@@ -73,6 +73,10 @@ fn nodes() -> Arc<Nodes> {
         control("turn", false),
         control("swell", true),
         NodeInfo {
+            inputs: vec!["trigger"],
+            ..control("ear", false)
+        },
+        NodeInfo {
             only_sends_on: true,
             ..effect(
                 "feed",
@@ -587,6 +591,60 @@ fn what_another_track_goes_through_stays_of_a_rack() {
     let records = desk.song.records();
     assert!(all.iter().all(|id| records.get(*id).is_none()));
     assert!(records.get(rack).is_none());
+}
+
+/// A control in the old rack can hold something on another track down. It stays, also if it does that through a control outside the
+/// rack. What moves only the track's own sound goes, as nobody sends into it.
+#[test]
+fn what_moves_another_track_stays_of_a_rack() {
+    let mut desk = Desk::new(nodes());
+    let track = desk.track("Bass");
+    let hum = desk.adds(Place::In(track), "hum", "Hum");
+    let own = desk.adds(Place::After(hum), "wide", "Own");
+    let names = ["Straight", "Round", "Idle", "Between"];
+    let [straight, round, idle, between] =
+        names.map(|name| desk.adds(Place::In(track), "turn", name));
+    let pad = desk.track("Pad");
+    let far = desk.adds(Place::In(pad), "wide", "Far");
+    moves(&mut desk, straight, far, "cut");
+    moves(&mut desk, between, far, "cut");
+    moves(&mut desk, round, between, "depth");
+    moves(&mut desk, idle, own, "cut");
+    let (rack, _) = desk.does(|draft| draft.group(&[hum, own], "Old"));
+    // One that hears the old sound hears the new one. What it does to another track goes on.
+    let ear = desk.adds(Place::In(track), "ear", "Ear");
+    moves(&mut desk, ear, far, "cut");
+    sound(&mut desk, hum, ear, "trigger");
+    for id in [straight, round, ear] {
+        desk.does(|draft| draft.step(Step::set(id, "rack", rack)));
+    }
+    let add = |draft: &mut SongDraft| draft.add_node(node(Place::In(track), "hum", "New"));
+    let ((new, went), outcome) = desk.does(|draft| draft.replace_sound_and_racks(track, add));
+    assert_eq!(went.stayed, [], "no effect stays");
+    assert_eq!(outcome.lost_trigger, []);
+    let records = desk.song.records();
+    for gone in [hum, own, idle] {
+        assert!(records.get(gone).is_none(), "{gone}");
+    }
+    let goes = |from: Id, to: Id, into: &str| {
+        let cables = records.naming_of(from, Kind::Cable);
+        let cables = cables.filter_map(|id| records.get(id));
+        let same = cables.filter(|cable| {
+            cable.get("from") == Some(&from.into())
+                && cable.get("to") == Some(&to.into())
+                && cable.get("into").and_then(Value::text) == Some(into)
+        });
+        same.count()
+    };
+    assert_eq!(goes(new.node, ear, "trigger"), 1);
+    for (stays, to, into) in [
+        (straight, far, "cut"),
+        (round, between, "depth"),
+        (ear, far, "cut"),
+    ] {
+        assert_eq!(records.value(stays, "rack"), Some(rack.into()), "{stays}");
+        assert_eq!(goes(stays, to, into), 1, "{stays}");
+    }
 }
 
 /// Whoever adds can have reasons of its own not to, once the old sound is gone already.

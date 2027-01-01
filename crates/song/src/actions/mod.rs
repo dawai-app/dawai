@@ -34,7 +34,7 @@ pub use deed::Deed;
 pub use double::PastEnd;
 pub(crate) use held::is_held;
 pub use held::{Held, HoldSwitch, Switched};
-pub use joining::{AddNode, Added, Place, heard_sources};
+pub use joining::{AddNode, Added, Place, goes_through_in_its_box, heard_sources};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use saved_rack::{RackSort, StayedBehind, StaysBehind};
