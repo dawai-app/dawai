@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2027-01-01
 
+- Keep and its undo no longer make a knob jump while it plays. Joined clips keep their automation, so the knob stays where it's heard. ([#2227](https://github.com/dawai-app/dawai/pull/2227))
+- An agent's `loop` while nothing plays says where Play would begin, such as "Play begins at 5|1, past them". ([#2229](https://github.com/dawai-app/dawai/pull/2229))
+- For building dawai: the page does less work while nothing happens. Nothing should look different. ([#2230](https://github.com/dawai-app/dawai/pull/2230))
 - Scrolling a large song costs about a fifth less in each frame. ([#2220](https://github.com/dawai-app/dawai/pull/2220))
 - A knob turned late in the kept bars keeps its old value on a bar before the turn, where it was heard, not where it was left. ([#2216](https://github.com/dawai-app/dawai/pull/2216))
 - For building dawai: the dragged tempo mark's test aims at a bar line, so it stops failing by a pixel's rounding. Tests only. ([#2217](https://github.com/dawai-app/dawai/pull/2217))
