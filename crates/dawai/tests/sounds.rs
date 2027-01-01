@@ -2120,7 +2120,7 @@ fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
     let a_macro = |at| ("macro", ("value", at), 50.0);
     let tremolo = ("lfo", ("depth", 100.0), 3.0);
     // The level, a curve over it, and what lifts it, in the order of connecting.
-    let cases: [(&str, f64, Option<f64>, Vec<Lift>); 8] = [
+    let cases: [(&str, f64, Option<f64>, Vec<Lift>); 9] = [
         ("past the top", -3.5, None, vec![envelope(30.0)]),
         (
             "a macro that's off",
@@ -2141,6 +2141,7 @@ fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
             vec![envelope(50.0), a_macro(0.0)],
         ),
         ("a macro at 70", -60.0, None, vec![a_macro(70.0)]),
+        ("a macro at 40", -60.0, None, vec![a_macro(40.0)]),
         (
             "a curve far below the number",
             -3.5,
@@ -2227,11 +2228,17 @@ fn one_lifted_in_rarer_ways_is_no_louder_as_another() {
         swaps(&mut open, node, "pluck");
         let back = loud_while_it_plays(&mut open, track) - was;
         println!("{case}: {louder:+.1} LU, later {louder_later:+.1}, and back {back:+.1}");
+        assert!(louder_later <= 3.0, "{case}: {louder_later} LU louder");
+        // All the way up it's still heard, or the knob would be good for nothing.
+        assert!(louder_later >= -20.0, "{case}: {louder_later} LU later");
+        if case == "a macro at 40" {
+            // It was hardly heard, and would be silent if it were no louder. So it may be, as long as it's hardly heard too.
+            assert!(was < -60.0, "{case}: it was at {was}");
+            assert!((-60.0..=-48.0).contains(&(was + louder)), "{case}");
+            assert!((-60.0..=-48.0).contains(&(was + back)), "{case}, back");
+            continue;
+        }
         assert!((-6.0..=3.0).contains(&louder), "{case}: {louder} LU louder");
-        assert!(
-            louder_later <= 3.0,
-            "{case}: {louder_later} LU louder later"
-        );
         assert!(back.abs() < 1.0, "{case}: {back} LU louder there and back");
         if let Some(amount) = shakes {
             assert_eq!(amount, Some(3.0.into()), "{case}: it stays");

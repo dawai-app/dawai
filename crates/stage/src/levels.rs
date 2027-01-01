@@ -107,6 +107,10 @@ const QUIETER: [(&str, &str); 3] = [("level", "level"), ("drive", "level"), ("dr
 /// it's added with gets to 3.5 dB past the top as a Metal noise, and without them it'd come back quieter than it was.
 const STILL_COUNTS: f64 = 4.0;
 
+/// What's lifted by a knob that's only partly up needn't get below this much above the bottom of a level's range, where it's hardly
+/// heard. To get lower, a low knob would lose all of its lift, and turning it up would give nothing any more.
+const HARDLY_HEARD: f64 = 10.0;
+
 fn how_loud(is: &str) -> Option<f64> {
     let mut all = HOW_LOUD.iter();
     all.find(|(id, _)| *id == is).map(|(_, over)| *over)
@@ -224,8 +228,8 @@ impl Level {
                 .sum()
         };
         let lifted = all_lifts(draft.records());
-        let tops = (was_top, top);
-        let less = lifted_less(draft.records(), node, tops, self.as_loud, Some(self.high));
+        let (tops, range) = ((was_top, top), (self.low, self.high));
+        let less = lifted_less(draft.records(), node, tops, self.as_loud, Some(range));
         let less_lift = !less.is_empty();
         less.into_iter().try_for_each(|step| draft.step(step))?;
         // Without its curve the number is heard, and what lifts it was only made smaller for the curve. So it goes down by the rest.
@@ -466,8 +470,8 @@ fn lowered(records: &Records, sources: impl Iterator<Item = Id>, by: f64) -> Vec
 /// The steps for what lifts this source's level, once the highest of its number and curves went from `was` to `now`: together
 /// they lift it to `by` dB above where they did, at most.
 ///
-/// `high`: the top of its range. What was far past that, nobody heard: see [`STILL_COUNTS`]. And of a macro that's half up only half is heard. Without it, as
-/// for a moved box, everything counts in full.
+/// `range`: the bottom and the top of its level. What was far past the top, nobody heard: see [`STILL_COUNTS`]. And of a macro
+/// that's half up only half is heard. Without a range, as for a moved box, everything counts in full.
 ///
 /// What surely lifts it now goes first, and of that the largest. So a small tremolo beside a fade-in stays, and one that's off or
 /// at 0 doesn't take the cut from the others. Nor can it be louder than it would have been, once everything is turned up.
@@ -476,12 +480,12 @@ fn lifted_less(
     id: Id,
     (was, now): (f64, f64),
     by: f64,
-    high: Option<f64>,
+    range: Option<(f64, f64)>,
 ) -> Vec<Step> {
     let cables = cables_to_level(records, id).into_iter();
     let mut all: Vec<_> = cables
         .map(|(cable, amount)| {
-            let (surely, part) = match high {
+            let (surely, part) = match range {
                 Some(_) => lifts_now(records, id, cable),
                 None => (lifts_now(records, id, cable).0, 1.0),
             };
@@ -490,15 +494,16 @@ fn lifted_less(
         })
         .collect();
     all.sort_by(|a, b| b.0.cmp(&a.0).then((b.1 * b.2).total_cmp(&(a.1 * a.2))));
-    let high = high.unwrap_or(f64::INFINITY);
+    let (low, high) = range.unwrap_or((f64::NEG_INFINITY, f64::INFINITY));
     let mut steps = vec![];
     // As it's heard now, and with everything turned up.
     let mut both = [(was, now); 2];
     for (_, part, lift, cable, amount) in all {
         let mut less: f64 = 0.0;
-        for ((was, now), part) in both.iter_mut().zip([part, 1.0]) {
+        let parts = [(part, low + HARDLY_HEARD), (1.0, f64::NEG_INFINITY)];
+        for ((was, now), (part, least)) in both.iter_mut().zip(parts) {
             *was += lift * part;
-            let most = was.min(high + STILL_COUNTS) + by;
+            let most = (was.min(high + STILL_COUNTS) + by).max(least);
             if part > 0.0 && most < high {
                 less = less.max((*now + lift * part - most) / part);
             }
