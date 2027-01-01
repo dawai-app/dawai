@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2027-01-01
 
+- An agent's waiting swap for a saved rack gives way to a track sent through the rack it would take away, so that track isn't suddenly louder on that bar. The agent is told, and can send the swap again. ([#2233](https://github.com/dawai-app/dawai/pull/2233))
 - When an agent's edit with a `try` is refused for steps a try can't hold, the refusal names those steps and gives the call that sends the rest. ([#2234](https://github.com/dawai-app/dawai/pull/2234))
 - Keep and its undo no longer make a knob jump while it plays. Joined clips keep their automation, so the knob stays where it's heard. ([#2227](https://github.com/dawai-app/dawai/pull/2227))
 - An agent's `loop` while nothing plays says where Play would begin, such as "Play begins at 5|1, past them". ([#2229](https://github.com/dawai-app/dawai/pull/2229))
