@@ -86,7 +86,6 @@ use serde_json::{Map, Value};
 use slow::Turn;
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
-use stage::levels::Measuring;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -245,7 +244,7 @@ pub trait Dawai {
     }
     /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, once `before` is done, for what
     /// comes in its place. It returns at once. Nothing if it can't.
-    fn measures_old(&mut self, _track: Id, _before: &[Step], _until: Instant) -> Option<Measuring> {
+    fn measures_old(&mut self, _track: Id, _before: &[Step], _until: Instant) -> Option<stage::levels::Measuring> {
         None
     }
     /// What saves this rack to the browser as it is now, beside those that are there. `name` is what the agent is called. The song
