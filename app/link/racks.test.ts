@@ -45,6 +45,13 @@ test("a rack is removed with all that's in it, duplicated and renamed", async ()
   assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ set: ids.growl, field: "name", now: "Snarl" }] });
 });
 
+test("what stays of an old rack for another track is said, and the new sound doesn't go through it", async () => {
+  const { pretend, act, said, ids } = await start(), made = { made: { id: "k901" as Id, kind: "rack" as const, in: ids.drums, name: "Boom" } };
+  pretend.acts = { did: [{ gone: pretend.song.get(ids.box)! }, made], ids: { "?new": "k901" } };
+  await act.addSound!({ saved: 1, name: "Boom", sort: "instrument" }, ids.drums, true);
+  assert.equal(said.at(-1)!.text, "Drums now plays Boom. Press stays, as another track goes through it.");
+});
+
 test("a copy of a rack's device stays in the rack", async () => {
   const { pretend, act, asked, ids } = await start();
   const copied = async (track: Id, node: Id) => {

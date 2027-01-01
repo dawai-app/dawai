@@ -8,6 +8,7 @@ import { startOf } from "../views/bars.ts";
 import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";
 import type { Place } from "../views/graph/places.ts";
 import type { Ref } from "./messages.ts";
+import type { Of } from "./held.ts";
 import type { Id, Thing } from "./records.ts";
 import { noteNames } from "./units.ts";
 import { removedBy } from "./who.ts";
@@ -28,12 +29,15 @@ export const notCopied = (players: readonly string[], clips = 1) => {
 };
 export const duplicated = (name: string, copy: string, players: readonly string[]) => `Duplicated ${name} as ${copy}.${notCopied(players)}`;
 
+const stays = (names: readonly string[], who: string) => each(names.length > 2 ? [...names.slice(0, 2), `${names.length - 2} more`] : names, `stays, as ${who} through it.`, `stay, as ${who} through them.`);
+
 /** What's said of a sound that took another's place. `effects`: how many are on the track still. `went`: the effects and controls
  *  that went with the old one. `lost`: the boxes that lost a sidechain, each with its track. `only`: the notes it plays, if the
- *  track has some it doesn't, and `all`: whether that's every one of them. */
-export const used = (track: string, sound: string, { effects, went, lost, only, all }: { effects: number; went: readonly string[]; lost: readonly string[]; only: readonly string[]; all?: boolean }) =>
+ *  track has some it doesn't, and `all`: whether that's every one of them. `stayed`: the effects of an old rack that other
+ *  tracks go through, `through` of them. The new sound doesn't, so they aren't among `effects`. */
+export const used = (track: string, sound: string, { effects, went, stayed = [], through = 1, lost, only, all }: { effects: number; went: readonly string[]; stayed?: readonly string[]; through?: number; lost: readonly string[]; only: readonly string[]; all?: boolean }) =>
   `${track} now plays ${sound}${effects ? `, through the ${effects === 1 ? "effect" : "effects"} it had` : ""}.`
-  + (went.length ? ` ${and(went)} went with the old sound.` : "") + each(lost, "lost its sidechain.", "lost their sidechain.")
+  + (went.length ? ` ${and(went)} went with the old sound.` : "") + stays(stayed, through > 1 ? "other tracks go" : "another track goes") + each(lost, "lost its sidechain.", "lost their sidechain.")
   + (only.length ? ` ${sound} only plays ${and(only)}, so ${all ? "" : "some of "}${track}’s notes are silent.` : "");
 
 let added = 0; // for a name of its own for each new track's and drop's group
@@ -66,8 +70,8 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
   };
   const infoOf = (is: string) => dawai.known().nodes.find((n) => n.id === is);
   const isEffect = (is: string) => { const i = infoOf(is); return !!i && is !== "feed" && !i.holds && i.gives === "sound" && i.inputs.includes("sound"); };
-  /** What a change did that put another sound on a track. What's gone is still in the change, with its name. */
-  const did = (track: string, number?: number) => {
+  /** What a change did that put another sound on a track, or a `saved` rack. What's gone is still in the change, with its name. */
+  const did = (track: string, number?: number, saved?: boolean) => {
     const facts = dawai.known().happened.find((h) => h.change.edit === number)?.change.did ?? [];
     const on = (t: Thing) => (t.kind === "node" && t.in === track && !t.own ? [t] : []);
     const made = facts.flatMap((f) => ("made" in f ? on(f.made) : [])), gone = facts.flatMap((f) => ("gone" in f ? on(f.gone) : []));
@@ -78,8 +82,15 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
     const notes = song.naming(track as Ref, "clip").filter((c) => c.in === track).flatMap((c) => song.naming(c.id, "note"));
     const silent = ranges.length ? notes.filter((n) => !ranges.some((r) => n.pitch >= r.low && n.pitch <= r.high)) : [];
     const spelled = (p: number) => `${noteNames(song.is("song", "song")?.key ?? "No key")[p % 12]}${Math.floor(p / 12) - 1}`;
+    const effects = song.naming(track as Ref, "node").filter((n) => n.in === track && !n.own && isEffect(n.is) && !made.some((m) => m.id === n.id));
+    // A saved rack takes the place of the old one, and dawai leaves only what another track goes through there.
+    const stay = (n: Of<"node">) => !!saved && !!n.rack && gone.some((g) => g.kind === "node" && g.rack === n.rack);
+    const stayed = effects.filter(stay), ins = [track, ...stayed.map((n) => n.id)];
+    const senders = new Set(ins.flatMap((to) => song.naming(to as Ref, "cable").filter((w) => w.to === to && (w.into ?? "sound") === "sound").map((w) => song.is(w.from, "track")?.id ?? trackOf(w.from)?.id)).filter((from) => from && from !== track));
     return {
-      effects: song.naming(track as Ref, "node").filter((n) => n.in === track && !n.own && isEffect(n.is) && !made.some((m) => m.id === n.id)).length,
+      effects: effects.filter((n) => !stay(n)).length,
+      stayed: stayed.map((n) => n.name),
+      through: senders.size,
       went: gone.filter((n) => !makes(n.is)).map((n) => n.name),
       only: silent.length ? [...new Set(ranges.map((r) => (r.low === r.high ? spelled(r.low) : `${spelled(r.low)} to ${spelled(r.high)}`)))] : [],
       all: silent.length === notes.length,
@@ -112,7 +123,7 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
         const effect = what.sort !== "instrument", by = Math.round(o.outcome?.turned_down?.find((x) => x.id === rack)?.by ?? 0);
         const quieter = by >= 1 ? ` It’s ${by} dB quieter so it isn’t suddenly loud.` : "";
         const lost = (o.outcome?.lost_trigger ?? []).flatMap((x) => { const n = song.is(x as Ref, "node"), t = trackOf(x); return n && t ? [`${t.name}’s ${n.name}`] : []; });
-        const says = to && instead ? used(nameOf(to), name, { ...did(to, o.number), lost }) : effect ? `Added ${name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(track ?? "")}.`;
+        const says = to && instead ? used(nameOf(to), name, { ...did(to, o.number, true), lost }) : effect ? `Added ${name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(track ?? "")}.`;
         notice("added sound", curly(says + quieter), o.number);
         return { id: effect ? rack : to ?? track };
       }

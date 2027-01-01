@@ -89,7 +89,7 @@ export type Action =
   // got `read` there, and that's open still: see `HelloRack`. It comes unpinned and with its own copy of everything, and one with
   // effects goes last on `to`, as an effect does. `as` is the new rack, whatever is in it, so a `move_rack` after this can put it
   // in an exact place. On a track with a sound, an instrument needs `instead`. Then every rack that a source of the old sound is in goes with
-  // all in it, and if that rack came in louder it's turned down: `turned_down` in the outcome says by how much.
+  // all in it, but for what another track's sound goes through, and if that rack came in louder it's turned down: `turned_down` in the outcome says by how much.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; saved?: number; to?: Ref; instead?: true }
   // One node, by what it has in `is`, added by hand: `in` a track or a Notes box, or `after` a node. A source on a track,
   // not in a box, gets a Notes box round it. dawai picks a starting level that isn't much louder than what's there. `as` is the

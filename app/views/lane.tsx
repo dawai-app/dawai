@@ -51,17 +51,18 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
             const left = line.x(p.from) + 1, right = line.x(p.from + p.beats) - 1, look = paint[i === on ? "lit" : "rest"];
             if (right <= 0 || left >= w || right <= left) return;
             const l = Math.max(-6, left), r = Math.min(w + 6, right); // one that goes on past the edge has no corners there
-            c.save();
+            c.fillStyle = p.waiting ? paint.tint : look.fill;
             c.beginPath();
             c.roundRect(l, 2, r - l, h - 4, 3);
-            c.clip();
-            c.fillStyle = p.waiting ? paint.tint : look.fill;
-            if (xe > l) c.fillRect(l, 0, Math.min(r, xe) - l, h);
-            if (r > xe) { // silent from there on
+            if (r <= xe) c.fill(); // Not by way of a clip, which is slow when there are hundreds, in every frame of a scroll.
+            else { // silent from `xe` on
+              c.save();
+              c.clip();
+              if (xe > l) c.fillRect(l, 0, xe - l, h);
               c.globalAlpha = 0.4;
               c.fillRect(Math.max(l, xe), 0, r - Math.max(l, xe), h);
+              c.restore();
             }
-            c.restore();
             shown.push({ p, l, r, ink: look.text, ground: p.waiting ? paint.tint : look.fill });
           });
           put(c);
@@ -73,8 +74,8 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
             if (wide > NARROW) {
               const name = fit(c, p.clip.name, wide - 12);
               c.fillText(name, from + 7, 15);
-              names.current.push({ x: from + 7, y: 4, w: c.measureText(name).width, h: 15 });
-              const long = words && !t.lack?.wrong ? c.measureText(words).width : Infinity;
+              names.current.push({ x: from + 7, y: 4, w: wideOf(c, name), h: 15 });
+              const long = words && !t.lack?.wrong ? wideOf(c, words) : Infinity;
               if (long <= wide - 12) { // whole or not at all, on the clip's own ground so that no note is drawn through it
                 c.fillStyle = ground;
                 c.fillRect(from + 3, 24, long + 8, 17);
@@ -172,7 +173,7 @@ function drawRepeats(c: CanvasRenderingContext2D, p: Placed, line: Timeline, h: 
 
 /** `text`, or as much of it as fits, with "…". How wide each length of it is gets measured once. */
 function fit(c: CanvasRenderingContext2D, text: string, wide: number) {
-  if (fontsLoaded() !== measured.fonts || measured.widths.size > 5000) measured = { fonts: fontsLoaded(), widths: new Map() };
+  forget();
   let widths = measured.widths.get(text);
   if (!widths) measured.widths.set(text, (widths = Array.from({ length: text.length + 1 }, (_, n) => c.measureText(n < text.length ? text.slice(0, n) + "…" : text).width)));
   if (widths[text.length]! <= wide) return text;
@@ -180,7 +181,17 @@ function fit(c: CanvasRenderingContext2D, text: string, wide: number) {
   while (n > 1 && widths[n]! > wide) n--;
   return text.slice(0, n).trimEnd() + "…";
 }
-let measured = { fonts: 0, widths: new Map<string, number[]>() };
+/** How wide a clip's words are, in the lanes' letters. Measured once: asking on every frame of a scroll is slow. */
+function wideOf(c: CanvasRenderingContext2D, text: string) {
+  forget();
+  let wide = measured.words.get(text);
+  if (wide === undefined) measured.words.set(text, (wide = c.measureText(text).width));
+  return wide;
+}
+let measured = { fonts: 0, widths: new Map<string, number[]>(), words: new Map<string, number>() };
+function forget() {
+  if (fontsLoaded() !== measured.fonts || measured.widths.size > 5000 || measured.words.size > 5000) measured = { fonts: fontsLoaded(), widths: new Map(), words: new Map() };
+}
 
 /** Every drawing over one track. If one fails, the lane and the others stay as they were, and the lane says which. */
 function useOver(over: Slots["over"], part: LanePart) {
