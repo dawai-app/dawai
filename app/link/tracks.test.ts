@@ -1,7 +1,7 @@
 // What the notices say of tracks that are deleted or duplicated.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deleted, duplicated, used } from "./tracks.ts";
+import { deleted, duplicated, trackAndSample, used } from "./tracks.ts";
 
 test("the notices: only the parts that are true", () => {
   assert.equal(deleted("Kick", 0, [], []), "Removed Kick.");
@@ -21,4 +21,12 @@ test("another sound on a track: what it goes through, what went, and what isn't 
   assert.equal(used("Bass", "Growl", { ...plain, effects: 1, stayed: ["Glue", "Dirt"] }), "Bass now plays Growl, through the effect it had. Glue and Dirt stay, as another track goes through them.");
   assert.equal(used("Bass", "Growl", { ...plain, stayed: ["Glue", "Dirt", "EQ", "Echo"], through: 2 }), "Bass now plays Growl. Glue, Dirt and 2 more stay, as other tracks go through them.");
   assert.equal(used("Bass", "Noise", { ...plain, only: ["D2"], all: true }), "Bass now plays Noise. Noise only plays D2, so Bass’s notes are silent.");
+});
+
+test("a file that makes a new track: the track gets the file's name, and its sample never the same one", () => {
+  assert.deepEqual(trackAndSample("Chop", ["Master"]), { track: "Chop", sample: "Chop sample" });
+  assert.deepEqual(trackAndSample("Chop", ["chop", "Chop sample"]), { track: "Chop 2", sample: "Chop 2 sample" });
+  // dawai may say what it would call it, with a number already.
+  assert.deepEqual(trackAndSample("Chop 2", ["Chop", "Chop 2", "Chop 2 sample"]), { track: "Chop 3", sample: "Chop 3 sample" });
+  assert.deepEqual(trackAndSample("Chop", ["Chop sample"]), { track: "Chop", sample: "Chop sample 2" });
 });

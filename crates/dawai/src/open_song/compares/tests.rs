@@ -629,6 +629,125 @@ fn holds_down(folder: &str, hears_its_own: bool) {
     assert!(louder.iter().all(|by| by.abs() < 3.0), "{louder:?}");
 }
 
+/// Noise behind a usual Filter, with a clip that plays.
+fn filtered_noise() -> (OpenSong, Id) {
+    let mut song = Song::new(translator::nodes());
+    let mut draft = song.draft();
+    let track = draft.add_track(AddTrack {
+        name: "Old".into(),
+        ..AddTrack::default()
+    });
+    let track = track.unwrap();
+    let mut add = |place, is: &str, name: &str, set: &[(&str, f64)]| {
+        let set = set
+            .iter()
+            .map(|(name, to)| (name.to_string(), (*to).into()));
+        let add = AddNode {
+            place: Place::In(place),
+            is: is.into(),
+            name: name.into(),
+            box_name: String::new(),
+            set: set.collect(),
+        };
+        draft.add_node(add).unwrap().node
+    };
+    let around = add(track, "notes", "Voice", &[]);
+    add(around, "noise", "Hiss", &[("level", -15.0)]);
+    add(around, "filter", "Dark", &[("cutoff", 400.0)]);
+    plays(&mut draft, track);
+    let steps = draft.done().0;
+    done(&mut song, steps);
+    (OpenSong::new(song, Moves::Steps), track)
+}
+
+/// An agent waits until it's measured, on the song with the steps before it done.
+#[test]
+fn an_agents_sound_is_no_louder_than_one_behind_a_filter() {
+    let (mut open, track) = filtered_noise();
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let first = open.stage.song().records().clone();
+    let was = loud(&open, &first, track, true);
+    // At 2 kHz it's 9 LU louder than at 400 Hz.
+    for (steps, more) in [
+        (json!([{"swap": "old", "is": "saw"}]), false),
+        (
+            json!([{"set": {"old/dark.cutoff": "2 kHz"}}, {"swap": "old", "is": "saw"}]),
+            true,
+        ),
+        (json!([{"swap": "old", "sound": "Snare"}]), false),
+    ] {
+        let says = asks(&mut open, tools::edit, json!({"steps": steps}));
+        assert!(!says.contains("couldn't be measured"), "{says}");
+        let song = open.stage.song().records().clone();
+        if steps[0]["sound"].is_null() {
+            let now = loud(&open, &song, track, true) - was;
+            println!("{steps}: {now:+.1} LU");
+            let range = if more { 2.0..14.0 } else { -6.0..3.0 };
+            assert!(range.contains(&now), "{steps}: {now}");
+        } else {
+            assert!(says.contains(" dB lower than by itself"), "{says}");
+        }
+        asks(&mut open, tools::undo, json!({}));
+        assert!(*open.stage.song().records() == first, "one undo");
+    }
+}
+
+/// Then it's done all the same, 12 dB lower, and says so. A private try never measures.
+#[test]
+fn what_cant_be_measured_comes_in_lower_and_is_never_refused() {
+    let swap = json!([{"swap": "old", "is": "saw"}]);
+    let guess = "couldn't be measured, so Old/Saw may be quieter than it was";
+    let level = |open: &OpenSong| {
+        let song = open.stage.song().records();
+        let saw = song
+            .of(Kind::Node)
+            .find(|(_, node)| node.get("is").and_then(Value::text) == Some("saw"));
+        song.value(saw.unwrap().0, "set.level")
+            .and_then(|level| level.number())
+    };
+    // Something else is being rendered all the while.
+    let (mut open, _) = filtered_noise();
+    open.times_to_compare = Some([Duration::ZERO; 2]);
+    let (goes_on, waits) = channel::<()>();
+    open.renders()
+        .unwrap()
+        .ask(move || waits.recv().unwrap_or_default());
+    asks(&mut open, tools::look, json!({}));
+    let says = asks(&mut open, tools::edit, json!({"steps": swap}));
+    assert!(says.contains(guess), "{says}");
+    // The Noise counts as -15 + 0.4 - 12 LUFS, and a Saw is 3.5 quieter than its level says.
+    assert_eq!(level(&open), Some(-23.1));
+    drop(goes_on);
+
+    let (mut open, _) = filtered_noise();
+    asks(&mut open, tools::look, json!({}));
+    let says = asks(
+        &mut open,
+        tools::edit,
+        json!({"try": "bright", "steps": swap}),
+    );
+    assert!(says.contains(guess), "{says}");
+}
+
+/// While the song plays and it lands later, it's measured with what's playing now, and is one edit.
+#[test]
+fn a_swap_that_lands_later_is_measured_when_its_asked() {
+    let (mut open, track) = filtered_noise();
+    open.times_to_compare = Some([Duration::from_secs(600); 2]);
+    asks(&mut open, tools::look, json!({}));
+    let first = open.stage.song().records().clone();
+    let was = loud(&open, &first, track, true);
+    open.stage.play();
+    let edit = json!({"steps": [{"swap": "old", "is": "saw"}], "when": "bar 5"});
+    let says = asks(&mut open, tools::edit, edit);
+    assert!(!says.contains("couldn't be measured"), "{says}");
+    assert!(*open.stage.sound() == first, "it waits: {says}");
+    let song = open.stage.song().records().clone();
+    let now = loud(&open, &song, track, true) - was;
+    assert!((-6.0..3.0).contains(&now), "{now}");
+}
+
 /// An agent's swap waits for its bar, and a person sends a loud track through the limiter that it would take away (#2211).
 #[test]
 fn a_track_sent_in_while_a_saved_rack_waits_is_not_louder_on_its_bar() {
@@ -1086,7 +1205,7 @@ fn held_by_a_kick(is: &str, set: Set, by_track: bool, way: &str) -> [f64; 3] {
     } else {
         let steps = open.make_steps(|song| {
             let mut draft = song.draft();
-            let used = link::use_sound(&mut draft, &[], link::Of::Sound("saw"), kick);
+            let used = link::use_sound(&mut draft, &[], link::Of::Sound("saw"), kick, None);
             assert!(used.is_ok());
             draft.done().0
         });

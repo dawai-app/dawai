@@ -15,7 +15,6 @@ const names = (page: Page) => panel(page).locator(".what .name").allInnerTexts()
 const row = (page: Page, name: string) => panel(page).locator("li[id^='sound-']").filter({ has: page.locator(".name").getByText(name, { exact: true }) });
 const folder = (page: Page, number: number) => panel(page).locator(`#folder-${number}`);
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
-const added = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).filter((s) => "do" in s && (s.do === "add_sound" || s.do === "add_sample")));
 const ofFolders = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heardOfFolders);
 
 /** The window, with the browser open on "Folders". `mac`: it's the Mac app's. */
@@ -129,7 +128,11 @@ test("Add brings a sound from a folder into the song, and Use puts it on the cho
   await row(page, "Kick dry.wav").getByRole("button", { name: "Add Kick dry.wav" }).click();
   await says(page, "Added the track");
   await answered(page);
-  assert.deepEqual((await added(page)).map((s) => "do" in s && s.do), ["add_sample", "add_sound"]);
+  // One edit: the new track with its name, the sound on it, and then its sample's name.
+  const sent = await page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])).at(-1));
+  assert.deepEqual(sent!.map((s) => ("do" in s ? s.do : "set")), ["add_track", "add_sample", "add_sound", "set"]);
+  assert.deepEqual([sent![0], sent![3]], [{ do: "add_track", as: "?new", name: "Kick dry" }, { set: "?sample", field: "name", now: "Kick dry sample" }]);
+  await says(page, "Added the track Kick dry.");
   await clean(page);
   await row(page, "Rain on tin.wav").click({ button: "right" });
   await page.getByRole("menuitem", { name: /^Use on / }).click();

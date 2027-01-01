@@ -2950,6 +2950,10 @@ impl link::Dawai for OpenSong {
         Ok(Box::new(comes))
     }
 
+    fn measures_old(&mut self, track: Id, until: Instant) -> Option<stage::levels::Measuring> {
+        self.measures_old(track, &[], until)
+    }
+
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
         self.racks.as_ref()?.now(known)
     }

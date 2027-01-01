@@ -141,7 +141,7 @@ fn turn(
         Put::Wants(Wanted::Hits(wanted)) => {
             return hits::look_for(call, found, wanted, 1, &ask).map(Turn::Waits);
         }
-        Put::Wants(Wanted::Files(_) | Wanted::Rack(_)) => {
+        Put::Wants(Wanted::Files(_) | Wanted::Rack(_) | Wanted::Old(_)) => {
             unreachable!("the step brings nothing in")
         }
     };

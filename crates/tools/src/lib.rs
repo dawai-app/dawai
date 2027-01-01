@@ -242,6 +242,16 @@ pub trait Dawai {
             "Build it from nodes instead",
         ))
     }
+    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, once `before` is done, for what
+    /// comes in its place. It returns at once. Nothing if it can't.
+    fn measures_old(
+        &mut self,
+        _track: Id,
+        _before: &[Step],
+        _until: Instant,
+    ) -> Option<stage::levels::Measuring> {
+        None
+    }
     /// What saves this rack to the browser as it is now, beside those that are there. `name` is what the agent is called. The song
     /// isn't changed. An error says why it can't be saved.
     fn saves_rack(&self, _rack: Id, _name: &str) -> Result<SavesRack, Refusal> {
