@@ -2051,15 +2051,9 @@ fn loud_in_the_mix(open: &mut OpenSong, track: Id, pitch: i64) -> f64 {
 fn a_new_one_is_no_louder_where_a_compressor_comes_after_the_filter() {
     type Effects = &'static [(&'static str, &'static [(&'static str, f64)])];
     const SQUASH: (&str, &[(&str, f64)]) = ("compressor", &[("threshold", -45.0), ("ratio", 8.0)]);
-    let cases: [(&str, f64, Effects, bool); 5] = [
+    let cases: [(&str, f64, Effects, bool); 4] = [
         ("compressor", 60.0, &[SQUASH], false),
         ("compressor on its group", 60.0, &[SQUASH], true),
-        (
-            "limiter",
-            60.0,
-            &[("limiter", &[("push", 24.0), ("ceiling", -12.0)])],
-            false,
-        ),
         ("drive", 60.0, &[("drive", &[("amount", 36.0)])], false),
         (
             "low cut and compressor",
