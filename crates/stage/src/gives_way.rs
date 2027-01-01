@@ -35,7 +35,7 @@ impl Stage {
                 effect_a_swap_takes(self.sound(), facts, *at).map(|effect| (*track, effect))
             });
             if let Some((track, effect)) = found {
-                any |= self.gives_up(swap, number, track, effect);
+                any |= self.takes_back_the_swap(swap, number, track, effect);
             }
         }
         any
@@ -63,7 +63,7 @@ impl Stage {
     }
 
     /// Takes back this swap with every later edit of agents that needs it, all in one, or nothing at all if something else does.
-    fn gives_up(&mut self, swap: u64, send: u64, sent: Id, effect: Id) -> bool {
+    fn takes_back_the_swap(&mut self, swap: u64, send: u64, sent: Id, effect: Id) -> bool {
         let needed = self.needed_by_persons_cues();
         let who = self.queue[&swap].who.clone();
         // As its own agent's: a person's next undo has to take back the send, and not this.
