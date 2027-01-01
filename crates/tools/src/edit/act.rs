@@ -3,6 +3,7 @@ use super::bars;
 use super::copy;
 use super::curve;
 use super::double::Doubled;
+use super::entries;
 use super::files;
 use super::from_song;
 use super::marks;
@@ -489,7 +490,13 @@ fn set_line(reading: &Reading, change: &Change) -> String {
     if (thing.id, thing.part) == (Id::SONG, Some(Of::Field(written::ABOUT))) {
         return written::says(reading.song, change.was_there, change.same);
     }
-    let name = values::name(reading, thing);
+    let mut name = values::name(reading, thing);
+    // An id alone doesn't say which sampler.
+    if thing.id.kind() == Kind::Entry
+        && let Some(place) = entries::place(reading, thing.id)
+    {
+        name = format!("{name} ({place})");
+    }
     let mut line = match change.same {
         true => format!("{name} was {is} already"),
         false => format!("{name} is {is}. It was {}", change.was),
