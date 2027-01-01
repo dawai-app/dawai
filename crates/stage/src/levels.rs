@@ -103,6 +103,10 @@ const HOW_LOUD: [(&str, f64); 7] = [
 /// level starts at -9 dB because its `amount` starts at 12: with less of that, it's quieter too. That's rather too much than too little.
 const QUIETER: [(&str, &str); 3] = [("level", "level"), ("drive", "level"), ("drive", "amount")];
 
+/// So many dB past the top of a level's range still count, though nobody heard them. A swap leaves them there: a Noise at the level
+/// it's added with gets to 3.5 dB past the top as a Metal noise, and without them it'd come back quieter than it was.
+const STILL_COUNTS: f64 = 4.0;
+
 fn how_loud(is: &str) -> Option<f64> {
     let mut all = HOW_LOUD.iter();
     all.find(|(id, _)| *id == is).map(|(_, over)| *over)
@@ -225,7 +229,7 @@ impl Level {
         let less_lift = !less.is_empty();
         less.into_iter().try_for_each(|step| draft.step(step))?;
         // Without its curve the number is heard, and what lifts it was only made smaller for the curve. So it goes down by the rest.
-        let most = (self.there + lifted).min(self.high) + self.as_loud;
+        let most = (self.there + lifted).min(self.high + STILL_COUNTS) + self.as_loud;
         let to = match covered && most < self.high {
             true => self.to.min(most - all_lifts(draft.records())).max(self.low),
             false => self.to,
@@ -462,7 +466,7 @@ fn lowered(records: &Records, sources: impl Iterator<Item = Id>, by: f64) -> Vec
 /// The steps for what lifts this source's level, once the highest of its number and curves went from `was` to `now`: together
 /// they lift it to `by` dB above where they did, at most.
 ///
-/// `high`: the top of its range. Nobody heard what was past that, and of a macro that's half up only half is heard. Without it, as
+/// `high`: the top of its range. What was far past that, nobody heard: see [`STILL_COUNTS`]. And of a macro that's half up only half is heard. Without it, as
 /// for a moved box, everything counts in full.
 ///
 /// What surely lifts it now goes first, and of that the largest. So a small tremolo beside a fade-in stays, and one that's off or
@@ -494,7 +498,7 @@ fn lifted_less(
         let mut less: f64 = 0.0;
         for ((was, now), part) in both.iter_mut().zip([part, 1.0]) {
             *was += lift * part;
-            let most = was.min(high) + by;
+            let most = was.min(high + STILL_COUNTS) + by;
             if part > 0.0 && most < high {
                 less = less.max((*now + lift * part - most) / part);
             }
