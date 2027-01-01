@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2027-01-01
 
+- When a saved rack takes the place of an old one, another track's sound keeps the effects it went through, so a limiter no longer drops out and makes it suddenly louder. ([#2213](https://github.com/dawai-app/dawai/pull/2213))
 - A value that isn't moving shows fewer decimals, such as "−19.4 dB" rather than "−19.41 dB", in the window. ([#2208](https://github.com/dawai-app/dawai/pull/2208))
 - Swapping a device no longer sends a number meant for the new device to the old one, which could make a setting suddenly loud. ([#2212](https://github.com/dawai-app/dawai/pull/2212))
 
