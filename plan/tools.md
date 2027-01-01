@@ -452,8 +452,8 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 
 Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). The words aren't settled: they're tried with a fresh agent first, and something else gets shorter to make room.
 
-- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version and see the list. It can't open one: that changes everybody's work at once, so it's the person's.
-- **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, written `Album/Rain` and never as a path. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
+- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version, and `look` says which one the song is on and what they're called. It can't open one: that changes everybody's work at once, so it's the person's.
+- **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, and any other that has been open since dawai started, written `Album/Rain` and never as a path. Nothing is read for an agent that a person hasn't opened in the browser: if a folder isn't read yet, the reply says so. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
 - It can't put a song in the Bin or show it in Finder.
 - **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.
 

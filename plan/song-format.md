@@ -355,7 +355,8 @@ Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until t
 - It shares the song's recordings, and each is on disk before a version that names it. **A recording that any version uses is never cleared away** ([#619](https://github.com/dawai-app/dawai/issues/619)).
 - With nothing changed since the version the song is on, none is made. The song's own name doesn't count as a change.
 - **Opening one is one ordinary change,** with one line in History and one Undo. It brings back everything but the song's name. Work that's in no version yet is made one first. If that can't be written, nothing is opened.
-- Agents' changes that still wait are taken out first, and the agents are told. They're in the version that was just made.
+- Agents' changes that still wait are taken out first, and the agents are told. They're in the version that was just made, and Undo doesn't bring them back.
+- Undo never touches a version. Which version the song is on goes back with it.
 - Which version was opened is a line in `beside.jsonl`, so an older dawai can still open the song.
 
 **Save as** ([#2266](https://github.com/dawai-app/dawai/issues/2266)) makes a song of its own and brings everything along: History, Undo, people, versions, and every recording that one of them or a private try needs. It takes the place of the copy that starts with an empty history.
