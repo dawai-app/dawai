@@ -955,6 +955,33 @@ fn its_last_loop_is_over_where_the_clip_ends_and_plays_again_if_a_pause_goes_bac
     assert_eq!((t.in_loop(0), t.sounds()), (None, (end, None)));
 }
 
+/// Its track is silenced and given back within one time round of the clip. It's still the same loop then, late or not, and isn't
+/// asked for again.
+#[test]
+fn a_loop_thats_taken_away_and_comes_back_in_the_same_round_keeps_its_number() {
+    let mut t = tried();
+    let track = t.track;
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.plays_on(SAMPLES + SAMPLES / 4, hat);
+    let (n, _) = t.in_loop(0).unwrap();
+    for (bar, is_late) in [(1, false), (2, true)] {
+        let all = |of| hat(of).filter(|_| of != n + 1);
+        let at = bar * SAMPLES + SAMPLES / 4;
+        t.plays_on(at, all);
+        let is = Some((n + bar as u64 - 1, !is_late));
+        assert_eq!(t.in_loop(0), is);
+        t.cue(Act::Silence { track }, When::Now);
+        t.plays_on(at + SAMPLES / 4, all);
+        assert_eq!(t.in_loop(0), None);
+        t.cue(Act::Back { track: Some(track) }, When::Now);
+        assert_eq!(t.in_loop(0), is);
+        assert!(t.asked().iter().all(|(_, of, _)| *of != n + bar as u64 - 1));
+    }
+    t.plays_on(3 * SAMPLES + 480, hat);
+    assert_eq!(t.in_loop(0), Some((n + 2, true)));
+}
+
 /// What's written goes on into the next clip, so nothing is over where a loop ends in which that played.
 #[test]
 fn nothing_is_over_where_a_loop_ends_with_whats_written() {

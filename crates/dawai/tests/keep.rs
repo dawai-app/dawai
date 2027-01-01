@@ -3191,6 +3191,91 @@ fn a_clips_other_automation_stays_when_one_of_its_settings_was_moved() {
     );
 }
 
+/// A player on the song goes on over three clips, so they become one. The first two move the same setting, each in its own way, and the
+/// third leaves it to the arrangement. Nobody touched it.
+#[test]
+fn clips_with_other_automation_that_become_one_keep_all_of_it() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    for (at, long, value) in [
+        (0, BAR, Some(60.0)),
+        (BAR, BAR, Some(20.0)),
+        (2 * BAR, 6 * BAR, None),
+    ] {
+        let to = ClipAt::Song {
+            track,
+            at: Ticks(at),
+            long: Some(Ticks(long)),
+        };
+        let clip = put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50)]));
+        if let Some(value) = value {
+            curve_in(&mut song, clip, vec![(0, value, false)]);
+        }
+    }
+    curve_of(&mut song, says, None, vec![(0, 90.0, false)]);
+    let code = "function loop({n}) { return {One: [note(0, 50 + n, 9), note(7, 53, 2)]} }";
+    let player = on_the_song(&mut song, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(4 * BAR + 200);
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.at, keep.left_out.len()), (Ticks(0), 0));
+    assert!(keep.moved.is_empty(), "nobody moved it");
+    let before = jam.song();
+    let number = jam.keeps(&keep);
+    assert!(
+        matches!(jam.would(4, None), Err(CantKeep::NothingNew { .. })),
+        "it's all in the song"
+    );
+    let mut fresh = Jam::new(jam.song());
+    fresh.plays();
+    let there = [0, 1, 2, 3].map(|bar| {
+        link::Dawai::jump(&mut fresh.open, Ticks(bar * BAR + 960), by()).unwrap();
+        fresh.goes(480);
+        is_at(&fresh, says)
+    });
+    assert_eq!(there, [60.0, 20.0, 90.0, 90.0]);
+    jam.open.undo(number, person()).unwrap();
+    assert!(jam.song().records() == before.records(), "it isn't undone");
+}
+
+/// The keep goes where the song is just then, over the clip of a player that moves a knob. Undone in the same time round, at once or a
+/// little later, the player is still in the same loop.
+#[test]
+fn a_player_is_still_in_the_same_loop_once_a_keep_over_its_clip_is_undone() {
+    let (mut song, [track, _]) = two_tracks();
+    let says = says_of(&song, track);
+    let to = ClipAt::Song {
+        track,
+        at: Ticks(0),
+        long: Some(Ticks(32 * BAR)),
+    };
+    let clip = put(&mut song, to, (BAR, 0), notes(&[(0, BAR, 50)]));
+    // Other notes than what's written, or the keep would leave its clip alone.
+    let code = "function loop({n}) {
+        return {notes: [note(0, 50 + n, 4)], set: {'One/test_says.more': 10 * n}}
+    }";
+    let player = a_player(&mut song, clip, code);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.goes(2 * BAR + 960);
+    for later in [0, 480] {
+        let before = is_at(&jam, says);
+        let here = jam.open.stage().now().song.0;
+        let keep = jam.would(1, Some(here / BAR * BAR)).unwrap();
+        assert_eq!(keep.tracks().collect::<Vec<_>>(), [track]);
+        let number = jam.keeps(&keep);
+        assert_eq!(is_at(&jam, says), before, "the press");
+        jam.goes(later);
+        jam.open.undo(number, person()).unwrap();
+        assert_eq!(is_at(&jam, says), before, "the undo, {later} later");
+        jam.goes(BAR);
+        assert_eq!(is_at(&jam, says), before + 10.0, "the next loop");
+    }
+}
+
 /// The hand's turn is still in the song then, but nobody holds the knob any more.
 #[test]
 fn a_player_can_have_a_knob_after_a_keep_that_held_it_is_undone() {
@@ -3529,11 +3614,19 @@ mod moved_settings {
             let Ok(keep) = keep else { continue };
             let all_at = |jam: &Jam| says.map(|node| is_at(jam, node));
             let before = all_at(&jam);
+            let taken = jam.open.stage().settings();
             let number = jam.keeps(&keep);
-            // What was given back since, and is written where the song is just now, is heard at once. As with notes there.
+            // Where the song is inside the kept bars, what was kept is heard at once, as with notes there. That's also so for a
+            // setting that nobody has and Keep wrote nothing for: a clip that was kept can move it itself, or what's stored is right
+            // already. One that somebody has stays, and so does one of which something couldn't be kept.
             let here = jam.open.stage().now().song;
             let is_here = (keep.at..keep.until).contains(&here);
-            let is_heard = |node| is_here && keep.moved.get(&(node, "more".into())) == Some(&false);
+            let is_heard = |node| {
+                is_here
+                    && !taken.iter().any(|one| one.node == node)
+                    && keep.moved.get(&(node, "more".into())) != Some(&true)
+                    && !keep.left_out.iter().any(|(_, on, _)| *on == node)
+            };
             for ((node, now), before) in says.into_iter().zip(all_at(&jam)).zip(before) {
                 // A line that's cut at the end of the bars gets a point there, and the song keeps six digits of it.
                 assert!(

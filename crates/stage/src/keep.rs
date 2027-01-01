@@ -300,7 +300,7 @@ impl Stage {
         // A tick more, which says what went on after them.
         let heard = listen(self, &tracks, &settings, (from, to + 1));
         let mut heard = heard.ok_or(CantKeep::TooLongAgo { most })?;
-        let mut beside = moves::beside(&had, &heard);
+        let mut beside = moves::beside(&had, &heard, (from, to), is_elsewhere);
         beside.retain(|which| !settings.contains(which));
         if !beside.is_empty() {
             settings.extend(beside.iter().cloned());
