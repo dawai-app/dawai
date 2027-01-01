@@ -8,7 +8,7 @@ import { settingAt } from "./macros.ts";
 import type { NextBar, Ref } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { countTo } from "./now.ts";
-import { asNumber, isPan, panWords, readStanding, written } from "./units.ts";
+import { asNumber, isPan, inFull, panWords, readStanding, written } from "./units.ts";
 
 interface With { dawai: Dawai; ask: Dawai["ask"]; tell: ReturnType<typeof telling> }
 
@@ -35,14 +35,15 @@ export function rampActs({ dawai, ask, tell }: With): Pick<Act, "rampOf" | "ramp
       const found = settingAt(dawai, to), at = found && rampable(dawai, found.node.id, found.s.id);
       if (!at) return undefined;
       const { node, s } = at;
-      return { id: `${node.id} ${s.id}`, name: nameOf(dawai, node.id, s.id), text: written(s, now(at)), ...(s.unit === "percent" && { percent: true as const }) };
+      return { id: `${node.id} ${s.id}`, name: nameOf(dawai, node.id, s.id), text: inFull(s, now(at)), ...(s.unit === "percent" && { percent: true as const }) };
     },
     ramp: async (id, to, over) => {
       const [node, setting] = id.split(" ") as [string, string], at = rampable(dawai, node, setting);
       if (!at) return;
       const { s } = at, set = at.node.id as Id, field = `set.${s.id}`, name = nameOf(dawai, set, s.id);
-      // A pan is said in its words, "30 % left", which its side is also read from. `written` has it as "−30 %".
-      const says = (x: number) => (isPan(s) ? panWords(x) : written(s, x));
+      // A pan is said in its words, "30 % left", which its side is also read from. `inFull` has it as "−30 %". In full, or
+      // what rounds to where it is would be refused.
+      const says = (x: number) => (isPan(s) ? panWords(x) : inFull(s, x));
       const is = readStanding(s, to, says(now(at)));
       if ("wrong" in is) return { field: "to", refused: s.unit === "percent" && !isPan(s) ? `Use ${s.low ?? 0} to ${s.high ?? 100}.` : `${is.wrong.replace(/^From /, "Use ")}.` };
       const bars = /^\s*(\d+)\s*(bars?)?\s*$/.exec(over)?.[1];

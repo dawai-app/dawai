@@ -419,7 +419,7 @@ export function usePoints(given: Given) {
     <div key={`${typing.x} ${typing.y}`} ref={setAnchor} className="point-under" style={{ left: typing.x, top: typing.y }} />
     {anchor && <PanelUnder under={anchor} label="Point’s value" onClose={closed}>
       <div className="point-value">
-        <Typed key={typed.id} label={a.name} shown value={value} as={typed.text} leaving={leaving} done={() => { type(undefined); box.current?.focus({ preventScroll: true }); }}
+        <Typed key={typed.id} label={a.name} shown value={value} as={typed.opens ?? typed.text} leaving={leaving} done={() => { type(undefined); box.current?.focus({ preventScroll: true }); }}
           read={(text) => given.part.act.readValue(a.id, text)} onSend={(to) => void land(undefined, () => latest.current.part.act.typeValue(of, typed.id, to))} />
       </div>
     </PanelUnder>}

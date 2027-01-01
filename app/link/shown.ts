@@ -7,7 +7,7 @@ import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
 import type { Failed, Moved, Mover, NodeInfo, NotLoaded, Ref, SettingInfo, Taken } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { TEMPO_SCALE, amountPlace, amountWords, asNumber, atPlace, moving as words, noteNames, panWords, place, readStanding, roundOf, written } from "./units.ts";
+import { TEMPO_SCALE, type AmountScale, amountInFull, amountPlace, amountWords, asNumber, atPlace, inFull, isPan, moving as words, noteNames, panWords, place, readStanding, roundOf, written } from "./units.ts";
 
 /** What a change that waits will set: a number, or a switch's or a choice's own value. */
 export interface WillSet { change: number; to?: number | boolean | string }
@@ -731,7 +731,7 @@ export class Shown {
     const notches = s.unit === "switch" ? 1 : s.unit === "choice" ? (s.choices?.length ?? 1) - 1 : 0;
     // A count over a short range: a hundredth of the way would round back to where it was. It still reads as a number with a range.
     const wide = s.unit === "count" ? (s.high ?? 0) - (s.low ?? 0) : 0, steps = wide < 50 ? wide : 0;
-    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s);
+    const read = s.unit === "choice" || s.unit === "switch" ? undefined : reader(s, isPan(s) ? undefined : inFull(s, x, this.#names)); // a pan opens in its words, which have its side
     const start = asNumber(s, s.start), round = roundOf(s);
     return { ...(round && { round }), value: place(s, x), text: written(s, x, this.#names), ...(start !== undefined && { start: place(s, start) }), ...(notches && { notches }), ...(steps && { steps }), ...(read && { read }) };
   }
@@ -802,7 +802,7 @@ export class Shown {
     const n = this.#held.is(w.to, "node"), s = n && this.#nodes.get(n.is)?.settings.find((x) => x.id === w.into);
     if (!n || !s) return undefined;
     const scale = s.amount && { unit: s.unit, moves: s.moves, ...s.amount }, x = w.amount ?? (s.moves === "times" ? 1 : 0);
-    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, coming: () => { const next = this.#next?.(w.id, "amount"); return typeof next?.to !== "number" ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
+    const link = { id: w.id, to: n.own ? (n.in as string) : (n.id as string), setting: s.id, value: scale ? amountPlace(scale, x) : 0.5, text: scale ? `up to ${amountWords(scale, x)}` : "", ...(scale && { scale, ...amountOpens(scale, x), coming: () => { const next = this.#next?.(w.id, "amount"); return typeof next?.to !== "number" ? undefined : { change: next.change, to: amountPlace(scale, next.to), text: amountWords(scale, next.to) }; } }) };
     if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     const on = at === own ? "" : `${track}: `;
@@ -820,7 +820,7 @@ export class Shown {
     if (n.tempo === undefined) return [];
     const by = [this.#curved(n, knob) && "automation", this.#held.naming(n.id, "player").some((p) => p.on === n.id) && "player"].filter((x) => x);
     const note = by.length ? `Its ${by.join(" and ")} ${by.length > 1 ? "don’t" : "doesn’t"} move the tempo.` : undefined;
-    return [{ id: `${ON_TEMPO}${n.id}`, says: "Tempo", to: "song", setting: "tempo", value: amountPlace(TEMPO_SCALE, n.tempo), text: `up to ${amountWords(TEMPO_SCALE, n.tempo)}`, scale: TEMPO_SCALE, ...(note && { note }) }];
+    return [{ id: `${ON_TEMPO}${n.id}`, says: "Tempo", to: "song", setting: "tempo", value: amountPlace(TEMPO_SCALE, n.tempo), text: `up to ${amountWords(TEMPO_SCALE, n.tempo)}`, scale: TEMPO_SCALE, ...amountOpens(TEMPO_SCALE, n.tempo), ...(note && { note }) }];
   }
 
   /** The track a node is on, also when it's in a Notes box there. */
@@ -857,15 +857,22 @@ export class Shown {
   }
 }
 
-const readers = new WeakMap<SettingInfo, Reads>();
-/** What typed words stand for on a setting. The same function each time, so a song that's as it was compares as that. */
-export function reader(s: SettingInfo) {
-  let read = readers.get(s);
-  if (!read) readers.set(s, (read = (text, stands) => {
+const readers = new WeakMap<SettingInfo, Map<string, Reads>>();
+/** What typed words stand for on a setting, and `opens`, what the typing box starts with. The same function each time for
+ *  both, so a song that's as it was compares as that. */
+export function reader(s: SettingInfo, opens?: string) {
+  let all = readers.get(s), read = all?.get(opens ?? "");
+  if (!all) readers.set(s, (all = new Map()));
+  if (!read) all.set(opens ?? "", (read = Object.assign((text: string, stands: string) => {
     const is = readStanding(s, text, stands);
     return "wrong" in is ? is : { at: place(s, is.value), exact: is.value };
-  }));
+  }, { opens })));
   return read;
+}
+
+/** What a cable's typing box starts with, where its words are rounded. */
+function amountOpens(s: AmountScale, x: number) {
+  return amountInFull(s, x) === amountWords(s, x) ? {} : { opens: `up to ${amountInFull(s, x)}` };
 }
 
 /** Where a pan is, in words, by where its handle is. */

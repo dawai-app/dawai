@@ -12,6 +12,7 @@ export interface Spot {
   id: string;
   name: string; // "Decay"
   text: string; // how it reads now: "325 ms, 60 %"
+  opens?: string; // what its typing box starts with, where `text` is rounded
   x: number;
   y?: number; // none: it's as tall as the drawing
   only?: "across" | "up"; // it moves one way
@@ -216,7 +217,7 @@ export function Shape({ label, track, line, left, moves, points, marks = [], lev
         <Spots label={label} spots={points} disabled={disabled} onMove={onMove} onDone={onDone} onReset={onReset} onType={onType && type} onPoint={point} />
       </div>
       <div className="says" ref={strip}>{order.map((p) => <span key={p.id} data-for={p.id} className={on === p.id || typing === p.id ? "on" : ""} aria-hidden={typing !== p.id}>
-        {p.name}{" "}{typing === p.id ? <Type setting={{ name: p.name, value: 0, text: p.text, onTurn() {}, onType: (t) => onType!(p.id, t) }} close={() => type(undefined)} back={() => spots.current?.querySelector<HTMLElement>(`[data-spot="${CSS.escape(p.id)}"]`)?.focus()} /> : <b>{p.text}</b>}
+        {p.name}{" "}{typing === p.id ? <Type setting={{ name: p.name, value: 0, text: p.text, onTurn() {}, onType: Object.assign((t: string) => onType!(p.id, t), { opens: p.opens }) }} close={() => type(undefined)} back={() => spots.current?.querySelector<HTMLElement>(`[data-spot="${CSS.escape(p.id)}"]`)?.focus()} /> : <b>{p.text}</b>}
       </span>)}</div>
     </div>
   );

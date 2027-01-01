@@ -4,7 +4,7 @@ import { MACROS, type Automates, type Fill, type Node, type Point, type Track } 
 import type { Held, Of } from "./held.ts";
 import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import { fillsOf, type At } from "./fills.ts";
-import { asNumber, place, written } from "./units.ts";
+import { asNumber, inFull, place, written } from "./units.ts";
 
 /** A setting's name in a list: "Filter: Cutoff", or only "Level" for a track's own. `box`: what its box is called. */
 export const settingName = (own: boolean | undefined, box: string, setting: string) => (own ? setting : `${box}: ${setting}`);
@@ -156,7 +156,7 @@ export class Curves {
     if (!line || line.info !== info) {
       const points = this.#held.naming(curve, "point").sort(byTime).map(({ id, at, value, then }): Point => {
         const x = asNumber(info, value) ?? 0;
-        return { id, at, value: place(info, x), text: written(info, x, this.#names), then, ...((this.#waiting.has(id) || this.#waiting.has(curve)) && { waiting: true }) };
+        return { id, at, value: place(info, x), text: written(info, x, this.#names), opens: inFull(info, x, this.#names), then, ...((this.#waiting.has(id) || this.#waiting.has(curve)) && { waiting: true }) };
       });
       this.#lines.set(curve, (line = { info, points }));
     }

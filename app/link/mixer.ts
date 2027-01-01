@@ -66,7 +66,7 @@ export function mixerActs({ dawai, ask, change, tell, notice, say, window: { ges
     volume: (to) => dawai.ask("volume", { to }),
     clearSolo: () => void ask("unsolo", { all: true }).then((o) => tell(o, { name: "Solo", done: "cleared", doing: "clearing" })),
     sendLevel: (feed, value, called, exact) => void turn(feed, "level", value, called, exact),
-    unsent: () => { const s = sendScale(); return s ? { value: 0, text: written(s, -Infinity), read: reader(s), round: roundOf(s) } : { value: 0, text: "off" }; },
+    unsent: () => { const s = sendScale(); return s ? { value: 0, text: written(s, -Infinity), read: reader(s, written(s, -Infinity)), round: roundOf(s) } : { value: 0, text: "off" }; },
     // The send is made once. A hand that moves on meanwhile only says where, and that's set when it's there: all one group, so
     // one undo. Making it anew at each move would cut its sound each time.
     sendNew: (track, to, at, called, exact) => {

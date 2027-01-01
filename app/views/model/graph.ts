@@ -13,14 +13,14 @@ export interface Setting { id?: string; name: string; value: number; live?: numb
 
 /** What typed words stand for on a setting: where its knob points then, and the value itself, which is kept as it was typed
  *  and not rounded as a turn is. `stands`: what stood in the field, for the unit of a bare number. */
-export type Reads = (text: string, stands: string) => { at: number; exact: number } | { wrong: string };
+export type Reads = ((text: string, stands: string) => { at: number; exact: number } | { wrong: string }) & { opens?: string }; // `opens`: the value with all its digits
 
 /** A control's `onType`, or nothing where there's nothing to type. */
-export const typing = (read: Reads | undefined, turn: (at: number, exact: number) => void) => read && ((text: string, stands: string) => {
+export const typing = (read: Reads | undefined, turn: (at: number, exact: number) => void) => read && Object.assign((text: string, stands: string) => {
   const is = read(text, stands);
   if ("wrong" in is) return is.wrong;
   turn(is.at, is.exact);
-});
+}, { opens: read.opens });
 
 /** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
  *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp" or "Moss turned it", when someone else turned it off.

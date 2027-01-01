@@ -4,6 +4,10 @@ import { useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type
 import { SeveralIn } from "./several.ts";
 import type { Person } from "./who.tsx";
 
+/** What's typed, and `stands`, what stood in the field. It returns what's wrong, if anything. `opens`: what the field starts
+ *  with, where `text` is rounded. */
+export type Typed = ((text: string, stands: string) => string | undefined | void) & { opens?: string };
+
 export interface Setting {
   name: string;
   value: number; // where it was left, 0 to 1
@@ -26,7 +30,7 @@ export interface Setting {
   back?: Back; // a hand, a ramp or a player moved it, and there's a way back. Only ever what's told: never worked out here
   onTurn: (value: number) => void; // while it moves
   onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
-  onType?: (text: string, stands: string) => string | undefined | void; // typed after Enter. `stands`: what stood in the field. Return what's wrong, if anything
+  onType?: Typed; // typed after Enter
 }
 
 /** The round value nearest to `at`, or with `way` the next one up (1) or down (-1). All from 0 to 1. */
