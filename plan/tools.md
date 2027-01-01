@@ -346,6 +346,7 @@ Anything else is refused.
 - **The reply to `play` says the bar it begins at.** While nothing plays, `look` says where `play` would begin, and that it's the person's play marker if the song stands elsewhere. Agents can't move the marker.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already does nothing, and the reply says so. **`stop` while nothing plays does nothing,** and the reply says that nothing was playing, and what ends something that still rings: turning down or switching off what makes it, which is heard at once. It says so each time, because nobody looks whether anything rings. Neither is a refusal.
 - **What `play` starts is heard, at once.** The reply says so. If no sound comes out, because dawai was started muted, there's no sound device or Volume is off, it says that instead. After a person's Pause an agent can start the music again, but only does if the person asks: the instructions for agents say so.
+- **`play` right after dawai has opened waits for the sound device,** for 3 seconds at most, if that's still being opened (#2146). Everybody else goes on meanwhile. If it isn't open by then, the refusal only says to try again in a moment. Any other reason why it can't play sends the person to the Mac's sound.
 - **If a person presses Play or Stop, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **A moved tempo is beside the song:** see [core.md](core.md#performing).

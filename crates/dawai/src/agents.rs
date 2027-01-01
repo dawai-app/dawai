@@ -186,6 +186,10 @@ impl tools::Dawai for OpenSong {
         self.no_sound()
     }
 
+    fn still_opens(&self) -> Option<tools::StillOpens> {
+        self.still_opens()
+    }
+
     fn volume(&self) -> Option<tools::Volume> {
         let now = link::Dawai::volume(self);
         Some(tools::Volume {

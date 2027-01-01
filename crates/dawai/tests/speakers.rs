@@ -1050,6 +1050,45 @@ fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
     assert_eq!(Moves::Steps.silent_because(), None);
 }
 
+/// An agent's `cue` waits for that first: see `opening.rs` in `tools`.
+#[test]
+fn only_a_device_that_cant_play_sends_the_person_to_the_macs_sound() {
+    let plays = |open: &mut OpenSong| {
+        let went = open.cue("play", vec![Act::Play { from: None }], Ask::agent(agent()));
+        went.map(|_| ()).map_err(|no| no.to_string())
+    };
+    let device = Pretend::with(1, RATE);
+    let (opens, hangs) = std::sync::mpsc::channel();
+    device.world().hangs = Some(hangs);
+    let slow = Speakers::open_within(device.clone(), LOUD, None, Duration::ZERO).unwrap();
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Speakers(slow));
+    let wait = tools::Dawai::still_opens(&open).expect("it's still being opened");
+    assert!(wait());
+    assert_eq!(
+        plays(&mut open).unwrap_err(),
+        "It can't play yet: the sound device is still being opened. Try again in a moment."
+    );
+    assert!(!open.stage().is_playing());
+    drop(opens);
+    until("it's open", || !wait());
+    assert!(tools::Dawai::still_opens(&open).is_none());
+    assert_eq!(plays(&mut open), Ok(()));
+    assert!(open.stage().is_playing());
+    // Closing it would wait half a second for a device that nobody asks any more.
+    std::mem::forget(open);
+
+    let refuses = Pretend::with(1, RATE);
+    refuses.world().refuses = Some("It's in use");
+    for device in [refuses, Pretend::default()] {
+        let mut open = OpenSong::new(test_song(1).unwrap(), speakers(&device, LOUD));
+        let no = plays(&mut open).unwrap_err();
+        assert!(
+            no.contains("Ask the person to look at the Mac's sound"),
+            "{no}"
+        );
+    }
+}
+
 /// Nothing looks at the song any more, but what plays goes on until dawai stops.
 #[test]
 fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
