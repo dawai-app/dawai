@@ -12,6 +12,7 @@
 - **Who has a setting:** swap a node for one with the same setting in another unit (`amount` is % on Multiply, dB on Drive), before a loop, in it and under a hand. Do it all twice (hand, undo, hand) and have a second person restart what runs.
 - **A made-up player in a test** gives what unchanged code would give, not a number that happens to fit the change.
 - **Keep:** compare each `Begins` in `src/keep/heard.rs` with what `plays` in `crates/translator` gives the engine: held notes start only where a pattern begins. When Keep writes a track it used to skip (`is_song`), see what else in those clips gets lost. When `has_ended` gets a new reason, check what asks `until_landed` alone.
+- **`Keep::moved` only names settings that somebody had and Keep wrote automation for.** A kept clip's own automation moves others too, and those aren't held for anyone. To see a keep go over a clip, its player must give other notes than what's written.
 - **The sessions never give a plan to the engine,** which refuses a whole one if a track's stretches aren't in order of `from` or a note's `at` is below 0. A change to the notes given needs a test with `Ready::new`.
 - **Prove a new stage action in `tests/sessions.rs`:** try it on `Stage::clone(&*self.stage)` with `self.dice.clone()`, so the sessions stay what they were, then play on until nothing waits (see `all_agents_stop_elsewhere`). In release, with `STAGE_SEED` and `STAGE_SESSIONS`.
 - **An item's `person` flag is false for a person's cancel of an agent's edit:** ask `who.is_person()` too.
