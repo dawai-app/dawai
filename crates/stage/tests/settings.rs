@@ -208,7 +208,7 @@ fn a_number_for_a_node_that_isnt_heard_yet_never_goes_to_the_one_that_is() {
             assert!(!stage.settings()[0].is_in_the_songs_unit);
         }
         // Letting go is an edit, and so is a typed value.
-        does(&mut stage, Step::set(node, "set.amount", 90.0));
+        let ninety = does(&mut stage, Step::set(node, "set.amount", 90.0));
         let (is, set) = amount(&stage);
         assert!(is == "multiply" || set.is_empty(), "{is} {set:?}");
         stage.play_to(SAMPLES + 100);
@@ -216,8 +216,12 @@ fn a_number_for_a_node_that_isnt_heard_yet_never_goes_to_the_one_that_is() {
         assert!(stage.turns(node, "amount", 80.0.into(), &hand()));
         stage.gives_up(node, "amount");
         // And nothing of it is left for the drive.
-        does(&mut stage, Step::set(node, "set.amount", 8.0));
-        stage.undo(swap.number, Ask::person(by("p1"))).unwrap();
+        let eight = does(&mut stage, Step::set(node, "set.amount", 8.0));
+        let undo = |stage: &mut Stage, n| stage.undo(n, Ask::person(by("p1")));
+        assert!(undo(&mut stage, swap.number).is_err(), "8 % would be 8 dB");
+        for number in [eight, ninety, swap.number] {
+            undo(&mut stage, number).unwrap();
+        }
         stage.play_to(2 * SAMPLES + 100);
         assert_eq!(list(&stage), []);
     }
