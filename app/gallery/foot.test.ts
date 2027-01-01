@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, pretend, type Its } from "./pretending.ts";
+import { fold, frames, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
@@ -81,10 +81,10 @@ test("the foot plays and stops what was last listened to, with its waveform and 
   await wave(page, 1, -2);
   assert.equal(await foot(page).locator("b").innerText(), "Tone");
   assert.equal(await drawn(page), 0);
-  // An effect leaves it as it was, and so do a category and a search.
+  // An effect leaves it as it was, and so do a folded heading and a search.
   await press(page, "Echo");
   assert.equal(await foot(page).locator("b").innerText(), "Tone");
-  await panel(page).getByRole("radio", { name: "Effects", exact: true }).click();
+  await fold(page, "Instruments");
   await push(page, "Preview Tone");
   assert.equal(await panel(page).getByRole("status").getByText("Tone: Playing").count(), 1, "read aloud, also with no row for it");
   await frames(page);

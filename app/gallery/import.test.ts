@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { frames, pretend, says, type Its } from "./pretending.ts";
+import { frames, half, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
@@ -75,7 +75,7 @@ test("30 files: the first goes on the empty track, all are one group and one not
   // Before the notice has had its ten seconds.
   await page.locator(".notice").getByRole("button", { name: "Undo" }).click();
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "undo"));
-  await panel(page).locator(".day", { hasText: "This song" }).waitFor({ state: "detached" });
+  await panel(page).getByText("No samples in this song yet.").waitFor();
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -102,6 +102,7 @@ test("Import… brings it into the song from the keyboard, and a folder can't co
     mkdirSync(join(dir, "a folder"));
     const { page, faults } = await gallery.open("view=Song&pretend=");
     await page.getByRole("button", { name: "Browser", exact: true }).click();
+    await half(page, "Files").click();
     const chooser = page.waitForEvent("filechooser");
     await panel(page).getByRole("button", { name: "Import…" }).press("Enter");
     await (await chooser).setFiles(join(dir, "made up.wav"));

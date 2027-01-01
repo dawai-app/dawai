@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { type Its, answered, says } from "./pretending.ts";
+import { type Its, answered, fold, says } from "./pretending.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
@@ -207,9 +207,9 @@ test("the outline round a track in Clips stays round what's seen of its column",
   await name(2).press("Enter");
   await page.locator(".clips.gave").waitFor();
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  // Effects alone, so that the row is in sight without scrolling: in a window this low, rows that have scrolled under the
+  // Instruments folded away, so that the row is in sight without scrolling: in a window this low, rows that have scrolled under the
   // words at the top can't be read, whatever is held.
-  await panel(page).getByRole("radio", { name: "Effects", exact: true }).click();
+  await fold(page, "Instruments");
   const row = await rowOf(page, "effect");
   await row.waitFor();
   await settled(page);

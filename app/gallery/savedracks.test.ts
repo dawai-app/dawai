@@ -5,15 +5,15 @@ import type { Locator, Page } from "playwright";
 import { racked } from "../link/songs.ts";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
-import { answered, pretend, says, type Its } from "./pretending.ts";
+import { answered, fold, half, heading, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery(), ids = racked();
 const row = (page: Page, saved: number) => page.locator(`#sound-rack-${saved}`);
-const racksTab = (page: Page) => page.locator(".sounds").getByRole("radio", { name: "Racks", exact: true });
 /** It may be shut, as in a window that someone has used. */
 const showBrowser = async (page: Page) => { if (!(await page.locator(".sounds").count())) await page.getByRole("button", { name: "Browser", exact: true }).click(); };
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is));
-const headings = (page: Page) => page.locator(".sounds .list > .day").allInnerTexts();
+/** The racks alone, with what's above them folded away. */
+const racksAlone = async (page: Page) => { await fold(page, "Instruments", "Effects"); await row(page, 3).waitFor(); };
 
 test("Save to browser in a rack's menu says what was saved, and Show it opens the browser there", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=savedracks");
@@ -26,34 +26,35 @@ test("Save to browser in a rack's menu says what was saved, and Show it opens th
   await page.locator(".notice").getByRole("button", { name: "Show it" }).click();
   await row(page, 10).waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "sound-rack-10");
-  assert.equal(await racksTab(page).getAttribute("aria-checked"), "true");
+  assert.equal(await half(page, "Devices").getAttribute("aria-checked"), "true");
+  assert.equal(await heading(page, "Racks").getAttribute("aria-expanded"), "true");
   assert.equal(await row(page, 10).locator("[data-chosen]").count(), 1);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
-test("under Racks each is under its kind, by name, and a search finds one by what's inside", async () => {
+test("under Racks they stand by kind and name, and a search finds one by what's inside", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=savedracks");
   await showBrowser(page);
-  await racksTab(page).click();
-  await row(page, 3).waitFor();
-  // Under Effects, where Add would put one is said too.
-  assert.deepEqual((await headings(page)).map((h) => h.split("\n")[0]), ["Instruments", "Effects", "Can’t be used"]);
+  await racksAlone(page);
+  // Instruments first, then effects, each by name, and those that can't be used last.
+  const ids = await page.locator(".sounds li[id^='sound-rack-']").evaluateAll((all) => all.map((e) => Number(e.id.slice("sound-rack-".length))));
+  assert.deepEqual(ids.slice(-2).sort(), [8, 9]);
   assert.match(await row(page, 4).innerText(), /Wide echo\s*Delay, Width.*by Moss/s);
   assert.match(await row(page, 8).innerText(), /Needs a newer dawai/);
   assert.match(await row(page, 9).innerText(), /Can’t be read/);
   assert.deepEqual(await problems(page), []);
-  await page.getByRole("searchbox", { name: "Search sounds" }).fill("lfo");
+  await page.getByRole("searchbox", { name: "Search everything" }).fill("lfo");
   await row(page, 5).filter({ hasText: "Effect rack · LFO, Speed" }).waitFor();
   assert.equal(await row(page, 3).count(), 0);
   // Who saved it stands under the name in a search too, not under the icon.
-  await page.getByRole("searchbox", { name: "Search sounds" }).fill("wide");
+  await page.getByRole("searchbox", { name: "Search everything" }).fill("wide");
   const left = async (what: string) => (await row(page, 4).locator(what).boundingBox())!.x;
   await row(page, 4).filter({ hasText: "Effect rack" }).waitFor();
   assert.equal(await left(".by"), await left(".name"));
-  await page.getByRole("searchbox", { name: "Search sounds" }).fill("");
+  await page.getByRole("searchbox", { name: "Search everything" }).fill("");
   await pretend(page, (p) => p.racksSaved([]));
-  await page.getByRole("heading", { name: "Right-click a rack to save it here." }).waitFor();
+  await page.locator(".sounds").getByText("Right-click a rack to save it here.").waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
@@ -61,15 +62,15 @@ test("under Racks each is under its kind, by name, and a search finds one by wha
 test("while dawai doesn't show saved racks, the browser has no Racks", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   await showBrowser(page);
-  await page.locator(".sounds").getByRole("radio", { name: "Effects", exact: true }).waitFor();
-  assert.equal(await racksTab(page).count(), 0);
+  await heading(page, "Effects").waitFor();
+  assert.equal(await heading(page, "Racks").count(), 0);
   assert.deepEqual(faults, []);
 });
 
 test("Remove takes it out at once, and Undo in the notice puts it back", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend=savedracks");
   await showBrowser(page);
-  await racksTab(page).click();
+  await racksAlone(page);
   await row(page, 4).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove" }).click();
   await says(page, "Removed Wide echo from the browser.");
@@ -95,8 +96,7 @@ const brought = (page: Page) => page.evaluate(() => (window as unknown as Its).p
 const openRacks = async (view: string) => {
   const opened = await gallery.open(`view=${view}&pretend=savedracks`), { page } = opened;
   await showBrowser(page);
-  await racksTab(page).click();
-  await row(page, 3).waitFor();
+  await racksAlone(page);
   return opened;
 };
 /** Chooses the row and presses a button on it. */
@@ -253,7 +253,7 @@ test("Rename in the row's menu: a taken name is refused under the row, and a fre
 test("Replace in the notice puts the new one in the old one's place, and Undo gives both back their names", async () => {
   const { page, faults } = await gallery.open(`view=Sound&pretend=savedracks`);
   await showBrowser(page);
-  await racksTab(page).click();
+  await fold(page, "Instruments", "Effects");
   await page.locator(`section[data-rack][data-box-id="${ids.growl}"] .rack-name`).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Save to browser" }).click();
   await says(page, "Growl was there already.");
