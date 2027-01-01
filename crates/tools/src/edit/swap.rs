@@ -3,16 +3,97 @@
 use super::add::{Role, all_that_are, fill, kind_of, ready_sound, role, settings, within};
 use super::remove::what_moved_it;
 use super::step::{Fields, maybe, needed, only, with_article};
-use super::{Making, from_draft, saved};
-use crate::Refusal;
+use super::{Found, Making, from_draft, saved};
 use crate::about::{capital, few, info, kind_name, listed, track_of};
 use crate::find::folders::in_quotes;
 use crate::look::values::Reading;
 use crate::names::Thing;
 use crate::places::{Rows, plain};
+use crate::slow::{self, Waits};
+use crate::{Call, Refusal};
 use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value, Went};
-use stage::levels;
+use stage::levels::{self, Measured, Measuring};
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+/// How long an agent waits at most until the old sound is measured.
+const MEASURES: Duration = Duration::from_secs(10);
+
+/// A swap of a track's instrument whose effects don't tell how much they take away.
+pub(crate) struct ToMeasure {
+    pub step: usize,
+    track: Id,
+    /// What the steps before it came to.
+    before: Vec<Step>,
+    of: Vec<Id>,
+}
+
+/// What came of that.
+pub(crate) struct OldMeasured {
+    step: usize,
+    its: Measured,
+}
+
+impl OldMeasured {
+    pub fn new(step: usize, its: Measured) -> OldMeasured {
+        OldMeasured { step, its }
+    }
+}
+
+/// Everything that was measured for this step, the last one at the end.
+fn measured<'a>(making: &Making<'a>) -> impl DoubleEndedIterator<Item = &'a Measured> {
+    let (found, step): (&'a [Found], usize) = (making.found, making.step);
+    found.iter().filter_map(move |one| match one {
+        Found::Old(one) if one.step == step => Some(&one.its),
+        _ => None,
+    })
+}
+
+/// What has to be measured before this step. In a try nothing is: there it's [a guess](levels::Old::is_a_guess). What's written
+/// wrong is left to the step itself.
+pub fn wants(making: &Making, fields: &Fields) -> Option<ToMeasure> {
+    if making.is_tried || saved::is_given(fields, "saved") {
+        return None;
+    }
+    let named = maybe(fields, "swap").ok()??;
+    let Thing { id: track, part } = making.reading().names.find(named).ok()?;
+    if part.is_some() || track.kind() != Kind::Track {
+        return None;
+    }
+    let of = levels::untold(making.records(), track);
+    // If somebody changed those effects meanwhile, it's measured once more.
+    let is_known = measured(making).any(|its| its.of == of) || measured(making).count() > 1;
+    (!of.is_empty() && !is_known).then(|| ToMeasure {
+        step: making.step,
+        track,
+        before: making.draft.steps().to_vec(),
+        of,
+    })
+}
+
+pub(crate) fn measures(call: &mut Call, found: Vec<Found>, wanted: ToMeasure) -> Waits {
+    let ToMeasure {
+        step,
+        track,
+        before,
+        of,
+    } = wanted;
+    let until = Instant::now() + MEASURES;
+    let measuring = call.dawai.measures_old(track, &before, until);
+    // Nobody tells this one anything, so it isn't measured.
+    let measuring = measuring.unwrap_or_else(|| Measuring::new(of, until).1);
+    slow::measures(found, step, measuring)
+}
+
+/// The sentence for when how loud the old one was is only a guess.
+fn may_be_quieter(old: &levels::Old, name: &str) -> String {
+    match old.is_a_guess() {
+        true => format!(
+            ". How much the effects in the old box took away couldn't be measured, so {name} may be quieter than it was"
+        ),
+        false => String::new(),
+    }
+}
 
 const SWAP: &str = "Use {\"swap\": \"bass/filter\", \"is\": \"stutter\"}";
 
@@ -506,7 +587,7 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         (on, Before::of(&reading, track))
     };
     // It's asked while the old one is still there.
-    let old = levels::Old::of(draft.records(), track);
+    let old = levels::Old::of(draft.records(), track, measured(draft).next_back());
     let (_, went): (_, Went) = from_draft(draft, |draft| {
         draft.replace_sound(track, |draft| draft.put_sound(sound, track))
     })?;
@@ -524,6 +605,7 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
             ". It comes {lowered} dB lower than by itself, as the old one was turned down"
         ));
     }
+    says.push_str(&may_be_quieter(&old, &sound.name));
     let rows = Rows::of_track(reading.song, track).said();
     if !rows.is_empty() {
         says.push_str(&format!(". Its notes have names: {}", few(&rows)));
@@ -629,7 +711,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         (swap, on, inside, Before::of(&reading, track))
     };
     // It's asked while the old one is still there.
-    let old = levels::Old::of(draft.records(), track);
+    let old = levels::Old::of(draft.records(), track, measured(draft).next_back());
     let swapped = from_draft(draft, |draft| draft.swap_instrument(swap))?;
     let node = swapped.added.node;
     if let Some(set) = fields.get("set").filter(|set| !set.is_null()) {
@@ -658,6 +740,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     says.push_str(&before.gone(&reading, went));
     if !low.is_empty() {
         says.push_str(&format!(". It begins low: {}", few(&low)));
+        says.push_str(&may_be_quieter(&old, &reading.names.name(node)));
     }
     Ok(says)
 }

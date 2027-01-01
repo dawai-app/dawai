@@ -5,8 +5,9 @@
 //! music and everyone's edits go on. Then the tool runs again from the start, with what was found. Whichever run needs
 //! nothing more is the one that changes the song, so everything is checked afresh.
 use crate::again::Leaves;
-use crate::edit::{Found, not_done};
+use crate::edit::{Found, OldMeasured, not_done};
 use crate::{Call, Listens, Refusal, Sound, ToHear};
+use stage::levels::Measuring;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
@@ -29,6 +30,8 @@ pub(crate) struct Waits {
     told: Receiver<Result<Found, Refusal>>,
     /// What was found before.
     found: Vec<Found>,
+    /// Or how loud an old sound was, for this step. It has a time of its own, and nothing is refused for it.
+    measures: Option<(usize, Measuring)>,
     /// What to say if it takes too long.
     busy: Refusal,
     /// Once this is gone, nobody wants it any more.
@@ -120,11 +123,21 @@ pub(crate) fn try_players(
     Ok(waits)
 }
 
+/// The same with what the effects in an old sound take away, which is being measured already.
+pub(crate) fn measures(found: Vec<Found>, step: usize, measuring: Measuring) -> Waits {
+    let (_, waits) = waits(found, Refusal::new("dawai was busy", "Try again"));
+    Waits {
+        measures: Some((step, measuring)),
+        ..waits
+    }
+}
+
 fn waits(found: Vec<Found>, busy: Refusal) -> (Sender<Result<Found, Refusal>>, Waits) {
     let (tell, told) = channel();
     let waits = Waits {
         told,
         found,
+        measures: None,
         busy,
         _wanted: Arc::new(()),
     };
@@ -154,6 +167,15 @@ impl Waits {
         until: Instant,
         goes_on: &impl Fn() -> Result<(), Refusal>,
     ) -> Result<Found, Refusal> {
+        if let Some((step, measuring)) = &self.measures {
+            loop {
+                let measured = measuring.waits(LOOKS);
+                goes_on()?;
+                if let Some(measured) = measured {
+                    return Ok(Found::Old(OldMeasured::new(*step, measured)));
+                }
+            }
+        }
         loop {
             let left = until.saturating_duration_since(Instant::now());
             let told = self.told.recv_timeout(left.min(LOOKS));
@@ -185,6 +207,7 @@ mod tests {
         let waits = || Waits {
             told,
             found: vec![],
+            measures: None,
             busy: no("dawai was busy"),
             _wanted: Arc::new(()),
         };

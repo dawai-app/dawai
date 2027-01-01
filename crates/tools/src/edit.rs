@@ -39,6 +39,7 @@ use stage::{Ask, Refused, When};
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
+pub(crate) use swap::OldMeasured;
 use time::BarBeat;
 
 mod act;
@@ -84,6 +85,7 @@ pub(crate) enum Found {
     Recorded(record::Recorded),
     Files(files::Files),
     Rack(saved::Brought),
+    Old(swap::OldMeasured),
     Tried(players::Tried),
 }
 
@@ -93,6 +95,7 @@ pub(crate) enum Wanted {
     Recording(record::ToRecord),
     Files(files::ToRead),
     Rack(saved::ToBring),
+    Old(swap::ToMeasure),
 }
 
 impl Wanted {
@@ -103,6 +106,7 @@ impl Wanted {
             Wanted::Recording(asked) => asked.step,
             Wanted::Files(wanted) => wanted.step,
             Wanted::Rack(wanted) => wanted.step,
+            Wanted::Old(wanted) => wanted.step,
         }
     }
 }
@@ -111,7 +115,7 @@ impl Found {
     fn recorded(&self) -> Option<&record::Recorded> {
         match self {
             Found::Recorded(one) => Some(one),
-            Found::Hits(_) | Found::Files(_) | Found::Rack(_) | Found::Tried(_) => None,
+            _ => None,
         }
     }
 
@@ -125,7 +129,7 @@ impl Found {
     /// The recordings that come in with it.
     fn new(&self) -> Vec<&BroughtIn> {
         match self {
-            Found::Hits(_) | Found::Tried(_) => vec![],
+            Found::Hits(_) | Found::Tried(_) | Found::Old(_) => vec![],
             Found::Recorded(one) => vec![&one.new],
             Found::Files(files) => files.all().map(|one| &one.new).collect(),
             Found::Rack(one) => one.new().collect(),
@@ -330,6 +334,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
                 Wanted::Recording(asked) => record::record(call, found, asked, all, &ask),
                 Wanted::Files(wanted) => files::bring_in(call, found, wanted, &steps, &ask),
                 Wanted::Rack(wanted) => saved::bring_in(call, found, wanted, all, &ask),
+                Wanted::Old(wanted) => Ok(swap::measures(call, found, wanted)),
             };
             return Ok(Turn::Waits(waits?));
         }
@@ -475,6 +480,7 @@ fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
         Found::Recorded(one) => format!("{} was being recorded", one.name),
         Found::Files(files) => files.meanwhile(),
         Found::Rack(one) => format!("{} was being copied", crate::saved::called(&one.name)),
+        Found::Old(_) => "the old sound was being measured".into(),
         Found::Tried(one) => format!("the code of {} was being tried", one.name),
     };
     let wrong = format!("Bar {bar} went by while {what}");

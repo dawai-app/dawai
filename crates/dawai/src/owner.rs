@@ -267,6 +267,7 @@ fn keep(
         news |= song.writes_what_is_recorded();
         news |= song.looks_how_busy(Instant::now());
         news |= song.looks_what_failed();
+        news |= windows.does_what_was_measured(song);
         if looked_who.elapsed() >= LOOKS {
             looked_who = Instant::now();
             news |= song.looks_who_is_here(looked_who);

@@ -7,6 +7,7 @@ use crate::steps::{self, MadeUp, Wrong};
 use serde_json::Value as Json;
 use song::saving::Sound;
 use song::{Id, Outcome, Refusal, Song, SongDraft, Step, Who};
+use stage::levels::Measured;
 
 pub struct Edit {
     pub steps: Vec<Step>,
@@ -82,18 +83,20 @@ fn begin<'a>(song: &'a mut Song, group: InGroup) -> Result<SongDraft<'a>, Refusa
     }
 }
 
-/// `brought`: the file or the saved rack that this window has just brought. `ready`: the sounds that have files.
+/// `brought`: the file or the saved rack that this window has just brought. `measured`: see
+/// [`Doing::measured`]. `ready`: the sounds that have files.
 pub fn put_together(
     song: &mut Song,
     steps: Vec<Json>,
     group: InGroup,
     brought: Option<Brought>,
+    measured: Option<Measured>,
     ready: &[Sound],
 ) -> Result<Edit, Not> {
     let new = steps::new_names(&steps)?.into_iter();
     let new: MadeUp = new.map(|(name, kind)| (name, song.new_id(kind))).collect();
     if steps.iter().any(|step| step.get("do").is_some()) {
-        return with_actions(song, steps, new, group, brought, ready);
+        return with_actions(song, steps, new, group, brought, measured, ready);
     }
     let steps = steps.into_iter().map(|step| steps::read_step(step, &new));
     let steps = steps.collect::<Result<Vec<_>, _>>()?;
@@ -125,6 +128,7 @@ fn with_actions(
     mut new: MadeUp,
     group: InGroup,
     brought: Option<Brought>,
+    measured: Option<Measured>,
     ready: &[Sound],
 ) -> Result<Edit, Not> {
     let (mut of, mut refused, mut not_here) = (vec![], None, None);
@@ -146,6 +150,7 @@ fn with_actions(
             shaped: 0,
             brought,
             uses_file: false,
+            measured,
             ready,
         };
         for (n, step) in steps.into_iter().enumerate() {

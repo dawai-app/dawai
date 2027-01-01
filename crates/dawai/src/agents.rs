@@ -262,6 +262,15 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(move |is_wanted| comes.for_an_agent(is_wanted)))
     }
 
+    fn measures_old(
+        &mut self,
+        track: Id,
+        before: &[Step],
+        until: std::time::Instant,
+    ) -> Option<stage::levels::Measuring> {
+        self.measures_old(track, before, until)
+    }
+
     fn saves_rack(&self, rack: Id, name: &str) -> Result<tools::SavesRack, tools::Refusal> {
         self.saves_rack(rack, name)
     }

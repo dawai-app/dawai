@@ -14,6 +14,7 @@ use song::{
     Recording, Song, SongDraft, Step, Who, Why,
 };
 use stage::{Ask, levels};
+use std::time::{Duration, Instant};
 use time::Ticks;
 
 #[path = "../../link/tests/common/window.rs"]
@@ -49,9 +50,20 @@ fn gives(open: &mut OpenSong, of: Of, to: Option<Id>) -> (Id, u64) {
     })
 }
 
+/// What the effects in the old sound's box take away, however slow this computer is. Nothing if that needn't be measured.
+fn measures(open: &mut OpenSong, track: Id) -> Option<levels::Measured> {
+    let most = Duration::from_secs(600);
+    let measuring = link::Dawai::measures_old(open, track, Instant::now() + most)?;
+    let measured = measuring.waits(most).unwrap();
+    assert!(measured.by.is_some(), "it was measured");
+    Some(measured)
+}
+
 /// In place of the sound that's on the track.
 fn uses(open: &mut OpenSong, of: Of, track: Id) -> u64 {
-    let used = |draft: &mut SongDraft| use_sound(draft, ready_sounds(), of, track).ok();
+    let measured = measures(open, track);
+    let measured = measured.as_ref();
+    let used = |draft: &mut SongDraft| use_sound(draft, ready_sounds(), of, track, measured).ok();
     let (used, number) = does(open, used);
     assert_eq!(used, Some(track));
     number
@@ -353,12 +365,13 @@ fn a_sound_takes_the_place_of_another_and_the_effects_stay() {
     }
     for (of, to) in [("echo", track), ("saw", Id::MAIN)] {
         let before = open.stage().song().records().clone();
-        let why = |draft: &mut SongDraft| match use_sound(draft, ready_sounds(), Of::Sound(of), to)
-        {
-            Err(NotAdded::Here(not)) => not.why,
-            Err(NotAdded::Song(no)) => no.why,
-            _ => panic!("it isn't refused"),
-        };
+        let why =
+            |draft: &mut SongDraft| match use_sound(draft, ready_sounds(), Of::Sound(of), to, None)
+            {
+                Err(NotAdded::Here(not)) => not.why,
+                Err(NotAdded::Song(no)) => no.why,
+                _ => panic!("it isn't refused"),
+            };
         assert_eq!(does(&mut open, why).0, Why::NotAllowed);
         assert!(*open.stage().song().records() == before);
     }
@@ -1942,5 +1955,138 @@ fn one_lifted_by_a_control_in_its_rack_that_is_off_still_counts() {
         let (now, _) = loud_and_peak(&mut open, track, pitch);
         println!("{new} for a lifted saw: {:+.1} LU", now - was);
         assert!((now - was).abs() <= 3.0, "{new}: {was}, then {now}");
+    }
+}
+
+/// A track with this source at -15 dB, and this effect after it in its box.
+fn behind(open: &mut OpenSong, old: &str, is: &str, set: &[(&str, f64)]) -> (Id, Id) {
+    let (track, node) = added_by_hand(open, old);
+    let around = the(open, track, "notes");
+    does(open, |draft| {
+        draft.step(Step::set(node, "set.level", -15.0)).unwrap();
+        let effect = link::add_node(draft, is, Where::In(around)).ok().unwrap();
+        for (name, to) in set {
+            let field = format!("set.{name}");
+            draft.step(Step::set(effect, field, *to)).unwrap();
+        }
+    });
+    (track, node)
+}
+
+/// Eight bars of this note, over and over.
+fn plays_on(open: &mut OpenSong, track: Id, pitch: i64) {
+    let notes = (0..32).map(|n| NewNote {
+        at: Ticks(n * 960),
+        pitch,
+        len: Ticks(480),
+        vel: 127,
+    });
+    let clip = NewClip {
+        name: "Line".into(),
+        repeats: Ticks(32 * 960),
+        from: Ticks(0),
+        notes: notes.collect(),
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(Ticks(32 * 960)),
+        },
+    };
+    does(open, |draft| draft.put_clip(clip).unwrap());
+}
+
+/// No setting of a Filter says how much it takes away, so it's measured, with the notes that the track plays. Before, the new
+/// one was up to 26 LU louder in these.
+#[test]
+fn a_new_one_is_no_louder_than_what_a_filter_let_out() {
+    let filter = |cutoff| [("cutoff", cutoff)];
+    for (old, cutoff, pitch) in [
+        ("saw", 60.0, 60),
+        ("saw", 1000.0, 60),
+        ("noise", 400.0, 60),
+        ("saw", 200.0, 84),
+    ] {
+        for new in ["saw", "pluck", "snare"] {
+            let mut open = empty();
+            let (track, _) = behind(&mut open, old, "filter", &filter(cutoff));
+            if pitch != 60 {
+                plays_on(&mut open, track, pitch);
+            }
+            let before = open.stage().song().records().clone();
+            let (was, _) = loud_and_peak(&mut open, track, pitch);
+            let number = uses(&mut open, Of::Sound(new), track);
+            let its = if new == "snare" { 38 } else { pitch };
+            let (now, _) = loud_and_peak(&mut open, track, its);
+            let case = format!("{new} for {old} at {cutoff} Hz, note {pitch}");
+            println!("{case}: {:+.1} LU", now - was);
+            assert!(now <= was + 3.0, "{case}: {was}, then {now}");
+            assert!(now > -65.0, "{case}: it's as good as silent");
+            open.undo(number, ask()).unwrap();
+            assert!(*open.stage().song().records() == before, "one undo");
+        }
+    }
+}
+
+/// There's no Filter any more on the way back, and it still ends as loud as it began.
+#[test]
+fn there_and_back_from_behind_a_filter_ends_as_loud() {
+    let mut open = empty();
+    let (track, _) = behind(&mut open, "saw", "filter", &[("cutoff", 60.0)]);
+    let (was, _) = loud_and_peak(&mut open, track, 60);
+    for id in ["pluck", "saw", "tone", "saw"] {
+        uses(&mut open, Of::Sound(id), track);
+        let (now, _) = loud_and_peak(&mut open, track, 60);
+        println!("{id}: {:+.1} LU", now - was);
+        assert!((now - was).abs() <= 3.0, "{id}: {was}, then {now}");
+    }
+}
+
+/// When nobody could measure it, it's rather too quiet. But a source beside it that goes through no such effect counts as it is.
+#[test]
+fn what_wasnt_measured_counts_only_for_what_goes_through_it() {
+    for (beside, level) in [(false, -27.0), (true, levels::instead("saw"))] {
+        let mut open = empty();
+        let (track, _) = behind(&mut open, "saw", "filter", &[("cutoff", 60.0)]);
+        if beside {
+            let tone = |draft: &mut SongDraft| {
+                let node = link::add_node(draft, "tone", Where::In(track))
+                    .ok()
+                    .unwrap();
+                draft.step(Step::set(node, "set.level", -10.0)).unwrap();
+            };
+            does(&mut open, tone);
+        }
+        let used = |draft: &mut SongDraft| {
+            use_sound(draft, ready_sounds(), Of::Sound("saw"), track, None).is_ok()
+        };
+        assert!(does(&mut open, used).0);
+        assert_eq!(setting_of_level(&open, the(&open, track, "saw")), level);
+    }
+}
+
+/// Nothing is measured where the settings tell it all, or for a ready-made sound as it came. Once its Filter is moved it is.
+#[test]
+fn only_what_the_settings_dont_tell_is_measured() {
+    let mut open = empty();
+    for (is, set) in [("level", ("level", -30.0)), ("drive", ("amount", 3.0))] {
+        let (track, _) = behind(&mut open, "saw", is, &[set]);
+        assert_eq!(measures(&mut open, track), None, "{is}");
+    }
+    for id in makes_sound()
+        .map(|sound| sound.id)
+        .chain(["snare", "clap", "hats"])
+    {
+        let (track, _) = gives(&mut open, Of::Sound(id), None);
+        assert_eq!(measures(&mut open, track), None, "{id}");
+        if ["snare", "clap", "hats"].contains(&id) {
+            let filter = the(&open, track, "filter");
+            turns(&mut open, filter, "set.cutoff", 300.0.into());
+            assert_eq!(
+                levels::untold(open.stage().song().records(), track),
+                [filter]
+            );
+        }
     }
 }

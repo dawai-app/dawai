@@ -8,6 +8,7 @@ use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
+use stage::levels::{Measuring, Tells};
 use stage::{Ask, Stage, Things, When};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -3471,4 +3472,79 @@ fn where_cables_have_settings_is_told_once_each_time_it_changes_while_the_song_s
     desk.does(|dawai| dawai.swings.clear());
     desk.sounds(&[]);
     assert_eq!(places.hears("place")["swings"], json!({}));
+}
+
+/// A track with a Saw, and the edit that puts a Tone in its place.
+fn uses_a_tone(desk: &Desk) -> (Id, Value) {
+    let track = desk.does(|dawai| {
+        let mut made = None;
+        link::Dawai::draft(dawai, &mut |song| {
+            let mut draft = song.draft();
+            let track = link::add_sound(&mut draft, &[], link::Of::Sound("saw"), None).ok();
+            made = Some((track.unwrap(), draft.done().0));
+        });
+        let (track, steps) = made.unwrap();
+        let by = By::new(&Who::new("p1"), 0, 1);
+        dawai.stage.edit(steps, Ask::person(by)).unwrap();
+        track
+    });
+    let step =
+        json!({"do": "add_sound", "sound": "tone", "to": track.to_string(), "instead": true});
+    (track, json!({"is": "edit", "steps": [step]}))
+}
+
+fn measures(desk: &Desk) -> Tells {
+    let until = Instant::now() + Duration::from_secs(600);
+    let (tells, measuring) = Measuring::new(vec![], until);
+    desk.does(|dawai| dawai.measures.push(measuring));
+    tells
+}
+
+/// Its answer comes once the old sound is measured, and nothing else waits for that.
+#[test]
+fn a_sound_in_the_place_of_another_waits_until_that_is_measured() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let (track, edit) = uses_a_tone(&desk);
+    let tells = measures(&desk);
+    let newest =
+        |desk: &Desk| desk.does(|dawai| dawai.stage.song().since(0).next_back().unwrap().number);
+    let first = newest(&desk);
+    let ask = window.asks(edit);
+    let play = window.asks(json!({"is": "jump", "at": 4}));
+    let before = window.until(play);
+    assert!(before.iter().all(|one| one["ask"] != ask), "{before:?}");
+    assert_eq!(newest(&desk), first);
+    tells.tell(Some(5.0));
+    desk.does(|_| ()); // it looks after each thing it does
+    let all = window.until(ask);
+    assert_ne!(all.last().unwrap()["is"], "refused", "{all:?}");
+    assert_eq!(newest(&desk), first + 1);
+    let has_tone = desk.does(move |dawai| {
+        let song = dawai.stage.song().records();
+        song.of(Kind::Node).any(|(id, node)| {
+            song.track_of(id) == Some(track) && node.get("is") == Some(&"tone".into())
+        })
+    });
+    assert!(has_tone);
+}
+
+/// An undo that's pressed meanwhile comes after it, and doesn't wait either.
+#[test]
+fn an_undo_while_its_measured_comes_after_it() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let (_, edit) = uses_a_tone(&desk);
+    let tells = measures(&desk);
+    let before = desk.does(|dawai| dawai.stage.song().records().clone());
+    let first = desk.does(|dawai| dawai.stage.song().since(0).next_back().unwrap().number);
+    let ask = window.asks(edit);
+    let undo = window.asks(json!({"is": "undo", "number": first + 1}));
+    window.until(ask);
+    let undone = window.until(undo);
+    assert_ne!(undone.last().unwrap()["is"], "refused", "{undone:?}");
+    assert!(desk.does(move |dawai| *dawai.stage.song().records() == before));
+    assert!(!tells.goes_on(), "nobody wants it any more");
 }
