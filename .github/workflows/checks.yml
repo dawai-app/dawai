@@ -108,15 +108,21 @@ jobs:
             ~/.cargo/registry
             ~/.cache/ms-playwright
             target
-          key: built-${{ runner.arch }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', 'app/package-lock.json') }}
-          restore-keys: built-${{ runner.arch }}-
+          key: outside-${{ runner.arch }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', 'app/package-lock.json') }}
+          # Without one for these very files, the newest there is. The last is from before only the outside was kept.
+          restore-keys: |
+            outside-${{ runner.arch }}-
+            built-${{ runner.arch }}-
       # So that building counts as the first build that it is.
       - run: rm -rf target/built target/failed
         if: steps.what.outputs.todo == 'everything'
       - run: .aaw/setup.sh
         if: steps.what.outputs.todo == 'everything'
-      # The browser that the app's checks open.
-      - run: '[ "$LEVEL" = first-build ] || npx playwright install --with-deps chromium'
+      # The browser that the screen tests open. `rest` opens none, and only gets it to keep it: without what it needs to run.
+      - run: |
+          needs=--with-deps
+          if [ "$PART" = rest ]; then needs=; fi
+          [ "$LEVEL" = first-build ] || npx playwright install $needs chromium
         if: steps.what.outputs.todo == 'everything'
         working-directory: app
       # Never with an `if`: GitHub counts what's skipped as passed. Whatever this doesn't know, it fails.
@@ -151,6 +157,16 @@ jobs:
               exit 1 ;;
           esac
           echo "$PART=passed" >> "$GITHUB_OUTPUT"
+      # What's ours goes first: it's built anew each time, and it was 19 of 20 GB, which took both parts a minute and a half to get.
+      - id: ours
+        if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && matrix.part == 'rest' && steps.kept.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          ours="$(cargo metadata --no-deps --offline --format-version 1 | jq -r '.packages[] | "-p", .name')"
+          cargo clean $ours
+          cargo clean --release $ours
+          rm -rf target/debug/incremental target/release/incremental
+          du -sh target
       # Only main keeps anything, and every branch reads it. Only from `rest`: the screens' part builds nothing. GitHub has
       # room for 10 GB, and throws out the oldest.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

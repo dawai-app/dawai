@@ -18,6 +18,7 @@ const ICONS = {
   instrument: <path d="M2.5 3h11v10h-11zM6.2 3v6M9.8 3v6" />,
   effect: <path d="M2.5 5h11v6h-11z" />,
   folder: <path d="M2 3.8h4l1.5 1.7H14v6.7H2z" />,
+  song: <><path d="M6 12V3.5L13 2v8.5" /><circle cx="4.5" cy="12" r="1.5" /><circle cx="11.5" cy="10.5" r="1.5" /></>,
   sample: <path d="M2 8h1.5M5 5v6M7.5 3v10M10 6v4M12.5 7v2" />,
   rack: <><path d="M2.5 3h11v10h-11zM2.5 6.5h11" /><path d="M5 9.8h1M7.5 9.8h1M10 9.8h1" /></>,
   down: <path d="M4 6l4 4 4-4" />,

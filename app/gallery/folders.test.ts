@@ -4,25 +4,24 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
 import { problems } from "../look/check-screen.ts";
-import { answered, pretend, says, type Its } from "./pretending.ts";
+import { answered, half, pretend, says, type Its } from "./pretending.ts";
 import type { PickedFolder } from "../link/messages.ts";
 
 const gallery = theGallery();
 const panel = (page: Page) => page.getByRole("complementary", { name: "Browser" });
-const category = (page: Page, name: string) => panel(page).getByRole("radiogroup", { name: "Show" }).getByRole("radio", { name, exact: true });
-const field = (page: Page) => panel(page).getByRole("searchbox", { name: "Search sounds" });
+const field = (page: Page) => panel(page).getByRole("searchbox", { name: "Search everything" });
 const names = (page: Page) => panel(page).locator(".what .name").allInnerTexts();
 const row = (page: Page, name: string) => panel(page).locator("li[id^='sound-']").filter({ has: page.locator(".name").getByText(name, { exact: true }) });
 const folder = (page: Page, number: number) => panel(page).locator(`#folder-${number}`);
 const clean = async (page: Page) => { await settled(page); assert.deepEqual(await problems(page), []); };
 const ofFolders = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heardOfFolders);
 
-/** The window, with the browser open on "Folders". `mac`: it's the Mac app's. */
-async function open(more = "&mac", show = "Folders") {
+/** The window, with the browser open on "Files". `mac`: it's the Mac app's. */
+async function open(more = "&mac", show: "Devices" | "Files" = "Files") {
   const opened = await gallery.open(`view=Song&pretend=folders${more}`), { page } = opened;
   await page.getByRole("button", { name: "Browser", exact: true }).click();
-  await category(page, show).click();
-  if (show === "Folders") await folder(page, 1).or(panel(page).locator(".none")).first().waitFor();
+  await half(page, show).click();
+  if (show === "Files") await folder(page, 1).or(panel(page).locator(".none:not(.under)")).first().waitFor();
   return opened;
 }
 
@@ -33,7 +32,6 @@ test("the folders have a row each, with what's wrong under the name, and only th
   assert.equal(await folder(page, 2).locator(".count").count(), 0, "not read: not even a number");
   assert.equal(await folder(page, 3).locator(".state").innerText(), "This folder isn’t there now.");
   await folder(page, 3).getByRole("button", { name: "Look again in Old disk" }).waitFor();
-  assert.equal(await panel(page).locator(".goes").count(), 0, "nothing to add over the list of folders");
   await clean(page);
   // In a narrow window the button goes under the words.
   await page.setViewportSize({ width: 1080, height: 600 });
@@ -43,7 +41,7 @@ test("the folders have a row each, with what's wrong under the name, and only th
   await clean(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await folder(page, 1).press("Enter");
-  await panel(page).locator(".goes").waitFor();
+  await panel(page).getByRole("button", { name: "‹ Folders" }).waitFor();
   await page.keyboard.press("Escape");
   await folder(page, 1).waitFor();
   await panel(page).getByRole("button", { name: "Add a folder" }).click();
@@ -90,7 +88,7 @@ test("a window that isn't the Mac app has no button to add one", async () => {
   const { page, faults } = await open("");
   assert.equal(await panel(page).getByRole("button", { name: "Add a folder" }).count(), 0);
   await pretend(page, (p) => p.picks([]));
-  assert.equal(await panel(page).locator(".none").innerText(), "Folders can be added in the Mac app.");
+  assert.equal(await panel(page).locator(".none:not(.under)").innerText(), "Folders can be added in the Mac app.");
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -146,11 +144,11 @@ test("Add brings a sound from a folder into the song, and Use puts it on the cho
 });
 
 test("a search finds sounds in the folders that were read, and reads the others when asked", async () => {
-  const { page, faults } = await open("&mac", "All");
+  const { page, faults } = await open("&mac", "Devices");
   await field(page).fill("kick");
   await panel(page).getByText("1 folder isn’t read yet.").waitFor();
   await answered(page);
-  const found = panel(page).getByRole("list", { name: "In your folders" });
+  const found = panel(page).getByRole("list", { name: "Results" }).locator("li[id^='sound-file-']");
   assert.deepEqual(await found.locator(".what .name").allInnerTexts(), ["Kick dry.wav", "Kick with a very long name, played in the kitchen on a biscuit tin.aif"]);
   assert.equal(await found.locator(".what .dim").first().innerText(), "Kicks");
   await clean(page);
@@ -159,7 +157,6 @@ test("a search finds sounds in the folders that were read, and reads the others 
   await panel(page).getByRole("button", { name: "Read it" }).click();
   await row(page, "Gulls.wav").waitFor();
   assert.equal(await panel(page).getByText(/read yet/).count(), 0);
-  await category(page, "Folders").click();
   assert.deepEqual(await names(page), ["Gulls.wav"]);
   await clean(page);
   assert.deepEqual(faults, []);
