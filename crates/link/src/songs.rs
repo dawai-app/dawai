@@ -20,8 +20,13 @@ pub enum OfSongs {
     Open(String),
     /// `at`: None for the folder used last.
     New { name: String, at: Option<InFolder> },
-    /// By its number, wherever it is. `instead`: the one that it takes the place of among the newest songs.
-    OpenNumber { song: u64, instead: Option<u64> },
+    /// By its number, wherever it is. `instead`: the one that it takes the place of among the newest songs. `version`: the one of its
+    /// versions that it's opened at.
+    OpenNumber {
+        song: u64,
+        instead: Option<u64>,
+        version: Option<u64>,
+    },
     /// The songs that were open last, and the folder used last.
     Recent,
     /// A name that no song has in this folder, or in the one used last. `save_as`: for another one of the open song.
@@ -152,19 +157,18 @@ impl OfSongs {
                 Some(at().map(|at| OfSongs::FreeName { save_as, at }))
             }
             "open_song" if ask.contains_key("song") => {
-                let song = ask["song"].as_u64();
-                let instead = ask.get("instead").map(Json::as_u64);
-                Some(match (song, instead) {
-                    (Some(song), None) => Ok(OfSongs::OpenNumber {
-                        song,
-                        instead: None,
-                    }),
-                    (Some(song), Some(Some(instead))) => Ok(OfSongs::OpenNumber {
-                        song,
-                        instead: Some(instead),
-                    }),
-                    _ => Err("it doesn't say which song"),
-                })
+                let number = |field: &str| match ask.get(field) {
+                    Some(given) => given.as_u64().map(Some),
+                    None => Some(None),
+                };
+                let both = number("instead").zip(number("version"));
+                let wants = ask["song"].as_u64().zip(both);
+                let wants = wants.map(|(song, (instead, version))| OfSongs::OpenNumber {
+                    song,
+                    instead,
+                    version,
+                });
+                Some(wants.ok_or("it doesn't say which song"))
             }
             "songs" => Some(Ok(OfSongs::List)),
             "new_key" => Some(Ok(OfSongs::NewKey)),
@@ -399,7 +403,11 @@ mod tests {
             folder: 3,
             inner: Some(41),
         };
-        let open = |instead| OfSongs::OpenNumber { song: 4, instead };
+        let open = |instead| OfSongs::OpenNumber {
+            song: 4,
+            instead,
+            version: None,
+        };
         assert_eq!(example!("window-open_song-number"), Some(Ok(open(None))));
         assert!(matches!(
             example!("window-open_song-instead"),
@@ -408,6 +416,14 @@ mod tests {
                 ..
             }))
         ));
+        let at_second = OfSongs::OpenNumber {
+            song: 12,
+            instead: None,
+            version: Some(2),
+        };
+        assert_eq!(example!("window-open_song-version"), Some(Ok(at_second)));
+        let wrong = read(r#"{"is": "open_song", "ask": 1, "song": 4, "version": "2"}"#);
+        assert!(matches!(wrong, Some(Err(_))), "{wrong:?}");
         let save_in = InFolder::SaveIn(2);
         assert_eq!(example!("window-new_song-save-in"), Some(Ok(new(save_in))));
         assert_eq!(example!("window-new_song-in-folder"), Some(Ok(new(inner))));
