@@ -1216,3 +1216,25 @@ test("after a “Save as” this window didn't ask for, it hears the open song's
   pretend.say({ is: "song_number", song_number: 41 });
   assert.equal(dawai.known().song, 41);
 });
+
+test("a “Save as” is heard of by every window but the one that asked for it", async () => {
+  const { pretend, dawai } = await start({ holding: true });
+  void dawai.ask("save_as", { name: "Dusk" });
+  await settled();
+  pretend.holding = false;
+  pretend.answer();
+  await settled();
+  assert.deepEqual([dawai.known().savedAs, dawai.known().music!.name], [undefined, "Dusk"]);
+  // Somebody else's, also while this one waits for an answer of its own, and this person's from another window.
+  pretend.holding = true;
+  void dawai.ask("save_as", { name: "Never" });
+  pretend.goesOn("a2", "Rain 2");
+  assert.deepEqual([dawai.known().savedAs?.by, dawai.known().savedAs?.before.name], ["a2", "Dusk"]);
+});
+
+test("this person’s “Save as” from another window is heard of too", async () => {
+  const { pretend, dawai } = await start();
+  pretend.goesOn("p1", "Rain 2");
+  await settled();
+  assert.equal(dawai.known().savedAs?.name, "Rain 2");
+});
