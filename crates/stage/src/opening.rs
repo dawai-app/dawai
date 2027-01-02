@@ -147,10 +147,10 @@ impl Stage {
         }
         let mut due = self.queue.iter().filter(|(_, item)| item.due);
         due.any(|(number, _)| self.is_an_opening(*number))
-            .then(|| self.holds(at))
+            .then(|| self.sounds_on_each(at))
     }
 
-    fn holds(&self, at: Place) -> BTreeMap<Id, Held> {
+    fn sounds_on_each(&self, at: Place) -> BTreeMap<Id, Held> {
         // Counted as the stage does, and not as a player.
         let performed = self.performed(time::Ticks(0));
         let sound = self.sound();
@@ -166,7 +166,7 @@ impl Stage {
     /// nobody touched.
     pub(crate) fn begins_the_others(&self, were: &BTreeMap<Id, Held>, at: Place) -> Vec<Id> {
         let none = Held::default();
-        let now = self.holds(at).into_iter();
+        let now = self.sounds_on_each(at).into_iter();
         let others = now.filter(|(track, now)| {
             let was = were.get(track).unwrap_or(&none);
             was.is_other_than(now)
