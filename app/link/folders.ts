@@ -1,5 +1,5 @@
 // The folders that a person picked, and the songs folder: the list, what's in them, adding one of their sounds to the song,
-// renaming a song that's closed, and what's inside a song that's opened up in the list. It has a
+// renaming a song that's closed or putting it in the Bin, showing one in Finder, and what's inside a song that's opened up in the list. It has a
 // connection of its own, see the end of messages.ts, and it outlives the browser and the song, as the connection does.
 import { curly, reason } from "./act.ts";
 import type { Brought } from "./bring.ts";
@@ -342,6 +342,22 @@ export class Folders {
     this.#news++;
     this.#pump();
   };
+  /** Puts a closed song into the Mac's Bin, and says so. It gives back why it couldn't, if it couldn't. */
+  binSong = async (song: number, name: string): Promise<string | void> => {
+    const got = await this.#ask("bin_song", { song });
+    if (!got) return "The connection to dawai broke, so that may not have happened.";
+    if (got.is === "refused") return curly(reason(got));
+    this.#world.say("binned", `“${curly(name)}” is in the Bin.`);
+    this.#stale = true;
+    this.#news++;
+    this.#pump();
+  };
+  /** Shows a song's folder in Finder. It gives back why it couldn't, if it couldn't. */
+  showSong = async (song: number): Promise<string | void> => {
+    const got = await this.#ask("show_song", { song });
+    if (!got) return "The connection to dawai broke.";
+    if (got.is === "refused") return curly(reason(got));
+  };
   /** "Read them": those that weren't since dawai started. */
   readAll = () => { for (const f of this.#state.list ?? []) if (f.how === "not_read") void this.#read(f.folder, "open_folder"); };
   remove = async (folder: number) => {
@@ -417,8 +433,8 @@ export class Folders {
   }
 
   acts(): FoldersActs {
-    const { canPick, use, show, more, screen, open, lookAgain, readAll, remove, renameSong, unfold, look, pick, unpickedClosed, refusedClosed, add, close } = this;
-    return { canPick, use, show, more, screen, open, lookAgain, readAll, remove, renameSong, unfold, look, pick, unpickedClosed, refusedClosed, add, close };
+    const { canPick, use, show, more, screen, open, lookAgain, readAll, remove, renameSong, binSong, showSong, unfold, look, pick, unpickedClosed, refusedClosed, add, close } = this;
+    return { canPick, use, show, more, screen, open, lookAgain, readAll, remove, renameSong, binSong, showSong, unfold, look, pick, unpickedClosed, refusedClosed, add, close };
   }
 }
 

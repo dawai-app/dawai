@@ -116,6 +116,13 @@ export interface FoldersActs {
   remove: (folder: number) => Promise<boolean>;
   /** A song that's closed, by its number. It gives back why it couldn't, if it couldn't. */
   renameSong: (song: number, name: string) => Promise<string | void>;
+  /** A song that's closed goes into the Mac's Bin. It gives back why it couldn't, if it couldn't. Only with `takesBin`,
+   *  as the next. */
+  binSong: (song: number, name: string) => Promise<string | void>;
+  /** Shows a song's folder in Finder, the open one's too. It gives back why it couldn't, if it couldn't. */
+  showSong: (song: number) => Promise<string | void>;
+  /** dawai can put a song in the Bin and show one in Finder. */
+  takesBin?: boolean;
   /** Opens or folds something in a song that's shown, by a name of the row's own. */
   unfold: (key: string, open: boolean) => void;
   /** Reads what's in a song, or the sounds that one of its versions uses. Only for a dawai that has `takesInside`. */

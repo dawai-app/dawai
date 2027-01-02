@@ -232,8 +232,8 @@ function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void
   const [folders] = useState(() => new Folders(dawai, REAL, { pick: pick && (() => pick("browse")), land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
   const state = useSyncExternalStore(folders.watch, folders.state), takes = known.takes.has("folders");
   useEffect(() => { if (known.songs) folders.moved(); }, [known.songs]);
-  const inside = known.takes.has("inside_songs");
-  return useMemo(() => (takes ? { ...folders.acts(), ...state, takesInside: inside } : undefined), [folders, state, takes, inside]);
+  const inside = known.takes.has("inside_songs"), bin = known.takes.has("bin_songs");
+  return useMemo(() => (takes ? { ...folders.acts(), ...state, takesInside: inside, takesBin: bin } : undefined), [folders, state, takes, inside, bin]);
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
