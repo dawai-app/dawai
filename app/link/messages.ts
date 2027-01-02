@@ -277,6 +277,7 @@ export interface Asks {
    *  number in `version`, and `same` if nothing had changed and that one already has it. If it can't be written it's
    *  `refused`. The new `versions` comes before the answer. Only for a dawai that has `versions` in `takes`, as the next. */
   new_version: { name?: string };
+  /** An empty `name` takes the name away. */
   name_version: { version: number; name: string };
   /** Puts what's in that version into the song, all but the song's name, as one change: `change` in the answer is the one to
    *  undo. Work that was in no version yet was made one first, and `made_version` is its number. What's new in the song comes as any
@@ -836,7 +837,8 @@ export type StaysBehind = "sidechain" | "control";
 export interface SavedWithout { is: StaysBehind; name: string }
 /** A version of the song: it as it was when it was made. `name`: what it's been given, and without one it's called by its
  *  number. `date`: when it was made, as in a change. `by`: who made it, by name, and "You" for the person at this Mac.
- *  `cant`: this dawai can't read it. */
+ *  `cant`: this dawai can't read it, and then `date` can be 0 and `by` empty, which aren't shown. `by` is empty too for another
+ *  person whose name isn't known. */
 export interface Version { version: number; name?: string; date: number; by: string; cant?: "damaged" | "newer" }
 /** All of the song's versions, newest first. It comes after the whole song and whenever it's different. `on`: the one that's
  *  open now, and whether the song has changed since. It's left out when there's none. */
