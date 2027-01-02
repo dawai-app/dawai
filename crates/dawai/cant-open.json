@@ -5,6 +5,7 @@
   "in_use": "“Rain song” is open in another dawai. Quit that one, then try again.",
   "newer": "“Rain song” was saved by a newer dawai, and this one can't read it. Start the newer one to open it. Nothing in its folder was changed.",
   "not_allowed": "The Mac doesn't let dawai read “Rain song”. Look in System Settings under Privacy & Security, and at who may read its folder. Then try again.",
+  "only_online": "“Rain song” isn't all on this Mac: some of it is only in iCloud. Download it in Finder, then try again.",
   "unreadable": "“Rain song” couldn't be read from its disk. Nothing in its folder was changed.",
   "no_last": "dawai can't tell which song was open last. Your songs weren't changed."
 }

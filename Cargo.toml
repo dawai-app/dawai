@@ -41,3 +41,16 @@ opt-level = 3
 # The fingerprint of a recording takes over ten times as long without this.
 [profile.dev.package.sha2]
 opt-level = 3
+
+# What reads and writes a song, and the packages it's made of. The tests do that all the time: with this all of them together take
+# half a minute less on GitHub. Doing the same for every outside package gains no more, and makes the first build a minute longer.
+[profile.dev.package.serde_json]
+opt-level = 3
+[profile.dev.package.serde_core]
+opt-level = 3
+[profile.dev.package.itoa]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.zmij]
+opt-level = 3

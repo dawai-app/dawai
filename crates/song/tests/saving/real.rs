@@ -297,7 +297,7 @@ fn trouble_is_told_and_goes_away_by_itself() {
     saver.save(&song);
     let trouble = saver.wait().trouble.expect("it says so");
     assert!(
-        trouble.contains("isn't at") && trouble.contains("Put it back"),
+        trouble.contains("isn't in") && trouble.contains("Put it back"),
         "{trouble}"
     );
     let last = rename(&mut song, "Two");
@@ -353,7 +353,7 @@ fn another_song_in_its_place_is_left_alone() {
     rename(&mut ours.song, "Ours");
     ours.saver.save(&ours.song);
     let trouble = ours.saver.wait().trouble.expect("it says so");
-    assert!(trouble.contains("isn't at"), "{trouble}");
+    assert!(trouble.contains("isn't in"), "{trouble}");
     ours.saver.close(&ours.song).unwrap_err();
     assert!(read() == before);
     super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);

@@ -49,7 +49,7 @@ use dawai::{
     FIRST, Moves, OpenSong, Owner, Shelf, You, agents, first_song, folder, launch, outside, ports,
     test_song,
 };
-use link::{App, Beside, Door};
+use link::{App, Beside, CantPick, Door, PickFor};
 use mac::Out;
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
@@ -199,14 +199,15 @@ fn run() -> Result<(), Ended> {
         words: vec![RUNS_PLAYERS.into()],
     };
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
-    let owner = match asked.opens {
+    let (owner, known) = match asked.opens {
         Opens::Test(number) => {
             let song = test_song(number)?;
             let reader = Reader::start(memory, Find::once(|_| Ok(None)))?;
-            Owner::start(windows, move || {
+            let owner = Owner::start(windows, move || {
                 let song = OpenSong::new(song, moves).of(you).read_by(reader);
                 song.runs_players_by(players)
-            })?
+            })?;
+            (owner, None)
         }
         Opens::Kept(song) => {
             let Found {
@@ -229,12 +230,14 @@ fn run() -> Result<(), Ended> {
             ready["notes"] = notes.collect();
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
             let shelf = Shelf::new(song.songs()?, its, &folder, most);
-            Owner::start(windows, move || {
+            let known = shelf.known();
+            let owner = Owner::start(windows, move || {
                 let song = OpenSong::opened(opened, moves, you).read_by(reader);
                 let mut song = song.runs_players_by(players);
                 song.has_shelf(shelf);
                 song
-            })?
+            })?;
+            (owner, Some(known))
         }
     };
 
@@ -279,7 +282,12 @@ fn run() -> Result<(), Ended> {
     let takes_it = browser.clone();
     let app = App {
         secret: new_secret(32)?,
-        takes: Box::new(move |what, folder| takes_it.takes(what, folder)),
+        takes: Box::new(move |what, at| match (what, &known) {
+            (PickFor::Browse | PickFor::Exports, _) => takes_it.takes(what, at),
+            (PickFor::SaveIn | PickFor::Song, Some(known)) => known.takes(what, at),
+            // One of the songs for tests: there's nothing to go from it to another by.
+            (PickFor::SaveIn | PickFor::Song, None) => Err(CantPick::NotThere),
+        }),
     };
     in_folder["app_secret"] = app.secret.as_str().into();
     let windows = owner.clone();
