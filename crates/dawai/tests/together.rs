@@ -61,6 +61,8 @@ mod songs;
 mod still_heard;
 #[path = "together/swapped.rs"]
 mod swapped;
+#[path = "together/tried.rs"]
+mod tried;
 #[path = "together/versions.rs"]
 mod versions;
 #[path = "../../link/tests/common/window.rs"]

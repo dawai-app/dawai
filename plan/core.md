@@ -326,6 +326,7 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
   - Sounds, notes and names don't count, nor does the grid. That refuses once too often now and then, also after a change that was undone, which is cheap.
 - **An edit in a try that cuts a clip in two only fits while that clip is as it was,** whether bars, `clear` or another clip cut it. The second part is a copy, so it would bring back a note that's gone, and miss a new one. Everything in that clip counts, and all of its own but its name.
 - **Nothing said about a try counts as [seen](tools.md#look).** What others changed is looked at when it's applied, as for any edit.
+- **Recordings that came in with an edit stay with it in the try,** each with its hold on the file. The open song only gives their sound to a render of that agent's try. The last hold that goes takes the file along, unless the song has had it. When another song is opened the holds go, before the folder is closed. The edits that had one are marked, so they never fit again. "Save as" has the holds too until the song is in the new folder. All tries together can have a quarter of the memory for recordings ([tools.md](tools.md#private-tries)).
 - At most 8 tries for each agent, and 5,000 plain steps in one.
 
 ## The log

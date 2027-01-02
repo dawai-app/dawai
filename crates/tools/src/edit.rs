@@ -27,7 +27,7 @@ use crate::look::values::Reading;
 use crate::look::written;
 use crate::names::{Known, Numbered, Of, Shared, Thing};
 use crate::performed::{covered, moved};
-use crate::slow::{self, Turn};
+use crate::slow::{self, Turn, Waits};
 use crate::{BroughtIn, Call, Refusal, SavedRacks, heard, tempo};
 use act::Act;
 pub(crate) use players::refused as code_refused;
@@ -100,6 +100,16 @@ pub(crate) enum Wanted {
 }
 
 impl Wanted {
+    /// Whether an edit in a private try can wait for it. A recording would be of the song and not of the try, and a rack in the place
+    /// of a sound is measured against the song.
+    fn can_be_in_a_try(&self) -> bool {
+        match self {
+            Wanted::Hits(_) | Wanted::Files(_) => true,
+            Wanted::Rack(wanted) => !wanted.is_instead(),
+            Wanted::Recording(_) | Wanted::Fits(_) => false,
+        }
+    }
+
     /// Which of the edit's steps it's for.
     fn step(&self) -> usize {
         match self {
@@ -307,8 +317,8 @@ fn why_in(song: &mut Song, whole: &Whole, all: usize, no: &song::Refusal) -> Ref
 }
 
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
-    if let Some(done) = private::edit(call) {
-        return done;
+    if private::is_asked(call) {
+        return private::edit(call, found);
     }
     unseen::has_looked(call)?;
     let steps = steps_of(call)?;
@@ -331,15 +341,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let whole = match put {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
-            let all = steps.len();
-            let waits = match wanted {
-                Wanted::Hits(wanted) => hits::look_for(call, found, wanted, all, &ask),
-                Wanted::Recording(asked) => record::record(call, found, asked, all, &ask),
-                Wanted::Files(wanted) => files::bring_in(call, found, wanted, &steps, &ask),
-                Wanted::Rack(wanted) => saved::bring_in(call, found, wanted, all, &ask),
-                Wanted::Fits(wanted) => Ok(swap::measures(call, found, wanted)),
-            };
-            return Ok(Turn::Waits(waits?));
+            return begins(call, found, wanted, &steps, &ask).map(Turn::Waits);
         }
     };
     unseen::check(
@@ -430,6 +432,24 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         None => short(first, &lines),
     };
     Ok(Turn::Done(plain_spaces(&says)))
+}
+
+/// Has done what one of the steps needs first.
+fn begins(
+    call: &mut Call,
+    found: Vec<Found>,
+    wanted: Wanted,
+    steps: &[Json],
+    ask: &Ask,
+) -> Result<Waits, Refusal> {
+    let all = steps.len();
+    match wanted {
+        Wanted::Hits(wanted) => hits::look_for(call, found, wanted, all, ask),
+        Wanted::Recording(asked) => record::record(call, found, asked, all, ask),
+        Wanted::Files(wanted) => files::bring_in(call, found, wanted, steps, ask),
+        Wanted::Rack(wanted) => saved::bring_in(call, found, wanted, all, ask),
+        Wanted::Fits(wanted) => Ok(swap::measures(call, found, wanted)),
+    }
 }
 
 /// For clips that this put after an end that's set for the song. Not those that went along with bars, nor one that's launched.

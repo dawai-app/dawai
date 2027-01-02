@@ -250,16 +250,16 @@ fn sent_as_given(desk: &Desk, says: &str) -> (String, bool) {
 #[test]
 fn a_try_names_all_it_cant_have_and_gives_the_call_that_sends_the_rest() {
     let (desk, stand) = juniper();
-    // The sound files are read on another thread, as in dawai.
+    // The bars are recorded on another thread, as in dawai.
     let (tell, slow) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
     stand.lock().unwrap().slow = Some(tell);
     thread::spawn(move || slow.into_iter().for_each(|job| job()));
-    let file = |name: &str| json!({"add": "sample", "file": format!("/Loops/{name}.wav")});
-    let files: Vec<Value> = ["kick", "snare", "hat"].map(file).into();
-    // The files aren't all in a row.
-    let mut all = files[..2].to_vec();
+    let record = |name: &str| json!({"add": "sample", "name": name, "render": "main", "bars": "1"});
+    let recorded: Vec<Value> = ["Kick", "Snare", "Hat"].map(record).into();
+    // They aren't all in a row.
+    let mut all = recorded[..2].to_vec();
     all.extend(sections("Part", 12));
-    all.push(files[2].clone());
+    all.push(recorded[2].clone());
     let samples = || {
         let stand = stand.lock().unwrap();
         stand.stage.song().records().of(Kind::Sample).count()
@@ -274,7 +274,9 @@ fn a_try_names_all_it_cant_have_and_gives_the_call_that_sends_the_rest() {
     let says = refused(steps(&desk, vec![json!({"again": 1})]), "Steps 1-2, 15 ");
     assert_eq!((samples(), there(&stand).len()), (0, 0));
 
-    done(steps(&desk, files));
+    for one in recorded {
+        done(steps(&desk, vec![one]));
+    }
     done(sent_as_given(&desk, &says));
     assert_eq!((samples(), there(&stand).len()), (3, 0));
     done(edits(&desk, json!({"apply": "a"})));

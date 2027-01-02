@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
-use tools::{Imported, NotImported, not_imported};
+use tools::{BroughtIn, Imported, NotImported, not_imported};
 
 /// How long closing a song waits for these at most. A disk that hangs mustn't keep the last changes from being saved.
 const GOES: Duration = Duration::from_secs(2);
@@ -136,12 +136,18 @@ impl TakesFile for FromWindow {
     }
 }
 
-/// Before a song is closed: nothing of a file that didn't come in stays in its folder. That's done on other threads, so this
-/// waits, but not for long. Their connections are closed too, before this or meanwhile. `works`: where they're let go of.
-pub(crate) fn no_more_files(came: BTreeMap<u64, Arc<Came>>, works: Option<&Renders>) {
-    if came.is_empty() {
+/// Before a song is closed: nothing of a file that didn't come in stays in its folder, nor of one that only a private try has. That's
+/// done on other threads, so this waits, but not for long. The windows' connections are closed too, before this or meanwhile. `works`:
+/// where they're let go of.
+pub(crate) fn no_more_files(
+    came: BTreeMap<u64, Arc<Came>>,
+    tried: Vec<BroughtIn>,
+    works: Option<&Renders>,
+) {
+    if came.is_empty() && tried.is_empty() {
         return;
     }
+    drop(tried);
     let until = Instant::now() + GOES;
     let left: Vec<Weak<Came>> = came.values().map(Arc::downgrade).collect();
     for one in came.values() {
