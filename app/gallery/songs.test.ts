@@ -171,6 +171,27 @@ test("the Mac’s menu: Open Recent has the others with their folders, and Expor
   assert.deepEqual(faults, []);
 });
 
+test("a double-click in Finder: the song opens as from Open Recent, and the open one stays as it is", async () => {
+  const { page, faults } = await open();
+  const ask = (detail: unknown) => page.evaluate((detail) => !window.dispatchEvent(new CustomEvent("dawai-open", { cancelable: true, detail })), detail);
+  await page.waitForFunction(() => window.dawaiRecent);
+  const number = (of: string) => page.evaluate((of) => (window as unknown as Its).pretend.songNumber(of), of);
+  const was = (await name(page).textContent())!;
+  assert.equal(await ask({ name: was, song: await number(was) }), true);
+  await frames(page);
+  assert.deepEqual(await asked(page), []);
+  assert.equal(await panel(page).count(), 0);
+  assert.equal(await ask({ name: "Elsewhere", wrong: "That folder isn’t a song", fix: "Choose one that ends in .dawai" }), true);
+  await says(page, /That folder isn’t a song\. Choose one that ends in \.dawai\./);
+  await pretend(page, (p) => { p.missing.add("Night bus"); });
+  assert.equal(await ask({ name: "Night bus", song: await number("Night bus") }), true);
+  await panel(page).getByText("Can’t be found").waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.equal(await ask({ name: "Rain 2", song: await number("Rain 2") }), true);
+  await says(page, "You opened “Rain 2”.");
+  assert.deepEqual(faults, []);
+});
+
 test("a name that's taken, and a song that can't be opened: why is said where it was pressed, and nothing changes", async () => {
   const { page } = await open(), was = await name(page).textContent();
   await name(page).click();
