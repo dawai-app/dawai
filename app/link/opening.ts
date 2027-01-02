@@ -8,7 +8,7 @@ export function freeName(names: readonly string[], base = "New song") {
   for (let n = 1; ; n++) { const name = n > 1 ? `${base} ${n}` : base; if (!names.some((o) => o.toLowerCase() === name.toLowerCase())) return name; }
 }
 
-type Opening = Pick<Act, "songs" | "openSong" | "newSong" | "freeName" | "recentSongs" | "otherSongs" | "chooseSong" | "chooseFolder">;
+type Opening = Pick<Act, "songs" | "openSong" | "newSong" | "freeName" | "recentSongs" | "otherSongs" | "chooseSong" | "chooseFolder" | "broughtSong">;
 
 /** `here`: whether the song these are about is still the open one. `reason`: what's wrong and what to do, in words. */
 export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; ask: Dawai["ask"]; here: () => boolean; reason: (why: { wrong: string; fix?: string }) => string; pick?: (what: PickFor) => Promise<Picking> }): Opening & { another: (is: "open_song" | "new_song" | "copy_song", more: object) => Promise<NotOpened | undefined> } {
@@ -20,13 +20,15 @@ export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; 
     : here() ? { wrong: "dawai restarted, so that may not have happened." } : undefined);
   const refused = (o: Outcome) => (o.is === "refused" ? { wrong: reason(o.why) } : undefined);
   const songs = () => ask("songs", {}).then((o) => (o.is === "done" ? o.songs : refused(o)));
-  /** The Mac's own dialog. Nothing was chosen, or it's open already: nothing. */
-  const choose = async <K extends "song" | "folder">(what: PickFor, key: K): Promise<Chosen<K>> => {
-    const got = await pick!(what).catch((): Picking => ({ wrong: "dawai couldn't open the Mac's dialog", fix: "Try again" }));
+  /** What the Mac app got for a folder that it brought to dawai. Nothing chosen: nothing. */
+  const chosen = <K extends "song" | "folder">(got: Picking, key: K): Chosen<K> => {
     if (got.wrong) return { wrong: reason({ wrong: got.wrong, fix: got.fix }) };
     const number = got[key];
     return number === undefined || got.name === undefined ? undefined : ({ name: got.name, [key]: number } as Chosen<K>);
   };
+  /** The Mac's own dialog. Nothing was chosen, or it's open already: nothing. */
+  const choose = async <K extends "song" | "folder">(what: PickFor, key: K) =>
+    chosen(await pick!(what).catch((): Picking => ({ wrong: "dawai couldn't open the Mac's dialog", fix: "Try again" })), key);
   return {
     another,
     songs,
@@ -46,6 +48,8 @@ export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; 
         : got.filter((s) => !s.open).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
           .map((s) => ({ name: s.name, ...(free.is === "done" && free.free_name && { in: free.free_name.in }) })))),
     }),
+    // A song from Finder, which the Mac app has brought already. The one that's open: nothing to do.
+    ...(anywhere && { broughtSong: (got: Picking) => (got.song !== undefined && got.song === dawai.known().song ? undefined : chosen(got, "song")) }),
     ...(pick && anywhere && {
       chooseSong: () => choose("song", "song"),
       chooseFolder: () => choose("save_in", "folder"),

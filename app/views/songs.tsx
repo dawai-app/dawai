@@ -4,7 +4,7 @@
 // there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Icon, off as rests, PanelUnder, useArrows } from "../look/index.ts";
-import type { Act, InFolder, Now, RecentSong, Saved, Song, Version } from "./model.ts";
+import type { Act, InFolder, Now, Picking, RecentSong, Saved, Song, Version } from "./model.ts";
 import { Recent, type NotFound } from "./recent.tsx";
 import { SongForm, type Asked } from "./songform.tsx";
 import { RenameVersion, Versions } from "./versions.tsx";
@@ -76,6 +76,17 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     choosing(false);
     show("recent", { song: row, why: wrong });
   };
+  /** A double-click in Finder: as one from "Open Recent". `name`: what its folder is called. */
+  const openBrought = async (got: Picking & { name: string }) => {
+    const one = act.broughtSong!(got);
+    if (!one) return;
+    if ("wrong" in one) return act.notOpened?.(got.name, one);
+    choosing(true);
+    const wrong = await act.openSong!({ song: one.song });
+    if (!wrong) return;
+    choosing(false);
+    show("recent", { song: one, why: wrong });
+  };
   const toggle = () => (under || off ? shut() : show("menu"));
   // Cmd O is the Mac's dialog, and in a browser, which has none, the menu. Cmd N asks for a new song's name.
   const keys = { o: () => void (act.chooseSong ? choose() : toggle()), n: () => { if (act.newSong) show("new"); } };
@@ -99,12 +110,13 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     "dawai-new": act.newSong && ((e) => show("new", undefined, (e as CustomEvent<InFolder>).detail)),
     "dawai-export": onExport && (() => { document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close(); shut(); onExport(); }),
     "dawai-recent": act.openSong && ((e) => void openRecent((e as CustomEvent<RecentSong>).detail)),
+    "dawai-open": act.openSong && act.broughtSong && ((e) => void openBrought((e as CustomEvent<Picking & { name: string }>).detail)),
   };
   const heard = useRef(asks);
   heard.current = asks;
   useEffect(() => {
     if (off) return;
-    const names = ["dawai-rename", "dawai-new", "dawai-export", "dawai-recent"];
+    const names = ["dawai-rename", "dawai-new", "dawai-export", "dawai-recent", "dawai-open"];
     const asked = (e: Event) => {
       const does = heard.current[e.type];
       if (!does) return;
@@ -148,12 +160,8 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
   useEffect(() => { renameVersion(undefined); }, [page.n]);
   /** The item that led away from the menu, where the keyboard goes back to. */
   const from = useRef("new-song");
-  // A frame later: the panel under a button puts the keyboard on its first control.
-  useEffect(() => {
-    if (page.is !== "menu") return;
-    const frame = requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [page.is]);
+  // Back in the menu. As the menu opens it isn't shown yet, and the panel under the name puts the keyboard there: `data-first`.
+  useLayoutEffect(() => { if (page.is === "menu") panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus(); }, [page.is]);
   // A form shown in place of another takes the keyboard.
   useLayoutEffect(() => { panel.current?.querySelector<HTMLInputElement>(".song-form input")?.focus(); }, [page.n]);
   const away = (is: Page["is"], item: string) => () => { from.current = item; onPage(is); };
@@ -171,7 +179,7 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
           </div>
           {act.newVersion && <><Versions song={song} act={act} onRename={renameVersion} /><hr /></>}
           <div className="rows" {...arrows}>
-            {act.newSong && <button type="button" className="one new-song" data-item onClick={away("new", "new-song")}>New song…</button>}
+            {act.newSong && <button type="button" className="one new-song" data-item data-first={from.current === "new-song" || undefined} onClick={away("new", "new-song")}>New song…</button>}
             {act.chooseSong && <button type="button" className="one" data-item onClick={onOpen}>Open…</button>}
             {act.recentSongs && <button type="button" className="one open-recent" data-item onClick={away("recent", "open-recent")}
               onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); away("recent", "open-recent")(); } }}>Open Recent<Icon name="right" /></button>}

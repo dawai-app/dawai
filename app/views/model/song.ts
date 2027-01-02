@@ -7,7 +7,7 @@ import type { ClipActs, Put } from "../picked.ts";
 import type { NoteTool, Module, PlaceFor, GraphActs } from "./graph.ts";
 import type { Macro, MoveTarget, RackActs, Rack } from "./racks.ts";
 import type { Master, MixerActs } from "./mixer.ts";
-import type { Sample, Sound, FromFolder, FromRack, Given, Tail, BrowserActs } from "./browser.ts";
+import type { Sample, Sound, FromFolder, FromRack, Given, Tail, BrowserActs, Picking } from "./browser.ts";
 import type { Clip, Track, Changed } from "./track.ts";
 import type { PointActs, Automates, FillActs, Hand, Rampable, NotRamped, Band } from "./lanes.ts";
 import type { Here, Change, Event, Way, InSong, Player, Connection, Paged } from "./agents.ts";
@@ -264,6 +264,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** The Mac's own dialogs, only in the Mac app. */
   chooseSong?: () => Promise<Chosen<"song">>;
   chooseFolder?: () => Promise<Chosen<"folder">>;
+  /** What to open for a song that was double-clicked in Finder: `got` is what dawai said when the Mac app brought it. Nothing
+   *  if it's the open one. */
+  broughtSong?: (got: Picking) => Chosen<"song">;
   /** A copy of this song under another name, which opens. Without it the panel offers none. */
   copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */

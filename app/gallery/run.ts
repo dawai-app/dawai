@@ -11,7 +11,7 @@ import times from "./times.ts";
 
 /** Those that take longest, the longest first. When this isn't true any more, nothing is missed and it only takes longer: the
  *  note at the end says how long each took. */
-const FIRST = ["states", "more-states", "views", "doing", "speed", "notes", "window", "pretend", "trouble", "still", "clips", "gallery", "connect", "saving", "loop"];
+const FIRST = ["views", "states", "more-states", "racks", "history", "pretend", "goes", "notes", "speed", "moved-tempo", "window", "trouble", "automation", "doing", "connect", "sounds"];
 
 /** So many files at once, each with a browser of its own that has up to five pages open. A check should leave 4 GB of Docker's
  *  14 free (#867). Measured on 24 December 2026, each by itself: nine files took 7.6 GB and 46 s, five 5.3 GB and 52 s, four
@@ -20,10 +20,22 @@ const FIRST = ["states", "more-states", "views", "doing", "speed", "notes", "win
 const AT_ONCE = 5;
 
 const here = fileURLToPath(new URL(".", import.meta.url)), end = ".test.ts";
-const all = readdirSync(here).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();
+const all = readdirSync(here, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();
 const gone = FIRST.filter((name) => !all.includes(name));
 if (gone.length) throw new Error(`There's no ${gone.join(", ")}${end} any more. Take it out of FIRST in gallery/run.ts.`);
-const files = [...FIRST, ...all.filter((name) => !FIRST.includes(name))].map((name) => here + name + end);
+const order = [...FIRST, ...all.filter((name) => !FIRST.includes(name))];
+
+/** On GitHub two computers run half of the files each: `./check` says which in SCREENS_HALF. They're dealt out like cards, 1 2 2 1,
+ *  so both get as many of the longest, and a new file is in one of them by itself. */
+const halves = [0, 1].map((half) => order.filter((_, i) => Number(i % 4 === 1 || i % 4 === 2) === half));
+// Each computer sees that the two are every file once: one in neither would never run, and nobody would notice.
+const dealt = halves.flat().sort(), wrong = all.filter((name) => dealt.filter((x) => x === name).length !== 1);
+if (wrong.length || dealt.length !== all.length) throw new Error(`Not in exactly one half of the screen tests: ${wrong.join(", ")}. See gallery/run.ts.`);
+const half = process.env.SCREENS_HALF;
+if (half !== undefined && half !== "1" && half !== "2") throw new Error(`SCREENS_HALF is 1 or 2, not “${half}”.`);
+const mine = half ? halves[Number(half) - 1]! : order;
+if (!mine.length) throw new Error("There are no screen tests to run.");
+const files = mine.map((name) => here + name + end);
 
 const built = process.env.DAWAI_GALLERY, server = built ? await serve(built) : undefined;
 if (server) process.env.DAWAI_GALLERY_AT = server.resolvedUrls!.local[0]!; // every file's own process gets it
@@ -39,6 +51,7 @@ async function* kept() {
 }
 for await (const text of Readable.from(kept()).compose(new spec())) process.stdout.write(text);
 for await (const text of times(seen)) process.stdout.write(text);
+if (half) console.log(`Note: this was half ${half} of the screen tests, ${files.length} of ${all.length} files.`);
 // One whose file ends early fails too, and so does the whole if a file said nothing at all.
 const done = new Set(seen.flatMap((event) => (event.type === "test:summary" && event.data.file ? [event.data.file] : [])));
 if (files.every((file) => done.has(file)) && !seen.some((event) => event.type === "test:fail")) process.exitCode = 0;

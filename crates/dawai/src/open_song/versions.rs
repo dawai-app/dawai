@@ -2,12 +2,13 @@
 //! so nothing here waits for the disk.
 use super::OpenSong;
 use crate::owner::Back;
-use link::{OfVersions, SongsWent, VersionRow, VersionsNow};
+use crate::you::You;
+use link::{AtVersion, OfVersions, SongsWent, VersionRow, VersionsNow};
 use song::saving::{
-    BesideLine, CantUse, CantVersion, Did, MadeVersion, NewVersion, ReadVersion, Saver, Version,
-    Versions, version_name,
+    BesideLine, CantUse, CantVersion, Did, MadeVersion, NewVersion, Opened, ReadVersion, Saver,
+    Version, Versions, version_name,
 };
-use song::{By, Change, Who};
+use song::{By, Change, People, Who};
 use stage::{Ask, Opens, Refused};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -37,13 +38,7 @@ impl OpenSong {
     ) -> Option<Receiver<Result<MadeVersion, CantVersion>>> {
         // People go first, and so does everything that was done before this.
         self.save_soon();
-        let since = SystemTime::now().duration_since(UNIX_EPOCH);
-        let new = NewVersion {
-            name,
-            date: since.map_or(0, |since| since.as_millis() as i64),
-            who: who.clone(),
-            called: called.map(String::from),
-        };
+        let new = new_version(name, who, called);
         let song = self.stage.song();
         Some(self.saver.as_mut()?.make_version(song, new))
     }
@@ -88,13 +83,13 @@ impl OpenSong {
 
     /// The song becomes what's in `version`, all but its name, in one change that one undo takes back. `made` is the version that
     /// has the work until then, as the song was after the change `upto`. Nothing if something has changed since: then it may be in
-    /// no version.
+    /// no version. Otherwise it gives that change, and none if the song was the same as that version already.
     pub(super) fn opens_version(
         &mut self,
         version: &ReadVersion,
         made: MadeVersion,
         upto: u64,
-    ) -> Option<Result<u64, Refused>> {
+    ) -> Option<Result<Option<u64>, Refused>> {
         if self.newest() != upto {
             return None;
         }
@@ -120,12 +115,7 @@ impl OpenSong {
         self.has_spares_back(spares);
         let opening = match went {
             Ok(Some(opening)) => opening,
-            Ok(None) => {
-                return Some(Err(Refused::Stage {
-                    wrong: "the song is the same as that version already".into(),
-                    fix: "Open another one".into(),
-                }));
-            }
+            Ok(None) => return Some(Ok(None)),
             Err(no) => return Some(Err(no)),
         };
         for landed in &opening.landed {
@@ -157,7 +147,25 @@ impl OpenSong {
         if let Some(saver) = &mut self.saver {
             saver.save_beside(&self.beside);
         }
-        Some(Ok(opening.number))
+        Some(Ok(Some(opening.number)))
+    }
+
+    /// Goes to the version that this song was to be opened at, right after it has been opened, and says how that went.
+    pub(super) fn goes_to(&mut self, at: ToVersion) -> AtVersion {
+        let version = at.number;
+        let cant = |why| AtVersion::Cant { version, why };
+        let Ready { read, made, upto } = match at.ready {
+            Ok(ready) => ready,
+            Err(why) => return cant(why),
+        };
+        match self.opens_version(&read, made, upto) {
+            Some(Ok(change)) => AtVersion::Opened {
+                version,
+                change,
+                made: (!made.same).then_some(made.version),
+            },
+            Some(Err(_)) | None => cant("failed"),
+        }
     }
 
     /// Whether windows will soon have something else to be told of them.
@@ -177,35 +185,86 @@ impl OpenSong {
         if now.edition == known {
             return None;
         }
-        let all = now.all.iter().map(|one| self.row_of_a_version(one));
+        let (you, known) = (&self.you.who, &self.known);
+        let all = now.all.iter().map(|one| row_of_a_version(one, you, known));
         let on = now.on.map(|on| (on.version, on.changed));
         let all = all.collect();
         Some((now.edition, VersionsNow { all, on }))
     }
+}
 
-    fn row_of_a_version(&self, one: &Version) -> VersionRow {
-        let about = one.about.as_ref();
-        VersionRow {
-            version: one.number,
-            name: about.and_then(|about| about.name.clone()),
-            date: about.map_or(0, |about| about.date),
-            by: about.map_or(String::new(), |about| {
-                self.who_made_it(&about.who, about.called.as_deref())
-            }),
-            cant: one.cant,
-        }
+/// `you`: the person at this Mac. `known`: the people of the song that it's a version of.
+pub(crate) fn row_of_a_version(one: &Version, you: &Who, known: &People) -> VersionRow {
+    let about = one.about.as_ref();
+    VersionRow {
+        version: one.number,
+        name: about.and_then(|about| about.name.clone()),
+        date: about.map_or(0, |about| about.date),
+        by: about.map_or(String::new(), |about| {
+            who_made_it(&about.who, about.called.as_deref(), you, known)
+        }),
+        cant: one.cant,
     }
+}
 
-    /// An agent is called what it was then. Of another person the song's own list knows the name.
-    fn who_made_it(&self, who: &Who, called: Option<&str>) -> String {
-        if who.counts_as(&self.you.who) {
-            return "You".into();
-        }
-        let known = || {
-            let known = self.known.get(who).map(|one| &*one.name);
-            known.filter(|name| *name != who.id())
-        };
-        called.or_else(known).unwrap_or_default().into()
+/// An agent is called what it was then. Of another person the song's own list knows the name.
+fn who_made_it(who: &Who, called: Option<&str>, you: &Who, known: &People) -> String {
+    if who.counts_as(you) {
+        return "You".into();
+    }
+    let known = || {
+        let known = known.get(who).map(|one| &*one.name);
+        known.filter(|name| *name != who.id())
+    };
+    called.or_else(known).unwrap_or_default().into()
+}
+
+/// The version that a song is to be opened at, while that song isn't open yet.
+pub(crate) struct ToVersion {
+    number: u64,
+    /// Or why not, in one of the words that messages.ts has.
+    ready: Result<Ready, &'static str>,
+}
+
+struct Ready {
+    read: ReadVersion,
+    made: MadeVersion,
+    /// The song's last change by then.
+    upto: u64,
+}
+
+/// Reads this version of a song that has just been opened, and then makes its latest work a version, if that's in none. It waits for
+/// the disk. If the version can't be read, no other is made.
+pub(crate) fn gets_ready(opened: &mut Opened, number: u64, you: &You) -> ToVersion {
+    let mut reads = || -> Result<Ready, CantVersion> {
+        let read = hears(Some(opened.saver.read_version(number)))?;
+        // So that their name is on the disk before the version that they made.
+        let _ = opened.people.person(&you.who, &you.name);
+        opened.saver.save_people(&opened.people);
+        let upto = opened.song.since(0).next_back();
+        let upto = upto.map_or(0, |change| change.number);
+        let made = opened
+            .saver
+            .make_version(&opened.song, new_version(None, &you.who, None));
+        let made = hears(Some(made))?;
+        Ok(Ready { read, made, upto })
+    };
+    let ready = reads().map_err(|why| match why {
+        CantVersion::NotThere => "not_there",
+        CantVersion::Cant(CantUse::Newer) => "newer",
+        CantVersion::Cant(CantUse::Damaged) => "damaged",
+        CantVersion::DiskFull | CantVersion::Couldnt(_) => "failed",
+    });
+    ToVersion { number, ready }
+}
+
+fn new_version(name: Option<String>, who: &Who, called: Option<&str>) -> NewVersion {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    NewVersion {
+        name,
+        date: since.map_or(0, |since| since.as_millis() as i64),
+        who: who.clone(),
+        called: called.map(String::from),
     }
 }
 
@@ -260,7 +319,11 @@ fn opened(
         });
         match went.map_err(gone)? {
             None => return Err(not("that took too long", "Try again")),
-            Some(Some(Ok(change))) => {
+            Some(Some(Ok(None))) => {
+                let wrong = "the song is the same as that version already";
+                return Err(not(wrong, "Open another one"));
+            }
+            Some(Some(Ok(Some(change)))) => {
                 let made = (!made.same).then_some(made.version);
                 return Ok(SongsWent::OpenedVersion { change, made });
             }

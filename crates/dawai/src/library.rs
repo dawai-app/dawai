@@ -1,7 +1,7 @@
 //! Reads the folders a person picked in their Mac's dialog, for the sounds and songs in them. **It only reads there.** It lists a
 //! folder, looks at what's in it, and opens a sound to read. There's nothing here that writes, and no path comes out of here: not in
 //! what it gives, nor in an error, nor in the log. Only where a song is goes to `known.rs`, which gives it its number. A song is
-//! known by its folder's name alone, and nothing in it is looked at. `plan/drafts/window-f/folders.md` says why.
+//! known by its folder's name alone, and nothing in it is looked at before somebody asks: see `inside.rs`. `plan/drafts/window-f/folders.md` says why.
 //!
 //! - Every reading has a thread of its own, set by [`mac::only_reads`] before it touches the disk: then macOS fetches nothing
 //!   that's only online, and leaves the time a file was last read. If macOS refuses that, nothing is read.
@@ -26,7 +26,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod inside;
 pub mod order;
+
+pub use inside::{SongFolder, ToRead};
 
 /// The most sounds that are listed of one picked folder.
 pub const MOST_SOUNDS: usize = 50_000;
@@ -63,7 +66,8 @@ const ONE_THING: &[&str] = &[
 pub struct Folder(Arc<Picked>);
 
 struct Picked {
-    picked: Arc<ToBrowse>,
+    /// Nothing, if it only stands for songs that are in none.
+    picked: Option<Arc<ToBrowse>>,
     /// Someone reads it, or is stuck in it.
     is_read: AtomicBool,
 }
@@ -71,7 +75,7 @@ struct Picked {
 impl Folder {
     /// Nothing is looked at yet. Whether it may be read is looked at each time it is, on the thread that reads it.
     pub fn of(picked: &Arc<ToBrowse>) -> Folder {
-        let (picked, is_read) = (picked.clone(), AtomicBool::new(false));
+        let (picked, is_read) = (Some(picked.clone()), AtomicBool::new(false));
         Folder(Arc::new(Picked { picked, is_read }))
     }
 
@@ -197,6 +201,8 @@ pub enum Why {
     NotSafe,
     /// It's a place that dawai doesn't look through, though it was picked: something else is there now.
     MayNot(CantPick),
+    /// It's a recording in a song, and something else is in it now.
+    Changed,
     /// Anything else. The log has the number.
     Failed,
 }
@@ -353,7 +359,7 @@ impl Library {
     /// the thread that starts all others, so it may not wait for anything then.
     pub fn open(
         &self,
-        sound: &Sound,
+        sound: impl Into<ToRead>,
         then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
     ) -> Asked {
         self.opens(Sort::Opens, sound, then)
@@ -363,7 +369,7 @@ impl Library {
     /// waits for this.
     pub fn look_in(
         &self,
-        sound: &Sound,
+        sound: impl Into<ToRead>,
         then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
     ) -> Asked {
         self.opens(Sort::LooksIn, sound, then)
@@ -372,7 +378,7 @@ impl Library {
     /// The same, to copy it into a song. It neither waits for one that's being heard nor holds one up.
     pub fn bring(
         &self,
-        sound: &Sound,
+        sound: impl Into<ToRead>,
         then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
     ) -> Asked {
         self.opens(Sort::Brings, sound, then)
@@ -381,14 +387,20 @@ impl Library {
     fn opens(
         &self,
         sort: Sort,
-        sound: &Sound,
+        sound: impl Into<ToRead>,
         then: impl FnOnce(Result<Open<'_>, Why>) + Send + 'static,
     ) -> Asked {
-        let sound = sound.clone();
-        let folder = sound.folder.picked().clone();
+        let sound: ToRead = sound.into();
+        let folder = sound.folder().clone();
         self.ask(sort, &folder, move |here| match here {
             Ok(here) if !here.life.is_wanted() => {}
-            Ok(here) => then(here.opens(&sound).map(|file| Open { file, here })),
+            Ok(here) => {
+                let file = match &sound {
+                    ToRead::Found(sound) => here.opens(sound),
+                    ToRead::Recording(song, file) => here.opens_recording(song, file),
+                };
+                then(file.map(|file| Open { file, here }));
+            }
             Err(why) => then(Err(why)),
         })
     }
@@ -455,6 +467,7 @@ enum Sort {
     Opens,
     LooksIn,
     Brings,
+    Inside,
 }
 
 type Does = Box<dyn FnOnce(Result<&Here, Why>) + Send>;
@@ -729,6 +742,16 @@ impl Fault {
         }
     }
 
+    fn not_opened(not: NotOpened) -> Fault {
+        match not {
+            NotOpened::Failed(e) => Fault::of(Step::Opens, &e),
+            NotOpened::OnlyOnline => Fault::new(Step::Opens, Why::OnlyOnline),
+            NotOpened::NotThere | NotOpened::NotAFile | NotOpened::NotWhole => {
+                Fault::new(Step::Opens, Why::Gone)
+            }
+        }
+    }
+
     fn new(step: Step, why: Why) -> Fault {
         let number = None;
         Fault { step, why, number }
@@ -825,16 +848,7 @@ impl Here<'_> {
     fn opens(&self, sound: &Sound) -> Result<File, Why> {
         let at = sound.folder.at().join(&sound.name);
         let open = self.does(Step::Opens, |disk| disk.open(&at));
-        open.map_err(|not| {
-            let fault = match not {
-                NotOpened::Failed(e) => Fault::of(Step::Opens, &e),
-                NotOpened::OnlyOnline => Fault::new(Step::Opens, Why::OnlyOnline),
-                NotOpened::NotThere | NotOpened::NotAFile | NotOpened::NotWhole => {
-                    Fault::new(Step::Opens, Why::Gone)
-                }
-            };
-            self.not_a_file(fault)
-        })
+        open.map_err(|not| self.not_a_file(Fault::not_opened(not)))
     }
 
     /// Says in the log that a file couldn't be read, and gives why.
@@ -875,7 +889,8 @@ impl Here<'_> {
         if !self.life.is_wanted() {
             return Ok(());
         }
-        let its = &picked.0.picked;
+        let its = picked.0.picked.as_ref();
+        let its = its.ok_or(Fault::new(Step::Finds, Why::Gone))?;
         let real = self.does(Step::Finds, |disk| disk.may_be_read(its));
         let real = real.map_err(Fault::not_picked)?;
         let first = Within {
@@ -1110,6 +1125,8 @@ struct Look {
     is_hidden: bool,
     /// Which one it is, whatever its path.
     which: (u64, u64),
+    /// How long it is.
+    bytes: u64,
 }
 
 type List = Box<dyn Iterator<Item = io::Result<(OsString, What)>>>;
@@ -1122,6 +1139,10 @@ trait Disk: Send + Sync {
     fn real(&self, path: &Path) -> io::Result<PathBuf>;
     /// A link is looked at itself.
     fn look(&self, at: &Path) -> io::Result<Look>;
+    /// Whether that's really where it is, and it isn't the other app's.
+    fn is_ours(&self, at: &Path) -> bool {
+        folders::ours(at).is_ok_and(|real| real == at)
+    }
     fn list(&self, at: &Path) -> io::Result<List>;
     /// Only to read.
     fn open(&self, at: &Path) -> Result<File, NotOpened>;
@@ -1148,6 +1169,7 @@ impl Disk for Real {
             is_only_online: folders::is_only_online(&seen),
             is_hidden: is_hidden(&seen),
             which: (seen.dev(), seen.ino()),
+            bytes: seen.len(),
         })
     }
 

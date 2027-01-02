@@ -38,7 +38,7 @@ pub enum Ending {
 }
 
 impl Ending {
-    const ALL: [Ending; 5] = [
+    pub(super) const ALL: [Ending; 5] = [
         Ending::Wav,
         Ending::Aiff,
         Ending::Flac,
@@ -307,7 +307,7 @@ fn read_through(
     }
 }
 
-fn name(fingerprint: &str, ending: Ending) -> String {
+pub(super) fn name(fingerprint: &str, ending: Ending) -> String {
     format!("{fingerprint}.{}", ending.text())
 }
 
@@ -318,7 +318,7 @@ pub fn is_a_recording(file: &str) -> bool {
 }
 
 /// The fingerprint in a recording's name. Nothing, if we wouldn't call one that.
-fn fingerprint_in(name: &str) -> Option<&str> {
+pub(super) fn fingerprint_in(name: &str) -> Option<&str> {
     let (its, ending) = name.split_once('.')?;
     let ours = its.len() == 64 && its.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let known = Ending::ALL.iter().any(|known| known.text() == ending);
