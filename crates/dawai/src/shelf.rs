@@ -380,7 +380,7 @@ impl Songs for There {
         if self.follows.is_some() {
             looks_beside(&self.taken, self.open, open);
         }
-        // From outside, or taken away since. Then opening it says so.
+        // From outside.
         let others = in_folder.into_iter();
         let others = others.filter(|at| been.iter().all(|one| one.at != *at));
         let others = others.map(|at| One {
@@ -389,6 +389,11 @@ impl Songs for There {
         });
         let mut all: Vec<Listed> = vec![];
         for one in been.iter().cloned().chain(others) {
+            // One that somebody has renamed in Finder is there by its new name. One from elsewhere stays, and opening it says so.
+            let is_ours = songs.is_some() && one.at.parent() == songs;
+            if is_ours && one.at != *open && is_gone(&one.at) {
+                continue;
+            }
             // One that's gone, and another that got its place.
             if all.iter().any(|there| there.at == one.at) {
                 continue;
@@ -443,6 +448,10 @@ impl Songs for There {
         let opened = saving::copy(&at, song, samples, goes_on)?;
         self.ready(opened, at, Some(*newest))
     }
+}
+
+fn is_gone(at: &Path) -> bool {
+    fs::symlink_metadata(at).is_err_and(|e| e.kind() == ErrorKind::NotFound)
 }
 
 /// Every song in the folder, by where it really is. One that's a link to elsewhere is there too.
