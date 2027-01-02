@@ -153,6 +153,7 @@ mod tests {
     use crate::folder;
     use crate::library::tests::Place;
     use crate::shelf::Shelf;
+    use crate::songs::{LAST, is_last, remember};
     use song::Song;
     use std::sync::Arc;
 
@@ -197,5 +198,45 @@ mod tests {
             assert!(snow.is_dir() && !now.exists() && !at("Rain").exists());
             assert!(!now.with_file_name(format!("Dusk.{ENDS}")).exists());
         }
+    }
+
+    /// Somebody puts it in the Bin after another song is open, and before it's closed. Nothing follows it there.
+    #[test]
+    fn a_song_thats_put_in_the_bin_while_its_closed_isnt_there_any_more() {
+        let place = Place::new();
+        let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+        let makes =
+            |name: &str| saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
+        let (open, hail) = (makes("Rain"), makes("Hail"));
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let last = own.keeps(LAST);
+        remember(&last, &at("Rain")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        shelf.keeps_up(Arc::default());
+        let rain = shelf.known().numbers([at("Rain")])[0];
+        let after = shelf.opens(hail.place.clone(), None, "Dusk", 1);
+
+        let bin = place.sounds().join(".Trash");
+        let binned = bin.join(format!("Rain.{ENDS}"));
+        fs::create_dir(&bin).unwrap();
+        fs::rename(at("Rain"), &binned).unwrap();
+        let history = || fs::read(binned.join("history.jsonl")).unwrap();
+        let before = history();
+        let is_closed = open.saver.close(&open.song).is_ok();
+        assert_eq!(open.place.at(), at("Rain"));
+        assert!(is_last(&last, &at("Rain")).unwrap());
+        assert!(after(is_closed).followed.is_ok());
+
+        assert!(is_last(&last, &at("Hail")).unwrap());
+        let there = shelf.there("Hail", None);
+        assert!(there.numbered(rain).is_ok_and(|now| now == at("Rain")));
+        let is_not_there = |no: No| match no {
+            No::Cant(cant) => matches!(cant.because, Some(Because::NotThere)),
+            _ => false,
+        };
+        assert!(there.opens_number(rain, None).is_err_and(is_not_there));
+        assert!(there.renames(rain, "Snow").is_err_and(is_not_there));
+        assert_eq!(fs::read_dir(&bin).unwrap().count(), 1);
+        assert!(history() == before && !at("Rain").exists() && !at("Dusk").exists());
     }
 }

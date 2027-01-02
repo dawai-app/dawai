@@ -590,6 +590,8 @@ fn what_cant_be_found_because_the_song_keeps_moving_isnt_taken_for_gone() {
     let version = made.saver.make_version(&made.song, new());
     let why = version.recv().unwrap().unwrap_err();
     assert!(format!("{why:?}").contains("being moved"), "{why:?}");
+    made.beside.add(saved_rack(last, "First"));
+    made.saver.save_beside(&made.beside);
     let trouble = made.saver.wait().trouble.expect("it says so");
     assert!(trouble.contains("is being moved"), "{trouble}");
 
@@ -605,6 +607,8 @@ fn what_cant_be_found_because_the_song_keeps_moving_isnt_taken_for_gone() {
     let history = fs::read_to_string(at.join("history.jsonl")).unwrap();
     let changes = history.lines().filter(|line| line.contains("\"edit\":"));
     assert_eq!(changes.count(), 1, "{history}");
+    let beside = fs::read_to_string(at.join("beside.jsonl")).unwrap();
+    assert_eq!(beside.matches("First").count(), 1, "{beside}");
     super::is_same(&made.song, &open(&at, all_nodes()).unwrap().song);
 }
 
