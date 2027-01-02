@@ -39,7 +39,7 @@ export interface FromRack { saved: number; name: string; sort: "instrument" | "e
 /** The saved racks on their way into the song, by their numbers. `wrong`: why one didn't come. `landing`: it's too late to
  *  cancel it. */
 export interface RacksAdding {
-  coming: ReadonlyMap<number, { wrong?: string; landing?: true }>;
+  coming: ReadonlyMap<number, { wrong?: string; landing?: true; instead?: boolean }>; // `instead`: it takes a sound's place
   /** `to`: a track, or without one a new track. `instead`: in place of the sound that `to` has. */
   add: (what: FromRack, to?: string, instead?: boolean, place?: Place) => Promise<{ id?: string } | void>;
   /** Cancels one that's on its way, or takes away why one didn't come. */
@@ -73,7 +73,7 @@ export interface BrowserActs {
 
 /** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that
  *  adds it is on its way, so it can't be cancelled. `wrong`: why it didn't come. */
-export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; wrong?: string }
+export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; instead?: boolean; wrong?: string }
 /** What the Mac's dialog came to: the number of the folder or the song and what it's called, or why not, or nothing if nothing was chosen. */
 export interface Picking { folder?: number; song?: number; name?: string; wrong?: string; fix?: string }
 
