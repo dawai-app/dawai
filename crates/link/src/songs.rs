@@ -36,8 +36,6 @@ pub enum OfSongs {
     SaveAs { name: String, at: Option<InFolder> },
     /// Whoever wants that doesn't any more.
     StopSaveAs,
-    /// A copy of the one that's open, under this name. It opens in place of it.
-    Copy(String),
     /// A file of the one that's open.
     Export(WantsExport),
     /// The file or folder that this export made, by its number, shown in Finder.
@@ -186,7 +184,6 @@ impl OfSongs {
             "new_song" => Some(name().and_then(|name| Ok(OfSongs::New { name, at: at()? }))),
             "save_as" => Some(name().and_then(|name| Ok(OfSongs::SaveAs { name, at: at()? }))),
             "stop_save_as" => Some(Ok(OfSongs::StopSaveAs)),
-            "copy_song" => Some(name().map(OfSongs::Copy)),
             "export" => {
                 let wants = WantsExport::read(ask).map(OfSongs::Export);
                 Some(wants.ok_or("it doesn't say what to export"))
@@ -295,7 +292,7 @@ impl OfSongs {
             OfSongs::Versions(OfVersions::Open(_)) => "The disk isn't answering. The version isn't opened, but your latest work may turn up as one later.".into(),
             OfSongs::Versions(OfVersions::Name(..)) => "The disk isn't answering. The version may still get its new name later.".into(),
             // It may just have been made.
-            OfSongs::New { name, at: None } | OfSongs::Copy(name) => format!("{stays} “{name}” may turn up in your songs later."),
+            OfSongs::New { name, at: None } => format!("{stays} “{name}” may turn up in your songs later."),
         }
     }
 }

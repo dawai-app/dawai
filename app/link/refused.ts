@@ -9,6 +9,13 @@ import { signs } from "./units.ts";
 /** dawai's `fix` can name a change by its number, which nobody sees. So it's left out where there's a button to it instead. */
 export const sayable = (why: Refused) => (why.causes?.some((c) => c.number !== undefined) ? { wrong: why.wrong } : why);
 
+/** What to do about an undo or a redo that a later change is in the way of, where there's a button to its line. Said away
+ *  from History, it says where to go, since Cmd Z would take back the person's newest change, which by then is the undo of
+ *  the other one. `then`: what the button on the refused change's line does. Without it, it's said on that line. */
+export const todo = ({ why }: Refused, ways: readonly Way[], then?: "Undo" | "Redo") =>
+  why === "already_undone" || !ways.some((w) => w.line !== undefined) ? ""
+    : then ? ` In History, undo that first, then ${then === "Redo" ? "redo " : ""}this one.` : " Undo that first.";
+
 /** What's said of a change in What's happened, after the name of whoever did it. */
 export const lineOf = (h: Happened) => signs(h.together ?? h.change.called ?? h.change.title);
 /** The lines that a change is about: its own, or that of what it undid or brought back. */

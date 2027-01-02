@@ -88,8 +88,8 @@ impl Asks for Turns<'_> {
         may_swap(call)
     }
 
-    fn songs(call: &Call, copies: bool) -> Result<Box<dyn Songs>, String> {
-        call.dawai.songs_for_agents(copies, call.name)
+    fn songs(call: &Call) -> Result<Box<dyn Songs>, String> {
+        call.dawai.songs_for_agents(call.name)
     }
 }
 

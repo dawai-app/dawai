@@ -687,12 +687,12 @@ test("a refused undo says why without dawai's numbers, and has one way to each c
   const cause = (number: number, name: string, who = "a2") => ({ id: filter, name, number, who });
 
   assert.deepEqual(await undo({ ...CHANGED(first), causes: [cause(first, "Bass Cutoff")] }),
-    [`Not undone. Change ${first} has changed it since.`, [{ text: "Bass Cutoff, by Moss", line: String(first) }]]);
+    [`Not undone. Change ${first} has changed it since. Undo that first.`, [{ text: "Bass Cutoff, by Moss", line: String(first) }]]);
   // Several with one number are one, and each number has its own.
   assert.deepEqual(await undo({ ...CHANGED(second), causes: [cause(second, "\"Reply\" on Bass"), cause(second, "Bass Cutoff"), cause(first, "Bass Cutoff")] }),
-    [`Not undone. Change ${second} has changed it since.`, [{ text: "\"Reply\" on Bass, by Moss", line: String(second) }, { text: "Bass Cutoff, by Moss", line: String(first) }]]);
+    [`Not undone. Change ${second} has changed it since. Undo that first.`, [{ text: "\"Reply\" on Bass, by Moss", line: String(second) }, { text: "Bass Cutoff, by Moss", line: String(first) }]]);
   assert.deepEqual(await undo({ ...CHANGED(older), causes: [cause(older, "Bass Cutoff", "p1")] }),
-    [`Not undone. Change ${older} has changed it since.`, [{ text: "Bass Cutoff, by you", line: String(group2) }]]);
+    [`Not undone. Change ${older} has changed it since. Undo that first.`, [{ text: "Bass Cutoff, by you", line: String(group2) }]]);
   // Something in the song and no change: a clip, or else its track. And what's gone has no way.
   assert.deepEqual(await undo({ wrong: "There's a clip there", fix: "Move it", why: "in_the_way", causes: [{ id: answer.clip, name: "Answer", who: "a2" }, { id: filter, name: "Bass Filter" }, { id: "c999", name: "Gone" }] }),
     ["Not undone. There’s a clip there. Move it.", [{ text: "Answer, by Moss", at: { track: bass.track, clip: answer.clip } }, { text: "Bass Filter", at: { track: bass.track } }]]);
@@ -700,11 +700,15 @@ test("a refused undo says why without dawai's numbers, and has one way to each c
   assert.deepEqual(await undo({ wrong: "Change 1 is too old to undo", fix: "Change it back by hand", why: "not_there" }),
     ["Not undone. Change 1 is too old to undo. Change it back by hand.", []]);
 
+  // Already undone is no change to undo first.
+  assert.deepEqual(await undo({ ...CHANGED(first), why: "already_undone", causes: [cause(first, "Bass Cutoff")] }),
+    [`Not undone. Change ${first} has changed it since.`, [{ text: "Bass Cutoff, by Moss", line: String(first) }]]);
+
   // A notice has room for one: the first.
   pretend.refusal = { ...CHANGED(second), causes: [cause(second, "Reply"), cause(first, "Bass Cutoff")] };
   act.back!("undo");
   await settled();
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`Not undone: changed 1 thing. Change ${second} has changed it since.`, { text: "Reply, by Moss", line: String(second) }]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], [`Not undone: changed 1 thing. Change ${second} has changed it since. In History, undo that first, then this one.`, { text: "Reply, by Moss", line: String(second) }]);
 });
 
 test("Cmd Z says what it undid, and after a refusal tries the change before, until the person does something new", async () => {
@@ -746,6 +750,13 @@ test("Cmd Z says what it undid, and after a refusal tries the change before, unt
   // They go by themselves, and each has its own time.
   assert.deepEqual([said.some((m) => m.stays), new Set(said.map((m) => m.id)).size], [false, said.length]);
 
+  // A refused redo says to redo it, since that's what its line's button says.
+  await press("undo");
+  const undid = dawai.known().last!.edit, way = (c: Pretend["refusal"]) => ({ ...c!, causes: [{ id: filter, name: "Cutoff", number: newest(), who: "a2" }] });
+  pretend.by("a2", { set: filter, field: "set.cutoff", now: 850 });
+  pretend.say({ is: "next", next: (pretend.next = { redo: undid }) });
+  assert.deepEqual(await press("redo", way(no())), [undid, "Not redone: changed 1 thing. Change 9 has changed it since. In History, undo that first, then redo this one."]);
+
   // The undo of somebody else's change is a step too.
   pretend.by("a2", { set: filter, field: "set.cutoff", now: 900 });
   act.undo(String(newest())); await settled();
@@ -770,6 +781,13 @@ test("a notice's own Undo that's refused says so without quote marks", async () 
     await settled();
     assert.equal(said.at(-1)!.text, `${says} It’s too old.`);
   }
+  // With a later change in the way, it says what to do, and doesn't name its number.
+  const later = dawai.known().happened[0]!.change.edit;
+  notice("x", "Done.", later, { name: "Low" });
+  pretend.refusal = { wrong: "Moss has changed it since", fix: `Undo change ${later} first`, why: "changed_since", causes: [{ id: bass.track, name: "Low", number: later, who: "a2" }] };
+  said.at(-1)!.actions![0]!.onPress();
+  await settled();
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.way], ["“Low” wasn’t undone. Moss has changed it since. In History, undo that first, then this one.", { text: "Low, by Moss", line: String(later) }]);
 });
 
 test("“Save as” says where you are now and what couldn't come along, and stopped it leaves the song as it was", async () => {

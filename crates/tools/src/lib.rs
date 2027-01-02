@@ -327,14 +327,13 @@ pub trait Dawai {
     fn chosen(&self) -> Option<Chosen> {
         None
     }
-    /// The songs there are, for opening another. With `copies` also what it takes to copy this one. An error says why this song
-    /// is the only one.
-    fn songs(&self, _copies: bool) -> Result<Box<dyn Songs>, String> {
+    /// The songs there are, for opening another. An error says why this song is the only one.
+    fn songs(&self) -> Result<Box<dyn Songs>, String> {
         Err("this dawai has only this song".into())
     }
     /// The same for the agent that's called `_name`: it also hears of songs in folders, and can rename one.
-    fn songs_for_agents(&self, copies: bool, _name: &str) -> Result<Box<dyn Songs>, String> {
-        self.songs(copies)
+    fn songs_for_agents(&self, _name: &str) -> Result<Box<dyn Songs>, String> {
+        self.songs()
     }
     /// Whether everything that was done to the song is on the disk. It doesn't wait.
     fn saved(&mut self) -> Saved {

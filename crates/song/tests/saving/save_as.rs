@@ -2,7 +2,7 @@
 //! one of them.
 use crate::common::{all_nodes, by};
 use crate::is_same;
-use crate::real::{LONG, Place, names, rename, until};
+use crate::real::{LONG, Place, make_pipe, names, rename, until};
 use song::saving::{
     BesideLine, CantSaveAs, Did, Ending, Found, Half, Helps, NewVersion, NotGone, Opened, WentOn,
     Whole, agreed_name, make, open,
@@ -336,8 +336,9 @@ fn a_song_that_cant_be_saved_goes_on_elsewhere() {
     let (old, new) = (here.join("Morning.dawai"), here.join("Dusk.dawai"));
     let (mut opened, [kick, snare, rain, _]) = with_everything(&old);
     assert_eq!(makes_version(&mut opened, None), 2);
-    // One recording is gone, one isn't what its name says, and a version can't be read.
+    // One recording is a pipe that never answers, one isn't what its name says, and a version can't be read.
     fs::remove_file(old.join("samples").join(&kick)).unwrap();
+    make_pipe(&old.join("samples").join(&kick));
     fs::write(old.join("samples").join(&rain), "another").unwrap();
     let version = old.join("versions/2/song.jsonl");
     fs::remove_file(&version).unwrap();
