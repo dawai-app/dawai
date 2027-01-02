@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- "New song" and "Open Recent" no longer say launched clips aren't in the song, since what was played is kept when you come back. ([#2384](https://github.com/dawai-app/dawai/pull/2384))
+- What was played in a song and not kept is still there when you go to another song and come back, so "Keep" can still put it in. ([#2380](https://github.com/dawai-app/dawai/pull/2380))
 - When someone else opens a version of the song, the window says so, with Undo. ([#2374](https://github.com/dawai-app/dawai/pull/2374))
 - An agent can bring a sound file, or a saved rack with recordings, into its private try, and hear it there before it is applied. ([#2378](https://github.com/dawai-app/dawai/pull/2378))
 - For building dawai: a failing picking test reports what it saw in its error. ([#2379](https://github.com/dawai-app/dawai/pull/2379))
