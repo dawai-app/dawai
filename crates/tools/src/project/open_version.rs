@@ -150,7 +150,7 @@ fn opened(call: &Call, opening: Opening, version: u64, name: Option<&str>, befor
     if own > 0 {
         let are = if own == 1 { "is" } else { "are" };
         said += &format!(
-            " {own} of your edits that still waited {are} in version {before} and not in the song."
+            " {own} of your edits that still waited {are} in version {before} and not in the song, also after `undo`."
         );
     }
     said + " Call `look` before you go on."
@@ -199,11 +199,7 @@ fn of_that_name<'a>(
         _ => {
             let numbers: Vec<String> = found.iter().map(u64::to_string).collect();
             Err(Refusal::new(
-                format!(
-                    "Versions {} are all called {}",
-                    listed(&numbers),
-                    quoted(typed)
-                ),
+                format!("Versions {} are called {}", listed(&numbers), quoted(typed)),
                 format!(
                     "Pass the number of the one you mean. {LISTS}, with who made each and when"
                 ),

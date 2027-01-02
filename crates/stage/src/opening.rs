@@ -50,6 +50,13 @@ impl Stage {
         if whose.is_empty() {
             return self.becomes(opens, ask);
         }
+        // The song is as in that version already, once all that waits has landed. An agent's opening would be heard no sooner.
+        if !ask.person {
+            let (by, mut song) = (ask.by.clone(), self.song.clone());
+            if song.becomes(opens.song, opens.title, by)?.is_none() {
+                return Ok(None);
+            }
+        }
         let mut tried = self.clone();
         let taken = tried.takes_out_edits(&whose, &ask.by.who, opens.kept_in, dawais)?;
         let became = tried.becomes(opens, ask)?;

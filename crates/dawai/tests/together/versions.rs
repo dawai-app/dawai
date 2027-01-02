@@ -288,7 +288,7 @@ fn an_agent_opens_versions_and_nobody_loses_anything() {
     let said = fern.does("project", open("fIRST"));
     for says in [
         " lands at bar 2, in ",
-        " s: the song is as in version 1, \"First\", then. What was there before is version 3: open that, or `undo`, to go back. 1 of your edits that still waited is in version 3 and not in the song. Call `look` before you go on.",
+        " s: the song is as in version 1, \"First\", then. What was there before is version 3: open that, or `undo`, to go back. 1 of your edits that still waited is in version 3 and not in the song, also after `undo`. Call `look` before you go on.",
     ] {
         assert!(said.contains(says), "{said}");
     }

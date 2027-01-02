@@ -188,6 +188,15 @@ fn a_second_opening_takes_the_first_one_out() {
     assert!(t.stage.take_news().is_empty());
     let two = opens_at_5(&mut t, &second, "a2", 3);
     assert!(*t.stage.sound() == third);
+    // Once more the same does nothing, and it still lands then.
+    let again = Opens {
+        song: &second,
+        title: "opened Version 2",
+        kept_in: 2,
+    };
+    let again = { &mut t.stage }.opens_version(again, agent("a1", When::Now), by("d1"));
+    assert_eq!(again, Ok(None));
+    assert_eq!(waits(&t.stage), [two.number].into());
     t.plays_on(4.5, nothing);
     assert!(*t.stage.sound() == second);
     t.undoes(two.number);
