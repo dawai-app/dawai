@@ -91,7 +91,7 @@ export function Recent({ song, now, act, refused, onChoosing, onBack }: { song: 
         {rows.map(draw)}
         {looks && <p className="dim" role="status">Looking for your songs…</p>}
         {wrong !== undefined && <p className="problem" role="alert">{wrong}</p>}
-        {list && wrong === undefined && !rows.length && <p className="dim">No other songs yet</p>}
+        {list && wrong === undefined && !rows.length && <p className="dim">Songs you’ve opened show here. Find others in the browser, under Files.</p>}
       </div>
       <div className="buttons back"><Button onPress={onBack}>Back</Button></div>
     </div>

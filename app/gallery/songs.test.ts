@@ -80,7 +80,13 @@ test("Open Recent has the last songs only, and the arrows go through them", asyn
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.locator(".song-name > .button > .name", { hasText: "Rain 2" }).waitFor();
-  assert.deepEqual(await asked(page), [{ is: "open_song", name: "Rain 2" }]);
+  assert.deepEqual(await asked(page), [{ is: "open_song", song: await page.evaluate(() => (window as unknown as Its).pretend.songNumber("Rain 2")) }]);
+  // With only the open one opened before, it says where the others are.
+  await pretend(page, (p) => { p.newest = 1; });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await panel(page).getByText("Songs you’ve opened show here. Find others in the browser, under Files.").waitFor();
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
