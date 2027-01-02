@@ -533,6 +533,15 @@ class SideBySide(unittest.TestCase):
         with said.open("w") as out:
             subprocess.run([sys.executable, "-B", "-c", code, str(REAL / "checks")], cwd=self.work, stdout=out, check=True)
 
+    @unittest.skipUnless(sys.platform == "linux", "a Mac has another way to give way")
+    def test_all_are_equally_nice_but_the_test_of_giving_way(self):
+        both = [self.program(name, f"nice > {name}-is") for name in ("other", "gives")]
+        both[1].name = f"mac, {programs.GIVES_WAY}"
+        programs.run_all(both, 2)
+        usual = os.nice(0)
+        self.assertEqual([int((self.work / f"{name}-is").read_text()) for name in ("other", "gives")], [min(usual + 10, 19), usual])
+        self.assertTrue(list(REAL.glob(f"crates/*/{programs.GIVES_WAY}")))
+
     def test_what_takes_longest_starts_first(self):
         all_four = [self.program(name, f"echo {name} >> order") for name in ("a", "b", "long", "words")]
         all_four[2].name, all_four[3].crate = programs.FIRST[0], ""
