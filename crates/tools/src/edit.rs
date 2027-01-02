@@ -51,6 +51,7 @@ mod connect;
 mod connect_tempo;
 mod copy;
 mod curve;
+pub(crate) use curve::can_be_a_line;
 mod double;
 mod ends;
 mod entries;

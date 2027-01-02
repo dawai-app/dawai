@@ -9,7 +9,7 @@ use crate::Refusal;
 use crate::about::{
     counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
 };
-use crate::edit::{is_macro, members, rack_of};
+use crate::edit::{can_be_a_line, is_macro, members, rack_of};
 use crate::names::{Of, Thing};
 use crate::performed::is_playing;
 use crate::places::{Bars, Note, Rows, plain};
@@ -391,8 +391,14 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
         let value = reading.point(setting, value.as_ref());
         let then = song.value(*point, "then");
         let then = then.as_ref().and_then(Value::text).unwrap_or_default();
+        // Without a word where it can only hold: "on hold" reads like "paused".
+        let only_holds = setting.is_some_and(|setting| !can_be_a_line(setting));
+        let then = match only_holds {
+            true => String::new(),
+            false => format!(" {then}"),
+        };
         Line {
-            text: format!("{} {value} {then}", count.place(*at)),
+            text: format!("{} {value}{then}", count.place(*at)),
             shows: vec![*point],
             rest: Rest::FromBar(count.bar(*at)),
         }

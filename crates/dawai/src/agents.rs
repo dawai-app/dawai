@@ -535,6 +535,13 @@ impl Sound for Heard {
         Sound::shown(&self.rendering)
     }
 
+    fn leaves(&mut self, to: Ticks, node: Id) -> Option<Box<dyn Sound>> {
+        let mut again = self.again.clone();
+        let from = Ticks(0);
+        again.what = What::Leaving { from, to, node };
+        Some(Box::new(again.begin().ok()?))
+    }
+
     fn find_push(&mut self, find: &Find) -> Result<Push, String> {
         self.again.find_push(find)
     }
