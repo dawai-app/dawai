@@ -155,7 +155,11 @@ pub(super) fn read_start(line: &[u8], is: &str) -> Result<Line, NotRead> {
 }
 
 /// The records, and the last change that's in them.
-fn read_song(reader: &Reader, nodes: Arc<Nodes>, all: &[u8]) -> Result<(Records, u64), CantOpen> {
+pub(super) fn read_song(
+    reader: &Reader,
+    nodes: Arc<Nodes>,
+    all: &[u8],
+) -> Result<(Records, u64), CantOpen> {
     let place = |n: usize, why: &str| match n {
         0 => format!("{SONG} can't be read: {why}"),
         n => format!("{SONG} can't be read. Line {}: {why}", n + 1),
