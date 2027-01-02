@@ -111,6 +111,10 @@ test("at both widths: none yet, and the five newest of a long list with the rest
         await side(page, 28, "Newer dawai");
         await side(page, 27, "Damaged");
       }
+      // The heading is whole beside "New version", on one line.
+      assert.ok(await heading(page).locator(".name").evaluate((e) => e.scrollWidth <= e.clientWidth), `“Versions” is cut at ${width}`);
+      const [named, button] = [(await heading(page).boundingBox())!, (await panel(page).getByRole("button", { name: "New version" }).boundingBox())!];
+      assert.ok(button.x >= named.x + named.width && button.y < named.y + named.height, `New version is beside it at ${width}`);
       // A long name is cut, and doesn't widen the panel.
       assert.ok(await panel(page).evaluate((e) => [...e.querySelectorAll("li")].every((li) => li.getBoundingClientRect().right <= e.getBoundingClientRect().right + 1)));
       await settled(page);

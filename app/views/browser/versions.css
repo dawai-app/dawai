@@ -13,3 +13,8 @@
 /* A press twice opens one, so it selects no words. */
 .sounds li[id^="version-"] { user-select: none; }
 .browser .sounds .list > li.show-more.deeper { padding-left: 34px; }
+/* "New version" stands close, so that the heading beside it is whole in the narrow browser too. If it ever can't be, the
+   button goes under it. */
+.browser .sounds .list > li.day.fold:has(> #fold-versions) { column-gap: 4px; }
+.sounds .fold > #fold-versions { flex: 1 0 auto; }
+.sounds .fold > #fold-versions ~ .button { padding-inline: 5px; }
