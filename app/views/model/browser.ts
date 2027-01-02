@@ -2,7 +2,7 @@ import type { Place } from "../graph/places.ts";
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Wave } from "../../link/listen.ts";
 import type { Setting } from "./graph.ts";
-import type { PickedFolder, RowInFolder, SoundInFolder } from "../../link/messages.ts";
+import type { PickedFolder, RowInFolder, SongInFolder, SoundInFolder } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
 
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
@@ -89,7 +89,7 @@ export interface FoldersState {
   wrong?: string;
   fix?: string;
   tree: ReadonlyMap<string, FolderRows>;
-  found?: { for: string; sounds: readonly SoundInFolder[]; all: number; notRead: number };
+  found?: { for: string; sounds: readonly SoundInFolder[]; all: number; songs: readonly SongInFolder[]; allSongs: number; notRead: number };
   lengths: ReadonlyMap<number, number>;
   coming: ReadonlyMap<number, FromAFolder>;
   refused?: { folder: number; text: string };
@@ -107,6 +107,8 @@ export interface FoldersActs {
   lookAgain: (folder: number) => void;
   readAll: () => void;
   remove: (folder: number) => Promise<boolean>;
+  /** A song that's closed, by its number. It gives back why it couldn't, if it couldn't. */
+  renameSong: (song: number, name: string) => Promise<string | void>;
   pick: () => void;
   unpickedClosed: () => void;
   refusedClosed: () => void;
