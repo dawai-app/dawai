@@ -16,6 +16,9 @@ declare global {
   }
 }
 
+/** Said in the console when the list of recent songs can be asked for: see shell/main.ts. */
+const RECENT = "dawai: recent songs";
+
 /** The person has chosen another song here, so the keyboard goes to the name of the one that comes. */
 let chosen = false;
 const choosing = (is: boolean) => { chosen = is; };
@@ -108,6 +111,8 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     const recent = act.recentSongs;
     if (!recent) return;
     window.dawaiRecent = () => recent().then((got) => (got && !("wrong" in got) ? got : null));
+    // The app listens for this, and then asks. The title alone can change before the new song's window is there.
+    console.debug(RECENT);
     return () => { delete window.dawaiRecent; };
   }, [act]);
   useEffect(() => { if (off) shut(); }, [off]);

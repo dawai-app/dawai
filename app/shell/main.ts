@@ -41,7 +41,9 @@ function show(): BrowserWindow {
   window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
   window.once("closed", () => { window = undefined; menus(); });
   const w = window;
-  // The page's title is the song's name, so it changes with another song.
+  // The page says when it has another list of the last songs (views/songs.tsx). Its title is the song's name, so it changes
+  // with a new name too.
+  w.webContents.on("console-message", ({ message }) => { if (message === "dawai: recent songs") void looksForRecent(); });
   w.webContents.on("page-title-updated", () => void looksForRecent());
   w.on("focus", () => void looksForRecent());
   w.on("close", (e) => {
