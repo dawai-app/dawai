@@ -118,6 +118,41 @@ test("the “Not saved” panel opens: the message that says the same goes, and 
   }
 });
 
+test("saving fails: “Save as…” is on the message and in the panel, and leads to the new song", async () => {
+  for (const where of ["message", "panel"]) {
+    const { page, faults } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+    const form = page.getByRole("dialog", { name: "Song", exact: true }), field = form.getByRole("textbox", { name: "Name of the new song" });
+    const was = (await page.locator(".song-name > .button").textContent())!;
+    if (where === "message") await notice.getByRole("button", { name: "Save as…" }).click();
+    else { await button.click(); await panel.getByRole("button", { name: "Save as…" }).click(); }
+    // The usual form, with the keyboard in the name, which is filled in.
+    await page.waitForFunction((name) => (document.activeElement as HTMLInputElement).value === name, `${was} 2`);
+    await form.locator(".save-in", { hasText: "dawai" }).waitFor();
+    await panel.waitFor({ state: "hidden" });
+    await field.press("Enter");
+    await says(page, `You’re in “${was} 2” now.`);
+    await button.waitFor({ state: "detached" });
+    await page.getByText("couldn’t be saved").waitFor({ state: "detached" });
+    assert.deepEqual(faults, []);
+    await gallery.done(page);
+  }
+});
+
+test("no “Save as…” where saving fails with a dawai that can't do it, or while dawai can't be reached", async () => {
+  for (const lose of [(p: Pretend) => { p.takes = p.takes.filter((t) => t !== "save_as"); p.restart([...p.song.values()]); }, (p: Pretend) => p.cut(true)]) {
+    const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+    await notice.getByRole("button", { name: "Save as…" }).waitFor();
+    await pretend(page, lose);
+    await notice.getByRole("button", { name: "Save as…" }).waitFor({ state: "detached" });
+    if (await button.count()) {
+      await button.click();
+      await panel.getByText("If you quit dawai now").waitFor();
+      assert.equal(await panel.getByRole("button", { name: "Save as…" }).count(), 0);
+    }
+    await gallery.done(page);
+  }
+});
+
 test("Cmd S is refused before all is on a slow disk: it says why, until a save is done", async () => {
   const { page } = await open("saves"), refused = page.getByText("Not saved yet.");
   await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });

@@ -223,6 +223,7 @@ export class Pretend {
     this.#savingAs = undefined;
     const folder = m.at && "save_in" in m.at ? this.saveFolders[m.at.save_in - 1]! : this.saveFolders[this.savedIn - 1]!;
     this.goesOn("p1", m.name, folder);
+    if (this.saving.saving === "failing") this.say({ is: "saving", saving: (this.saving = { saving: "yes" }) }); // the new one can be saved
     const answer = { is: "answer" as const, ask: m.ask, ...(this.leftOut.length && { left_out: this.leftOut }) };
     this.#sent.push(answer);
     this.say(answer);
