@@ -146,3 +146,36 @@ fn couldnt(at: &Path, e: &io::Error) -> No {
         because: Some(because),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::folder;
+    use crate::library::tests::Place;
+    use crate::shelf::Shelf;
+    use song::Song;
+
+    /// What's left to do for it then has nothing to take back.
+    #[test]
+    fn a_song_thats_renamed_just_as_its_closed_keeps_that_name() {
+        for calls_itself in ["Rain", "Dusk"] {
+            let place = Place::new();
+            let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+            for name in ["Rain", "Hail"] {
+                let made = saving::make_from(&at(name), Song::new(translator::nodes())).unwrap();
+                made.saver.close(&made.song).unwrap();
+            }
+            let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+            let mut shelf = Shelf::new(Some(place.sounds()), at("Rain"), &own, 0);
+            let rain = shelf.known().numbers([at("Rain")])[0];
+            let after = shelf.opens(at("Hail"), None, calls_itself, 1);
+            let there = shelf.there("Hail", None);
+            assert!(there.renames(rain, "Snow").is_ok());
+            assert!(after(true).followed.is_ok());
+
+            assert_eq!(shelf.known().names(&[rain]), [(rain, "Snow".into())]);
+            assert!(there.numbered(rain).is_ok_and(|now| now == at("Snow")));
+            assert!(at("Snow").is_dir() && !at("Rain").exists() && !at("Dusk").exists());
+        }
+    }
+}
