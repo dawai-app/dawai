@@ -153,7 +153,8 @@ fn in_lines(all: &[Listed], missing: &[Missing]) -> String {
     let takes = |one: &Listed| one.name.chars().count() + 1;
     let is_recent = |one: &Listed| one.known_as.as_ref().is_some_and(|known| known.is_recent);
     let comes_first = |one: &&Listed| one.is_open || is_recent(one);
-    let recent: usize = all.iter().filter(comes_first).map(takes).sum();
+    let recent = all.iter().filter(|one| !one.is_open && is_recent(one));
+    let recent: usize = recent.map(takes).sum();
     let mut room = MOST_LISTED.saturating_sub(recent);
     let mut lines: Vec<String> = vec!["Songs:".into()];
     for one in all {
