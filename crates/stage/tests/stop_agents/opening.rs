@@ -1,6 +1,6 @@
 //! Opening a version: what agents have waiting goes, players go on, and only what has to begins afresh.
 use crate::common::by;
-use crate::common::movers::{SAMPLES, Tried, cutoff, tried};
+use crate::common::movers::{BAR, SAMPLES, Tried, cutoff, time, tried};
 use crate::{agent, edit, nothing, person, waits};
 use song::{By, Id, Kind, Records, Step};
 use stage::{Opening, Opens, Told, When};
@@ -100,8 +100,11 @@ fn opens_at_5(t: &mut Tried, song: &Records, who: &str, kept_in: u64) -> Opening
     went.unwrap().unwrap()
 }
 
-/// Two versions: one as it is at first, and one with another held note on the second track and another cutoff on the first.
+/// Two versions: one as it is at first, and one without the second track's note and with another cutoff on the first. That note is
+/// held across bar 5.
 fn two(t: &mut Tried) -> [Records; 2] {
+    t.edits(Step::set(t.clips[1], "loop", time(8 * BAR)));
+    t.edits(Step::set(note(t, 1), "len", time(6 * BAR)));
     let first = t.stage.song().records().clone();
     t.edits(Step::set(t.filter, "set.cutoff", 3_000.0));
     t.edits(Step::Remove(note(t, 1)));
@@ -171,7 +174,7 @@ fn a_second_opening_takes_the_first_one_out() {
     let mut t = tried(false);
     t.plays_on(0.25, nothing);
     let [first, second] = two(&mut t);
-    t.edits(Step::set(t.tracks[1], "name", "Kit"));
+    t.edits(Step::set(t.filter, "set.resonance", 30.0));
     let third = t.stage.song().records().clone();
     let one = opens_at_5(&mut t, &first, "a1", 3);
     t.stage.take_news();

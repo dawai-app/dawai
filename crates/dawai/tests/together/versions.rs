@@ -281,8 +281,9 @@ fn an_agent_opens_versions_and_nobody_loses_anything() {
     plays_to(&mut dawai, 1_000);
     // Each has an edit that waits for its bar.
     fern.does("edit", tempo(125));
-    let name = |name: &str| json!({"steps": [{"set": {"bass.name": name}}]});
-    moss.does("edit", name("Low"));
+    let softer = json!({"steps": [{"set": {"bass.level": "-20 dB"}}]});
+    moss.does("edit", softer);
+    let third = song(&dawai, &place);
 
     let said = fern.does("project", open("fIRST"));
     for says in [
@@ -294,7 +295,7 @@ fn an_agent_opens_versions_and_nobody_loses_anything() {
     assert_eq!(song(&dawai, &place), first);
     let kept = fs::read_to_string(dawai.song().join("versions/3/song.jsonl")).unwrap();
     assert!(
-        kept.contains("\"bpm\":125") && kept.contains("Low"),
+        kept.contains("\"bpm\":125") && kept.contains("-20"),
         "{kept}"
     );
     // The person's window hears whose it is, and it's one line in what waits.
@@ -339,8 +340,7 @@ fn an_agent_opens_versions_and_nobody_loses_anything() {
     let said = moss.does("project", open("3"));
     assert!(said.contains("as in version 3 then."), "{said}");
     assert!(!dawai.song().join("versions/4").exists());
-    let third = song(&dawai, &place);
-    assert!(super::has(&third, "Low"), "{third}");
+    assert_eq!(song(&dawai, &place), third);
     let said = moss.does("project", open("3"));
     assert!(
         said.contains("The song is the same as version 3 already"),

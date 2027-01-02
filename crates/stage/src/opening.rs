@@ -2,6 +2,7 @@
 //! taken out first. Undoing it and bringing it back go by the same rule for what sounds. "When changes land" in plan/core.md has
 //! the rules.
 use crate::log::What;
+use crate::stage::Item;
 use crate::{Ask, Landed, Place, Refused, Stage, Told, Waiting};
 use song::{By, Id, Kind, Records, Who};
 use std::collections::{BTreeMap, BTreeSet};
@@ -149,13 +150,16 @@ impl Stage {
         false
     }
 
-    /// What every track has sounding, if one of these is due. It's for [`begins_the_others`](Self::begins_the_others), if that
+    /// What every track has sounding, if one of these is due, or an agent's still waits and something of a person's is due: that
+    /// can bring it forward. It's for [`begins_the_others`](Self::begins_the_others), if that
     /// lands.
     pub(crate) fn holds_before_an_opening(&self, at: Place) -> Option<BTreeMap<Id, Held>> {
         if self.openings.is_empty() || !self.is_playing() {
             return None;
         }
-        let mut due = self.queue.iter().filter(|(_, item)| item.due);
+        let of_a_person = |item: &Item| item.due && item.person && item.cue.is_none();
+        let can_come = self.queue.values().any(of_a_person);
+        let mut due = { self.queue.iter() }.filter(|(_, item)| item.due || can_come);
         due.any(|(number, _)| self.is_an_opening(*number))
             .then(|| self.sounds_on_each(at))
     }
