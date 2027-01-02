@@ -6,10 +6,11 @@
 use crate::OpenSong;
 use crate::bring_in::reason;
 use crate::browser::Browser;
+use crate::open_song::opens as opens_version;
 use crate::owner::Back;
 use crate::shelf::There;
 use crate::you::NotRenamed;
-use link::{CutInto, InFolder, OfSongs, SongsAsked, SongsWent, WantsExport};
+use link::{CutInto, InFolder, OfSongs, OfVersions, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
 use song::{Id, Who};
 use std::io::Write;
@@ -50,6 +51,7 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     // As the rack or the song is now, not as it is once the disk has time.
     let begun = match &asked.wants {
         OfSongs::Racks(wants) => song.does_to_racks(wants.clone()),
+        OfSongs::Versions(OfVersions::Open(_)) => None,
         OfSongs::Versions(wants) => Some(song.does_to_versions(wants.clone())),
         _ => None,
     };
@@ -113,7 +115,11 @@ fn does(
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
         OfSongs::YourName(name) => return Some(your_name(&person.back, name)),
-        // Those of a version have begun already.
+        OfSongs::Versions(OfVersions::Open(number)) => {
+            let is_wanted = person.is_wanted.clone();
+            return Some(opens_version(&person.back, person.run, *number, is_wanted));
+        }
+        // The others of a version have begun already.
         OfSongs::Racks(_) | OfSongs::Versions(_) => {
             return Some(SongsWent::NotDone {
                 wrong: "This dawai has no saved racks".into(),
@@ -131,7 +137,7 @@ fn does(
 }
 
 /// The window's words send a person to the log.
-fn says_exactly(no: &No) {
+pub(crate) fn says_exactly(no: &No) {
     if let No::Cant(Cant {
         why, said: Some(_), ..
     }) = no
@@ -216,7 +222,13 @@ fn cant_open(no: No) -> SongsWent {
             field: Some("name"),
         };
     }
-    let why = match no.because().unwrap_or(Because::Failed) {
+    let why = in_a_word(&no);
+    SongsWent::CantOpen { wrong, why }
+}
+
+/// What's in the way, as messages.ts has it.
+pub(crate) fn in_a_word(no: &No) -> &'static str {
+    match no.because().unwrap_or(Because::Failed) {
         Because::NotThere => "not_there",
         Because::OnlyOnline => "only_online",
         Because::InUse => "in_use",
@@ -224,8 +236,7 @@ fn cant_open(no: No) -> SongsWent {
         Because::Damaged => "damaged",
         Because::NotAllowed => "not_allowed",
         Because::Failed => "failed",
-    };
-    SongsWent::CantOpen { wrong, why }
+    }
 }
 
 fn exports(

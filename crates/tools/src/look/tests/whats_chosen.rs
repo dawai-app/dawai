@@ -10,6 +10,7 @@ fn says(made: &Made, chosen: Chosen) -> Option<String> {
         cant_save: None,
         busy: None,
         tries: None,
+        versions: None,
         stage: &made.stage,
         is_playing: false,
         volume: None,

@@ -836,6 +836,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         cant_save: None,
         busy: None,
         tries: None,
+        versions: None,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         volume: None,

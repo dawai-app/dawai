@@ -433,6 +433,7 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 |---|---|---|
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended. One that the person put in another folder is only said to be in a folder they chose |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the song plays |
+| `version` | `name` | Keeps the song as it is now, as a [version](song-format.md#versions), with what still waits to land. Without `name` it goes by its number. If nothing has changed since the one the song is on, none is made, and the reply says which has it. It works while the song plays and with others here, and needs nobody's yes: it changes nothing anyone hears. An agent can't open one: that changes everybody's work at once, so it's the person's. `look` has a line with the ten newest and the one the song is on |
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, any silent bars, and which settings sounded different from the file when it was asked for, because their automation was off or a hand, a ramp or a player had moved them. It also names the running players, because the file only has what they gave where that was kept |
 | `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export of its own that's still going. The person can cancel anyone's, and then the reply to whoever asked for it says so, and `list` too |
@@ -449,11 +450,10 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **Nothing is ever written over.** A name that's taken is refused, also when an edit or an undo would give it to the open song (there only within its own folder), and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
 
-### Coming: versions, and songs in folders
+### Coming: songs in folders
 
 Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). The words aren't settled: they're tried with a fresh agent first, and something else gets shorter to make room.
 
-- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version, and `look` says which one the song is on and what they're called. It can't open one: that changes everybody's work at once, so it's the person's.
 - **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, and any other that has been open since dawai started, written `Album/Rain` and never as a path. Nothing is read for an agent that a person hasn't opened in the browser: if a folder isn't read yet, the reply says so. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
 - It can't put a song in the Bin or show it in Finder.
 - **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.

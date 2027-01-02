@@ -73,6 +73,7 @@ fn all_of(news: &Receiver<News>) -> Came {
     let mut came = Came::default();
     loop {
         match news.recv_timeout(LONG) {
+            Ok(News::Songs(_)) => {}
             Ok(News::Sounds(sounds)) => {
                 came.pieces += 1;
                 came.sounds.extend(sounds);
@@ -197,6 +198,7 @@ fn it_finds_the_sounds_and_changes_nothing() {
     assert_eq!(came.names(), names);
     let whole = Whole {
         sounds: 5,
+        songs: 1,
         links: 2,
         ..Whole::default()
     };

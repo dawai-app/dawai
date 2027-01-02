@@ -159,7 +159,7 @@ impl Stage {
 
     /// What sounds on this track is let go here, and what's held plays the rest. Whoever makes the plans has to know, and so does
     /// the log.
-    pub(super) fn begins_afresh(&mut self, track: Option<Id>, turned: &mut Turned) {
+    pub(crate) fn begins_afresh(&mut self, track: Option<Id>, turned: &mut Turned) {
         turned.afresh.extend(track);
         if let Some(track) = track {
             self.notes_afresh(track);

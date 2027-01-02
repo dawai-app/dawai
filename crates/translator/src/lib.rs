@@ -8,6 +8,7 @@
 //! - [`shut_all_but`] says which cables to shut so that only some tracks are heard.
 //! - [`comes_from`] says which of the engine's nodes a cable's sound comes from.
 //! - [`Guest`] is a sound that isn't in the song, put beside it in a plan so that somebody can try it.
+//! - [`held`] says what a track has sounding at a moment, for whoever has to know if that goes on in another state of the song.
 //! - [`node_id`], [`cable_id`] and [`song_id`] turn the song's ids into the engine's and back.
 //!
 //! ```
@@ -34,6 +35,7 @@ mod about;
 mod alone;
 mod clips;
 mod guest;
+mod held;
 mod ids;
 mod nodes;
 mod performed;
@@ -46,6 +48,7 @@ pub use alone::{idle_but, shut_all_but, sound_into, unheard_but};
 pub use clips::{Plays, notes, notes_between};
 pub use engine::{Note, Then};
 pub use guest::Guest;
+pub use held::{Held, held};
 pub use ids::{cable_id, is_guests, node_id, song_id};
 pub use nodes::{MACRO, nodes};
 pub use performed::{ByPlayer, Given, InLoop, InLoops, IsSet, Performed};

@@ -13,6 +13,7 @@ mod save_rack;
 mod stems;
 #[cfg(test)]
 mod tests;
+mod version;
 
 pub use export::{NoExport, WantsExport, begin_export};
 pub use save_rack::{RackSaved, SavesRack};
@@ -93,6 +94,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "stems" => return export::export(turns, true),
         "cancel" => return export::cancel(turns),
         "save rack" => return save_rack::save_rack(turns),
+        "version" => return version::version(turns),
         _ => return list(turns),
     };
     let name = turns.fields.get("name").and_then(Value::as_str);

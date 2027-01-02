@@ -57,6 +57,7 @@ type Move = (Option<String>, Now, String);
 
 pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     let mut cancelled = Causes::<Who>(vec![]);
+    let mut opened = Causes::<(Who, u64)>(vec![]);
     let (mut forward, mut early) = (Causes::<u64>(vec![]), Causes::<u64>(vec![]));
     let mut again = Causes::<u64>(vec![]);
     let mut gone: Vec<(u64, Vec<Gone>)> = vec![];
@@ -75,6 +76,9 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
     for (number, what) in all {
         match what {
             Told::Cancelled { by } => cancelled.add(by.clone(), format!("#{number}")),
+            Told::VersionOpened { by, kept_in } => {
+                opened.add((by.clone(), *kept_in), format!("#{number}"));
+            }
             Told::CameForward { because } => match undone_by(call, *number, *because) {
                 // It landed only to be undone at once, so nobody heard it.
                 Some(by) if by != *call.by => cancelled.add(by, format!("#{number}")),
@@ -114,6 +118,16 @@ pub fn told(call: &Call, all: &[(u64, Told)]) -> Vec<String> {
         },
         |all| format!("{} won't happen either: others cancelled {}.", together(all), it(all)),
     );
+    said.extend(opened.say(
+        |(by, version), all| {
+            let (by, them) = (called(call, by), it(all));
+            format!(
+                "{} won't happen: {by} opened another version of the song, and Version {version} has {them}. The song is another one now, so look at it again before you go on.",
+                together(all)
+            )
+        },
+        |all| format!("{} won't happen either: versions were opened.", together(all)),
+    ));
     said.extend(forward.say(
         |because, all| {
             let by = by(call, *because);

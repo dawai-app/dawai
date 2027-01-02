@@ -10,7 +10,9 @@
 use super::beside::Beside;
 use super::disk::{Disk, half, swap_in};
 use super::text::{put_change, put_people, put_record};
-use super::versions::{CantVersion, Kept, MadeVersion, NewVersion, Versions, remove_half};
+use super::versions::{
+    CantVersion, Kept, MadeVersion, NewVersion, ReadVersion, Versions, remove_half,
+};
 use super::{BESIDE, HISTORY, NUMBERS, PEOPLE, SONG, VERSION, is_full};
 use crate::aside::Numbers;
 use crate::{Change, People, Records};
@@ -174,6 +176,7 @@ impl<D: Disk> Writer<D> {
 
     /// The lines beside the history as they are now. They're written when that's asked for.
     pub fn set_beside(&mut self, beside: Beside) {
+        self.versions.knows_opened(&beside);
         self.now.beside = beside;
     }
 
@@ -264,6 +267,7 @@ impl<D: Disk> Writer<D> {
                 })?;
                 self.done = change.number;
                 self.versions.changed(&self.now.records, &change.facts);
+                self.versions.saw(change);
             }
             put_change(&mut more, last, change);
             more.push(b'\n');
@@ -296,6 +300,24 @@ impl<D: Disk> Writer<D> {
     pub fn find_versions(&mut self) -> io::Result<()> {
         let now = &self.now;
         self.versions.find(&mut self.disk, &now.records, self.done)
+    }
+
+    /// Tells it every change that's in the history, before any other comes: one can have undone the opening of a version.
+    pub fn saw<'a>(&mut self, changes: impl Iterator<Item = &'a Change>) {
+        self.versions.knows_opened(&self.now.beside);
+        changes.for_each(|change| self.versions.saw(change));
+    }
+
+    /// Once changes or lines have come: the song can be on another version.
+    pub fn follow_versions(&mut self) {
+        let records = &self.now.records;
+        self.versions.follow(&mut self.disk, records, self.done);
+    }
+
+    pub fn read_version(&mut self, number: u64) -> Result<ReadVersion, CantVersion> {
+        self.find_versions()?;
+        let like = &self.now.records;
+        self.versions.give(&mut self.disk, number, like)
     }
 
     pub fn versions(&self) -> Option<Versions> {

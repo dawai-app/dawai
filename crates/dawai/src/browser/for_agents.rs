@@ -12,8 +12,11 @@ use tools::{AddedFolder, FolderIs, Folders, FoundFile, Imported, NotImported};
 
 impl Folders for Browser {
     fn list(&self) -> Vec<AddedFolder> {
-        let all = Browses::folders(self).folders;
-        all.into_iter().map(added).collect()
+        let all = Browses::folders(self).folders.into_iter();
+        // The songs folder is only worth a line for the sounds in it. They have another way to songs.
+        let has_sounds = |one: &ListedFolder| one.has.is_some_and(|has| has.sounds > 0);
+        let all = all.filter(|one| one.is_picked || has_sounds(one));
+        all.map(added).collect()
     }
 
     fn finds(&self, text: &str, most: usize) -> (Vec<FoundFile>, usize) {
