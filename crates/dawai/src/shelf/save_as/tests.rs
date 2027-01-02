@@ -281,7 +281,7 @@ fn a_sound_in_a_try_thats_dropped_meanwhile_is_missed_by_nobody() {
     edits(json!({"try": "a", "steps": [{"add": "sample", "file": hit.to_str().unwrap()}]}));
     let tried = names(&rain).difference(&before).next().unwrap().clone();
 
-    let saving = SavingAs::new("Dusk", |_| {});
+    let saving = SavingAs::new("Dusk", &song::Who::new("a1"), |_| {});
     let went = saves_as(&back, 0, Arc::new(saving), |there, _| {
         edits(json!({"drop": "a"}));
         // Until everything that was let go of by now is done with.
