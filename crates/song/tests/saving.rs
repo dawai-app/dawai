@@ -18,6 +18,7 @@ use song::*;
 use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::Instant;
 use time::Ticks;
 
 #[path = "saving/beside.rs"]
@@ -591,11 +592,22 @@ fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usiz
             if seed >= end {
                 return count;
             }
+            let began = Instant::now();
             let run = || session(seed, every, |step| fails(seed, step));
             let Ok(more) = std::panic::catch_unwind(run) else {
                 next.store(end, Ordering::Relaxed); // the others can stop
                 panic!("run it again with {}", again(seed, every));
             };
+            println!(
+                "song {seed}, {} versions: {} crashes in {:.0} s",
+                if with_versions(seed) {
+                    "with"
+                } else {
+                    "without"
+                },
+                more.crashes,
+                began.elapsed().as_secs_f64()
+            );
             count.add(more);
         }
     });
