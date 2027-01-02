@@ -244,6 +244,10 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
+  /** Gives the open song another name. Nothing back when it has it, else why not. Without it the panel offers no "Rename…". */
+  renameSong?: (name: string) => Promise<NotOpened | undefined>;
+  /** The panel had closed when the refusal came. */
+  notRenamed?: (why: NotOpened) => void;
   /** Changes the name that goes with the person's songs: see `your_name`. Gives back the words for under the field if it
    *  wasn't changed. */
   yourName?: (name: string) => Promise<string | void>;

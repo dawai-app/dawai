@@ -1,4 +1,4 @@
-// The song's name in the top bar, and the panel it opens: the songs there are, a copy of this one, a new one, and this one's export and About. Another song opens in place of this
+// The song's name in the top bar, and the panel it opens: the songs there are, a copy of this one, a new one, and this one's new name, export and About. Another song opens in place of this
 // one, and then the whole window begins afresh. So when it works there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Field, Heading, off as rests, PanelUnder, useArrows } from "../look/index.ts";
@@ -13,13 +13,22 @@ const SOON = 500;
 export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song: Song; now: Now; act: Act; off: boolean; saved: Saved; onExport?: () => void; onAbout: () => void }) {
   const at = useRef<HTMLSpanElement>(null), [under, open] = useState<HTMLElement>();
   const button = () => at.current!.querySelector("button")!;
+  // With little room the button gives way, and then the panel is where it would be.
+  const where = () => (getComputedStyle(button()).visibility === "hidden" ? at.current! : button());
+  /** "Rename…" in the Mac's menu was pressed, and the panel hasn't opened its form yet. */
+  const [wanted, want] = useState(false);
+  const renamed = useRef(false);
+  useEffect(() => {
+    if (under || !renamed.current) return;
+    renamed.current = false;
+    button().focus({ focusVisible: true } as FocusOptions);
+  }, [under]);
   useEffect(() => {
     if (!chosen) return;
     chosen = false;
     if (document.activeElement === document.body) button().focus({ focusVisible: true } as FocusOptions);
   }, []);
-  // With little room the button gives way, and then the panel is where it would be.
-  const press = () => open((was) => (was || off ? undefined : getComputedStyle(button()).visibility === "hidden" ? at.current! : button()));
+  const press = () => { want(false); open((was) => (was || off ? undefined : where())); };
   const latest = useRef(press);
   latest.current = press;
   useEffect(() => {
@@ -32,11 +41,24 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
   }, []);
+  const renames = !off && !!act.renameSong;
+  useEffect(() => {
+    if (!renames) return;
+    // File, "Rename…" in the Mac's menu. Taking the event says that it's been heard.
+    const asked = (e: Event) => {
+      e.preventDefault();
+      document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close();
+      want(true);
+      open((was) => was ?? where());
+    };
+    addEventListener("dawai-rename", asked);
+    return () => removeEventListener("dawai-rename", asked);
+  }, [renames]);
   useEffect(() => { if (off) open(undefined); }, [off]);
   return (
     <span ref={at} className="song-name" {...rests(off)}>
       <Button kind="quiet" label={`${song.name}. Open another, or start a new one.`} title="(⌘O)" onPress={press}><span className="name">{song.name}</span></Button>
-      {under && !off && <PanelUnder under={under} label="Songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} saved={saved} onExport={onExport && (() => { open(undefined); onExport(); })} onAbout={() => { open(undefined); onAbout(); }} /></PanelUnder>}
+      {under && !off && <PanelUnder under={under} label="Songs" onClose={() => open(undefined)}><Panel song={song} now={now} act={act} saved={saved} wanted={wanted} onWanted={() => want(false)} onRenamed={() => { renamed.current = true; open(undefined); }} onExport={onExport && (() => { open(undefined); onExport(); })} onAbout={() => { open(undefined); onAbout(); }} /></PanelUnder>}
     </span>
   );
 }
@@ -58,14 +80,15 @@ export function freeName(names: readonly string[], base = "New song") {
   for (let n = 1; ; n++) { const name = n > 1 ? `${base} ${n}` : base; if (!names.some((o) => same(o, name))) return name; }
 }
 
-type Going = { name: string; is: "open" | "new" | "copy" };
+type Going = { name: string; is: "open" | "new" | "copy" | "rename" };
 /** A name has 80 characters at most, so a long one is cut before " copy 2". */
 const copyOf = (name: string) => `${[...name].slice(0, 72).join("").trimEnd()} copy`;
 
-function Panel({ song, now, act, saved, onExport, onAbout }: { song: Song; now: Now; act: Act; saved: Saved; onExport?: () => void; onAbout: () => void }) {
+type PanelProps = { song: Song; now: Now; act: Act; saved: Saved; wanted: boolean; onWanted: () => void; onRenamed: () => void; onExport?: () => void; onAbout: () => void };
+function Panel({ song, now, act, saved, wanted, onWanted, onRenamed, onExport, onAbout }: PanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const [all, list] = useState<readonly SongName[] | { wrong: string }>(), [asked, ask] = useState(0);
-  const [name, type] = useState<string>(), [of, copying] = useState<string>(), [no, refuse] = useState<Going & NotOpened>(), [going, go] = useState<Going>();
+  const [name, type] = useState<string>(), [of, copying] = useState<string>(), [renaming, rename] = useState(false), [no, refuse] = useState<Going & NotOpened>(), [going, go] = useState<Going>();
   const songs = all && !("wrong" in all) ? all : [], looks = useLong(!all), opens = useLong(!!going), arrows = useArrows<HTMLDivElement>("list");
   const first = () => panel.current?.querySelector<HTMLElement>("[data-item]") ?? panel.current?.querySelector("button");
   const here = useRef(true);
@@ -92,18 +115,40 @@ function Panel({ song, now, act, saved, onExport, onAbout }: { song: Song; now: 
     refuse({ ...what, ...wrong });
     ask((n) => n + 1);
   };
-  const field = (of?: string) => { if (going) return; refuse(undefined); copying(of); type(freeName(songs.map((s) => s.name), of === undefined ? undefined : copyOf(of))); };
+  const field = (of?: string) => { if (going) return; refuse(undefined); rename(false); copying(of); type(freeName(songs.map((s) => s.name), of === undefined ? undefined : copyOf(of))); };
+  const renameForm = () => { if (going) return; refuse(undefined); copying(undefined); rename(true); type(song.name); };
+  useEffect(() => {
+    if (!wanted) return;
+    onWanted();
+    use(true);
+    renameForm();
+  }, [wanted]);
   const back = () => {
     if (going) return;
     refuse(undefined);
     type(undefined);
+    rename(false);
+    if (renaming) return void requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(".rename-song")?.focus());
     if (of === undefined) use(false);
     requestAnimationFrame(() => (of === undefined ? first() : panel.current?.querySelector<HTMLElement>(".copy-it button"))?.focus());
   };
-  const make = () => void start({ name: name!, is: of === undefined ? "new" : "copy" });
+  const giveName = async () => {
+    if (going || unsaved) return;
+    const to = name!;
+    // Nothing to do, and nothing for History. A frame later, or this Enter goes on to press the name in the top bar, which opens the panel again.
+    if (to.trim() === song.name) return void requestAnimationFrame(onRenamed);
+    refuse(undefined);
+    go({ name: to, is: "rename" });
+    const wrong = await act.renameSong!(to);
+    if (!here.current) return wrong && act.notRenamed?.(wrong); // it was closed meanwhile
+    if (!wrong) return onRenamed();
+    go(undefined);
+    refuse({ name: to, is: "rename", ...wrong, field: true });
+  };
+  const make = () => void (renaming ? giveName() : start({ name: name!, is: of === undefined ? "new" : "copy" }));
   // dawai would refuse it: the song is saved before another one opens.
   const unsaved = typeof saved === "object" ? `This song can’t be saved now, so it stays open. ${saved.failing}` : undefined;
-  useLayoutEffect(() => { if (name !== undefined) panel.current!.querySelector("input")!.select(); }, [name === undefined]);
+  useLayoutEffect(() => { if (name !== undefined) panel.current!.querySelector("input")!.select(); }, [name === undefined, renaming]);
   const { others, open } = { others: songs.filter((s) => !s.open).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), open: songs.find((s) => s.open) };
   const wait = going ? { "aria-disabled": true } : {}, wrong = no && <p className="problem" role="alert">{no.wrong}</p>;
   return (
@@ -133,15 +178,16 @@ function Panel({ song, now, act, saved, onExport, onAbout }: { song: Song; now: 
           {all && "wrong" in all && <p className="problem" role="alert">{all.wrong}</p>}
           <hr />
           <button type="button" className="one new-song" data-item {...wait} onClick={() => field()}>New song</button>
+          {act.renameSong && <button type="button" className="one rename-song" data-item {...wait} onClick={renameForm}>Rename…</button>}
           {onExport && <button type="button" className="one" data-item {...wait} onClick={() => !going && onExport()}>Export…</button>}
           <button type="button" className="one" data-item {...wait} onClick={() => !going && onAbout()}>About this song…</button>
         </div>
       </>) : (<>
-        <Field label={of === undefined ? "Name of the new song" : "Name of the copy"} value={name} problem={no?.name === undefined || !no.field ? undefined : no.wrong} onChange={(to) => { if (!going) { refuse(undefined); type(to); } }} onEnter={make} />
+        <Field label={renaming ? "Name of this song" : of === undefined ? "Name of the new song" : "Name of the copy"} value={name} problem={no?.name === undefined || !no.field ? undefined : no.wrong} onChange={(to) => { if (!going) { refuse(undefined); type(to); } }} onEnter={make} />
         {of !== undefined && <p className="dim">This opens the copy. “{of}” stays as it is.</p>}
-        <div className="buttons"><Button kind="main" onPress={make}>{opens ? "Opening…" : of === undefined ? "Create" : "Make a copy"}</Button><Button disabled={!!going} onPress={back}>Back</Button></div>
+        <div className="buttons"><Button kind="main" cannot={renaming ? unsaved && `This song can’t be saved now. ${(saved as { failing: string }).failing}` : undefined} onPress={make}>{renaming ? "Rename" : opens ? "Opening…" : of === undefined ? "Create" : "Make a copy"}</Button><Button disabled={!!going} onPress={back}>Back</Button></div>
         {no && !no.field && wrong}
-        <Hints song={song} now={now} act={act} />
+        {!renaming && <Hints song={song} now={now} act={act} />}
       </>)}
     </div>
   );
