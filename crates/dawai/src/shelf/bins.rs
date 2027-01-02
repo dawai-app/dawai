@@ -11,7 +11,7 @@ use song::folders;
 use song::saving;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tools::{Because, Cant, No};
 
 impl There {
@@ -35,6 +35,13 @@ impl There {
             let said = only_online(&at, Then::Bin);
             return Err(No::Cant(Cant::because(Because::OnlyOnline, &said)));
         }
+        // Somebody can have moved the open one in there, and nothing was saved since. It tells others, so nothing may be locked yet.
+        let open = self.known.place(self.open);
+        let open = open.and_then(|place| place.finds().ok());
+        let open = open.unwrap_or_else(|| self.open_at());
+        if is_inside(&open, its) {
+            return Err(has_another(&at, &open));
+        }
 
         self.bins_it(number, its, goes)
     }
@@ -50,6 +57,11 @@ impl There {
         let _places = lock(&self.places);
         // It can just have been closed, and have its own name by now. It's still the same folder.
         let at = self.numbered(number)?;
+        // The open one can have been moved since. Its path comes first: one that's elsewhere can be on a disk that hangs.
+        let open = self.open_at();
+        if open.starts_with(&at) && is_inside(&open, its) {
+            return Err(has_another(&at, &open));
+        }
         is_closed(&at, Then::Bin)?;
         let went = saving::take_away(&at, || {
             // Nobody can open it from here on. Once more, right before it goes: what's there is the song that was asked for, and no
@@ -57,6 +69,9 @@ impl There {
             is_as_it_was(&at)?;
             if which(&at) != Some(its) {
                 return Err(gone(&folder_name(&at)));
+            }
+            if let Some(other) = song_right_inside(&at).map_err(|e| failed(&at, &reason(&e)))? {
+                return Err(has_another(&at, &other));
             }
             goes(&at).map_err(|not| not_binned(&at, not))
         });
@@ -107,6 +122,34 @@ impl There {
 
 fn gone(name: &str) -> No {
     No::Cant(not_there(name))
+}
+
+/// Whether the song at `at` is there, and somewhere in the folder with these numbers. That can be written in another way in its path,
+/// such as in other capitals. If it's that folder itself, another song took its place.
+fn is_inside(at: &Path, folder: (u64, u64)) -> bool {
+    let mut above = at.ancestors().skip(1);
+    which(at).is_some() && above.any(|one| which(one) == Some(folder))
+}
+
+/// A song in this folder, open or not. One that's deeper inside isn't looked for, a link isn't one, and what begins with a dot isn't
+/// one yet.
+fn song_right_inside(at: &Path) -> io::Result<Option<PathBuf>> {
+    for file in fs::read_dir(at)? {
+        let file = file?;
+        let is_hidden = file.file_name().as_encoded_bytes().starts_with(b".");
+        if !is_hidden && file.file_type()?.is_dir() && saving::is_song(&file.path()) {
+            return Ok(Some(file.path()));
+        }
+    }
+    Ok(None)
+}
+
+fn has_another(at: &Path, other: &Path) -> No {
+    let (name, other) = (folder_name(at), folder_name(other));
+    let said = format!(
+        "“{name}” can't go in the Bin, because “{other}” is inside it. In Finder, right-click “{name}”, choose Show Package Contents, and move “{other}” out first."
+    );
+    No::Cant(Cant::because(Because::Failed, &said))
 }
 
 /// Its lock couldn't be had, so it was never asked to go.
@@ -165,7 +208,6 @@ mod tests {
     use crate::songs::ENDS;
     use song::Song;
     use std::os::unix::fs::symlink;
-    use std::path::PathBuf;
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
@@ -333,6 +375,62 @@ mod tests {
         let hail = its.known().numbers([binned])[0];
         let said = there.bins(hail, never).unwrap_err().for_a_person();
         assert_eq!(said, "“Hail” is in the Bin already.");
+    }
+
+    #[test]
+    fn a_song_with_another_in_its_folder_stays_where_it_is() {
+        let mut its = Try::new();
+        its.shelf.keeps_up(Arc::default());
+        let (there, hail, at) = (its.there(), its.number("Hail"), its.at("Hail"));
+        let stays = |no: Result<(), No>, name: &str, inside: &Path| {
+            let no = no.unwrap_err();
+            assert_eq!(no.because(), Some(Because::Failed));
+            let said = format!(
+                "“Hail” can't go in the Bin, because “{name}” is inside it. In Finder, right-click “Hail”, choose Show Package Contents, and move “{name}” out first."
+            );
+            assert_eq!(no.for_a_person(), said);
+            assert!(saving::is_song(&at) && saving::is_song(inside));
+            assert!(!saving::is_in_use(&at));
+        };
+        // The open one, however deep. Nothing was saved since it was moved, so nobody has heard of that yet.
+        for folder in ["samples/Old", ""] {
+            let inside = at.join(folder).join("Rain.dawai");
+            fs::create_dir_all(inside.parent().unwrap()).unwrap();
+            fs::rename(its.at("Rain"), &inside).unwrap();
+            assert_ne!(there.open_at(), inside);
+            stays(there.bins(hail, never), "Rain", &inside);
+            // It can also be moved after that was looked at.
+            assert_eq!(there.open_at(), inside);
+            stays(
+                there.bins_it(hail, which(&at).unwrap(), never),
+                "Rain",
+                &inside,
+            );
+            fs::rename(&inside, its.at("Rain")).unwrap();
+        }
+        // A closed one.
+        let inside = at.join("Snow.dawai");
+        fs::rename(its.at("Snow"), &inside).unwrap();
+        stays(there.bins(hail, never), "Snow", &inside);
+        fs::rename(&inside, its.at("Snow")).unwrap();
+        // Only a link to one, and one that isn't finished.
+        symlink(its.at("Snow"), &inside).unwrap();
+        fs::create_dir(at.join(".Mist")).unwrap();
+        fs::copy(at.join("song.jsonl"), at.join(".Mist/song.jsonl")).unwrap();
+        let went = there.bins(hail, |from| {
+            fs::rename(from, its.at("binned")).unwrap();
+            Ok(())
+        });
+        assert!(went.is_ok());
+        assert!(!at.exists() && saving::is_song(&its.at("Snow")));
+        // The open one is in the Bin itself, and a closed one is where it was.
+        let snow = its.number("Snow");
+        let bin = its.place.sounds().join(".Trash");
+        fs::create_dir(&bin).unwrap();
+        fs::rename(its.at("Rain"), bin.join("Rain.dawai")).unwrap();
+        fs::rename(its.at("Snow"), its.at("Rain")).unwrap();
+        its.known().moved(&its.at("Snow"), &its.at("Rain"));
+        assert!(there.bins(snow, |_| Ok(())).is_ok());
     }
 
     #[test]
