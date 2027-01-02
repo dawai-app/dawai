@@ -761,7 +761,10 @@ fn main_alone_gives_the_numbers_of_the_mix() {
     let all = desk.hears(json!({"bars": "1-2"}));
     let alone = desk.hears(json!({"bars": "1-2", "what": ["main"]}));
     assert_eq!(line(&alone, "Together"), line(&all, "Together"));
-    assert!(alone.contains(" weren't measured by themselves,"), "{alone}");
+    assert!(
+        alone.contains(" weren't measured by themselves,"),
+        "{alone}"
+    );
     assert!(!alone.contains("Each track by itself"), "{alone}");
 }
 

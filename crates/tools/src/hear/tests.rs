@@ -810,8 +810,7 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     let said = hears(&mut dawai, json!({"bars": "2", "what": ["main", "bass"]})).unwrap();
     assert_eq!(asked_of(&dawai), (1, false));
     assert_eq!(lines_of(&said), ["Bass"], "{said}");
-    let rest =
-        "\n21 other tracks weren't measured by themselves, so nothing is said of them or of their clashes.";
+    let rest = "\n21 other tracks weren't measured by themselves, so nothing is said of them or of their clashes.";
     assert!(said.contains(rest), "{said}");
     assert!(!said.contains("To compare"), "{said}");
 
@@ -831,13 +830,17 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     assert_eq!(mix(&none), mix(&all));
     // What the song says of each section is still of every track.
     let along = |said: &str| {
-        let from = said.find("Along the bars").map(|from| &said[from..]);
-        from.and_then(|rest| rest.split("\n\n").next())
-            .map(str::to_string)
+        let lines = said.lines().skip_while(|line| *line != "Along the bars:");
+        let of_a_section = |line: &&str| line.starts_with(|c: char| c.is_ascii_digit());
+        // The line on what wasn't measured begins with a number too, and has no bars before a colon.
+        let sections = lines
+            .skip(1)
+            .take_while(|line| of_a_section(line) && line.contains(" Clips"));
+        sections.map(str::to_string).collect::<Vec<String>>()
     };
     let two = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
     let mix_of_two = hears(&mut dawai, json!({"bars": "1-8", "what": ["main"]})).unwrap();
-    assert!(along(&two).is_some(), "{two}");
+    assert_eq!(along(&two).len(), 2, "{two}");
     assert_eq!(along(&mix_of_two), along(&two));
 }
 
