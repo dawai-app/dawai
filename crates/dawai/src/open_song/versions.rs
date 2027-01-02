@@ -3,7 +3,10 @@
 use super::OpenSong;
 use link::{OfVersions, SongsWent, VersionRow, VersionsNow};
 use song::Who;
-use song::saving::{CantUse, CantVersion, MadeVersion, NewVersion, Saver, Version, version_name};
+use song::saving::{
+    CantUse, CantVersion, MadeVersion, NewVersion, Saver, Version, Versions, version_name,
+};
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -35,6 +38,11 @@ impl OpenSong {
         };
         let song = self.stage.song();
         Some(self.saver.as_mut()?.make_version(song, new))
+    }
+
+    /// All of them, as far as the thread that saves knows them yet.
+    pub(crate) fn saved_versions(&self) -> Option<Arc<Versions>> {
+        self.saver.as_ref()?.versions()
     }
 
     /// What a window wants of them, begun here and now: a new one has the song as it is when it's asked.
