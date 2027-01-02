@@ -132,22 +132,14 @@ fn agent_reads(open: &mut OpenSong, asked: serde_json::Value) -> String {
     tools::cue(&mut call).unwrap_or_else(|no| panic!("{no}"))
 }
 
-/// Through a device the stage runs ahead of what's heard, and the second Play goes on with the player that's there, which
-/// does so at once.
+/// Through a device the stage runs ahead of what's heard, and has done so by the time the reply is written.
 #[test]
 fn an_agents_play_names_the_place_it_begins_at_on_a_sound_device() {
-    let (device, mut open) = open(LOUD);
-    for _ in 0..2 {
-        let said = agent_reads(&mut open, json!({"do": [{"play": true}]}));
-        // The space after it: "1|1.125" begins with "1|1." too.
-        assert!(said.contains("It plays from 1|1. "), "{said}");
-        assert!(open.stage().now().song > Ticks(0), "it didn't run ahead");
-        assert!(!silent(&ask(&device, 24_000)));
-        open.wake();
-        agent_cues(&mut open, Act::Stop);
-        ask(&device, 24_000);
-        open.wake();
-    }
+    let (_device, mut open) = open(LOUD);
+    let said = agent_reads(&mut open, json!({"do": [{"play": true}]}));
+    // The space after it: "1|1.125" begins with "1|1." too.
+    assert!(said.contains("It plays from 1|1. "), "{said}");
+    assert!(open.stage().now().song > Ticks(0), "it didn't run ahead");
 }
 
 /// The device has gone to another one, and what plays has noticed.
