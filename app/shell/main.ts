@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { PickFor } from "../link/messages.ts";
 import { about, licence, TEXTS } from "./about.ts";
 import { NAME, PAGE, places, PROGRAM, readStart, START } from "./ours.ts";
-import { Program } from "./program.ts";
+import { Program, opensIn } from "./program.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), page = join(here, "window");
 const at = places(readStart(readFileSync(join(here, START), "utf8")), app.getPath("home"));
@@ -41,6 +41,11 @@ function show(): BrowserWindow {
   window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
   window.once("closed", () => { window = undefined; menus(); });
   const w = window;
+  // The page says when it has another list of the last songs (views/songs.tsx). Its title is the song's name, so it changes
+  // with a new name too.
+  w.webContents.on("console-message", ({ message }) => { if (message === "dawai: recent songs") void looksForRecent(); });
+  w.webContents.on("page-title-updated", () => void looksForRecent());
+  w.on("focus", () => void looksForRecent());
   w.on("close", (e) => {
     e.preventDefault();
     void mayGo(w, "Close without it").then((go) => { if (go) w.destroy(); }).catch(console.error);
@@ -60,13 +65,15 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
   return [file.slice(page.length), file];
 }));
 
-/** The Mac's own dialog, on the window. It opens in Music the first time. After that macOS itself opens it where the last one was, so
- *  that isn't kept here. If the window goes, so does the question. */
+/** The Mac's own dialog, on the window. For a song it starts among the person's songs: see `opensIn`. For the rest it opens in Music
+ *  the first time, and after that macOS itself opens it where the last one was, so that isn't kept here. If the window goes, so does
+ *  the question. */
 async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
   const on = window;
   if (!on) return undefined;
   const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. It’s a folder that ends in .dawai." };
-  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
+  const from = what === "song" ? opensIn(song(), at.songs) : undefined;
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(from ? { defaultPath: from } : first && { defaultPath: app.getPath("music") }) };
   let gone!: () => void;
   const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
   on.once("closed", gone);
@@ -96,16 +103,32 @@ async function answer(asked: Request): Promise<Response> {
   return file ? net.fetch(pathToFileURL(file).href) : nothing(404);
 }
 
-/** Presses a key in the page, as a person would. False if the page does nothing with it. */
-const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
+/** The songs that were open last, as the page has them from dawai, for "Open Recent". The one that's open isn't among them.
+ *  A window that's shut keeps the last list, since the music goes on. */
+let recent: Recent[] = [];
+interface Recent { name: string; song?: number; in?: string }
+async function looksForRecent() {
+  const to = window?.webContents;
+  if (!to || to.isDestroyed() || to.isLoading()) return;
+  const got = await (to.executeJavaScript("window.dawaiRecent?.() ?? null") as Promise<Recent[] | null>).catch(() => null);
+  if (!got || JSON.stringify(got) === JSON.stringify(recent)) return;
+  recent = got;
+  menus();
+}
+
+/** Presses a key in the page and lets it go, as a person would: a key that stays down counts as a hand that's still there,
+ *  and what's asked after another song opens would be dropped. False if the page does nothing with it. */
+const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`((at) => { const is = { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }; const taken = !at.dispatchEvent(new KeyboardEvent("keydown", is)); (at.isConnected ? at : document.body).dispatchEvent(new KeyboardEvent("keyup", is)); return taken; })(document.activeElement ?? document.body)`) as Promise<boolean>;
 /** Opens the page with all the keys. Not by pressing "?", which shuts it again and isn't heard while somebody types. */
 const shortcuts = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))`) as Promise<boolean>;
 /** Tells the page what was chosen here, where no key does it. False if the page does nothing with it. */
-const tells = (what: string) => (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event(${JSON.stringify(what)}, { cancelable: true }))`) as Promise<boolean>;
+const tells = (what: string, detail?: unknown) => (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new CustomEvent(${JSON.stringify(what)}, { cancelable: true, detail: ${JSON.stringify(detail ?? null)} }))`) as Promise<boolean>;
 /** Master's devices, and back, as Shift M does. */
 const master = tells("dawai-master");
 /** The form for the song's new name. */
 const rename = tells("dawai-rename");
+/** The dialog for an export of the song. */
+const exports = tells("dawai-export");
 const types = (to: WebContents) => to.executeJavaScript(`!!document.activeElement?.matches("input, textarea, [contenteditable=true]")`) as Promise<boolean>;
 
 /** In Edit. It's about the text while somebody types, and else about the song. The page hears the keys before the menu does, so a
@@ -139,11 +162,17 @@ function menus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: NAME, submenu: [{ label: "About dawai", click: showAbout }, { type: "separator" }, { role: "hide", label: "Hide dawai" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit dawai" }] },
     { label: "File", submenu: [
+      { label: "New song…", accelerator: "Cmd+N", click: () => void asks((to) => press(to, "n")) },
       { label: "Open…", accelerator: "Cmd+O", click: () => void asks((to) => press(to, "o")) },
-      { label: "New version", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
+      { label: "Open Recent", enabled: recent.length > 0, submenu: recent.map((one) => ({
+        // An "&" is a mark of its own in a menu's words.
+        label: (one.in ? `${one.name} — ${one.in}` : one.name).replaceAll("&", "&&"), click: () => void asks(tells("dawai-recent", one)),
+      })) },
       { type: "separator" },
+      { label: "New version", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
       { label: "Rename…", click: () => void asks(rename) },
       { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },
+      { label: "Export…", click: () => void asks(exports) },
     ] },
     { label: "Edit", submenu: [
       edits("Undo", "Z", (to) => to.undo(), there), edits("Redo", "Shift+Z", (to) => to.redo(), there),

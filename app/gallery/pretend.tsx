@@ -36,6 +36,8 @@ const IN_FOLDERS: SoundInFolder[] = [
 /** Only the Mac app has the dialog. Here it "picks" one more folder, or for exports what `pretend.dialog` says. */
 const picks = (p: Pretend) => async (what: PickFor) => {
   if (what === "exports") return p.pickExports();
+  if (what === "song") return p.pickSong();
+  if (what === "save_in") return p.pickSaveFolder();
   const folder = Math.max(0, ...p.picked.map((f) => f.folder)) + 1;
   p.picks([...p.picked, { folder, name: "Snares", how: "not_read" }]);
   return { folder };

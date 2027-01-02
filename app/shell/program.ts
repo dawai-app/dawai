@@ -1,7 +1,7 @@
 // Starts our program, says where it is, and stops it. It knows nothing about Electron.
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { VERSION, type AboutFolder, type FromDawai, type HelloApp, type PickFor, type Saving } from "../link/messages.ts";
 import { PAGE, type Places } from "./ours.ts";
 
@@ -10,6 +10,9 @@ import { PAGE, type Places } from "./ours.ts";
 const REFUSED = 2, LAST_SONG = 3;
 /** By itself it takes 20 seconds at most, on a slow disk. */
 const STOPS_WITHIN = 30_000;
+/** Where "Open…" starts: beside the open song, or else where dawai keeps new ones, so the person's songs are in front of them
+ *  whatever the last dialog was for. Nothing if neither is there. */
+export const opensIn = (open: string | undefined, songs: string) => [open && dirname(open), songs].find((f) => f && existsSync(f));
 /** What the program says goes in this file in dawai's own folder. Not to us: if this app crashes, the program plays on. */
 export const LOG = "dawai.log";
 const MOST_LOG = 1 << 20;
