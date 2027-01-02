@@ -138,7 +138,10 @@ fn an_agent_finds_opens_and_makes_songs_in_folders() {
         fs::remove_dir_all(place.at(&format!("Kicks/Old/{gone}.dawai"))).unwrap();
     }
     let said = fern.refused(goes("new", "Old/Mist"));
-    assert!(said.contains("There's no song in \"Old\" any more"), "{said}");
+    assert!(
+        said.contains("There's no song in \"Old\" any more"),
+        "{said}"
+    );
     assert!(names(place.at("Kicks/Old")).is_empty());
     assert_eq!(fs::read(place.at("Kicks/1.wav")).unwrap(), b"mine");
 }

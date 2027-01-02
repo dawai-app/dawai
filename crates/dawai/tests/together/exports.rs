@@ -467,9 +467,12 @@ fn a_person_exports_into_a_folder_they_picked_and_nobody_hears_where_it_is() {
         "{said}"
     );
     // That folder is under Folders too, where an agent hears its name. But not that the file is in there, nor where it is.
-    let others = list.replace("\"Bounces\" isn't read yet", "");
-    assert!(!others.contains("Bounces"), "{list}");
-    assert!(!list.contains(&at), "{list}");
+    let says_nowhere = |list: &str| {
+        let others = list.replace("\"Bounces\" isn't read yet", "");
+        assert!(!others.contains("Bounces"), "{list}");
+        assert!(!list.contains(&at), "{list}");
+    };
+    says_nowhere(&list);
     // An agent's goes where it always did, and takes no number from the person's.
     let theirs = fern.does("project", exports("Hook"));
     assert!(theirs.contains("songs/Exports/Hook.wav"), "{theirs}");
@@ -495,7 +498,7 @@ fn a_person_exports_into_a_folder_they_picked_and_nobody_hears_where_it_is() {
     assert_eq!(failed["folder"], "Bounces");
     assert!(!place.at("Bounces").exists());
     let list = fern.does("project", json!({"do": "list"}));
-    assert!(!list.contains("Bounces"), "{list}");
+    says_nowhere(&list);
     dawai.stops("TERM");
     let said = dawai.said.clone() + &dawai.rest();
     assert!(!said.contains("Bounces"), "{said}");
