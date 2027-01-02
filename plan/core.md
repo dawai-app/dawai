@@ -508,7 +508,6 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed, named and opened. "Save as" is in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
 
-- **Moved in Finder while it's open** ([#2265](https://github.com/dawai-app/dawai/issues/2265), to be tried on a Mac first): dawai asks the Mac where the folder is that it holds the lock on, and goes on saving there. What has come in its place is never written to. In the Bin, on another disk or nowhere, the song stays open and says that it can't be saved.
 - **A song opens up there without being opened** ([#2264](https://github.com/dawai-app/dawai/issues/2264)): only the first part of its file is read, because samples stand before clips and notes, by the threads that read folders. One reader does this for a closed song and for any version. A sound in it is heard and brought in as one from a folder, without its slices, loop or root. The other song isn't changed or locked.
 
 ## Not proven yet
