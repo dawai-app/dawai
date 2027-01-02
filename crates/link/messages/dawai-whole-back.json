@@ -74,6 +74,7 @@
   ],
   "gone": {},
   "your_name": "Sam",
+  "song_in": "Night album",
   "answers": [
     {"is": "answer", "ask": 5},
     {"is": "answer", "ask": 6, "number": 416, "ids": {"?note": "x70"}},

@@ -1203,7 +1203,16 @@ fn what_a_window_asks_about_other_songs_holds_nothing_up() {
     one.until(ask);
     let asked = desk.songs();
     let wants: Vec<OfSongs> = asked.iter().map(|one| one.wants.clone()).collect();
-    assert_eq!(wants, [OfSongs::List, OfSongs::New("Rain".into())]);
+    assert_eq!(
+        wants,
+        [
+            OfSongs::List,
+            OfSongs::New {
+                name: "Rain".into(),
+                at: None
+            }
+        ]
+    );
 
     // Only one at a time: for each window, and for opening among all of them.
     let refused = |window: &mut Window, what: Value| {

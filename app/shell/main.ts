@@ -65,8 +65,8 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
 async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
   const on = window;
   if (!on) return undefined;
-  const words = { browse: "Choose a folder with sounds. dawai only reads what’s in it.", exports: "Choose a folder for your exports." };
-  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: "Choose", properties: what === "exports" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
+  const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. It’s a folder that ends in .dawai." };
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
   let gone!: () => void;
   const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
   on.once("closed", gone);

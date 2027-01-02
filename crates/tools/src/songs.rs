@@ -15,7 +15,7 @@ mod no;
 #[cfg(test)]
 mod tests;
 
-pub use no::{Cant, No};
+pub use no::{Because, Cant, No};
 pub(crate) use no::{a_sentence, capital, listed};
 
 /// The most characters in a song's name, and the most bytes. A Mac takes 255 bytes for a file, and this gets an ending.
@@ -191,6 +191,7 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
         may(call)?;
         call.dawai.songs(which == Which::Copy).map_err(cant)
     })??;
+    // What's open then, and where the one to open is.
     let looks = || {
         let all = songs.all().map_err(cant)?;
         let before = all.iter().find(|one| one.is_open);
@@ -219,7 +220,33 @@ pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went,
             copied.map_err(Cant::from)
         }
     };
-    let other = made.map_err(cant)?;
+    puts_in_place(asks, which, name, before, made.map_err(cant)?)
+}
+
+/// The same for a song that whoever asks finds or makes itself, such as one that isn't in the list. `looks` says whether it can be
+/// had, before anything is waited for, and `gets` gives it. `name`: of a new one. `before`: what the open one calls itself.
+pub fn open_this<A: Asks>(
+    asks: &A,
+    which: Which,
+    (name, before): (&str, &str),
+    looks: impl FnOnce() -> Result<(), No>,
+    gets: impl FnOnce() -> Result<Other, No>,
+) -> Result<Went, No> {
+    let may: May = A::may;
+    asks.turn(move |call| may(call).map(drop))??;
+    looks()?;
+    until_saved(asks)?;
+    puts_in_place(asks, which, name, before.into(), gets()?)
+}
+
+/// The last turn, once the other song is ready.
+fn puts_in_place<A: Asks>(
+    asks: &A,
+    which: Which,
+    name: &str,
+    before: String,
+    other: Other,
+) -> Result<Went, No> {
     let notes = other.notes.clone();
     let (others, closing) = swap(asks, other, which).map_err(|no| match which {
         Which::Open => no,
