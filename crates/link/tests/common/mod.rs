@@ -1,8 +1,8 @@
 //! A small dawai with a stage and nothing that plays, on a thread of its own, and windows that connect to it.
 #![allow(dead_code)] // each test file uses some of it
 use link::{
-    Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, SongsAnswer, SongsAsked,
-    SongsWent, Volume, Windows,
+    Address, Dawai, Door, Fault, Heard, Playback, SaveAsIsAt, Saving, Someone, SongsAnswer,
+    SongsAsked, SongsWent, Volume, Windows,
 };
 use song::{By, Id, Song, Step, Who};
 use stage::{
@@ -400,6 +400,7 @@ enum Work {
     Heard(Heard),
     Job(Job),
     Songs(SongsAnswer, Job),
+    Far(SaveAsIsAt),
     /// Tells windows where it is and how loud, and then whether it goes on asking.
     Place(Sender<bool>),
     Fault,
@@ -490,6 +491,7 @@ impl Desk {
                         first(&mut program);
                         windows.answers(&answer, &program);
                     }
+                    Work::Far(far) => windows.save_as_is_at(far, &program),
                     Work::Place(told) => {
                         windows.tell_place(&mut program);
                         told.send(windows.may_ring()).unwrap();
@@ -538,6 +540,11 @@ impl Desk {
 
     pub fn answers(&self, asked: SongsAsked, went: SongsWent) {
         self.answers_with(asked, went, |_| {});
+    }
+
+    /// So much of a "Save as" is done.
+    pub fn is_at(&self, asked: &SongsAsked, done: f64) {
+        assert!(self.work.send(Work::Far(asked.is_at()(done))).is_ok());
     }
 
     /// The same, right after something else has become different that windows are told of.
