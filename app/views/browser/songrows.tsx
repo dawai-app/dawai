@@ -7,7 +7,7 @@ import { ActionsAt, Icon, Rename, Row, type MenuItem } from "../../look/index.ts
 import type { SongInFolder, Version } from "../../link/messages.ts";
 import { dayMade, whenMade } from "../days.ts";
 import "./songrows.css";
-import { closes, insideKey, versionName, type Act, type FoldersHere, type Song } from "../model.ts";
+import { closes, insideKey, notYet, versionName, type Act, type FoldersHere, type Song } from "../model.ts";
 
 /** Until something that takes long says so, in milliseconds. */
 const SOON = 500;
@@ -17,8 +17,8 @@ let arriving = false;
 /** A song's row, or with `version` the row of one of its versions. */
 type Of = { id: string; file: SongInFolder; version?: Version };
 
-/** `top`: to the first row, which is the open song's. */
-export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefined, top: () => void) {
+/** `playing`: the music plays. `top`: to the first row, which is the open song's. */
+export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefined, playing: boolean, top: () => void) {
   const [going, go] = useState<string>(), [long, slow] = useState(false), [no, refuse] = useState<{ row: string; text: string }>();
   const [menu, setMenu] = useState<Of & { x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
   const here = useRef(true), rows = useRef(new Map<string, Of>());
@@ -63,6 +63,8 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     return [...(act.openSong ? [{ name: "Open", onPress: () => void start(of) }] : []), rename];
   };
   const renamed = (f: SongInFolder, to: string) => (isOpen(f) ? act.renameSong!(to).then((wrong) => wrong?.wrong) : folders!.renameSong(f.song, to));
+  // What opening another song changes, said on its row, and only what's true now.
+  const warns = [playing && "Playback stops.", song.tracks.some((t) => typeof t.launched === "number") && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first."].filter(Boolean);
   /** `found`: a search's row, which also says where the song is. */
   const row = (id: string, file: SongInFolder, depth?: number, found?: string) => {
     const of = { id, file };
@@ -74,11 +76,13 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     const arrow = depth !== undefined && !open && !!folders?.takesInside;
     const unfolded = arrow && folders!.unfolded.has(id), got = unfolded ? folders!.inside.get(insideKey(file.song)) : undefined;
     const words = got?.why ?? (unfolded && !got?.sounds && !got?.versions ? "Reading…" : undefined);
+    // On the name too, whose own hint would hide the row's.
+    const hint = open ? `“${name}” is open now. A click goes to the top.` : [`Double-click or Enter opens “${name}”.`, ...warns].join(" ");
     return (
-      <Row key={id} id={id} depth={depth} flat title="" hint={open ? "Open now. A click goes to the top." : `Double-click or Enter opens “${name}”.`}
+      <Row key={id} id={id} depth={depth} flat title="" hint={hint}
         what={<>{arrow && <button type="button" className="arrow" aria-expanded={unfolded} aria-label={`Sounds and versions of ${name}`} onClick={() => unfold(of, !unfolded)}><Icon name={unfolded ? "down" : "right"} /></button>}<Icon name="song" />{renaming === id
           ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? renamed(file, to) : undefined, () => setRenaming(undefined))} />
-          : <span className="name" data-hint={name}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}{words && <span className="state dim" role="status">{words}</span>}</>}
+          : <span className="name" data-hint={hint}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}{words && <span className="state dim" role="status">{words}</span>}</>}
         refusal={no?.row === id ? { text: no.text, onClose: () => refuse(undefined) } : undefined}
         actions={renaming === id || !items(of).length ? [] : [{ name: "⋯", label: `${name} menu`, onPress: () => opens(of) }]} />
     );
@@ -94,9 +98,11 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     const by = version.by && version.by !== "You" ? `by ${version.by}` : undefined;
     const said = [version.date ? whenMade(version.date) : undefined, by].filter(Boolean).join(", ");
     const side = version.cant ? (version.cant === "newer" ? "Newer dawai" : "Damaged") : going === id && long ? "Opening…" : version.date ? dayMade(version.date) : "";
+    // When it was made and by whom, then what opening it changes.
+    const hint = version.cant ? said || name : [said && `${said}.`, `Double-click or Enter opens “${name}”.`, ...warns].filter(Boolean).join(" ");
     return (
-      <Row key={id} id={id} depth={depth} flat title="" past={!!version.cant} hint={version.cant ? said || name : `Double-click or Enter opens “${name}”.`}
-        what={<><span className="name" data-hint={said ? `${name}: ${said}` : name}>{name}</span><span className="dim">{side}</span></>}
+      <Row key={id} id={id} depth={depth} flat title="" past={!!version.cant} hint={hint}
+        what={<><span className="name" data-hint={hint}>{name}</span><span className="dim">{side}</span></>}
         refusal={no?.row === id ? { text: no.text, onClose: () => refuse(undefined) } : undefined}
         actions={items(of).length ? [{ name: "⋯", label: `${name} menu`, onPress: () => opens(of) }] : []} />
     );

@@ -52,7 +52,7 @@ const length = (seconds: number) => { const s = Math.max(1, Math.round(seconds))
 /** `selected`: the track that's chosen, if any. `onBack`: the keyboard goes back to where it was. `onAdded`: a new track.
  *  `onEffect`: a new box, last on a track. `search`: what's typed and what the menu shows. `importing`: the files on their way
  *  in, which stand under the song's sounds. `folders`: the folders of sounds, if dawai has them. */
-export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, rackAdds, listened: [last, setLast], shown, onShown }: { song: Song; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; rackAdds?: RacksAdding; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>]; shown?: number; onShown?: () => void }) {
+export function SoundsPanel({ song, playing = false, selected, act, search: [{ text }, setSearch], onBack, onAdded, onEffect, importing, folders, rackAdds, listened: [last, setLast], shown, onShown }: { song: Song; playing?: boolean; selected?: string; act: Act; search: [Search, Dispatch<SetStateAction<Search>>]; onBack: () => void; onAdded: (track: string) => void; onEffect: (track: string, box: string) => void; importing?: Importing; folders?: FoldersHere; rackAdds?: RacksAdding; listened: [Listened | undefined, Dispatch<SetStateAction<Listened | undefined>>]; shown?: number; onShown?: () => void }) {
   // An effect goes on any track, and on Master. Anything else makes a new track rather than go on Master.
   const master = selected === "main" ? song.master : undefined, track = song.tracks.find((t) => t.id === selected), on = master ?? track, to = track?.free ? track : undefined;
   const { half, show, open, fold, inside, openFolder } = useBrowser();
@@ -185,7 +185,7 @@ export function SoundsPanel({ song, selected, act, search: [{ text }, setSearch]
   const treeShown = !!folders && half === "Files" && !searching && open("folders");
   const [held, setHeld] = useState<string>(); // the row that has the keyboard
   const [menu, setMenu] = useState<{ id: string; x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
-  const songRows = useSongRows(song, act, folders, () => focus("#fold-song"));
+  const songRows = useSongRows(song, act, folders, playing, () => focus("#fold-song"));
   const pinned = new Set([held, ...songRows.pinned, chosen && `sound-${chosen.id}`, menu && `sound-${menu.id}`, refused && `sound-${refused.row}`, ...[...(folders?.coming.keys() ?? [])].map((s) => `sound-file-${s}`)].filter((id) => id !== undefined));
   const tree = useTree(folders, inside, here, treeShown, pinned, song.number);
   const want = !folders ? undefined : sought ? { for: sought } : treeShown ? { open: inside, pages: tree.pages } : undefined;
