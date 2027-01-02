@@ -565,15 +565,19 @@ class WithTheRealCargo(InASmallWorkspace):
         self.assertIn("wrong words", p.stdout + p.stderr)
 
 
-def alone(test):
-    return test, unittest.TextTestRunner(stream=open(os.devnull, "w")).run(test)
+def alone(name):
+    """One test, in a process of its own. On threads of one process, a program that one test starts holds for a moment the
+    files that another is still writing, and that one then can't be started: "Text file busy"."""
+    p = subprocess.run([sys.executable, "-B", __file__, name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    # With none found, or an end halfway, it says nothing of one test.
+    return "" if p.returncode == 0 and re.search(r"^Ran 1 test in ", p.stdout, re.M) else f"{p.stdout}\n{name} ended with {p.returncode}."
 
 
 if len(sys.argv) > 1:
     unittest.main()
+names = [f"{tests.__name__}.{name}" for tests in (Check, TheLintsFirstBuild, OnlyWhatAChangeReaches, SideBySide) for name in unittest.defaultTestLoader.getTestCaseNames(tests)]
 # They mostly wait, and each has a folder of its own, so four at a time.
 with ThreadPoolExecutor(4) as four:
-    done = list(four.map(alone, [test for tests in (Check, TheLintsFirstBuild, OnlyWhatAChangeReaches, SideBySide) for test in unittest.defaultTestLoader.loadTestsFromTestCase(tests)]))
-wrong = [f"FAIL: {test}\n{why}" for test, result in done for _, why in result.failures + result.errors]
-print("\n".join([*wrong, f"Ran {sum(result.testsRun for _, result in done)} tests, and {len(wrong)} failed."]))
-sys.exit(bool(wrong) or not done)
+    wrong = [why for why in four.map(alone, names) if why]
+print("\n".join([*wrong, f"Ran {len(names)} tests, and {len(wrong)} failed."]))
+sys.exit(bool(wrong) or not names)
