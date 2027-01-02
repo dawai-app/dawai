@@ -128,6 +128,7 @@ mod tests {
     use song::{By, Id, Song, Step, Who};
     use std::collections::BTreeSet;
     use std::fs;
+    use std::sync::atomic::AtomicU64;
     use time::Ticks;
 
     /// It lands where another song was that's in the list too.
@@ -186,13 +187,13 @@ mod tests {
         let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
         shelf.keeps_up(Arc::default());
         let known = shelf.known();
-        let is_over = AtomicBool::new(false);
-        let moved = std::thread::scope(|all| {
+        let (is_over, moved) = (AtomicBool::new(false), AtomicU64::new(0));
+        let takes = std::thread::scope(|all| {
             let moves = all.spawn(|| {
-                let (mut from, mut to, mut moved) = (at(&a), at(&b), 0_u64);
+                let (mut from, mut to) = (at(&a), at(&b));
                 while !is_over.load(Ordering::Relaxed) {
                     fs::rename(&from, &to).unwrap();
-                    moved += 1;
+                    let moved = moved.fetch_add(1, Ordering::Relaxed);
                     while open.place.at() != to && !is_over.load(Ordering::Relaxed) {
                         std::thread::yield_now();
                     }
@@ -202,12 +203,12 @@ mod tests {
                     std::thread::sleep(Duration::from_micros(1000 + moved * 370 % 6000));
                     std::mem::swap(&mut from, &mut to);
                 }
-                moved
             });
             let samples = open.samples.clone();
             let (song, saver, beside) = (&mut open.song, &mut open.saver, &mut open.beside);
             let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                for n in 0..150_i64 {
+                let mut n = 0_i64;
+                while n < 150 || (moved.load(Ordering::Relaxed) < 30 && !moves.is_finished()) {
                     let take = format!("take {n}");
                     let take = samples.add(take.as_bytes(), Ending::Flac).unwrap();
                     let found = samples.find(&take).unwrap();
@@ -238,14 +239,14 @@ mod tests {
                         let made = saver.make_version(song, new).recv().unwrap().unwrap();
                         assert_eq!(made.version as i64, n / 50 + 1);
                     }
+                    n += 1;
                 }
+                n as usize
             }));
             is_over.store(true, Ordering::Relaxed);
-            let moved = moves.join().unwrap();
-            went.unwrap_or_else(|why| std::panic::resume_unwind(why));
-            moved
+            moves.join().unwrap();
+            went.unwrap_or_else(|why| std::panic::resume_unwind(why))
         });
-        assert!(moved > 20, "only {moved}");
         open.saver.close(&open.song).unwrap();
         let (now, left) = match at(&a).exists() {
             true => (at(&a), &b),
@@ -253,7 +254,7 @@ mod tests {
         };
         assert_eq!(fs::read_dir(left).unwrap().count(), 0);
         // Each line was added once.
-        for (file, least) in [("history.jsonl", 150), ("beside.jsonl", 15)] {
+        for (file, least) in [("history.jsonl", takes), ("beside.jsonl", takes / 10)] {
             let text = fs::read_to_string(now.join(file)).unwrap();
             let each: BTreeSet<&str> = text.lines().collect();
             assert_eq!(each.len(), text.lines().count(), "{file}");
@@ -263,6 +264,6 @@ mod tests {
         assert!(again.notes.is_empty());
         assert!(again.song.records().iter().eq(open.song.records().iter()));
         assert!(again.song.since(0).eq(open.song.since(0)));
-        assert_eq!(fs::read_dir(now.join("samples")).unwrap().count(), 150);
+        assert_eq!(fs::read_dir(now.join("samples")).unwrap().count(), takes);
     }
 }

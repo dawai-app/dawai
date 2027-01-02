@@ -41,6 +41,17 @@ fn really(place: &Place, at: &str) -> PathBuf {
     fs::canonicalize(place.at(at)).unwrap()
 }
 
+/// This one is open, and the one before is closed. That goes on for a moment after the window has the new one, and until then whoever
+/// moves the one before in Finder moves a song that's still being saved, so dawai knows where it went. The newest songs are written
+/// down when all of it is done.
+pub(super) fn is_open_alone(place: &Place, at: &str) {
+    let now = really(place, at);
+    until("the one before is closed", || {
+        let (last, newest) = written_down(place);
+        last == now && newest.first() == Some(&now)
+    });
+}
+
 /// The song's own name, in a window that has just come. Nothing it's told has a path in it.
 fn name(dawai: &Dawai, place: &Place) -> String {
     let whole = opens(dawai, place).1;
@@ -86,6 +97,7 @@ fn a_song_thats_moved_and_renamed_goes_on_there_with_that_name() {
     let fern = Agent::joins(&place, &dawai);
     let (window, _, _) = comes(&dawai, &place);
     let (mut window, _, _) = goes(window, new("Rain"), &dawai, &place);
+    is_open_alone(&place, "songs/Rain.dawai");
     // dawai's own name for it, which the folder hasn't got yet. Whoever renamed last wins.
     names(&mut window, "Dusk");
     is_saved(&mut dawai);
@@ -184,6 +196,7 @@ fn at_the_end_the_folder_has_the_name_it_should_where_it_is_now() {
         let mut dawai = Dawai::keeps(&place, "data", &SONGS);
         let (window, _, _) = comes(&dawai, &place);
         let (mut window, _, _) = goes(window, new("Rain"), &dawai, &place);
+        is_open_alone(&place, "songs/Rain.dawai");
         names(&mut window, "Dusk");
         is_saved(&mut dawai);
         moves(&place, "songs/Rain.dawai", &to);
@@ -204,6 +217,7 @@ fn in_the_bin_it_isnt_saved_and_the_song_in_its_place_is_left_alone() {
     let (mut window, _, _) = goes(window, new("Rain"), &dawai, &place);
     writes(&mut window, "Drops");
     let (mut window, _, _) = goes(window, open("First song"), &dawai, &place);
+    is_open_alone(&place, "songs/First song.dawai");
     is_saved(&mut dawai);
     moves(&place, "songs/First song.dawai", ".Trash/First song.dawai");
     moves(&place, "songs/Rain.dawai", "songs/First song.dawai");
@@ -251,6 +265,7 @@ fn a_disk_that_hangs_elsewhere_doesnt_keep_a_moved_song_from_being_saved() {
     let (window, _, _) = comes(&dawai, &place);
     let (window, _, _) = goes(window, new("Rain"), &dawai, &place);
     let (mut window, _, _) = goes(window, open("First song"), &dawai, &place);
+    is_open_alone(&place, "songs/First song.dawai");
     let was = really(&place, "songs/First song.dawai");
     let mut holds = Command::new("python3")
         .args(["-I", "-c", HOLDS])

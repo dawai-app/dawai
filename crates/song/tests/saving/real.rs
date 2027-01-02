@@ -603,7 +603,8 @@ fn what_cant_be_found_because_the_song_keeps_moving_isnt_taken_for_gone() {
     assert_eq!(names(&at.join("versions")), ["1", "2"]);
     made.saver.close(&made.song).unwrap();
     let history = fs::read_to_string(at.join("history.jsonl")).unwrap();
-    assert_eq!(history.matches("After").count(), 1, "{history}");
+    let changes = history.lines().filter(|line| line.contains("\"edit\":"));
+    assert_eq!(changes.count(), 1, "{history}");
     super::is_same(&made.song, &open(&at, all_nodes()).unwrap().song);
 }
 

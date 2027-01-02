@@ -2,6 +2,7 @@
 //! window, an agent or the app hears says where a folder is, and nothing in a chosen folder but dawai's own songs is touched.
 use super::agent::Agent;
 use super::common::{Dawai, Place, app_secret, window_secret};
+use super::moved::is_open_alone;
 use super::picks::{comes, goes, new, open, writes};
 use super::window::Window;
 use super::{has, until};
@@ -153,6 +154,7 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
     let (mut window, _, _) = goes(window, new_in("Rain", 2), &dawai, &place);
     writes(&mut window, "Drops");
     let (mut window, _, _) = goes(window, numbered(1), &dawai, &place);
+    is_open_alone(&place, "songs/First song.dawai");
     let listed = recent(&mut window, &place);
 
     fs::rename(place.at("Album"), place.at("Moved")).unwrap();
