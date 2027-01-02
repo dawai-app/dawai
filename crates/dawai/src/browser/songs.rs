@@ -169,7 +169,7 @@ impl Browser {
 
     pub(super) fn shows_in_finder(&self, song: u64, then: Then) {
         let asked = Instant::now();
-        // The open one is shown too.
+        // It's never refused for being the open one.
         self.does("shows a song", "Try again", then, move |there| {
             there.shows(song, |at| match asked.elapsed() < SHOWS_WITHIN {
                 true => mac::show_in_finder(at),
