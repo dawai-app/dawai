@@ -140,7 +140,7 @@ impl Both {
                     with_all: heard.loud,
                     heard,
                 };
-                (first, its.recv().ok()??)
+                (first, self.told(its)?)
             }
         };
         let less = match new.is_on_its_own && !first.is_on_its_own {
@@ -161,7 +161,7 @@ impl Both {
             let loud = self.hears(at(&new.song, track, by)?, new.what.clone());
             let took = began.elapsed();
             if let Some(with_all) = with_all {
-                first.with_all = with_all.recv().ok()??.loud;
+                first.with_all = self.told(with_all)?.loud;
             }
             // Where nothing is heard of it, its peaks may not open a Gate that the old one's did. Up it could be suddenly loud, so
             // it stays.
@@ -252,6 +252,13 @@ impl Both {
             let _ = tell.send(listens(render, &tells)); // the old one may have been silent
         });
         told
+    }
+
+    /// What came of that. It waits no longer than it's of any use: the other thread may be busy with a file, and whatever else is to
+    /// be rendered waits for this one.
+    fn told(&self, heard: Receiver<Option<Heard>>) -> Option<Heard> {
+        let left = self.tells.until().saturating_duration_since(Instant::now());
+        heard.recv_timeout(left).ok()?
     }
 
     /// Whether this is the limiter at the song's end, and nothing gets near its ceiling: `end` is the highest that comes there.
