@@ -133,9 +133,9 @@ impl OpenSong {
     }
 }
 
-/// On a thread that can wait. `run`: the song that it's about. `goes` says where the new one is to be, once it's known that it may be
-/// made. It goes on however long it takes, until somebody stops it or opens another song. After a refusal the song is where it was, as if
-/// nothing had been.
+/// On a thread of its own, which can wait and gives way to the music from then on. `run`: the song that it's about. `goes` says where the
+/// new one is to be, once it's known that it may be made. It goes on however long it takes, until somebody stops it or opens another
+/// song. After a refusal the song is where it was, as if nothing had been.
 pub(crate) fn saves_as(
     back: &Back,
     run: u64,
@@ -144,6 +144,8 @@ pub(crate) fn saves_as(
 ) -> Result<SavedAs, No> {
     let gone = |why: String| No::Cant(why.into());
     let another = || No::from(Refusal::new("Another song was opened meanwhile", ""));
+    // Copying is long work that nobody hears. The step isn't done here, but on the thread that saves.
+    let _ = mac::gives_way(); // if it's refused it only gives way less
     // Before any disk is asked.
     check_new_name(&saving.name, [])?;
     let begins = saving.clone();
