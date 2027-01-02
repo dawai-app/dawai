@@ -1,24 +1,27 @@
 // The songs in the folders, as rows of the tree and of a search. A double-click or Enter opens one, and its menu opens or
 // renames it. The open song's row is marked "Open", and a click on it goes to the first row. A narrow window has no button
-// for the menu on the row. A song doesn't open up yet, so it has no arrow.
+// for the menu on the row. Any other song has an arrow: it opens up to its sounds and versions (tree.tsx) without being
+// opened, and a version in it opens the song at that version.
 import { useEffect, useRef, useState } from "react";
 import { ActionsAt, Icon, Rename, Row, type MenuItem } from "../../look/index.ts";
-import type { SongInFolder } from "../../link/messages.ts";
+import type { SongInFolder, Version } from "../../link/messages.ts";
+import { dayMade, whenMade } from "../days.ts";
 import "./songrows.css";
-import { closes, notYet, type Act, type FoldersHere, type Song } from "../model.ts";
+import { closes, insideKey, notYet, versionName, type Act, type FoldersHere, type Song } from "../model.ts";
 
 /** Until something that takes long says so, in milliseconds. */
 const SOON = 500;
 /** A song was opened from here, so the window begins afresh, and the keyboard goes to the first row again. */
 let arriving = false;
 
-type Of = { id: string; file: SongInFolder };
+/** A song's row, or with `version` the row of one of its versions. */
+type Of = { id: string; file: SongInFolder; version?: Version };
 
 /** `playing`: the music plays. `top`: to the first row, which is the open song's. */
 export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefined, playing: boolean, top: () => void) {
   const [going, go] = useState<string>(), [long, slow] = useState(false), [no, refuse] = useState<{ row: string; text: string }>();
   const [menu, setMenu] = useState<Of & { x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
-  const here = useRef(true), rows = useRef(new Map<string, SongInFolder>());
+  const here = useRef(true), rows = useRef(new Map<string, Of>());
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => {
     if (!arriving) return;
@@ -33,16 +36,16 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
   const isOpen = (f: SongInFolder) => f.song === song.number;
   /** The open one can have a new name that its folder doesn't have yet. */
   const called = (f: SongInFolder) => (isOpen(f) ? song.name : f.name);
-  const start = async ({ id, file }: Of) => {
+  const start = async ({ id, file, version }: Of) => {
     if (isOpen(file)) return top();
-    if (going !== undefined || !act.openSong) return;
+    if (going !== undefined || !act.openSong || version?.cant) return;
     refuse(undefined);
     go(id);
     arriving = true;
-    const wrong = await act.openSong({ song: file.song });
+    const wrong = await act.openSong({ song: file.song, ...(version && { version: version.version }) });
     if (!wrong) return; // the other song is on its way, and all of this goes
     arriving = false;
-    if (!here.current) return act.notOpened?.(file.name, wrong); // it was closed meanwhile
+    if (!here.current) return act.notOpened?.(version ? versionName(version) : file.name, wrong); // it was closed meanwhile
     go(undefined);
     refuse({ row: id, text: wrong.wrong });
   };
@@ -54,6 +57,7 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     setMenu({ ...of, ...(at ?? { x: r.left, y: r.bottom + 4 }) });
   };
   const items = (of: Of): MenuItem[] => {
+    if (of.version) return act.openSong && !of.version.cant ? [{ name: "Open", onPress: () => void start(of) }] : [];
     const open = isOpen(of.file), rename = { name: "Rename…", onPress: () => setRenaming(of.id) };
     if (open) return act.renameSong ? [rename] : [];
     return [...(act.openSong ? [{ name: "Open", onPress: () => void start(of) }] : []), rename];
@@ -63,34 +67,67 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
   const warns = [playing && "Playback stops.", song.tracks.some((t) => typeof t.launched === "number") && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first."].filter(Boolean);
   /** `found`: a search's row, which also says where the song is. */
   const row = (id: string, file: SongInFolder, depth?: number, found?: string) => {
-    rows.current.set(id, file);
-    const open = isOpen(file), name = called(file), of = { id, file };
+    const of = { id, file };
+    rows.current.set(id, of);
+    const open = isOpen(file), name = called(file);
     const side = going === id && long ? "Opening…" : open ? "Open" : "";
     const about = found === undefined ? side : [side, found].filter(Boolean).join(" · ");
+    // A search's rows don't open up. The open song's sounds and versions are at the top.
+    const arrow = depth !== undefined && !open && !!folders?.takesInside;
+    const unfolded = arrow && folders!.unfolded.has(id), got = unfolded ? folders!.inside.get(insideKey(file.song)) : undefined;
+    const words = got?.why ?? (unfolded && !got?.sounds && !got?.versions ? "Reading…" : undefined);
     // On the name too, whose own hint would hide the row's.
     const hint = open ? `“${name}” is open now. A click goes to the top.` : [`Double-click or Enter opens “${name}”.`, ...warns].join(" ");
     return (
       <Row key={id} id={id} depth={depth} flat title="" hint={hint}
-        what={<><Icon name="song" />{renaming === id
+        what={<>{arrow && <button type="button" className="arrow" aria-expanded={unfolded} aria-label={`Sounds and versions of ${name}`} onClick={() => unfold(of, !unfolded)}><Icon name={unfolded ? "down" : "right"} /></button>}<Icon name="song" />{renaming === id
           ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? renamed(file, to) : undefined, () => setRenaming(undefined))} />
-          : <span className="name" data-hint={hint}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}</>}
+          : <span className="name" data-hint={hint}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}{words && <span className="state dim" role="status">{words}</span>}</>}
         refusal={no?.row === id ? { text: no.text, onClose: () => refuse(undefined) } : undefined}
         actions={renaming === id || !items(of).length ? [] : [{ name: "⋯", label: `${name} menu`, onPress: () => opens(of) }]} />
     );
   };
+  const unfold = ({ id, file }: Of, to: boolean) => {
+    folders!.unfold(id, to);
+    if (to) folders!.look(file.song);
+  };
+  /** A version of a song that isn't open, under it. */
+  const version = (id: string, version: Version, file: SongInFolder, depth: number) => {
+    const of = { id, file, version }, name = versionName(version);
+    rows.current.set(id, of);
+    const by = version.by && version.by !== "You" ? `by ${version.by}` : undefined;
+    const said = [version.date ? whenMade(version.date) : undefined, by].filter(Boolean).join(", ");
+    const side = version.cant ? (version.cant === "newer" ? "Newer dawai" : "Damaged") : going === id && long ? "Opening…" : version.date ? dayMade(version.date) : "";
+    // When it was made and by whom, then what opening it changes.
+    const hint = version.cant ? said || name : [said && `${said}.`, `Double-click or Enter opens “${name}”.`, ...warns].filter(Boolean).join(" ");
+    return (
+      <Row key={id} id={id} depth={depth} flat title="" past={!!version.cant} hint={hint}
+        what={<><span className="name" data-hint={hint}>{name}</span><span className="dim">{side}</span></>}
+        refusal={no?.row === id ? { text: no.text, onClose: () => refuse(undefined) } : undefined}
+        actions={items(of).length ? [{ name: "⋯", label: `${name} menu`, onPress: () => opens(of) }] : []} />
+    );
+  };
   const of = (at: Element): Of | undefined => {
-    const id = at.closest("li[id^='song-']")?.id, file = id === undefined ? undefined : rows.current.get(id);
-    return file && { id: id!, file };
+    const id = at.closest("li[id^='song-'], li[id^='in-']")?.id;
+    return id === undefined ? undefined : rows.current.get(id);
   };
   return {
     row,
+    version,
+    /** Right or Left on a song's row. False if there's nothing to do. */
+    unfold: (at: Element, to: boolean) => {
+      const it = at.matches("li[id^='song-']") ? of(at) : undefined;
+      if (!it || !at.querySelector(".arrow") || folders!.unfolded.has(it.id) === to) return false;
+      unfold(it, to);
+      return true;
+    },
     /** The rows that stay drawn wherever the list is scrolled. */
     pinned: [going, renaming, menu?.id, no?.row],
-    menu: menu && <ActionsAt at={menu} label={called(menu.file)} items={items(menu)} onClose={() => setMenu(undefined)} />,
+    menu: menu && <ActionsAt at={menu} label={menu.version ? versionName(menu.version) : called(menu.file)} items={items(menu)} onClose={() => setMenu(undefined)} />,
     /** A double-click or Enter on a row. False if it isn't a song's. */
     start: (at: Element) => { const it = of(at); if (it) void start(it); return !!it; },
     /** A click on a row: only the open one's does something. */
-    press: (at: Element) => { const it = of(at); if (it && isOpen(it.file)) top(); return !!it; },
+    press: (at: Element) => { const it = of(at); if (it && !it.version && isOpen(it.file)) top(); return !!it; },
     /** Right-click or Cmd Enter on a row. */
     opens: (at: Element, x?: number, y?: number) => {
       const it = of(at);

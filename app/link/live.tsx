@@ -9,6 +9,7 @@ import { CouldNotStart, Reaching, Stopped } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { AboutText, heldOnLeaving } from "../views/about-text.ts";
 import { acting, curly, linedUp, noticing, sentence, telling, type Copying } from "./act.ts";
+import { openedAt } from "./versions.ts";
 import type { Lately } from "./changed.ts";
 import { Imports } from "./imports.ts";
 import { REAL, type Dawai, type Known } from "./dawai.ts";
@@ -129,15 +130,25 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
     // The first song to open after a copy was asked for here. Anyone else's is said as any other song.
     const asked = copied.current, copy = asked && openedBy === "You" && asked.name === music?.name && songBefore ? asked : undefined;
     copied.current = undefined;
+    // One that was opened here at a version says that itself, below.
+    const ownVersion = known.atVersion !== undefined && openedBy === "You";
+    if (ownVersion && !notes.length) return;
     if (!other && !notes.length) return;
-    const text = [copy ? `You’re in “${music?.name}”, a copy of “${songBefore}”, which is saved.` : other ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
-      ...(copy ? (copy.hadChanges ? ["Changes from before can’t be undone here."] : []) : other ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
+    const text = [copy ? `You’re in “${music?.name}”, a copy of “${songBefore}”, which is saved.` : other && !ownVersion ? `${openedBy} opened “${music?.name}”.` : `“${music?.name}” is open.`, ...notes.map((n) => sentence(n).trim()), // right after the song they're about
+      ...(copy ? (copy.hadChanges ? ["Changes from before can’t be undone here."] : []) : other && !ownVersion ? [`${songBefore ? `“${songBefore}”` : "The song before it"} is saved.`] : [])].join(" ");
     const back = other && openedBy !== "You" && songBefore && act.openSong ? { actions: [{ name: `Open ${songBefore}`, onPress: () => {
       unsay("another song");
       void act.openSong!(songBefore).then((no) => { if (no) act.notOpened?.(songBefore, no); });
     } }] } : {};
     say({ id: "another song", text, ...(notes.length > 0 && { stays: true }), ...back });
   }, [known.run]);
+  // A song that was opened at a version: said once, and only when the versions are here, which have that one's name.
+  const saidAt = useRef<string>(undefined);
+  useEffect(() => {
+    if (!known.atVersion || !known.versions || known.run === saidAt.current) return;
+    saidAt.current = known.run;
+    say(openedAt(dawai, known.atVersion));
+  }, [known.run, known.versions]);
   useTroubles(known, setSaid);
   useBusy(known, setSaid);
   const failedClosed = useFailed(dawai, act, setSaid);
@@ -221,7 +232,8 @@ function useFolders(dawai: Dawai, known: Known, act: Act, say: (m: Said) => void
   const [folders] = useState(() => new Folders(dawai, REAL, { pick: pick && (() => pick("browse")), land: (what, to, instead, row) => land.current(what, to, instead, undefined, row), say: (id, text) => noticing(dawai, (is, more) => dawai.ask(is, more), telling(say, dawai), { say, unsay })(id, text) }));
   const state = useSyncExternalStore(folders.watch, folders.state), takes = known.takes.has("folders");
   useEffect(() => { if (known.songs) folders.moved(); }, [known.songs]);
-  return useMemo(() => (takes ? { ...folders.acts(), ...state } : undefined), [folders, state, takes]);
+  const inside = known.takes.has("inside_songs");
+  return useMemo(() => (takes ? { ...folders.acts(), ...state, takesInside: inside } : undefined), [folders, state, takes, inside]);
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
