@@ -198,6 +198,7 @@ fn it_finds_the_sounds_and_changes_nothing() {
     assert_eq!(came.names(), names);
     let whole = Whole {
         sounds: 5,
+        songs: 1,
         links: 2,
         ..Whole::default()
     };

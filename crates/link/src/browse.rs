@@ -1,6 +1,6 @@
-//! The folders that a person picked, with the sounds and songs in them, for the browser in a window. Each window has a connection of its own for them. So
-//! nothing here goes to the thread with the song, or stands in front of anything that does, and it goes on when another song is
-//! opened.
+//! The folders that a person picked, with the sounds and songs in them, for the browser in a window. Each window has a connection
+//! of its own for them. So nothing here goes to the thread with the song, or stands in front of anything that does, and it goes
+//! on when another song is opened.
 //!
 //! The connection's own thread answers what's asked, and searches. A second one says what's new without being asked. Whoever has
 //! the folders is behind [`Browses`]. There's no room for a path in anything it gives, so none can get into a message.
@@ -218,7 +218,12 @@ pub trait Browses: Send + Sync {
     /// The songs in all of them whose name, or their folder's, has each word of this. Without any it's all of them.
     fn finds_songs(&self, text: &str) -> FoundSongs;
     /// Gives a song that's closed another name. It's done elsewhere, as long as its disk takes, and `then` is told.
-    fn renames(&self, song: u64, name: String, then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>);
+    fn renames(
+        &self,
+        song: u64,
+        name: String,
+        then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>,
+    );
     /// These are on that window's screen now, in place of those before, and it wants to know how long they are.
     fn shows(&self, line: u64, sounds: Vec<u64>);
     /// What that window doesn't know yet of how long they are, in seconds. Each is given once.
@@ -504,7 +509,9 @@ fn searched(ask: &Map<String, Value>) -> Result<&str, String> {
     let text = ask.get("for").and_then(Value::as_str).unwrap_or_default();
     let text = text.trim();
     match text.chars().count() > LONGEST {
-        true => Err(format!("A search can't be longer than {LONGEST} characters")),
+        true => Err(format!(
+            "A search can't be longer than {LONGEST} characters"
+        )),
         false => Ok(text),
     }
 }
@@ -775,10 +782,7 @@ mod tests {
                 lies_in,
             };
             FoundSongs {
-                songs: vec![
-                    song(3, OWN, None),
-                    song(12, 1, Some((40, "Album".into()))),
-                ],
+                songs: vec![song(3, OWN, None), song(12, 1, Some((40, "Album".into())))],
                 all: 2,
                 not_read: 1,
             }
@@ -794,7 +798,8 @@ mod tests {
                 "a fault" => drop(then),
                 "Snow" => then(Ok(())),
                 _ => then(Err(NotRenamed {
-                    wrong: "“Rain” is open in another dawai. Quit that one, then rename it again.".into(),
+                    wrong: "“Rain” is open in another dawai. Quit that one, then rename it again."
+                        .into(),
                     fix: None,
                     why: Some("in_use"),
                     field: None,

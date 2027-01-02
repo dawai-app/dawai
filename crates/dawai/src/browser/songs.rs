@@ -114,7 +114,11 @@ impl Browser {
                     continue;
                 };
                 let found = read.shown().map(Found::songs).unwrap_or_default();
-                listed.extend(found.into_iter().map(|(place, songs)| (folder, place, songs)));
+                listed.extend(
+                    found
+                        .into_iter()
+                        .map(|(place, songs)| (folder, place, songs)),
+                );
             }
         }
         let search = Search::new(text);

@@ -26,8 +26,8 @@ const MOST: usize = 10;
 /// The number of the songs folder, if dawai has one. Those that were picked come after it.
 const SONGS_FOLDER: u64 = 1;
 
-/// Every song that has been open, was picked or was found in a folder since dawai started, and the newest from before, each once. It's only locked for a
-/// moment, never while a disk is asked: the song's thread needs it too.
+/// Every song that has been open, was picked or was found in a folder since dawai started, and the newest from before, each once.
+/// It's only locked for a moment, never while a disk is asked: the song's thread needs it too.
 pub struct Known {
     /// The person's home folder. Without it nothing is taken or kept, because nobody could tell what's in it.
     home: Option<PathBuf>,

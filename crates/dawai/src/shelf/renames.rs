@@ -2,7 +2,9 @@
 //! opened, as after a rename in Finder. See `follows.rs`.
 //!
 //! **No folder is moved onto anything,** nor one that somebody has open, here or in another dawai.
-use super::{MAY_NOT_WRITE, There, is_nowhere, lock, looks_beside, names_but, not_there, without_path};
+use super::{
+    MAY_NOT_WRITE, There, is_nowhere, lock, looks_beside, names_but, not_there, without_path,
+};
 use crate::bring_in::reason;
 use crate::follows::{NotMoved, leads_to, moves};
 use crate::songs::{ENDS, Then, folder_name, is_partly_online, only_online, why};
@@ -35,7 +37,15 @@ impl There {
         }
         let cant = |because| {
             let details = without_path(&format!("{because:?}: {}", at.display()), &at);
-            let said = why(&at, CantOpen { because, details: details.clone() }, Then::Rename).said;
+            let said = why(
+                &at,
+                CantOpen {
+                    because,
+                    details: details.clone(),
+                },
+                Then::Rename,
+            )
+            .said;
             No::Cant(Cant {
                 why: details,
                 said: Some(said),
@@ -45,7 +55,9 @@ impl There {
         if !saving::is_song(&at) {
             return Err(match fs::symlink_metadata(&at) {
                 Err(e) if is_nowhere(&e) => No::Cant(not_there(&folder_name(&at))),
-                Err(e) if e.kind() == ErrorKind::PermissionDenied => cant(saving::Because::NotAllowed),
+                Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+                    cant(saving::Because::NotAllowed)
+                }
                 _ => cant(saving::Because::NoSong),
             });
         }
@@ -116,7 +128,10 @@ fn couldnt(at: &Path, e: &io::Error) -> No {
                 "The Mac doesn't let dawai rename “{name}”. Look in System Settings under Privacy & Security, and at who may change the folder that it's in."
             ),
         ),
-        _ => (Because::Failed, format!("“{name}” couldn't be renamed: {why}")),
+        _ => (
+            Because::Failed,
+            format!("“{name}” couldn't be renamed: {why}"),
+        ),
     };
     let why = match because {
         Because::NotAllowed => MAY_NOT_WRITE.into(),

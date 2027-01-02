@@ -11,14 +11,12 @@
 //! - Songs go by the numbers they have everywhere, and by the names they have when somebody asks: see [`songs`].
 use self::brings::Brings;
 use self::songs::OfSongs;
-use crate::library::{
-    Asked, Folder, Library, News, Open, Sound, State, Whole, Why, Within, order,
-};
+use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Whole, Why, Within, order};
 use crate::picked::{ForExports, ForSongs, Picked, SONGS_FOLDER, Trouble};
 use link::{
-    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundRows, FoundSong, FoundSongs, FoundSound,
-    FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotRenamed, PickFor, ROWS, WantsRows,
-    WantsSounds,
+    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundRows, FoundSong, FoundSongs,
+    FoundSound, FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotRenamed, PickFor, ROWS,
+    WantsRows, WantsSounds,
 };
 use sound_files::SoundFile;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -705,7 +703,10 @@ impl Browses for Browser {
         });
         let songs: Vec<FoundSong> = songs.collect();
 
-        let inner = inside.folders.iter().filter_map(|number| found.inner.get(number));
+        let inner = inside
+            .folders
+            .iter()
+            .filter_map(|number| found.inner.get(number));
         // One that has only songs is nothing to a window that shows none.
         let inner = inner.filter(|inner| wants.songs || inner.sounds > 0);
         let inner: Vec<&Inner> = inner.collect();
@@ -737,7 +738,12 @@ impl Browses for Browser {
         self.looks_for_songs(text)
     }
 
-    fn renames(&self, song: u64, name: String, then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>) {
+    fn renames(
+        &self,
+        song: u64,
+        name: String,
+        then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>,
+    ) {
         self.gives_name(song, name, then);
     }
 

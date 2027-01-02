@@ -938,7 +938,11 @@ impl Here<'_> {
                 What::Link => found.whole.links += 1,
                 What::File if ends_in(&name, SOUNDS) => sounds.push(name),
                 // As it's written for every song, or it couldn't get another name later.
-                What::Folder if Path::new(&name).extension().is_some_and(|ends| ends == ENDS) => {
+                What::Folder
+                    if Path::new(&name)
+                        .extension()
+                        .is_some_and(|ends| ends == ENDS) =>
+                {
                     songs.push(name);
                 }
                 What::Folder if !ends_in(&name, ONE_THING) => folders.push(name),

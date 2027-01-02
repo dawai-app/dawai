@@ -340,7 +340,11 @@ impl Picked {
     pub(crate) fn has_songs_folder(&self, path: &Path) {
         let Some(home) = &self.home else { return };
         let folder = ToBrowse {
-            name: path.file_name().unwrap_or_default().to_string_lossy().into(),
+            name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
             path: path.into(),
             home: home.clone(),
         };
@@ -362,7 +366,11 @@ impl Picked {
 
     /// Whether somebody has picked the songs folder as well.
     pub(crate) fn has_picked_songs(&self) -> bool {
-        self.with(|all| all.browse.values().any(|one| Some(one) == all.songs.as_ref()))
+        self.with(|all| {
+            all.browse
+                .values()
+                .any(|one| Some(one) == all.songs.as_ref())
+        })
     }
 
     /// One of those to look through, or a folder in it, to put a new song in. `way`: the names of the folders from that one on.
@@ -377,8 +385,8 @@ impl Picked {
         Some(ForSongs::at(path, &folder.home))
     }
 
-    /// Takes it out of the list of those to look through, but for the songs folder. Nothing on its disk is touched. The list is only on the disk after
-    /// [`save`](Self::save).
+    /// Takes it out of the list of those to look through, but for the songs folder. Nothing on its disk is touched. The list is
+    /// only on the disk after [`save`](Self::save).
     pub(crate) fn takes_out(&self, number: u64) -> bool {
         self.with(|all| all.browse.remove(&number).is_some())
     }

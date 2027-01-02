@@ -81,7 +81,10 @@ pub fn rename_folder(
     to: &Path,
     moves: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<bool> {
-    let name = |path: &Path| path.file_stem().and_then(|name| name.to_str().map(String::from));
+    let name = |path: &Path| {
+        path.file_stem()
+            .and_then(|name| name.to_str().map(String::from))
+    };
     let (Some(was), Some(new)) = (name(at), name(to)) else {
         return Err(io::Error::other("its name isn't text"));
     };
