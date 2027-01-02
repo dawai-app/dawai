@@ -71,9 +71,11 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
 async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
   const on = window;
   if (!on) return undefined;
-  const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. It’s a folder that ends in .dawai." };
+  const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. Its name ends in .dawai." };
   const from = what === "song" ? opensIn(song(), at.songs) : undefined;
-  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(from ? { defaultPath: from } : first && { defaultPath: app.getPath("music") }) };
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "song" ? ["openFile", "openDirectory"] : what === "browse" ? ["openDirectory"] : ["openDirectory", "createDirectory"], ...(from ? { defaultPath: from } : first && { defaultPath: app.getPath("music") }) };
+  // A song is a package, which the dialog counts as a file: see `claims`. A try claims none, and there it's a folder.
+  if (what === "song") set.filters = [{ name: "dawai song", extensions: ["dawai"] }];
   let gone!: () => void;
   const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
   on.once("closed", gone);
