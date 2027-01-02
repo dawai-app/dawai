@@ -7,9 +7,11 @@ import { versionName, type Act, type Song, type Version } from "./model.ts";
 /** Until something that takes long says so, in milliseconds. */
 const SOON = 500;
 
-export function Versions({ song, act, onRename }: { song: Song; act: Act; onRename: (v: Version) => void }) {
-  const { versions, on } = song.versions ?? { versions: undefined, on: undefined }, arrows = useArrows<HTMLDivElement>("list");
-  const [opening, open] = useState<number>(), [long, slow] = useState(false), [no, refuse] = useState<{ version: number; wrong: string }>(), [menu, show] = useState<{ version: number; x: number; y: number }>();
+/** Opening a version, here or in Files. `opening`: the one that's being put in, and `long` once that's worth saying. `no`:
+ *  why one didn't open. `start` does nothing for one that can't be, and `idle` is whether a press would do something. */
+export function useOpening(song: Song, act: Act) {
+  const on = song.versions?.on;
+  const [opening, open] = useState<number>(), [long, slow] = useState(false), [no, refuse] = useState<{ version: number; wrong: string }>();
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   useEffect(() => {
@@ -17,16 +19,23 @@ export function Versions({ song, act, onRename }: { song: Song; act: Act; onRena
     const t = setTimeout(() => slow(true), SOON);
     return () => { clearTimeout(t); slow(false); };
   }, [opening]);
+  // The one that's open, unchanged, has nothing to put in.
+  const idle = (v: Version) => !!act.openVersion && opening === undefined && !v.cant && !(on?.version === v.version && !on.changed);
   const start = async (v: Version) => {
-    // The one that's open, unchanged, has nothing to put in.
-    if (opening !== undefined || v.cant || !act.openVersion || (on?.version === v.version && !on.changed)) return;
+    if (!idle(v)) return;
     refuse(undefined);
     open(v.version);
-    const wrong = await act.openVersion(v.version);
-    if (!here.current) return void (wrong && act.notOpened?.(versionName(v), { wrong })); // the panel was closed meanwhile
+    const wrong = await act.openVersion!(v.version);
+    if (!here.current) return void (wrong && act.notOpened?.(versionName(v), { wrong })); // it was closed meanwhile
     open(undefined);
     if (wrong) refuse({ version: v.version, wrong });
   };
+  return { opening, long, no, refuse, idle, start };
+}
+
+export function Versions({ song, act, onRename }: { song: Song; act: Act; onRename: (v: Version) => void }) {
+  const { versions, on } = song.versions ?? { versions: undefined, on: undefined }, arrows = useArrows<HTMLDivElement>("list");
+  const { opening, long, no, idle, start } = useOpening(song, act), [menu, show] = useState<{ version: number; x: number; y: number }>();
   const chosen = menu && versions?.find((v) => v.version === menu.version);
   return (
     <div className="versions">
@@ -65,7 +74,7 @@ export function Versions({ song, act, onRename }: { song: Song; act: Act; onRena
       </div>}
       {no && <p className="problem" role="alert">{no.wrong}</p>}
       {chosen && <ActionsAt at={menu} label={`${versionName(chosen)} menu`} onClose={() => show(undefined)} items={[
-        { name: "Open", disabled: !act.openVersion || opening !== undefined || (on?.version === chosen.version && !on.changed), onPress: () => void start(chosen) },
+        { name: "Open", disabled: !idle(chosen), onPress: () => void start(chosen) },
         { name: "Rename…", onPress: () => onRename(chosen) },
       ]} />}
     </div>

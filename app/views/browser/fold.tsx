@@ -5,7 +5,7 @@ import { Icon, type IconName } from "../../look/index.ts";
 
 export type Half = "Devices" | "Files";
 /** The headings that fold. `song` is the open song's own row. */
-export type Group = "instruments" | "effects" | "racks" | "song" | "sounds" | "folders";
+export type Group = "instruments" | "effects" | "racks" | "song" | "sounds" | "versions" | "folders";
 interface Kept { half: Half; folded: Group[]; inside: string[] } // `inside`: the folders that stand open, see link/folder-keys.ts
 
 const KEPT = "dawai.browser";
