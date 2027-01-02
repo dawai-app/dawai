@@ -205,6 +205,8 @@ impl OpenSong {
         let (mut before, mut remembers) = (String::new(), None);
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
+            self.aside = std::mem::take(&mut old.aside);
+            self.aside.puts(was, std::mem::take(&mut old.private));
             remembers = Some(shelf.opens(place, instead, old.calls_itself(), self.run));
             shelf.keeps_up(self.not_remembered.clone());
             before = shelf.called(was, self.calls_itself());
@@ -214,6 +216,9 @@ impl OpenSong {
                 self.knows.entry(who).or_insert(was);
             }
             self.knows.insert(by.clone(), shelf.open());
+            let newest = self.newest();
+            let back = self.aside.gives(shelf.open(), newest);
+            (self.private, self.lost_tries) = (back.tries, back.lost);
             self.shelf = Some(shelf);
         }
         self.opened_by = Some(OpenedBy {

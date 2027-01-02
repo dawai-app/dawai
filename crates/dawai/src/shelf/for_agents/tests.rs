@@ -25,7 +25,12 @@ fn a_disk_that_hangs_is_told_and_the_rest_is_listed() {
     });
     let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
     let shelf = Shelf::new(Some(place.sounds()), hail, &own, 0);
-    let songs = ForAgents::new(shelf.there("Hail"), None, "Fern", (Back::to_nobody(), 0));
+    let songs = ForAgents::new(
+        shelf.there("Hail"),
+        None,
+        (&song::Who::new("a1"), "Fern"),
+        (Back::to_nobody(), 0),
+    );
     let names = || {
         let (all, missing) = songs.finds();
         let names: Vec<String> = all.into_iter().map(|one| one.name).collect();
@@ -72,7 +77,12 @@ fn a_new_song_goes_beside_the_open_one_where_that_is_now() {
     let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
     let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
     shelf.keeps_up(Arc::default());
-    let songs = ForAgents::new(shelf.there("Rain"), None, "Fern", (Back::to_nobody(), 0));
+    let songs = ForAgents::new(
+        shelf.there("Rain"),
+        None,
+        (&song::Who::new("a1"), "Fern"),
+        (Back::to_nobody(), 0),
+    );
     for folder in ["Album", "Tape", ".Trash"] {
         fs::create_dir(place.sounds().join(folder)).unwrap();
     }

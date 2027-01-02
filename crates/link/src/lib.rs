@@ -24,6 +24,7 @@ mod line;
 mod measuring;
 mod messages;
 mod older;
+mod once;
 mod performs;
 mod picks;
 mod racks;
@@ -47,6 +48,7 @@ pub use measuring::{
     Broke, Clash, End, FoundPush, Measured, Measurement, MeasurementIs, OfTrack, ToMeasure,
 };
 pub use messages::{AtVersion, Fault, Is, Opened, Someone, node_list};
+pub use once::Once;
 pub use picks::{App, CantPick, PickFor};
 pub use racks::{
     BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,
@@ -393,6 +395,11 @@ pub trait Dawai {
     /// The song's number among those since dawai started, as in [`opened`](Self::opened). It's another one after a "Save as". Windows are told
     /// when that changes.
     fn song_number(&self) -> Option<u64> {
+        None
+    }
+    /// What windows are told once, as it happens: the newest, with a number that goes up with each. One that comes later doesn't hear
+    /// of it.
+    fn once(&self) -> Option<(u64, &Once)> {
         None
     }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no

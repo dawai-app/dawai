@@ -11,6 +11,10 @@ pub fn introduction() -> &'static str {
     WORDS["instructions"].as_str().expect("a test reads it")
 }
 
+/// What a tool no longer takes, and an agent may still send: it's as if it weren't there. `anyway` opened a song although others
+/// were here, and nobody is asked about that any more (#2366).
+const NOT_ANY_MORE: [(&str, &str); 1] = [("project", "anyway")];
+
 /// Every tool with its description and fields, as the protocol wants them.
 pub fn tools() -> &'static Value {
     &WORDS["tools"]
@@ -19,6 +23,7 @@ pub fn tools() -> &'static Value {
 /// Whether these are fields the tool has, of the right type, with none missing that it needs. Some apps send `null` for
 /// what they leave out, so those are taken away.
 pub fn check(tool: &str, fields: &mut Map<String, Value>) -> Result<(), Refusal> {
+    fields.retain(|name, _| !NOT_ANY_MORE.contains(&(tool, name.as_str())));
     let tools = tools().as_array().expect("a test reads it");
     let words = tools.iter().find(|words| words["name"] == tool);
     object(
@@ -199,6 +204,12 @@ mod tests {
         let mut left_out = json!({"me": null}).as_object().unwrap().clone();
         assert_eq!(check("look", &mut left_out), Ok(()));
         assert!(left_out.is_empty());
+        for anyway in [json!(true), json!(false), json!("yes")] {
+            let fields = json!({"do": "open", "name": "Rain", "anyway": anyway});
+            let mut fields = fields.as_object().unwrap().clone();
+            assert_eq!(check("project", &mut fields), Ok(()));
+            assert!(!fields.contains_key("anyway"));
+        }
         for (fields, says) in [
             (
                 json!({"say": "a", "sya": 1}),

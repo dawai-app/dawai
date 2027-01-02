@@ -369,6 +369,10 @@ impl tools::Dawai for OpenSong {
         self.private.insert(who.clone(), tries);
     }
 
+    fn lost_tries(&mut self, who: &Who) -> Vec<String> {
+        self.lost_tries(who)
+    }
+
     fn run(&self) -> u64 {
         self.run()
     }
@@ -396,12 +400,12 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(there))
     }
 
-    fn songs_for_agents(&self, name: &str) -> Result<Box<dyn Songs>, String> {
+    fn songs_for_agents(&self, by: &Who, name: &str) -> Result<Box<dyn Songs>, String> {
         let there = self.there()?;
         Ok(Box::new(ForAgents::new(
             there,
             self.folders(),
-            name,
+            (by, name),
             self.way_back(),
         )))
     }

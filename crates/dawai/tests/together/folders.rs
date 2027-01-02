@@ -41,7 +41,7 @@ impl Fern<'_> {
 }
 
 fn goes(what: &str, name: &str) -> Value {
-    json!({"do": what, "name": name, "anyway": true})
+    json!({"do": what, "name": name})
 }
 
 fn renames(name: &str, to: &str) -> Value {
@@ -81,7 +81,7 @@ fn an_agent_finds_opens_and_makes_songs_in_folders() {
     let (album, kicks) = (adds(&dawai, &place, "Album"), adds(&dawai, &place, "Kicks"));
 
     // Nobody has had these read.
-    let not_read = "\"Album\" and \"Kicks\" aren't read yet, so songs in them may be missing. Only the person can have them read: \
+    let not_read = "The folders \"Album\" and \"Kicks\" aren't read yet, so songs in them may be missing. Only the person can have them read: \
                     by opening them under Folders in the browser of dawai's window.";
     assert_eq!(fern.list(), ["First song (open)", not_read]);
     let said = fern.refused(goes("open", "Rain"));

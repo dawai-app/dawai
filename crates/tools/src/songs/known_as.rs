@@ -142,12 +142,12 @@ pub(crate) fn missing_lines(all: &[Missing]) -> Vec<String> {
         if not_read.len() > NAMED {
             names.push(format!("{} more", not_read.len() - NAMED));
         }
-        let (are, them) = match not_read.len() {
-            1 => ("isn't", "it"),
-            _ => ("aren't", "them"),
+        let ((folders, are), them) = match not_read.len() {
+            1 => (("folder", "isn't"), "it"),
+            _ => (("folders", "aren't"), "them"),
         };
         lines.push(format!(
-            "{} {are} read yet, so songs in {them} may be missing. Only the person can have {them} read: by opening {them} \
+            "The {folders} {} {are} read yet, so songs in {them} may be missing. Only the person can have {them} read: by opening {them} \
              under Folders in the browser of dawai's window",
             listed(&names)
         ));

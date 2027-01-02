@@ -7,6 +7,7 @@ use crate::browser::Browser;
 use crate::known::KeepsIn;
 use crate::songs::folder_name;
 use link::InFolder;
+use song::Who;
 use song::saving::{CantSaveAs, Closes, Helps, Place};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -19,6 +20,8 @@ use tools::{Because, Cant, No};
 pub(crate) struct SavingAs {
     /// What the song is to be called.
     pub name: String,
+    /// Who wants it.
+    pub by: Who,
     /// What it was called when it went over.
     pub was: OnceLock<String>,
     is_stopped: AtomicBool,
@@ -31,9 +34,10 @@ pub(crate) struct SavingAs {
 }
 
 impl SavingAs {
-    pub fn new(name: &str, tells: impl Fn(f64) + Send + Sync + 'static) -> SavingAs {
+    pub fn new(name: &str, by: &Who, tells: impl Fn(f64) + Send + Sync + 'static) -> SavingAs {
         SavingAs {
             name: name.into(),
+            by: by.clone(),
             was: OnceLock::new(),
             is_stopped: AtomicBool::new(false),
             is_going: AtomicBool::new(false),
