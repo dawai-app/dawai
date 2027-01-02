@@ -3,6 +3,7 @@ use super::agent::{Agent, opens, song};
 use super::common::{Dawai, Place, until};
 use super::files::break_wav;
 use super::has;
+use super::moved::is_open_alone;
 use super::window::Window;
 use serde_json::{Value, json};
 use std::fs;
@@ -79,6 +80,11 @@ fn back_in_the_song_an_edit_whose_sound_has_gone_is_left_out_and_named() {
         assert!(!said.contains("Edit 1 of"), "{said}");
     }
     assert!(song(&dawai, &place) == before);
+    // "Save as" brings the try along, and tells nobody of a sound that isn't missing in the song.
+    is_open_alone(&place, "songs/First song.dawai");
+    let (mut window, _) = opens(&dawai, &place);
+    let saved = asks(&mut window, json!({"is": "save_as", "name": "Dusk"}));
+    assert_eq!(saved.get("left_out"), None, "{saved}");
     for _ in 0..2 {
         fern.does("undo", json!({"try": "cut up"}));
     }

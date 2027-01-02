@@ -132,9 +132,11 @@ fn is_called(one: &Try, name: &str) -> bool {
 }
 
 impl Tries {
-    /// The recordings that these would bring into the song, each by its file and with what it's called.
+    /// The recordings that these would bring into the song, each by its file and with what it's called. Those that have gone aren't
+    /// in it: nobody has them any more, so nobody may be told that one is missing.
     pub fn recordings(&self) -> Vec<(String, String)> {
         let edits = self.0.iter().flat_map(|one| &one.edits);
+        let edits = edits.filter(|edit| !edit.sounds_went);
         let brings = |step: &Step| {
             let Step::Make { id, fields } = step else {
                 return None;
