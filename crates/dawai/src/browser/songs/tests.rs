@@ -52,7 +52,7 @@ fn songs_are_listed_by_their_names_alone_and_keep_their_numbers() {
     symlink(at("Album/Snow.dawai"), at("link.dawai")).unwrap();
     let browser = Browser::new(Picked::holds(&[&place.sounds()]), Library::start().unwrap());
     let known = known(&place, None);
-    let ten = known.opens(&at("Rain 10.dawai"), None) as u64 + 1;
+    let ten = known.opens(&*at("Rain 10.dawai"), None) as u64 + 1;
     browser.lists(known.clone(), Back::to_nobody());
     assert_eq!(browser.finds_songs("").not_read, 1);
     assert_eq!(reads(&browser, 1), FolderIs::Read);
