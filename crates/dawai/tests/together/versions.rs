@@ -42,6 +42,14 @@ fn asks(window: &mut Window, ask: Value) -> (Value, Option<Value>) {
     (answer, list)
 }
 
+/// The song gets to be on this version, if the last list before the answer didn't say so already.
+fn is_on(window: &mut Window, list: Option<Value>, on: (u64, bool)) {
+    let now = json!({"version": on.0, "changed": on.1});
+    if list.is_none_or(|list| list["on"] != now) {
+        hears(window, on);
+    }
+}
+
 fn names(versions: &Value) -> Vec<(u64, &str, &str)> {
     let all = versions.as_array().expect("a list").iter();
     all.map(|one| {
@@ -161,10 +169,10 @@ fn a_person_opens_a_version_and_takes_it_back() {
     may_write(true);
     let _ = fs::remove_file(folder.join("try"));
 
-    let (answer, _) = asks(&mut window, open(1));
+    let (answer, list) = asks(&mut window, open(1));
     assert_eq!(answer["made_version"], 2, "{answer}");
     assert_eq!(song(&dawai, &place), first);
-    hears(&mut window, (1, false));
+    is_on(&mut window, list, (1, false));
     let kept = fs::read_to_string(folder.join("2/song.jsonl")).unwrap();
     assert!(kept.contains("\"bpm\":125"), "{kept}");
     let told = fern.does("look", json!({}));
@@ -172,10 +180,10 @@ fn a_person_opens_a_version_and_takes_it_back() {
     assert!(told.contains(news), "{told}");
 
     let undo = json!({"is": "undo", "number": answer["change"]});
-    let (answer, _) = asks(&mut window, undo);
+    let (answer, list) = asks(&mut window, undo);
     assert_ne!(answer["is"], "refused", "{answer}");
     assert_eq!(song(&dawai, &place), before);
-    hears(&mut window, (2, true));
+    is_on(&mut window, list, (2, true));
 
     let (answer, _) = asks(&mut window, open(9));
     assert_eq!(answer["is"], "refused", "{answer}");

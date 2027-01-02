@@ -7,7 +7,7 @@ use song::saving::{
     BesideLine, CantUse, CantVersion, Did, MadeVersion, NewVersion, ReadVersion, Saver, Version,
     version_name,
 };
-use song::{By, Who};
+use song::{By, Change, Who};
 use stage::{Ask, Opens, Refused};
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -132,8 +132,8 @@ impl OpenSong {
         }
         self.what_rings_goes_by(tempo, true);
         self.keep_the_news();
-        let mut new = self.stage.song().since(upto);
-        if new.any(|change| change.by.who == dawai) {
+        let is_dawais = |change: &Change| change.by.who == dawai;
+        if self.stage.song().since(upto).any(is_dawais) {
             self.known.dawai();
             self.tells_who_there_is();
         }
