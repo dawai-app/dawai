@@ -7,7 +7,7 @@
 //! **No folder is ever moved onto anything,** nor one that somebody has open. If it isn't certain that the folder can have the
 //! name, it stays as it is: a wrong name is small, and a lost song isn't.
 use crate::kept::Kept;
-use crate::songs::{ENDS, folder_name, last, remember, remember_both};
+use crate::songs::{ENDS, folder_name, remember, remember_both};
 use crate::you;
 use song::saving::{self, CantOpen, Note, Opened, Place, Trouble};
 use song::{By, Id, Step};
@@ -162,8 +162,7 @@ impl Follows {
         }
     }
 
-    /// Renames the folder of a song that's closed. If it's the one that was open last, both places are written down first, so that
-    /// it's found wherever a crash leaves it. If they can't be, nothing is moved. `step` is told before each step.
+    /// Gives the folder of a song that's closed the song's name. See [`moves`].
     fn moves(
         &self,
         at: &Path,
@@ -171,36 +170,60 @@ impl Follows {
         name: &str,
         mut step: impl FnMut(&str),
     ) -> Result<(), Stays> {
-        let couldnt = |why: String| Stays::Couldnt(format!("{}.", why.trim_end_matches('.')));
-        let last = last(&self.last).map_err(|why| couldnt(why.said))?;
-        let is_last = last.is_some_and(|last| last == at);
-        step("both");
-        if is_last {
-            remember_both(&self.last, at, to).map_err(|e| couldnt(reason(&e)))?;
-        }
-        step("moves");
-        let went = saving::move_folder(at, to, name, |at, to| {
-            mac::rename_onto_nothing(at, to)?;
-            step("agrees");
-            Ok(())
+        let went = moves(&self.last, at, to, &mut step, |step| {
+            saving::move_folder(at, to, name, |at, to| {
+                mac::rename_onto_nothing(at, to)?;
+                step("agrees");
+                Ok(())
+            })
         });
-        let synced = went.map_err(|e| {
-            if is_last {
-                // If this fails, the old place is still the first of the two.
-                let _ = remember(&self.last, at);
-            }
-            match e.kind() {
-                ErrorKind::AlreadyExists => Stays::Taken,
-                _ => couldnt(reason(&e)),
-            }
-        })?;
-        step("one");
-        // Until the new name is sure to be on disk, the old one is still worth knowing.
-        if is_last && synced {
-            let _ = remember(&self.last, to);
-        }
-        Ok(())
+        let couldnt = |why: String| Stays::Couldnt(format!("{}.", why.trim_end_matches('.')));
+        went.map_err(|not| match not {
+            NotMoved::Unknown(why) => couldnt(why),
+            NotMoved::Disk(e) if e.kind() == ErrorKind::AlreadyExists => Stays::Taken,
+            NotMoved::Disk(e) => couldnt(reason(&e)),
+        })
     }
+}
+
+/// Why a folder wasn't given another name. It's where it was.
+#[derive(Debug)]
+pub(crate) enum NotMoved {
+    /// Nobody can say whether it's the one that was open last. In words for a person.
+    Unknown(String),
+    Disk(io::Error),
+}
+
+/// Gives the folder of a closed song another name, by `goes`, which says whether that's sure to be on disk. `last` is where it says
+/// which song was open last. If it's that one, both places are written there first, so that it's found wherever a crash leaves it.
+/// If they can't be, nothing is moved. `step` is told before each step.
+pub(crate) fn moves(
+    last: &Kept,
+    at: &Path,
+    to: &Path,
+    step: &mut dyn FnMut(&str),
+    goes: impl FnOnce(&mut dyn FnMut(&str)) -> io::Result<bool>,
+) -> Result<(), NotMoved> {
+    let newest = crate::songs::last(last).map_err(|why| NotMoved::Unknown(why.said))?;
+    let is_last = newest.is_some_and(|newest| newest == at);
+    step("both");
+    if is_last {
+        remember_both(last, at, to).map_err(NotMoved::Disk)?;
+    }
+    step("moves");
+    let synced = goes(&mut *step).map_err(|e| {
+        if is_last {
+            // If this fails, the old place is still the first of the two.
+            let _ = remember(last, at);
+        }
+        NotMoved::Disk(e)
+    })?;
+    step("one");
+    // Until the new name is sure to be on disk, the old one is still worth knowing.
+    if is_last && synced {
+        let _ = remember(last, to);
+    }
+    Ok(())
 }
 
 /// What the song calls itself.
@@ -209,7 +232,7 @@ fn own_name(opened: &Opened) -> String {
     name.unwrap_or_default().into()
 }
 
-fn which(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn which(path: &Path) -> Option<(u64, u64)> {
     let there = fs::symlink_metadata(path).ok()?;
     Some((there.dev(), there.ino()))
 }
@@ -233,7 +256,7 @@ pub(crate) fn is_called(at: &Path, name: &str) -> bool {
 }
 
 /// Whether a link right in this folder leads there. It would lead to nothing once that has another name.
-fn leads_to(folder: &Path, at: &Path) -> io::Result<bool> {
+pub(crate) fn leads_to(folder: &Path, at: &Path) -> io::Result<bool> {
     let files = match fs::read_dir(folder) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
         files => files?,

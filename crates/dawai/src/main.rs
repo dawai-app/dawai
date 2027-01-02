@@ -277,6 +277,9 @@ fn run() -> Result<(), Ended> {
     let _ = tells_racks.send(owner.clone());
     // It reads nothing until a person opens one of them in a window.
     let browser = Browser::new(picked, Library::start()?);
+    if let Some(known) = &known {
+        browser.has_songs(known.clone(), &owner);
+    }
     let hears = browser.clone();
     owner.ask(move |song| song.has_folders(hears))?;
     let takes_it = browser.clone();

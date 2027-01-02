@@ -89,7 +89,7 @@ impl KeepsUp for Hears {
     }
 
     fn has_moved(&self, from: &Path, to: &Path) {
-        self.known.has_moved(self.open);
+        self.known.has_moved(from, to);
         // Before the song's thread hears of the name: only what's beside the new place can have it.
         if self.follows {
             looks_beside(&self.taken, self.open, to);
@@ -115,5 +115,57 @@ impl KeepsUp for Hears {
         if tried.is_some_and(|tried| tried.elapsed() >= WAITS) {
             self.remembers(lock_by(&self.places, Instant::now()), None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::folder;
+    use crate::known::News;
+    use crate::library::tests::Place;
+    use song::Song;
+    use song::saving::{self, Ending};
+    use std::fs;
+
+    /// It lands where another song was that's in the list too.
+    #[test]
+    fn the_open_song_keeps_its_number_where_it_is_now_and_files_hears_of_it() {
+        let place = Place::new();
+        let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+        let [rain, snow] = ["Rain", "Snow"].map(at);
+        let mut open = saving::make_from(&rain, Song::new(translator::nodes())).unwrap();
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        let not_remembered = Arc::new(AtomicBool::new(false));
+        shelf.keeps_up(not_remembered.clone());
+        let known = shelf.known().clone();
+        let heard = Arc::new(Mutex::new(vec![]));
+        let (hears, asks) = (heard.clone(), Arc::downgrade(&known));
+        known.tells(Box::new(move |news| {
+            if let News::Moved(from) = news {
+                // Files asks for names then, so nothing may be locked.
+                let names = asks.upgrade().unwrap().names(&[1, 2]);
+                lock(&hears).push((from.to_path_buf(), names));
+            }
+        }));
+        let both = [rain.clone(), snow.clone()];
+        assert_eq!(known.numbers(both.clone()), [1, 2]);
+
+        fs::rename(&rain, &snow).unwrap();
+        open.saver.save(&open.song);
+        open.samples.add(&b"a take"[..], Ending::Flac).unwrap();
+        assert_eq!(open.place.at(), snow);
+        let now = vec![(1, "Snow".to_string())];
+        assert_eq!(*lock(&heard), [(rain, now)]);
+        // What's made in the old place is another song.
+        assert_eq!(known.numbers(both), [3, 1]);
+        assert_eq!(known.at(0), snow);
+        assert!(known.place(0).is_some());
+        let InFinder { has_moved, name } = shelf.in_finder();
+        assert_eq!((has_moved, name.as_deref()), (true, Some("Snow")));
+        assert!(!shelf.in_finder().has_moved);
+        assert!(!not_remembered.load(Ordering::Relaxed));
+        open.saver.close(&open.song).unwrap();
     }
 }

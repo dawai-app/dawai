@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 use tools::{Because, Cant, Listed, No, Other, Songs, check_name, check_new_name};
 
 mod in_finder;
+mod renames;
 
 pub(crate) use in_finder::InFinder;
 
@@ -214,9 +215,13 @@ impl Shelf {
             if remembered.is_ok() {
                 places.newest = places.newest.max(run);
             }
+            // Somebody can have given it another name by its number, between its closing and this. Then it keeps that.
+            let now_at = known.at(before);
             let went = match (&follows, &was) {
-                (Some(follows), Some(was)) if is_closed => follows.closed(was, &name),
-                _ => Ok(known.at(before)),
+                (Some(follows), Some(was)) if is_closed && now_at == was.at() => {
+                    follows.closed(was, &name)
+                }
+                _ => Ok(now_at),
             };
             known.closed(before, went.as_deref().ok());
             known.save();
@@ -355,6 +360,19 @@ fn because(because: saving::Because) -> Because {
     }
 }
 
+/// Neither the song's folder nor one that it's in has gone or become a link since. That would lead to what nobody picked.
+fn is_no_link(at: &Path) -> Result<(), Cant> {
+    for folder in at.ancestors() {
+        match fs::symlink_metadata(folder) {
+            Ok(there) if !there.is_symlink() => {}
+            // What comes next says what's wrong.
+            Err(e) if !is_nowhere(&e) => break,
+            _ => return Err(not_there(&folder_name(at))),
+        }
+    }
+    Ok(())
+}
+
 /// The same words for a song and for a folder.
 fn not_there(name: &str) -> Cant {
     let said = format!(
@@ -471,7 +489,7 @@ impl There {
     /// Where the song with this number is, if it's one to open. No disk is touched.
     pub(crate) fn numbered(&self, number: u64) -> Result<PathBuf, No> {
         let (place, one) = self.known.song(number).ok_or_else(|| {
-            let wrong = "dawai doesn't know that song any more. Open it from its folder";
+            let wrong = "That song isn't in the list any more. Look again in its folder";
             No::Cant(Cant::because(Because::NotThere, wrong))
         })?;
         if place == self.open {
@@ -487,15 +505,7 @@ impl There {
     /// Opens the song with this number. `instead`: the number of one, see [`Ready`].
     pub(crate) fn opens_number(&self, number: u64, instead: Option<u64>) -> Result<Other, No> {
         let at = self.numbered(number)?;
-        for folder in at.ancestors() {
-            match fs::symlink_metadata(folder) {
-                Ok(there) if !there.is_symlink() => {}
-                // Opening it says what's wrong.
-                Err(e) if !is_nowhere(&e) => break,
-                // A link that has come since leads to what nobody picked.
-                _ => return Err(No::Cant(not_there(&folder_name(&at)))),
-            }
-        }
+        is_no_link(&at).map_err(No::Cant)?;
         let instead = instead.and_then(|number| self.known.song(number));
         let instead = instead.map(|(place, _)| place);
         self.opens_at(&at, instead).map_err(No::Cant)
@@ -541,7 +551,11 @@ impl There {
             Some(InFolder::SaveIn(number)) => Some(self.known.folder(number).ok_or_else(unknown)?),
             Some(InFolder::InFiles { folder, inner }) => {
                 let folder = browser.and_then(|browser| browser.for_songs(folder, inner));
-                Some(KeepsIn::Chosen(Arc::new(folder.ok_or_else(unknown)?)))
+                let folder = folder.ok_or_else(unknown)?;
+                Some(match &self.songs {
+                    Some(songs) if songs == folder.path() => KeepsIn::Songs(songs.clone()),
+                    _ => KeepsIn::Chosen(Arc::new(folder)),
+                })
             }
         };
         let folder = folder.ok_or_else(|| NO_FOLDER.to_string())?;
@@ -619,6 +633,7 @@ impl There {
                 _ => why.into(),
             }
         })?;
+        self.known.made(&at);
         Ok(self.ready(opened, None, None)?)
     }
 
@@ -745,6 +760,7 @@ impl Songs for There {
         let song = named(song.clone(), name)?;
         let opened = saving::copy(&at, song, samples, goes_on);
         let opened = opened.map_err(|why| without_path(&why, &at))?;
+        self.known.made(&at);
         self.ready(opened, Some(*newest), None)
     }
 }

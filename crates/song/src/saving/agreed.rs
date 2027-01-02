@@ -7,6 +7,7 @@ use super::disk::{Disk, Folder, swap_in};
 use super::{IN_USE, is_song, sync_names};
 use crate::folders::{self, NotTaken};
 use serde_json::{Value, json};
+use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::Path;
 
@@ -68,18 +69,57 @@ pub fn move_folder(
     name: &str,
     moves: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<bool> {
-    if !is_song(at) {
-        return Err(ErrorKind::NotFound.into());
-    }
-    let in_use = folders::take(&at.join(IN_USE)).map_err(|not| match not {
-        NotTaken::InUse => io::Error::other("the song is open"),
-        NotTaken::IsALink => io::Error::other(format!("{IN_USE} is a link")),
-        // Another dawai could have it open.
-        NotTaken::CantLock(_, e) | NotTaken::Failed(e) => e,
-    })?;
+    let in_use = takes(at)?;
     moves(at, to)?;
-    let synced = to.parent().is_none_or(|folder| sync_names(folder).is_ok());
+    let synced = is_synced(to);
     // If that fails, or dawai ends before it: the two names are the same now, so the next opening writes it.
     let _ = write(&mut Folder::new(to.into(), Some(in_use)), name);
     Ok(synced)
+}
+
+/// The same, but it's the folder that gets a new name, as if somebody had renamed it in Finder. The song isn't read. It gets the name
+/// itself when it's next opened, because [`AGREED`] still has another one then. If that can't be seen to, nothing is renamed.
+///
+/// After an error the song is where it was, and would still get the same name as before.
+pub fn rename_folder(
+    at: &Path,
+    to: &Path,
+    moves: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> io::Result<bool> {
+    let name = |path: &Path| {
+        path.file_stem()
+            .and_then(|name| name.to_str().map(String::from))
+    };
+    let (Some(was), Some(new)) = (name(at), name(to)) else {
+        return Err(io::Error::other("its name isn't text"));
+    };
+    let mut folder = Folder::new(at.into(), Some(takes(at)?));
+    let agreed = Agreed::read(folder.another());
+    // Any other name there stays. It can be from before somebody renamed the folder in Finder, and if this one's were written now and
+    // dawai stopped before the folder is renamed, the next opening would take that back.
+    let is_other = |name: &str| name.to_lowercase() != new.to_lowercase();
+    if !agreed.name().is_some_and(is_other) {
+        // Not `write`, which takes the old one away if there's no room.
+        let says = json!({"folder": was});
+        swap_in(&mut folder, AGREED, format!("{says}\n").as_bytes())?;
+    }
+    moves(at, to)?;
+    Ok(is_synced(to))
+}
+
+/// Nobody can open the song as long as this is kept.
+fn takes(at: &Path) -> io::Result<File> {
+    if !is_song(at) {
+        return Err(ErrorKind::NotFound.into());
+    }
+    folders::take(&at.join(IN_USE)).map_err(|not| match not {
+        NotTaken::InUse => io::Error::new(ErrorKind::ResourceBusy, "the song is open"),
+        NotTaken::IsALink => io::Error::other(format!("{IN_USE} is a link")),
+        // Another dawai could have it open.
+        NotTaken::CantLock(_, e) | NotTaken::Failed(e) => e,
+    })
+}
+
+fn is_synced(to: &Path) -> bool {
+    to.parent().is_none_or(|folder| sync_names(folder).is_ok())
 }

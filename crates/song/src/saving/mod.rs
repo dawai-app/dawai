@@ -56,7 +56,7 @@ mod write;
 #[doc(hidden)]
 pub mod testing;
 
-pub use agreed::{Agreed, agreed_name, move_folder};
+pub use agreed::{Agreed, agreed_name, move_folder, rename_folder};
 pub use beside::{Beside, BesideLine, Did};
 pub use disk::{Disk, KeepsUp, Place};
 pub use rack::SavedRack;

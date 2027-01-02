@@ -79,6 +79,8 @@ pub(crate) enum Then {
     Start,
     /// dawai runs, with another song.
     Open,
+    /// The same, and it stays closed.
+    Rename,
 }
 
 /// What the folder of a song is called, without its ending.
@@ -96,6 +98,7 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
     let then = match then {
         Then::Start => "try again",
         Then::Open => "open it again",
+        Then::Rename => "rename it again",
     };
     let said = match cant.because {
         // It's another app's, or its place makes no sense, and that's said for a person already.
@@ -135,6 +138,7 @@ pub(crate) fn only_online(folder: &Path, then: Then) -> String {
     let then = match then {
         Then::Start => "try again",
         Then::Open => "open it again",
+        Then::Rename => "rename it again",
     };
     format!(
         "“{name}” isn't all on this Mac: some of it is only in iCloud. Download it in Finder, then {then}."

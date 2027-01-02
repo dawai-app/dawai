@@ -330,6 +330,7 @@ The song has its name in its own record, and so has its folder. They're one name
 - **If the folder can't have the song's name,** because something beside it has that, no file can be called that, or a link in the songs folder leads to it, the song gets the folder's name when it's next opened, and the person is told. What was there isn't touched.
 - **No folder is ever moved onto anything,** also not onto an empty folder. The Mac looks and renames in one step. On a disk that can't do that, and wherever dawai can't be sure, the folder keeps its name and the person is told. A wrong name is small, and a lost song isn't.
 - **The order is:** the song is closed; `last-song.json` has both places, if it's the song that was open last; the folder is renamed, with the lock on `in-use` held; `name.json` has the new name; `last-song.json` has the new place alone. After a crash between any two the next opening finds the song and does the rest. If a step before the renaming fails, such as on a full disk, nothing is moved.
+- **A closed song that's renamed in Files** (#2262) gets its new name as if in Finder: only the folder is renamed, in the same order. If there's no `name.json`, or it already has the new name, the folder's old name is written there first, and nothing is moved if that fails. So the song takes the new name when it's next opened.
 - **Something that's wrong with a song comes first:** if it opens with a note, or can't be saved, neither name is touched.
 - **With `--song` the folder keeps its name,** because whoever started dawai gave it.
 

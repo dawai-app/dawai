@@ -141,6 +141,11 @@ impl Owner {
         ask(&self.ask, job)
     }
 
+    /// To ask the same, without keeping the song open.
+    pub(crate) fn back(&self) -> Back {
+        Back(Arc::downgrade(&self.ask))
+    }
+
     /// It rings for each new change in the song.
     pub fn bell(&self) -> Bell {
         self.bell.clone()
@@ -204,6 +209,12 @@ fn ask<T: Send + 'static>(
 pub(crate) struct Back(Weak<Sender<Work>>);
 
 impl Back {
+    /// Nobody has a song.
+    #[cfg(test)]
+    pub(crate) fn to_nobody() -> Back {
+        Back(Weak::new())
+    }
+
     /// As [`Owner::ask`].
     pub fn ask<T: Send + 'static>(
         &self,

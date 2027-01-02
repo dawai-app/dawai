@@ -166,6 +166,7 @@ fn rows(browser: &Browser, within: Option<u64>, from: usize) -> Option<FoundRows
         folder,
         within,
         from,
+        songs: false,
     })
 }
 
