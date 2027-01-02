@@ -104,6 +104,9 @@ test("at both widths: none yet, and the five newest of a long list with the rest
       if (scene === "versions-none") await panel(page).getByText("No versions yet").waitFor();
       else {
         await row(page, 30).waitFor();
+        // Chosen, a row has the button of its menu only where there's room beside the name.
+        await row(page, 29).click();
+        assert.equal(await row(page, 29).getByRole("button", { name: "Version 29 menu" }).isVisible(), width >= 1200);
         assert.equal((await names(page)).length, 5);
         await panel(page).getByRole("button", { name: "Show 23 more" }).press("Enter");
         await focused(page, "version-25");

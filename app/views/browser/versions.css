@@ -18,3 +18,5 @@
 .browser .sounds .list > li.day.fold:has(> #fold-versions) { column-gap: 4px; }
 .sounds .fold > #fold-versions { flex: 1 0 auto; }
 .sounds .fold > #fold-versions ~ .button { padding-inline: 5px; }
+/* A narrow browser has no room for it beside the name: the menu is on a right-click and Cmd Enter, as a sample's is. */
+@media (width < 1200px) { .sounds .line[id^="version-"] > .top > .button { display: none; } }

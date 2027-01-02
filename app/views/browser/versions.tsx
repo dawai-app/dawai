@@ -1,6 +1,7 @@
 // The open song's versions in Files, under its sounds: newest first, the five newest and then the rest, and "New version".
 // A double-click, Enter or the row's menu opens one, as the song's menu does (`../versions.tsx`), and the menu renames one
-// where its name stands.
+// where its name stands. A narrow window has
+// no button for the menu on the row.
 import { useState } from "react";
 import { ActionsAt, Button, Rename, Row } from "../../look/index.ts";
 import "./versions.css";
