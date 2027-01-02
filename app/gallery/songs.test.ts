@@ -70,27 +70,23 @@ test("the menu has the keyboard as it opens and as it comes back, not a frame la
   assert.deepEqual(faults, []);
 });
 
-test("the other songs stand under the last ones, by name, and the arrows go through both", async () => {
+test("Open Recent has the last songs only, and the arrows go through them", async () => {
   const { page, faults } = await open();
-  await pretend(page, (p) => { p.newest = 2; p.others.push("Song 10", "Song 9"); });
-  await name(page).click();
-  await item(page, "Open Recent").click();
-  await row(page, "Song 10").waitFor();
-  const names = () => panel(page).locator(".recent .one > .name").allTextContents();
-  assert.deepEqual(await names(), ["Night bus", "Rain 2", "Song 9", "Song 10"]);
-  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
+  await pretend(page, (p) => { p.newest = 3; p.others.push("Song 9"); });
+  await recent(page);
+  assert.deepEqual(await panel(page).locator(".recent .one > .name").allTextContents(), ["Night bus", "Rain 2"]);
+  assert.equal(await panel(page).getByRole("heading", { name: "Other songs" }).count(), 0); // they're in the browser's Files
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.locator(".song-name > .button > .name", { hasText: "Rain 2" }).waitFor();
-  assert.deepEqual(await asked(page), [{ is: "open_song", name: "Rain 2" }]);
-  // With none of the last ones, only the others.
+  assert.deepEqual(await asked(page), [{ is: "open_song", song: await page.evaluate(() => (window as unknown as Its).pretend.songNumber("Rain 2")) }]);
+  // With only the open one opened before, it says where the others are.
   await pretend(page, (p) => { p.newest = 1; });
   await name(page).click();
   await item(page, "Open Recent").click();
-  await row(page, "Song 9").waitFor();
-  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
-  assert.equal((await names()).length, 4);
+  await panel(page).getByText("Songs you’ve opened show here. Find others in the browser, under Files.").waitFor();
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
