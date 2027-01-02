@@ -457,7 +457,12 @@ impl Disk for Folder {
         self.writes(|at| {
             let path = to_write_in(at, &format!("{name}/"))?;
             match fs::create_dir(&path) {
-                Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                    match fs::metadata(&path)?.is_dir() {
+                        true => Ok(()),
+                        false => Err(e),
+                    }
+                }
                 done => done,
             }
         })

@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use time::Ticks;
 
 /// Only a fault takes this long.
 const LONG: Duration = Duration::from_secs(60);
@@ -582,7 +583,10 @@ fn what_cant_be_found_because_the_song_keeps_moving_isnt_taken_for_gone() {
     assert!(is_being_moved(&why), "{why}");
     let why = made.samples.add(&b"another"[..], Ending::Flac).unwrap_err();
     assert!(is_being_moved(&why), "{why}");
-    let last = rename(&mut made.song, "After");
+    // A name alone makes no other version.
+    let end = Step::set(Id::SONG, "end", Ticks::from_quarters(256.0));
+    let after = vec![Step::set(Id::SONG, "name", "After"), end];
+    let last = made.song.edit(after, by("person")).unwrap().unwrap();
     let version = made.saver.make_version(&made.song, new());
     let why = version.recv().unwrap().unwrap_err();
     assert!(format!("{why:?}").contains("being moved"), "{why:?}");

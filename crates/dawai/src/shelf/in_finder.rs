@@ -128,6 +128,7 @@ mod tests {
     use song::{By, Id, Song, Step, Who};
     use std::collections::BTreeSet;
     use std::fs;
+    use time::Ticks;
 
     /// It lands where another song was that's in the list too.
     #[test]
@@ -211,7 +212,7 @@ mod tests {
                     let take = samples.add(take.as_bytes(), Ending::Flac).unwrap();
                     let found = samples.find(&take).unwrap();
                     assert!(matches!(found, Found::At(_)), "{n}: {found:?}");
-                    let step = Step::set(Id::SONG, "name", format!("Rain {n}"));
+                    let step = Step::set(Id::SONG, "end", Ticks::from_quarters(64.0 + n as f64));
                     song.edit(vec![step], By::new(&Who::new("p1"), n, 1))
                         .unwrap();
                     if n % 10 == 9 {
