@@ -135,7 +135,7 @@ fn not_binned(at: &Path, not: NotBinned) -> No {
 fn not_allowed(at: &Path, why: &str) -> No {
     let name = folder_name(at);
     let said = format!(
-        "The Mac doesn't let dawai move “{name}” to the Bin. Look in System Settings under Privacy & Security, and at who may change the folder that it's in."
+        "The Mac doesn't let dawai move “{name}” to the Bin. Look in Finder, under Get Info, whether it's locked. If it isn't, look in System Settings under Privacy & Security, and at who may change the folder that it's in."
     );
     No::Cant(Cant {
         why: why.into(),
