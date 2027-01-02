@@ -502,7 +502,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Coming: songs in any folder
 
-Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. What's in a song's folder, versions and "Save as" are in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed and named. Opening one and "Save as" are in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
 
 - **Moved in Finder while it's open** ([#2265](https://github.com/dawai-app/dawai/issues/2265), to be tried on a Mac first): dawai asks the Mac where the folder is that it holds the lock on, and goes on saving there. What has come in its place is never written to. In the Bin, on another disk or nowhere, the song stays open and says that it can't be saved.
 - **Folders in the browser show what's right in them** ([#2256](https://github.com/dawai-app/dawai/issues/2256), [#2262](https://github.com/dawai-app/dawai/issues/2262)): songs, folders and sounds, by name alone, so no song is read for the list. dawai writes only in its own songs there, and where somebody asked for a new one. A closed song is renamed at once, if nobody has it open.
