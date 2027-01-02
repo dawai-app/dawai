@@ -220,13 +220,16 @@ impl Browser {
     fn looked_at(&self, song: &SongFolder, version: Option<u64>) -> Result<Looked, Why> {
         let (tells, told) = channel();
         let asked = self.library.looks_inside(song, move |inside| {
-            let went = inside.map(|mut inside| Looked {
-                versions: version.is_none().then(|| versions_in(&mut inside)),
-                people: match version {
-                    None => people_in(&mut inside).unwrap_or_default(),
-                    Some(_) => People::default(),
-                },
-                sounds: sounds_in(&mut inside, &translator::nodes(), version),
+            let went = inside.and_then(|mut inside| {
+                let looked = Looked {
+                    versions: version.is_none().then(|| versions_in(&mut inside)),
+                    people: match version {
+                        None => people_in(&mut inside).unwrap_or_default(),
+                        Some(_) => People::default(),
+                    },
+                    sounds: sounds_in(&mut inside, &translator::nodes(), version),
+                };
+                inside.is_still_here().map(|()| looked)
             });
             let _ = tells.send(went); // it may have taken too long
         });

@@ -349,3 +349,31 @@ fn a_big_song_gives_its_sounds_at_once() {
     let rest = asks(&browser, song, None, ROWS).unwrap();
     assert_eq!((rest.sounds.len(), rest.all), (1, 201));
 }
+
+/// Such as into the Bin. It's moved a little later each time, so it goes before, while and after it's read.
+#[test]
+fn a_song_that_goes_while_its_looked_into_is_never_called_damaged() {
+    let place = Place::new();
+    let (at, _) = rain(&place);
+    let (browser, song) = of(&place);
+    let away = place.sounds().join("away");
+    let took = Instant::now();
+    let whole = asks(&browser, song, None, 0).unwrap();
+    let took = took.elapsed();
+    for nth in 0..60 {
+        let (tells, told) = channel();
+        let wants = WantsInside {
+            song,
+            version: None,
+            from: 0,
+        };
+        browser.looks_inside(wants, Box::new(move |went| drop(tells.send(went))));
+        thread::sleep(took * nth / 40);
+        fs::rename(&at, &away).unwrap();
+        match told.recv_timeout(Duration::from_secs(30)).unwrap() {
+            Ok(found) => assert_eq!(found, whole),
+            Err(no) => assert_eq!(no.why, "not_there", "{}", no.wrong),
+        }
+        fs::rename(&away, &at).unwrap();
+    }
+}

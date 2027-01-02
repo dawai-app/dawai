@@ -175,10 +175,10 @@ impl ForAgents {
         }
         let added = self.in_folders();
         for number in &added.songs {
-            // What was read earlier can be gone by now, such as in the Bin.
+            // What was read earlier can be gone by now.
             let is_old = known
                 .song(*number)
-                .is_none_or(|(_, one)| one.is_gone || was_looked_in(&one.at()));
+                .is_none_or(|(_, one)| was_looked_in(&one.at()));
             if !is_old {
                 found.push(*number);
             }

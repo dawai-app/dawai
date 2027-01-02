@@ -85,3 +85,19 @@ fn what_makes_no_sense_isnt_a_list() {
     }
     assert!(read(r#"{"songs": []}"#).is_ok());
 }
+
+#[test]
+fn agents_hear_no_more_of_one_in_the_bin() {
+    let known = known();
+    let [rain, snow] = ["rain", "snow"].map(|name| PathBuf::from(format!("/album/{name}.dawai")));
+    let both = known.numbers([rain, snow.clone()]);
+    let names = || {
+        let listed = known.listed(&both, usize::MAX, "").into_iter();
+        listed.map(|one| one.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["album/rain", "album/snow"]);
+    known.binned(1, &snow);
+    assert_eq!(names(), ["album/rain"]);
+    // It may be told that this one was open before.
+    assert_eq!(known.called(1, usize::MAX, ""), "album/snow");
+}

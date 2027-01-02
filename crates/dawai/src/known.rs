@@ -346,13 +346,20 @@ impl Known {
 
     /// What an agent knows this song by. `open`: the place of the open one, and what it calls itself.
     pub(crate) fn called(&self, place: usize, open: usize, name: &str) -> String {
-        let mut listed = self.listed(&[number(place)], open, name);
+        let mut listed = self.as_known(&[number(place)], open, name);
         listed.pop().map(|one| one.name).unwrap_or_default()
     }
 
     /// The songs with these numbers as an agent knows them: one in the songs folder by its name alone, and any other with what its
-    /// own folder is called, such as `Album/Rain`. Two that would still be called the same get their number too.
+    /// own folder is called, such as `Album/Rain`. Two that would still be called the same get their number too. Those in the Bin are
+    /// left out: what was read of their folder can still have them.
     pub(crate) fn listed(&self, songs: &[u64], open: usize, name: &str) -> Vec<Listed> {
+        let there = self.names(songs).into_iter().map(|(number, _)| number);
+        let there: Vec<u64> = there.collect();
+        self.as_known(&there, open, name)
+    }
+
+    fn as_known(&self, songs: &[u64], open: usize, name: &str) -> Vec<Listed> {
         let (all, newest) = {
             let all = self.all();
             (all.songs.clone(), all.newest.clone())
