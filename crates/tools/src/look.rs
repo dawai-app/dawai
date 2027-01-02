@@ -31,6 +31,7 @@ pub(crate) mod ramps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod values;
+mod versions;
 pub(crate) mod written;
 
 pub use chosen::Chosen;
@@ -57,6 +58,8 @@ pub struct Room<'a> {
     pub cant_save: Option<String>,
     /// The agent's own private tries, in short.
     pub tries: Option<String>,
+    /// The song's versions and which it's on, in a line. Nothing while there are none.
+    pub versions: Option<String>,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
     /// song is all there is.
     pub while_playing: bool,
@@ -233,6 +236,10 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
     let room = Room {
         cant_save: call.dawai.cant_save(),
         tries,
+        versions: call
+            .dawai
+            .song_versions()
+            .and_then(|all| versions::of(&all)),
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         volume: call.dawai.volume(),

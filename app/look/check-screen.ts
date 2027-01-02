@@ -67,11 +67,12 @@ async function readable(page: Page) {
     // The rules that were sure of everything have judged it already.
     const rules = [...unsureOf, ...first.filter(hidden).map((f) => f.rule)];
     let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];
-    while (left.length) {
+    // A long list that only draws what's near lets rows go as it's scrolled. One that's gone can't be judged.
+    while ((left = left.filter((e) => e.isConnected)).length) {
       const middle = left[0]!;
       for (let x = middle.parentElement; x; x = x.parentElement) if (!moved.has(x)) moved.set(x, [x.scrollLeft, x.scrollTop]);
       middle.scrollIntoView({ block: "center", inline: "center" });
-      const here = left.filter((e) => { const r = e.getBoundingClientRect(); return e === middle || (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); });
+      const here = left.filter((e) => { if (!e.isConnected) return false; const r = e.getBoundingClientRect(); return e === middle || (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); });
       const again = await run(here, [...new Set(rules)]);
       found.push(...again.filter((f) => !hidden(f) || f.n.element === middle).map((f) => f.says));
       const later = new Set(again.filter(hidden).map((f) => f.n.element));

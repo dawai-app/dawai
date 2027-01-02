@@ -1,7 +1,7 @@
 //! Versions of a song in a real dawai: a window makes and names them while an agent works on the song, and they're there after a
 //! restart and after a crash.
 use super::agent::{Agent, person, song};
-use super::common::{Dawai, Place};
+use super::common::{Dawai, Place, until};
 use super::window::Window;
 use serde_json::{Value, json};
 use std::fs;
@@ -178,6 +178,10 @@ fn a_person_opens_a_version_and_takes_it_back() {
     let told = fern.does("look", json!({}));
     let news = "opened another version of the song, and Version 2 has it";
     assert!(told.contains(news), "{told}");
+    until("look says which one it's on", || {
+        let said = fern.does("look", json!({}));
+        said.contains("\nVersions: 2, 1 \"First\". The song is on 1, unchanged.\n")
+    });
 
     let undo = json!({"is": "undo", "number": answer["change"]});
     let (answer, list) = asks(&mut window, undo);
@@ -199,4 +203,53 @@ fn a_person_opens_a_version_and_takes_it_back() {
         (&answer["version"], &answer["same"]),
         (&json!(1), &json!(true))
     );
+}
+
+/// What an agent is told: when a version is made, when there's nothing new for one, and what `look` says.
+#[test]
+fn an_agent_makes_versions_and_look_says_which_the_song_is_on() {
+    let place = Place::new();
+    let mut dawai = opened(&place);
+    let fern = Agent::joins(&place, &dawai);
+    let version = |fields: Value| fern.does("project", fields);
+    let named = |name: &str| json!({"do": "version", "name": name});
+    // The disk is another thread's, so `look` can be a moment behind.
+    let looks = |line: &str| {
+        until(line, || {
+            let said = fern.does("look", json!({}));
+            said.contains(&format!("\n{line}\n"))
+        })
+    };
+    let said = fern.does("look", json!({}));
+    assert!(!said.contains("Versions:"), "{said}");
+
+    let made = "is made: it has the song as it is now. Only the person can open a version.";
+    let said = version(named(" Before the drop "));
+    assert!(
+        said.ends_with(&format!("Version 1, \"Before the drop\", {made}")),
+        "{said}"
+    );
+    looks("Versions: 1 \"Before the drop\". The song is on 1, unchanged.");
+    let said = version(named("Again"));
+    let same = "Nothing has changed since version 1, \"Before the drop\", so no new one is made: \
+        that one has the song as it is now.";
+    assert!(
+        said.ends_with(&format!("{same} It isn't renamed.")),
+        "{said}"
+    );
+
+    fern.does("edit", tempo(124));
+    looks("Versions: 1 \"Before the drop\". The song is on 1, changed since.");
+    // What still waits for its bar is in it, also while it plays.
+    dawai.does(r#"{"do":"play"}"#);
+    dawai.does(r#"{"do":"go on","samples":1000}"#);
+    fern.does("edit", tempo(125));
+    let said = version(json!({"do": "version"}));
+    assert!(said.ends_with(&format!("Version 2 {made}")), "{said}");
+    let second = fs::read_to_string(dawai.song().join("versions/2/song.jsonl")).unwrap();
+    assert!(second.contains("\"bpm\":125"), "{second}");
+    looks("Versions: 2, 1 \"Before the drop\". The song is on 2, unchanged.");
+
+    let said = fern.refused("project", named("two\nlines"));
+    assert!(said.contains("A name is one line of plain text."), "{said}");
 }

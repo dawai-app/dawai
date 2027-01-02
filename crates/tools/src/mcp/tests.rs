@@ -1198,3 +1198,13 @@ fn a_look_that_waits_ends_when_another_song_is_opened() {
     // It may only have begun to wait after that. Then it's told before what it looks at.
     assert!(text.contains(OPENED), "{is_error}: {text}");
 }
+
+#[test]
+fn a_song_that_isnt_kept_can_have_no_versions() {
+    let (desk, _stand) = desk();
+    call(&desk, "look", json!({}));
+    let fields = json!({"me": "Juniper", "do": "version"});
+    let said = call(&desk, "project", fields);
+    let says = "This song isn't kept in a folder, so it can't have versions. Tell the person.";
+    assert_eq!(said, (says.to_string(), true));
+}
