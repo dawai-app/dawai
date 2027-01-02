@@ -848,6 +848,7 @@ fn in_words(e: &io::Error) -> (String, &'static str) {
             e.to_string(),
             "Put it back there, and dawai saves again by itself.",
         ),
+        _ if is_being_moved(e) => (e.to_string(), "dawai keeps trying."),
         _ if is_ours => (e.to_string(), "dawai goes on trying by itself."),
         _ => {
             // The system's words end with its number, which tells a person nothing.

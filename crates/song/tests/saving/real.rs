@@ -593,7 +593,8 @@ fn what_cant_be_found_because_the_song_keeps_moving_isnt_taken_for_gone() {
     made.beside.add(saved_rack(last, "First"));
     made.saver.save_beside(&made.beside);
     let trouble = made.saver.wait().trouble.expect("it says so");
-    assert!(trouble.contains("is being moved"), "{trouble}");
+    let said = "The song's folder is being moved. dawai keeps trying.";
+    assert!(trouble.contains(said), "{trouble}");
 
     finder.rests.store(true, Ordering::Relaxed);
     until(&made.saver, "it's saved", |state| state.saved == last);
