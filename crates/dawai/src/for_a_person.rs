@@ -108,8 +108,13 @@ fn does(
             Some(SongsWent::Listed(all.collect()))
         }),
         OfSongs::Open(name) => opens(person, Which::Open, name),
-        OfSongs::OpenNumber { song, instead } => {
-            return opens_number(person, *song, *instead).unwrap_or_else(|no| Some(cant_open(no)));
+        OfSongs::OpenNumber {
+            song,
+            instead,
+            version,
+        } => {
+            let went = opens_number(person, *song, *instead, *version);
+            return went.unwrap_or_else(|no| Some(cant_open(no)));
         }
         OfSongs::New { name, at } => {
             return makes(person, name, *at).unwrap_or_else(|no| Some(cant_open(no)));
@@ -180,10 +185,13 @@ fn opens_number(
     person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
     song: u64,
     instead: Option<u64>,
+    version: Option<u64>,
 ) -> Result<Option<SongsWent>, No> {
     let (songs, _) = there(person)?;
+    let you = person.on_song(|open| open.you.clone())?;
     let looks = || songs.numbered(song).map(drop);
-    let gets = || songs.opens_number(song, instead);
+    let version = version.map(|number| (number, &you));
+    let gets = || songs.opens_number(song, instead, version);
     let names = ("", songs.open_name());
     open_this(person, Which::Open, names, looks, gets).map(is_open)
 }

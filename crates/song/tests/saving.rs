@@ -27,6 +27,8 @@ use time::Ticks;
 #[path = "saving/beside.rs"]
 mod beside;
 mod common;
+#[path = "saving/inside.rs"]
+mod inside;
 #[path = "saving/real.rs"]
 mod real;
 #[path = "saving/save_as.rs"]

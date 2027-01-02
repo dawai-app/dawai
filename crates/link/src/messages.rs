@@ -135,6 +135,44 @@ pub struct Opened<'a> {
     pub song: Option<u64>,
     /// What was wrong with it. A window is told here of what only a sentence can say, and of the rest by [`troubles`].
     pub notes: &'a [Note],
+    /// If it was to be opened at one of its versions.
+    pub at_version: Option<AtVersion>,
+}
+
+/// How it went to open a song at this version of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AtVersion {
+    Opened {
+        version: u64,
+        /// The one to undo. Nothing if the song was the same as that version already.
+        change: Option<u64>,
+        /// The version that the work until then became, if it was in none.
+        made: Option<u64>,
+    },
+    /// The song is as it was last. `why`: one of the words in messages.ts.
+    Cant { version: u64, why: &'static str },
+}
+
+impl AtVersion {
+    fn told(self) -> Json {
+        match self {
+            AtVersion::Opened {
+                version,
+                change,
+                made,
+            } => {
+                let mut told = json!({"version": version});
+                if let Some(change) = change {
+                    told["change"] = change.into();
+                }
+                if let Some(made) = made {
+                    told["made_version"] = made.into();
+                }
+                told
+            }
+            AtVersion::Cant { version, why } => json!({"version": version, "why": why}),
+        }
+    }
 }
 
 /// `until`: the last request that got here, for a window that was connected before.
@@ -171,6 +209,9 @@ pub fn hello(
     let only_said: Vec<&str> = only_said.map(|one| one.says.as_str()).collect();
     if !only_said.is_empty() {
         hello["notes"] = only_said.into();
+    }
+    if let Some(at) = opened.at_version {
+        hello["at_version"] = at.told();
     }
     if let Some(until) = until {
         hello["back"] = json!({ "until": until });
@@ -2665,6 +2706,7 @@ mod tests {
             before: Some("First song"),
             song: Some(4),
             notes: &notes,
+            at_version: None,
         };
         let songs = [("First song", true), ("Night bus", false)];
         let songs = songs.map(|(name, is_open)| (name.into(), is_open));
@@ -4219,6 +4261,36 @@ mod tests {
         assert_eq!(json(no), example("dawai-no-folder"));
     }
 
+    #[test]
+    fn a_song_opened_at_a_version_says_how_that_went() {
+        let says = |at_version| {
+            let opened = Opened {
+                by: Some("You"),
+                before: Some("First song"),
+                song: Some(12),
+                notes: &[],
+                at_version: Some(at_version),
+            };
+            let song = ("7c1f9e.2", "7c1f9e", opened);
+            json(hello(song, "w1", "p1", &["edit", "undo"], None))
+        };
+        let opened = says(AtVersion::Opened {
+            version: 2,
+            change: Some(128),
+            made: Some(5),
+        });
+        assert_eq!(opened, example("dawai-hello-version"));
+        let why = "damaged";
+        let cant = says(AtVersion::Cant { version: 2, why });
+        assert_eq!(cant, example("dawai-hello-cant"));
+        let same = says(AtVersion::Opened {
+            version: 2,
+            change: None,
+            made: None,
+        });
+        assert_eq!(same["at_version"], json!({"version": 2}));
+    }
+
     /// A new example has to get a test here too.
     #[test]
     fn every_example_is_looked_at() {
@@ -4226,6 +4298,7 @@ mod tests {
         let source = [
             include_str!("messages.rs"),
             include_str!("browse.rs"),
+            include_str!("inside.rs"),
             include_str!("older.rs"),
             include_str!("racks.rs"),
             include_str!("versions.rs"),

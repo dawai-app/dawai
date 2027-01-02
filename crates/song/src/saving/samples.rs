@@ -39,7 +39,7 @@ pub enum Ending {
 }
 
 impl Ending {
-    const ALL: [Ending; 5] = [
+    pub(super) const ALL: [Ending; 5] = [
         Ending::Wav,
         Ending::Aiff,
         Ending::Flac,
@@ -359,7 +359,7 @@ pub(super) fn read_through(
     }
 }
 
-fn name(fingerprint: &str, ending: Ending) -> String {
+pub(super) fn name(fingerprint: &str, ending: Ending) -> String {
     format!("{fingerprint}.{}", ending.text())
 }
 

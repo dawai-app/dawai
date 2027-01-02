@@ -209,6 +209,14 @@ export class Program {
     }
   }
 
+  /** Brings dawai a song that was opened in Finder, as one chosen in the dialog is. Nothing if no dawai can take it yet. */
+  async brings(path: string, within = LOOKS_WITHIN): Promise<PickAnswer | undefined> {
+    const at = line(this.at.data);
+    if (!at?.app) return undefined;
+    const answer = await bring({ port: at.port, app: at.app }, { for: "song", path }, within);
+    return answer === NOT_NOW ? undefined : answer;
+  }
+
   /** Says why saving fails, if it does, and `undefined` once it works again. `there`: it has said how it is, or doesn't answer. */
   watchSaving(tell: (why?: string) => void): { there: Promise<void>; close: () => void } {
     let known!: () => void;

@@ -56,7 +56,7 @@ mod versions;
 
 pub(crate) use compares::ToCompare;
 pub(crate) use save_as::{SavedAs, saves_as};
-pub(crate) use versions::opens;
+pub(crate) use versions::{ToVersion, gets_ready, opens, row_of_a_version};
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
@@ -250,6 +250,8 @@ pub struct OpenSong {
     shelf: Option<Shelf>,
     /// Who opened this one in place of another.
     opened_by: Option<OpenedBy>,
+    /// How that went, if it was to be at one of its versions.
+    at_version: Option<link::AtVersion>,
     /// Which song each agent thinks is open, by its number on the shelf, for those that were here when another was opened. Kept
     /// from song to song.
     knows: HashMap<Who, usize>,
@@ -585,6 +587,7 @@ impl OpenSong {
             run: 0,
             shelf: None,
             opened_by: None,
+            at_version: None,
             knows: HashMap::new(),
             is_seen: false,
             chosen: None,
@@ -3235,6 +3238,7 @@ impl link::Dawai for OpenSong {
             before: one.map(|one| one.before.as_str()),
             song: self.number(),
             notes: &self.notes,
+            at_version: self.at_version,
         }
     }
 

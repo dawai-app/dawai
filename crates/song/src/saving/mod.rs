@@ -46,6 +46,7 @@ use std::time::{Duration, Instant};
 mod agreed;
 mod beside;
 mod disk;
+pub mod inside;
 mod rack;
 mod read;
 mod samples;
