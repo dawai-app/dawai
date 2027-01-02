@@ -127,7 +127,7 @@ impl Stage {
     }
 
     /// Whether this change opened a version, undid that or brought it back.
-    fn is_an_opening(&self, number: u64) -> bool {
+    pub(crate) fn is_an_opening(&self, number: u64) -> bool {
         let mut look = vec![number];
         while let Some(number) = look.pop() {
             if self.openings.contains(&number) {
@@ -139,8 +139,8 @@ impl Stage {
         false
     }
 
-    /// What every track has sounding, if one of these is due that does this to the whole song. It's for
-    /// [`begins_the_others`](Self::begins_the_others), once that has landed.
+    /// What every track has sounding, if one of these is due. It's for [`begins_the_others`](Self::begins_the_others), if that
+    /// lands.
     pub(crate) fn holds_before_an_opening(&self, at: Place) -> Option<BTreeMap<Id, Held>> {
         if self.openings.is_empty() || !self.is_playing() {
             return None;

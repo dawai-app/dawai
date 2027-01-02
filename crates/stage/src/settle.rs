@@ -169,7 +169,8 @@ impl Stage {
         // Last of all, by what's in the song now and where that is.
         self.players_go_on(&were, &mut did.players);
         // Where the song went elsewhere, everything begins again by itself.
-        if let Some(held) = held.filter(|_| !did.turned) {
+        let opened = landed.iter().any(|number| self.is_an_opening(*number));
+        if let Some(held) = held.filter(|_| opened && !did.turned) {
             for track in self.begins_the_others(&held, self.now()) {
                 self.begins_afresh(Some(track), &mut did.players);
             }

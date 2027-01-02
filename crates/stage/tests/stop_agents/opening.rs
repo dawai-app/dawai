@@ -36,12 +36,13 @@ fn what_agents_have_waiting_is_taken_out_for_good() {
     let version = t.stage.song().records().clone();
     t.edits(Step::set(t.tracks[1], "name", "Kit"));
     let before = t.stage.song().records().clone();
-    let steps = Step::set(t.tracks[1], "name", "Theirs");
-    let waiting = edit(&mut t.stage, steps, agent("a2", When::AtBar(5)));
+    let theirs = Step::set(note(&t, 1), "pitch", 40i64);
+    let waiting = edit(&mut t.stage, theirs, agent("a2", When::AtBar(5)));
     let start = t.starts(1);
     let cue = t.stage.cue("it", vec![start], agent("a2", When::AtBar(6)));
     let cue = cue.unwrap().number;
     t.stage.take_news();
+    assert_eq!(waits(&t.stage), [waiting, cue].into());
 
     let opened = opens(&mut t, &version);
     assert_eq!(opened.waiting, None);

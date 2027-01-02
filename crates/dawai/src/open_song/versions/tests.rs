@@ -86,3 +86,52 @@ fn what_is_the_same_in_a_version_plays_on_untouched() {
         }
     }
 }
+
+/// A Follow outside the box moves the cutoff in it, in the version only. The engine makes the box anew for that, so the chord has
+/// to begin afresh, or it would be silent until its next note.
+#[test]
+fn a_box_that_the_engine_makes_anew_leaves_no_hole() {
+    let mut desk = Desk::default();
+    let [chord, other] = ["Chord", "Other"].map(|name| desk.track(name));
+    let mut cable = None;
+    for track in [chord, other] {
+        let voices = desk.node(track, "notes", &[]);
+        let saw = desk.node(voices, "saw", &[("level", (-20.0).into())]);
+        let filter = desk.node(voices, "filter", &[("cutoff", 2_000.0.into())]);
+        desk.join(saw, "after", filter, "sound", None);
+        desk.cable(filter, voices);
+        // What the other one plays isn't heard.
+        if track == chord {
+            let mute = desk.song.records().own_node(track, Part::Mute).unwrap();
+            desk.cable(voices, mute);
+            let follow = desk.node(track, "follow", &[]);
+            desk.join(other, "after", follow, "trigger", None);
+            cable = Some(desk.moves(follow, filter, "cutoff", 10.0));
+        }
+        let clip = desk.clip(track, 0.0, 64.0, 64.0, 0.0);
+        desk.notes(clip, &[(0.0, 60.0, 48, 90)]);
+    }
+    let version = ReadVersion {
+        number: 1,
+        name: None,
+        song: desk.song.records().clone(),
+    };
+    let mut all = [(); 2].map(|()| OpenSong::new(desk.song.clone(), Moves::Steps));
+    let gone = vec![Step::Remove(cable.unwrap())];
+    all[0].edit(gone, Ask::person(by())).unwrap();
+    for open in &mut all {
+        open.play().unwrap();
+        plays(open, SECOND + 77);
+    }
+    let made = MadeVersion {
+        version: 2,
+        same: false,
+    };
+    let upto = all[0].newest();
+    all[0].opens_version(&version, made, upto).unwrap().unwrap();
+    let [opened, always] = all.each_mut().map(|open| plays(open, SECOND));
+    for (opened, always) in opened.chunks(4_800).zip(always.chunks(4_800)) {
+        let louder = loud(opened) / loud(always);
+        assert!((0.7..1.4).contains(&louder), "{louder}");
+    }
+}

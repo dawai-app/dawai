@@ -4,7 +4,7 @@ use crate::performed::Performed;
 use crate::translate::{Translator, definition};
 use crate::values::number;
 use engine::Clock;
-use kit::describe::Input;
+use kit::describe::{Gives, Input};
 use song::{Id, Kind, Record, Records, Value};
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -22,9 +22,11 @@ pub struct Held {
 struct Patch {
     /// The box itself, and the nodes in it.
     nodes: Vec<Part>,
-    /// From, to, and into what.
-    cables: BTreeSet<(Id, Option<Id>, Option<String>)>,
-    /// So many notes at once.
+    /// From a node in it: to what and into what, if it stays in the box or is its sound.
+    cables: BTreeSet<(Id, Option<(Id, Option<String>)>)>,
+    /// The settings in it that something outside moves at every sample.
+    fast: BTreeSet<(Id, Option<String>)>,
+    /// So many notes at once, or the most there could be if something moves that.
     voices: f32,
 }
 
@@ -42,9 +44,11 @@ impl Held {
     /// Whether this has to begin afresh to sound like `next`: a note that's held here is gone there or another, or one is held
     /// there that this doesn't have sounding. A longer note isn't another one, and it plays on.
     pub fn is_other_than(&self, next: &Held) -> bool {
-        // There's room only for as many voices as it was made with.
+        // There's room only for as many voices as it was made with, and for what moved a setting at every sample.
         let can_be = |was: &Patch, now: &Patch| {
-            (&was.nodes, &was.cables) == (&now.nodes, &now.cables) && now.voices <= was.voices
+            (&was.nodes, &was.cables) == (&now.nodes, &now.cables)
+                && now.fast.is_subset(&was.fast)
+                && now.voices <= was.voices
         };
         let goes_on = |now: &Patch| self.played_by.iter().any(|was| can_be(was, now));
         self.notes != next.notes || !next.played_by.iter().all(goes_on)
@@ -89,28 +93,50 @@ pub fn held(
     }
 }
 
+/// By the engine's own rule for which boxes go on: see `Patches` in crates/engine/src/known.rs.
 fn patch(records: &Records, id: Id) -> Patch {
     let inside: Vec<Id> = records.naming_of(id, Kind::Node).collect();
-    let mut cables = BTreeSet::new();
-    for from in &inside {
-        for cable in records.naming_of(*from, Kind::Cable) {
-            let its = |field| records.value(cable, field);
-            let leaves = its("from").and_then(|from| from.id()) == Some(*from);
-            if leaves {
-                let into = its("into").and_then(|into| into.text().map(String::from));
-                cables.insert((*from, its("to").and_then(|to| to.id()), into));
+    let all = || [id].into_iter().chain(inside.iter().copied());
+    let (mut cables, mut fast) = (BTreeSet::new(), BTreeSet::new());
+    let mut voices_move = false;
+    let named = all().flat_map(|node| records.naming_of(node, Kind::Cable));
+    for cable in named.collect::<BTreeSet<Id>>() {
+        let end = |field| records.value(cable, field).and_then(|end| end.id());
+        let (Some(from), Some(to)) = (end("from"), end("to")) else {
+            continue;
+        };
+        let into = records.value(cable, "into");
+        let into = into.and_then(|into| into.text().map(String::from));
+        let (leaves, comes) = (inside.contains(&from), inside.contains(&to));
+        let setting = || definition(records, to).ok()?.setting(into.as_deref()?);
+        voices_move |= to == id && setting().is_some_and(|setting| setting.id == "voices");
+        if leaves {
+            // Outside, only that something follows it counts.
+            let stays = comes || to == id && setting().is_none();
+            let goes = stays.then_some((to, into));
+            cables.insert((from, goes));
+        } else if comes && setting().is_some_and(|setting| setting.fast) {
+            // A whole track gives its sound.
+            let gives = definition(records, from).map_or(Gives::Sound, |is| is.gives);
+            if gives != Gives::Control {
+                fast.insert((to, into));
             }
         }
     }
+    let mut curves = records.naming_of(id, Kind::Curve);
+    voices_move |= curves.any(|curve| records.value(curve, "setting") == Some("voices".into()));
     let voices = definition(records, id).ok().and_then(|is| {
         let setting = is.setting("voices")?;
+        if voices_move {
+            return Some(setting.highest);
+        }
         let stored = records.get(id)?.get("set.voices");
         stored.map_or(Some(setting.start), |value| number(setting, value))
     });
-    let all = [id].into_iter().chain(inside);
     Patch {
-        nodes: all.map(|id| part(records, id)).collect(),
+        nodes: all().map(|id| part(records, id)).collect(),
         cables,
+        fast,
         voices: voices.unwrap_or(0.0),
     }
 }
