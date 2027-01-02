@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- A person's Play and a launched clip wait a few seconds for a sound device that is still being opened, instead of being refused. ([#2345](https://github.com/dawai-app/dawai/pull/2345))
+- A closed song in Files can be shown in Finder or moved to the Mac's Bin, and the open song can be shown in Finder. ([#2324](https://github.com/dawai-app/dawai/pull/2324))
+- The reply to an agent's Play gives the place the song has reached by what is heard, not by what is ahead. ([#2344](https://github.com/dawai-app/dawai/pull/2344))
 - For building dawai: each change in the merge queue is checked by four computers side by side, and the Rust tests have one to themselves. ([#2339](https://github.com/dawai-app/dawai/pull/2339))
 - A closed song can go into the Mac's Bin, and any song can be shown in Finder. ([#2330](https://github.com/dawai-app/dawai/pull/2330))
 - An agent's hear says when a track is silent because its Stutter repeats silence. ([#2338](https://github.com/dawai-app/dawai/pull/2338))
