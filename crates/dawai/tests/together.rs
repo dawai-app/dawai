@@ -25,6 +25,8 @@ mod drags;
 mod exports;
 #[path = "together/files.rs"]
 mod files;
+#[path = "together/folders.rs"]
+mod folders;
 #[path = "together/inside.rs"]
 mod inside;
 #[path = "together/instrument.rs"]

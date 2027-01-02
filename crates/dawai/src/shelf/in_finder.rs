@@ -235,7 +235,7 @@ mod tests {
 
         // Each number opens its own song.
         let opens = |there: There, number| {
-            let other = there.opens_number(number, None);
+            let other = there.opens_number(number, None, None);
             let other = other.unwrap_or_else(|_| panic!("{number} opens"));
             *other.song.downcast::<Ready>().expect("a song")
         };

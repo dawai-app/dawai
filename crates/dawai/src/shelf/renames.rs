@@ -234,7 +234,11 @@ mod tests {
             No::Cant(cant) => matches!(cant.because, Some(Because::NotThere)),
             _ => false,
         };
-        assert!(there.opens_number(rain, None).is_err_and(is_not_there));
+        assert!(
+            there
+                .opens_number(rain, None, None)
+                .is_err_and(is_not_there)
+        );
         assert!(there.renames(rain, "Snow").is_err_and(is_not_there));
         assert_eq!(fs::read_dir(&bin).unwrap().count(), 1);
         assert!(history() == before && !at("Rain").exists() && !at("Dusk").exists());

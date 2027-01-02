@@ -1,12 +1,13 @@
 //! Why no other song is open, in words for an agent and for a person.
+use super::{Missing, missing_lines};
 use crate::Refusal;
 
 /// Something the disk didn't do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cant {
-    /// Exactly why. It's what agents are told.
+    /// Exactly why.
     pub why: String,
-    /// What a person is told, if there are better words for them.
+    /// What everybody is told, if there are better words.
     pub said: Option<String>,
     /// Which sort of thing it is, if that's known.
     pub because: Option<Because>,
@@ -49,6 +50,9 @@ impl From<String> for Cant {
     }
 }
 
+/// How many songs of one name an agent is told.
+const NAMED: usize = 10;
+
 /// Why no other song is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum No {
@@ -56,8 +60,9 @@ pub enum No {
     Name(Refusal),
     NoName,
     Taken(String),
-    NoSong(String),
-    /// Those that differ only by their capitals.
+    /// And the folders that it can be in all the same.
+    NoSong(String, Vec<Missing>),
+    /// Those that can be meant, each so that it's clear.
     Several(Vec<String>),
     IsOpen(String),
     /// The song that's open isn't on the disk, and why.
@@ -91,14 +96,23 @@ impl No {
                 format!("There's already a song called {name:?}"),
                 "Give another name",
             ),
-            No::NoSong(name) => Refusal::new(
-                format!("There's no song called {name:?}"),
-                "{\"do\": \"list\"} has the names of all songs",
-            ),
+            No::NoSong(name, missing) => {
+                let lines = missing_lines(&missing).join(". ");
+                let fix = match lines.is_empty() {
+                    true => "{\"do\": \"list\"} has the names of all songs".into(),
+                    false => format!("{lines}. {{\"do\": \"list\"}} has the names of all others"),
+                };
+                Refusal::new(format!("There's no song called {name:?}"), fix)
+            }
             No::Several(names) => {
-                let names: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
+                let all = names.iter().take(NAMED);
+                let mut all: Vec<String> = all.map(|name| format!("{name:?}")).collect();
+                if names.len() > NAMED {
+                    all.push(format!("{} more", names.len() - NAMED));
+                }
+                let names = all;
                 let wrong = format!("More than one song is called that: {}", listed(&names));
-                Refusal::new(wrong, "Write its capitals as they are")
+                Refusal::new(wrong, "Write the one you mean exactly as it is here")
             }
             No::IsOpen(name) => Refusal::new(
                 format!("{name:?} is open already"),
@@ -111,8 +125,9 @@ impl No {
                 ),
                 "Tell the person. Nothing is lost while it's open",
             ),
-            No::Cant(Cant { why, .. }) => Refusal::new(
-                a_sentence(&why).trim_end_matches('.'),
+            // The person's words say what can be done about it.
+            No::Cant(Cant { why, said, .. }) => Refusal::new(
+                a_sentence(said.as_ref().unwrap_or(&why)).trim_end_matches('.'),
                 "The song that was open still is, and nothing in it has changed",
             ),
             No::Changed => Refusal::new(
@@ -138,7 +153,7 @@ impl No {
             No::Name(refusal) | No::Theirs(refusal) => refusal.wrong.clone(),
             No::NoName => "Give it a name".into(),
             No::Taken(name) => format!("There's already a song called “{name}”"),
-            No::NoSong(name) => format!("There's no song called “{name}” any more"),
+            No::NoSong(name, _) => format!("There's no song called “{name}” any more"),
             No::Several(names) => {
                 let names: Vec<String> = names.iter().map(|name| format!("“{name}”")).collect();
                 format!("More than one song is called that: {}", listed(&names))

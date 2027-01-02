@@ -146,7 +146,7 @@ fn a_song_thats_moved_and_renamed_goes_on_there_with_that_name() {
     let list = fern.does("project", json!({"do": "list"}));
     assert!(
         list.lines()
-            .any(|line| line.starts_with("Storm (in Other) (open)")),
+            .any(|line| line.starts_with("Other/Storm (open)")),
         "{list}"
     );
     assert!(!list.contains("Rain") && !list.contains("Dusk"), "{list}");
@@ -304,6 +304,6 @@ fn a_disk_that_hangs_elsewhere_doesnt_keep_a_moved_song_from_being_saved() {
         written_down(&place).0 == really(&place, "songs/Rain.dawai")
     });
     assert!(written_down(&place).1.contains(&now));
-    let (_, _, first) = goes(window, open("First song (in Album)"), &dawai, &place);
+    let (_, _, first) = goes(window, open("Album/First song"), &dawai, &place);
     assert!(has(&first, "Lead"), "{first}");
 }

@@ -205,6 +205,43 @@ impl Place {
         its.is_some_and(|its| is_it(&path, its))
     }
 
+    /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
+    /// this, and its song would be written over.
+    ///
+    /// It's told by the number the disk gives `in-use`. Nothing may ever be written in that file: on exFAT an empty file
+    /// gets another number once something is. Nor is the number kept for the next opening.
+    ///
+    /// Gives where the folder is, also if somebody has moved it, and an error if it's nowhere or the song is closed. It asks the disk,
+    /// and can tell others of a move, so never on the song's thread, nor with anything locked.
+    pub fn finds(&self) -> io::Result<PathBuf> {
+        let At {
+            path: at, in_use, ..
+        } = lock(&self.0.at).clone();
+        let Some(in_use) = in_use else {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "dawai isn't allowed to write in the song's folder",
+            ));
+        };
+        let Some(in_use) = in_use.upgrade() else {
+            return Err(io::Error::other("the song is closed"));
+        };
+        let its = which(&in_use.metadata()?);
+        if is_it(&at, its) {
+            return Ok(at);
+        }
+        if let Some(now) = self.looks(&in_use, its) {
+            return Ok(now);
+        }
+        // Windows and agents are told this, and neither ever gets a path.
+        let lay_in = at.parent().and_then(Path::file_name);
+        let lay_in = lay_in.unwrap_or_default().to_string_lossy();
+        Err(io::Error::new(
+            ErrorKind::NotFound,
+            format!("the song's folder isn't in “{lay_in}” any more"),
+        ))
+    }
+
     fn is_now(&self, path: PathBuf) {
         lock(&self.0.at).path = path;
     }
@@ -309,7 +346,7 @@ impl Folder {
     }
 
     fn may_read(&self) -> PathBuf {
-        self.finds().unwrap_or_else(|_| self.place.at())
+        self.place.finds().unwrap_or_else(|_| self.place.at())
     }
 
     /// Reads something in the folder, which is here. See [`once_it_rests`].
@@ -328,47 +365,11 @@ impl Folder {
 
     /// Before anything is written. Gives where the folder is.
     fn may_write(&self) -> io::Result<PathBuf> {
-        let at = self.finds()?;
+        let at = self.place.finds()?;
         if let Some(keeps_up) = self.place.0.keeps_up.get() {
             keeps_up.writes();
         }
         Ok(at)
-    }
-
-    /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
-    /// this, and its song would be written over.
-    ///
-    /// It's told by the number the disk gives `in-use`. Nothing may ever be written in that file: on exFAT an empty file
-    /// gets another number once something is. Nor is the number kept for the next opening.
-    ///
-    /// Gives where the folder is, also if somebody has moved it.
-    fn finds(&self) -> io::Result<PathBuf> {
-        let At {
-            path: at, in_use, ..
-        } = lock(&self.place.0.at).clone();
-        let Some(in_use) = in_use else {
-            return Err(io::Error::new(
-                ErrorKind::PermissionDenied,
-                "dawai isn't allowed to write in the song's folder",
-            ));
-        };
-        let Some(in_use) = in_use.upgrade() else {
-            return Err(io::Error::other("the song is closed"));
-        };
-        let its = which(&in_use.metadata()?);
-        if is_it(&at, its) {
-            return Ok(at);
-        }
-        if let Some(now) = self.place.looks(&in_use, its) {
-            return Ok(now);
-        }
-        // Windows and agents are told this, and neither ever gets a path.
-        let lay_in = at.parent().and_then(Path::file_name);
-        let lay_in = lay_in.unwrap_or_default().to_string_lossy();
-        Err(io::Error::new(
-            ErrorKind::NotFound,
-            format!("the song's folder isn't in “{lay_in}” any more"),
-        ))
     }
 }
 

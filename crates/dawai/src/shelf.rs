@@ -37,10 +37,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tools::{Because, Cant, Listed, No, Other, Songs, check_name, check_new_name};
 
+mod for_agents;
 mod in_finder;
 mod renames;
 mod save_as;
 
+pub(crate) use for_agents::ForAgents;
 pub(crate) use in_finder::InFinder;
 pub(crate) use save_as::SavingAs;
 
@@ -662,6 +664,22 @@ impl There {
         Ok(self.ready(opened, None, None, None)?)
     }
 
+    /// A copy of the open song, in this folder.
+    fn copies_to(
+        &self,
+        folder: &Path,
+        name: &str,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Result<Other, String> {
+        let (song, samples, newest) = self.copies.as_ref().ok_or("there's no song to copy")?;
+        let at = self.place(folder, name)?;
+        let song = named(song.clone(), name)?;
+        let opened = saving::copy(&at, song, samples, goes_on);
+        let opened = opened.map_err(|why| without_path(&why, &at))?;
+        self.known.made(&at);
+        self.ready(opened, Some(*newest), None, None)
+    }
+
     /// A name that's free in this folder, and what the folder is called. `save_as`: for another one of the open song.
     pub(crate) fn free_name(
         &self,
@@ -752,6 +770,7 @@ impl Songs for There {
             name: folder_name(&at),
             at,
             is_open: false,
+            known_as: None,
         });
         let mut all: Vec<Listed> = others.collect();
         for (place, one) in been {
@@ -766,29 +785,26 @@ impl Songs for There {
                 name: self.known.called(place, self.open, &self.name),
                 at,
                 is_open,
+                known_as: None,
             });
         }
         all.sort_by_cached_key(|one| (one.name.to_lowercase(), one.name.clone()));
         Ok(all)
     }
 
-    fn opens(&self, at: &Path) -> Result<Other, Cant> {
-        self.opens_at(at, None, None)
+    fn opens(&self, at: &Path) -> Result<Other, No> {
+        self.opens_at(at, None, None).map_err(No::Cant)
     }
 
-    fn makes(&self, name: &str) -> Result<Other, String> {
-        let at = self.place(self.songs()?, name)?;
-        self.made(at, name).map_err(|cant| cant.why)
+    fn makes(&self, name: &str) -> Result<Other, No> {
+        let make = || self.made(self.place(self.songs()?, name)?, name);
+        make().map_err(No::Cant)
     }
 
-    fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, String> {
-        let (song, samples, newest) = self.copies.as_ref().ok_or("there's no song to copy")?;
-        let at = self.place(self.songs()?, name)?;
-        let song = named(song.clone(), name)?;
-        let opened = saving::copy(&at, song, samples, goes_on);
-        let opened = opened.map_err(|why| without_path(&why, &at))?;
-        self.known.made(&at);
-        self.ready(opened, Some(*newest), None, None)
+    fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, No> {
+        let songs = self.songs().map_err(|why| No::Cant(why.into()))?;
+        let copied = self.copies_to(songs, name, goes_on);
+        copied.map_err(|why| No::Cant(why.into()))
     }
 }
 
