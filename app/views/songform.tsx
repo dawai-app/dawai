@@ -2,7 +2,7 @@
 // or a new one for this song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Field, Icon, Progress } from "../look/index.ts";
-import { notYet, type Act, type InFolder, type NotOpened, type Now, type Saved, type Song } from "./model.ts";
+import { type Act, type InFolder, type NotOpened, type Now, type Saved, type Song } from "./model.ts";
 
 export type Asked = "new" | "save_as" | "rename";
 
@@ -124,17 +124,17 @@ export function SongForm({ asked, into, song, now, act, saved, saving, onChoosin
         <Button disabled={going && !saves} onPress={onBack}>Back</Button>
       </div>
       {no && !no.field && <p className="problem" role="alert">{no.wrong}</p>}
-      {asked === "new" && <Hints song={song} now={now} act={act} />}
+      {asked === "new" && <Hints song={song} now={now} />}
     </div>
   );
 }
 
-/** What changes with another song, and only what's true now. */
-export function Hints({ song, now, act }: { song: Song; now: Now; act: Act }) {
-  const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name), launched = song.tracks.some((t) => typeof t.launched === "number");
+/** What changes with another song, and only what's true now. Launched clips and what was played are still there on the
+ *  way back, so nothing is said about them. */
+export function Hints({ song, now }: { song: Song; now: Now }) {
+  const agents = song.people.filter((p) => p.shape !== 0).map((p) => p.name);
   const all = [
     now.playing && "Opening another song stops playback.",
-    launched && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first.",
     agents.length > 0 && `${agents.length > 1 ? `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)} come` : `${agents[0]} comes`} along.`,
   ].filter((x) => typeof x === "string");
   return all.length > 0 && <div className="hints">{all.map((x) => <p key={x} className="dim">{x}</p>)}</div>;
