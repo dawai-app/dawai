@@ -1033,6 +1033,15 @@ fn a_window_sees_and_searches_the_folders_a_person_picked_and_nobody_says_where_
         (&one["name"], &one["in"]["name"]),
         (&json!("kick.wav"), &json!("Kicks"))
     );
+    // The folder that it's in, and then what's in that one.
+    let ask = window.asks(json!({"is": "rows", "folder": 1}));
+    let top = window.until(ask).pop().unwrap();
+    let kicks = json!({"inner": one["in"]["id"], "name": "Kicks", "sounds": 1});
+    assert_eq!((&top["rows"], &top["all"]), (&json!([kicks]), &json!(1)));
+    let ask = window.asks(json!({"is": "rows", "folder": 1, "in": kicks["inner"]}));
+    let inner = window.until(ask).pop().unwrap();
+    assert_eq!(inner["rows"], json!([one]));
+    said.extend([top, inner]);
     window.say(&json!({"is": "on_screen", "sounds": [one["sound"]]}));
     let lengths = window.hears("lengths");
     assert_eq!(
