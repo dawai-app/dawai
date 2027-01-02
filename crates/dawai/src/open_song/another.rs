@@ -165,6 +165,7 @@ impl OpenSong {
     ///
     /// The work that's left can wait for the disk, so it's done elsewhere.
     pub(crate) fn opens(&mut self, ready: Ready, by: &Who, name: &str) -> Closing {
+        self.stops_saving_as();
         // If it can't be paused, there's no player to stop.
         let _ = self.pause();
         self.drops_its_player();
@@ -280,6 +281,9 @@ impl OpenSong {
     /// song.
     pub(crate) fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
         let shelf = self.shelf.as_ref()?;
+        if shelf.is_going_over() {
+            return None;
+        }
         let now = shelf.open();
         let knows = *self.knows.get(who).filter(|knows| **knows != now)?;
         let told = OtherSong {
@@ -306,7 +310,14 @@ impl OpenSong {
         let Some(shelf) = &self.shelf else {
             return false;
         };
-        let InFinder { has_moved, name } = shelf.in_finder();
+        let InFinder {
+            has_moved,
+            name,
+            gone_over,
+        } = shelf.in_finder();
+        if let Some(before) = gone_over {
+            self.has_gone_over(before);
+        }
         let Some(name) = name.filter(|name| check_name(name).is_ok()) else {
             return has_moved;
         };

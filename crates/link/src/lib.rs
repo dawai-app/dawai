@@ -50,7 +50,8 @@ pub use racks::{
     BringsRack, BroughtRack, CantUse, Instead, OfRacks, RackSaved, RacksNow, SavedRow,
 };
 pub use songs::{
-    CutInto, InFolder, OfSongs, RecentSong, SongsAnswer, SongsAsked, SongsWent, WantsExport,
+    CutInto, InFolder, OfSongs, RecentSong, SaveAsIsAt, SongsAnswer, SongsAsked, SongsWent,
+    WantsExport,
 };
 pub use sounds::{
     Not, NotAdded, Of, SOUNDS, Sort, Sound, add_node, add_saved, add_sound, swap_node, use_sound,
@@ -380,6 +381,11 @@ pub trait Dawai {
     }
     /// What the folder is called that this song is in, and never where that is. None if it's kept nowhere.
     fn song_in(&self) -> Option<String> {
+        None
+    }
+    /// The song's number among those since dawai started, as in [`opened`](Self::opened). It's another one after a "Save as". Windows are told
+    /// when that changes.
+    fn song_number(&self) -> Option<u64> {
         None
     }
     /// What the person has chosen now, in the window that said so last, or nothing any more. It's only there to be told: it's no

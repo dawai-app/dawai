@@ -14,6 +14,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod callback;
+mod clones;
 mod copied;
 #[cfg(target_os = "macos")]
 mod core_audio;
@@ -33,6 +34,7 @@ mod volume;
 mod where_is;
 
 pub use callback::{Callback, Out};
+pub use clones::clones;
 #[cfg(target_os = "macos")]
 pub use core_audio::CoreAudio;
 pub use counts::{Counts, Longest, Numbers};

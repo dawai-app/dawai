@@ -81,6 +81,10 @@ fn copy_all(from: &Path, to: &Path) {
     }
 }
 
+fn newest(song: &Song) -> u64 {
+    song.since(0).next_back().unwrap().number
+}
+
 /// A recording that the song uses, by this name.
 fn uses(opened: &mut Opened, name: &str) -> (String, u64) {
     let file = opened.samples.add(name.as_bytes(), Ending::Wav).unwrap();
@@ -260,7 +264,7 @@ fn what_doesnt_come_about_leaves_nothing() {
     let is_as_it_was = |opened: &mut Opened| {
         assert_eq!(place.names(), ["Morning.dawai"]);
         assert_eq!(opened.place.at(), old);
-        let name = opened.song.newest().unwrap().to_string();
+        let name = newest(&opened.song).to_string();
         let last = rename(&mut opened.song, &name);
         opened.saver.save(&opened.song);
         let state = opened.saver.wait();
@@ -392,10 +396,7 @@ fn it_goes_on_while_everybody_works() {
         (half, told)
     });
     let work = |opened: &mut Opened| {
-        let last = rename(
-            &mut opened.song,
-            &format!("{}", opened.song.newest().unwrap()),
-        );
+        let last = rename(&mut opened.song, &format!("{}", newest(&opened.song)));
         opened.saver.save(&opened.song);
         thread::sleep(Duration::from_millis(1));
         last
@@ -411,7 +412,7 @@ fn it_goes_on_while_everybody_works() {
     let held = half.holds(&samples).unwrap();
     let mut theirs = samples.clone();
     let comes_in = thread::spawn(move || theirs.add(&b"late"[..], Ending::Wav).unwrap());
-    let last = opened.song.newest().unwrap();
+    let last = newest(&opened.song);
     let step = opened.song.clone();
     let told = opened.saver.goes_on_in(&opened.song, half);
     let went = loop {
@@ -431,7 +432,7 @@ fn it_goes_on_while_everybody_works() {
     opened.saver.close(&opened.song).unwrap();
 
     let was = open(&old, all_nodes()).unwrap();
-    assert_eq!(was.song.newest().unwrap(), last);
+    assert_eq!(newest(&was.song), last);
     is_same(&step, &was.song);
     assert!(!old.join("samples").join(&late).exists());
     let mut now = open(&new, all_nodes()).unwrap();

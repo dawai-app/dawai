@@ -391,6 +391,7 @@ pub fn whole(
         ("racks", &*now.racks),
         ("your_name", &now.your_name),
         ("song_in", &now.song_in),
+        ("song_number", &now.song_number),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -479,6 +480,8 @@ pub struct Now {
     pub your_name: Json,
     /// What the folder is called that the open song is in.
     pub song_in: Json,
+    /// Its number, which is another one after a "Save as".
+    pub song_number: Json,
 }
 
 impl Now {
@@ -577,6 +580,7 @@ impl Now {
             ("racks", &*self.racks, &*before.racks),
             ("your_name", &self.your_name, &before.your_name),
             ("song_in", &self.song_in, &before.song_in),
+            ("song_number", &self.song_number, &before.song_number),
         ];
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
@@ -593,6 +597,11 @@ impl Now {
         let new = self.solo != before.solo;
         new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
+}
+
+/// How far the recordings of a "Save as" are copied.
+pub fn saving_as(done: f64) -> Vec<u8> {
+    text(&json!({"is": "saving_as", "done": done}))
 }
 
 /// Where Play begins.
@@ -1580,6 +1589,13 @@ impl Answer {
             }
             SongsWent::CantOpen { wrong, why } => {
                 json!({"is": "refused", "ask": ask, "wrong": wrong, "why": why})
+            }
+            SongsWent::SavedAs { song, left_out } => {
+                let mut answer = json!({"is": "answer", "ask": ask, "song": song});
+                if !left_out.is_empty() {
+                    answer["left_out"] = left_out.clone().into();
+                }
+                answer
             }
             SongsWent::Exports(number) => {
                 json!({"is": "answer", "ask": ask, "export": number})
@@ -2733,6 +2749,14 @@ mod tests {
                 }),
             ),
             (
+                "dawai-song_number",
+                now(Now {
+                    song_number: 7.into(),
+                    ..Now::default()
+                }),
+            ),
+            ("dawai-saving_as", json(saving_as(0.4))),
+            (
                 "dawai-refused-rename",
                 json(Answer::songs(33, &not_renamed).text()),
             ),
@@ -3860,6 +3884,7 @@ mod tests {
             versions: Arc::default(),
             your_name: example["your_name"].clone(),
             song_in: example["song_in"].clone(),
+            song_number: example["song_number"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

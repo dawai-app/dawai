@@ -29,6 +29,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -36,8 +37,10 @@ use tools::{Because, Cant, Listed, No, Other, Songs, check_name, check_new_name}
 
 mod in_finder;
 mod renames;
+mod save_as;
 
 pub(crate) use in_finder::InFinder;
+pub(crate) use save_as::SavingAs;
 
 /// What a new song is called until the person says.
 const NEW: &str = "New song";
@@ -54,8 +57,8 @@ pub struct Shelf {
     /// None if dawai was given only one song.
     follows: Option<Follows>,
     known: Arc<Known>,
-    /// Which of those is open, by its place there.
-    open: usize,
+    /// Which of those is open, by its place there. The thread that saves it changes that in a "Save as".
+    open: Arc<AtomicUsize>,
     taken: Arc<Mutex<Taken>>,
     /// How many bytes the recordings of one song may take.
     memory: u64,
@@ -110,7 +113,7 @@ impl Shelf {
             songs,
             follows,
             known,
-            open,
+            open: Arc::new(AtomicUsize::new(open)),
             taken: Arc::new(Mutex::new(Taken { by: open, names })),
             memory,
             person: own.keeps(PERSON),
@@ -134,17 +137,22 @@ impl Shelf {
 
     /// The place of the open song. It's the same one whenever that's open, until dawai stops.
     pub(crate) fn open(&self) -> usize {
-        self.open
+        self.open.load(Ordering::SeqCst)
+    }
+
+    /// What the open song's own folder is called.
+    pub(crate) fn folder_name(&self) -> String {
+        folder_name(&self.known.at(self.open()))
     }
 
     /// What the folder is called that the open song is in.
     pub(crate) fn lies_in(&self) -> String {
-        self.known.lies_in(self.open)
+        self.known.lies_in(self.open())
     }
 
     /// What the song in this place is called in the list. `name`: what the open one calls itself now.
     pub(crate) fn called(&self, place: usize, name: &str) -> String {
-        self.known.called(place, self.open, name)
+        self.known.called(place, self.open(), name)
     }
 
     /// The names the open song can't have.
@@ -159,7 +167,7 @@ impl Shelf {
             songs: self.songs.clone(),
             follows: self.follows.clone(),
             known: self.known.clone(),
-            open: self.open,
+            open: self.open(),
             name: name.into(),
             taken: self.taken.clone(),
             memory: self.memory,
@@ -181,12 +189,13 @@ impl Shelf {
         name: &str,
         run: u64,
     ) -> impl FnOnce(bool) -> Closed + Send + use<> {
-        let before = self.open;
+        let before = self.open();
         self.known.closes(before, name);
         let was = self.known.place(before);
         let (was_at, at) = (self.known.at(before), open.at());
         let number = self.known.opens(At::Open(open.clone()), instead);
-        self.open = number;
+        // Whoever still hears of the song before keeps the one it had.
+        self.open = Arc::new(AtomicUsize::new(number));
         {
             // Until the disk has been looked at, which is right after the one before is closed.
             let mut taken = lock(&self.taken);
@@ -241,7 +250,7 @@ impl Shelf {
         let Some(places) = lock_by(&self.places, until) else {
             return;
         };
-        let Some(place) = self.known.place(self.open) else {
+        let Some(place) = self.known.place(self.open()) else {
             return;
         };
         let at = place.at();
@@ -254,7 +263,7 @@ impl Shelf {
         };
         // Nobody is left to tell why it couldn't. The next opening does.
         if let Ok(now) = follows.closed(&place, name) {
-            self.known.closed(self.open, Some(&now));
+            self.known.closed(self.open(), Some(&now));
             self.known.save();
         }
     }

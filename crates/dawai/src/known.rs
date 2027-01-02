@@ -310,6 +310,22 @@ impl Known {
         self.says(News::Moved(from));
     }
 
+    /// After a "Save as" the open song, this one, is another one in another folder, where its [`Place`] is now. This one is at `before`, still
+    /// open until it's closed. Gives the new one's place.
+    pub(crate) fn goes_over(&self, open: usize, before: &Place) -> Option<usize> {
+        let now = {
+            let here = &mut self.all().songs[open].at;
+            match std::mem::replace(here, At::Open(before.clone())) {
+                At::Open(now) => now,
+                closed => {
+                    *here = closed;
+                    return None;
+                }
+            }
+        };
+        Some(self.opens(At::Open(now), None))
+    }
+
     /// What the folder is called that this song is in.
     pub(crate) fn lies_in(&self, place: usize) -> String {
         self.all().songs[place].lies_in()
