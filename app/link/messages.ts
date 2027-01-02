@@ -825,10 +825,10 @@ export interface RacksNow { is: "racks"; racks: Racks }
  *  triggered or moved something in it. `control`: one of the two moved the other. */
 export type StaysBehind = "sidechain" | "control";
 export interface SavedWithout { is: StaysBehind; name: string }
-/** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
 /** What the folder is called that the open song is in, never where that is. None if it's kept nowhere. It's in `whole`, and comes by
  *  itself whenever it's different. */
 export interface SongInNow { is: "song_in"; song_in: string | null }
+/** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
 export interface YourNameNow { is: "your_name"; your_name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
