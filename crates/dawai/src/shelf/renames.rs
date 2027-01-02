@@ -93,7 +93,7 @@ impl There {
             }
             if Instant::now() >= until {
                 let name = folder_name(&at);
-                let said = format!("“{name}” is still being closed. Try it again in a moment.");
+                let said = format!("“{name}” is still being closed. Try again in a moment.");
                 return Err(No::Cant(Cant::because(Because::Failed, &said)));
             }
             thread::sleep(Duration::from_millis(5));
