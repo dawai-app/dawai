@@ -4,7 +4,7 @@
 # file begins or ends, which is where a fault is likeliest. A failure prints what to give this to run it
 # again. Half of the songs also get versions.
 # After a change to how songs are saved (crates/song/src/saving), run it with four different parts before the next
-# owner's copy.
+# owner's copy, and not only even ones or only odd ones: the last test makes versions in the odd ones alone.
 # For those 19 alone:
 #   for r in 4:2 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do SAVING_SEED=${r%:*} SAVING_SESSIONS=${r#*:} SAVING_EVERY=97 \
 #       SAVING_ENDS=1 cargo test --release -p song --test saving -- --ignored in_full; done
@@ -39,6 +39,7 @@ if [ -z "$given" ]; then
         echo "Note: quick songs from seed ${r%:*}, ${r#*:} of them: $(($(date +%s) - began)) s"
     done
 fi
-# And each step of the disk fails in turn, in a song without versions and in one with them.
-[ "$versions" = 1 ] || (export SAVING_VERSIONS=0; run all_of_it 1) || exit 1
-[ "$versions" = 0 ] || (export SAVING_VERSIONS=1; run all_of_it 1)
+# And each step of the disk fails in turn. That's long, so it's with versions in an odd part, and without in an even one.
+[ "$versions" = 2 ] && versions=$((part % 2))
+echo "Note: every step that fails: SAVING_VERSIONS=$versions"
+(export SAVING_VERSIONS="$versions"; run all_of_it 1)

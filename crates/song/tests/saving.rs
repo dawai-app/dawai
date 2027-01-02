@@ -253,8 +253,9 @@ impl Work {
                 Err(e) => assert!(tries < 8, "{e}"),
             }
         }
-        // Without the dice, so a song is the same with versions and without.
-        if self.makes_versions && handed % 3 == 0 {
+        // Without the dice, so a song is the same with versions and without. Three are enough: with more of them each opening
+        // takes longer, and nothing else happens.
+        if self.makes_versions && self.versions.len() < 3 && handed % 3 == 0 {
             self.makes_a_version(steps);
         }
     }
