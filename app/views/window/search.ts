@@ -15,7 +15,7 @@ export function useSearch(setSide: (side: keyof Sides, open: boolean) => void) {
   }, []);
   useEffect(() => {
     if (!finding) return;
-    const at = document.querySelector<HTMLElement>(".sounds input") ?? document.querySelector<HTMLElement>(".sounds [data-item]");
+    const at = document.querySelector<HTMLElement>(".sounds input") ?? document.querySelector<HTMLElement>(".sounds .list [data-item]");
     at?.focus({ focusVisible: true } as FocusOptions);
     if (at instanceof HTMLInputElement) at.select();
   }, [finding]);

@@ -32,7 +32,7 @@ const first = (more = "") => gallery.open(`view=Song&pretend&layout=first${more}
 test("first opened the browser is open and Agents is shut, and after that the window remembers", async () => {
   const { page, faults } = await first();
   await button(page, "Browser").waitFor();
-  await panel(page, "Browser").getByRole("list", { name: "Sounds" }).waitFor();
+  await panel(page, "Browser").getByRole("list", { name: "Devices" }).waitFor();
   assert.equal(await open(page), "Browser");
   assert.equal(await wide(page, "Browser"), 256);
   await clean(page);

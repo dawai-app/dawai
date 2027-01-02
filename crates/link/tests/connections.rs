@@ -4,7 +4,7 @@ use link::{
     App, Beside, BringsRack, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken,
     PickFor, TakesFile,
 };
-use link::{FoundSounds, Listed, WantsSounds};
+use link::{FoundRows, FoundSounds, Listed, WantsRows, WantsSounds};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::Write;
@@ -287,6 +287,9 @@ impl Browses for Nobodys {
         false
     }
     fn finds(&self, _: &WantsSounds) -> Option<FoundSounds> {
+        None
+    }
+    fn rows(&self, _: &WantsRows) -> Option<FoundRows> {
         None
     }
     fn shows(&self, _: u64, _: Vec<u64>) {}

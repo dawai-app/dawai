@@ -1090,7 +1090,7 @@ export type AboutFolder =
 // message here says where a folder is. Only for a dawai that has `folders` in `takes`.
 //
 // dawai answers with `folders`, and says it again whenever it's different, at most ten times a second. What's asked for is
-// answered in order with an `answer`, a `refused`, or `sounds`. Nothing is read before a person opens a folder or looks again.
+// answered in order with an `answer`, a `refused`, `sounds` or `rows`. Nothing is read before a person opens a folder or looks again.
 
 export interface HelloFolders { is: "hello"; version: number; secret: string; folders: true }
 /** What can be asked for here. `ask` is as on the first connection, with numbers of its own. */
@@ -1108,6 +1108,11 @@ export interface AsksOfFolders {
    *  folder it lies in. The answer has 200 at most. For the next ones, `from` is how many there are already. While a folder is
    *  being read for the first time, more only come at its end. */
   sounds: { folder?: number; for?: string; from?: number };
+  /** What's right in one folder, as it's shown: the folders in it first, by name, and then its own sounds. `folder` is the picked
+   *  one, and `in` one inside it, by its `inner`. Without `in` it's the picked one itself. The answer has 200 at most, and `from`
+   *  counts folders and sounds alike. While it's being read for the first time there's more each time, and `folders` says when.
+   *  A folder that isn't there now is `refused` with `why: "not_there"`. Only for a dawai that has `folder_rows` in `takes`. */
+  rows: { folder: number; in?: number; from?: number };
 }
 export type AskOfFolders = { [A in keyof AsksOfFolders]: { is: A; ask: number } & AsksOfFolders[A] }[keyof AsksOfFolders];
 /** The sounds whose rows are on the screen now, 200 at most, in place of the last ones. dawai looks up how long those are, and
@@ -1132,6 +1137,12 @@ export type PickedFolder = { folder: number; name: string; sounds?: number; link
 export type CantRead = "gone" | "not_allowed" | "only_online" | "not_answering" | "failed" | CantPick;
 /** `all`: how many there are. `not_read`: how many of the folders that were asked for weren't read since dawai started. */
 export interface SoundsFound { is: "sounds"; ask: number; sounds: SoundInFolder[]; all: number; not_read: number }
+/** The answer to `rows`. `all`: how many folders and sounds are right in that folder. */
+export interface RowsFound { is: "rows"; ask: number; rows: RowInFolder[]; all: number }
+export type RowInFolder = InnerFolder | SoundInFolder;
+/** A folder in a picked one. `inner`: its number, good as long as a sound's, and the same as `in.id` of the sounds in it. `sounds`:
+ *  how many there are in it and in all the folders below it. One without any isn't listed. */
+export interface InnerFolder { inner: number; name: string; sounds: number }
 /** `sound`: its number, good until dawai stops, also after the folder was looked at again. `folder`: the picked one. `in`: the
  *  folder in it where the sound lies, which has a heading of its own, and none if it's right in the picked one. `only_online`: it
  *  isn't on this Mac, and dawai doesn't fetch it. `length`: in seconds, once it's known. */
@@ -1142,6 +1153,7 @@ export interface LengthsNow { is: "lengths"; lengths: { sound: number; length: n
 export type OfFolders =
   | FoldersNow
   | SoundsFound
+  | RowsFound
   | LengthsNow
   | Answer
   | Refused
