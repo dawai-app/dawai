@@ -88,6 +88,7 @@ export interface Song {
   people: Here[];
   yourName?: string; // the name that goes with the person's songs: see `your_name`
   songIn?: string; // what the folder is called that this song is in
+  number?: number; // the song's, as the folders' rows have it
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -257,8 +258,6 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   freeName?: (at?: InFolder) => Promise<{ name: string; in: string } | { wrong: string } | undefined>;
   /** The songs that were open last, the newest first, but not this one. */
   recentSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
-  /** The other songs, by name, which stand under the last ones until Files shows songs (#2271). */
-  otherSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
   /** The Mac's own dialogs, only in the Mac app. */
   chooseSong?: () => Promise<Chosen<"song">>;
   chooseFolder?: () => Promise<Chosen<"folder">>;

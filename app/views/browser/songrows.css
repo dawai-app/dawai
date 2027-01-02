@@ -1,0 +1,14 @@
+/* The rows of songs in the folders: see songrows.tsx. In the tree they stand as a folder's row does, without its arrow. */
+.sounds li[id^="song-"] { user-select: none; } /* a press twice opens one, so it selects no words */
+.sounds .line[id^="song-"]:has([data-on]) .what .name { font-weight: var(--weight-strong); }
+/* One line: a long name is cut. */
+.sounds .line[id^="song-"] > .top { min-height: var(--size-small); }
+.sounds .line.flat[id^="song-"] > .top > .what { flex: 1; min-width: 0; flex-wrap: nowrap; contain: inline-size; }
+.sounds .line[id^="song-"] .what > .name { flex-shrink: 1; min-width: 4ch; }
+.sounds .line[id^="song-"] .what > .dim { flex: none; margin-left: auto; }
+.sounds .line[id^="song-"] .what > .renaming { flex: 1; }
+/* A search's row says where the song is, which gives way before the name does. */
+.sounds .found .line[id^="song-"] .what > .dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: auto; }
+/* Its menu's button stands on the row that has the keyboard, as a sample's do. */
+.sounds .line[id^="song-"]:not(:focus-within) > .top > .button { display: none; }
+@media (width < 1200px) { .sounds .line[id^="song-"] > .top > .button { display: none; } }
