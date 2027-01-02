@@ -1,6 +1,6 @@
 // The whole song, what moves on every frame, what a person can do, and how it’s going.
 import type { Message, Meter, Person } from "../../look/index.ts";
-import type { Exporting, Found, Racks, SongName } from "../../link/messages.ts";
+import type { Exporting, Found, InFolder, Racks, SongName, Version, VersionsNow, Why } from "../../link/messages.ts";
 import type { TimeMap } from "../../time/map.ts";
 import type { NoteActs } from "../notes.ts";
 import type { ClipActs, Put } from "../picked.ts";
@@ -14,7 +14,11 @@ import type { Here, Change, Event, Way, InSong, Player, Connection, Paged } from
 import type { Apart, LeftOut, Exports, Measurements, Measures } from "./master.ts";
 import type { Place } from "../graph/places.ts";
 
-export type { SongName };
+export type { InFolder, SongName, Version };
+/** The song's versions, newest first, and the one that's open now. */
+export type Versions = Pick<VersionsNow, "versions" | "on">;
+/** "Version 4", or the name it's been given. */
+export const versionName = (v: Pick<Version, "version" | "name">) => v.name ?? `Version ${v.version}`;
 
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
@@ -83,12 +87,15 @@ export interface Song {
   playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
   yourName?: string; // the name that goes with the person's songs: see `your_name`
+  songIn?: string; // what the folder is called that this song is in
+  number?: number; // the song's, as the folders' rows have it
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
   modules?: readonly Module[]; // and the nodes that can be added by hand, in the order dawai lists them
   recordings?: readonly Sample[]; // in the order they came in
   savedRacks?: Racks; // those saved for every song, from a dawai that saves them
+  versions?: Versions; // from a dawai that has them
   exports?: readonly Exporting[]; // only from a dawai that can export for a window
   measuring?: Measurements; // the same, for measuring
   limiter?: { box: string; push: string }; // the one on Master that dawai would turn up, and its Push
@@ -131,7 +138,13 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 };
 
 /** Why the song that was open still is. `field`: it's the new name that's wrong. */
-export interface NotOpened { wrong: string; field?: boolean }
+export interface NotOpened { wrong: string; field?: boolean; why?: Why }
+/** A song to open: one by its name in the songs folder, or by its number. `instead`, for "Find it…": it takes that one's place. */
+export type WhichSong = string | { song: number; instead?: number };
+/** One of the songs that were open last. `in`: what the folder is called that it's in. Without a number it's opened by name. */
+export interface RecentSong { name: string; song?: number; in?: string }
+/** What the Mac's own dialog came to: what was chosen, why it isn't taken, or nothing if nothing was. */
+export type Chosen<K extends "song" | "folder"> = ({ name: string } & Record<K, number>) | { wrong: string } | undefined;
 
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
@@ -238,8 +251,18 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
   songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
   /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
-  openSong?: (name: string) => Promise<NotOpened | undefined>;
-  newSong?: (name: string) => Promise<NotOpened | undefined>;
+  openSong?: (which: WhichSong) => Promise<NotOpened | undefined>;
+  /** `at`: the folder for it, without which it's the one used last. */
+  newSong?: (name: string, at?: InFolder) => Promise<NotOpened | undefined>;
+  /** A free name for the new song, in the folder used last or in `at`, and what that folder is called, empty if that isn't known. */
+  freeName?: (at?: InFolder) => Promise<{ name: string; in: string } | { wrong: string } | undefined>;
+  /** The songs that were open last, the newest first, but not this one. */
+  recentSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
+  /** The other songs, by name, which stand under the last ones until Files shows songs (#2271). */
+  otherSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
+  /** The Mac's own dialogs, only in the Mac app. */
+  chooseSong?: () => Promise<Chosen<"song">>;
+  chooseFolder?: () => Promise<Chosen<"folder">>;
   /** A copy of this song under another name, which opens. Without it the panel offers none. */
   copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
@@ -248,6 +271,12 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   renameSong?: (name: string) => Promise<NotOpened | undefined>;
   /** The panel had closed when the refusal came. */
   notRenamed?: (why: NotOpened) => void;
+  /** Makes a version of the song as it is now, and says what came of it. Without it the panel offers no versions. */
+  newVersion?: () => void;
+  /** Gives back why it wasn't renamed, if it wasn't. */
+  nameVersion?: (version: number, name: string) => Promise<string | undefined>;
+  /** Puts what's in it into the song. Gives back why it wasn't opened, if it wasn't. */
+  openVersion?: (version: number) => Promise<string | undefined>;
   /** Changes the name that goes with the person's songs: see `your_name`. Gives back the words for under the field if it
    *  wasn't changed. */
   yourName?: (name: string) => Promise<string | void>;

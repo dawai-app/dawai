@@ -1,9 +1,10 @@
-// The folders of sounds that a person picked: the list, what's in them, and adding one of those sounds to the song. It has a
+// The folders that a person picked, and the songs folder: the list, what's in them, adding one of their sounds to the song,
+// and renaming a song that's closed. It has a
 // connection of its own, see the end of messages.ts, and it outlives the browser and the song, as the connection does.
 import { curly, reason } from "./act.ts";
 import type { Brought } from "./bring.ts";
 import type { Clock, Dawai, Line } from "./dawai.ts";
-import { VERSION, type AskOfFolders, type AsksOfFolders, type HelloFolders, type OfFolders, type PickedFolder, type RowInFolder, type SoundInFolder } from "./messages.ts";
+import { VERSION, type AskOfFolders, type AsksOfFolders, type HelloFolders, type OfFolders, type PickedFolder, type RowInFolder, type SongInFolder, type SoundInFolder } from "./messages.ts";
 import { fromKey, keyOf } from "./folder-keys.ts";
 import type { FolderRows, FromAFolder, FoldersActs, FoldersState, FoldersWant, FromFolder, Picking } from "../views/model.ts";
 
@@ -14,7 +15,7 @@ const PAGE = 200;
 const AGAIN = [300, 2000];
 const TOLD = "dawai.folders.told";
 
-type Reply = Extract<OfFolders, { is: "answer" | "sounds" | "rows" | "refused" }>;
+type Reply = Extract<OfFolders, { is: "answer" | "sounds" | "songs_found" | "rows" | "refused" }>;
 /** A folder that's open in the list, as far as it has been asked for. `at`: by page, how new it was when it was asked. */
 type Node = FolderRows & { at: readonly number[] };
 
@@ -91,7 +92,7 @@ export class Folders {
       this.#clock.later(() => { if (this.#uses && !this.#line) this.#open(); }, 1000);
     };
     const line = this.#dawai.folders({
-      opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, folders: true } satisfies HelloFolders)),
+      opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, folders: true, ...(this.#dawai.known().takes.has("songs_in_folders") && { songs: true as const }) } satisfies HelloFolders)),
       heard: (text) => { if (!over && this.#line === line) this.#hear(JSON.parse(text) as OfFolders); },
       closed,
     });
@@ -100,9 +101,9 @@ export class Folders {
 
   #hear(m: OfFolders) {
     switch (m.is) {
-      case "folders": return this.#folders(m.folders, m.wrong, m.fix);
+      case "folders": return this.#folders(m.folders, m.named, m.wrong, m.fix);
       case "lengths": return this.#tell({ lengths: this.#lengths(m.lengths.map((l) => [l.sound, l.length])) });
-      case "answer": case "sounds": case "rows": case "refused": {
+      case "answer": case "sounds": case "songs_found": case "rows": case "refused": {
         const done = this.#pending.get(m.ask);
         this.#pending.delete(m.ask);
         return done?.(m);
@@ -117,12 +118,16 @@ export class Folders {
     return new Map([...this.#state.lengths, ...more]);
   }
 
-  #folders(list: PickedFolder[], wrong?: string, fix?: string) {
+  /** Goes up whenever a song may have got another name. */
+  #named: number | undefined;
+
+  #folders(list: PickedFolder[], named?: number, wrong?: string, fix?: string) {
     const first = !this.#ready, had = this.#state.list ?? [];
     this.#ready = true;
     const read = list.some((f) => f.how === "read" && had.find((h) => h.folder === f.folder)?.how !== "read");
-    const marks = (all: readonly PickedFolder[]) => all.map((f) => `${f.folder} ${f.how} ${f.sounds} ${"so_far" in f ? f.so_far : ""}`).join();
-    if (first || marks(list) !== marks(had)) { this.#stale = true; this.#news++; }
+    const marks = (all: readonly PickedFolder[]) => all.map((f) => `${f.folder} ${f.how} ${f.sounds} ${f.songs} ${"so_far" in f ? f.so_far : ""}`).join();
+    if (first || named !== this.#named || marks(list) !== marks(had)) { this.#stale = true; this.#news++; }
+    this.#named = named;
     this.#tell({ list, wrong, fix });
     if (read) this.#resend();
     this.#readOpen();
@@ -193,9 +198,19 @@ export class Folders {
       sounds.push(...got.sounds);
       for (const s of got.sounds) if (s.length !== undefined) lengths.push([s.sound, s.length]);
     } while (whole && sounds.length < Math.min(this.#limit, all));
+    // The songs come in one answer, the first 200 of them.
+    let songs: readonly SongInFolder[] = whole ? [] : had.songs, allSongs = whole ? 0 : had.allSongs;
+    if (!whole) notRead = had.notRead;
+    else if (ok && this.#dawai.known().takes.has("songs_in_folders")) {
+      const got = await this.#ask("find_songs", { for: text });
+      if (got?.is === "songs_found") {
+        ({ songs, all: allSongs } = got);
+        notRead = Math.max(notRead, got.not_read);
+      } else ok = false;
+    }
     this.#asking = false;
     // Those of the search before stay until this one is answered.
-    if (ok && this.#want?.for !== undefined) this.#tell({ found: { for: text, sounds, all, notRead }, lengths: this.#lengths(lengths) });
+    if (ok && this.#want?.for !== undefined) this.#tell({ found: { for: text, sounds, all, songs, allSongs, notRead }, lengths: this.#lengths(lengths) });
     if (ok) this.#pump();
   }
 
@@ -286,6 +301,15 @@ export class Folders {
     void this.#read(folder, "open_folder");
   };
   lookAgain = (folder: number) => void this.#read(folder, "look_again");
+  /** Gives a closed song another name. It gives back why it couldn't, if it couldn't. */
+  renameSong = async (song: number, name: string): Promise<string | void> => {
+    const got = await this.#ask("rename_song", { song, name });
+    if (!got) return "The connection to dawai broke, so that may not have happened.";
+    if (got.is === "refused") return curly(reason(got));
+    this.#stale = true;
+    this.#news++;
+    this.#pump();
+  };
   /** "Read them": those that weren't since dawai started. */
   readAll = () => { for (const f of this.#state.list ?? []) if (f.how === "not_read") void this.#read(f.folder, "open_folder"); };
   remove = async (folder: number) => {
@@ -302,12 +326,13 @@ export class Folders {
 
   pick = async () => {
     if (!this.#world.pick || this.#state.picking) return;
-    const had = this.#state.list?.length;
+    // The songs folder is in the list without anybody having picked it.
+    const had = this.#state.list?.filter((f) => !f.own).length;
     this.#tell({ picking: true, unpicked: undefined });
     const got = await this.#world.pick().catch((): Picking => ({ wrong: "dawai couldn't open the Mac's dialog", fix: "Try again" }));
     this.#tell({ picking: false, unpicked: got.wrong ? reason({ wrong: got.wrong, fix: got.fix }) : undefined });
     if (got.folder === undefined || had !== 0 || stored()) return;
-    this.#world.say("first folder", "dawai only reads your folders. It never changes what’s in them.");
+    this.#world.say("first folder", "dawai only changes its own songs there.");
   };
   unpickedClosed = () => this.#tell({ unpicked: undefined });
   refusedClosed = () => this.#tell({ refused: undefined });
@@ -359,8 +384,8 @@ export class Folders {
   }
 
   acts(): FoldersActs {
-    const { canPick, use, show, more, screen, open, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close } = this;
-    return { canPick, use, show, more, screen, open, lookAgain, readAll, remove, pick, unpickedClosed, refusedClosed, add, close };
+    const { canPick, use, show, more, screen, open, lookAgain, readAll, remove, renameSong, pick, unpickedClosed, refusedClosed, add, close } = this;
+    return { canPick, use, show, more, screen, open, lookAgain, readAll, remove, renameSong, pick, unpickedClosed, refusedClosed, add, close };
   }
 }
 

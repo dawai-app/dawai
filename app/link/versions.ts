@@ -1,0 +1,43 @@
+// A song's versions: Cmd S and "New version" make one the same way and say the same, and what opening one says.
+import { versionName, type Said } from "../views/model.ts";
+import { curly, reason } from "./act.ts";
+import type { Dawai, Outcome } from "./dawai.ts";
+
+const NO_ANSWER = "dawai didn’t answer, so this window can’t tell whether the version was made.";
+/** The one on its way, for each window, and whether it's been asked again since. */
+const asking = new WeakMap<Dawai, { again: boolean }>();
+
+/** What a version is called in a sentence. Only a given name has quotes. */
+const called = (dawai: Dawai, version: number) => {
+  const name = dawai.known().versions?.versions.find((v) => v.version === version)?.name;
+  return name === undefined ? `Version ${version}` : `“${name}”`;
+};
+
+/** Makes a version of the song as it is now, and says what came of it. Asked again meanwhile, it asks once more after,
+ *  for what's changed since. `failing`: the song can't be saved, and that's shown instead of the notice here. */
+export async function makeVersion(dawai: Dawai, say: (m: Said) => void, unsay: ((id: string) => void) | undefined, failing?: () => void) {
+  const was = asking.get(dawai);
+  if (was) return void (was.again = true);
+  const mine = { again: false }, { songs } = dawai;
+  asking.set(dawai, mine);
+  let what: Outcome, made: number | undefined;
+  do {
+    mine.again = false;
+    what = await dawai.ask("new_version", {});
+    if (what.is === "done" && !what.same) made = what.version;
+  } while (mine.again && what.is !== "gone" && dawai.songs === songs);
+  asking.delete(dawai);
+  if (what.is === "gone" || dawai.songs !== songs) return; // dawai has stopped, or another song is open, and that's said
+  if (what.is === "done") {
+    unsay?.("not saved");
+    say({ id: "save", text: made !== undefined ? `Made ${called(dawai, made)}.` : `Nothing has changed since ${called(dawai, what.version!)}.` });
+  } else if (what.is !== "refused") say({ id: "save", text: NO_ANSWER, stays: true });
+  else if (failing && dawai.known().saving?.saving === "failing") failing();
+  else say({ id: "save", text: `No version was made. ${reason(what.why)}`, stays: true });
+}
+
+/** Why a request about a version didn't happen, or nothing if it did. */
+export const notDone = (o: Outcome) => (o.is === "refused" ? curly(reason(o.why)) : o.is === "unknown" || o.is === "not made" ? "The connection to dawai broke, so that may not have happened." : undefined);
+
+/** What's said after one has been opened that left work behind, which was made the version `made` first. */
+export const opened = (dawai: Dawai, name: string, made: number) => `Opened “${name}”. Your latest work is “${versionName(dawai.known().versions?.versions.find((v) => v.version === made) ?? { version: made })}”.`;

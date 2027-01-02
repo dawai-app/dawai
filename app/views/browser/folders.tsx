@@ -1,5 +1,5 @@
-// The browser's folders: the folders of sounds that a person picked and what each one says. A sound's row is a row like any
-// other, see sounds.tsx, and what stands where in the list is in tree.tsx.
+// The browser's folders: those that a person picked, with the songs folder, and what each one says. A sound's row is a row
+// like any other, see sounds.tsx, a song's is in songrows.tsx, and what stands where in the list is in tree.tsx.
 import { useEffect, type RefObject } from "react";
 import { Button, Refusal } from "../../look/index.ts";
 import type { PickedFolder } from "../../link/messages.ts";
@@ -7,6 +7,9 @@ import type { FoldersHere } from "../model.ts";
 import { Fold } from "./fold.tsx";
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/** What a folded folder says it holds: its songs if it has any, and else its sounds. */
+export const holds = (f: { sounds?: number; songs?: number }) => (f.songs ? counted(f.songs, "song") : counted(f.sounds!, "sound"));
 
 /** What a folder says under its name, and whether "Look again" stands with it. Nothing is broken, so nothing is red. */
 export function folderSays(f: PickedFolder): { words?: string; again?: boolean } {
@@ -17,7 +20,7 @@ export function folderSays(f: PickedFolder): { words?: string; again?: boolean }
     case "others_hang": return { words: "Waiting. Another disk isn’t answering." };
     case "not_answering": return { words: "This disk isn’t answering.", again: true };
     case "not_read": return {};
-    case "read": return f.sounds === 0 ? { words: "No sounds in here." } : {};
+    case "read": return f.sounds === 0 && !f.songs ? { words: f.songs === 0 ? "No songs or sounds in here." : "No sounds in here." } : {};
     case "cant": break;
   }
   switch (f.why) {
@@ -46,7 +49,7 @@ export function listSays(folders: FoldersHere) {
 export function PickedRow({ folders, folder: f, open, onFold }: { folders: FoldersHere; folder: PickedFolder; open: boolean; onFold: (open: boolean) => void }) {
   const { words, again } = folderSays(f), known = f.sounds !== undefined && f.how !== "not_read" && f.how !== "reading";
   return (
-    <Fold id={`folder-btn-${f.folder}`} rowId={`folder-${f.folder}`} kind="tree picked" name={f.name} icon="folder" open={open} onFold={onFold} holds={known ? counted(f.sounds!, "sound") : undefined}>
+    <Fold id={`folder-btn-${f.folder}`} rowId={`folder-${f.folder}`} kind="tree picked" name={f.name} icon="folder" open={open} onFold={onFold} holds={known ? holds(f) : undefined}>
       {words && <span className="state dim" role="status">{words}</span>}
       {again && <Button small kind="quiet" label={`Look again in ${f.name}`} onPress={() => folders.lookAgain(f.folder)}>Look again</Button>}
       {folders.refused?.folder === f.folder && <Refusal text={folders.refused.text} onClose={folders.refusedClosed} />}

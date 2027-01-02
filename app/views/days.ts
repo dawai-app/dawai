@@ -28,3 +28,17 @@ export function byDay<L extends { date?: number }>(lines: readonly L[], now = ne
     return { day: { key: `day ${day.getTime()}`, name: nameOf(day, today) }, line };
   });
 }
+
+/** "Today", "Yesterday", "27 Dec", and with the year if it's another one. */
+export function dayMade(at: number, now = new Date()) {
+  const made = new Date(at), day = dayOf(made), today = dayOf(now);
+  if (day.getTime() === today.getTime()) return "Today";
+  if (day.getTime() === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()) return "Yesterday";
+  return `${made.getDate()} ${made.toLocaleDateString("en-GB", { month: "short" })}${made.getFullYear() === now.getFullYear() ? "" : ` ${made.getFullYear()}`}`;
+}
+
+/** "Today 14:05", "Yesterday 21:16", "27 Dec 18:30", and with the year if it's another one. */
+export function whenMade(at: number, now = new Date()) {
+  const made = new Date(at);
+  return `${dayMade(at, now)} ${String(made.getHours()).padStart(2, "0")}:${String(made.getMinutes()).padStart(2, "0")}`;
+}

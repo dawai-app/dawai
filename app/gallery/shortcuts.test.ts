@@ -25,7 +25,7 @@ test("\"?\" opens it and shuts it again, so do Escape and Close, and only Space 
 
   for (const key of ["3", "m", "l", "Meta+z", "Meta+t", "Meta+o"]) await page.keyboard.press(key);
   assert.equal(await songs.getAttribute("aria-selected"), "true");
-  assert.equal(await page.getByRole("dialog", { name: "Songs" }).count(), 0);
+  assert.equal(await page.getByRole("dialog", { name: "Song", exact: true }).count(), 0);
   await page.keyboard.press("Space");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "play"));
   assert.deepEqual(await asked(page), ["play"]);
