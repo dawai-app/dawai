@@ -100,13 +100,13 @@ class Check(unittest.TestCase):
 
     def test_the_parts_are_every_step_once_and_the_screens_in_halves(self):
         # A step nobody has heard of is in one of them, and each builds only what its own steps need.
-        for name in ("quick/one", "full/look", "full/new"):
+        for name in ("quick/one", "quick/rust-test", "full/look", "full/new"):
             self.step(name, "#!/bin/sh\nexit 0\n")
             self.step(f"build/{name}", "#!/bin/sh\nexit 0\n")
         self.step("full/look", '#!/bin/sh\necho "Note: half ${SCREENS_HALF:-both}"\n')
         self.env["SCREENS_HALF"] = "1"  # left over from somewhere: only the part counts
         ran = {}
-        for part, half in ((None, "both"), ("rest", None), ("screens-1", "1"), ("screens-2", "2")):
+        for part, half in ((None, "both"), ("rest", None), ("rust-tests", None), ("screens-1", "1"), ("screens-2", "2")):
             code, said = self.check(*(["--part", part] if part else []))
             self.assertEqual(code, 0, said)
             ran[part] = re.findall(r"^passed .* s  (checks/\S+?),?(?: a first build)?$", said, re.M)
@@ -114,11 +114,12 @@ class Check(unittest.TestCase):
             self.assertEqual(re.findall(r"Note: half (\S+)", said), [half] if half else [])
         self.assertEqual(ran["screens-1"], ["checks/build/full/look", "checks/full/look"])
         self.assertEqual(ran["screens-2"], ran["screens-1"])
-        self.assertEqual(len(ran[None]), 7)
-        self.assertEqual(sorted(ran["rest"] + ran["screens-1"]), sorted(ran[None]))
+        self.assertEqual(ran["rust-tests"], ["checks/build/quick/rust-test", "checks/quick/rust-test"])
+        self.assertEqual(len(ran[None]), 9)
+        self.assertEqual(sorted(ran["rest"] + ran["rust-tests"] + ran["screens-1"]), sorted(ran[None]))
 
     def test_a_part_with_nothing_in_it_or_that_nobody_knows_fails(self):
-        for part, why in (("screens-1", "nothing was checked"), ("screens-2", "nothing was checked"), ("screens", "invalid choice"), ("sounds", "invalid choice"), ("", "invalid choice")):
+        for part, why in (("screens-1", "nothing was checked"), ("screens-2", "nothing was checked"), ("rust-tests", "nothing was checked"), ("screens", "invalid choice"), ("sounds", "invalid choice"), ("", "invalid choice")):
             code, said = self.check("--part", part)
             self.assertNotEqual(code, 0, said)
             self.assertIn(why, said)
@@ -128,9 +129,10 @@ class Check(unittest.TestCase):
 
     def test_each_part_has_a_limit_of_its_own_on_github(self):
         limits = {k: {"seconds": 1, "reason": "test"} for k in ("quick", "full", "deep", "build")}
-        (self.work / "checks/limits.json").write_text(json.dumps(limits | {"on GitHub": {"full rest": {"seconds": 4, "reason": "test"}, "full screens": {"seconds": 3, "reason": "test"}}}))
-        self.pretend(full__look=(2, 2), full__fine=(3.5, 3.5))
+        (self.work / "checks/limits.json").write_text(json.dumps(limits | {"on GitHub": {"full rest": {"seconds": 4, "reason": "test"}, "full rust-tests": {"seconds": 2, "reason": "test"}, "full screens": {"seconds": 3, "reason": "test"}}}))
+        self.pretend(full__look=(2, 2), full__fine=(3.5, 3.5), **{"quick/rust-test": (1.5, 1.5)})
         self.env["GITHUB_ACTIONS"] = "true"
+        self.assertIn("counts 1.5 s of 2 s", self.check("--part", "rust-tests")[1])
         for half in ("screens-1", "screens-2"):
             self.assertIn("counts 2.0 s of 3 s", self.check("--part", half)[1])
         self.assertIn("counts 3.5 s of 4 s", self.check("--part", "rest")[1])
