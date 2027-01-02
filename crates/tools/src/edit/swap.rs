@@ -670,12 +670,9 @@ fn plays_none(song: &Records, track: Id, rows: &Rows) -> bool {
         let mut boxes = std::iter::successors(owner(&source), owner)
             .take_while(|holder| holder.kind() == Kind::Node);
         boxes.all(|holder| {
-            let end = |field, open| {
-                let set = song.value(holder, field);
-                set.and_then(|set| set.number()).unwrap_or(open)
-            };
-            let pitch = pitch as f64;
-            end("set.lowest", 0.0) <= pitch && pitch <= end("set.highest", 127.0)
+            let end = |field| song.value(holder, field).and_then(|set| set.whole());
+            end("set.lowest").is_none_or(|lowest| lowest <= pitch)
+                && end("set.highest").is_none_or(|highest| pitch <= highest)
         })
     };
     let sources = song::heard_sources(song, track);
