@@ -2495,8 +2495,50 @@ fn with_everything_on_a_new_one_is_no_louder_than_the_old_one() {
                 let louder = louder_with(&mut open, track, id, (0, 4));
                 println!("{id} for {old} at {cutoff} Hz, {name}: {louder:+.1} LU");
                 assert!(louder <= 1.0, "{id} for {old}, {name}: {louder} LU louder");
-                assert!(louder > -20.0, "{id} for {old}, {name}: it's hardly heard");
+                // What doesn't open the Gate stays silent, rather than being suddenly loud.
+                let is_heard = louder > -20.0 || name == "gate";
+                assert!(is_heard, "{id} for {old}, {name}: it's hardly heard");
             }
         }
+    }
+}
+
+/// What could lift the old one's level, and doesn't as things are, isn't heard. So it doesn't count (#2248).
+#[test]
+fn what_keeps_the_old_one_quiet_right_now_counts() {
+    for (case, level, lift) in [("a macro at 0", -60.0, 20.0), ("a curve", -3.5, 50.0)] {
+        let mut open = empty();
+        let (track, node) = added_by_hand(&mut open, "pluck");
+        plays_on(&mut open, track, 60);
+        let around = the(&open, track, "notes");
+        does(&mut open, |draft| {
+            draft.step(Step::set(node, "set.level", level)).unwrap();
+            let envelope = ("envelope", Where::In(around), &[("sustain", 100.0)][..]);
+            moved_by(draft, envelope, (node, "level"), lift);
+            if case == "a macro at 0" {
+                let knob = ("macro", Where::In(track), &[("value", 0.0)][..]);
+                moved_by(draft, knob, (node, "level"), 50.0);
+                return;
+            }
+            let of = song::CurveOf {
+                node,
+                setting: "level".into(),
+                clip: None,
+            };
+            let points = vec![song::Timed {
+                at: Ticks(0),
+                value: (-60.0).into(),
+                line: false,
+            }];
+            let put = song::PutPoints {
+                of,
+                points,
+                jump: false,
+            };
+            draft.put_points(put).unwrap().unwrap();
+        });
+        let louder = louder_with(&mut open, track, "saw", (0, 4));
+        println!("saw for a pluck with {case}: {louder:+.1} LU");
+        assert!((-6.0..=1.0).contains(&louder), "{case}: {louder} LU louder");
     }
 }

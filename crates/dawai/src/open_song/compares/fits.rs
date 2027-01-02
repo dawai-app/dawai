@@ -136,7 +136,11 @@ impl Both {
             true => self.hears(old.song.clone(), old.what.clone())?,
             false => was,
         };
-        let mut first = Some(first.recv().ok()??.loud);
+        let Some(first) = first.recv().ok()? else {
+            // Such as where its peaks don't open a Gate that the old one's did. Up it could be suddenly loud, so it stays.
+            return self.tells.goes_on().then_some(by);
+        };
+        let mut first = Some(first.loud);
         let took = began.elapsed();
         let has_time = || Instant::now() + took * 2 < self.tells.until();
         let lower = finds(was.loud - less, None, has_time, |lower| {
