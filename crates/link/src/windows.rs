@@ -98,6 +98,7 @@ const TAKES: &[&str] = &[
     "cancel_measure",
     "file",
     "folder_rows",
+    "songs_in_folders",
     "folders",
     "change_racks",
     "chosen",

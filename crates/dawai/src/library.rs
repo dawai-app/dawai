@@ -1,6 +1,7 @@
-//! Reads the folders of sounds a person picked in their Mac's dialog. **It only reads there.** It lists a folder, looks at what's
-//! in it, and opens a file to read. There's nothing here that writes, and no path comes out of here: not in what it gives,
-//! nor in an error, nor in the log. `plan/drafts/window-f/folders.md` says why.
+//! Reads the folders a person picked in their Mac's dialog, for the sounds and songs in them. **It only reads there.** It lists a
+//! folder, looks at what's in it, and opens a sound to read. There's nothing here that writes, and no path comes out of here: not in
+//! what it gives, nor in an error, nor in the log. Only where a song is goes to `known.rs`, which gives it its number. A song is
+//! known by its folder's name alone, and nothing in it is looked at. `plan/drafts/window-f/folders.md` says why.
 //!
 //! - Every reading has a thread of its own, set by [`mac::only_reads`] before it touches the disk: then macOS fetches nothing
 //!   that's only online, and leaves the time a file was last read. If macOS refuses that, nothing is read.
@@ -9,6 +10,7 @@
 //! - Links aren't followed, so nothing goes round and nothing leads out of the folder.
 //! - A folder here is made from one that was picked to look through, and from nothing else.
 use crate::picked::{Cant, ToBrowse};
+use crate::songs::ENDS;
 use link::CantPick;
 use mac::{OnlyReads, Refused};
 use song::folders::{self, NotOpened};
@@ -28,6 +30,8 @@ pub mod order;
 
 /// The most sounds that are listed of one picked folder.
 pub const MOST_SOUNDS: usize = 50_000;
+/// And the most songs.
+pub const MOST_SONGS: usize = 10_000;
 /// How many folders inside each other are looked through, below the picked one.
 pub const DEEPEST: usize = 20;
 /// The most threads there are, so also the most that a disk can hold up.
@@ -135,8 +139,27 @@ impl Sound {
     }
 }
 
+/// The folder of a song that was found. Only its name was looked at, and it may be damaged.
+pub struct FoundSong {
+    name: OsString,
+    folder: Arc<Within>,
+}
+
+impl FoundSong {
+    pub fn folder(&self) -> &Arc<Within> {
+        &self.folder
+    }
+
+    /// Only for [`Known`](crate::known::Known), which never tells anybody.
+    pub(crate) fn at(&self) -> PathBuf {
+        self.folder.at().join(&self.name)
+    }
+}
+
 /// What comes while a folder is read.
 pub enum News {
+    /// More songs, all right in one folder. They come before its sounds.
+    Songs(Vec<FoundSong>),
     /// More sounds. The picked folder's own come first, and then folder by folder: each has its own sounds by name, and then the
     /// folders in it. Names go in the order Finder has them.
     Sounds(Vec<Sound>),
@@ -152,9 +175,10 @@ pub enum News {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Whole {
     pub sounds: usize,
+    pub songs: usize,
     /// Links that were left out, whatever they lead to.
     pub links: usize,
-    /// There are more than [`MOST_SOUNDS`], and the rest wasn't looked at.
+    /// There are more than [`MOST_SOUNDS`] or [`MOST_SONGS`], and the rest wasn't looked at.
     pub only_the_first: bool,
     /// Folders that weren't looked in, because they're more than [`DEEPEST`] deep.
     pub too_deep: usize,
@@ -900,7 +924,7 @@ impl Here<'_> {
             return Err(Fault::new(Step::Looks, Why::Gone));
         }
         // All names first, so they can be put in order.
-        let (mut sounds, mut folders) = (vec![], vec![]);
+        let (mut songs, mut sounds, mut folders) = (vec![], vec![], vec![]);
         let mut are_too_many = false;
         while let Some(one) = self.does(Step::Lists, |_| list.next()) {
             if !self.life.is_wanted() {
@@ -913,6 +937,10 @@ impl Here<'_> {
             match is {
                 What::Link => found.whole.links += 1,
                 What::File if ends_in(&name, SOUNDS) => sounds.push(name),
+                // As it's written for every song, or it couldn't get another name later.
+                What::Folder if Path::new(&name).extension().is_some_and(|ends| ends == ENDS) => {
+                    songs.push(name);
+                }
                 What::Folder if !ends_in(&name, ONE_THING) => folders.push(name),
                 _ => {}
             }
@@ -922,6 +950,12 @@ impl Here<'_> {
                 sounds.truncate(MOST_SOUNDS);
                 are_too_many = true;
             }
+            if songs.len() > 2 * MOST_SONGS {
+                break;
+            }
+        }
+        if !self.finds_songs(folder, songs, found) {
+            return Ok(());
         }
         order::sort(&mut sounds);
         for name in sounds {
@@ -954,6 +988,37 @@ impl Here<'_> {
         }
         found.next.extend(inside.into_iter().rev());
         Ok(())
+    }
+
+    /// Hands over the songs right in this folder. Whether to go on after that.
+    fn finds_songs(&self, folder: &Arc<Within>, names: Vec<OsString>, found: &mut Found) -> bool {
+        let mut songs = vec![];
+        for name in names {
+            if !self.life.is_wanted() {
+                return false;
+            }
+            match self.looks(&folder.at().join(&name)) {
+                Ok(look) if look.is_hidden || look.is != What::Folder => {}
+                Ok(_) if found.whole.songs == MOST_SONGS => {
+                    found.whole.only_the_first = true;
+                    break;
+                }
+                Ok(_) => {
+                    found.whole.songs += 1;
+                    songs.push(FoundSong {
+                        name,
+                        folder: folder.clone(),
+                    });
+                }
+                // It went meanwhile.
+                Err(fault) if fault.why == Why::Gone => {}
+                Err(fault) => found.faults.add(fault),
+            }
+        }
+        if !songs.is_empty() {
+            (found.tells)(News::Songs(songs));
+        }
+        !found.whole.only_the_first
     }
 
     fn finds_sound(&self, folder: &Arc<Within>, name: OsString, found: &mut Found) {

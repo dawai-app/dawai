@@ -73,6 +73,7 @@ fn all_of(news: &Receiver<News>) -> Came {
     let mut came = Came::default();
     loop {
         match news.recv_timeout(LONG) {
+            Ok(News::Songs(_)) => {}
             Ok(News::Sounds(sounds)) => {
                 came.pieces += 1;
                 came.sounds.extend(sounds);

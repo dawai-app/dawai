@@ -30,6 +30,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tools::{Because, Cant, Listed, No, Other, Songs, check_name, check_new_name};
 
+mod renames;
+
 /// What a new song is called until the person says.
 const NEW: &str = "New song";
 
@@ -328,6 +330,19 @@ fn because(because: saving::Because) -> Because {
     }
 }
 
+/// Neither the song's folder nor one that it's in has gone or become a link since. That would lead to what nobody picked.
+fn is_no_link(at: &Path) -> Result<(), Cant> {
+    for folder in at.ancestors() {
+        match fs::symlink_metadata(folder) {
+            Ok(there) if !there.is_symlink() => {}
+            // What comes next says what's wrong.
+            Err(e) if !is_nowhere(&e) => break,
+            _ => return Err(not_there(&folder_name(at))),
+        }
+    }
+    Ok(())
+}
+
 /// The same words for a song and for a folder.
 fn not_there(name: &str) -> Cant {
     let said = format!(
@@ -460,15 +475,7 @@ impl There {
     /// Opens the song with this number. `instead`: the number of one, see [`Ready`].
     pub(crate) fn opens_number(&self, number: u64, instead: Option<u64>) -> Result<Other, No> {
         let at = self.numbered(number)?;
-        for folder in at.ancestors() {
-            match fs::symlink_metadata(folder) {
-                Ok(there) if !there.is_symlink() => {}
-                // Opening it says what's wrong.
-                Err(e) if !is_nowhere(&e) => break,
-                // A link that has come since leads to what nobody picked.
-                _ => return Err(No::Cant(not_there(&folder_name(&at)))),
-            }
-        }
+        is_no_link(&at).map_err(No::Cant)?;
         let instead = instead.and_then(|number| self.known.song(number));
         let instead = instead.map(|(place, _)| place);
         self.opens_at(&at, instead).map_err(No::Cant)
@@ -514,7 +521,11 @@ impl There {
             Some(InFolder::SaveIn(number)) => Some(self.known.folder(number).ok_or_else(unknown)?),
             Some(InFolder::InFiles { folder, inner }) => {
                 let folder = browser.and_then(|browser| browser.for_songs(folder, inner));
-                Some(KeepsIn::Chosen(Arc::new(folder.ok_or_else(unknown)?)))
+                let folder = folder.ok_or_else(unknown)?;
+                Some(match &self.songs {
+                    Some(songs) if songs == folder.path() => KeepsIn::Songs(songs.clone()),
+                    _ => KeepsIn::Chosen(Arc::new(folder)),
+                })
             }
         };
         let folder = folder.ok_or_else(|| NO_FOLDER.to_string())?;
@@ -592,6 +603,7 @@ impl There {
                 _ => why.into(),
             }
         })?;
+        self.known.made(&at);
         Ok(self.ready(opened, at, None, None)?)
     }
 
@@ -719,6 +731,7 @@ impl Songs for There {
         let song = named(song.clone(), name)?;
         let opened = saving::copy(&at, song, samples, goes_on);
         let opened = opened.map_err(|why| without_path(&why, &at))?;
+        self.known.made(&at);
         self.ready(opened, at, Some(*newest), None)
     }
 }

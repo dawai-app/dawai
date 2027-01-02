@@ -32,8 +32,8 @@ mod steps;
 mod windows;
 
 pub use browse::{
-    BringsSound, Browses, CantRead, Coming, FolderIs, FoundRows, FoundSound, FoundSounds, Has,
-    InnerFolder, Listed, ListedFolder, ROWS, WantsRows, WantsSounds,
+    BringsSound, Browses, CantRead, Coming, FolderIs, FoundRows, FoundSong, FoundSongs, FoundSound,
+    FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotRenamed, ROWS, WantsRows, WantsSounds,
 };
 pub use chosen::Chosen;
 pub use door::{Beside, Door, Heard, open, open_with};

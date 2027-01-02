@@ -6,6 +6,7 @@ fn known() -> Known {
         songs: Some("/songs".into()),
         all: Mutex::default(),
         kept: Mutex::new(None),
+        hears: OnceLock::new(),
     }
 }
 
