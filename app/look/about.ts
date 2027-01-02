@@ -8,9 +8,9 @@ const HINTED = "[data-hint]";
 
 const plain = (words: string | null | undefined) => words?.replace(/\s+/g, " ").trim() ?? "";
 
-/** The words on it, without what's only for the eye, such as its key. */
+/** The words on it, without what's only for the eye, such as its key, and without what stands aside, which is its value. */
 function wordsOn(e: Element): string {
-  return [...e.childNodes].map((n) => (n instanceof Element ? (n.matches("[aria-hidden=true], [aria-hidden=''], kbd") ? "" : wordsOn(n)) : n.nodeValue)).join("");
+  return [...e.childNodes].map((n) => (n instanceof Element ? (n.matches("[aria-hidden=true], [aria-hidden=''], [data-aside], kbd") ? "" : wordsOn(n)) : n.nodeValue)).join("");
 }
 
 function nameOf(e: Element) {

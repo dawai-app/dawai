@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { Icon, Row, type Action, type RefusalProps } from "../../look/index.ts";
 import type { SavedRack } from "../../link/messages.ts";
+import { Matching } from "./matching.tsx";
 import { begins, isShort } from "../short.ts";
 
 export const rackName = (r: SavedRack) => r.name || "Rack"; // a damaged one may have none
@@ -24,7 +25,7 @@ export function headings(all: readonly SavedRack[]): [string, SavedRack[]][] {
 
 /** `coming`: it's on its way into the song. `says`: "Playing", or why a press wasn't heard, which stands where what's in it
  *  did. `naming`: the field its new name is typed in, which has the row to itself. */
-export function RackRow({ rack, searching, chosen, coming, says, plays, naming, refusal, actions }: { rack: SavedRack; searching: boolean; chosen: boolean; coming: boolean; says?: string; plays?: boolean; naming?: ReactNode; refusal?: RefusalProps; actions: Action[] }) {
+export function RackRow({ rack, searching, chosen, coming, matching, says, plays, naming, refusal, actions }: { rack: SavedRack; searching: boolean; chosen: boolean; coming: boolean; matching?: boolean; says?: string; plays?: boolean; naming?: ReactNode; refusal?: RefusalProps; actions: Action[] }) {
   const name = rackName(rack), holds = rack.holds?.join(", "), kind = rack.sort === "instrument" ? "Instrument rack" : "Effect rack";
   // Why it can't be used may be cut short in the row, so the bar at the bottom says it whole.
   const cant = rack.wrong === "newer" ? "Needs a newer dawai" : rack.wrong && "Can’t be read";
@@ -34,6 +35,7 @@ export function RackRow({ rack, searching, chosen, coming, says, plays, naming, 
         <Icon name="rack" />
         {naming ?? <span className="name" data-hint={cant ?? name}>{name}</span>}
         {naming ? null : cant ? <span className={rack.wrong === "newer" ? "dim" : "cant"} data-hint={cant}>{cant}</span>
+          : coming && matching ? <Matching className="coming"><span className="dim coming">Adding…</span></Matching>
           : coming ? <span className="dim coming">Adding…</span>
           : says ? <span className={plays ? "says" : "says dim"}>{says}</span>
           /* In one box, so that with no room they take none from the name. */
