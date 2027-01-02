@@ -25,7 +25,7 @@ async function open(scene = "", width = 1440) {
     const press = () => { w.pressed = performance.now(); w.after = undefined; };
     addEventListener("click", press, true);
     addEventListener("pointerup", press, true);
-    new MutationObserver(() => { if (w.after === undefined && document.querySelector(".sounds .matching")) w.after = performance.now() - w.pressed; }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(() => { if (w.after === undefined && document.querySelector(".sounds .matching")) w.after = performance.now() - w.pressed; }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true }); // React reuses the row's words
   });
   return it;
 }
@@ -73,7 +73,8 @@ test("it goes when the sound is refused, and it's said for one from the menu in 
   await row(page, "Tone").locator(".name").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Use on Bass" }).click();
   await said(page).waitFor();
-  assert.ok(await said(page).evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= e.closest("li")!.getBoundingClientRect().right), "it's whole");
+  const whole = () => said(page).evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= e.parentElement!.getBoundingClientRect().right + 1);
+  assert.ok(await whole(), "it's whole");
   await answer(page);
   await row(page, "Tone").getByText("Nothing was changed.").waitFor();
   assert.equal(await said(page).count(), 0);

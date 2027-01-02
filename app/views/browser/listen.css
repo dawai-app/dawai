@@ -21,6 +21,8 @@
   .sounds .goes .narrow { display: inline; }
   .sounds .goes .wide { display: none; }
   .sounds .line[id^="sound-"] > .top > .button ~ .button { display: none; }
+  /* And no room for "Matching level…" beside Add, which gives way to it unless it has the keyboard. */
+  .sounds.auditions .line[id^="sound-"]:has(.matching):not(:has([data-coming])) > .top > .button:not(:focus) { display: none; }
 }
 /* `.unseen`: a sound's "Playing" in Files, where the lit row and the foot show it. */
 .sounds .aloud, .sounds .says.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
