@@ -1539,8 +1539,8 @@ fn a_track_gets_another_instrument_and_keeps_its_effects() {
         {"swap": "bass", "is": "notes", "name": "Lead", "set": {"release": "90 ms"}, "inside": [{"is": "saw"}, {"is": "envelope"}]},
         {"set": {"bass/tone.cutoff": "2000 Hz"}}
     ]));
-    let line = "Bass has another instrument: Bass/Lead, a Notes box with Saw and Envelope in it. Gone with the old one: Bass/Voice. It begins low: Bass/Saw.level is -20.5 dB";
-    assert_eq!(says.lines().next(), Some(line));
+    let line = "Bass has another instrument: Bass/Lead, a Notes box with Saw and Envelope in it. Gone with the old one: Bass/Voice. It's no louder than the track was before its swaps: Bass/Saw.level is ";
+    assert!(says.starts_with(line), "{says}");
     assert!(
         says.contains("\nBass now:\n  Sound: Lead → Tone → level\n"),
         "{says}"
@@ -1728,9 +1728,8 @@ fn another_instrument_triggers_what_the_old_one_did_and_says_what_a_macro_no_lon
         {"connect": "bite", "to": "bass/filter.cutoff", "by": "+12 st"}
     ]));
     let says = desk.does(json!([{"swap": "drums", "is": "noise"}]));
-    let lost =
-        ". Bite no longer moves Drums/Body.tail. It begins low: Drums/Noise.level is -19.6 dB";
-    assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
+    let lost = ". Bite no longer moves Drums/Body.tail. It's no louder than the track was before its swaps: Drums/Noise.level is ";
+    assert!(says.lines().next().unwrap().contains(lost), "{says}");
     // That hears the new one now.
     assert!(!says.contains("has no trigger now"), "{says}");
     let says = desk.call("Robin", look, json!({"at": "bass/compressor"}));

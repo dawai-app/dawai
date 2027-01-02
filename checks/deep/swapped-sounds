@@ -1,0 +1,6 @@
+#!/bin/sh
+# A sound in another's place is as loud as that was, and never more than 1 dB louder: many sounds on many tracks of First song, behind
+# many effects, and ten of them one after another. The quick level has one or two of each.
+out=$(cargo test --quiet --locked --release -p dawai --test sounds -- --ignored all_of_it 2>&1) || { echo "$out"; exit 1; }
+# With other names for the tests, cargo would run none and pass.
+case "$out" in *"7 passed"*) ;; *) echo "$out"; echo "Seven tests should have run."; exit 1 ;; esac

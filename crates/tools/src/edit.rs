@@ -39,7 +39,6 @@ use stage::{Ask, Refused, When};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
-pub(crate) use swap::OldMeasured;
 use time::BarBeat;
 
 mod act;
@@ -86,7 +85,7 @@ pub(crate) enum Found {
     Recorded(record::Recorded),
     Files(files::Files),
     Rack(saved::Brought),
-    Old(swap::OldMeasured),
+    Fits(swap::Fitted),
     Tried(players::Tried),
 }
 
@@ -96,7 +95,7 @@ pub(crate) enum Wanted {
     Recording(record::ToRecord),
     Files(files::ToRead),
     Rack(saved::ToBring),
-    Old(swap::ToMeasure),
+    Fits(swap::ToMeasure),
 }
 
 impl Wanted {
@@ -107,7 +106,7 @@ impl Wanted {
             Wanted::Recording(asked) => asked.step,
             Wanted::Files(wanted) => wanted.step,
             Wanted::Rack(wanted) => wanted.step,
-            Wanted::Old(wanted) => wanted.step,
+            Wanted::Fits(wanted) => wanted.step,
         }
     }
 }
@@ -130,7 +129,7 @@ impl Found {
     /// The recordings that come in with it.
     fn new(&self) -> Vec<&BroughtIn> {
         match self {
-            Found::Hits(_) | Found::Tried(_) | Found::Old(_) => vec![],
+            Found::Hits(_) | Found::Tried(_) | Found::Fits(_) => vec![],
             Found::Recorded(one) => vec![&one.new],
             Found::Files(files) => files.all().map(|one| &one.new).collect(),
             Found::Rack(one) => one.new().collect(),
@@ -337,7 +336,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
                 Wanted::Recording(asked) => record::record(call, found, asked, all, &ask),
                 Wanted::Files(wanted) => files::bring_in(call, found, wanted, &steps, &ask),
                 Wanted::Rack(wanted) => saved::bring_in(call, found, wanted, all, &ask),
-                Wanted::Old(wanted) => Ok(swap::measures(call, found, wanted)),
+                Wanted::Fits(wanted) => Ok(swap::measures(call, found, wanted)),
             };
             return Ok(Turn::Waits(waits?));
         }
@@ -483,7 +482,7 @@ fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
         Found::Recorded(one) => format!("{} was being recorded", one.name),
         Found::Files(files) => files.meanwhile(),
         Found::Rack(one) => format!("{} was being copied", crate::saved::called(&one.name)),
-        Found::Old(_) => "the old sound was being measured".into(),
+        Found::Fits(_) => "the old sound and the new one were being measured".into(),
         Found::Tried(one) => format!("the code of {} was being tried", one.name),
     };
     let wrong = format!("Bar {bar} went by while {what}");
@@ -548,8 +547,13 @@ fn put_together(
         }
         // From the step after a cut on, a number means one of the new slices.
         let cut = making.cut.clone();
+        making.asks = step::asks(&making, step);
         let done = step::step(&mut making, step, by);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
+        let asks = making.asks.take();
+        if let Some(wanted) = asks.and_then(|asks| asks.measures(n)) {
+            return Ok(Put::Wants(Wanted::Fits(wanted)));
+        }
         let used = making.known.take_numbers().into_iter();
         numbers.extend(used.filter(|one| !cut.contains(&one.sample)));
         let draft = &making.draft;
@@ -684,6 +688,8 @@ pub(crate) struct Making<'a> {
     shelf: &'a Shelf,
     /// Nothing will be done: `hear` only wants to know what the song would be.
     is_tried: bool,
+    /// This step is done to find out how loud the sound it brings has to be.
+    asks: Option<swap::Asks>,
     /// The samples that the steps so far have cut.
     cut: HashSet<Id>,
     /// The entries of lists that the steps so far have set one value of.
@@ -705,6 +711,7 @@ impl<'a> Making<'a> {
             known: Known::default(),
             step: 0,
             is_tried: false,
+            asks: None,
             found,
             shelf,
             cut: HashSet::new(),

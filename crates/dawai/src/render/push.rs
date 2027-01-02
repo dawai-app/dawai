@@ -182,6 +182,7 @@ impl Render {
             recordings: self.recordings.clone(),
             what,
             rate: crate::RATE,
+            before_levels: false,
         };
         let from = match render.what {
             What::Bars { from, .. } => from,
