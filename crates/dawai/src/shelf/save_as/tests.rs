@@ -95,7 +95,7 @@ fn a_song_of_an_older_dawai_is_the_same_in_its_new_folder() {
 /// A song that's open from a folder, as dawai has it, on a thread of its own.
 fn plays_from(place: &Songs, name: &str) -> Owner {
     let at = place.sounds().join(format!("{name}.{ENDS}"));
-    let mut made = saving::make_from(&at, test_song(1).unwrap()).unwrap();
+    let made = saving::make_from(&at, test_song(1).unwrap()).unwrap();
     // Something to copy, so that it isn't done in between two pieces of sound.
     let sound = vec![1; 20_000_000];
     made.samples.add(&*sound, Ending::Flac).unwrap();
@@ -134,7 +134,9 @@ fn the_sound_goes_on_as_if_nothing_had_been() {
     let back = goes.back();
     let saves = thread::spawn(move || {
         let saving = Arc::new(SavingAs::new("Dusk", |_| {}));
-        let went = saves_as(&back, 0, None, saving);
+        let went = saves_as(&back, 0, saving, |there, _| {
+            there.saves_as_in("Dusk", None, None)
+        });
         tell.send(()).unwrap();
         went.map_err(|_| "it's refused")
     });

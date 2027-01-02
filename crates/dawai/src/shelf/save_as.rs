@@ -96,7 +96,7 @@ impl There {
         name: &str,
         at: Option<InFolder>,
         browser: Option<&Browser>,
-    ) -> Result<(KeepsIn, PathBuf), No> {
+    ) -> Result<(Option<KeepsIn>, PathBuf), No> {
         self.may_make(name, at, browser)?;
         let place = || -> Result<_, Cant> {
             let (folder, real) = self.folder(at, browser)?;
@@ -105,7 +105,8 @@ impl There {
                 let made = fs::create_dir_all(songs);
                 made.map_err(|e| cant_keep_in(&folder_name(songs), e.into()))?;
             }
-            Ok((folder, self.place(&real, name)?))
+            let at = self.place(&real, name)?;
+            Ok((Some(folder), at))
         };
         place().map_err(No::Cant)
     }
@@ -129,9 +130,11 @@ impl There {
         }
     }
 
-    /// The song has gone over to this place, in a folder that's the one used last from now on.
-    pub(crate) fn has_saved_as(&self, folder: &KeepsIn, at: &Path) {
-        self.known.keeps_in(folder);
+    /// The song has gone over to this place. `folder`: the one used last from now on, if that's another.
+    pub(crate) fn has_saved_as(&self, folder: Option<&KeepsIn>, at: &Path) {
+        if let Some(folder) = folder {
+            self.known.keeps_in(folder);
+        }
         self.known.made(at);
     }
 

@@ -396,7 +396,8 @@ fn it_goes_on_while_everybody_works() {
         (half, told)
     });
     let work = |opened: &mut Opened| {
-        let last = rename(&mut opened.song, &format!("{}", newest(&opened.song)));
+        let name = newest(&opened.song).to_string();
+        let last = rename(&mut opened.song, &name);
         opened.saver.save(&opened.song);
         thread::sleep(Duration::from_millis(1));
         last
@@ -410,7 +411,7 @@ fn it_goes_on_while_everybody_works() {
     assert!(told.is_sorted() && told.last() == Some(&1.0), "{told:?}");
     let samples = opened.samples.clone();
     let held = half.holds(&samples).unwrap();
-    let mut theirs = samples.clone();
+    let theirs = samples.clone();
     let comes_in = thread::spawn(move || theirs.add(&b"late"[..], Ending::Wav).unwrap());
     let last = newest(&opened.song);
     let step = opened.song.clone();

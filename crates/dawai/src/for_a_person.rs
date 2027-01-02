@@ -42,7 +42,7 @@ struct Person<W> {
 /// On the song's thread, as soon as it's asked. `song`: the one it's about.
 pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     let person = Person {
-        back,
+        back: back.clone(),
         who: song.you.who.clone(),
         run: song.run(),
         until: Instant::now() + MOST,
@@ -72,7 +72,9 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
             (None, OfSongs::SaveAs { name, at }) => {
                 let (far, tells) = (asked.is_at(), back.clone());
                 let saving = SavingAs::new(name, move |done| tells.tells_far(far(done)));
-                let went = saves_as(&back, person.run, *at, Arc::new(saving));
+                let went = saves_as(&back, person.run, Arc::new(saving), |there, browser| {
+                    there.saves_as_in(name, *at, browser)
+                });
                 let done = |SavedAs { song, left_out }| SongsWent::SavedAs { song, left_out };
                 Some(went.map_or_else(cant_open, done))
             }

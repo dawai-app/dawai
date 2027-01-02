@@ -108,6 +108,7 @@ impl Owner {
         let its_cut = cut.clone();
         let own = move || {
             let mut song = make();
+            song.has_back(back.clone());
             kept.store(song.saving() != Saving::Never, Ordering::Release);
             // Another song that's opened later has the same device.
             let _ = its_cut.set(song.cut_from_anywhere());
@@ -212,7 +213,6 @@ pub(crate) struct Back(Weak<Sender<Work>>);
 
 impl Back {
     /// Nobody has a song.
-    #[cfg(test)]
     pub(crate) fn to_nobody() -> Back {
         Back(Weak::new())
     }

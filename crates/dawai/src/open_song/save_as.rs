@@ -7,7 +7,6 @@ use crate::for_a_person::say;
 use crate::known::KeepsIn;
 use crate::owner::Back;
 use crate::shelf::{SavingAs, There};
-use link::InFolder;
 use song::saving::{Half, NotGone, Samples, WentOn, Whole};
 use song::{By, Id, Step};
 use stage::{Ask, When};
@@ -38,7 +37,14 @@ struct Begun {
 
 type Told = Receiver<Result<WentOn, NotGone>>;
 
+/// Where the new song is to be, and its folder if that's to be the one used last from now on.
+type Goes = (Option<KeepsIn>, PathBuf);
+
 impl OpenSong {
+    pub(crate) fn has_back(&mut self, back: Back) {
+        self.back = back;
+    }
+
     /// Only one goes on at a time.
     fn begins_to_save_as(&mut self, saving: &Arc<SavingAs>) -> Result<Begun, No> {
         if self.saving_as.strong_count() > 0 {
@@ -118,13 +124,14 @@ impl OpenSong {
     }
 }
 
-/// On a thread that can wait. `run`: the song that it's about. It goes on however long it takes, until somebody stops it or opens another
-/// song. After a refusal the song is where it was, as if nothing had been.
+/// On a thread that can wait. `run`: the song that it's about. `goes` says where the new one is to be, once it's known that it may be
+/// made. It goes on however long it takes, until somebody stops it or opens another song. After a refusal the song is where it was, as if
+/// nothing had been.
 pub(crate) fn saves_as(
     back: &Back,
     run: u64,
-    at: Option<InFolder>,
     saving: Arc<SavingAs>,
+    goes: impl FnOnce(&There, Option<&Browser>) -> Result<Goes, No>,
 ) -> Result<SavedAs, No> {
     let gone = |why: String| No::Cant(why.into());
     let another = || No::from(Refusal::new("Another song was opened meanwhile", ""));
@@ -143,16 +150,15 @@ pub(crate) fn saves_as(
         samples,
         tried,
     } = begun.ok_or_else(another)?;
-    let (folder, to): (KeepsIn, PathBuf) =
-        there.saves_as_in(&saving.name, at, browser.as_deref())?;
+    let (folder, to) = goes(&there, browser.as_deref())?;
     let cant = |why| there.cant_save_as(&saving.name, &to, why);
     let mut half = Half::make(&to, whole, tried, &samples, saving.clone()).map_err(cant)?;
 
     // From here until it has gone over no recording comes in.
     let held = half.holds(&samples).map_err(cant)?;
-    let goes = saving.clone();
+    let takes = saving.clone();
     let went = back.ask(move |open| match open.run() == run {
-        true => Some(open.goes_over(&goes, half)),
+        true => Some(open.goes_over(&takes, half)),
         false => None,
     });
     let unsaved = || gone("the song isn't being saved any more".into());
@@ -169,7 +175,7 @@ pub(crate) fn saves_as(
         closes,
         note,
     } = went.map_err(|no| cant(no.why.clone()))?;
-    there.has_saved_as(&folder, &to);
+    there.has_saved_as(folder.as_ref(), &to);
     let song = back.ask(move |open| {
         open.follows_finder();
         open.notes.extend(note);

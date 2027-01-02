@@ -10,6 +10,7 @@ use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::keys::Keys;
 use crate::measuring::Measurements;
 use crate::memory::{Full, Memory, Still};
+use crate::owner::Back;
 use crate::racks::{Comes, RackToSave, Racks};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::{SavingAs, Shelf};
@@ -242,6 +243,8 @@ pub struct OpenSong {
     not_remembered: Arc<AtomicBool>,
     /// The "Save as" that's going on, until nothing more comes of it.
     saving_as: Weak<SavingAs>,
+    /// The way to this song's own thread, for work on another one that takes turns here.
+    back: Back,
     /// Where agents connect and what makes a new key, or why they can't.
     agents: Result<(link::Address, Arc<Keys>), String>,
     /// How many songs were opened in place of another since dawai started.
@@ -584,6 +587,7 @@ impl OpenSong {
             notes: vec![],
             not_remembered: Arc::default(),
             saving_as: Weak::new(),
+            back: Back::to_nobody(),
             run: 0,
             shelf: None,
             opened_by: None,
