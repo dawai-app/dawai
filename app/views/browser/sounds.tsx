@@ -490,7 +490,7 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
     if (d.is === "sound") return row(fromFolders.find((i) => i.file === d.file)!, d.depth);
     if (d.is === "song") return songRows.row(d.id, d.file, d.depth);
     if (d.is === "note") return <li key={d.id} className="dim end tree" style={{ "--depth": d.depth } as CSSProperties}>{d.text}</li>;
-    if (d.is === "group") return <Fold key={d.id} id={d.id} rowId={d.id} kind="tree group" name={d.name} open={d.open} holds={d.holds} says={d.name === "Sounds" ? "Now" : undefined} depth={d.depth} onFold={(to) => folders!.unfold(d.id, to)} />;
+    if (d.is === "group") return <Fold key={d.id} id={d.id} rowId={d.id} kind="tree group" name={d.name} open={d.open} holds={d.holds} says={d.open && d.name === "Sounds" ? "Now" : undefined} depth={d.depth} onFold={(to) => folders!.unfold(d.id, to)} />;
     if (d.is === "in-sound") return row(files.find((i) => i.id === `file-${d.sound.sound}@${d.place}`)!, d.depth);
     if (d.is === "in-version") return songRows.version(d.id, d.version, d.song, d.depth);
     // The button goes, so the keyboard goes on to the first of those that came.
