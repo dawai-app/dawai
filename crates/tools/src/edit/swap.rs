@@ -688,8 +688,8 @@ fn with_sound(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         let way = if moved < 0.0 { "lower" } else { "higher" };
         let why = match fits {
             Fits::Reckoned => "as the old one was turned down",
-            _ if moved > 0.0 => "to be about as loud as the old one was",
-            _ => "to be no louder than the old one was",
+            _ if moved > 0.0 => "to be about as loud as the track was before its swaps",
+            _ => "to be no louder than the track was before its swaps",
         };
         says.push_str(&format!(". It comes {by} dB {way} than by itself, {why}"));
     }
@@ -846,7 +846,7 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
     says.push_str(&before.gone(&reading, went));
     if !low.is_empty() {
         says.push_str(match fits {
-            Fits::AboveNew(_) => ". It's no louder than the old one was: ",
+            Fits::AboveNew(_) => ". It's no louder than the track was before its swaps: ",
             _ => ". It begins low: ",
         });
         says.push_str(&few(&low));

@@ -14,6 +14,9 @@ use time::Ticks;
 use tools::Imported;
 
 mod fits;
+mod rows;
+
+pub(super) use rows::Rows;
 
 /// So much louder, in LU, is near enough.
 const NEAR: f64 = 1.0;

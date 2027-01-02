@@ -135,6 +135,8 @@ pub struct OpenSong {
     renders: Option<Renders>,
     /// Does what edits wait for. Nothing until one does.
     works: Option<Renders>,
+    /// What the sounds that are tried one after another go by.
+    rows: compares::Rows,
     /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
     exports: Option<Exports>,
     /// What the person has measured. Nothing until something is.
@@ -524,6 +526,7 @@ impl OpenSong {
             recordings: Recordings::default(),
             renders: None,
             works: None,
+            rows: compares::Rows::default(),
             exports: None,
             measurements: None,
             samples: None,

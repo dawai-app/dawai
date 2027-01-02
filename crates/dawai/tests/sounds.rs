@@ -2413,12 +2413,15 @@ fn louder_with(open: &mut OpenSong, track: Id, id: &str, bars: (i64, i64)) -> f6
     now - was
 }
 
+fn the_first_song() -> OpenSong {
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST).unwrap();
+    OpenSong::new(song, Moves::Steps)
+}
+
 /// These came in 11 to 15 LU too quiet (#2292). Heard in other bars than the four it was measured in, too.
 #[test]
 fn a_sound_used_in_first_song_is_as_loud_as_the_old_one() {
-    let mut song = Song::new(translator::nodes());
-    first_song(&mut song, FIRST).unwrap();
-    let mut open = OpenSong::new(song, Moves::Steps);
     for (on, id) in [
         ("Bass", "pluck"),
         ("Bass", "saw"),
@@ -2428,9 +2431,10 @@ fn a_sound_used_in_first_song_is_as_loud_as_the_old_one() {
         ("Metal", "pluck"),
         ("Kick", "tone"),
     ] {
-        let track = track_called(&open, on);
         // There, and from the start: some of them come in later.
         for at in [16, 0] {
+            let mut open = the_first_song();
+            let track = track_called(&open, on);
             open.jump(Ticks(at * 4 * 960)).unwrap();
             let louder = louder_with(&mut open, track, id, (16, 24));
             println!("{id} on {on}, at bar {}: {louder:+.1} LU", at + 1);
@@ -2541,4 +2545,88 @@ fn what_keeps_the_old_one_quiet_right_now_counts() {
         println!("saw for a pluck with {case}: {louder:+.1} LU");
         assert!((-6.0..=1.0).contains(&louder), "{case}: {louder} LU louder");
     }
+}
+
+/// How loud the track is now in the bars that were measured.
+fn loud_now(open: &OpenSong, track: Id) -> f64 {
+    bars_of(open, open.stage().song().records(), track, (16, 20))
+}
+
+/// First song at bar 17, and how loud this track is there. Then how loud it is once it has this sound.
+fn in_first_song(on: &str, id: &str) -> (OpenSong, Id, [f64; 2]) {
+    let mut open = the_first_song();
+    open.jump(Ticks(16 * 4 * 960)).unwrap();
+    let track = track_called(&open, on);
+    let first = loud_now(&open, track);
+    uses(&mut open, Of::Sound(id), track);
+    let then = loud_now(&open, track);
+    (open, track, [first, then])
+}
+
+/// Drums and plucked sounds stay quieter for their peaks. If each went by the one before it, a track got up to 14 LU quieter in ten.
+#[test]
+fn ten_sounds_in_a_row_go_by_the_one_before_them() {
+    let all = [
+        "pluck",
+        "snare",
+        "fm",
+        "noise",
+        "clap",
+        "tone",
+        "hats",
+        "metal_noise",
+        "kick",
+    ];
+    for (on, id) in [("Bass", "saw"), ("Kick", "kick")] {
+        let (mut open, track, [first, began]) = in_first_song(on, id);
+        println!("{on} at {first:.1} LUFS, with {id} {began:.1}");
+        for next in all {
+            uses(&mut open, Of::Sound(next), track);
+            println!("  {next}: {:.1}", loud_now(&open, track));
+        }
+        uses(&mut open, Of::Sound(id), track);
+        let ends = loud_now(&open, track);
+        println!("  {id} again: {ends:.1}");
+        assert!((ends - began).abs() <= 1.0, "{on}: {began}, then {ends}");
+        assert!(ends <= first + 1.0, "{on}: {first}, then {ends}");
+    }
+}
+
+/// An undo goes on with the row, and what's tried next is as loud as if it had been the first.
+#[test]
+fn a_row_goes_on_after_an_undo() {
+    let (_, _, [_, alone]) = in_first_song("Kick", "saw");
+    let (mut open, track, [_, pluck]) = in_first_song("Kick", "pluck");
+    assert!(
+        pluck < alone - 2.0,
+        "a Pluck stays quieter: {pluck}, {alone}"
+    );
+    let number = uses(&mut open, Of::Sound("tone"), track);
+    open.undo(number, ask()).unwrap();
+    assert!(
+        (loud_now(&open, track) - pluck).abs() < 0.1,
+        "it's a Pluck again"
+    );
+    uses(&mut open, Of::Sound("saw"), track);
+    let saw = loud_now(&open, track);
+    println!("a saw at {saw:.1} LUFS, as the first {alone:.1}, and the Pluck {pluck:.1}");
+    assert!(
+        (saw - alone).abs() <= 0.5,
+        "{saw}, and as the first {alone}"
+    );
+}
+
+/// Somebody who sets a level has chosen it.
+#[test]
+fn a_level_that_changes_ends_the_row() {
+    let (mut open, track, [first, tone]) = in_first_song("Bass", "tone");
+    let node = the(&open, track, "tone");
+    let level = setting_of_level(&open, node);
+    turns(&mut open, node, "set.level", (level - 12.0).into());
+    let low = loud_now(&open, track);
+    assert!(low < tone - 8.0, "{tone}, then {low}");
+    uses(&mut open, Of::Sound("saw"), track);
+    let saw = loud_now(&open, track);
+    println!("first {first:.1} LUFS, tone {tone:.1}, turned down {low:.1}, saw {saw:.1}");
+    assert!((-3.0..=1.0).contains(&(saw - low)), "{low}, then {saw}");
 }
