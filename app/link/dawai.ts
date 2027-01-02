@@ -185,7 +185,7 @@ export class Dawai {
   readonly #worked = new Map<string, number>(); // until when each agent is shown as working at least
   #shownFor?: () => void; // calls off what's to happen when the first of those is over
   #keys = 0;
-  #pending: Pending[] = []; // edits, undos and saves, in order
+  #pending: Pending[] = []; // edits, undos, saves and new versions, in order
   #plain: Pending[] = []; // the rest: they don't wait for those
   readonly #hands = new Map<string, { last: Turn[]; was: Map<Id, Gone["strip"]>; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
@@ -347,8 +347,9 @@ export class Dawai {
       this.#next.set(is as Latest, { what: { is, ask: 0, ...more } as Ask, made });
       return made.until;
     }
-    if (is === "save") {
-      const p = this.#add(this.#pending, { plain: { is, ask: 0 } as Ask });
+    // A version is of the song with all that was done before it was asked for, also what's still held back.
+    if (is === "save" || is === "new_version") {
+      const p = this.#add(this.#pending, { plain: { is, ask: 0, ...more } as Ask });
       this.#send();
       return p.until;
     }

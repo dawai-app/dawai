@@ -23,7 +23,7 @@ export function Versions({ song, act, onRename }: { song: Song; act: Act; onRena
     refuse(undefined);
     open(v.version);
     const wrong = await act.openVersion(v.version);
-    if (!here.current) return;
+    if (!here.current) return void (wrong && act.notOpened?.(versionName(v), { wrong })); // the panel was closed meanwhile
     open(undefined);
     if (wrong) refuse({ version: v.version, wrong });
   };
