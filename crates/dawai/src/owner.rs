@@ -239,7 +239,8 @@ fn keep(
     back: &Back,
 ) {
     let mut more = true;
-    let mut saving = (song.saving(), song.troubles());
+    let how = |song: &OpenSong| (song.saving(), song.troubles(), song.versions_edition());
+    let mut saving = how(song);
     let mut told_where = Instant::now();
     let mut looked_who = Instant::now();
     let long = |song: &OpenSong, windows: &Windows| {
@@ -248,7 +249,8 @@ fn keep(
             || song.is_drawing()
             || windows.may_ring()
             || windows.owes_places()
-            || windows.wait_for_the_disk();
+            || windows.wait_for_the_disk()
+            || (windows.is_anyone_there() && song.versions_are_behind());
         match wakes {
             true => WAKES,
             false if windows.may_swing() => Windows::EVERY,
@@ -288,7 +290,7 @@ fn keep(
         // for the windows: with many edits waiting, that takes a while.
         song.save_soon();
         song.read_soon();
-        let before = std::mem::replace(&mut saving, (song.saving(), song.troubles()));
+        let before = std::mem::replace(&mut saving, how(song));
         news |= saving != before;
         if news {
             windows.look(song);

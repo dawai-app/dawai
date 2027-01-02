@@ -2,7 +2,10 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, Beside, CantOpen, Disk, Ending, Note, Opened, begin, open_on};
+use super::{
+    Begun, Beside, CantOpen, CantVersion, Disk, Ending, MadeVersion, NewVersion, Note, Opened,
+    Versions, begin, open_on,
+};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
 use std::io;
@@ -101,6 +104,20 @@ impl<D: Disk> Steps<D> {
 
     pub fn put_back(&mut self, file: &str, contents: &[u8]) -> io::Result<bool> {
         put_back(&mut self.writer.disk, file, contents)
+    }
+
+    /// The song's versions, as they are on disk.
+    pub fn versions(&mut self) -> io::Result<Versions> {
+        self.writer.find_versions()?;
+        Ok(self.writer.versions().expect("they've been found"))
+    }
+
+    pub fn make_version(&mut self, new: &NewVersion) -> Result<MadeVersion, CantVersion> {
+        self.writer.make_version(new)
+    }
+
+    pub fn name_version(&mut self, number: u64, name: Option<String>) -> Result<(), CantVersion> {
+        self.writer.name_version(number, name)
     }
 
     pub fn write_song(&mut self) -> io::Result<()> {

@@ -9,6 +9,7 @@
 //! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
 //! - [`Sound`] is one that comes with dawai, in a file of its own.
 //! - [`Agreed`] is what its folder was called when that was the song's own name, and [`move_folder`] renames a folder.
+//! - [`Versions`] are the whole song as it was at some moments. [`Saver::make_version`] makes one.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
 //!
 //! ```no_run
@@ -31,9 +32,11 @@ use crate::aside::{Aside, Counts, LOT, Numbers};
 use crate::folders::{self, NotTaken};
 use crate::sentence::capital;
 use crate::{Change, Nodes, People, Song};
+use std::collections::VecDeque;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -46,6 +49,7 @@ mod read;
 mod samples;
 mod sound;
 pub mod text;
+mod versions;
 mod write;
 
 #[doc(hidden)]
@@ -57,6 +61,10 @@ pub use disk::Disk;
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
+pub use versions::{
+    About, CantUse, CantVersion, MadeVersion, NewVersion, OnVersion, Version, Versions,
+    version_name,
+};
 use write::Writer;
 
 const SONG: &str = "song.jsonl";
@@ -521,6 +529,26 @@ struct Work {
     stuck: bool,
     /// Why, without what to do about it: there's nothing to be done once the song is closed.
     why: Option<String>,
+    /// What's wanted of the versions, and whether the thread is busy with one of those.
+    asked: VecDeque<Asked>,
+    is_at_one: bool,
+    /// The versions as they were when `saved` was. Nothing until they've been looked for.
+    versions: Option<Arc<Versions>>,
+    looked: bool,
+}
+
+/// Something that's wanted of the versions, and who waits to hear how it went.
+#[derive(Debug)]
+struct Asked {
+    /// The song's newest change when it was asked.
+    after: u64,
+    wants: Wants,
+}
+
+#[derive(Debug)]
+enum Wants {
+    Make(NewVersion, Sender<Result<MadeVersion, CantVersion>>),
+    Name(u64, Option<String>, Sender<Result<(), CantVersion>>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -614,6 +642,59 @@ impl Saver {
         self.shared.asked.notify_one();
     }
 
+    /// Makes a version of the song as it is now, if anything has changed since the one it's on. It never waits: the thread that
+    /// saves does it, and says here how it went once it's on disk. If that thread is gone, this hears that nothing comes.
+    ///
+    /// Edits that come after this aren't in it. Nor is what's only played.
+    pub fn make_version(
+        &mut self,
+        song: &Song,
+        new: NewVersion,
+    ) -> Receiver<Result<MadeVersion, CantVersion>> {
+        self.save(song);
+        let (tell, told) = channel();
+        self.wants(Wants::Make(new, tell));
+        told
+    }
+
+    /// Gives a version another name, from [`version_name`], in the same way.
+    pub fn name_version(
+        &mut self,
+        number: u64,
+        name: Option<String>,
+    ) -> Receiver<Result<(), CantVersion>> {
+        let (tell, told) = channel();
+        self.wants(Wants::Name(number, name, tell));
+        told
+    }
+
+    fn wants(&mut self, wants: Wants) {
+        let after = self.handed;
+        self.shared.work().asked.push_back(Asked { after, wants });
+        self.shared.asked.notify_one();
+    }
+
+    /// The song's versions. Nothing until they've been looked for, soon after it's opened. Whether it has changed since the
+    /// one it's on is as of the last change that's saved.
+    pub fn versions(&self) -> Option<Arc<Versions>> {
+        self.shared.work().versions.clone()
+    }
+
+    /// Whether [`versions`](Self::versions) will soon be different, as far as it's known.
+    pub fn versions_are_behind(&self) -> bool {
+        let work = self.shared.work();
+        let is_on_one = work.versions.as_ref().is_some_and(|all| all.on.is_some());
+        let compares = is_on_one && !work.stuck && work.state.saved < self.handed;
+        let behind = work.is_at_one || !work.asked.is_empty() || !work.looked || compares;
+        behind && !self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Whether somebody still waits for a version, or for its name.
+    pub fn is_at_a_version(&self) -> bool {
+        let work = self.shared.work();
+        work.is_at_one || !work.asked.is_empty()
+    }
+
     pub fn state(&self) -> State {
         let mut state = self.shared.work().state.clone();
         if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
@@ -673,6 +754,21 @@ impl Drop for Saver {
     fn drop(&mut self) {
         if self.thread.is_some() {
             self.finish(None);
+        }
+    }
+}
+
+impl Work {
+    /// The versions as they are now, if they're known.
+    fn has_versions(&mut self, now: Option<Versions>) {
+        self.looked = true;
+        let Some(now) = now else { return };
+        let before = self.versions.as_deref();
+        let edition = before.map_or(0, |before| before.edition);
+        let is_same = before.is_some_and(|all| (&all.all, all.on) == (&now.all, now.on));
+        if !is_same {
+            let edition = edition + 1;
+            self.versions = Some(Arc::new(Versions { edition, ..now }));
         }
     }
 }
@@ -750,13 +846,18 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
     // The lines beside the history couldn't be written, and are tried again then. Nothing else is held up by that.
     let mut beside_again: Option<Instant> = None;
     let mut again: Option<Instant> = shared.work().state.trouble.is_some().then(Instant::now);
+    // If that fails, it's tried again when one is made.
+    let _ = writer.find_versions();
+    shared.work().has_versions(writer.versions());
     loop {
-        let closing = {
+        let (closing, asked) = {
             let mut work = shared.work();
             loop {
                 let now = Instant::now();
                 let other = work.numbers || work.people.is_some() || work.beside.is_some();
-                let new = (again.is_none() && other) || (!stuck && !work.changes.is_empty());
+                let changed = !(changes.is_empty() && work.changes.is_empty());
+                let new = (again.is_none() && other) || (!stuck && changed);
+                let new = new || !work.asked.is_empty();
                 let next = again
                     .or(beside_again)
                     .or(behind.map(|since| since + SONG_EVERY));
@@ -776,7 +877,17 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             if let Some(beside) = work.beside.take() {
                 writer.set_beside(beside);
             }
-            work.closing
+            let asked = work.asked.pop_front();
+            work.is_at_one = asked.is_some();
+            (work.closing, asked)
+        };
+        // What came after a version was asked for isn't in it, and is saved right after.
+        let mut later = match &asked {
+            Some(asked) => {
+                let upto = changes.partition_point(|change| change.number <= asked.after);
+                changes.split_off(upto)
+            }
+            None => vec![],
         };
         let numbers = match shared.counts.to_set_aside() {
             Some(numbers) => {
@@ -791,11 +902,13 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
         };
         // Changes are tried even if one of these failed: they matter more.
         let added = writer.add(&changes).map(|()| changes.clear());
+        changes.append(&mut later);
         stuck = added.is_err();
         let beside = match stuck {
             true => Ok(()),
             false => writer.write_beside(),
         };
+        let told = asked.map(|asked| does(asked.wants, &mut writer, added.as_ref().err()));
         beside_again = beside.is_err().then(|| Instant::now() + AGAIN);
         if writer.song_is_behind() || writer.people_are_behind() {
             let since = *behind.get_or_insert_with(Instant::now);
@@ -819,6 +932,12 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             work.people_failed = people.is_err();
             work.beside_saved = writer.beside_saved();
             work.beside_failed = beside.is_err();
+            work.has_versions(writer.versions());
+            work.is_at_one = false;
+        }
+        // Whoever hears of a version finds it in the list.
+        if let Some(tell) = told {
+            tell();
         }
         let numbers = numbers.map_err(|e| (NUMBERS, e));
         let other = numbers.and(people.map_err(|e| (PEOPLE, e)));
@@ -847,8 +966,32 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
         }
         shared.done.notify_all();
-        if closing.is_some() {
+        let more = !(stuck || changes.is_empty()) || !shared.work().asked.is_empty();
+        if closing.is_some() && !more {
             return;
+        }
+    }
+}
+
+/// Does what's wanted of the versions. `stuck`: why the song's changes can't be saved, if they can't. What it gives tells whoever
+/// waits.
+fn does(
+    wants: Wants,
+    writer: &mut Writer<impl Disk>,
+    stuck: Option<&io::Error>,
+) -> Box<dyn FnOnce()> {
+    // If nobody waits any more, it's done all the same.
+    match wants {
+        Wants::Make(new, tell) => {
+            let went = match stuck {
+                Some(e) => Err(e.into()),
+                None => writer.make_version(&new),
+            };
+            Box::new(move || drop(tell.send(went)))
+        }
+        Wants::Name(number, name, tell) => {
+            let went = writer.name_version(number, name);
+            Box::new(move || drop(tell.send(went)))
         }
     }
 }

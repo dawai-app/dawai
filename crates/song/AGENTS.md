@@ -16,3 +16,5 @@
 - **In a sentence a kind is `Kind::called()`** ("device", "scene"): printed as it is, it's the file's word (`node`, `row`). Looking for sentences, grep also for words put in as arguments, and after changing them look in `crates/dawai/tests/together` too.
 - **A rule that's asked at an edit's end** (`check_edit`) also needs `fits_as_one` in `src/random/mod.rs`.
 - **Before a test removes a sample,** it removes the entries that name it (`naming_of`).
+- **Versions are only reached through the saving thread's own `Disk`,** by names inside the song's folder, and never by a path: the folder can get another place while the song is open. Whatever reads a version's song goes through `read_whole` in `src/saving/versions.rs`, which compares its fingerprint.
+- **After a change to versions,** run the random sessions in `tests/saving.rs` with `SAVING_VERSIONS=1`.

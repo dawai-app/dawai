@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- A song can be in any folder the person chooses on the Mac, not only in the dawai folder. ([#2299](https://github.com/dawai-app/dawai/pull/2299))
+- For building dawai: the code that reads and writes a song is built optimised, so the tests take half a minute less. ([#2298](https://github.com/dawai-app/dawai/pull/2298))
+- The open song can be renamed in the window, from Songs or the Mac's File menu. ([#2280](https://github.com/dawai-app/dawai/pull/2280))
+- A song's name is its folder's name, in dawai and in Finder, also after a rename. ([#2291](https://github.com/dawai-app/dawai/pull/2291))
+- The browser is in two halves, Devices and Files, with headings that fold. ([#2290](https://github.com/dawai-app/dawai/pull/2290))
+- An agent's hear with only "main" measures only the final mix, so more bars fit in one call. ([#2289](https://github.com/dawai-app/dawai/pull/2289))
 - The window can ask for the folders in a folder, with how many sounds each holds, for the browser that's coming. Nothing looks different yet. ([#2284](https://github.com/dawai-app/dawai/pull/2284))
 - For building dawai: a full check keeps less on GitHub, because our own old programs are removed before it is kept. ([#2288](https://github.com/dawai-app/dawai/pull/2288))
 - Some words are tidied: Master, sample, Notes box and FM amount are named the same throughout, and a cut fill is said to be 1 bar long, not 3.999 beats. ([#2285](https://github.com/dawai-app/dawai/pull/2285))

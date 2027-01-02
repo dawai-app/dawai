@@ -273,6 +273,15 @@ export interface Asks {
   /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
    *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
   copy_song: { name: string };
+  /** A version of the song as it is now. Without `name` the window calls it by its number, "Version 4". The answer has its
+   *  number in `version`, and `same` if nothing had changed and that one already has it. If it can't be written it's
+   *  `refused`. The new `versions` comes before the answer. Only for a dawai that has `versions` in `takes`, as the next. */
+  new_version: { name?: string };
+  name_version: { version: number; name: string };
+  /** Puts what's in that version into the song, all but the song's name, as one change: `change` in the answer is the one to
+   *  undo. Work that was in no version yet was made one first, and `made_version` is its number. What's new in the song comes as any
+   *  change does. If it can't be opened it's `refused`. Only for a dawai that has `open_versions` in `takes`. */
+  open_version: { version: number };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this and to `new_key`
   /** Another key for agents, answered like `address` once it's saved and counts. From then on the old one lets nobody in, but what
    *  agents have waiting or running carries on. If it's refused, the old one still counts. One at a time for all windows. */
@@ -825,6 +834,13 @@ export interface RacksNow { is: "racks"; racks: Racks }
  *  triggered or moved something in it. `control`: one of the two moved the other. */
 export type StaysBehind = "sidechain" | "control";
 export interface SavedWithout { is: StaysBehind; name: string }
+/** A version of the song: it as it was when it was made. `name`: what it's been given, and without one it's called by its
+ *  number. `date`: when it was made, as in a change. `by`: who made it, by name, and "You" for the person at this Mac.
+ *  `cant`: this dawai can't read it. */
+export interface Version { version: number; name?: string; date: number; by: string; cant?: "damaged" | "newer" }
+/** All of the song's versions, newest first. It comes after the whole song and whenever it's different. `on`: the one that's
+ *  open now, and whether the song has changed since. It's left out when there's none. */
+export interface VersionsNow { is: "versions"; versions: Version[]; on?: { version: number; changed: boolean } }
 /** What the folder is called that the open song is in, never where that is. None if it's kept nowhere. It's in `whole`, and comes by
  *  itself whenever it's different. */
 export interface SongInNow { is: "song_in"; song_in: string | null }
@@ -890,6 +906,11 @@ export interface Answer {
   stopped?: Stopped;
   recorded?: Recorded[];
   silent?: Silent;
+  /** What came of `new_version` (`version`, `same`) and `open_version` (`change`, `made_version`). */
+  version?: number;
+  same?: true;
+  change?: number;
+  made_version?: number;
 }
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
  *  the recordings it plays is there yet, or it wasn't read from its folder in time. */
@@ -963,6 +984,7 @@ export type FromDawai =
   | LouderNow
   | RacksNow
   | YourNameNow
+  | VersionsNow
   | SongInNow
   | MeasuringNow
   | Answer

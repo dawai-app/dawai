@@ -1,0 +1,482 @@
+//! Versions of a song: each is the whole song as it was at one change. Once it's made nothing in it changes but its name, and
+//! none is ever removed. "Versions" in plan/song-format.md has the decisions.
+//!
+//! ```text
+//! versions/3/song.jsonl     the song, as its own file has it
+//! versions/3/version.json   {"dawai":"version","version":1,"change":412,"date":1798453200000,"who":"a7","called":"Moss",
+//!                            "name":"Warmer bass","from":2,"bytes":51234,"sum":"9f86d0…"}
+//! ```
+//!
+//! It's made in `versions/new`, and that folder gets its number once everything in it is on disk. So one that has a number is
+//! whole, wherever a crash came. The recordings it names are on disk already: each is before the edit that uses it.
+//!
+//! Which one the song is on isn't written down. It's the one with the newest change, of those that the song has.
+use super::disk::{Disk, swap_in};
+use super::read::{read_song, read_start};
+use super::samples::in_letters;
+use super::text::{NotRead, Reader, as_text};
+use super::{Because, SONG, VERSION, in_words, is_full};
+use crate::value::Field;
+use crate::{Fact, Id, Record, Records, Who};
+use serde_json::Value as Json;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+
+const VERSIONS: &str = "versions";
+const ABOUT: &str = "version.json";
+/// What one is called until it's all there.
+const HALF: &str = "versions/new";
+/// A folder with a higher number isn't one of ours.
+const HIGHEST: u64 = 1_000_000_000;
+/// How long a version's name can be.
+const LONGEST: usize = 80;
+
+/// One of a song's versions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Version {
+    pub number: u64,
+    /// Nothing, if that can't be read.
+    pub about: Option<About>,
+    /// Why this dawai can't use it. Then it's left exactly as it is.
+    pub cant: Option<CantUse>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct About {
+    /// Without one it's called by its number.
+    pub name: Option<String>,
+    /// When it was made, in milliseconds since the start of 1970.
+    pub date: i64,
+    pub who: Who,
+    /// What the agent was called that made it. Never there for a person: whoever changes their name may not want the old one
+    /// passed on.
+    pub called: Option<String>,
+    /// The song's newest change in it.
+    pub change: u64,
+    /// The version that the song had grown from.
+    pub from: Option<u64>,
+    /// How long its song's file is, and the fingerprint of it.
+    bytes: u64,
+    sum: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CantUse {
+    Damaged,
+    Newer,
+}
+
+/// All of a song's versions, as they are now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Versions {
+    /// Newest first.
+    pub all: Vec<Version>,
+    pub on: Option<OnVersion>,
+    /// Another number each time any of this is different, and never 0.
+    pub edition: u64,
+}
+
+/// The version that the song was last the same as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OnVersion {
+    pub version: u64,
+    /// Whether anything in the song is different from it now, but for the song's own name.
+    pub changed: bool,
+}
+
+/// What a new one is to have beside the song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewVersion {
+    /// From [`version_name`].
+    pub name: Option<String>,
+    pub date: i64,
+    pub who: Who,
+    /// What the agent is called that makes it, if it's one.
+    pub called: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MadeVersion {
+    pub version: u64,
+    /// Nothing had changed since this one, so no other was made.
+    pub same: bool,
+}
+
+/// Why a version wasn't made, or didn't get its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CantVersion {
+    /// There's none with this number.
+    NotThere,
+    Cant(CantUse),
+    DiskFull,
+    /// In words for a person, without a full stop.
+    Couldnt(String),
+}
+
+impl From<&io::Error> for CantVersion {
+    fn from(e: &io::Error) -> CantVersion {
+        match is_full(e) {
+            true => CantVersion::DiskFull,
+            false => CantVersion::Couldnt(in_words(e).0),
+        }
+    }
+}
+
+impl From<io::Error> for CantVersion {
+    fn from(e: io::Error) -> CantVersion {
+        CantVersion::from(&e)
+    }
+}
+
+/// What somebody typed, as a version's name. Nothing if it's empty: then it's called by its number.
+pub fn version_name(typed: &str) -> Result<Option<String>, String> {
+    let name = typed.trim();
+    if name.chars().any(char::is_control) {
+        return Err("A name is one line of plain text".into());
+    }
+    if name.chars().count() > LONGEST {
+        return Err(format!("A name has {LONGEST} characters at most"));
+    }
+    Ok((!name.is_empty()).then(|| name.into()))
+}
+
+/// What the thread that saves knows of them.
+#[derive(Default)]
+pub(super) struct Kept {
+    /// They have been looked for.
+    found: bool,
+    all: BTreeMap<u64, Version>,
+    on: Option<On>,
+}
+
+struct On {
+    number: u64,
+    /// The song in it. Nothing if that can't be read, and then the song counts as changed.
+    base: Option<Records>,
+    /// The records that the song has otherwise now.
+    differs: BTreeSet<Id>,
+}
+
+impl On {
+    fn has_changed(&self) -> bool {
+        self.base.is_none() || !self.differs.is_empty()
+    }
+}
+
+/// Why the song in one couldn't be read.
+enum Unread {
+    Cant(CantUse),
+    /// Another time it may be.
+    Disk(io::Error),
+}
+
+fn song_in(number: u64) -> String {
+    format!("{VERSIONS}/{number}/{SONG}")
+}
+
+fn about_in(number: u64) -> String {
+    format!("{VERSIONS}/{number}/{ABOUT}")
+}
+
+/// The numbers of those among these names.
+fn numbers(names: &[String]) -> impl Iterator<Item = u64> + '_ {
+    names.iter().filter_map(|name| {
+        let number: u64 = name.parse().ok()?;
+        let is_ours = (1..=HIGHEST).contains(&number) && number.to_string() == *name;
+        is_ours.then_some(number)
+    })
+}
+
+/// Whether this record is the same in both. What the song is called doesn't count.
+fn is_alike(id: Id, one: Option<&Record>, other: Option<&Record>) -> bool {
+    if id != Id::SONG {
+        return one == other;
+    }
+    let without_name = |record: Option<&Record>| {
+        let mut record = record.cloned().unwrap_or_default();
+        record.put(Field::own("name"), None);
+        record
+    };
+    without_name(one) == without_name(other)
+}
+
+fn differing(one: &Records, other: &Records) -> BTreeSet<Id> {
+    let ids = one.iter().chain(other.iter()).map(|(id, _)| id);
+    ids.filter(|id| !is_alike(*id, one.get(*id), other.get(*id)))
+        .collect()
+}
+
+impl About {
+    fn written(&self) -> Vec<u8> {
+        let text = |text: &str| Json::from(text).to_string();
+        let mut all = format!(
+            "{{\"dawai\":\"version\",\"version\":{VERSION},\"change\":{},\"date\":{},\"who\":{}",
+            self.change,
+            self.date,
+            text(self.who.id())
+        );
+        for (field, value) in [("called", &self.called), ("name", &self.name)] {
+            if let Some(value) = value {
+                all += &format!(",\"{field}\":{}", text(value));
+            }
+        }
+        if let Some(from) = self.from {
+            all += &format!(",\"from\":{from}");
+        }
+        let (bytes, sum) = (self.bytes, &self.sum);
+        all += &format!(",\"bytes\":{bytes},\"sum\":{}}}\n", text(sum));
+        all.into_bytes()
+    }
+
+    fn read(all: &[u8]) -> Result<About, NotRead> {
+        let mut line = read_start(all, "version")?;
+        let who = Who::new(&line.text("who")?);
+        let called = line.may_have("called").map(as_text).transpose()?;
+        let from = line.may_have("from").map(|from| {
+            let number = from.as_u64();
+            number.ok_or_else(|| format!("\"from\" can't be {from}"))
+        });
+        let read = About {
+            change: line.number("change")?,
+            date: line.whole("date")?,
+            called: called.filter(|_| who.is_agent()),
+            who,
+            name: line.may_have("name").map(as_text).transpose()?,
+            from: from.transpose()?,
+            bytes: line.number("bytes")?,
+            sum: line.text("sum")?,
+        };
+        line.is_done()?;
+        Ok(read)
+    }
+}
+
+/// What can be told of one without reading its song.
+fn look_at(disk: &mut impl Disk, number: u64) -> Version {
+    let read = disk.read(&about_in(number)).ok().flatten();
+    let (about, cant) = match read.map(|all| About::read(&all)) {
+        Some(Ok(about)) => {
+            let is_there = matches!(disk.size(&song_in(number)), Ok(Some(n)) if n == about.bytes);
+            (Some(about), (!is_there).then_some(CantUse::Damaged))
+        }
+        Some(Err(NotRead::Newer(_))) => (None, Some(CantUse::Newer)),
+        Some(Err(NotRead::Damaged(_))) | None => (None, Some(CantUse::Damaged)),
+    };
+    Version {
+        number,
+        about,
+        cant,
+    }
+}
+
+/// The song in one, if it's just as it was written. `like`: a song with the same devices.
+fn read_whole(
+    disk: &mut impl Disk,
+    number: u64,
+    about: &About,
+    like: &Records,
+) -> Result<Records, Unread> {
+    let damaged = || Unread::Cant(CantUse::Damaged);
+    let all = disk.read(&song_in(number)).map_err(Unread::Disk)?;
+    let all = all.ok_or_else(damaged)?;
+    if in_letters(Sha256::new_with_prefix(&all)) != about.sum {
+        return Err(damaged());
+    }
+    let nodes = like.nodes().clone();
+    match read_song(&Reader::new(&nodes), nodes.clone(), &all) {
+        Ok((records, change)) if change == about.change => Ok(records),
+        Err(why) if why.because == Because::Newer => Err(Unread::Cant(CantUse::Newer)),
+        _ => Err(damaged()),
+    }
+}
+
+/// Puts a whole one under its number. After an error it isn't there.
+fn put(disk: &mut impl Disk, number: u64, song: &[u8], about: &About) -> io::Result<()> {
+    disk.make_folder(VERSIONS)?;
+    disk.sync_names("")?;
+    disk.make_folder(HALF)?;
+    for (name, all) in [(SONG, song), (ABOUT, &about.written()[..])] {
+        let name = format!("{HALF}/{name}");
+        disk.write(&name, all)?;
+        disk.sync(&name)?;
+    }
+    disk.sync_names(HALF)?;
+    disk.rename(HALF, &format!("{VERSIONS}/{number}"))
+}
+
+/// What a crash or a full disk left of one that was being made. It's no use, and takes room.
+pub(super) fn remove_half(disk: &mut impl Disk) {
+    for name in [SONG, ABOUT] {
+        let _ = disk.remove(&format!("{HALF}/{name}"));
+    }
+}
+
+impl Kept {
+    /// Looks for them, if that hasn't been done. `records` is the song with every change up to `last`.
+    pub fn find(&mut self, disk: &mut impl Disk, records: &Records, last: u64) -> io::Result<()> {
+        if self.found {
+            return Ok(());
+        }
+        let names = disk.names(VERSIONS)?;
+        self.all = numbers(&names).map(|n| (n, look_at(disk, n))).collect();
+        self.found = true;
+        let changes = self.all.values().filter_map(|version| {
+            let about = version.about.as_ref()?;
+            Some((about.change, version.number))
+        });
+        let Some((change, number)) = changes.filter(|(change, _)| *change <= last).max() else {
+            return Ok(());
+        };
+        let base = match change == last {
+            true => Some(records.clone()),
+            false => self.read(disk, number, records).ok(),
+        };
+        let differs = base.as_ref().map(|base| differing(base, records));
+        self.on = Some(On {
+            number,
+            base,
+            differs: differs.unwrap_or_default(),
+        });
+        Ok(())
+    }
+
+    /// The song in one of them. If it can't be used after all, the list says so from here on.
+    fn read(
+        &mut self,
+        disk: &mut impl Disk,
+        number: u64,
+        like: &Records,
+    ) -> Result<Records, Unread> {
+        let about = self.all.get(&number).and_then(|one| one.about.as_ref());
+        let read = match about {
+            Some(about) => read_whole(disk, number, about, like),
+            None => Err(Unread::Cant(CantUse::Damaged)),
+        };
+        if let (Err(Unread::Cant(why)), Some(version)) = (&read, self.all.get_mut(&number)) {
+            version.cant = Some(*why);
+        }
+        read
+    }
+
+    /// These facts were done to the song, and now it's this.
+    pub fn changed(&mut self, records: &Records, facts: &[Fact]) {
+        let Some(On {
+            base: Some(base),
+            differs,
+            ..
+        }) = &mut self.on
+        else {
+            return;
+        };
+        for id in facts.iter().map(Fact::id) {
+            match is_alike(id, base.get(id), records.get(id)) {
+                true => differs.remove(&id),
+                false => differs.insert(id),
+            };
+        }
+    }
+
+    /// Makes one of the song, which has every change up to `last`, unless the one it's on is the same. `written` is its file.
+    pub fn make(
+        &mut self,
+        disk: &mut impl Disk,
+        (records, last): (&Records, u64),
+        written: impl FnOnce() -> Vec<u8>,
+        new: &NewVersion,
+    ) -> Result<MadeVersion, CantVersion> {
+        self.find(disk, records, last)?;
+        let on = self.on.as_ref().map(|on| (on.number, on.has_changed()));
+        if let Some((version, false)) = on {
+            // Nobody is told that one has it before it's certain that it does.
+            match self.read(disk, version, records) {
+                Ok(base) if differing(&base, records).is_empty() => {
+                    disk.sync_names(VERSIONS)?;
+                    return Ok(MadeVersion {
+                        version,
+                        same: true,
+                    });
+                }
+                Ok(_) | Err(Unread::Cant(_)) => {}
+                Err(Unread::Disk(e)) => return Err(e.into()),
+            }
+        }
+        // Also one that somebody has put there since.
+        let there = disk.names(VERSIONS)?;
+        let highest = numbers(&there).chain(self.all.keys().copied()).max();
+        let number = highest.unwrap_or(0) + 1;
+        if number > HIGHEST {
+            let why = "the numbers for versions have run out";
+            return Err(CantVersion::Couldnt(why.into()));
+        }
+        let song = written();
+        let about = About {
+            name: new.name.clone(),
+            date: new.date,
+            who: new.who.clone(),
+            called: new.called.clone().filter(|_| new.who.is_agent()),
+            change: last,
+            from: on.map(|(number, _)| number),
+            bytes: song.len() as u64,
+            sum: in_letters(Sha256::new_with_prefix(&song)),
+        };
+        if let Err(e) = put(disk, number, &song, &about) {
+            remove_half(disk);
+            return Err(e.into());
+        }
+        // It's there, also if the next step fails: then nobody is told that it's safe, and asking again makes sure.
+        let version = Version {
+            number,
+            about: Some(about),
+            cant: None,
+        };
+        self.all.insert(number, version);
+        self.on = Some(On {
+            number,
+            base: Some(records.clone()),
+            differs: BTreeSet::new(),
+        });
+        disk.sync_names(VERSIONS)?;
+        Ok(MadeVersion {
+            version: number,
+            same: false,
+        })
+    }
+
+    /// Gives one another name, or none.
+    pub fn name(
+        &mut self,
+        disk: &mut impl Disk,
+        number: u64,
+        name: Option<String>,
+    ) -> Result<(), CantVersion> {
+        let version = self.all.get_mut(&number).ok_or(CantVersion::NotThere)?;
+        if let Some(cant) = version.cant {
+            return Err(CantVersion::Cant(cant));
+        }
+        let about = version.about.as_ref().ok_or(CantVersion::NotThere)?;
+        let about = About {
+            name,
+            ..about.clone()
+        };
+        let named = swap_in(disk, &about_in(number), &about.written());
+        // If it failed at the very end, it has the new one all the same.
+        let now = look_at(disk, number);
+        if now.about.is_some() {
+            *version = now;
+        }
+        Ok(named?)
+    }
+
+    /// As they are now, with no edition yet. Nothing until they have been found.
+    pub fn now(&self) -> Option<Versions> {
+        self.found.then(|| Versions {
+            all: self.all.values().rev().cloned().collect(),
+            on: self.on.as_ref().map(|on| OnVersion {
+                version: on.number,
+                changed: on.has_changed(),
+            }),
+            edition: 0,
+        })
+    }
+}

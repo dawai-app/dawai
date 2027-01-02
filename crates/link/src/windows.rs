@@ -21,6 +21,7 @@ use crate::performs;
 use crate::racks;
 use crate::songs::{self, OfSongs, SongsAnswer, SongsAsked, SongsWent};
 use crate::steps::{self, MadeUp};
+use crate::versions;
 use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound, Waveform};
 use serde_json::{Map, Value as Json, json};
 use song::{By, Id, Kind, Step, Who};
@@ -105,6 +106,7 @@ const TAKES: &[&str] = &[
     "here",
     "racks",
     "readings",
+    "versions",
     "your_name",
     "swings",
 ];
@@ -285,6 +287,8 @@ pub struct Windows {
     loading_told: Option<Instant>,
     /// Which list of saved racks they were told last.
     racks_known: u64,
+    /// The same for the song's versions.
+    versions_known: u64,
     /// The edition of the lines beside the song's history that they were told last.
     beside_known: Option<u64>,
     /// More has loaded since then.
@@ -343,6 +347,8 @@ struct Window {
     cutting: Weak<()>,
     /// Is there while a rack is saved, removed or brought back for it.
     racks: Weak<()>,
+    /// The same for a version.
+    versions: Weak<()>,
     /// An edit of its that waits until the old sound is measured.
     uses: Option<Uses>,
 }
@@ -468,6 +474,7 @@ impl Windows {
             loading_told: None,
             owes_loading: false,
             racks_known: 0,
+            versions_known: 0,
             beside_known: None,
             told: None,
             names: 0,
@@ -745,6 +752,7 @@ impl Windows {
                 making: Weak::new(),
                 cutting: Weak::new(),
                 racks: Weak::new(),
+                versions: Weak::new(),
                 uses: None,
             });
             (self.windows.len() - 1, 0)
@@ -799,6 +807,9 @@ impl Windows {
         let text = Text::new(shared).ending(messages::whole_ends(missed()));
         if let Some(to) = &window.to {
             to.whole(text.answering(missed().next().map(|a| a.ask)));
+            if let Some(versions) = self.now.of_versions() {
+                let _ = to.say(Text::new(versions.into())); // nothing else waits there, so it fits
+            }
         }
     }
 
@@ -878,6 +889,10 @@ impl Windows {
             now.racks = Arc::new(racks::told(&racks));
             self.racks_known = known;
         }
+        if let Some((known, all)) = dawai.versions(self.versions_known) {
+            now.versions = Arc::new(versions::told(&all));
+            self.versions_known = known;
+        }
         let beside = dawai.beside();
         if self.beside_known != Some(beside.edition()) {
             now.beside = Arc::new(messages::beside(beside));
@@ -921,6 +936,8 @@ impl Windows {
         let keeps = now.keeps_since(&self.now);
         let louder = now.louder_since(&self.now);
         let failed = now.failed_since(&self.now);
+        let is_new = now.versions != self.now.versions;
+        let versions = now.of_versions().filter(|_| is_new);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -950,6 +967,7 @@ impl Windows {
         all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         all.extend(louder.map(|text| (None, Text::new(text.into()))));
         all.extend(failed.map(|text| (None, Text::new(text.into()))));
+        all.extend(versions.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
@@ -1305,6 +1323,10 @@ impl Windows {
             OfSongs::Racks(_) => (
                 &mut self.windows[window].racks,
                 "dawai is still busy with the last rack. Try again in a moment.",
+            ),
+            OfSongs::Versions(_) => (
+                &mut self.windows[window].versions,
+                "dawai is still busy with the last version. Try again in a moment.",
             ),
             OfSongs::NewKey => (
                 &mut self.making_a_key,
