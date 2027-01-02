@@ -35,35 +35,7 @@ impl There {
         if folder_name(&at) == name {
             return Ok(());
         }
-        let cant = |because| {
-            let details = without_path(&format!("{because:?}: {}", at.display()), &at);
-            let said = why(
-                &at,
-                CantOpen {
-                    because,
-                    details: details.clone(),
-                },
-                Then::Rename,
-            )
-            .said;
-            No::Cant(Cant {
-                why: details,
-                said: Some(said),
-                because: Some(super::because(because)),
-            })
-        };
-        if !saving::is_song(&at) {
-            return Err(match fs::symlink_metadata(&at) {
-                Err(e) if is_nowhere(&e) => No::Cant(not_there(&folder_name(&at))),
-                Err(e) if e.kind() == ErrorKind::PermissionDenied => {
-                    cant(saving::Because::NotAllowed)
-                }
-                _ => cant(saving::Because::NoSong),
-            });
-        }
-        if saving::is_in_use(&at) {
-            return Err(cant(saving::Because::InUse));
-        }
+        is_closed(&at, Then::Rename)?;
         let folder = at.parent().unwrap_or(&at);
         let mut names = names_but(folder, Some(&at)).map_err(|e| couldnt(&at, &e))?;
         // The open one's folder gets that name once it's closed.
@@ -90,22 +62,58 @@ impl There {
             NotMoved::Disk(e) => match e.kind() {
                 // It came since the others were looked at.
                 ErrorKind::AlreadyExists => No::Taken(name.into()),
-                ErrorKind::ResourceBusy => cant(saving::Because::InUse),
+                ErrorKind::ResourceBusy => cant(&at, saving::Because::InUse, Then::Rename),
                 _ => couldnt(&at, &e),
             },
         })?;
         self.known.moved(&at, &to);
         self.known.save();
+        self.looks_beside_the_open();
+        Ok(())
+    }
+
+    /// Which names the open song can't have, now that a folder beside it may have gone or got another name.
+    pub(super) fn looks_beside_the_open(&self) {
         if self.follows.is_some() {
             let open = lock(&self.taken).by;
             looks_beside(&self.taken, open, &self.known.at(open));
         }
-        Ok(())
+    }
+}
+
+/// Why nothing is done with the song that's here, in the words for a song that can't be opened.
+pub(super) fn cant(at: &Path, because: saving::Because, then: Then) -> No {
+    let details = without_path(&format!("{because:?}: {}", at.display()), at);
+    let cant = CantOpen {
+        because,
+        details: details.clone(),
+    };
+    No::Cant(Cant {
+        why: details,
+        said: Some(why(at, cant, then).said),
+        because: Some(super::because(because)),
+    })
+}
+
+/// There's a song here, and nobody has it open, as far as can be told without its lock.
+pub(super) fn is_closed(at: &Path, then: Then) -> Result<(), No> {
+    if !saving::is_song(at) {
+        return Err(match fs::symlink_metadata(at) {
+            Err(e) if is_nowhere(&e) => No::Cant(not_there(&folder_name(at))),
+            Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+                cant(at, saving::Because::NotAllowed, then)
+            }
+            _ => cant(at, saving::Because::NoSong, then),
+        });
+    }
+    match saving::is_in_use(at) {
+        true => Err(cant(at, saving::Because::InUse, then)),
+        false => Ok(()),
     }
 }
 
 /// A link that has come since leads to what nobody picked, and another app's songs are never touched.
-fn is_as_it_was(at: &Path) -> Result<(), No> {
+pub(super) fn is_as_it_was(at: &Path) -> Result<(), No> {
     super::is_no_link(at).map_err(No::Cant)?;
     match folders::ours(at) {
         Ok(ours) if ours == at => Ok(()),

@@ -349,3 +349,24 @@ fn a_big_song_gives_its_sounds_at_once() {
     let rest = asks(&browser, song, None, ROWS).unwrap();
     assert_eq!((rest.sounds.len(), rest.all), (1, 201));
 }
+
+/// Such as into the Bin, right after it was found and before anything in it was read.
+#[test]
+fn a_song_that_goes_while_its_looked_into_is_never_called_damaged() {
+    let place = Place::new();
+    let (at, _) = rain(&place);
+    let song = SongFolder::new(at.clone(), Folder::of_songs());
+    let library = Library::start().unwrap();
+    for (goes, why) in [(false, None), (true, Some(Why::Gone))] {
+        let (tells, told) = channel();
+        let (at, away) = (at.clone(), place.sounds().join("away"));
+        let _asked = library.looks_inside(&song, move |inside| {
+            let mut inside = inside.ok().unwrap();
+            if goes {
+                fs::rename(&at, &away).unwrap();
+            }
+            drop(tells.send(Looked::at(&mut inside, None).err()));
+        });
+        assert_eq!(told.recv_timeout(Duration::from_secs(30)).unwrap(), why);
+    }
+}

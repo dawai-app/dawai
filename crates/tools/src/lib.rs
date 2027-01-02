@@ -247,12 +247,10 @@ pub trait Dawai {
             "Build it from nodes instead",
         ))
     }
-    /// Begins to measure what the effects in the Notes boxes of this track's instrument take away, once `before` is done, for what
-    /// comes in its place. It returns at once. Nothing if it can't.
-    fn measures_old(
+    /// Begins to measure how loud a new sound has to be to fit in the old one's place. It returns at once. Nothing if it can't.
+    fn fits(
         &mut self,
-        _track: Id,
-        _before: &[Step],
+        _of: stage::levels::ToFit,
         _until: Instant,
     ) -> Option<stage::levels::Measuring> {
         None

@@ -8,7 +8,7 @@
 use crate::folder::Folder;
 use crate::for_a_person::say;
 use crate::kept::Kept;
-use crate::picked::{ForSongs, picked_song};
+use crate::picked::{ForSongs, is_in, picked_song};
 use crate::songs::folder_name;
 use link::{CantPick, PickFor, RecentSong};
 use serde_json::{Value, json};
@@ -35,6 +35,8 @@ pub struct Known {
     home: Option<PathBuf>,
     /// The person's folder of songs, if dawai was given one.
     songs: Option<PathBuf>,
+    /// Where dawai keeps its own files.
+    own: PathBuf,
     all: Mutex<All>,
     /// None if nothing is kept. Whoever writes has it.
     kept: Mutex<Option<Kept>>,
@@ -52,6 +54,8 @@ pub(crate) enum News<'a> {
     Moved(&'a Path),
     /// One that was closed can have another name now.
     Closed,
+    /// One that was here is in the Bin.
+    Binned(&'a Path),
 }
 
 #[derive(Default)]
@@ -79,7 +83,7 @@ pub(crate) struct One {
     closing_as: Option<String>,
     /// Whether it has been open since dawai started. Agents only hear of those, and of what's in the songs folder.
     was_open: bool,
-    /// Another song is where this one was. Never the open one: that has its [`Place`], and may be found somewhere else yet.
+    /// Another song is where this one was, or it's in the Bin. Never the open one: that has its [`Place`], and may be found somewhere else yet.
     pub is_gone: bool,
 }
 
@@ -162,6 +166,7 @@ impl Known {
         Known {
             home,
             songs,
+            own: own.path().into(),
             all: Mutex::new(all),
             kept: Mutex::new(kept),
             hears: OnceLock::new(),
@@ -193,8 +198,8 @@ impl Known {
             .collect()
     }
 
-    /// What these songs are called by their folders, each with its number. Those that another song has taken the place of are left
-    /// out.
+    /// What these songs are called by their folders, each with its number. Those in the Bin, and those that another song has taken the
+    /// place of, are left out.
     pub(crate) fn names(&self, songs: &[u64]) -> Vec<(u64, String)> {
         let all = self.all();
         let each = songs.iter().filter_map(|number| {
@@ -234,6 +239,9 @@ impl Known {
                 let name = folder.name().to_string();
                 if self.songs.as_deref() == Some(folder.path()) {
                     return Ok((SONGS_FOLDER, name));
+                }
+                if self.is_dawais_own(folder.path()) {
+                    return Err(CantPick::DawaisOwn);
                 }
                 let place = self.all().has_folder(Arc::new(folder));
                 Ok((folder_number(place), name))
@@ -354,13 +362,20 @@ impl Known {
 
     /// What an agent knows this song by. `open`: the place of the open one, and what it calls itself.
     pub(crate) fn called(&self, place: usize, open: usize, name: &str) -> String {
-        let mut listed = self.listed(&[number(place)], open, name);
+        let mut listed = self.as_known(&[number(place)], open, name);
         listed.pop().map(|one| one.name).unwrap_or_default()
     }
 
     /// The songs with these numbers as an agent knows them: one in the songs folder by its name alone, and any other with what its
-    /// own folder is called, such as `Album/Rain`. Two that would still be called the same get their number too.
+    /// own folder is called, such as `Album/Rain`. Two that would still be called the same get their number too. Those in the Bin are
+    /// left out: what was read of their folder can still have them.
     pub(crate) fn listed(&self, songs: &[u64], open: usize, name: &str) -> Vec<Listed> {
+        let there = self.names(songs).into_iter().map(|(number, _)| number);
+        let there: Vec<u64> = there.collect();
+        self.as_known(&there, open, name)
+    }
+
+    fn as_known(&self, songs: &[u64], open: usize, name: &str) -> Vec<Listed> {
         let (all, newest) = {
             let all = self.all();
             (all.songs.clone(), all.newest.clone())
@@ -473,6 +488,26 @@ impl Known {
         }
         drop(all);
         self.says(News::Moved(from));
+    }
+
+    /// dawai has put this song, which isn't the open one, in the Bin. Somebody who puts it back gets a song with another number.
+    pub(crate) fn binned(&self, place: usize, at: &Path) {
+        {
+            let mut all = self.all();
+            if all.song_at(at, May::BeOpen) == Some(place) {
+                all.places.remove(at);
+            }
+            // Also if what comes after its closing isn't done yet, so it still has its [`Place`].
+            all.songs[place].is_gone = true;
+            all.newest.retain(|other| *other != place);
+        }
+        self.says(News::Binned(at));
+    }
+
+    /// Whether this is in dawai's own folder, and not in the songs folder, which can be in there. It asks the disk.
+    pub(crate) fn is_dawais_own(&self, real: &Path) -> bool {
+        let songs = self.songs.as_deref();
+        is_in(real, &self.own) && !songs.is_some_and(|songs| is_in(real, songs))
     }
 
     /// Writes down the newest songs and the folder used last, as they are now. Never on the song's thread.

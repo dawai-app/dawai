@@ -138,6 +138,8 @@ pub struct OpenSong {
     renders: Option<Renders>,
     /// Does what edits wait for. Nothing until one does.
     works: Option<Renders>,
+    /// What the sounds that are tried one after another go by.
+    rows: compares::Rows,
     /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
     exports: Option<Exports>,
     /// What the person has measured. Nothing until something is.
@@ -533,6 +535,7 @@ impl OpenSong {
             recordings: Recordings::default(),
             renders: None,
             works: None,
+            rows: compares::Rows::default(),
             exports: None,
             measurements: None,
             samples: None,
@@ -2522,6 +2525,7 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what: What::Song,
             rate: RATE,
+            before_levels: false,
         }
     }
 
@@ -2537,6 +2541,7 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what,
             rate: RATE,
+            before_levels: false,
         }
     }
 
@@ -3000,8 +3005,12 @@ impl link::Dawai for OpenSong {
         Ok(Box::new(comes))
     }
 
-    fn measures_old(&mut self, track: Id, until: Instant) -> Option<stage::levels::Measuring> {
-        self.measures_old(track, &[], until)
+    fn fits(
+        &mut self,
+        of: stage::levels::ToFit,
+        until: Instant,
+    ) -> Option<stage::levels::Measuring> {
+        Some(self.fits(of, until))
     }
 
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {

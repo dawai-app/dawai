@@ -17,8 +17,8 @@ use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Whole, Wh
 use crate::picked::{ForExports, ForSongs, Picked, SONGS_FOLDER, Trouble};
 use link::{
     BringsSound, Browses, CantPick, CantRead, FolderIs, FoundInside, FoundRows, FoundSong,
-    FoundSongs, FoundSound, FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotInside,
-    NotRenamed, PickFor, ROWS, WantsInside, WantsRows, WantsSounds,
+    FoundSongs, FoundSound, FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotDone,
+    NotInside, PickFor, ROWS, WantsInside, WantsRows, WantsSounds,
 };
 use sound_files::SoundFile;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -744,13 +744,16 @@ impl Browses for Browser {
         self.looks_for_songs(text)
     }
 
-    fn renames(
-        &self,
-        song: u64,
-        name: String,
-        then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>,
-    ) {
+    fn renames(&self, song: u64, name: String, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {
         self.gives_name(song, name, then);
+    }
+
+    fn bins(&self, song: u64, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {
+        self.puts_in_the_bin(song, then);
+    }
+
+    fn shows_song(&self, song: u64, then: Box<dyn FnOnce(Result<(), NotDone>) + Send>) {
+        self.shows_in_finder(song, then);
     }
 
     fn looks_inside(

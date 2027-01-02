@@ -6,7 +6,7 @@
 //!
 //! Only two kinds of request are answered later than those after them: to have everything saved, and what's about other songs.
 //! The disk can be slow, and nothing waits for it here. See [`Windows::tell_who_waits`] and [`Windows::wants_songs`].
-use crate::actions::with_file;
+use crate::actions::{HowItFits, with_file};
 use crate::chosen::Chosen;
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
@@ -24,8 +24,8 @@ use crate::steps::{self, MadeUp};
 use crate::versions;
 use crate::{Dawai, Heard, Line, NotHeard, Of, Silent, TryInFolder, TryNote, TrySound, Waveform};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Id, Kind, Step, Who};
-use stage::levels::{Measured, Measuring, untold};
+use song::{By, Id, Kind, Record, Step, Who};
+use stage::levels::{Measuring, ToFit, makes_its_sound};
 use stage::{Act, Ask, Is, Item, Loops, Refused, Sort, Stage, Things};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::mpsc::Sender;
@@ -39,7 +39,7 @@ const ANSWERS: usize = 100;
 const DISK: Duration = Duration::from_secs(1);
 /// How many windows that are gone are remembered, for when they come back.
 const GONE: usize = 20;
-/// How long a person waits at most, from the press, until the sound that's replaced is measured.
+/// How long a person waits at most, from the press, until a new sound and the one it replaces are measured.
 const MEASURES: Duration = Duration::from_secs(2);
 
 const UNKEPT: &str = "this song isn't kept in a folder, so it's gone when dawai stops";
@@ -50,6 +50,7 @@ const SLOW: &str =
 /// a connection of its own. `folder_rows`: that one answers `rows`.
 /// Order doesn't matter: put a new one before the first that follows it in the alphabet, not at the end, where two changes clash.
 const TAKES: &[&str] = &[
+    "bin_songs",
     "edit",
     "turn",
     "record",
@@ -357,17 +358,19 @@ struct Window {
     racks: Weak<()>,
     /// The same for a version.
     versions: Weak<()>,
-    /// An edit of its that waits until the old sound is measured.
+    /// An edit of its that waits until two sounds are measured.
     uses: Option<Uses>,
 }
 
-/// An edit that puts a sound in another's place, and waits for how much the effects in the old one's box take away.
+/// An edit that puts a sound in another's place, and waits for how loud that has to be.
 struct Uses {
     number: u64,
     ask: Map<String, Json>,
     track: Id,
     measuring: Measuring,
-    /// The effects there were others by the time it was measured, so this is the second time. There's no third.
+    /// What made the track's sound when it was asked.
+    was: Vec<(Id, Record)>,
+    /// That was something else by the time it was measured, so this is the second time. There's no third.
     is_second: bool,
 }
 
@@ -404,7 +407,7 @@ enum Said {
     Reads {
         note: (u64, u64),
     },
-    /// The old sound is being measured first: see [`Uses`].
+    /// The two sounds are being measured first: see [`Uses`].
     Uses,
     /// Any of these was answered after later requests. So a window that comes back can't say with one number whether it has had this,
     /// and gets it again. The second time it means nothing to it.
@@ -1267,16 +1270,19 @@ impl Windows {
         if changes.contains(&is)
             && let Some(uses) = self.windows[window].uses.take()
         {
-            self.does_use(window, uses, None, dawai);
+            self.does_use(window, uses, HowItFits::Reckoned, dawai);
         }
         if let Some(track) = track_it_uses(&ask)
-            && let Some(measuring) = dawai.measures_old(track, Instant::now() + MEASURES)
+            && let Some(to_fit) = self.to_fit(window, &ask, dawai)
+            && let Some(measuring) = dawai.fits(to_fit, Instant::now() + MEASURES)
         {
+            let was = makes_its_sound(dawai.stage().song().records(), track);
             self.windows[window].uses = Some(Uses {
                 number,
                 ask,
                 track,
                 measuring,
+                was,
                 is_second: false,
             });
             self.keep(window, number, Said::Uses);
@@ -1288,7 +1294,7 @@ impl Windows {
                 Err(why) => Answer::cannot(number, why),
             },
             Some(Err(why)) => Answer::cannot(number, why),
-            None => self.carry_out(window, number, ask, None, dawai),
+            None => self.carry_out(window, number, ask, HowItFits::Reckoned, dawai),
         };
         self.keep(window, number, Said::Now(answer.clone()));
         self.tell(dawai, Some((window, &answer)));
@@ -1563,42 +1569,68 @@ impl Windows {
         self.answers_late(window, ask, answer, dawai);
     }
 
-    /// Does the edits that waited until an old sound was measured, if it is by now or has taken too long. Gives whether there was
+    /// What there is to measure before this edit is done. Nothing if it puts no sound in another's place, or can't be done: then it's
+    /// refused as any other.
+    fn to_fit(
+        &self,
+        window: usize,
+        ask: &Map<String, Json>,
+        dawai: &mut impl Dawai,
+    ) -> Option<ToFit> {
+        let mut steps = Some(ask.get("steps")?.as_array()?.clone());
+        let who = self.by(dawai).who;
+        let group = ask.get("group").and_then(Json::as_str);
+        let group = group.map(|group| format!("{} {group}", self.windows[window].name));
+        let is_again = ask.get("again") == Some(&Json::Bool(true));
+        let ready = dawai.stage().ready_sounds().clone();
+        let mut edit = None;
+        dawai.draft(&mut |song| {
+            if let Some(steps) = steps.take() {
+                let first = group.as_ref().and_then(|name| song.group(&who, name));
+                let again = group.as_deref().filter(|_| is_again);
+                let into = edits::InGroup {
+                    first,
+                    again: again.map(|group| (&who, group)),
+                };
+                let asks = HowItFits::Asks(None);
+                edit = edits::put_together(song, steps, into, None, asks, &ready).ok();
+            }
+        });
+        edit?.to_fit
+    }
+
+    /// Does the edits that waited until two sounds were measured, if they are by now or it has taken too long. Gives whether there was
     /// one. It never waits, so call it again while [`wait_for_the_disk`](Self::wait_for_the_disk) says so.
     pub fn does_what_was_measured(&mut self, dawai: &mut impl Dawai) -> bool {
         self.is_about(dawai);
         let mut did = false;
         for window in 0..self.windows.len() {
             let uses = self.windows[window].uses.as_ref();
-            let Some(measured) = uses.and_then(|uses| uses.measuring.waits(Duration::ZERO)) else {
+            let Some(fits) = uses.and_then(|uses| uses.measuring.waits(Duration::ZERO)) else {
                 continue;
             };
             let Some(mut uses) = self.windows[window].uses.take() else {
                 continue;
             };
-            let now = untold(dawai.stage().song().records(), uses.track);
-            if measured.of != now
+            let now = makes_its_sound(dawai.stage().song().records(), uses.track);
+            if uses.was != now
                 && !uses.is_second
-                && let Some(again) = dawai.measures_old(uses.track, uses.measuring.until())
+                && let Some(to_fit) = self.to_fit(window, &uses.ask, dawai)
+                && let Some(again) = dawai.fits(to_fit, uses.measuring.until())
             {
-                (uses.measuring, uses.is_second) = (again, true);
+                (uses.measuring, uses.was, uses.is_second) = (again, now, true);
                 self.windows[window].uses = Some(uses);
                 continue;
             }
-            self.does_use(window, uses, Some(measured), dawai);
+            let fits = HowItFits::Measured(uses.track, fits);
+            self.does_use(window, uses, fits, dawai);
             did = true;
         }
         did
     }
 
-    fn does_use(
-        &mut self,
-        window: usize,
-        uses: Uses,
-        measured: Option<Measured>,
-        dawai: &mut impl Dawai,
-    ) {
-        let answer = self.carry_out(window, uses.number, uses.ask, measured, dawai);
+    fn does_use(&mut self, window: usize, uses: Uses, fits: HowItFits, dawai: &mut impl Dawai) {
+        let answer = self.carry_out(window, uses.number, uses.ask, fits, dawai);
         self.answers_late(window, uses.number, answer, dawai);
     }
 
@@ -1607,7 +1639,7 @@ impl Windows {
         window: usize,
         number: u64,
         mut ask: Map<String, Json>,
-        measured: Option<Measured>,
+        fits: HowItFits,
         dawai: &mut impl Dawai,
     ) -> Answer {
         let nothing_new = MadeUp::new();
@@ -1640,10 +1672,10 @@ impl Windows {
                 let file = files.find(|(_, _, its)| its == name);
                 let file = file.map(|(line, ..)| *line);
                 let mut brought = file.and_then(|line| dawai.brought(line));
-                let (mut steps, mut edit) = (Some(steps), None);
+                let (mut steps, mut edit) = (Some((steps, fits)), None);
                 let ready = dawai.stage().ready_sounds().clone();
                 dawai.draft(&mut |song| {
-                    if let Some(steps) = steps.take() {
+                    if let Some((steps, fits)) = steps.take() {
                         let first = group.as_ref().and_then(|name| song.group(&by.who, name));
                         let into = edits::InGroup { first, again };
                         edit = Some(edits::put_together(
@@ -1651,7 +1683,7 @@ impl Windows {
                             steps,
                             into,
                             brought.take(),
-                            measured.clone(),
+                            fits,
                             &ready,
                         ));
                     }

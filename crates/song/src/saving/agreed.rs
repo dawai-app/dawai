@@ -108,7 +108,7 @@ pub fn rename_folder(
 }
 
 /// Nobody can open the song as long as this is kept.
-fn takes(at: &Path) -> io::Result<File> {
+pub(super) fn takes(at: &Path) -> io::Result<File> {
     if !is_song(at) {
         return Err(ErrorKind::NotFound.into());
     }

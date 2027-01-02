@@ -6,7 +6,8 @@
 //! waits for one.
 //!
 //! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way`,
-//! `only_reads` and `where_is` have the other calls to the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
+//! `only_reads` and `where_is` have the other calls to the Mac, `the_bin` puts a
+//! song in its Bin, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
 //! as [`Devices`], and the tests hand it a pretend one.
 //!
 //! **Nothing here changes the Mac's settings:** not its volume, its device, nor that device's rate or format. That's why
@@ -29,6 +30,7 @@ mod only_reads;
 mod person;
 mod renames;
 mod speakers;
+mod the_bin;
 mod voice;
 mod volume;
 mod where_is;
@@ -48,5 +50,6 @@ pub use only_reads::{OnlyReads, Refused, only_reads};
 pub use person::account_name;
 pub use renames::rename_onto_nothing;
 pub use speakers::Speakers;
+pub use the_bin::{NotBinned, move_to_bin};
 pub use voice::{Cut, Hands, Heard};
 pub use where_is::where_is;

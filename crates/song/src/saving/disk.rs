@@ -130,7 +130,7 @@ struct At {
 const MOVES: usize = 6;
 
 /// What a file is, whatever its path: its disk, and its number there.
-type Which = (u64, u64);
+pub(super) type Which = (u64, u64);
 
 /// Whoever knows where files are, and has to hear of it when the folder of an open song gets another place.
 pub trait KeepsUp: Send + Sync {
@@ -278,19 +278,19 @@ impl Place {
     }
 }
 
-fn which(its: &fs::Metadata) -> Which {
+pub(super) fn which(its: &fs::Metadata) -> Which {
     (its.dev(), its.ino())
 }
 
 /// Whether this is the folder whose `in-use` has these numbers.
-fn is_it(folder: &Path, its: Which) -> bool {
+pub(super) fn is_it(folder: &Path, its: Which) -> bool {
     let there = fs::symlink_metadata(folder.join(IN_USE));
     there.is_ok_and(|there| which(&there) == its)
 }
 
 /// To the Mac a Bin is a folder like any other: `.Trash` in the home folder, and `.Trashes` on other disks. Saving there would seem
 /// safe until somebody empties it.
-fn is_in_a_bin(folder: &Path) -> bool {
+pub fn is_in_a_bin(folder: &Path) -> bool {
     let is_a_bin = |name: &OsStr| {
         let bins = [".Trash", ".Trashes"];
         bins.iter().any(|bin| name.eq_ignore_ascii_case(bin))

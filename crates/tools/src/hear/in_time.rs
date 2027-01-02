@@ -80,6 +80,8 @@ pub struct Heard {
     pub push: Option<(Push, Vec<Broken>)>,
     /// What the nodes that were read showed.
     pub shown: Vec<Showed>,
+    /// The tracks that are silent because a Stutter repeats silence, and its name.
+    pub repeating: Vec<(Id, String)>,
 }
 
 /// Which tracks are compared for clashes and looked at for timing, and what says where the beats are.
@@ -453,6 +455,7 @@ pub fn all(
         },
         push: None,
         shown: sound.shown(),
+        repeating: vec![],
         broken: match broken.is_empty() {
             true => vec![],
             false => named(sound.song(), broken),

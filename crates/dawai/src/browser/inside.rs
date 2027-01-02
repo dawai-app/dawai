@@ -8,7 +8,7 @@
 //! Its recording can be anything at all by now. So all of it is read and compared with its name before anybody hears it or gets it:
 //! see [`Wanted::recording`].
 use super::{All, Browser, LOOKS};
-use crate::library::{Folder, SongFolder, Sound, State, ToRead, Why, order};
+use crate::library::{Folder, Inside, SongFolder, Sound, State, ToRead, Why, order};
 use crate::open_song::row_of_a_version;
 use crate::songs::{Then, says_only_online, says_why};
 use link::{FoundInside, NotInside, ROWS, SoundInSong, VersionRow, WantsInside};
@@ -82,6 +82,21 @@ struct Looked {
     versions: Option<Result<Vec<Version>, Why>>,
     people: People,
     sounds: Result<Vec<InSong>, CantLook<Why>>,
+}
+
+impl Looked {
+    /// Refused if the song isn't there any more by the end, because then it would seem to be damaged.
+    fn at(inside: &mut Inside, version: Option<u64>) -> Result<Looked, Why> {
+        let looked = Looked {
+            versions: version.is_none().then(|| versions_in(inside)),
+            people: match version {
+                None => people_in(inside).unwrap_or_default(),
+                Some(_) => People::default(),
+            },
+            sounds: sounds_in(inside, &translator::nodes(), version),
+        };
+        inside.is_still_here().map(|()| looked)
+    }
 }
 
 /// The `why` is as messages.ts has it.
@@ -220,14 +235,7 @@ impl Browser {
     fn looked_at(&self, song: &SongFolder, version: Option<u64>) -> Result<Looked, Why> {
         let (tells, told) = channel();
         let asked = self.library.looks_inside(song, move |inside| {
-            let went = inside.map(|mut inside| Looked {
-                versions: version.is_none().then(|| versions_in(&mut inside)),
-                people: match version {
-                    None => people_in(&mut inside).unwrap_or_default(),
-                    Some(_) => People::default(),
-                },
-                sounds: sounds_in(&mut inside, &translator::nodes(), version),
-            });
+            let went = inside.and_then(|mut inside| Looked::at(&mut inside, version));
             let _ = tells.send(went); // it may have taken too long
         });
         loop {

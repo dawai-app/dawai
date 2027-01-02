@@ -14,7 +14,9 @@ use crate::for_a_person::say;
 use crate::known::KeepsIn;
 use crate::open_song::saves_as;
 use crate::owner::Back;
+use crate::picked;
 use crate::songs::ENDS;
+use link::CantPick;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
@@ -348,6 +350,10 @@ impl ForAgents {
         };
         let real = chosen.may_be_written();
         let real = real.map_err(|no| No::Cant(cant_keep_in(chosen.name(), no)))?;
+        if goes.is_added && self.there.known.is_dawais_own(&real) {
+            let own = picked::Cant::May(CantPick::DawaisOwn);
+            return Err(No::Cant(cant_keep_in(chosen.name(), own)));
+        }
         if goes.is_added && songs_in(&real).is_ok_and(|songs| songs.is_empty()) {
             return Err(No::Theirs(Refusal::new(
                 format!("There's no song in {:?} any more", goes.called()),

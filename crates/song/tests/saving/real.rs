@@ -2,8 +2,8 @@
 use crate::common::{all_nodes, by};
 use song::saving::testing::open_nearly_full;
 use song::saving::{
-    Because, BesideLine, Did, Ending, Found, Glance, KeepsUp, NewVersion, Opened, Saver, State,
-    agreed_name, is_being_moved, make, make_from, open,
+    Above, Because, BesideLine, Did, Ending, Found, Glance, KeepsUp, NewVersion, Opened, Saver,
+    State, agreed_name, is_being_moved, make, make_from, make_in, open, take_away,
 };
 use song::*;
 use std::fs::{self, File, Permissions};
@@ -916,7 +916,8 @@ fn a_copy_has_the_song_and_its_recordings_and_no_history() {
 
     let to = place.0.join("Evening.dawai");
     let song = opened.song.clone();
-    let copied = song::saving::copy(&to, song, &opened.samples, || true).unwrap();
+    let copied =
+        song::saving::copy(&to, song, &opened.samples, Above::HasToBeThere, || true).unwrap();
     assert_eq!(copied.notes.len(), 1, "{:?}", copied.notes);
     assert!(copied.notes[0].says.contains("Gone"), "{:?}", copied.notes);
     assert_eq!(fs::read(to.join("samples").join(&kick)).unwrap(), b"a kick");
@@ -929,8 +930,15 @@ fn a_copy_has_the_song_and_its_recordings_and_no_history() {
     // One that's called off leaves nothing, and what's there is never written over.
     let song = || opened.song.clone();
     let late = place.0.join("Late.dawai");
-    assert!(song::saving::copy(&late, song(), &opened.samples, || false).is_err());
-    assert!(song::saving::copy(&to, song(), &opened.samples, || true).is_err());
+    assert!(
+        song::saving::copy(&late, song(), &opened.samples, Above::HasToBeThere, || {
+            false
+        })
+        .is_err()
+    );
+    assert!(
+        song::saving::copy(&to, song(), &opened.samples, Above::HasToBeThere, || true).is_err()
+    );
     assert_eq!(place.names(), ["Evening.dawai", "Morning.dawai"]);
 }
 
@@ -1006,4 +1014,47 @@ fn what_cant_be_read_beside_the_history_is_left_alone() {
     assert_eq!((state.trouble, state.warning), (None, None));
     opened.saver.close(&opened.song).unwrap();
     assert!(there.is_dir());
+}
+
+/// Where a disk was that's gone, it would be a folder on the Mac's own.
+#[test]
+fn a_song_isnt_made_in_a_folder_that_has_to_be_there_and_isnt() {
+    let place = Place::new();
+    let album = place.0.join("Album");
+    let makes = || {
+        make_in(
+            &album.join("Rain.dawai"),
+            Song::new(all_nodes()),
+            Above::HasToBeThere,
+        )
+    };
+    assert!(makes().is_err());
+    let kept = make(&place.song(), all_nodes()).unwrap();
+    let to = album.join("Rain.dawai");
+    let song = Song::new(all_nodes());
+    let copied = song::saving::copy(&to, song, &kept.samples, Above::HasToBeThere, || true);
+    assert!(copied.is_err());
+    assert_eq!(place.names(), ["Morning.dawai"]);
+    fs::create_dir(&album).unwrap();
+    assert!(makes().is_ok());
+}
+
+#[test]
+fn nobody_can_open_a_song_while_its_taken_away_and_an_open_one_stays() {
+    let place = Place::new();
+    let (at, to) = (place.song(), place.0.join("Away"));
+    let opened = make(&at, all_nodes()).unwrap();
+    let no = take_away(&at, || panic!("it's open")).unwrap_err();
+    assert_eq!(no.kind(), io::ErrorKind::ResourceBusy);
+    opened.saver.close(&opened.song).unwrap();
+    take_away(&at, || {
+        let cant = open(&at, all_nodes()).unwrap_err();
+        assert!(matches!(cant.because, Because::InUse));
+        fs::rename(&at, &to)
+    })
+    .unwrap()
+    .unwrap();
+    assert!(open(&to, all_nodes()).is_ok());
+    let no = take_away(&at, || panic!("there's none")).unwrap_err();
+    assert_eq!(no.kind(), io::ErrorKind::NotFound);
 }
