@@ -89,10 +89,7 @@ impl CantHear {
                 "There isn't enough memory left to play that sound",
                 "Remove samples the song doesn't need, and then try again",
             ),
-            CantHear::Changed => (
-                "Something else is in that sound's file now",
-                what_helps(Why::Changed),
-            ),
+            CantHear::Changed => ("That sound's file has changed", what_helps(Why::Changed)),
             CantHear::Failed => ("That sound couldn't be read", what_helps(Why::Failed)),
         }
     }

@@ -117,7 +117,7 @@ impl Brings {
             Why::NotAllowed => (Cant::NotAllowed, "The Mac doesn't let dawai read it"),
             Why::OnlyOnline => (Cant::OnlyOnline, "It's only online, not on this Mac yet"),
             Why::NotAnswering => (Cant::NotAnswering, "Its disk isn't answering"),
-            Why::Changed => (Cant::Damaged, "Something else is in its file now"),
+            Why::Changed => (Cant::Damaged, "Its file has changed"),
             Why::NotSafe | Why::MayNot(_) | Why::Failed => (Cant::Failed, "It can't be read"),
         };
         NotTaken::new(
