@@ -797,7 +797,7 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     assert_eq!(lines_of(&all).len(), 22, "{all}");
     let played = dawai.was_asked.clone();
 
-    // The same bars are played with everything in the mix, and only what was named is measured by itself.
+    // The same bars are played with everything in the mix. Only `main` alone leaves the tracks unmeasured.
     let asked_of = |dawai: &Pretend| match &dawai.was_asked {
         Some(ToHear::Bars {
             tracks, only_these, ..
@@ -808,19 +808,19 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     assert_eq!(asked_of(&dawai), (22, false));
 
     let said = hears(&mut dawai, json!({"bars": "2", "what": ["main", "bass"]})).unwrap();
-    assert_eq!(asked_of(&dawai), (1, false));
+    assert_eq!(asked_of(&dawai), (22, false));
     assert_eq!(lines_of(&said), ["Bass"], "{said}");
-    let rest = "\n21 other tracks weren't measured by themselves, so nothing is said of them or of their clashes.";
-    assert!(said.contains(rest), "{said}");
+    assert!(
+        said.contains("\n21 other tracks aren't listed.\n"),
+        "{said}"
+    );
     assert!(!said.contains("To compare"), "{said}");
 
     let none = hears(&mut dawai, json!({"bars": "2", "what": ["main"]})).unwrap();
     assert_eq!(asked_of(&dawai), (0, false));
     assert_eq!(lines_of(&none), Vec::<&str>::new(), "{none}");
-    assert!(
-        none.contains("\n22 other tracks weren't measured by themselves,"),
-        "{none}"
-    );
+    let rest = "\nThe 22 tracks weren't measured by themselves, so nothing is said of them or of clashes.";
+    assert!(none.contains(rest), "{none}");
     let mix = |said: &str| {
         let mut lines = said.lines();
         lines
@@ -832,10 +832,9 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     let along = |said: &str| {
         let lines = said.lines().skip_while(|line| *line != "Along the bars:");
         let of_a_section = |line: &&str| line.starts_with(|c: char| c.is_ascii_digit());
-        // The line on what wasn't measured begins with a number too, and has no bars before a colon.
         let sections = lines
             .skip(1)
-            .take_while(|line| of_a_section(line) && line.contains(" Clips"));
+            .take_while(of_a_section);
         sections.map(str::to_string).collect::<Vec<String>>()
     };
     let two = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();

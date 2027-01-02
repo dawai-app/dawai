@@ -394,14 +394,11 @@ fn some_bars(
             all
         }
     };
-    // With `main` in `what` only the tracks named beside it are measured. The others play all the same, and what the song
-    // says of the bars is of all of these.
+    // With `main` alone in `what` no track is measured by itself. All play the same, and what the song says of the bars is
+    // of all of these. With others named beside it all are measured, as in the call to compare a try with.
     let every = tracks;
     let tracks = match &asked.listed {
-        Listed::Named(named) => {
-            let named = every.iter().filter(|track| named.contains(track));
-            named.copied().collect()
-        }
+        Listed::Named(named) if named.is_empty() => vec![],
         _ => every.clone(),
     };
     let (from, to, bars) = (asked.from, asked.to, asked.bars);

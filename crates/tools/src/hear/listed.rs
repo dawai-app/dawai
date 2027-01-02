@@ -113,16 +113,15 @@ impl Listed {
     }
 }
 
-/// The line about the tracks that weren't measured, because `main` was named, or nothing.
+/// The line about the tracks that weren't measured, because `main` stands alone, or nothing.
 pub(super) fn unmeasured(many: usize) -> String {
-    let (others, werent, them, their) = match many {
-        0 => return String::new(),
-        1 => ("other track", "wasn't", "it", "its"),
-        _ => ("other tracks", "weren't", "them", "their"),
-    };
-    format!(
-        "\n{many} {others} {werent} measured by themselves, so nothing is said of {them} or of {their} clashes."
-    )
+    match many {
+        0 => String::new(),
+        1 => "\nThe track wasn't measured by itself, so nothing is said of it or of clashes.".into(),
+        many => format!(
+            "\nThe {many} tracks weren't measured by themselves, so nothing is said of them or of clashes."
+        ),
+    }
 }
 
 /// The tracks that have something of their own that `steps` change, and those that such a track's sound goes into or
