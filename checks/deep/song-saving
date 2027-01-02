@@ -1,7 +1,7 @@
 #!/bin/sh
 # Crashes while songs 1 to 40 are saved: more than the full check has, and the large ones too. Every byte would take more
 # than a day, so a run takes one part in 200 of them, from the dice. 19 songs also get every byte near where a line or a
-# file begins or ends, which is where a fault is likeliest. A failure prints what to give this to run it again.
+# file begins or ends, which is where a fault is likeliest. Half of the songs also get versions. A failure prints what to give this to run it again.
 # After a change to how songs are saved (crates/song/src/saving), run it with four different parts before the next
 # owner's copy.
 # For those 19 alone:
@@ -25,7 +25,10 @@ parts=${SAVING_PARTS:-$usual}
 part=${SAVING_PART:-$(($(date +%s) % parts))}
 # Only the tests with in_full get the parts. The one below goes through the same crashes, and would try one in 200.
 unset SAVING_PARTS SAVING_PART
-echo "Note: part $part of $parts"
+# 2: songs 4 to 7 of every 8 with versions, and the others without. 1: all of them. 0: none.
+versions=${SAVING_VERSIONS:-2}
+export SAVING_VERSIONS="$versions"
+echo "Note: part $part of $parts, SAVING_VERSIONS=$versions"
 (export SAVING_PARTS="$parts" SAVING_PART="$part"; run in_full 2) || exit 1
 # The quick songs, as first song:how many. They're only picked for that: one that gets long is taken out.
 if [ -z "$given" ]; then
@@ -35,5 +38,6 @@ if [ -z "$given" ]; then
         echo "Note: quick songs from seed ${r%:*}, ${r#*:} of them: $(($(date +%s) - began)) s"
     done
 fi
-# And each step of the disk fails in turn.
-run all_of_it 1
+# And each step of the disk fails in turn, in a song without versions and in one with them.
+[ "$versions" = 1 ] || (export SAVING_VERSIONS=0; run all_of_it 1) || exit 1
+[ "$versions" = 0 ] || (export SAVING_VERSIONS=1; run all_of_it 1)

@@ -8,6 +8,7 @@
 //! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
 //! every part also has the two crashes that leave an end of a file empty, or only its second half.
 //! `SAVING_VERSIONS=1` also makes versions of the songs, and looks after each crash whether they're there and as they were.
+//! `SAVING_VERSIONS=2` does that with half of the songs.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
 use song::random::{Dice, allowed};
@@ -99,6 +100,7 @@ struct Work {
     gone: Vec<Id>,
     /// The song's file in each version that was made, by its number less one.
     versions: Vec<Vec<u8>>,
+    makes_versions: bool,
 }
 
 impl Work {
@@ -113,6 +115,7 @@ impl Work {
             song,
             gone: vec![],
             versions: vec![],
+            makes_versions: with_versions(seed),
         }
     }
 
@@ -142,6 +145,7 @@ impl Work {
             song,
             gone,
             versions: vec![],
+            makes_versions: work.makes_versions,
         }
     }
 
@@ -250,7 +254,7 @@ impl Work {
             }
         }
         // Without the dice, so a song is the same with versions and without.
-        if asked("SAVING_VERSIONS", 0) == 1 && handed % 3 == 0 {
+        if self.makes_versions && handed % 3 == 0 {
             self.makes_a_version(steps);
         }
     }
@@ -410,6 +414,17 @@ fn stops(unsure: usize, every: usize, from: usize, ends: &BTreeSet<usize>) -> BT
         stops.extend(end.saturating_sub(8)..=(end + 8).min(unsure));
     }
     stops
+}
+
+/// Whether versions are made of this song: of none, of each, or of four in every eight, so that a song of each sort is there
+/// with them and without.
+fn with_versions(seed: u64) -> bool {
+    match asked("SAVING_VERSIONS", 0) {
+        0 => false,
+        1 => true,
+        2 => seed / 4 % 2 == 1,
+        other => panic!("SAVING_VERSIONS can't be {other}"),
+    }
 }
 
 fn near_ends() -> bool {
@@ -591,11 +606,12 @@ fn again(seed: u64, every: usize) -> String {
     let mut all = format!(
         "SAVING_SEED={seed} SAVING_SESSIONS=1 SAVING_PARTS={parts} SAVING_PART={part} SAVING_EVERY={every}"
     );
-    for name in ["SAVING_ENDS", "SAVING_MADE", "SAVING_VERSIONS"] {
+    for name in ["SAVING_ENDS", "SAVING_MADE"] {
         if asked(name, 0) == 1 {
             all += &format!(" {name}=1");
         }
     }
+    all += &format!(" SAVING_VERSIONS={}", u8::from(with_versions(seed)));
     all
 }
 
