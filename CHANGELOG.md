@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- For building dawai: each change in the merge queue is checked by four computers side by side, and the Rust tests have one to themselves. ([#2339](https://github.com/dawai-app/dawai/pull/2339))
+- A closed song can go into the Mac's Bin, and any song can be shown in Finder. ([#2330](https://github.com/dawai-app/dawai/pull/2330))
+- An agent's hear says when a track is silent because its Stutter repeats silence. ([#2338](https://github.com/dawai-app/dawai/pull/2338))
+- For building dawai: the check of the rule for old songs runs only when something it is made from differs from main. ([#2337](https://github.com/dawai-app/dawai/pull/2337))
+- For building dawai: each half of the screen tests may take 360 seconds, not 490. ([#2336](https://github.com/dawai-app/dawai/pull/2336))
+- A swapped sound is about as loud as the old one was, with the track's own notes. ([#2334](https://github.com/dawai-app/dawai/pull/2334))
+- A song moved or renamed in Finder while it is open is saved where it is, and a new folder name becomes the song's name. ([#2320](https://github.com/dawai-app/dawai/pull/2320))
 - Songs and versions open up in Files: an arrow opens a song's sounds and versions, and the music plays on. ([#2333](https://github.com/dawai-app/dawai/pull/2333))
 - Agents find, open, make and rename songs in folders. ([#2323](https://github.com/dawai-app/dawai/pull/2323))
 - A double-click on a song in Finder opens it in dawai, whether or not dawai is running. ([#2318](https://github.com/dawai-app/dawai/pull/2318))
