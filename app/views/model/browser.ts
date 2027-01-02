@@ -2,7 +2,7 @@ import type { Place } from "../graph/places.ts";
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Wave } from "../../link/listen.ts";
 import type { Setting } from "./graph.ts";
-import type { PickedFolder, RowInFolder, SoundInFolder } from "../../link/messages.ts";
+import type { PickedFolder, RowInFolder, SongInFolder, SoundInFolder } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
 
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
@@ -74,8 +74,8 @@ export interface BrowserActs {
 /** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that
  *  adds it is on its way, so it can't be cancelled. `wrong`: why it didn't come. */
 export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; wrong?: string }
-/** What the Mac's dialog came to: the folder's number and what it's called, or why not, or nothing if nothing was chosen. */
-export interface Picking { folder?: number; name?: string; wrong?: string; fix?: string }
+/** What the Mac's dialog came to: the number of the folder or the song and what it's called, or why not, or nothing if nothing was chosen. */
+export interface Picking { folder?: number; song?: number; name?: string; wrong?: string; fix?: string }
 
 /** What's right in one folder: `all` rows, the folders in it first. One that isn't asked for yet is undefined. */
 export interface FolderRows { rows: readonly (RowInFolder | undefined)[]; all: number }
@@ -89,7 +89,7 @@ export interface FoldersState {
   wrong?: string;
   fix?: string;
   tree: ReadonlyMap<string, FolderRows>;
-  found?: { for: string; sounds: readonly SoundInFolder[]; all: number; notRead: number };
+  found?: { for: string; sounds: readonly SoundInFolder[]; all: number; songs: readonly SongInFolder[]; allSongs: number; notRead: number };
   lengths: ReadonlyMap<number, number>;
   coming: ReadonlyMap<number, FromAFolder>;
   refused?: { folder: number; text: string };
@@ -107,6 +107,8 @@ export interface FoldersActs {
   lookAgain: (folder: number) => void;
   readAll: () => void;
   remove: (folder: number) => Promise<boolean>;
+  /** A song that's closed, by its number. It gives back why it couldn't, if it couldn't. */
+  renameSong: (song: number, name: string) => Promise<string | void>;
   pick: () => void;
   unpickedClosed: () => void;
   refusedClosed: () => void;

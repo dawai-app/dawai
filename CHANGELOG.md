@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- The browser's Files shows the open song's versions, with "New version" under it. ([#2310](https://github.com/dawai-app/dawai/pull/2310))
+- The panel under the song's name lists its versions, newest first, and Cmd S makes one. ([#2287](https://github.com/dawai-app/dawai/pull/2287))
+- A version of the open song can be opened in the window. Undo gives back what was there. ([#2302](https://github.com/dawai-app/dawai/pull/2302))
+- For building dawai: a folder search test waits for the answer before it compares the rows, so it doesn't compare too early. ([#2312](https://github.com/dawai-app/dawai/pull/2312))
 - Songs are listed in the folders of Files, and a closed one can be renamed there. ([#2307](https://github.com/dawai-app/dawai/pull/2307))
 - An agent can make a version of the song and see which versions there are. Opening one stays the person's. ([#2306](https://github.com/dawai-app/dawai/pull/2306))
 - A folder opens in its place in the browser, like in a code editor, and no longer takes over the list. ([#2308](https://github.com/dawai-app/dawai/pull/2308))

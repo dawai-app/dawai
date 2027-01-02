@@ -56,7 +56,7 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const [saveIn] = useState(() => pick && new ExportFolder(dawai, () => pick("exports")));
   useEffect(() => saveIn?.attend(), [saveIn]);
   const act = useMemo(() => acting(dawai, {
-    saveIn, say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    saveIn, pick, say, unsay, quit, startAgain: onAgain, ready, copies, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, about) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
@@ -74,11 +74,11 @@ export function Live({ dawai, quit, stuck: ended, onAgain, onFirst, first, pick,
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const allButPeople = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), playMarker: known.playMarker?.at, endComing: known.endWaits, hands, exports: exportsOf(known), measuring: measurementsOf(known), savedRacks: savedRacksOf(known.takes, known.racks), ...(takes.has("versions") && known.versions && { versions: known.versions }), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
+    const all = { ...songOf(known, coming, refused, who, loop, more, marks, rowNames(dawai)), songIn: known.songIn, number: known.song, playMarker: known.playMarker?.at, endComing: known.endWaits, hands, exports: exportsOf(known), measuring: measurementsOf(known), savedRacks: savedRacksOf(known.takes, known.racks), ...(takes.has("versions") && known.versions && { versions: known.versions }), ...(known.louder && { limiter: { box: known.louder.set, push: known.louder.field.replace(/^set\./, "") } }), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running, music?.macros) }) };
     const by = aboutBy(known.happened), person = by && who.get(by);
     if (person) Object.assign(all, { aboutBy: person });
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, more, who, marks, known.happened, known.history, known.looped, known.turnedOn, known.beside, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.versions, known.songs, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording, known.endWaits, known.playMarker]);
+  }, [music, coming, refused, more, who, marks, known.happened, known.history, known.looped, known.turnedOn, known.beside, loop, known.plays, known.going, known.goingClips, known.goingBoxes, known.waiting, known.keeps, known.exports, known.measuring, known.louder, known.racks, known.versions, known.songs, known.songIn, known.song, known.run, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken, known.players, !known.recording, known.endWaits, known.playMarker]);
   const here = useMemo(() => hereOf(known, who), [known.people, who]), song = useMemo(() => ({ ...allButPeople, people: here, justSet, yourName: known.yourName }), [allButPeople, here, justSet, known.yourName]); // each call of an agent's changes only `people`
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that

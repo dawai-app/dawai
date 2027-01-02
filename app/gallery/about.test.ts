@@ -10,7 +10,7 @@ const gallery = theGallery();
 /** From the song's own menu. */
 const about = async (page: Page) => {
   await page.locator(".song-name > .button").click();
-  await page.getByRole("dialog", { name: "Songs" }).getByRole("button", { name: "About this song…" }).click();
+  await page.getByRole("dialog", { name: "Song", exact: true }).getByRole("button", { name: "About this song…" }).click();
 };
 const agents = (page: Page) => page.locator(".sides").getByRole("button", { name: "Agents" });
 const open = async () => {
@@ -186,7 +186,7 @@ test("in a small window it shuts the browser, and Hide brings that back", async 
 test("\"Export…\" in the song's menu shows Export, with the keyboard on it", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend");
   await page.locator(".song-name > .button").click();
-  await page.getByRole("dialog", { name: "Songs" }).getByRole("button", { name: "Export…" }).click();
+  await page.getByRole("dialog", { name: "Song", exact: true }).getByRole("button", { name: "Export…" }).click();
   await page.getByRole("dialog", { name: "Loudness" }).waitFor();
   await keyboard(page, "Export WAV…");
   assert.deepEqual(await problems(page), []);
