@@ -509,7 +509,8 @@ fn a_person_sees_an_agents_export_go_on_and_can_cancel_it() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
-    fern.does("edit", line(2_000));
+    // Long enough that it's still going when it's cancelled. Every hundredth is waited for, and on a busy computer an export is slow.
+    fern.does("edit", line(400));
     let (mut window, _) = person(&dawai, &place);
     let call = meanwhile(&place, &dawai, &fern, exports("Long"));
     // Nobody does anything to the song meanwhile, and still it's told.
