@@ -308,7 +308,10 @@ impl tools::Dawai for OpenSong {
     fn recording(&self, file: &str) -> Result<Recording, NotHere> {
         match self.sound_of(file) {
             Ok((rate, sound)) => Ok(Recording { rate, sound }),
-            Err(state) => Err(not_here(state).unwrap_or(NotHere::Loading)),
+            Err(state) => {
+                let there = self.sound_in_memory(file);
+                there.ok_or_else(|| not_here(state).unwrap_or(NotHere::Loading))
+            }
         }
     }
 
@@ -338,7 +341,8 @@ impl tools::Dawai for OpenSong {
     }
 
     fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
-        let render = self.to_hear_in(song, what.into());
+        let mut render = self.to_hear_in(song, what.into());
+        self.adds_tried(&mut render);
         // For an aim the same is played again with another push.
         let again = render.clone();
         self.renders()?.ask(move || match render.begin() {
@@ -363,6 +367,10 @@ impl tools::Dawai for OpenSong {
 
     fn take_tries(&mut self, who: &Who) -> tools::Tries {
         self.private.remove(who).unwrap_or_default()
+    }
+
+    fn has_room_for_tries(&self, new: &[BroughtIn]) -> Result<(), tools::TriesFull> {
+        self.has_room_for_tries(new)
     }
 
     fn keep_tries(&mut self, who: &Who, tries: tools::Tries) {

@@ -52,8 +52,10 @@ struct Count {
 
 struct One {
     bytes: u64,
-    /// An edit that's still to come brings it in, so it doesn't go.
+    /// An edit that's still to come or a private try brings it in, so it doesn't go.
     held: bool,
+    /// The song has it, or had it and has set it aside. So its room stays when whoever held it gives it up.
+    is_asked: bool,
     spare: Option<Spare>,
 }
 
@@ -145,6 +147,14 @@ impl Count {
         all.map(|one| one.bytes).fold(0, u64::saturating_add)
     }
 
+    fn takes_out(&mut self, file: &str) -> Option<One> {
+        let one = self.all.remove(file)?;
+        if one.spare.as_ref().is_some_and(|spare| spare.since > 0) {
+            self.went.push(file.into());
+        }
+        Some(one)
+    }
+
     /// `Ok` if there's room once the spares that nothing plays are gone.
     fn could_have(&mut self, needs: u64) -> Result<(), (Full, bool)> {
         if self.fits(needs, self.going.saturating_add(self.of(One::is_free))) {
@@ -185,12 +195,18 @@ impl Memory {
         let mut count = self.lock();
         if let Some(one) = count.all.get_mut(file) {
             one.held |= held;
+            one.is_asked |= !held;
             return Ok(false);
         }
         let bytes = frames.saturating_mul(BYTES_A_FRAME);
         if count.fits(bytes, 0) {
-            let spare = None;
-            count.all.insert(file.into(), One { bytes, held, spare });
+            let one = One {
+                bytes,
+                held,
+                is_asked: !held,
+                spare: None,
+            };
+            count.all.insert(file.into(), one);
             return Ok(true);
         }
         let could = count.could_have(bytes);
@@ -256,15 +272,7 @@ impl Memory {
 
     /// It's not in memory any more, or never was.
     pub fn give_back(&self, file: &str) {
-        let one = {
-            let mut count = self.lock();
-            let one = count.all.remove(file);
-            let spare = one.as_ref().and_then(|one| one.spare.as_ref());
-            if spare.is_some_and(|spare| spare.since > 0) {
-                count.went.push(file.into());
-            }
-            one
-        };
+        let one = self.lock().takes_out(file);
         // Not with the lock.
         drop(one);
     }
@@ -274,6 +282,21 @@ impl Memory {
         if let Some(one) = self.lock().all.get_mut(file) {
             one.held = false;
         }
+    }
+
+    /// Whoever held it took its room for that, and no edit has used it. So the room is free again, unless the song has read it itself
+    /// since, or has it as a spare.
+    pub fn is_given_up(&self, file: &str) {
+        let one = {
+            let mut count = self.lock();
+            let is_asked = count.all.get(file).is_some_and(|one| one.is_asked);
+            if is_asked {
+                None
+            } else {
+                count.takes_out(file)
+            }
+        };
+        drop(one);
     }
 
     /// This one has its room, and nothing needs it. It's the first to go, and the song isn't told.
@@ -295,9 +318,18 @@ impl Memory {
         let one = count.all.entry(file.into()).or_insert(One {
             bytes,
             held: false,
+            is_asked: true,
             spare: None,
         });
+        one.is_asked = true;
         one.spare = Some(Spare { rate, sound, since });
+    }
+
+    /// The sound of a spare, which stays one.
+    pub fn spare(&self, file: &str) -> Option<(u32, Sound)> {
+        let count = self.lock();
+        let spare = count.all.get(file)?.spare.as_ref()?;
+        Some((spare.rate, spare.sound.clone()))
     }
 
     /// The song needs it again. Nothing if it isn't a spare.
@@ -322,6 +354,11 @@ impl Memory {
 
     pub fn used(&self) -> u64 {
         self.lock().used()
+    }
+
+    /// How much there can be.
+    pub fn limit(&self) -> u64 {
+        self.lock().limit
     }
 }
 
@@ -487,6 +524,26 @@ mod tests {
         assert_eq!(memory.has_room(1), Ok(()));
         assert_eq!(memory.take("b.wav", 1, false), Ok(true));
         assert_eq!(went(&memory), ["a.wav"]);
+    }
+
+    /// A private try gives it up, and meanwhile an undo may have brought it back into the song, and another taken it out again.
+    #[test]
+    fn what_is_given_up_keeps_its_room_if_the_song_has_it_too() {
+        for (reads, sets_aside) in [(false, false), (true, false), (true, true), (false, true)] {
+            let memory = Memory::new(8000);
+            assert_eq!(memory.take("a.wav", 600, true), Ok(true));
+            if reads {
+                assert_eq!(memory.take("a.wav", 600, false), Ok(false));
+            }
+            if sets_aside {
+                memory.sets_aside("a.wav", 48_000, sound(600));
+            }
+            memory.is_let_go("a.wav");
+            memory.is_given_up("a.wav");
+            let is_the_songs = reads || sets_aside;
+            assert_eq!(memory.used(), if is_the_songs { 4800 } else { 0 });
+            assert_eq!(memory.spare("a.wav").is_some(), sets_aside);
+        }
     }
 
     #[test]

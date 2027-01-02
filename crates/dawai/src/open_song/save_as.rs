@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tools::{No, Refusal, check_new_name};
+use tools::{Holds, No, Refusal, check_new_name};
 
 /// It's done.
 pub(crate) struct SavedAs {
@@ -33,6 +33,8 @@ struct Begun {
     samples: Samples,
     /// The recordings that only agents' private tries need, each with what it's called.
     tried: Vec<(String, String)>,
+    /// So that none of those goes before the song is in one folder alone, also if its try is dropped meanwhile.
+    held: Vec<Arc<dyn Holds>>,
 }
 
 type Told = Receiver<Result<WentOn, NotGone>>;
@@ -72,6 +74,9 @@ impl OpenSong {
                 .private
                 .values()
                 .flat_map(tools::Tries::recordings)
+                .collect(),
+            held: { self.private.values() }
+                .flat_map(tools::Tries::holds)
                 .collect(),
         })
     }
@@ -160,6 +165,7 @@ pub(crate) fn saves_as(
         whole,
         samples,
         tried,
+        held: _tried,
     } = begun.ok_or_else(another)?;
     let (folder, to) = goes(&there, browser.as_deref())?;
     let cant = |why| there.cant_save_as(&saving.name, &to, why);

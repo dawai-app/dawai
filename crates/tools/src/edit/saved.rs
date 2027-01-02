@@ -33,6 +33,13 @@ pub(crate) struct ToBring {
     instead: Option<InPlaceOf>,
 }
 
+impl ToBring {
+    /// Whether it takes the place of a track's sound.
+    pub fn is_instead(&self) -> bool {
+        self.instead.is_some()
+    }
+}
+
 /// One that is, with the step it's for.
 pub(crate) struct Brought {
     step: usize,

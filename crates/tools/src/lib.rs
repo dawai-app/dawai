@@ -87,6 +87,7 @@ use slow::Turn;
 use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
+use std::fmt;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -296,6 +297,11 @@ pub trait Dawai {
     }
     /// And back, once a tool is done with them.
     fn keep_tries(&mut self, _who: &Who, _tries: Tries) {}
+    /// Whether private tries can have these recordings too, beside what all agents' tries have by now. Asked while they're all with the
+    /// song.
+    fn has_room_for_tries(&self, _new: &[BroughtIn]) -> Result<(), TriesFull> {
+        Ok(())
+    }
     /// Another number for each song that's opened in place of the one before. What a call began in one song never goes on in
     /// the next.
     fn run(&self) -> u64 {
@@ -480,13 +486,35 @@ pub enum NotImported {
     Changed,
 }
 
-/// A recording that's in the song's folder, and that nothing in the song uses yet.
+/// A recording that's in the song's folder, and that nothing in the song uses yet. A clone has the same hold.
+#[derive(Clone)]
 pub struct BroughtIn {
     /// What a sample has in `file`.
     pub file: String,
     pub recording: Recording,
     /// Once this is gone, so is the recording, unless an edit used it or the song has it anyway.
     pub held: Arc<dyn Holds>,
+}
+
+/// A file's name comes from what's in it.
+impl PartialEq for BroughtIn {
+    fn eq(&self, other: &BroughtIn) -> bool {
+        self.file == other.file
+    }
+}
+
+impl fmt::Debug for BroughtIn {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "BroughtIn({})", self.file)
+    }
+}
+
+/// There's no room for recordings in private tries. In bytes: what the new ones need, what's left, and what all tries can have together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TriesFull {
+    pub needs: u64,
+    pub room: u64,
+    pub limit: u64,
 }
 
 /// An edit's hold on a recording.

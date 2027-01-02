@@ -253,13 +253,14 @@ impl OpenSong {
             old.arrived,
         );
         let (came, works) = (std::mem::take(&mut old.came), self.works.clone());
+        let tried = std::mem::take(&mut old.private);
         let not_remembered = self.not_remembered.clone();
         let is_closing = Arc::new(());
         self.closing = Arc::downgrade(&is_closing);
         Box::new(move || {
             let _is_closing = is_closing;
             drop(sounds);
-            no_more_files(came, works.as_ref());
+            no_more_files(came, tried, works.as_ref());
             let went = saver.map_or(Ok(()), |saver| saver.close(stage.song()));
             // Everything was on the disk before this one went, so nothing of it is lost.
             let closed = went.map_err(|why| {
