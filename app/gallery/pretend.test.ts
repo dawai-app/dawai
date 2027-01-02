@@ -861,7 +861,7 @@ test("a refused undo says why, and each Show it goes to the line of its change",
   const mine = happened.getByRole("listitem").nth(2);
   await mine.getByRole("button", { name: /^Undo/ }).click();
   const said = mine.getByRole("alert");
-  await said.getByText("Not undone. It has changed since.").waitFor();
+  await said.getByText("Not undone. It has changed since. Undo that first.").waitFor();
   assert.ok(!(await said.textContent())!.includes("Undo change"), "no numbers");
   for (const i of [1, 0]) {
     await said.getByRole("button", { name: "Show it: Bass name, by Moss" }).nth(i).click();
@@ -871,6 +871,29 @@ test("a refused undo says why, and each Show it goes to the line of its change",
   assert.deepEqual(await problems(page), []);
   await said.getByRole("button", { name: "Close" }).click();
   await said.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
+test("Cmd Z refused says to undo the later change in History first, and Show it goes to its line", async () => {
+  const { page, faults } = await open(), happened = page.getByRole("list", { name: "History" });
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await turn(page, 20); await page.mouse.up(); // yours
+  await answered(page);
+  await pretend(page, (p) => {
+    const track = [...p.song.values()].find((x) => x.kind === "track")!.id, mine = p.number;
+    p.by("a2", { set: track, field: "name", now: "Low end" });
+    p.refusal = { wrong: "Moss has added or connected something to it since", fix: `Undo change ${mine + 1} first`, why: "added_to_since", causes: [{ name: "Low end", number: mine + 1, who: "a2" }] };
+  });
+  await happened.getByRole("listitem").filter({ hasText: "Moss" }).waitFor();
+  await page.keyboard.press("Control+z");
+  const notice = page.locator(".notice", { hasText: "Not undone" });
+  await notice.getByText("Moss has added or connected something to it since. In History, undo that first, then this one.").waitFor();
+  await settled(page);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await notice.getByRole("button", { name: "Show it: Low end, by Moss" }).click();
+  await settled(page);
+  assert.ok(await happened.getByRole("listitem").nth(0).evaluate((e) => e === document.activeElement), "it goes to Moss's line");
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 
