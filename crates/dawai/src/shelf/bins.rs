@@ -303,6 +303,62 @@ mod tests {
     }
 
     #[test]
+    fn a_song_with_another_in_its_folder_stays_where_it_is() {
+        let mut its = Try::new();
+        its.shelf.keeps_up(Arc::default());
+        let (there, hail, at) = (its.there(), its.number("Hail"), its.at("Hail"));
+        let stays = |no: Result<(), No>, name: &str, inside: &Path| {
+            let no = no.unwrap_err();
+            assert_eq!(no.because(), Some(Because::Failed));
+            let said = format!(
+                "“Hail” can't go in the Bin, because “{name}” is inside it. In Finder, right-click “Hail”, choose Show Package Contents, and move “{name}” out first."
+            );
+            assert_eq!(no.for_a_person(), said);
+            assert!(saving::is_song(&at) && saving::is_song(inside));
+            assert!(!saving::is_in_use(&at));
+        };
+        // The open one, however deep. Nothing was saved since it was moved, so nobody has heard of that yet.
+        for folder in ["samples/Old", ""] {
+            let inside = at.join(folder).join("Rain.dawai");
+            fs::create_dir_all(inside.parent().unwrap()).unwrap();
+            fs::rename(its.at("Rain"), &inside).unwrap();
+            assert_ne!(there.open_at(), inside);
+            stays(there.bins(hail, never), "Rain", &inside);
+            // It can also be moved after that was looked at.
+            assert_eq!(there.open_at(), inside);
+            stays(
+                there.bins_it(hail, which(&at).unwrap(), never),
+                "Rain",
+                &inside,
+            );
+            fs::rename(&inside, its.at("Rain")).unwrap();
+        }
+        // A closed one.
+        let inside = at.join("Snow.dawai");
+        fs::rename(its.at("Snow"), &inside).unwrap();
+        stays(there.bins(hail, never), "Snow", &inside);
+        fs::rename(&inside, its.at("Snow")).unwrap();
+        // Only a link to one, and one that isn't finished.
+        symlink(its.at("Snow"), &inside).unwrap();
+        fs::create_dir(at.join(".Mist")).unwrap();
+        fs::copy(at.join("song.jsonl"), at.join(".Mist/song.jsonl")).unwrap();
+        let went = there.bins(hail, |from| {
+            fs::rename(from, its.at("binned")).unwrap();
+            Ok(())
+        });
+        assert!(went.is_ok());
+        assert!(!at.exists() && saving::is_song(&its.at("Snow")));
+        // The open one is in the Bin itself, and a closed one is where it was.
+        let snow = its.number("Snow");
+        let bin = its.place.sounds().join(".Trash");
+        fs::create_dir(&bin).unwrap();
+        fs::rename(its.at("Rain"), bin.join("Rain.dawai")).unwrap();
+        fs::rename(its.at("Snow"), its.at("Rain")).unwrap();
+        its.known().moved(&its.at("Snow"), &its.at("Rain"));
+        assert!(there.bins(snow, |_| Ok(())).is_ok());
+    }
+
+    #[test]
     fn a_song_is_shown_where_it_is_and_never_through_a_link() {
         let its = Try::new();
         let there = its.there();
