@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { PickFor } from "../link/messages.ts";
 import { about, licence, TEXTS } from "./about.ts";
 import { NAME, PAGE, places, PROGRAM, readStart, START } from "./ours.ts";
-import { Program } from "./program.ts";
+import { Program, opensIn } from "./program.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)), page = join(here, "window");
 const at = places(readStart(readFileSync(join(here, START), "utf8")), app.getPath("home"));
@@ -65,13 +65,15 @@ const files = new Map(readdirSync(page, { recursive: true, withFileTypes: true }
   return [file.slice(page.length), file];
 }));
 
-/** The Mac's own dialog, on the window. It opens in Music the first time. After that macOS itself opens it where the last one was, so
- *  that isn't kept here. If the window goes, so does the question. */
+/** The Mac's own dialog, on the window. For a song it starts among the person's songs: see `opensIn`. For the rest it opens in Music
+ *  the first time, and after that macOS itself opens it where the last one was, so that isn't kept here. If the window goes, so does
+ *  the question. */
 async function choose(what: PickFor, first: boolean): Promise<string | undefined> {
   const on = window;
   if (!on) return undefined;
   const words: Record<PickFor, string> = { browse: "Choose a folder with sounds or songs. dawai only changes its own songs there.", exports: "Choose a folder for your exports.", save_in: "Choose a folder for your songs.", song: "Choose a song. It’s a folder that ends in .dawai." };
-  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(first && { defaultPath: app.getPath("music") }) };
+  const from = what === "song" ? opensIn(song(), at.songs) : undefined;
+  const set: Electron.OpenDialogOptions = { message: words[what], buttonLabel: what === "song" ? "Open" : "Choose", properties: what === "exports" || what === "save_in" ? ["openDirectory", "createDirectory"] : ["openDirectory"], ...(from ? { defaultPath: from } : first && { defaultPath: app.getPath("music") }) };
   let gone!: () => void;
   const closed = new Promise<undefined>((done) => { gone = () => done(undefined); });
   on.once("closed", gone);

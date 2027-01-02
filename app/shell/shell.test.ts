@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { licence } from "./about.ts";
 import { ID, idOf, notOurs, otherApplications, places, readStart, type Places } from "./ours.ts";
-import { LOG, Program } from "./program.ts";
+import { LOG, Program, opensIn } from "./program.ts";
 import { appId, swap } from "./swap.ts";
 
 const all = realpathSync(mkdtempSync(join(tmpdir(), "dawai-shell-")));
@@ -193,6 +193,14 @@ async function running(how: Parameters<typeof given>[0]) {
   const brought = () => (existsSync(join(data, "brought")) ? readFileSync(join(data, "brought"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as object) : []);
   return { data, p, brought };
 }
+
+test("Open… starts beside the open song, or else where new ones are kept, if that's there", () => {
+  const songs = folder(), other = folder();
+  assert.equal(opensIn(join(other, "One.dawai"), songs), other);
+  assert.equal(opensIn(undefined, songs), songs);
+  assert.equal(opensIn(join(songs, "gone", "Two.dawai"), songs), songs);
+  assert.equal(opensIn(undefined, join(songs, "none")), undefined);
+});
 
 test("a folder that's chosen goes straight to dawai, with the app's own secret, and the page only gets its number and its name", async () => {
   const { data, p, brought } = await running({}), { opened, opens } = dialog("/Users/ann/Drüms");
