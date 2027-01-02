@@ -344,6 +344,7 @@ fn a_song_that_cant_be_saved_stays_open() {
 }
 
 /// One that's given by itself isn't in a folder of songs, so there's nowhere to make another.
+/// Its folder is Mine, and nobody has given the song a name yet.
 #[test]
 fn with_only_one_song_nothing_is_made() {
     let place = Place::new();
@@ -351,7 +352,7 @@ fn with_only_one_song_nothing_is_made() {
     let fern = Agent::joins(&place, &dawai);
     let list = fern.does("project", json!({"do": "list"}));
     assert!(
-        list.starts_with("Songs:\nMine (in ") && list.ends_with("(open)"),
+        list.starts_with("Songs:\nUntitled (in ") && list.ends_with("(open)"),
         "{list}"
     );
     fern.refused("project", json!({"do": "new", "name": "Rain"}));

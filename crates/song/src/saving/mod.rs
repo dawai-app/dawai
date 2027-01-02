@@ -8,6 +8,7 @@
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
 //! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
 //! - [`Sound`] is one that comes with dawai, in a file of its own.
+//! - [`Agreed`] is what its folder was called when that was the song's own name, and [`move_folder`] renames a folder.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
 //!
 //! ```no_run
@@ -37,6 +38,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+mod agreed;
 mod beside;
 mod disk;
 mod rack;
@@ -49,6 +51,7 @@ mod write;
 #[doc(hidden)]
 pub mod testing;
 
+pub use agreed::{Agreed, move_folder};
 pub use beside::{Beside, BesideLine, Did};
 pub use disk::Disk;
 pub use rack::SavedRack;
@@ -86,6 +89,8 @@ pub struct Opened {
     pub beside: Beside,
     pub saver: Saver,
     pub samples: Samples,
+    /// What its folder was called when that was its own name too.
+    pub agreed: Agreed,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
     pub notes: Vec<Note>,
 }
@@ -270,6 +275,7 @@ fn make_with(
     })?;
     let (people, beside) = (writer.people().clone(), writer.beside().clone());
     let samples = Samples::new(writer.disk.another());
+    let agreed = Agreed::read(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
     let synced = above.into_iter().chain([parent]).try_for_each(sync_names);
@@ -285,6 +291,7 @@ fn make_with(
         beside,
         saver,
         samples,
+        agreed,
         notes,
     })
 }
@@ -305,6 +312,10 @@ fn fill(
     let aside = given.plus(LOT);
     let mut writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
     let notes = bring(&mut writer.disk, song)?;
+    // Only then is a later rename in Finder told from one in dawai.
+    if let Some(name) = real.file_stem().and_then(|name| name.to_str()) {
+        agreed::write(&mut writer.disk, name)?;
+    }
     // On some disks an empty folder with this name would be replaced, and one that came meanwhile isn't ours.
     if real.symlink_metadata().is_ok() {
         return Err(ErrorKind::AlreadyExists.into());
@@ -387,6 +398,7 @@ fn open_on<D: Disk + 'static>(
     };
     let there = disk::Folder::new(real, in_use);
     let samples = Samples::new(there.another());
+    let agreed = Agreed::read(there.another());
     let mut begun = begin(disk(there), nodes, renamed).map_err(|why| why.told(whole))?;
     let people = begun.writer.people().clone();
     let beside = begun.writer.beside().clone();
@@ -399,6 +411,7 @@ fn open_on<D: Disk + 'static>(
         beside,
         saver,
         samples,
+        agreed,
         notes: begun.notes,
     })
 }
