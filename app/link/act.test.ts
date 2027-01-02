@@ -771,3 +771,18 @@ test("a notice's own Undo that's refused says so without quote marks", async () 
     assert.equal(said.at(-1)!.text, `${says} It’s too old.`);
   }
 });
+
+test("“Save as” says where you are now and what couldn't come along, and stopped it leaves the song as it was", async () => {
+  const { act, asked, said, pretend, dawai } = await start(), name = dawai.known().music!.name;
+  assert.equal(await act.saveAs!("Dusk"), undefined);
+  assert.deepEqual([asked().at(-1), said.at(-1)!.text, said.at(-1)!.stays], [{ is: "save_as", name: "Dusk" }, `You’re in “Dusk” now. “${name}” is as it was.`, undefined]);
+  pretend.leftOut = ["rain.wav", "Snare", "Kick"];
+  await act.saveAs!("Dawn", { save_in: 1 });
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.stays], ["Saved as “Dawn”. Couldn’t be brought along: rain.wav, Snare and Kick.", true]);
+  assert.deepEqual(await act.saveAs!("Night bus"), { wrong: "There’s already a song called “Night bus”.", field: true });
+  pretend.copying = 0.2;
+  const going = act.saveAs!("Later"), told = said.length;
+  await settled();
+  act.stopSaveAs!();
+  assert.deepEqual([await going, dawai.known().music!.name, dawai.known().savingAs, said.length], [{ wrong: "Stopped." }, "Dawn", undefined, told]);
+});

@@ -187,6 +187,7 @@ function menus() {
       })) },
       { type: "separator" },
       { label: "New version", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
+      { label: "Save as…", accelerator: "Shift+Cmd+S", click: () => void asks((to) => press(to, "s", true)) },
       { label: "Rename…", click: () => void asks(rename) },
       { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },
       { label: "Export…", click: () => void asks(exports) },

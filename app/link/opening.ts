@@ -11,10 +11,10 @@ export function freeName(names: readonly string[], base = "New song") {
 type Opening = Pick<Act, "songs" | "openSong" | "newSong" | "freeName" | "recentSongs" | "otherSongs" | "chooseSong" | "chooseFolder" | "broughtSong">;
 
 /** `here`: whether the song these are about is still the open one. `reason`: what's wrong and what to do, in words. */
-export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; ask: Dawai["ask"]; here: () => boolean; reason: (why: { wrong: string; fix?: string }) => string; pick?: (what: PickFor) => Promise<Picking> }): Opening & { another: (is: "open_song" | "new_song" | "copy_song", more: object) => Promise<NotOpened | undefined> } {
+export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; ask: Dawai["ask"]; here: () => boolean; reason: (why: { wrong: string; fix?: string }) => string; pick?: (what: PickFor) => Promise<Picking> }): Opening & { another: (is: "open_song" | "new_song", more: object) => Promise<NotOpened | undefined> } {
   const anywhere = dawai.known().takes.has("songs_anywhere");
   /** When it works, the answer is the other song: what was asked in this one is gone with it. */
-  const another = (is: "open_song" | "new_song" | "copy_song", more: object) => ask(is, more as never).then((o: Outcome): NotOpened | undefined =>
+  const another = (is: "open_song" | "new_song", more: object) => ask(is, more as never).then((o: Outcome): NotOpened | undefined =>
     o.is === "refused" ? { wrong: reason(o.why), ...(o.why.field === "name" && { field: true }), ...(o.why.why && { why: o.why.why }) }
     : o.is !== "gone" ? { wrong: "The connection to dawai broke, so that may not have happened." }
     : here() ? { wrong: "dawai restarted, so that may not have happened." } : undefined);
@@ -35,7 +35,7 @@ export function openingActs({ dawai, ask, here, reason, pick }: { dawai: Dawai; 
     openSong: (which: WhichSong) => another("open_song", typeof which === "string" ? { name: which } : which),
     newSong: (name, at) => another("new_song", { name, ...(at && { at }) }),
     freeName: anywhere
-      ? (at) => ask("free_name", { for: "new", ...(at && { at }) }).then((o) => (o.is === "done" ? o.free_name : refused(o)))
+      ? (at, is = "new") => ask("free_name", { for: is, ...(at && { at }) }).then((o) => (o.is === "done" ? o.free_name : refused(o)))
       : () => songs().then((got) => (!got || "wrong" in got ? got : { name: freeName(got.map((s) => s.name)), in: "" })),
     // A dawai from before songs could be anywhere has no such list: then it's the songs there are, by name.
     recentSongs: anywhere

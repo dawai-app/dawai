@@ -1,25 +1,38 @@
-// The menu under the song's name asks for a name here: of a new song and the folder to save it in, of a copy, or a new one
-// for this song.
+// The menu under the song's name asks for a name here: of a new song and the folder to save it in, the same for "Save as",
+// or a new one for this song.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Field, Icon } from "../look/index.ts";
-import { freeName } from "../link/opening.ts";
+import { Button, Field, Icon, Progress } from "../look/index.ts";
 import { notYet, type Act, type InFolder, type NotOpened, type Now, type Saved, type Song } from "./model.ts";
 
-export type Asked = "new" | "copy" | "rename";
-/** A name has 80 characters at most, so a long one is cut before " copy 2". */
-const copyOf = (name: string) => `${[...name].slice(0, 72).join("").trimEnd()} copy`;
+export type Asked = "new" | "save_as" | "rename";
+
+/** A "Save as" that's on its way, or that was refused. It's kept by whoever has the panel, as shutting that stops nothing.
+ *  `was`: what the song was called. `called`: the folder, as it was shown, and `at` as it was chosen. */
+export interface SaveAs { name: string; was: string; called: string; at?: InFolder; wrong?: NotOpened }
+export interface SavingAs {
+  is?: SaveAs;
+  /** It's been asked for and has no answer. */
+  going: boolean;
+  start: (to: SaveAs) => void;
+  stop: () => void;
+  /** What was wrong isn't any more: something was changed. */
+  forget: () => void;
+}
 
 type FormProps = {
-  asked: Asked; /** The folder for a new song, if it was asked for in one. */ into?: InFolder; song: Song; now: Now; act: Act; saved: Saved;
+  asked: Asked; /** The folder for a new song, if it was asked for in one. */ into?: InFolder; song: Song; now: Now; act: Act; saved: Saved; saving: SavingAs;
   /** The person has asked for another song, or it turned out that none comes. */
   onChoosing: (choosing: boolean) => void;
   onRenamed: () => void; onBack: () => void;
 };
-export function SongForm({ asked, into, song, now, act, saved, onChoosing, onRenamed, onBack }: FormProps) {
+export function SongForm({ asked, into, song, now, act, saved, saving, onChoosing, onRenamed, onBack }: FormProps) {
   const at = useRef<HTMLDivElement>(null);
-  const [name, type] = useState(asked === "rename" ? song.name : ""), typed = useRef(asked === "rename");
-  const [folder, choose] = useState(into), [called, call] = useState(""), [unread, unreadable] = useState<string>();
-  const [no, refuse] = useState<NotOpened>(), [going, go] = useState(false), [long, slow] = useState(false);
+  /** The "Save as" that was on its way, or refused, when the form came. */
+  const [before] = useState(asked === "save_as" ? saving.is : undefined);
+  const [name, type] = useState(asked === "rename" ? song.name : before?.name ?? ""), typed = useRef(asked === "rename" || !!before);
+  const [folder, choose] = useState<InFolder | undefined>(before ? before.at : into), [called, call] = useState(before?.called ?? ""), [unread, unreadable] = useState<string>();
+  const [own, refuse] = useState<NotOpened>(), [opening, go] = useState(false), [long, slow] = useState(false);
+  const saves = asked === "save_as", going = saves ? saving.going : opening, no = saves ? own ?? saving.is?.wrong : own;
   /** The proposed name that's on its way. */
   const coming = useRef<Promise<string | undefined>>(undefined);
   const here = useRef(true);
@@ -29,13 +42,17 @@ export function SongForm({ asked, into, song, now, act, saved, onChoosing, onRen
     const t = setTimeout(() => slow(true), 500);
     return () => { clearTimeout(t); slow(false); };
   }, [going]);
+  // Cancel goes with the bar, and the keyboard with it.
+  const was = useRef(going);
+  useLayoutEffect(() => {
+    if (was.current && !going && (document.activeElement === document.body || !document.activeElement)) at.current!.querySelector("input")!.focus();
+    was.current = going;
+  }, [going]);
   // A free name comes a moment later, and again for each other folder. It never takes the place of what's been typed.
   useEffect(() => {
-    if (asked === "rename") return;
+    if (asked === "rename" || (before && folder === before.at)) return;
     let still = true;
-    coming.current = (asked === "new" ? act.freeName!(folder)
-      : Promise.resolve(act.songs!()).then((got) => (!got || "wrong" in got ? got : { name: freeName(got.map((s) => s.name), copyOf(song.name)), in: "" }))
-    ).then((got) => {
+    coming.current = act.freeName!(folder, asked).then((got) => {
       if (!still || !got) return undefined;
       if ("wrong" in got) {
         unreadable(got.wrong);
@@ -58,11 +75,12 @@ export function SongForm({ asked, into, song, now, act, saved, onChoosing, onRen
     // Nothing to do, and nothing for History. A frame later, or this Enter goes on to press the name in the top bar, which opens the menu again.
     if (asked === "rename" && name.trim() === song.name) return void requestAnimationFrame(onRenamed);
     refuse(undefined);
-    go(true);
+    if (!saves) go(true);
     // Enter is enough, also before the proposed name has come.
     const to = typed.current ? name : (await coming.current) ?? name;
+    if (saves) return saving.start({ name: to, was: song.name, called, at: folder });
     if (asked !== "rename") onChoosing(true);
-    const wrong = await (asked === "new" ? act.newSong!(to, folder) : asked === "copy" ? act.copySong!(to) : act.renameSong!(to));
+    const wrong = await (asked === "new" ? act.newSong!(to, folder) : act.renameSong!(to));
     if (!wrong) {
       if (asked === "rename" && here.current) onRenamed();
       return; // else the other song is on its way, and all of this goes
@@ -79,6 +97,7 @@ export function SongForm({ asked, into, song, now, act, saved, onChoosing, onRen
     if (!got || !here.current) return;
     if ("wrong" in got) return unreadable(got.wrong);
     refuse(undefined);
+    saving.forget();
     unreadable(undefined);
     call(got.name);
     choose({ save_in: got.folder });
@@ -88,23 +107,24 @@ export function SongForm({ asked, into, song, now, act, saved, onChoosing, onRen
       if (e.key !== "Escape") return;
       e.preventDefault(); // the panel stays: only the form goes
       e.stopPropagation();
-      if (!going) onBack();
+      if (!going || saves) onBack(); // a "Save as" goes on by itself
     }}>
-      <Field label={asked === "rename" ? "Name of this song" : asked === "copy" ? "Name of the copy" : "Name of the new song"} value={name} problem={no?.field ? no.wrong : undefined}
-        onChange={(to) => { if (going) return; typed.current = true; refuse(undefined); type(to); }} onEnter={() => void press()} />
-      {asked === "new" && (called || act.chooseFolder) && <div className="save-in">
+      <Field label={asked === "rename" ? "Name of this song" : "Name of the new song"} value={name} problem={no?.field ? no.wrong : undefined}
+        onChange={(to) => { if (going) return; typed.current = true; refuse(undefined); saving.forget(); type(to); }} onEnter={() => void press()} />
+      {asked !== "rename" && (called || act.chooseFolder) && <div className="save-in">
         <span className="dim">Save in</span>
         <span className="folder"><Icon name="folder" /><span className="name">{called}</span></span>
         {act.chooseFolder && <Button small disabled={going} onPress={() => void chooseFolder()}>Choose…</Button>}
       </div>}
       {unread && <p className="problem" role="alert">{unread}</p>}
-      {asked === "copy" && <p className="dim">This opens the copy. “{song.name}” stays as it is.</p>}
+      {saves && <p className="dim">You go on in the new song. “{going ? saving.is!.was : song.name}” stays as it is now.</p>}
+      {saves && going && song.savingAs !== undefined && <Progress name={`Copying recordings, ${Math.round(song.savingAs * 100)} %`} done={song.savingAs} onCancel={saving.stop} />}
       <div className="buttons">
-        <Button kind="main" cannot={asked === "rename" && failing !== undefined ? `This song can’t be saved now. ${failing}` : undefined} onPress={() => void press()}>{asked === "rename" ? "Rename" : going && long ? "Opening…" : asked === "new" ? "Create" : "Make a copy"}</Button>
-        <Button disabled={going} onPress={onBack}>Back</Button>
+        <Button kind="main" cannot={asked === "rename" && failing !== undefined ? `This song can’t be saved now. ${failing}` : undefined} onPress={() => void press()}>{asked === "rename" ? "Rename" : saves ? (going && long ? "Saving…" : "Save") : going && long ? "Opening…" : "Create"}</Button>
+        <Button disabled={going && !saves} onPress={onBack}>Back</Button>
       </div>
       {no && !no.field && <p className="problem" role="alert">{no.wrong}</p>}
-      {asked !== "rename" && <Hints song={song} now={now} act={act} />}
+      {asked === "new" && <Hints song={song} now={now} act={act} />}
     </div>
   );
 }

@@ -563,6 +563,25 @@ test("a new version is asked for after all that was done before it, also what's 
   assert.equal(await outcome(made), "done");
 });
 
+test("“Save as” comes after all that was done before it, and an undo doesn't wait for it, however long it takes", async () => {
+  const { pretend, dawai, turns } = await start({ copying: 0.4, holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1");
+  const saved = dawai.ask("save_as", { name: "Dusk" });
+  assert.deepEqual(turns(), [50], "the drag's end waits, so “Save as” does");
+  pretend.answer(1);
+  assert.deepEqual(turns(), [50, 51, "save_as"]);
+  pretend.answer();
+  assert.deepEqual([await outcome(saved), dawai.known().savingAs], ["waiting", 0.4]);
+  void dawai.back("undo");
+  assert.equal(turns().at(-1), "undo");
+  pretend.answer();
+  pretend.savedAs();
+  assert.equal(await outcome(saved), "done");
+  assert.deepEqual([dawai.known().savingAs, dawai.known().music!.name, dawai.known().song], [undefined, "Dusk", pretend.songNumber("Dusk")]);
+  pretend.whole(); // it can come again at any time, without a new `hello`
+  assert.equal(dawai.known().song, pretend.songNumber("Dusk"));
+});
+
 test("a change and then a save during a short break: dawai hears them in that order", async () => {
   const { pretend, time, dawai, turns } = await start();
   pretend.cut();
@@ -1190,4 +1209,10 @@ test("here: once as it connects if the person is at the window, then no more tha
   await time.pass(3000);
   dawai.here();
   assert.equal(pretend.here, 3, "one that doesn't know it would end the connection");
+});
+
+test("after a “Save as” this window didn't ask for, it hears the open song's new number", async () => {
+  const { pretend, dawai } = await start();
+  pretend.say({ is: "song_number", song_number: 41 });
+  assert.equal(dawai.known().song, 41);
 });

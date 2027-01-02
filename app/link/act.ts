@@ -3,14 +3,14 @@ import { exportActs, type ExportFolder } from "./exports.ts";
 import { measureActs } from "./measuring.ts";
 import { near } from "../views/snap.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import { channels, versionName, type Act, type Picking, type Said, type Song, type Way } from "../views/model.ts";
+import { channels, versionName, type Act, type NotOpened, type Picking, type Said, type Song, type Way } from "../views/model.ts";
 import { fillActs } from "./fills.ts";
 import { backOnNotice } from "./off.ts";
 import { stoppedSays } from "./stopped.ts";
 import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
-import type { Asks, PickFor, Ref, Step } from "./messages.ts";
+import type { Asks, InFolder, PickFor, Ref, Step } from "./messages.ts";
 import { openingActs } from "./opening.ts";
 import { makeVersion, notDone, opened } from "./versions.ts";
 import type { Id, Value } from "./records.ts";
@@ -41,10 +41,7 @@ import { sampleActs } from "./samples.ts";
  *  wrong. `startAgain`: starts dawai, once it has stopped. `before`: what's down now went down in the song before this one. */
 export interface Window {
   /** The code of the ready-made players. */
-  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string; startAgain?: () => void; copies?: (copy?: Copying) => void; saveIn?: ExportFolder; pick?: (what: PickFor) => Promise<Picking> }
-
-/** A copy of the song that this window has asked for. */
-export interface Copying { name: string; hadChanges: boolean }
+  ready?: { vary: string; repeat: string }; say: (m: Said) => void; refuse: (row: string, why?: string, more?: { needs?: string[]; ways?: Way[] }) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string; startAgain?: () => void; saveIn?: ExportFolder; pick?: (what: PickFor) => Promise<Picking> }
 
 /** As many dB as putting settings back may make a track louder. */
 const MOST_LOUDER = 6;
@@ -136,7 +133,7 @@ export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeo
     say({ id, text, ...(clip !== undefined && { clip }), ...(put && { put }), ...(stays && { stays }), ...(folds !== undefined && { folds }), ...(lane && { lane }), ...way });
   };
 
-export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, startAgain, ready, copies = () => {}, saveIn, pick }: Window): Act {
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how, startAgain, ready, saveIn, pick }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
@@ -618,11 +615,19 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     }),
     ...(takes.has("songs") && {
       ...opening,
-      ...(takes.has("copy_song") && { copySong: (name: string) => {
-        // The other song is told of as a copy, and whether there was anything to undo is only known before it opens.
-        copies({ name, hadChanges: dawai.known().happened.length > 0 });
-        return another("copy_song", { name }).then((no) => { if (no) copies(undefined); return no; });
-      } }),
+      ...(takes.has("save_as") && {
+        saveAs: (name: string, at?: InFolder) => {
+          const was = dawai.known().music?.name;
+          return ask("save_as", { name, ...(at && { at }) }).then((o): NotOpened | undefined => {
+            if (o.is === "refused") return { wrong: reason(o.why), ...(o.why.field === "name" && { field: true }) };
+            if (o.is !== "done") return { wrong: "The connection to dawai broke, so that may not have happened." };
+            const left = o.left_out;
+            say({ id: "save as", ...(left?.length ? { stays: true, text: `Saved as “${name.trim()}”. Couldn’t be brought along: ${left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0]}.` } : { text: `You’re in “${name.trim()}” now.${was === undefined ? "" : ` “${was}” is as it was.`}` }) });
+          });
+        },
+        stopSaveAs: () => void ask("stop_save_as", {}),
+        notSaved: (name: string, { wrong }: NotOpened) => say({ id: "save as", stays: true, text: `“${name.trim()}” wasn’t saved. ${wrong}` }),
+      }),
       notOpened: (name, { wrong }) => say({ id: "not opened", stays: true, text: `“${name}” wasn’t opened. ${wrong}` }),
       // The ordinary edit of the song's name. Only what's wrong is said, not what to do: the field is right there.
       renameSong: (name) => change([{ set: "song" as Ref, field: "name", now: name }]).then((o) => (o.is === "refused" ? { wrong: sentence(o.why.wrong).trim() }

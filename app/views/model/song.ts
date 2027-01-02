@@ -88,6 +88,7 @@ export interface Song {
   people: Here[];
   yourName?: string; // the name that goes with the person's songs: see `your_name`
   songIn?: string; // what the folder is called that this song is in
+  savingAs?: number; // how far the recordings of a "Save as" are copied, from 0 to 1
   number?: number; // the song's, as the folders' rows have it
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
@@ -255,8 +256,9 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   openSong?: (which: WhichSong) => Promise<NotOpened | undefined>;
   /** `at`: the folder for it, without which it's the one used last. */
   newSong?: (name: string, at?: InFolder) => Promise<NotOpened | undefined>;
-  /** A free name for the new song, in the folder used last or in `at`, and what that folder is called, empty if that isn't known. */
-  freeName?: (at?: InFolder) => Promise<{ name: string; in: string } | { wrong: string } | undefined>;
+  /** A free name for the new song, in the folder used last or in `at`, and what that folder is called, empty if that isn't known.
+   *  For "save_as" it's the open song's name with the next number. */
+  freeName?: (at?: InFolder, is?: "new" | "save_as") => Promise<{ name: string; in: string } | { wrong: string } | undefined>;
   /** The songs that were open last, the newest first, but not this one. */
   recentSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
   /** The other songs, by name, which stand under the last ones until Files shows songs (#2271). */
@@ -264,11 +266,16 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** The Mac's own dialogs, only in the Mac app. */
   chooseSong?: () => Promise<Chosen<"song">>;
   chooseFolder?: () => Promise<Chosen<"folder">>;
+  /** "Save as": the song goes on under another name and folder, and this one stays as it was. Nothing back when it did. It says
+   *  so in a notice. Without it the panel offers none. */
+  saveAs?: (name: string, at?: InFolder) => Promise<NotOpened | undefined>;
+  /** Stops a "Save as" that's still copying recordings. Its `saveAs` then comes back refused. */
+  stopSaveAs?: () => void;
+  /** The panel had closed when the refusal came. */
+  notSaved?: (name: string, why: NotOpened) => void;
   /** What to open for a song that was double-clicked in Finder: `got` is what dawai said when the Mac app brought it. Nothing
    *  if it's the open one. */
   broughtSong?: (got: Picking) => Chosen<"song">;
-  /** A copy of this song under another name, which opens. Without it the panel offers none. */
-  copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
   notOpened?: (name: string, why: NotOpened) => void;
   /** Gives the open song another name. Nothing back when it has it, else why not. Without it the panel offers no "Rename…". */

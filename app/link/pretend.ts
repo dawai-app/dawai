@@ -82,6 +82,7 @@ const TAKES = [
   "pause",
   "jump",
   "save",
+  "save_as",
   "address",
   "new_key",
   "launch",
@@ -93,6 +94,7 @@ const TAKES = [
   "ramp",
   "set_push",
   "stop_ramp",
+  "stop_save_as",
   "restart",
   "start",
   "turn_tempo",
@@ -105,7 +107,6 @@ const TAKES = [
   "songs",
   "open_song",
   "new_song",
-  "copy_song",
   "songs_anywhere",
   "songs_in_folders",
   "export",
@@ -208,6 +209,27 @@ export class Pretend {
   pickSaveFolder() {
     const c = this.chooses.folder;
     return !c || "wrong" in c ? (c ?? {}) : { folder: this.saveFolders.push(c.name), name: c.name };
+  }
+  /** "Save as" copies recordings: this far, from 0 to 1, and then it waits for `savedAs` or to be stopped. */
+  copying: number | undefined;
+  /** The recordings that the next "Save as" can't bring along. */
+  leftOut: string[] = [];
+  #savingAs: Extract<Ask, { is: "save_as" }> | undefined;
+  /** More of the recordings are copied. */
+  copied(done: number) { this.say({ is: "saving_as", done }); }
+  /** The one that's copying is through: the song goes on under its new name, in its new folder. */
+  savedAs() {
+    const m = this.#savingAs!, was = this.called, from = this.folderOf(was);
+    this.#savingAs = undefined;
+    const folder = m.at && "save_in" in m.at ? this.saveFolders[m.at.save_in - 1]! : this.saveFolders[this.savedIn - 1]!;
+    this.albums.set(m.name, folder);
+    this.others.push(was);
+    this.by("p1", { set: "song", field: "name", now: m.name } as Step);
+    this.say({ is: "song_number", song_number: this.songNumber(m.name) });
+    if (folder !== from) this.say({ is: "song_in", song_in: folder });
+    const answer = { is: "answer" as const, ask: m.ask, ...(this.leftOut.length && { left_out: this.leftOut }) };
+    this.#sent.push(answer);
+    this.say(answer);
   }
   /** In the address for agents. */
   key = "k3y-nobody-sees";
@@ -597,6 +619,7 @@ export class Pretend {
       recording: this.recording,
       your_name: this.yourName,
       song_in: this.folderOf(this.called),
+      song_number: this.songNumber(this.called),
       song: [...this.song.values()],
       people,
       waiting,
@@ -657,6 +680,19 @@ export class Pretend {
       if (this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
       const made = this.#version(m.name);
       return this.say(done({ is: "answer", ask: m.ask, ...made }));
+    }
+    if (m.is === "save_as") {
+      const folder = m.at && "save_in" in m.at ? this.saveFolders[m.at.save_in - 1]! : this.saveFolders[this.savedIn - 1]!;
+      if ([...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase() && this.folderOf(o) === folder)) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
+      this.#savingAs = m;
+      if (this.copying === undefined) return this.savedAs();
+      return this.copied(this.copying);
+    }
+    if (m.is === "stop_save_as") {
+      const was = this.#savingAs;
+      this.#savingAs = undefined;
+      if (was) this.say(done({ is: "refused", ask: was.ask, wrong: "Stopped" }));
+      return this.say(done({ is: "answer", ask: m.ask }));
     }
     if (m.is === "name_version") {
       const name = m.name.trim() || undefined; // an empty one takes the name away
@@ -769,15 +805,17 @@ export class Pretend {
     const taken = (name: string, folder: string) => all().some((o) => o.toLowerCase() === name.toLowerCase() && this.folderOf(o) === folder);
     if (m.is === "free_name") {
       const folder = this.saveFolders[inFolder(m.at) - 1]!;
-      let name = "New song";
-      for (let n = 2; taken(name, folder); n++) name = `New song ${n}`;
+      const base = m.for === "new" ? "New song" : this.called.replace(/ \d+$/, "");
+      let name = base;
+      // "Save as" gives no two songs one name, whatever their folders.
+      for (let n = 2; m.for === "new" ? taken(name, folder) : all().includes(name); n++) name = `${base} ${n}`;
       return this.say(done({ is: "answer", ask: m.ask, free_name: { name, in: folder } }));
     }
     if (m.is === "recent_songs") return this.say(done({ is: "answer", ask: m.ask, recent_songs: { songs: [this.called, ...this.others].slice(0, this.newest).map((name) => ({ song: this.songNumber(name), name, in: this.folderOf(name) })), save_in: { save_in: this.savedIn, name: this.saveFolders[this.savedIn - 1]! } } }));
-    if (m.is === "new_song" || m.is === "copy_song") {
-      const folder = m.is === "new_song" ? this.saveFolders[inFolder(m.at) - 1]! : this.folderOf(this.called);
+    if (m.is === "new_song") {
+      const folder = this.saveFolders[inFolder(m.at) - 1]!;
       if (taken(m.name, folder)) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
-      if (m.is === "new_song") this.savedIn = inFolder(m.at);
+      this.savedIn = inFolder(m.at);
       this.albums.set(m.name, folder);
       return this.opens(m.name);
     }

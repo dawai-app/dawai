@@ -1,4 +1,5 @@
 // Another song from the window: the name in the top bar and its menu, a new one and the folder it's saved in, the last ones,
+// “Save as”,
 // what the Mac's menu asks, what's refused, and the notice after it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -19,6 +20,8 @@ const focused = (page: Page, text: string) => page.waitForFunction((text) => { c
 const asked = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "open_song" || m.is === "new_song" ? [(({ ask, ...rest }) => rest)(m)] : [])));
 /** dawai's answer to the next request. */
 const newField = (page: Page) => panel(page).getByRole("textbox", { name: "Name of the new song" });
+/** Shut, and the window has heard so. A hidden panel counts as gone a moment before that, and a key in between is lost. */
+const shut = (page: Page) => page.locator(".songs-panel").waitFor({ state: "detached" });
 const refuses = (page: Page, no: { wrong: string; field?: string }) => page.evaluate((no) => { (window as unknown as { pretend: { refusal: unknown } }).pretend.refusal = no; }, no);
 
 test("by keyboard alone: a new song under a free name, and the first one again from Open Recent", async () => {
@@ -271,33 +274,78 @@ test("the bar fits with the longest name, and with a solo the panel still opens"
   }
 });
 
-test("a copy: asked for in the menu, under a free name, and the notice says what it’s a copy of", async () => {
-  const { page, faults } = await open(), was = (await name(page).textContent())!;
-  const field = panel(page).getByRole("textbox", { name: "Name of the copy" });
+const saved = (page: Page) => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "save_as" || m.is === "stop_save_as" ? [m.is === "save_as" ? [m.name, m.at] : "stop"] : [])));
+const save = (page: Page) => panel(page).getByRole("button", { name: "Save", exact: true });
+
+test("Save as: from the menu and by Shift Cmd S, under a free name, refused where it’s typed, and then the song goes on", async () => {
+  const { page, faults } = await open("&mac"), was = (await name(page).textContent())!;
   await name(page).click();
-  await item(page, "Make a copy…").click();
-  await inField(page, `${was} copy`);
-  await panel(page).getByText(`This opens the copy. “${was}” stays as it is.`).waitFor();
+  await item(page, "Save as…").click();
+  await inField(page, `${was} 2`);
+  await panel(page).getByText(`You go on in the new song. “${was}” stays as it is now.`).waitFor();
+  await panel(page).locator(".save-in", { hasText: "dawai" }).waitFor();
+  assert.equal(await panel(page).getByText(/stops playback/).count(), 0, "the music plays on");
   assert.deepEqual(await problems(page), []);
-  await field.focus(); // the check above left the keyboard elsewhere
+  await newField(page).focus(); // the check above left the keyboard elsewhere
   await page.keyboard.press("Escape");
-  await focused(page, "Make a copy…"); // back on the item
-  await page.keyboard.press("Enter");
-  await field.fill("Rain 2");
+  await focused(page, "Save as…"); // back on the item
+  await page.keyboard.press("Escape");
+  await shut(page);
+  await page.keyboard.press("Control+Shift+S");
+  await inField(page, `${was} 2`);
+  await page.keyboard.type("Rain 2");
   await page.keyboard.press("Enter");
   await panel(page).getByText("There’s already a song called “Rain 2”.").waitFor();
-  assert.equal(await field.getAttribute("aria-invalid"), "true");
-  assert.equal(await name(page).textContent(), was);
-  await field.fill("Try");
-  await item(page, "Make a copy").click();
-  await says(page, `You’re in “Try”, a copy of “${was}”, which is saved.`);
-  await onName(page, "Try");
-  assert.deepEqual((await asked(page)).length, 0, "nothing was opened or made");
-  assert.deepEqual(await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "copy_song" ? [m.name] : []))), ["Rain 2", "Try"]);
+  assert.equal(await newField(page).getAttribute("aria-invalid"), "true");
+  await pretend(page, (p) => { p.chooses.folder = { name: "Night album" }; });
+  await item(page, "Choose…").click();
+  await panel(page).locator(".save-in", { hasText: "Night album" }).waitFor();
+  assert.equal(await newField(page).inputValue(), "Rain 2");
+  await newField(page).fill("Radio edit");
+  await save(page).click();
+  await says(page, `You’re in “Radio edit” now. “${was}” is as it was.`);
+  await shut(page);
+  await onName(page, "Radio edit");
+  assert.deepEqual(await saved(page), [["Rain 2", undefined], ["Radio edit", { save_in: 2 }]]);
+  assert.deepEqual(await asked(page), [], "no other song was opened or made");
   assert.deepEqual(faults, []);
 });
 
-test("a long name and a long folder end in … in the menu, and “Make a copy…” is off while the song can’t be saved", async () => {
+test("while recordings are copied the form has a bar, shutting the panel doesn’t stop it, and Cancel does", async () => {
+  const { page, faults } = await open(), was = (await name(page).textContent())!;
+  await pretend(page, (p) => { p.copying = 0.4; p.leftOut = ["rain.wav"]; });
+  await page.keyboard.press("Control+Shift+S");
+  await inField(page, `${was} 2`);
+  await page.keyboard.press("Enter");
+  await panel(page).getByText("Copying recordings, 40 %").waitFor();
+  assert.deepEqual(await problems(page), []);
+  // Shut, and opened again: it's still going.
+  await name(page).click();
+  await shut(page);
+  await pretend(page, (p) => p.copied(0.75));
+  await name(page).click();
+  await item(page, "Save as… 75 %").click();
+  await panel(page).getByText("Copying recordings, 75 %").waitFor();
+  assert.equal(await newField(page).inputValue(), `${was} 2`);
+  await panel(page).getByRole("button", { name: /^Cancel/ }).press("Enter");
+  await panel(page).getByRole("progressbar").waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement?.tagName === "INPUT");
+  await answered(page);
+  assert.equal(await panel(page).getByRole("alert").count(), 0, "they stopped it themselves");
+  assert.equal(await name(page).textContent(), was);
+  // Again, and it ends while the panel is shut.
+  await save(page).click();
+  await panel(page).getByRole("progressbar").waitFor();
+  await name(page).click();
+  await shut(page);
+  await pretend(page, (p) => p.savedAs());
+  await says(page, `Saved as “${was} 2”. Couldn’t be brought along: rain.wav.`);
+  await page.waitForFunction((now) => document.title === now, `${was} 2`);
+  assert.deepEqual((await saved(page)).map((s) => (s === "stop" ? s : s[0])), [`${was} 2`, "stop", `${was} 2`]);
+  assert.deepEqual(faults, []);
+});
+
+test("a long name and a long folder end in … in the menu, and “Save as…” works while the song can’t be saved", async () => {
   const { page } = await open();
   await page.setViewportSize({ width: 1080, height: 720 });
   await pretend(page, (p) => p.opens("x"));
@@ -305,12 +353,13 @@ test("a long name and a long folder end in … in the menu, and “Make a copy�
   await page.waitForFunction((LONG) => document.title === LONG, LONG);
   await pretend(page, (p) => { p.saving = { saving: "failing", why: "The disk is full." }; p.say({ is: "saving", saving: p.saving }); });
   await name(page).click();
-  const copy = item(page, "Make a copy…");
-  await copy.waitFor();
-  assert.equal(await copy.getAttribute("aria-disabled"), "true");
-  assert.equal(await copy.getAttribute("data-hint"), "This song can’t be saved now, so it stays open. The disk is full.");
+  await item(page, "Save as…").waitFor();
   assert.ok(await panel(page).evaluate((e) => e.scrollWidth <= e.clientWidth), "nothing sticks out of it");
   assert.deepEqual(await problems(page), []);
+  await item(page, "Save as…").click();
+  await newField(page).fill("Elsewhere");
+  await newField(page).press("Enter");
+  await says(page, "You’re in “Elsewhere” now.");
 });
 
 const newName = (page: Page) => panel(page).getByRole("textbox", { name: "Name of this song" });
