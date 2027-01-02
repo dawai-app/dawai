@@ -750,6 +750,13 @@ test("Cmd Z says what it undid, and after a refusal tries the change before, unt
   // They go by themselves, and each has its own time.
   assert.deepEqual([said.some((m) => m.stays), new Set(said.map((m) => m.id)).size], [false, said.length]);
 
+  // A refused redo says to redo it, since that's what its line's button says.
+  await press("undo");
+  const undid = dawai.known().last!.edit, way = (c: Pretend["refusal"]) => ({ ...c!, causes: [{ id: filter, name: "Cutoff", number: newest(), who: "a2" }] });
+  pretend.by("a2", { set: filter, field: "set.cutoff", now: 850 });
+  pretend.say({ is: "next", next: (pretend.next = { redo: undid }) });
+  assert.deepEqual(await press("redo", way(no())), [undid, "Not redone: changed 1 thing. Change 9 has changed it since. In History, undo that first, then redo this one."]);
+
   // The undo of somebody else's change is a step too.
   pretend.by("a2", { set: filter, field: "set.cutoff", now: 900 });
   act.undo(String(newest())); await settled();

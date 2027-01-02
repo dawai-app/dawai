@@ -89,7 +89,7 @@ export function telling(say: Window["say"], dawai?: Dawai) {
     if (outcome.is === "refused") {
       const { along } = outcome, nor = along ? `, nor the ${along === 1 ? "change" : `${along} changes`} you made to it` : "";
       // A notice has room for one button: the first thing in the way of an undo.
-      const back = what.done === "undone" || what.done === "redone", way = back && dawai ? waysTo(outcome.why, dawai)[0] : undefined, next = way ? todo(outcome.why, [way]) : "";
+      const back = what.done === "undone" || what.done === "redone", way = back && dawai ? waysTo(outcome.why, dawai)[0] : undefined, next = way ? todo(outcome.why, [way], what.done === "redone" ? "Redo" : "Undo") : "";
       say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `${called(what)} wasn’t ${what.done}${nor}. ${reason(back ? sayable(outcome.why) : outcome.why)}${next}`, ...(way && { way }) });
     } else if (outcome.is === "unknown" || outcome.is === "not made") {
       if (!broken.length) queueMicrotask(flush);
@@ -118,7 +118,7 @@ const wentBack = (dawai: Dawai, say: Window["say"], which: "undo" | "redo", o: O
   // `change`: it goes once that undo or redo is taken back, by anyone.
   if (o.is === "done") return say({ id, text: `${did}${sentence(what).replace(/^ /, ": ") || "."}`, change: o.number });
   const [way] = waysTo(o.why, dawai);
-  say({ id, folds: false, text: `Not ${did.toLowerCase()}${sentence(what).replace(/^ /, ": ") || "."} ${reason(sayable(o.why))}${way ? todo(o.why, [way]) : ""}`, ...(way && { way }) });
+  say({ id, folds: false, text: `Not ${did.toLowerCase()}${sentence(what).replace(/^ /, ": ") || "."} ${reason(sayable(o.why))}${way ? todo(o.why, [way], line?.undone ? "Redo" : "Undo") : ""}`, ...(way && { way }) });
 };
 let backs = 0; // each has an id of its own, so each has its full time
 
@@ -317,7 +317,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const o = await ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), [done, doing] = h.undone ? ["redone", "redoing"] : ["undone", "undoing"];
     if (o.is !== "refused") return tell(o, { name: signs(h.together ?? h.change.called ?? h.change.title), done: done!, doing: doing! });
     const ways = waysTo(o.why, dawai);
-    refuse(key, `Not ${done}. ${reason(sayable(o.why))}${todo(o.why, ways, true)}`, { ways });
+    refuse(key, `Not ${done}. ${reason(sayable(o.why))}${todo(o.why, ways)}`, { ways });
   };
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
