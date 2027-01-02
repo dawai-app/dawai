@@ -148,12 +148,8 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
   useEffect(() => { renameVersion(undefined); }, [page.n]);
   /** The item that led away from the menu, where the keyboard goes back to. */
   const from = useRef("new-song");
-  // A frame later: the panel under a button puts the keyboard on its first control.
-  useEffect(() => {
-    if (page.is !== "menu") return;
-    const frame = requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [page.is]);
+  // Back in the menu. As the menu opens it isn't shown yet, and the panel under the name puts the keyboard there: `data-first`.
+  useLayoutEffect(() => { if (page.is === "menu") panel.current?.querySelector<HTMLElement>(`.${from.current}`)?.focus(); }, [page.is]);
   // A form shown in place of another takes the keyboard.
   useLayoutEffect(() => { panel.current?.querySelector<HTMLInputElement>(".song-form input")?.focus(); }, [page.n]);
   const away = (is: Page["is"], item: string) => () => { from.current = item; onPage(is); };
@@ -171,7 +167,7 @@ function Panel({ song, now, act, saved, page, onPage, onOpen, onRenamed, onExpor
           </div>
           {act.newVersion && <><Versions song={song} act={act} onRename={renameVersion} /><hr /></>}
           <div className="rows" {...arrows}>
-            {act.newSong && <button type="button" className="one new-song" data-item onClick={away("new", "new-song")}>New song…</button>}
+            {act.newSong && <button type="button" className="one new-song" data-item data-first={from.current === "new-song" || undefined} onClick={away("new", "new-song")}>New song…</button>}
             {act.chooseSong && <button type="button" className="one" data-item onClick={onOpen}>Open…</button>}
             {act.recentSongs && <button type="button" className="one open-recent" data-item onClick={away("recent", "open-recent")}
               onKeyDown={(e) => { if (e.key === "ArrowRight") { e.preventDefault(); away("recent", "open-recent")(); } }}>Open Recent<Icon name="right" /></button>}
