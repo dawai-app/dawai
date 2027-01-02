@@ -94,6 +94,11 @@ fn a_song_of_an_older_dawai_is_the_same_in_its_new_folder() {
 
 /// A song that's open from a folder, as dawai has it, on a thread of its own.
 fn plays_from(place: &Songs, name: &str) -> Owner {
+    plays_with(place, name, 1)
+}
+
+/// With so many recordings in its folder.
+fn plays_with(place: &Songs, name: &str, recordings: u8) -> Owner {
     let at = place.sounds().join(format!("{name}.{ENDS}"));
     let mut song = test_song(1).unwrap();
     let by = song::By::new(&song::Who::new("a1"), 0, 1);
@@ -101,8 +106,10 @@ fn plays_from(place: &Songs, name: &str) -> Owner {
     song.edit(called, by).unwrap();
     let made = saving::make_from(&at, song).unwrap();
     // Something to copy, so that it isn't done in between two pieces of sound.
-    let sound = vec![1; 20_000_000];
-    made.samples.add(&*sound, Ending::Flac).unwrap();
+    for n in 1..=recordings {
+        let sound = vec![n; 20_000_000];
+        made.samples.add(&*sound, Ending::Flac).unwrap();
+    }
     made.saver.close(&made.song).unwrap();
     let opened = saving::open(&at, translator::nodes()).unwrap();
     let own = folder::open(&place.sounds().with_file_name(format!("data of {name}"))).unwrap();
@@ -182,4 +189,50 @@ fn the_sound_goes_on_as_if_nothing_had_been() {
     };
     let [old, new] = ["Rain", "Dusk"].map(count);
     assert!(old < new, "{old} {new}");
+}
+
+/// Somebody gives the old song's folder another name and another place in Finder, in the middle of the first recording. The rest still
+/// comes along, and the old one keeps what they did.
+#[test]
+fn a_song_thats_moved_in_finder_while_its_copied_is_whole_in_both() {
+    let place = Songs::new();
+    let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+    let owner = plays_with(&place, "Rain", 3);
+    fs::create_dir(place.sounds().join("Album")).unwrap();
+    let (rain, storm, dusk) = (at("Rain"), at("Album/Storm"), at("Dusk"));
+    let first = Arc::new(OnceLock::new());
+    let (moves, from, to) = (first.clone(), rain.clone(), storm.clone());
+    let saving = SavingAs::new("Dusk", move |done| {
+        moves.get_or_init(|| {
+            fs::rename(&from, &to).unwrap();
+            done
+        });
+    });
+    let went = saves_as(&owner.back(), 0, Arc::new(saving), |there, _| {
+        there.saves_as_in("Dusk", None, None)
+    });
+    let went = went.unwrap_or_else(|no| panic!("{}", no.for_a_person()));
+    assert_eq!(went.left_out, [""; 0]);
+    assert!(*first.get().unwrap() < 0.5, "it was moved too late");
+    owner.stop().unwrap();
+    let since = Instant::now();
+    while saving::is_in_use(&storm) {
+        assert!(since.elapsed() < LONG, "the old one is never closed");
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    assert!(!rain.exists());
+    let recordings = |at: &Path| {
+        let all = fs::read_dir(at.join("samples")).unwrap();
+        let mut all: Vec<_> = all.map(|one| one.unwrap().file_name()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(recordings(&storm).len(), 3);
+    assert_eq!(recordings(&storm), recordings(&dusk));
+    let [old, new] = [&storm, &dusk].map(|at| saving::open(at, translator::nodes()).unwrap());
+    assert!(old.notes.is_empty() && new.notes.is_empty());
+    let all = old.song.since(0).count();
+    assert!(old.song.since(0).eq(new.song.since(0).take(all)));
+    assert_eq!(new.song.records().name(Id::SONG), Some("Dusk"));
 }

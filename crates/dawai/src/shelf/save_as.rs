@@ -156,8 +156,8 @@ impl There {
             Some(follows) if closed.is_ok() && now_at == before.at() => follows.closed(before, was),
             _ => Ok(now_at),
         };
-        drop(places);
         self.known.closed(self.open, went.as_deref().ok());
+        drop(places);
         self.known.save();
         if self.follows.is_some() {
             let open = lock(&self.taken).by;

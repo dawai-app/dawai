@@ -8,6 +8,9 @@
 # For those 18 alone:
 #   for r in 4:1 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do SAVING_SEED=${r%:*} SAVING_SESSIONS=${r#*:} SAVING_EVERY=97 \
 #       SAVING_ENDS=1 cargo test --release -p song --test saving -- --ignored in_full; done
+# And four of them that have no versions, with a "Save as":
+#   for r in 8:2 32:2; do SAVING_AS=1 SAVING_SEED=${r%:*} SAVING_SESSIONS=${r#*:} SAVING_EVERY=97 \
+#       SAVING_ENDS=1 cargo test --release -p song --test saving -- --ignored in_full; done
 
 # Runs the tests with this in their name, and wants so many. With another name for a test, cargo would leave it out and pass.
 run() {
@@ -35,11 +38,14 @@ echo "Note: part $part of $parts, SAVING_VERSIONS=$versions SAVING_AS=$elsewhere
 (export SAVING_PARTS="$parts" SAVING_PART="$part"; run in_full 2) || exit 1
 # The quick songs, as first song:how many. They're only picked for that: one that gets long is taken out.
 if [ -z "$given" ]; then
-    for r in 4:1 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do
+    quick() {
         began=$(date +%s)
-        (export SAVING_SEED="${r%:*}" SAVING_SESSIONS="${r#*:}" SAVING_EVERY=97 SAVING_ENDS=1; run in_full 2) || exit 1
-        echo "Note: quick songs from seed ${r%:*}, ${r#*:} of them: $(($(date +%s) - began)) s"
-    done
+        (export SAVING_SEED="${1%:*}" SAVING_SESSIONS="${1#*:}" SAVING_EVERY=97 SAVING_ENDS=1 SAVING_AS="$2"; run in_full 2) || exit 1
+        echo "Note: quick songs from seed ${1%:*}, ${1#*:} of them, SAVING_AS=$2: $(($(date +%s) - began)) s"
+    }
+    for r in 4:1 7:3 12:2 16:1 20:6 32:2 36:2 40:1; do quick "$r" "$elsewhere"; done
+    # Those that get a "Save as" there have versions too. These haven't.
+    for r in 8:2 32:2; do quick "$r" 1; done
 fi
 # And each step of the disk fails in turn, without versions and "Save as" and with both. Neither is long.
 for with in 0 1; do

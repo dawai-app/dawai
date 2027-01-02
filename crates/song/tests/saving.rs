@@ -345,19 +345,35 @@ impl Work {
         let moment = new.disk().moment();
         assert_eq!(moment.ways(), 1, "a name isn't on the disk yet");
         assert_eq!(moment.unsure(), 0, "something isn't on the disk yet");
-        let disks = [moment.crash(0, Left::Part(0)), old.disk().moment().killed()];
-        let [mut new, mut old] = disks.map(|disk| {
+        let opens = |disk: Pretend| {
             let (song, steps, notes) = Steps::open(disk, nodes.clone()).unwrap();
             assert!(notes.is_empty(), "{notes:?}");
             is_same(&self.song, &song);
             steps
-        });
+        };
+        let mut new = opens(moment.crash(0, Left::Part(0)));
+        // The old one is on its disk too, up to this very change. Only what a step that failed has left behind may be unsure, and
+        // nothing reads that.
+        let has_failed = !old.disk().failed.is_empty();
+        let moment = old.disk().moment();
+        let (ways, unsure) = (moment.ways(), moment.unsure());
+        assert!(has_failed || (ways, unsure) == (1, 0), "{ways} {unsure}");
+        self.is_like(&mut new, opens(moment.killed()));
+        for way in 0..ways {
+            for left in BTreeSet::from([0, unsure / 2, unsure]) {
+                self.is_like(&mut new, opens(moment.crash(way, Left::Part(left))));
+            }
+        }
+    }
+
+    /// Who was there, what was done beside it, and the versions.
+    fn is_like(&self, new: &mut Steps<Pretend>, mut old: Steps<Pretend>) {
         assert!(new.people == old.people);
         let lines = |steps: &Steps<Pretend>| {
             let all = steps.beside.lines();
             all.map(|(_, line)| line.clone()).collect::<Vec<_>>()
         };
-        assert_eq!(lines(&new), lines(&old));
+        assert_eq!(lines(new), lines(&old));
         let (ours, theirs) = (new.versions().unwrap(), old.versions().unwrap());
         assert_eq!((&ours.all, ours.on), (&theirs.all, theirs.on));
         for (number, its) in (1..).zip(&self.versions) {
