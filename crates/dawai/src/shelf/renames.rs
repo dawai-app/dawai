@@ -13,13 +13,21 @@ use song::saving::{self, CantOpen};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
 use tools::{Because, Cant, No, check_new_name};
+
+/// How long a song that somebody has just left may take to be closed. Its disk can hang.
+const LETS_GO: Duration = Duration::from_secs(4);
+/// Once it's closed its folder may still get the song's name, which is quick. Whoever comes in between is right too: then it keeps theirs.
+const GETS_ITS_NAME: Duration = Duration::from_millis(100);
 
 impl There {
     /// Gives the song with this number another name. If that's refused, nothing has changed. It takes as long as its disk does.
     pub(crate) fn renames(&self, number: u64, name: &str) -> Result<(), No> {
         // Before any disk is asked which others there are.
         check_new_name(name, [])?;
+        self.is_let_go(number)?;
         let at = self.numbered(number)?;
         // And before anything is locked, so a disk that hangs here holds up nobody else.
         is_as_it_was(&at)?;
@@ -69,6 +77,27 @@ impl There {
         self.known.moved(&at, &to);
         self.known.save();
         self.looks_beside_the_open();
+        Ok(())
+    }
+
+    /// Waits a little for a song that somebody has only just left. It's this dawai that still has it, and no other.
+    pub(super) fn is_let_go(&self, number: u64) -> Result<(), No> {
+        let until = Instant::now() + LETS_GO;
+        let mut free = None;
+        while self.known.is_closing(number) {
+            let at = self.numbered(number)?;
+            if saving::is_in_use(&at) {
+                free = None;
+            } else if free.get_or_insert_with(Instant::now).elapsed() > GETS_ITS_NAME {
+                break;
+            }
+            if Instant::now() >= until {
+                let name = folder_name(&at);
+                let said = format!("“{name}” is still being closed. Try it again in a moment.");
+                return Err(No::Cant(Cant::because(Because::Failed, &said)));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
         Ok(())
     }
 
