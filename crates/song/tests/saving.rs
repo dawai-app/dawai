@@ -10,6 +10,8 @@
 //! `SAVING_VERSIONS=1` also makes versions of the songs and opens some of them, and looks after each crash whether they're
 //! there and as they were.
 //! `SAVING_VERSIONS=2` does that with half of the songs.
+//! `SAVING_AS=1` also has each song go on in a new folder now and then, as "Save as" does, and looks whether both are whole at that
+//! moment. The crashes after it are in the new one. `SAVING_AS=2` does that with half of the songs.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
 use song::random::{Dice, allowed};
@@ -27,6 +29,8 @@ mod beside;
 mod common;
 #[path = "saving/real.rs"]
 mod real;
+#[path = "saving/save_as.rs"]
+mod save_as;
 #[path = "saving/versions.rs"]
 mod versions;
 
@@ -103,6 +107,7 @@ struct Work {
     /// The song's file in each version that was made, by its number less one.
     versions: Vec<Vec<u8>>,
     makes_versions: bool,
+    saves_as: bool,
     saves: usize,
 }
 
@@ -119,6 +124,7 @@ impl Work {
             gone: vec![],
             versions: vec![],
             makes_versions: with_versions(seed),
+            saves_as: with_save_as(seed),
             saves: 0,
         }
     }
@@ -150,6 +156,7 @@ impl Work {
             gone,
             versions: vec![],
             makes_versions: work.makes_versions,
+            saves_as: work.saves_as,
             saves: 0,
         }
     }
@@ -266,6 +273,94 @@ impl Work {
             self.makes_a_version(steps);
         } else if self.makes_versions && self.saves % 3 == 1 && !self.versions.is_empty() {
             self.opens_a_version(steps, handed % self.versions.len() as u64 + 1);
+        }
+        if self.saves_as && self.saves.is_multiple_of(4) {
+            self.goes_on_elsewhere(steps);
+        }
+    }
+
+    /// "Save as": the song goes on in a new folder, and more is done to it in the middle of that. If the disk says no the old one goes on
+    /// as if nothing had been, and it's tried again.
+    fn goes_on_elsewhere(&mut self, steps: &mut Steps<Pretend>) {
+        for tries in 0.. {
+            assert!(tries < 8, "it fails again and again");
+            let empty = steps.disk().another();
+            let half = steps.half(empty, &self.song);
+            let Ok(mut half) = half else {
+                steps.disk().has_failed_elsewhere();
+                continue;
+            };
+            let counts = half.disk().clone();
+            steps.disk().counts_on(&counts);
+            if tries == 0 {
+                self.work();
+            }
+            self.saves_all(steps);
+            let counts = steps.disk().clone();
+            half.disk().counts_on(&counts);
+            let went = steps.catches_up(&mut half, &self.song);
+            let counts = half.disk().clone();
+            steps.disk().counts_on(&counts);
+            let Ok(left_out) = went else {
+                continue;
+            };
+            assert_eq!(left_out, [""; 0]);
+            self.are_both_whole(steps, &mut half);
+            // What a crash could have left of the old one until then is still looked at.
+            half.disk().moments = steps.disk().moments.take();
+            half.disk().says = Says {
+                saved: half.saved(),
+                handed: self.newest(),
+                given: half.aside(),
+                versions: self.versions.len(),
+            };
+            let old = std::mem::replace(steps, half);
+            // Closing that one can fail, and that's no loss.
+            let _ = old.close(&self.song);
+            return;
+        }
+    }
+
+    fn saves_all(&mut self, steps: &mut Steps<Pretend>) {
+        for tries in 0.. {
+            steps.disk().says = Says {
+                saved: steps.saved(),
+                handed: self.newest(),
+                given: steps.aside(),
+                versions: self.versions.len(),
+            };
+            name_everyone(&self.song, &mut steps.people);
+            match steps.write_people().and_then(|()| steps.add(&self.song)) {
+                Ok(()) => return,
+                Err(e) => assert!(tries < 8, "{e}"),
+            }
+        }
+    }
+
+    /// Right as the new one gets its name: whatever a crash leaves of it, it's all there, and so is the old one.
+    fn are_both_whole(&self, old: &mut Steps<Pretend>, new: &mut Steps<Pretend>) {
+        let nodes = self.song.records().nodes().clone();
+        let moment = new.disk().moment();
+        assert_eq!(moment.ways(), 1, "a name isn't on the disk yet");
+        assert_eq!(moment.unsure(), 0, "something isn't on the disk yet");
+        let disks = [moment.crash(0, Left::Part(0)), old.disk().moment().killed()];
+        let [mut new, mut old] = disks.map(|disk| {
+            let (song, steps, notes) = Steps::open(disk, nodes.clone()).unwrap();
+            assert!(notes.is_empty(), "{notes:?}");
+            is_same(&self.song, &song);
+            steps
+        });
+        assert!(new.people == old.people);
+        let lines = |steps: &Steps<Pretend>| {
+            let all = steps.beside.lines();
+            all.map(|(_, line)| line.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&new), lines(&old));
+        let (ours, theirs) = (new.versions().unwrap(), old.versions().unwrap());
+        assert_eq!((&ours.all, ours.on), (&theirs.all, theirs.on));
+        for (number, its) in (1..).zip(&self.versions) {
+            let file = new.disk().file(&format!("versions/{number}/song.jsonl"));
+            assert!(file == its, "{number}");
         }
     }
 
@@ -470,6 +565,16 @@ fn with_versions(seed: u64) -> bool {
     }
 }
 
+/// The same for "Save as": two in every four of them, so that it's with versions and without.
+fn with_save_as(seed: u64) -> bool {
+    match asked("SAVING_AS", 0) {
+        0 => false,
+        1 => true,
+        2 => seed / 2 % 2 == 1,
+        other => panic!("SAVING_AS can't be {other}"),
+    }
+}
+
 fn near_ends() -> bool {
     asked("SAVING_ENDS", 0) == 1
 }
@@ -666,6 +771,7 @@ fn again(seed: u64, every: usize) -> String {
         }
     }
     all += &format!(" SAVING_VERSIONS={}", u8::from(with_versions(seed)));
+    all += &format!(" SAVING_AS={}", u8::from(with_save_as(seed)));
     all
 }
 
@@ -715,6 +821,21 @@ fn a_crash_anywhere_leaves_the_song_whole() {
     let mut disk = on_a_disk(&work);
     let count = round(&mut work, &mut disk, 20_000, |_| 0..0, 6);
     println!("{} crashes", count.crashes);
+}
+
+/// The same, and the song goes on in another folder, with what's done meanwhile.
+#[test]
+fn a_crash_after_the_song_went_on_elsewhere_leaves_it_whole() {
+    for makes_versions in [false, true] {
+        let mut work = Work {
+            makes_versions,
+            saves_as: true,
+            ..Work::new(SHORT)
+        };
+        let mut disk = on_a_disk(&work);
+        let count = round(&mut work, &mut disk, 20_000, |_| 0..0, 6);
+        println!("{} crashes", count.crashes);
+    }
 }
 
 /// Song 7 was made before it was saved, and song 8 wasn't. It doesn't begin at song 1, because that has a player with 100,000

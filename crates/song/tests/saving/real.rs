@@ -18,13 +18,13 @@ use std::time::{Duration, Instant};
 use time::Ticks;
 
 /// Only a fault takes this long.
-const LONG: Duration = Duration::from_secs(60);
+pub const LONG: Duration = Duration::from_secs(60);
 
 /// A new empty folder. It's removed at the end.
-struct Place(PathBuf);
+pub struct Place(pub PathBuf);
 
 impl Place {
-    fn new() -> Place {
+    pub fn new() -> Place {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let n = COUNT.fetch_add(1, Ordering::Relaxed);
         let name = format!("saving-{}-{n}", std::process::id());
@@ -37,13 +37,13 @@ impl Place {
         self.0.join("Morning.dawai")
     }
 
-    fn names(&self) -> Vec<String> {
+    pub fn names(&self) -> Vec<String> {
         names(&self.0)
     }
 }
 
 /// What's in a folder, but for the files macOS puts beside ours on some disks, such as `._song.jsonl` on exFAT.
-fn names(folder: &Path) -> Vec<String> {
+pub fn names(folder: &Path) -> Vec<String> {
     let all = fs::read_dir(folder).unwrap();
     let mut names: Vec<_> = all
         .map(|file| file.unwrap().file_name().into_string().unwrap())
@@ -59,12 +59,12 @@ impl Drop for Place {
     }
 }
 
-fn rename(song: &mut Song, name: &str) -> u64 {
+pub fn rename(song: &mut Song, name: &str) -> u64 {
     let step = Step::set(Id::SONG, "name", name);
     song.edit(vec![step], by("person")).unwrap().unwrap()
 }
 
-fn until(saver: &Saver, what: &str, so: impl Fn(State) -> bool) {
+pub fn until(saver: &Saver, what: &str, so: impl Fn(State) -> bool) {
     let since = Instant::now();
     while !so(saver.state()) {
         assert!(since.elapsed() < LONG, "waited too long until {what}");

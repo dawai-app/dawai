@@ -1,8 +1,8 @@
 #!/bin/sh
 # Crashes while songs 1 to 40 are saved: more than the full check has, and the large ones too. Every byte would take more
 # than a day, so a run takes one part in 200 of them, from the dice. 18 songs also get every byte near where a line or a
-# file begins or ends, which is where a fault is likeliest. Half of the songs also get versions. A failure prints what to
-# give this to run it again.
+# file begins or ends, which is where a fault is likeliest. Half of the songs also get versions, and half go on in another
+# folder in the middle, as "Save as" does. A failure prints what to give this to run it again.
 # After a change to how songs are saved (crates/song/src/saving), run it with four different parts before the next
 # owner's copy.
 # For those 18 alone:
@@ -28,8 +28,10 @@ part=${SAVING_PART:-$(($(date +%s) % parts))}
 unset SAVING_PARTS SAVING_PART
 # 2: songs 4 to 7 of every 8 with versions, and the others without. 1: all of them. 0: none.
 versions=${SAVING_VERSIONS:-2}
-export SAVING_VERSIONS="$versions"
-echo "Note: part $part of $parts, SAVING_VERSIONS=$versions"
+# 2: songs 2, 3, 6 and 7 of every 8 with a "Save as", and the others without. 1 and 0 are the same.
+elsewhere=${SAVING_AS:-2}
+export SAVING_VERSIONS="$versions" SAVING_AS="$elsewhere"
+echo "Note: part $part of $parts, SAVING_VERSIONS=$versions SAVING_AS=$elsewhere"
 (export SAVING_PARTS="$parts" SAVING_PART="$part"; run in_full 2) || exit 1
 # The quick songs, as first song:how many. They're only picked for that: one that gets long is taken out.
 if [ -z "$given" ]; then
@@ -39,9 +41,9 @@ if [ -z "$given" ]; then
         echo "Note: quick songs from seed ${r%:*}, ${r#*:} of them: $(($(date +%s) - began)) s"
     done
 fi
-# And each step of the disk fails in turn, without versions and with them. Neither is long.
+# And each step of the disk fails in turn, without versions and "Save as" and with both. Neither is long.
 for with in 0 1; do
     began=$(date +%s)
-    (unset SAVING_ENDS; export SAVING_VERSIONS="$with"; run all_of_it 1) || exit 1
-    echo "Note: every step that fails, SAVING_VERSIONS=$with: $(($(date +%s) - began)) s"
+    (unset SAVING_ENDS; export SAVING_VERSIONS="$with" SAVING_AS="$with"; run all_of_it 1) || exit 1
+    echo "Note: every step that fails, SAVING_VERSIONS=$with SAVING_AS=$with: $(($(date +%s) - began)) s"
 done
