@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TEXTS } from "./about.ts";
-import { idOf, NAME, notOurs, PROGRAM, START, type Start } from "./ours.ts";
+import { claims, idOf, NAME, notOurs, PROGRAM, START, type Start } from "./ours.ts";
 
 const app = fileURLToPath(new URL("..", import.meta.url)), root = resolve(app, ".."), dist = join(app, "dist");
 const run = (program: string, words: string[], cwd = root) => void execFileSync(program, words, { cwd, stdio: "inherit" });
@@ -55,6 +55,7 @@ for (const [key, value] of Object.entries(ours)) run("plutil", ["-replace", key,
 // Electron says for any app why it wants the microphone, the camera and the like. We use none of them.
 const asks = says("plutil", ["-convert", "xml1", "-o", "-", plist]).matchAll(/<key>(NS\w+UsageDescription)<\/key>/g);
 for (const key of [...[...asks].map(([, key]) => key!), "ElectronAsarIntegrity"]) run("plutil", ["-remove", key, plist]); // the last is about a file that goes
+for (const [key, value] of Object.entries(claims(start))) run("plutil", ["-replace", key, "-json", JSON.stringify(value), plist]);
 run("plutil", ["-convert", "xml1", plist]); // swap.ts reads it as text
 
 // What macOS says when dawai first opens a sound file from one of these. FileProviderDomain is iCloud Drive and its like.

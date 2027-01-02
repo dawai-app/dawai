@@ -4,7 +4,7 @@
 // there's nothing left here to say so.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Icon, off as rests, PanelUnder, useArrows } from "../look/index.ts";
-import type { Act, InFolder, Now, RecentSong, Saved, Song, Version } from "./model.ts";
+import type { Act, InFolder, Now, Picking, RecentSong, Saved, Song, Version } from "./model.ts";
 import { Recent, type NotFound } from "./recent.tsx";
 import { SongForm, type Asked } from "./songform.tsx";
 import { RenameVersion, Versions } from "./versions.tsx";
@@ -76,6 +76,17 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     choosing(false);
     show("recent", { song: row, why: wrong });
   };
+  /** A double-click in Finder: as one from "Open Recent". `name`: what its folder is called. */
+  const openBrought = async (got: Picking & { name: string }) => {
+    const one = act.broughtSong!(got);
+    if (!one) return;
+    if ("wrong" in one) return act.notOpened?.(got.name, one);
+    choosing(true);
+    const wrong = await act.openSong!({ song: one.song });
+    if (!wrong) return;
+    choosing(false);
+    show("recent", { song: one, why: wrong });
+  };
   const toggle = () => (under || off ? shut() : show("menu"));
   // Cmd O is the Mac's dialog, and in a browser, which has none, the menu. Cmd N asks for a new song's name.
   const keys = { o: () => void (act.chooseSong ? choose() : toggle()), n: () => { if (act.newSong) show("new"); } };
@@ -99,12 +110,13 @@ export function Songs({ song, now, act, off, saved, onExport, onAbout }: { song:
     "dawai-new": act.newSong && ((e) => show("new", undefined, (e as CustomEvent<InFolder>).detail)),
     "dawai-export": onExport && (() => { document.querySelector<HTMLDialogElement>("dialog.shortcuts")?.close(); shut(); onExport(); }),
     "dawai-recent": act.openSong && ((e) => void openRecent((e as CustomEvent<RecentSong>).detail)),
+    "dawai-open": act.openSong && act.broughtSong && ((e) => void openBrought((e as CustomEvent<Picking & { name: string }>).detail)),
   };
   const heard = useRef(asks);
   heard.current = asks;
   useEffect(() => {
     if (off) return;
-    const names = ["dawai-rename", "dawai-new", "dawai-export", "dawai-recent"];
+    const names = ["dawai-rename", "dawai-new", "dawai-export", "dawai-recent", "dawai-open"];
     const asked = (e: Event) => {
       const does = heard.current[e.type];
       if (!does) return;
