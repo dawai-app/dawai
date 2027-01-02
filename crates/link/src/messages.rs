@@ -473,6 +473,8 @@ pub struct Now {
     pub louder: Json,
     /// There can be a thousand, and this is copied each time anything is looked at.
     pub racks: Arc<Json>,
+    /// The whole message with the song's versions, and nothing until they're known. It isn't in the whole song: it comes after that.
+    pub versions: Arc<Json>,
     /// The name that goes with the songs of the person at this Mac.
     pub your_name: Json,
     /// What the folder is called that the open song is in.
@@ -579,6 +581,11 @@ impl Now {
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
             .collect()
+    }
+
+    /// The song's versions, if they're known.
+    pub fn of_versions(&self) -> Option<Vec<u8>> {
+        (!self.versions.is_null()).then(|| text(&self.versions))
     }
 
     /// Who's soloed, if that's news. Like `moved_since`, it comes after the changes that go with it.
@@ -1592,6 +1599,20 @@ impl Answer {
                 made
             }
             SongsWent::Saved(went) => racks::saved(ask, went),
+            SongsWent::Version { version, same } => {
+                let mut answer = json!({"is": "answer", "ask": ask, "version": version});
+                if *same {
+                    answer["same"] = true.into();
+                }
+                answer
+            }
+            SongsWent::OpenedVersion { change, made } => {
+                let mut answer = json!({"is": "answer", "ask": ask, "change": change});
+                if let Some(made) = made {
+                    answer["made_version"] = (*made).into();
+                }
+                answer
+            }
             SongsWent::NotDone { wrong, fix } => plain(ask, wrong, Some(fix)),
             SongsWent::NotRenamed { wrong, fix, beside } => {
                 let mut refused = plain(ask, wrong, Some(fix));
@@ -3832,6 +3853,7 @@ mod tests {
             failed: example["failed"].clone(),
             measuring: example["measuring"].clone(),
             louder: example["louder"].clone(),
+            versions: Arc::default(),
             your_name: example["your_name"].clone(),
             song_in: example["song_in"].clone(),
         };
@@ -4177,6 +4199,7 @@ mod tests {
             include_str!("browse.rs"),
             include_str!("older.rs"),
             include_str!("racks.rs"),
+            include_str!("versions.rs"),
         ]
         .concat();
         // The second is in tests/players.rs. The third is the window's part of "Save as": #2266 writes it here too.

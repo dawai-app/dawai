@@ -1,0 +1,129 @@
+//! Versions of a song in a real dawai: a window makes and names them while an agent works on the song, and they're there after a
+//! restart and after a crash.
+use super::agent::{Agent, person};
+use super::common::{Dawai, Place};
+use super::window::Window;
+use serde_json::{Value, json};
+use std::fs;
+
+fn opened(place: &Place) -> Dawai {
+    Dawai::keeps(place, "data", &["--songs", "songs"])
+}
+
+fn tempo(bpm: u32) -> Value {
+    json!({"steps": [{"set": {"song.tempo": bpm}}]})
+}
+
+/// The person's window, from right after it was sent the song.
+fn comes(dawai: &Dawai, place: &Place) -> Window {
+    let (mut window, _) = person(dawai, place);
+    window.hears_versions = true;
+    window
+}
+
+/// What the window is told of the versions, once the song is on this one and has changed since or not.
+fn hears(window: &mut Window, on: (u64, bool)) -> Value {
+    let on = json!({"version": on.0, "changed": on.1});
+    loop {
+        let next = window.hear().expect("it's open");
+        if next["is"] == "versions" && next["on"] == on {
+            return next["versions"].clone();
+        }
+    }
+}
+
+/// What it's answered, and the last list that came before that.
+fn asks(window: &mut Window, ask: Value) -> (Value, Option<Value>) {
+    let ask = window.asks(ask);
+    let mut all = window.until(ask);
+    let answer = all.pop().expect("an answer");
+    let list = all.into_iter().rev().find(|one| one["is"] == "versions");
+    (answer, list)
+}
+
+fn names(versions: &Value) -> Vec<(u64, &str, &str)> {
+    let all = versions.as_array().expect("a list").iter();
+    all.map(|one| {
+        let text = |field: &str| one[field].as_str().unwrap_or("-");
+        (one["version"].as_u64().unwrap(), text("name"), text("by"))
+    })
+    .collect()
+}
+
+#[test]
+fn a_window_makes_versions_and_they_are_there_after_a_crash() {
+    let place = Place::new();
+    let mut dawai = opened(&place);
+    let fern = Agent::joins(&place, &dawai);
+    let mut window = comes(&dawai, &place);
+    let make = |name: &str| json!({"is": "new_version", "name": name});
+    let (answer, list) = asks(&mut window, make("First"));
+    assert_eq!((&answer["version"], answer.get("same")), (&json!(1), None));
+    let list = list.expect("it's in the list by then");
+    assert_eq!(names(&list["versions"]), [(1, "First", "You")]);
+    assert_eq!(list["on"], json!({"version": 1, "changed": false}));
+    let folder = dawai.song().join("versions");
+    let first = fs::read(folder.join("1/song.jsonl")).unwrap();
+
+    // An edit and its undo.
+    fern.does("edit", tempo(124));
+    hears(&mut window, (1, true));
+    fern.does("undo", json!({}));
+    hears(&mut window, (1, false));
+    let (answer, _) = asks(&mut window, make("Nothing new"));
+    assert_eq!(
+        (&answer["version"], &answer["same"]),
+        (&json!(1), &json!(true))
+    );
+    // Nor is another name for the song anything new.
+    let renamed = json!({"steps": [{"set": {"song.name": "Dusk"}}]});
+    fern.does("edit", renamed);
+    let (answer, _) = asks(&mut window, make("Nothing new"));
+    assert_eq!(answer["same"], true);
+
+    // What still waits for its bar is in it.
+    dawai.does(r#"{"do":"play"}"#);
+    dawai.does(r#"{"do":"go on","samples":1000}"#);
+    fern.does("edit", tempo(125));
+    let (answer, _) = asks(&mut window, json!({"is": "new_version"}));
+    assert_eq!(answer["version"], 2);
+    let second = fs::read_to_string(folder.join("2/song.jsonl")).unwrap();
+    assert!(second.contains("\"bpm\":125"), "{second}");
+
+    let named = json!({"is": "name_version", "version": 2, "name": " Faster "});
+    let (answer, list) = asks(&mut window, named);
+    assert_ne!(answer["is"], "refused", "{answer}");
+    let all = [(2, "Faster", "You"), (1, "First", "You")];
+    assert_eq!(names(&list.expect("it's told")["versions"]), all);
+    let none = json!({"is": "name_version", "version": 9, "name": "Nobody"});
+    let (answer, _) = asks(&mut window, none);
+    assert_eq!(answer["is"], "refused", "{answer}");
+
+    // It was told, so it's on the disk.
+    dawai.dies();
+    let mut dawai = opened(&place);
+    let mut window = comes(&dawai, &place);
+    assert_eq!(names(&hears(&mut window, (2, false))), all);
+    let fern = Agent::again(&place, &dawai, &fern.name);
+    fern.does("look", json!({}));
+    fern.does("edit", tempo(90));
+    hears(&mut window, (2, true));
+    dawai.stops("TERM");
+    // One from a newer dawai is listed as that, and nothing touches it.
+    let third = dawai.song().parent().unwrap().join("Dusk.dawai/versions/3");
+    fs::create_dir(&third).unwrap();
+    let newer = "{\"dawai\":\"version\",\"version\":99}\n";
+    fs::write(third.join("version.json"), newer).unwrap();
+    let dawai = opened(&place);
+    let mut window = comes(&dawai, &place);
+    let list = hears(&mut window, (2, true));
+    assert_eq!(list[0]["cant"], "newer", "{list}");
+    let (answer, _) = asks(&mut window, make("After it"));
+    assert_eq!(answer["version"], 4, "{answer}");
+    let folder = dawai.song().join("versions");
+    assert_eq!(
+        fs::read(folder.join("3/version.json")).unwrap(),
+        newer.as_bytes()
+    );
+    assert_eq!(fs::read(folder.join("1/song.jsonl")).unwrap(), first);
+}

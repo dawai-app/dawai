@@ -162,6 +162,8 @@ export class Pretend {
   saveFolders = ["dawai"];
   /** The folder that a new song was last made in, by its number. */
   savedIn = 1;
+  /** How many of its songs are among the last ones, the open one with them. */
+  newest = 10;
   /** Every song's number is its place here: the same for as long as it runs. */
   readonly #numbered: string[] = [];
   songNumber(name: string) { const at = this.#numbered.indexOf(name); return (at < 0 ? this.#numbered.push(name) : at + 1); }
@@ -600,7 +602,7 @@ export class Pretend {
       this.versioned(this.versions, { version: m.version, changed: false });
       return this.say(done({ is: "answer", ask: m.ask, change: ++this.number, ...(kept !== undefined && { made_version: kept }) }));
     }
-    if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
+    if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].filter((n) => this.folderOf(n) === this.saveFolders[0] && !this.missing.has(n)).sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
     if (m.is === "export") { // it's taken on, and waits until the test says how it goes
       const folder = m.folder === undefined ? undefined : this.exportFolders[m.folder - 1];
       if (m.folder !== undefined && folder === undefined) return this.say(done({ is: "refused", ask: m.ask, wrong: "That folder isn't known any more", fix: "Choose it again", why: "not_there", field: "folder" }));
@@ -706,7 +708,7 @@ export class Pretend {
       for (let n = 2; m.for === "new" ? taken(name, folder) : all().includes(name); n++) name = `${base} ${n}`;
       return this.say(done({ is: "answer", ask: m.ask, free_name: { name, in: folder } }));
     }
-    if (m.is === "recent_songs") return this.say(done({ is: "answer", ask: m.ask, recent_songs: { songs: [this.called, ...this.others].map((name) => ({ song: this.songNumber(name), name, in: this.folderOf(name) })), save_in: { save_in: this.savedIn, name: this.saveFolders[this.savedIn - 1]! } } }));
+    if (m.is === "recent_songs") return this.say(done({ is: "answer", ask: m.ask, recent_songs: { songs: [this.called, ...this.others].slice(0, this.newest).map((name) => ({ song: this.songNumber(name), name, in: this.folderOf(name) })), save_in: { save_in: this.savedIn, name: this.saveFolders[this.savedIn - 1]! } } }));
     if (m.is === "new_song") {
       const folder = this.saveFolders[inFolder(m.at) - 1]!;
       if (taken(m.name, folder)) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));

@@ -46,6 +46,8 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   await onName(page, "Slow river");
   await page.keyboard.press("Enter");
   await focused(page, "New song…");
+  // The menu gives it the keyboard once more a frame later, which would take it back from what's focused here.
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   await item(page, "Open Recent").focus();
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
@@ -55,6 +57,30 @@ test("by keyboard alone: a new song under a free name, and the first one again f
   const number = await page.evaluate((first) => (window as unknown as Its).pretend.songNumber(first), first);
   assert.deepEqual(await asked(page), [{ is: "new_song", name: "Slow river" }, { is: "open_song", song: number }]);
   assert.equal(await page.locator(".notice button", { hasText: "Open Slow river" }).count(), 0, "they chose it themselves");
+  assert.deepEqual(faults, []);
+});
+
+test("the other songs stand under the last ones, by name, and the arrows go through both", async () => {
+  const { page, faults } = await open();
+  await pretend(page, (p) => { p.newest = 2; p.others.push("Song 10", "Song 9"); });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await row(page, "Song 10").waitFor();
+  const names = () => panel(page).locator(".recent .one > .name").allTextContents();
+  assert.deepEqual(await names(), ["Night bus", "Rain 2", "Song 9", "Song 10"]);
+  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
+  await page.waitForFunction(() => document.activeElement!.querySelector(".name")?.textContent === "Night bus");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.locator(".song-name > .button > .name", { hasText: "Rain 2" }).waitFor();
+  assert.deepEqual(await asked(page), [{ is: "open_song", name: "Rain 2" }]);
+  // With none of the last ones, only the others.
+  await pretend(page, (p) => { p.newest = 1; });
+  await name(page).click();
+  await item(page, "Open Recent").click();
+  await row(page, "Song 9").waitFor();
+  await panel(page).getByRole("heading", { name: "Other songs" }).waitFor();
+  assert.equal((await names()).length, 4);
   assert.deepEqual(faults, []);
 });
 

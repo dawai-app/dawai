@@ -174,3 +174,4 @@
 .keep-box .newest .button { max-width: 100%; white-space: normal; }
 .keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
 .songs-panel .rename-version { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.songs-panel .recent .rows > .heading { padding: 0 8px; }

@@ -14,6 +14,9 @@ const LONG: Duration = Duration::from_secs(20);
 pub struct Window {
     socket: WebSocket<Patient>,
     asks: u64,
+    /// Whether it hears of the song's versions. They come whenever the disk has been looked at, which can be between any two
+    /// other messages, so a test that isn't about them passes them by.
+    pub hears_versions: bool,
 }
 
 /// Goes on reading after an interruption, as a browser does.
@@ -60,7 +63,11 @@ impl Window {
             .max_frame_size(None);
         let connected = client_with_config(request, Patient(stream), Some(config));
         let (socket, _) = connected.map_err(|e| e.to_string())?;
-        Ok(Window { socket, asks: 0 })
+        Ok(Window {
+            socket,
+            asks: 0,
+            hears_versions: false,
+        })
     }
 
     pub fn say(&mut self, message: &Value) {
@@ -96,8 +103,13 @@ impl Window {
     }
 
     pub fn hear(&mut self) -> Option<Value> {
-        let text = self.text()?;
-        Some(serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}")))
+        loop {
+            let text = self.text()?;
+            let next: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
+            if self.hears_versions || next["is"] != "versions" {
+                return Some(next);
+            }
+        }
     }
 
     /// The next message, which has to be this.
