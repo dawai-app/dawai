@@ -6,6 +6,7 @@
 - **A drag or an arrow key on a knob** sends `turn` and then `let_go`, not `edit`, and a quick key only `let_go`. So compare which settings were touched, not how many messages: look in `pretend.changes`, and wait with `answered(page)`, as in `pretend.test.ts`.
 - **`openGallery().open` adds `?still`,** so nothing moves. For real playing, open the gallery's `url` without it.
 - **`?pretend=` pages change after opening:** wait for their words.
+- **A panel that shuts** counts as gone to `getByRole` before the window has heard of it, and a key pressed then is lost. Wait until its element is detached, such as `.songs-panel`.
 - **`./check quick` runs no screen tests.**
 - **To drop a real file,** use CDP `Input.dispatchDragEvent` with `data: {items: [], files: [path], dragOperationsMask: 1}`; if the app doesn't take it, it opens as a second page. Wheel events that can't be stopped never come in headless Chromium.
 - **jsdom** needs stubs for `showPopover`, `ResizeObserver`, `getContext` and `offsetWidth`, and `.tsx` goes through vite's `transformWithOxc`. `createRoot`'s `onUncaughtError` shows crashes.
