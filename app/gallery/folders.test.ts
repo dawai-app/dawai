@@ -192,6 +192,8 @@ test("a search finds sounds in the folders that were read, and reads the others 
   await field(page).fill("gulls");
   await panel(page).getByRole("button", { name: "Read it" }).click();
   await row(page, "Gulls.wav").waitFor();
+  // The folder's row can come before dawai's answer to "gulls", with the last answer's rows still above it.
+  await answered(page);
   assert.equal(await panel(page).getByText(/read yet/).count(), 0);
   assert.deepEqual(await names(page), ["Gulls.wav"]);
   await clean(page);
