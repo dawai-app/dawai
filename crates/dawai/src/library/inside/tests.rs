@@ -165,6 +165,17 @@ fn no_link_is_followed() {
     let (_place, at) = with_a_link("");
     assert_eq!(inside(&at, |_| ()), Err(Why::Gone));
     assert_eq!(recording(&at, ABC), Err(Why::Gone));
+    // Or a folder further up, which was none when the song was listed.
+    let place = Place::new();
+    let album = place.sounds().join("Album");
+    let at = album.join("2026/Rain.dawai");
+    fs::create_dir_all(at.parent().unwrap()).unwrap();
+    fs::rename(a_song(&place), &at).unwrap();
+    assert_eq!(recording(&at, ABC), Ok(("abc".into(), true)));
+    becomes_a_link(&place, &album);
+    assert!(at.is_dir(), "the same song is behind it");
+    assert_eq!(inside(&at, |_| ()), Err(Why::Gone));
+    assert_eq!(recording(&at, ABC), Err(Why::Gone));
 }
 
 #[test]

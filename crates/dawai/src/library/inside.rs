@@ -193,7 +193,11 @@ impl Here<'_> {
         let (Some(folder), Some(name)) = (at.parent(), at.file_name()) else {
             return Err(gone);
         };
-        let at = self.finds(folder)?.join(name);
+        // A folder on the way can have become a link since the song was listed.
+        if self.finds(folder)? != folder {
+            return Err(gone);
+        }
+        let at = folder.join(name);
         let look = self.looks(&at)?;
         if look.is != What::Folder || !self.does(Step::Finds, |disk| disk.is_ours(&at)) {
             return Err(gone);
