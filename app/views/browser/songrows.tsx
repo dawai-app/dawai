@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActionsAt, Icon, Rename, Row, type MenuItem } from "../../look/index.ts";
 import type { SongInFolder } from "../../link/messages.ts";
 import "./songrows.css";
-import { closes, type Act, type FoldersHere, type Song } from "../model.ts";
+import { closes, notYet, type Act, type FoldersHere, type Song } from "../model.ts";
 
 /** Until something that takes long says so, in milliseconds. */
 const SOON = 500;
@@ -14,8 +14,8 @@ let arriving = false;
 
 type Of = { id: string; file: SongInFolder };
 
-/** `top`: to the first row, which is the open song's. */
-export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefined, top: () => void) {
+/** `playing`: the music plays. `top`: to the first row, which is the open song's. */
+export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefined, playing: boolean, top: () => void) {
   const [going, go] = useState<string>(), [long, slow] = useState(false), [no, refuse] = useState<{ row: string; text: string }>();
   const [menu, setMenu] = useState<Of & { x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
   const here = useRef(true), rows = useRef(new Map<string, SongInFolder>());
@@ -59,6 +59,8 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     return [...(act.openSong ? [{ name: "Open", onPress: () => void start(of) }] : []), rename];
   };
   const renamed = (f: SongInFolder, to: string) => (isOpen(f) ? act.renameSong!(to).then((wrong) => wrong?.wrong) : folders!.renameSong(f.song, to));
+  // What opening another song changes, said on its row, and only what's true now.
+  const warns = [playing && "Playback stops.", song.tracks.some((t) => typeof t.launched === "number") && !notYet(act, "keep") && "Launched clips aren’t in Song: capture them first."].filter(Boolean);
   /** `found`: a search's row, which also says where the song is. */
   const row = (id: string, file: SongInFolder, depth?: number, found?: string) => {
     rows.current.set(id, file);
@@ -66,7 +68,7 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     const side = going === id && long ? "Opening…" : open ? "Open" : "";
     const about = found === undefined ? side : [side, found].filter(Boolean).join(" · ");
     return (
-      <Row key={id} id={id} depth={depth} flat title="" hint={open ? "Open now. A click goes to the top." : `Double-click or Enter opens “${name}”.`}
+      <Row key={id} id={id} depth={depth} flat title="" hint={open ? "Open now. A click goes to the top." : [`Double-click or Enter opens “${name}”.`, ...warns].join(" ")}
         what={<><Icon name="song" />{renaming === id
           ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? renamed(file, to) : undefined, () => setRenaming(undefined))} />
           : <span className="name" data-hint={name}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}</>}

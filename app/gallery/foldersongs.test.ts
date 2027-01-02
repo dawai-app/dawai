@@ -59,6 +59,11 @@ test("Enter opens a song, and so does a double-click, and one that's gone says w
   assert.deepEqual(await asked(page), [{ is: "open_song", song: await number(page, "Night bus") }]);
   // The window began afresh, and the keyboard is on the first row again.
   await page.waitForFunction(() => document.activeElement?.id === "fold-song");
+  // Its row says what opening it changes, once that's so.
+  const row = song(page, "Harbour lights");
+  assert.equal(await row.getAttribute("data-hint"), "Double-click or Enter opens “Harbour lights”.");
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll("li[id^='song-']")].some((li) => li.getAttribute("data-hint") === "Double-click or Enter opens “Harbour lights”. Playback stops."));
   await pretend(page, (p) => { p.missing.add("Harbour lights"); });
   await song(page, "Harbour lights").dblclick();
   await song(page, "Harbour lights").getByText("That song can’t be found.").waitFor();
