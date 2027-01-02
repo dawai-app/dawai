@@ -114,8 +114,9 @@ async function looksForRecent() {
   menus();
 }
 
-/** Presses a key in the page, as a person would. False if the page does nothing with it. */
-const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
+/** Presses a key in the page and lets it go, as a person would: a key that stays down counts as a hand that's still there,
+ *  and what's asked after another song opens would be dropped. False if the page does nothing with it. */
+const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`((at) => { const is = { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }; const taken = !at.dispatchEvent(new KeyboardEvent("keydown", is)); (at.isConnected ? at : document.body).dispatchEvent(new KeyboardEvent("keyup", is)); return taken; })(document.activeElement ?? document.body)`) as Promise<boolean>;
 /** Opens the page with all the keys. Not by pressing "?", which shuts it again and isn't heard while somebody types. */
 const shortcuts = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))`) as Promise<boolean>;
 /** Tells the page what was chosen here, where no key does it. False if the page does nothing with it. */
