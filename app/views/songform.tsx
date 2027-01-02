@@ -10,15 +10,15 @@ export type Asked = "new" | "copy" | "rename";
 const copyOf = (name: string) => `${[...name].slice(0, 72).join("").trimEnd()} copy`;
 
 type FormProps = {
-  asked: Asked; song: Song; now: Now; act: Act; saved: Saved;
+  asked: Asked; /** The folder for a new song, if it was asked for in one. */ into?: InFolder; song: Song; now: Now; act: Act; saved: Saved;
   /** The person has asked for another song, or it turned out that none comes. */
   onChoosing: (choosing: boolean) => void;
   onRenamed: () => void; onBack: () => void;
 };
-export function SongForm({ asked, song, now, act, saved, onChoosing, onRenamed, onBack }: FormProps) {
+export function SongForm({ asked, into, song, now, act, saved, onChoosing, onRenamed, onBack }: FormProps) {
   const at = useRef<HTMLDivElement>(null);
   const [name, type] = useState(asked === "rename" ? song.name : ""), typed = useRef(asked === "rename");
-  const [folder, choose] = useState<InFolder>(), [called, call] = useState(""), [unread, unreadable] = useState<string>();
+  const [folder, choose] = useState(into), [called, call] = useState(""), [unread, unreadable] = useState<string>();
   const [no, refuse] = useState<NotOpened>(), [going, go] = useState(false), [long, slow] = useState(false);
   /** The proposed name that's on its way. */
   const coming = useRef<Promise<string | undefined>>(undefined);
