@@ -28,6 +28,14 @@ FIRST = [
     "dawai, tests/speakers.rs",
 ]
 
+# On Linux dawai's long work gives way by its nice value: see crates/mac/src/gives_way.rs. Beside other test programs it would get a
+# tenth of what they do, and no time limit in a test is meant for that. So they're all as nice as that work from the start, but for
+# these. What's lost: in these checks the work that gives way isn't lower than the rest, so none of them sees that the rest goes first.
+NICE = ["nice", "-n", "10"] if sys.platform == "linux" else []
+NOT_NICE = {
+    "mac, tests/gives_way.rs": "it tests that a thread gets nicer, so it has to begin as dawai does",
+}
+
 # After so many seconds a program is named while it still runs. ./check stops a step that takes too long, and then shows this.
 LONG = 15
 
@@ -80,7 +88,8 @@ def built(*which):
 
 def run(program, words):
     since = time.monotonic()
-    p = subprocess.Popen([*program.start, *words], cwd=program.folder, env=program.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    nice = [] if program.name in NOT_NICE else NICE
+    p = subprocess.Popen([*nice, *program.start, *words], cwd=program.folder, env=program.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     slow = threading.Timer(LONG, print, [f"{program.name} is still running after {LONG} s."], {"flush": True})
     slow.start()
     said = p.stdout.read()
