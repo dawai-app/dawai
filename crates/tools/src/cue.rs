@@ -267,7 +267,10 @@ fn carries_out(
         None if starts_with_play => format!("#{} is done: {titles}. {for_play}", asked.number),
         None if !turns => format!("#{} is done: {titles}.", asked.number),
         None => {
-            let at = bars.place(call.dawai.stage().now().song);
+            // Where it began, by the cue itself: through a sound device the stage has run on by now.
+            let turn = asked.landed.as_ref().and_then(|landed| landed.turn);
+            let began = turn.filter(|turn| turn.is_playing).map(|turn| turn.at);
+            let at = bars.place(began.unwrap_or_else(|| call.dawai.stage().now().song));
             // Not what was asked: whoever goes past the song's end stops it there.
             let plays = call.dawai.stage().is_playing();
             let is = if plays { "plays" } else { "has stopped" };

@@ -139,7 +139,9 @@ fn an_agents_play_names_the_place_it_begins_at_on_a_sound_device() {
     let (device, mut open) = open(LOUD);
     for _ in 0..2 {
         let said = agent_reads(&mut open, json!({"do": [{"play": true}]}));
-        assert!(said.contains("It plays from 1|1."), "{said}");
+        // The space after it: "1|1.125" begins with "1|1." too.
+        assert!(said.contains("It plays from 1|1. "), "{said}");
+        assert!(open.stage().now().song > Ticks(0), "it didn't run ahead");
         assert!(!silent(&ask(&device, 24_000)));
         open.wake();
         agent_cues(&mut open, Act::Stop);
