@@ -1,7 +1,13 @@
-See which songs there are, open, make or copy one, and export this one
+See which songs there are, open, make or copy one, keep a version of this one, and export it
 also: file save saving version variation start over blank switch list export wav bounce mixdown render stems separate tracks
 
 project {"me": "your name", "do": "list"}
+
+A version keeps the song as it is now, inside the song. Make one before you change a lot, or when the person wants to hold on to how it is:
+
+project {"me": "your name", "do": "version", "name": "Before the drop"}
+
+`name` can be left out: then it goes by its number. Your edits that still wait for their bar are in it too. What's in a private try isn't. If nothing has changed since the version the song is on, no new one is made. `look` says which one that is and what they're all called. Only the person can open one. To work on another song beside this one, use `copy`.
 
 A copy is the way to try something very different without touching the song as it is. It has the song and its recordings, but nothing from before can be undone in it:
 
@@ -21,6 +27,6 @@ project {"me": "your name", "do": "stems", "bars": "1-4"}
 
 Together they sound like the song without what's on Master, so they can be louder than it.
 
-Both are what the timeline plays. Solo, the grid's clips and what was only moved while playing aren't in them.
+Both are what the timeline plays, with every edit up to now. Solo, the grid's clips and what was only moved while playing aren't in them.
 
 A long song takes a while. If the reply says it's still going, `list` shows when it's done. Tell the person where the file is, and what the reply says about silent bars or going over 0 dB.
