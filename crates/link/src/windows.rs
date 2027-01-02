@@ -101,6 +101,7 @@ const TAKES: &[&str] = &[
     "change_racks",
     "chosen",
     "here",
+    "open_versions",
     "racks",
     "readings",
     "versions",

@@ -5,9 +5,10 @@
 //! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
 use crate::OpenSong;
 use crate::bring_in::reason;
+use crate::open_song::opens;
 use crate::owner::Back;
 use crate::you::NotRenamed;
-use link::{CutInto, OfSongs, SongsAsked, SongsWent, WantsExport};
+use link::{CutInto, OfSongs, OfVersions, SongsAsked, SongsWent, WantsExport};
 use serde_json::Map;
 use song::{Id, Who};
 use std::io::Write;
@@ -47,6 +48,7 @@ pub(crate) fn begin(asked: SongsAsked, song: &mut OpenSong, back: Back) {
     // As the rack or the song is now, not as it is once the disk has time.
     let begun = match &asked.wants {
         OfSongs::Racks(wants) => song.does_to_racks(wants.clone()),
+        OfSongs::Versions(OfVersions::Open(_)) => None,
         OfSongs::Versions(wants) => Some(song.does_to_versions(wants.clone())),
         _ => None,
     };
@@ -74,9 +76,9 @@ fn does(
             let all = all.into_iter().map(|one| (one.name, one.is_open));
             Some(SongsWent::Listed(all.collect()))
         }),
-        OfSongs::Open(name) => opens(person, Which::Open, name),
-        OfSongs::New(name) => opens(person, Which::New, name),
-        OfSongs::Copy(name) => opens(person, Which::Copy, name),
+        OfSongs::Open(name) => opens_song(person, Which::Open, name),
+        OfSongs::New(name) => opens_song(person, Which::New, name),
+        OfSongs::Copy(name) => opens_song(person, Which::Copy, name),
         OfSongs::Export(wants) => return Some(exports(person, wants)),
         OfSongs::MakeSample { of, bars, tail } => {
             return Some(made(make_sample(person, *of, *bars, tail.as_deref())));
@@ -85,7 +87,11 @@ fn does(
         OfSongs::ShowExport(number) => return Some(shows(person, *number)),
         OfSongs::NewKey => return Some(new_key(&person.back)),
         OfSongs::YourName(name) => return Some(your_name(&person.back, name)),
-        // Those of a version have begun already.
+        OfSongs::Versions(OfVersions::Open(number)) => {
+            let is_wanted = person.is_wanted.clone();
+            return Some(opens(&person.back, person.run, *number, is_wanted));
+        }
+        // The others of a version have begun already.
         OfSongs::Racks(_) | OfSongs::Versions(_) => {
             return Some(SongsWent::NotDone {
                 wrong: "This dawai has no saved racks".into(),
@@ -105,7 +111,7 @@ fn does(
     })
 }
 
-fn opens(person: &impl Asks, which: Which, name: &str) -> Result<Option<SongsWent>, No> {
+fn opens_song(person: &impl Asks, which: Which, name: &str) -> Result<Option<SongsWent>, No> {
     let went = open_another(person, which, name)?;
     // The windows have the new song by now, with its own notes.
     went.closing.iter().for_each(|note| say(note));

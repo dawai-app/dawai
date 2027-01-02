@@ -54,6 +54,7 @@ pub(crate) mod tries;
 mod versions;
 
 pub(crate) use compares::ToCompare;
+pub(crate) use versions::opens;
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
@@ -462,6 +463,7 @@ fn is_for_agents(what: &Told) -> bool {
         | Told::HeardEarly { .. }
         | Told::WaitsAgain { .. }
         | Told::Cancelled { .. }
+        | Told::VersionOpened { .. }
         | Told::GaveWay { .. }
         | Told::AgentsStopped { .. }
         | Told::PersonFirst
@@ -608,7 +610,10 @@ impl OpenSong {
 
     /// A song from its folder. From here on everything that's done to it is saved there. `you` is the person at this Mac.
     pub fn opened(opened: Opened, moves: Moves, you: You) -> OpenSong {
-        OpenSong {
+        let versions: Vec<u64> = { opened.beside.opened_versions() }
+            .map(|(change, _)| change)
+            .collect();
+        let mut open = OpenSong {
             you,
             saver: Some(opened.saver),
             samples: Some(opened.samples),
@@ -623,8 +628,9 @@ impl OpenSong {
                 })
                 .collect(),
             ..OpenSong::new(opened.song, moves)
-        }
-        .with(opened.people)
+        };
+        open.stage.has_opened_versions(versions);
+        open.with(opened.people)
     }
 
     /// From here on this reads the recordings that the song needs, now and after every change.
@@ -1314,13 +1320,18 @@ impl OpenSong {
             let is_over = is_early
                 || matches!(
                     news.what,
-                    Told::CameForward { .. } | Told::Cancelled { .. } | Told::GaveWay { .. }
+                    Told::CameForward { .. }
+                        | Told::Cancelled { .. }
+                        | Told::VersionOpened { .. }
+                        | Told::GaveWay { .. }
                 );
             all.retain(|(number, what)| match what {
                 _ if *number != news.number => true,
                 Told::HeardEarly { .. } | Told::WaitsAgain { .. } => !(is_over || is_back),
                 // What undid it was undone too.
-                Told::Cancelled { .. } | Told::GaveWay { .. } => !(is_early || is_back),
+                Told::Cancelled { .. } | Told::VersionOpened { .. } | Told::GaveWay { .. } => {
+                    !(is_early || is_back)
+                }
                 Told::Moved { .. } => is_early || !(is_over || went_by),
                 _ => true,
             });

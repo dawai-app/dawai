@@ -1,14 +1,25 @@
 //! The song's versions: making one, naming one, and what windows are told of them. The thread that saves the song does the work,
 //! so nothing here waits for the disk.
 use super::OpenSong;
+use crate::owner::Back;
 use link::{OfVersions, SongsWent, VersionRow, VersionsNow};
-use song::Who;
-use song::saving::{CantUse, CantVersion, MadeVersion, NewVersion, Saver, Version, version_name};
+use song::saving::{
+    BesideLine, CantUse, CantVersion, Did, MadeVersion, NewVersion, ReadVersion, Saver, Version,
+    version_name,
+};
+use song::{By, Who};
+use stage::{Ask, Opens, Refused};
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// How long a window's thread waits for the disk. By then the window has been told.
 const MOST: Duration = Duration::from_secs(30);
+
+const NOT_OPENED: &str = "The version isn't opened";
+
+/// How often the work until then is made a version before it gives up, because agents go on changing the song.
+const TIMES: usize = 5;
 
 const NO_FOLDER: &str = "This song isn't kept in a folder, so it can't have versions";
 
@@ -42,6 +53,7 @@ impl OpenSong {
         let typed = match &wants {
             OfVersions::New(name) => name.as_deref().unwrap_or_default(),
             OfVersions::Name(_, name) => name,
+            OfVersions::Open(_) => "",
         };
         let name = match version_name(typed) {
             Ok(name) => name,
@@ -56,6 +68,8 @@ impl OpenSong {
                     Err(why) => cant("There's no new version", why),
                 })
             }
+            // That takes turns on the song's thread: see `opens`.
+            OfVersions::Open(_) => Box::new(|| cant(NOT_OPENED, CantVersion::NotThere)),
             OfVersions::Name(number, _) => {
                 let told = self.saver.as_mut();
                 let told = told.map(|saver| saver.name_version(number, name));
@@ -65,6 +79,80 @@ impl OpenSong {
                 })
             }
         }
+    }
+
+    /// The song becomes what's in `version`, all but its name, in one change that one undo takes back. `made` is the version that
+    /// has the work until then, as the song was after the change `upto`. Nothing if something has changed since: then it may be in
+    /// no version.
+    fn opens_version(
+        &mut self,
+        version: &ReadVersion,
+        made: MadeVersion,
+        upto: u64,
+    ) -> Option<Result<u64, Refused>> {
+        if self.newest() != upto {
+            return None;
+        }
+        let by = self.recorded_by();
+        let dawai = Who::new(Who::DAWAI);
+        let dawais = By {
+            who: dawai.clone(),
+            ..by.clone()
+        };
+        let title = match &version.name {
+            Some(name) => format!("opened “{name}”"),
+            None => format!("opened Version {}", version.number),
+        };
+        let opens = Opens {
+            song: &version.song,
+            title: &title,
+            kept_in: made.version,
+        };
+        let date = by.date;
+        let tempo = self.stage.tempo();
+        let spares = self.spares_stay();
+        let went = self.stage.opens_version(opens, Ask::person(by), dawais);
+        self.has_spares_back(spares);
+        let opening = match went {
+            Ok(Some(opening)) => opening,
+            Ok(None) => {
+                return Some(Err(Refused::Stage {
+                    wrong: "the song is the same as that version already".into(),
+                    fix: "Open another one".into(),
+                }));
+            }
+            Err(no) => return Some(Err(no)),
+        };
+        for landed in &opening.landed {
+            self.has_landed(Some(landed));
+        }
+        self.hand_over();
+        for landed in &opening.landed {
+            self.what_rings_follows(vec![], Some(landed));
+        }
+        self.what_rings_goes_by(tempo, true);
+        self.keep_the_news();
+        let mut new = self.stage.song().since(upto);
+        if new.any(|change| change.by.who == dawai) {
+            self.known.dawai();
+            self.tells_who_there_is();
+        }
+        self.beside.add(BesideLine {
+            after: self.newest(),
+            date,
+            who: self.you.who.clone(),
+            name: None,
+            did: Did::OpenedVersion {
+                version: version.number,
+                change: opening.number,
+            },
+        });
+        // The line comes after the change it names.
+        self.save_soon();
+        if let Some(saver) = &mut self.saver {
+            saver.save_beside(&self.beside);
+        }
+        Some(Ok(opening.number))
     }
 
     /// Whether windows will soon have something else to be told of them.
@@ -114,6 +202,78 @@ impl OpenSong {
         };
         called.or_else(known).unwrap_or_default().into()
     }
+}
+
+/// Opens a version for a person, in the song with this `run`. It's read first, then the work until then is made a version if it's
+/// in none, and only once that's on the disk does the song change. The song goes on meanwhile, and so do the agents: if one of them
+/// changes something in between, that's made a version too. `is_wanted`: once nobody waits for it any more, nothing is opened.
+pub(crate) fn opens(
+    back: &Back,
+    run: u64,
+    number: u64,
+    is_wanted: impl Fn() -> bool + Clone + Send + 'static,
+) -> SongsWent {
+    let went = opened(back, run, number, is_wanted);
+    went.unwrap_or_else(|no| no)
+}
+
+fn opened(
+    back: &Back,
+    run: u64,
+    number: u64,
+    is_wanted: impl Fn() -> bool + Clone + Send + 'static,
+) -> Result<SongsWent, SongsWent> {
+    let not = |wrong: &str, fix: &str| SongsWent::NotDone {
+        wrong: format!("{NOT_OPENED}: {wrong}"),
+        fix: fix.into(),
+    };
+    let gone = |why: String| not(&why, "Try again in a moment");
+    // Nothing if another song is open by now, or nobody waits.
+    let is_on = move |open: &OpenSong| open.run() == run && is_wanted();
+    let is_still = is_on.clone();
+    let reading = back.ask(move |open| {
+        if !is_still(open) {
+            return None;
+        }
+        Some(open.saver.as_mut()?.read_version(number))
+    });
+    let version = hears(reading.map_err(gone)?).map_err(|why| cant(NOT_OPENED, why))?;
+    let version = Arc::new(version);
+    for _ in 0..TIMES {
+        let is_still = is_on.clone();
+        let making = back.ask(move |open| {
+            let who = open.you.who.clone();
+            let making = is_still(open).then(|| open.makes_version(None, &who, None));
+            (open.newest(), making.flatten())
+        });
+        let (upto, making) = making.map_err(gone)?;
+        let made = hears(making).map_err(|why| cant(NOT_OPENED, why))?;
+        let (is_still, version) = (is_on.clone(), version.clone());
+        let went = back.ask(move |open| match is_still(open) {
+            true => Some(open.opens_version(&version, made, upto)),
+            false => None,
+        });
+        match went.map_err(gone)? {
+            None => return Err(not("that took too long", "Try again")),
+            Some(Some(Ok(change))) => {
+                let made = (!made.same).then_some(made.version);
+                return Ok(SongsWent::OpenedVersion { change, made });
+            }
+            Some(Some(Err(no))) => {
+                let (wrong, fix) = match no {
+                    Refused::Stage { wrong, fix } => (wrong, fix),
+                    Refused::Song(no) => (no.wrong.to_string(), no.fix.to_string()),
+                    no @ Refused::PersonsLoop { .. } => (no.to_string(), "Try again".into()),
+                };
+                return Err(not(&wrong, &fix));
+            }
+            Some(None) => {}
+        }
+    }
+    Err(not(
+        "the song was being changed all the time",
+        "Try again once the agents are done",
+    ))
 }
 
 /// What the thread that saves says, once it does.

@@ -80,6 +80,7 @@ impl Stage {
     pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         self.bring_forward();
         let (ramps, were) = (self.ramps_that_are_due(), self.settings_were());
+        let held = self.holds_before_an_opening(at);
         let (mut done, mut landed) = self.lands_edits(held_too);
         // One of those can have removed what a cue launches, while another still waits to make it again.
         while self.bring_forward() {
@@ -167,6 +168,12 @@ impl Stage {
         }
         // Last of all, by what's in the song now and where that is.
         self.players_go_on(&were, &mut did.players);
+        // Where the song went elsewhere, everything begins again by itself.
+        if let Some(held) = held.filter(|_| !did.turned) {
+            for track in self.begins_the_others(&held, self.now()) {
+                self.begins_afresh(Some(track), &mut did.players);
+            }
+        }
         let nothing = nothing && did.players.is_nothing();
         did.settings.extend(did.players.settings);
         did.afresh.extend(did.players.afresh);

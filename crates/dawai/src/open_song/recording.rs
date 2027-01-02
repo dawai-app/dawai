@@ -112,7 +112,7 @@ impl OpenSong {
     }
 
     /// For what the person did, and nobody asks for just now.
-    fn recorded_by(&self) -> By {
+    pub(super) fn recorded_by(&self) -> By {
         let since = SystemTime::now().duration_since(UNIX_EPOCH);
         let date = since.map_or(0, |since| since.as_millis() as i64);
         let bar = self.stage.time_map().bar_beat(self.stage.now().song).bar;
