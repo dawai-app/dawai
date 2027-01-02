@@ -89,6 +89,10 @@ fn a_song_in_a_chosen_folder_opens_again_after_a_restart() {
     let what = json!({"is": "free_name", "for": "new", "at": {"save_in": 2}});
     let in_album = |name: &str| json!({"name": name, "in": "Album"});
     assert_eq!(free(&mut window, what), in_album("New song"));
+    // The same folder in Files, which has numbers of its own.
+    let files_has = brings(&dawai, &place, "browse", "Album")["folder"].take();
+    let what = json!({"is": "free_name", "for": "new", "at": {"folder": files_has}});
+    assert_eq!(free(&mut window, what), in_album("New song"));
 
     let (mut window, hello, _) = goes(window, new_in("Rain", 2), &dawai, &place);
     assert_eq!(
