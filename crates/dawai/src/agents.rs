@@ -6,6 +6,7 @@ use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
 use crate::{OpenSong, Owner, Render, Rendering, What};
+use song::saving::{CantVersion, MadeVersion, Versions};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
 use std::io;
@@ -281,6 +282,19 @@ impl tools::Dawai for OpenSong {
 
     fn a_rack_was_saved(&mut self, who: &Who, rack: &str) {
         self.a_rack_was_saved(who, rack);
+    }
+
+    fn makes_version_for(
+        &mut self,
+        name: Option<String>,
+        who: &Who,
+        called: &str,
+    ) -> Option<Receiver<Result<MadeVersion, CantVersion>>> {
+        self.makes_version(name, who, Some(called))
+    }
+
+    fn song_versions(&self) -> Option<Arc<Versions>> {
+        self.saved_versions()
     }
 
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
