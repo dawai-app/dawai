@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2027-01-02
 
+- "Save as…" in the song's menu, and Shift Cmd S in the window and the Mac's File menu, makes a copy of the open song under another name. "Make a copy" is gone. ([#2305](https://github.com/dawai-app/dawai/pull/2305))
+- "Save as" puts the open song under another name, in any folder a song can be in, with its History, Undo, people, versions and recordings, while the music plays on. ([#2352](https://github.com/dawai-app/dawai/pull/2352))
 - A song with another song inside its folder is not put in the Bin, and its row says why. ([#2351](https://github.com/dawai-app/dawai/pull/2351))
 - A song that was open a moment ago can be renamed or put in the Bin straight away, instead of being refused. ([#2348](https://github.com/dawai-app/dawai/pull/2348))
 - For building dawai: the time limits of the checks on GitHub come down to 330 s for the rest and 300 s for the Rust tests, from 420 s each. ([#2346](https://github.com/dawai-app/dawai/pull/2346))
