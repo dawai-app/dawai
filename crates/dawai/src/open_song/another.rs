@@ -2,20 +2,25 @@
 use super::{OpenSong, OpenedBy};
 use crate::exports::FromSong;
 use crate::from_window::no_more_files;
-use crate::shelf::{Closed, Ready, Shelf, There};
+use crate::shelf::{Closed, InFinder, Ready, Shelf, There};
 use crate::{Export, Exports, Moves, What};
 use link::{Apart, ExportIs, Saving};
 use song::saving::Saver;
-use song::{Id, Song, Step, Who};
-use stage::{Ask, Refused};
+use song::{By, Id, Song, Step, Who};
+use stage::{Ask, Refused, When};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{SystemTime, UNIX_EPOCH};
 use time::Ticks;
-use tools::{Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, check_new_name};
+use tools::{
+    Closing, Exporter, Exporting, HowItIs, No, OtherSong, Refusal, Saved, check_name,
+    check_new_name,
+};
 
 impl OpenSong {
     /// From here on another song can be opened.
-    pub fn has_shelf(&mut self, shelf: Shelf) {
+    pub fn has_shelf(&mut self, mut shelf: Shelf) {
+        shelf.keeps_up(self.not_remembered.clone());
         self.shelf = Some(shelf);
     }
 
@@ -201,6 +206,7 @@ impl OpenSong {
         if let Some(mut shelf) = old.shelf.take() {
             let was = shelf.open();
             remembers = Some(shelf.opens(place, instead, old.calls_itself(), self.run));
+            shelf.keeps_up(self.not_remembered.clone());
             before = shelf.called(was, self.calls_itself());
             // One that hasn't been told of the last song still thinks of the one before that.
             for one in old.people.iter().filter(|one| !one.is_person) {
@@ -289,6 +295,33 @@ impl OpenSong {
         };
         self.knows.insert(who.clone(), now);
         Some(told)
+    }
+
+    /// Takes what somebody did with the song's folder in Finder. If they renamed it, the song gets that name, as when it's opened (see
+    /// `follows.rs`): whoever renamed last wins. It's a change by dawai itself, so nobody's next undo takes it for their own. If the
+    /// song can't have that name it keeps its own, and the folder stays as it is.
+    ///
+    /// Says whether there's news for the windows.
+    pub(crate) fn follows_finder(&mut self) -> bool {
+        let Some(shelf) = &self.shelf else {
+            return false;
+        };
+        let InFinder { has_moved, name } = shelf.in_finder();
+        let Some(name) = name.filter(|name| check_name(name).is_ok()) else {
+            return has_moved;
+        };
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let date = since.map_or(0, |since| since.as_millis() as i64);
+        let by = By::new(&self.known.dawai(), date, 1);
+        self.tells_who_there_is();
+        let steps = vec![Step::set(Id::SONG, "name", name.clone())];
+        if self.edit(steps, Ask::agent(by).at(When::Now)).is_ok() {
+            self.save_soon();
+            if let Some(saver) = &mut self.saver {
+                saver.agrees(&name);
+            }
+        }
+        true
     }
 
     /// The song's own name, with every edit in it.

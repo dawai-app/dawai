@@ -2,17 +2,18 @@
 use crate::common::{all_nodes, by};
 use song::saving::testing::open_nearly_full;
 use song::saving::{
-    Because, BesideLine, Did, Ending, Found, Glance, Opened, Saver, State, make, make_from, open,
+    Because, BesideLine, Did, Ending, Found, Glance, KeepsUp, NewVersion, Opened, Saver, State,
+    agreed_name, make, make_from, open,
 };
 use song::*;
-use std::fs::{self, Permissions};
-use std::io::{BufRead, BufReader};
+use std::fs::{self, File, Permissions};
+use std::io::{self, BufRead, BufReader};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::channel;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Only a fault takes this long.
@@ -357,6 +358,160 @@ fn another_song_in_its_place_is_left_alone() {
     ours.saver.close(&ours.song).unwrap_err();
     assert!(read() == before);
     super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);
+}
+
+/// What macOS says of where an open song is. It's in the test's hands: `mac` has tests for what it really says.
+#[derive(Clone, Default)]
+struct Finder {
+    says: Arc<Mutex<PathBuf>>,
+    told: Arc<Mutex<Vec<(PathBuf, PathBuf)>>>,
+    /// What's done next. It's told of a move before this is written.
+    next: Arc<Mutex<String>>,
+}
+
+impl Finder {
+    fn says(&self, at: &Path) {
+        *self.says.lock().unwrap() = at.into();
+    }
+
+    /// Moves it, as somebody does in Finder.
+    fn moves(&self, from: &Path, to: &Path) {
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::rename(from, to).unwrap();
+        self.says(to);
+    }
+
+    fn told(&self) -> Vec<(PathBuf, PathBuf)> {
+        self.told.lock().unwrap().clone()
+    }
+}
+
+impl KeepsUp for Finder {
+    fn where_is(&self, _: &File) -> io::Result<PathBuf> {
+        Ok(self.says.lock().unwrap().join("in-use"))
+    }
+
+    fn has_moved(&self, from: &Path, to: &Path) {
+        let (next, has) = (
+            self.next.lock().unwrap(),
+            fs::read_to_string(to.join("history.jsonl")),
+        );
+        assert!(next.is_empty() || !has.unwrap().contains(&**next));
+        self.told.lock().unwrap().push((from.into(), to.into()));
+    }
+}
+
+/// Everything that reads or writes in it goes along: changes, recordings, versions and the name it agreed on.
+#[test]
+fn a_song_thats_moved_while_its_open_is_saved_where_it_is() {
+    let place = Place::new();
+    let here = fs::canonicalize(&place.0).unwrap();
+    let at = ["Morning.dawai", "Album/Morning.dawai", "Album/Dusk.dawai"].map(|at| here.join(at));
+    let mut made = make(&at[0], all_nodes()).unwrap();
+    let finder = Finder::default();
+    made.place.is_kept_up_by(finder.clone());
+    let take = made.samples.add(&b"a take"[..], Ending::Flac).unwrap();
+
+    finder.moves(&at[0], &at[1]);
+    // Whoever reads first finds out just as well.
+    let found = Found::At(at[1].join("samples").join(&take));
+    assert_eq!(made.samples.find(&take).unwrap(), found);
+    assert_eq!(made.place.at(), at[1]);
+    *finder.next.lock().unwrap() = "After one".into();
+    let last = rename(&mut made.song, "After one");
+    made.saver.save(&made.song);
+    let fine = |saved| State {
+        saved,
+        ..State::default()
+    };
+    assert_eq!(made.saver.wait(), fine(last));
+
+    finder.next.lock().unwrap().clear();
+    finder.moves(&at[1], &at[2]);
+    let other = made.samples.add(&b"another"[..], Ending::Flac).unwrap();
+    assert!(at[2].join("samples").join(other).is_file());
+    let new = NewVersion {
+        name: None,
+        date: 0,
+        who: Who::new("p1"),
+        called: None,
+    };
+    let version = made.saver.make_version(&made.song, new);
+    assert_eq!(version.recv().unwrap().unwrap().version, 1);
+    assert!(at[2].join("versions/1/song.jsonl").is_file());
+    made.saver.agrees("Dusk");
+
+    // And back to the first place, which is a move like any other.
+    finder.moves(&at[2], &at[0]);
+    *finder.next.lock().unwrap() = "After two".into();
+    let last = rename(&mut made.song, "After two");
+    made.saver.save(&made.song);
+    assert_eq!(made.saver.wait(), fine(last));
+    let told = [(0, 1), (1, 2), (2, 0)].map(|(from, to)| (at[from].clone(), at[to].clone()));
+    assert_eq!(finder.told(), told);
+    assert!(made.place.is_here());
+    made.saver.close(&made.song).unwrap();
+    assert!(made.place.is_here());
+    assert!(!at[1].exists() && !at[2].exists(), "nothing is made there");
+    assert_eq!(agreed_name(&at[0]).as_deref(), Some("Dusk"));
+    super::is_same(&made.song, &open(&at[0], all_nodes()).unwrap().song);
+}
+
+/// It's in a Bin or in the other app's folder, or it's gone, and the system still says the old place. Nothing is written anywhere,
+/// and once it's back it's saved by itself.
+#[test]
+fn a_song_thats_nowhere_to_be_saved_waits_until_it_is() {
+    let place = Place::new();
+    let here = fs::canonicalize(&place.0).unwrap();
+    let at = here.join("Morning.dawai");
+    let mut other = make(&here.join("other"), all_nodes()).unwrap();
+    rename(&mut other.song, "Other");
+    other.saver.close(&other.song).unwrap();
+    for away in [
+        ".Trash/Morning.dawai",
+        ".Trash/Album/Morning 2.dawai",
+        ".Trashes/501/Morning.dawai",
+        "dawai-safe-copies/Morning.dawai",
+        "other disk/Morning.dawai",
+    ] {
+        let away = here.join(away);
+        let mut made = make(&at, all_nodes()).unwrap();
+        let finder = Finder::default();
+        made.place.is_kept_up_by(finder.clone());
+        finder.moves(&at, &away);
+        if away.starts_with(here.join("other disk")) {
+            // What it says after a move to another disk, or once it's deleted. By then another song can be there.
+            fs::rename(here.join("other"), &at).unwrap();
+            finder.says(&at);
+        }
+        let read = |folder: &Path| {
+            let files = names(folder).into_iter().map(|name| folder.join(name));
+            let files = files.filter(|file| file.is_file());
+            files
+                .map(|file| fs::read(file).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let before = (read(&away), at.exists().then(|| read(&at)));
+        *finder.next.lock().unwrap() = "After".into();
+        let last = rename(&mut made.song, "After");
+        made.saver.save(&made.song);
+        let trouble = made.saver.wait().trouble.expect("it says so");
+        assert!(trouble.contains("any more. Put it back"), "{trouble}");
+        assert!(!trouble.contains('/'), "{trouble}");
+        assert_eq!(made.saver.state().trouble, Some(trouble));
+        assert!((read(&away), at.exists().then(|| read(&at))) == before);
+        assert!(finder.told().is_empty());
+        assert!(!made.place.is_here());
+
+        // Taken out again, to somewhere else.
+        let out = here.join("Out.dawai");
+        finder.moves(&away, &out);
+        until(&made.saver, "it's saved", |state| state.saved == last);
+        assert_eq!(finder.told(), [(at.clone(), out.clone())]);
+        made.saver.close(&made.song).unwrap();
+        super::is_same(&made.song, &open(&out, all_nodes()).unwrap().song);
+        fs::remove_dir_all(out).unwrap();
+    }
 }
 
 /// More numbers than are set aside at once. There was some trouble before, but not any more.

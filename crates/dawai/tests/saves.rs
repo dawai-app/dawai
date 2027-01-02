@@ -211,7 +211,8 @@ fn an_agent_is_told_while_its_folder_is_gone() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &["--song", "Song.dawai"]);
     let agent = Agent::joins(&place, &dawai);
-    let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
+    fs::create_dir(place.at(".Trash")).expect("it's ours");
+    let [here, away] = ["Song.dawai", ".Trash/Song.dawai"].map(|name| place.at(name));
     fs::rename(&here, &away).expect("it's ours");
     let edited = agent.does("edit", json!({"steps": [{"set": {"song.name": "One"}}]}));
     // It's told once, in the first reply after saving has failed. That can be the edit's own.
@@ -654,11 +655,12 @@ fn stopping_doesnt_wait_long_for_a_song_thats_kept_nowhere_in_full() {
     job.join().expect("no fault").expect("it's done");
 }
 
-/// Moving its folder away stops saving on every computer, whoever runs the test.
+/// In the Bin it isn't saved on any computer, whoever runs the test.
 #[test]
 fn when_saving_fails_the_window_is_told_and_the_song_stays_open() {
     let place = Place::new();
-    let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
+    fs::create_dir(place.at(".Trash")).expect("it's ours");
+    let [here, away] = ["Song.dawai", ".Trash/Song.dawai"].map(|name| place.at(name));
     let mut dawai = Dawai::keeps(&place, "data", &SONG);
     let (mut window, _) = connects(&place, "data", &dawai);
     fs::rename(&here, &away).expect("it's ours");

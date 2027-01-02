@@ -78,6 +78,13 @@ fn renames(at: &Path, name: &str) {
     opened.saver.close(&opened.song).unwrap();
 }
 
+/// Opens and closes it, as if it had been open until now. Nobody has looked at the two names.
+fn was_open(at: &Path) -> saving::Place {
+    let opened = saving::open(at, translator::nodes()).unwrap();
+    opened.saver.close(&opened.song).unwrap();
+    opened.place
+}
+
 fn is_from_before_this(at: &Path) {
     fs::remove_file(at.join("name.json")).unwrap();
 }
@@ -222,11 +229,12 @@ fn nothing_is_moved_if_it_might_not_be_found_again() {
     let place = Place::new();
     let rain = place.song("Rain");
     makes(&rain, "Snow");
+    let was = was_open(&rain);
     remember(&place.own.keeps(LAST), &rain).unwrap();
     // No whole file can be written there now.
     let in_the_way = place.at.join("data").join(format!("{LAST}.new"));
     fs::create_dir(&in_the_way).unwrap();
-    let why = place.follows().closed(&rain, "Snow").unwrap_err();
+    let why = place.follows().closed(&was, "Snow").unwrap_err();
     assert!(why.contains("“Snow” is still called “Rain”"), "{why}");
     let (opened, at) = place.opens(&rain);
     assert_eq!((own_name(&opened), &at), ("Snow".into(), &rain));
@@ -234,16 +242,35 @@ fn nothing_is_moved_if_it_might_not_be_found_again() {
 
     fs::remove_dir(in_the_way).unwrap();
     // Nor while somebody has it open.
-    let why = place.follows().closed(&rain, "Snow").unwrap_err();
+    let why = place.follows().closed(&was, "Snow").unwrap_err();
     assert!(why.contains("the song is open"), "{why}");
     assert_eq!(place.all(), ["Rain.dawai"]);
     drop(opened);
-    assert_eq!(
-        place.follows().closed(&rain, "Snow"),
-        Ok(place.song("Snow"))
-    );
+    assert_eq!(place.follows().closed(&was, "Snow"), Ok(place.song("Snow")));
     assert_eq!(place.all(), ["Snow.dawai"]);
     assert!(place.last().contains("Snow"));
+}
+
+/// What somebody did in Finder in the last moment, when nobody was left to hear of it, stays as it is.
+#[test]
+fn only_the_song_that_was_open_follows_and_not_over_a_name_from_finder() {
+    let place = Place::new();
+    let rain = place.song("Rain");
+    makes(&rain, "Snow");
+    let was = was_open(&rain);
+    fs::rename(&rain, place.at.join("Away.dawai")).unwrap();
+    // Another one of that name.
+    makes(&rain, "Rain");
+    let before = files(&rain);
+    assert_eq!(place.follows().closed(&was, "Snow"), Ok(rain.clone()));
+    assert_eq!(place.all(), ["Rain.dawai"]);
+    assert_eq!(files(&rain), before);
+
+    let hail = place.song("Hail");
+    fs::rename(place.at.join("Away.dawai"), &hail).unwrap();
+    let was = was_open(&hail);
+    assert_eq!(place.follows().closed(&was, "Snow"), Ok(hail));
+    assert_eq!(place.all(), ["Hail.dawai", "Rain.dawai"]);
 }
 
 /// One of 24 December 2026, which has another name than its folder. Everything else in it stays.

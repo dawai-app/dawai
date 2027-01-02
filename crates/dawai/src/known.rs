@@ -99,6 +99,11 @@ impl One {
         name.map_or_else(|| folder_name(&self.at()), String::from)
     }
 
+    /// Where an open one is only its [`Place`] knows, and nobody here moves it.
+    fn is_closed_at(&self, here: &Path) -> bool {
+        matches!(&self.at, At::Closed(at) if at == here)
+    }
+
     /// What the folder is called that it's in.
     fn lies_in(&self) -> String {
         let at = self.at();
@@ -219,6 +224,21 @@ impl Known {
         self.all().songs[place].at()
     }
 
+    /// Where this song is, for as long as it's open.
+    pub(crate) fn place(&self, place: usize) -> Option<Place> {
+        match &self.all().songs[place].at {
+            At::Open(place) => Some(place.clone()),
+            At::Closed(_) => None,
+        }
+    }
+
+    /// Somebody has moved the folder of this open song, and its [`Place`] has the new one.
+    pub(crate) fn has_moved(&self, place: usize) {
+        let mut all = self.all();
+        let to = all.songs[place].at();
+        all.clears(&to, place);
+    }
+
     /// What the folder is called that this song is in.
     pub(crate) fn lies_in(&self, place: usize) -> String {
         self.all().songs[place].lies_in()
@@ -292,25 +312,17 @@ impl Known {
         }
     }
 
-    /// The folder of a song has another name now. It's still the same song.
+    /// The folder of a closed song has another name now. It's still the same song.
     pub(crate) fn moved(&self, from: &Path, to: &Path) {
         if from == to {
             return;
         }
         let mut all = self.all();
-        let All { songs, newest, .. } = &mut *all;
-        for (place, one) in songs.iter_mut().enumerate() {
-            if one.is_gone {
-                continue;
-            }
-            let at = one.at();
-            if at == from {
-                one.at = to.into();
-            } else if at == to {
-                // No folder is ever moved onto a song, so whatever was here had gone.
-                one.is_gone = true;
-                newest.retain(|other| *other != place);
-            }
+        let mut songs = all.songs.iter();
+        let moves = songs.position(|one| !one.is_gone && one.is_closed_at(from));
+        all.clears(to, moves.unwrap_or(usize::MAX));
+        if let Some(moves) = moves {
+            all.songs[moves].at = to.into();
         }
     }
 
@@ -386,6 +398,16 @@ fn folder_number(place: usize) -> u64 {
 }
 
 impl All {
+    /// A song has come here, and no folder is ever moved onto a song, so whatever closed one was here had gone. `but`: its own place.
+    fn clears(&mut self, here: &Path, but: usize) {
+        for (place, one) in self.songs.iter_mut().enumerate() {
+            if place != but && !one.is_gone && one.is_closed_at(here) {
+                one.is_gone = true;
+                self.newest.retain(|other| *other != place);
+            }
+        }
+    }
+
     /// The place of the song that's here.
     fn has(&mut self, at: PathBuf) -> usize {
         let mut songs = self.songs.iter();

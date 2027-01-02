@@ -1,11 +1,13 @@
 //! What saving asks of a disk, in small steps. A crash can come between any two, or halfway through one, and until
 //! something is synced it may or may not have reached the disk. The tests have a disk of their own that does just that.
 use super::IN_USE;
+use crate::folders;
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 /// One song's folder. A file in a folder in it is called `samples/name`.
 pub trait Disk: Send {
@@ -59,25 +61,117 @@ pub(super) fn swap_in(disk: &mut impl Disk, name: &str, all: &[u8]) -> io::Resul
 
 /// Where an open song's folder is. Every clone is the same one, and nobody keeps the path beside it: whoever needs it asks here
 /// each time, because the folder can get another place while the song is open. Asking never waits for a disk.
-#[derive(Clone, Debug)]
-pub struct Place(Arc<Mutex<PathBuf>>);
+///
+/// If somebody moves or renames the folder, whoever reads or writes in it next finds that it isn't there. Only then the system is
+/// asked where it is, and what it says is believed only if it's the very folder whose lock this song holds. It's asked again each
+/// time, so a song that's taken out of the Bin is saved again by itself.
+#[derive(Clone)]
+pub struct Place(Arc<Where>);
+
+struct Where {
+    /// **Nothing else is ever locked, and nobody is told anything, while this is:** the list of songs asks it while it's locked itself.
+    at: Mutex<PathBuf>,
+    /// The disk's numbers for its `in-use`.
+    its: Option<Which>,
+    keeps_up: OnceLock<Box<dyn KeepsUp>>,
+    /// One at a time looks where it is, and everybody has heard before the next does.
+    looks: Mutex<()>,
+}
+
+/// What a file is, whatever its path: its disk, and its number there.
+type Which = (u64, u64);
+
+/// Whoever knows where files are, and has to hear of it when the folder of an open song gets another place.
+pub trait KeepsUp: Send + Sync {
+    /// Where the system says that this file is now. It may be wrong: that's looked at.
+    fn where_is(&self, file: &File) -> io::Result<PathBuf>;
+    /// The song's folder was at `from`, and is at `to`. Whatever reads or writes in it waits until this is done, so never the song's
+    /// own thread.
+    fn has_moved(&self, from: &Path, to: &Path);
+    /// Something is about to be written in the song's folder. That's several times for each save.
+    fn writes(&self) {}
+}
+
+fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl std::fmt::Debug for Place {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_tuple("Place").field(&self.at()).finish()
+    }
+}
 
 impl Place {
-    pub(super) fn new(path: PathBuf) -> Place {
-        Place(Arc::new(Mutex::new(path)))
+    fn new(path: PathBuf, in_use: Option<&File>) -> Place {
+        Place(Arc::new(Where {
+            at: Mutex::new(path),
+            its: in_use.and_then(|file| file.metadata().ok().map(|its| which(&its))),
+            keeps_up: OnceLock::new(),
+            looks: Mutex::default(),
+        }))
     }
 
     /// The song's own folder, as far as it's known. Once the song is closed it's where that was last.
     pub fn at(&self) -> PathBuf {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        lock(&self.0.at).clone()
+    }
+
+    /// From here on the song goes on where its folder is, and this hears of it. Without one it isn't saved while that's somewhere
+    /// else. Only the first counts.
+    pub fn is_kept_up_by(&self, keeps_up: impl KeepsUp + 'static) {
+        let _ = self.0.keeps_up.set(Box::new(keeps_up));
+    }
+
+    /// Whether the song's folder is still where it was last, and not another song's. Also once it's closed. It asks the disk.
+    pub fn is_here(&self) -> bool {
+        self.0.its.is_some_and(|its| is_it(&self.at(), its))
     }
 
     fn is_now(&self, path: PathBuf) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = path;
+        *lock(&self.0.at) = path;
     }
+
+    /// The folder isn't where it was. Gives where it is, once everybody knows, or nothing if it's nowhere to save a song in.
+    fn looks(&self, in_use: &File, its: Which) -> Option<PathBuf> {
+        let keeps_up = self.0.keeps_up.get()?;
+        let _one_at_a_time = lock(&self.0.looks);
+        let from = self.at();
+        // Another thread has just found it, or it's back.
+        if is_it(&from, its) {
+            return Some(from);
+        }
+        let file = keeps_up.where_is(in_use).ok()?;
+        let to = file.parent()?;
+        // Where a song isn't opened it isn't saved either, such as in the other app's folders.
+        let may_be = !is_in_a_bin(to) && folders::ours(to).is_ok_and(|real| real == to);
+        if !may_be || !is_it(to, its) {
+            return None;
+        }
+        self.is_now(to.into());
+        keeps_up.has_moved(&from, to);
+        Some(to.into())
+    }
+}
+
+fn which(its: &fs::Metadata) -> Which {
+    (its.dev(), its.ino())
+}
+
+/// Whether this is the folder whose `in-use` has these numbers.
+fn is_it(folder: &Path, its: Which) -> bool {
+    let there = fs::symlink_metadata(folder.join(IN_USE));
+    there.is_ok_and(|there| which(&there) == its)
+}
+
+/// To the Mac a Bin is a folder like any other: `.Trash` in the home folder, and `.Trashes` on other disks. Saving there would seem
+/// safe until somebody empties it.
+fn is_in_a_bin(folder: &Path) -> bool {
+    let is_a_bin = |name: &OsStr| {
+        let bins = [".Trash", ".Trashes"];
+        bins.iter().any(|bin| name.eq_ignore_ascii_case(bin))
+    };
+    folder.components().any(|part| is_a_bin(part.as_os_str()))
 }
 
 /// A folder on the Mac's own disk.
@@ -96,7 +190,7 @@ impl Folder {
     pub fn new(path: PathBuf, in_use: Option<File>) -> Folder {
         let keeps = in_use.map(Arc::new);
         Folder {
-            place: Place::new(path),
+            place: Place::new(path, keeps.as_deref()),
             in_use: keeps.as_ref().map(Arc::downgrade),
             keeps,
             written: None,
@@ -117,14 +211,24 @@ impl Folder {
         &self.place
     }
 
-    /// Where to read this file.
+    /// Where to read this file. It asks the disk. If the folder is gone, it's where that was.
     pub fn to_read(&self, name: &str) -> PathBuf {
-        self.place.at().join(name)
+        let at = self.finds().unwrap_or_else(|_| self.place.at());
+        at.join(name)
     }
 
     /// It was made under another name.
     pub fn is_now(&mut self, path: PathBuf) {
         self.place.is_now(path);
+    }
+
+    /// Before anything is written. Gives where the folder is.
+    fn may_write(&self) -> io::Result<PathBuf> {
+        let at = self.finds()?;
+        if let Some(keeps_up) = self.place.0.keeps_up.get() {
+            keeps_up.writes();
+        }
+        Ok(at)
     }
 
     /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
@@ -133,8 +237,8 @@ impl Folder {
     /// It's told by the number the disk gives `in-use`. Nothing may ever be written in that file: on exFAT an empty file
     /// gets another number once something is. Nor is the number kept for the next opening.
     ///
-    /// Gives where the folder is.
-    fn may_write(&self) -> io::Result<PathBuf> {
+    /// Gives where the folder is, also if somebody has moved it.
+    fn finds(&self) -> io::Result<PathBuf> {
         let Some(in_use) = &self.in_use else {
             return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
@@ -144,11 +248,13 @@ impl Folder {
         let Some(in_use) = in_use.upgrade() else {
             return Err(io::Error::other("the song is closed"));
         };
+        let its = which(&in_use.metadata()?);
         let at = self.place.at();
-        let there = fs::symlink_metadata(at.join(IN_USE));
-        let ours = in_use.metadata()?;
-        if there.is_ok_and(|there| (there.dev(), there.ino()) == (ours.dev(), ours.ino())) {
+        if is_it(&at, its) {
             return Ok(at);
+        }
+        if let Some(now) = self.place.looks(&in_use, its) {
+            return Ok(now);
         }
         // Windows and agents are told this, and neither ever gets a path.
         let lay_in = at.parent().and_then(Path::file_name);

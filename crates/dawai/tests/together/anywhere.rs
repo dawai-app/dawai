@@ -196,8 +196,9 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
     let now = ["3 Rain in Moved", "1 First song in songs"];
     assert_eq!(recent(&mut window, &place).0, now);
 
-    // The same while it's open: it stays open, and everything is saved once the folder is back.
-    fs::rename(place.at("Moved"), place.at("Away")).unwrap();
+    // In the Bin while it's open: it stays open, and everything is saved once the folder is back.
+    fs::create_dir(place.at(".Trash")).unwrap();
+    fs::rename(place.at("Moved"), place.at(".Trash/Moved")).unwrap();
     writes(&mut window, "Late");
     let port = dawai.window;
     let mut how = || dawai.does(r#"{"do":"how are you"}"#);
@@ -213,7 +214,7 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
     let whole = other.greet(&window_secret(&place.at("data")), None).1;
     assert_ne!(without_a_path(whole, &place)["saving"]["saving"], "yes");
     assert!(!place.at("Moved").exists());
-    fs::rename(place.at("Away"), place.at("Moved")).unwrap();
+    fs::rename(place.at(".Trash/Moved"), place.at("Moved")).unwrap();
     until("it's saved again", || {
         let how = how();
         (&how["saved"], &how["saving"]) == (&json!(true), &json!("yes"))
@@ -243,7 +244,7 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
 /// Holds a lease on a file until it's killed. Until then, or for the 45 seconds that Linux gives it, whoever opens the file waits,
 /// as on a disk that doesn't answer.
 #[cfg(target_os = "linux")]
-const HOLDS: &str = "
+pub(super) const HOLDS: &str = "
 import fcntl, signal, sys, time
 signal.signal(signal.SIGIO, signal.SIG_IGN)
 file = open(sys.argv[1], 'r+')

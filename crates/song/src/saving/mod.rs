@@ -9,6 +9,7 @@
 //! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
 //! - [`Sound`] is one that comes with dawai, in a file of its own.
 //! - [`Agreed`] is what its folder was called when that was the song's own name, and [`move_folder`] renames a folder.
+//! - [`Place`] is where an open song's folder is, and [`KeepsUp`] hears when somebody moves that.
 //! - [`Versions`] are the whole song as it was at some moments. [`Saver::make_version`] makes one.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
 //!
@@ -55,9 +56,9 @@ mod write;
 #[doc(hidden)]
 pub mod testing;
 
-pub use agreed::{Agreed, move_folder};
+pub use agreed::{Agreed, agreed_name, move_folder};
 pub use beside::{Beside, BesideLine, Did};
-pub use disk::{Disk, Place};
+pub use disk::{Disk, KeepsUp, Place};
 pub use rack::SavedRack;
 pub use samples::{Ending, Found, Glance, Samples, is_a_recording};
 pub use sound::{Sound, SoundSort};
@@ -555,6 +556,8 @@ struct Asked {
 enum Wants {
     Make(NewVersion, Sender<Result<MadeVersion, CantVersion>>),
     Name(u64, Option<String>, Sender<Result<(), CantVersion>>),
+    /// It's nothing of the versions, but it has to come after the same changes, and nobody waits for it.
+    Agree(String),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -672,6 +675,12 @@ impl Saver {
         let (tell, told) = channel();
         self.wants(Wants::Name(number, name, tell));
         told
+    }
+
+    /// The song got the name that its folder has now. [`Agreed`] says so too, once everything that was done before this is saved. If that
+    /// can't be written, the next opening does it.
+    pub fn agrees(&mut self, name: &str) {
+        self.wants(Wants::Agree(name.into()));
     }
 
     fn wants(&mut self, wants: Wants) {
@@ -998,6 +1007,12 @@ fn does(
         Wants::Name(number, name, tell) => {
             let went = writer.name_version(number, name);
             Box::new(move || drop(tell.send(went)))
+        }
+        Wants::Agree(name) => {
+            if stuck.is_none() {
+                let _ = agreed::write(&mut writer.disk, &name);
+            }
+            Box::new(|| ())
         }
     }
 }

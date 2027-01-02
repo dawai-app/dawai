@@ -1,0 +1,119 @@
+//! Somebody moves or renames the open song's folder in Finder. `saving` finds out when it next reads or writes there, and goes on in
+//! the new place. Here everything else that has to know hears of it, before that's written: which song was open last, the newest
+//! songs, and which names are beside it now. Then the song's own thread takes the name, in one step: see
+//! `OpenSong::follows_finder`.
+//!
+//! It's on the thread that saves, or on one that reads samples. Never on the song's.
+use super::{Known, Places, Shelf, Taken, lock, lock_by, looks_beside};
+use crate::follows::is_called;
+use crate::songs::{ENDS, folder_name, is_last, remember};
+use song::saving::KeepsUp;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// How long saving waits to write down where the song is, once for each move. Somebody else can have that file for as long as a disk
+/// hangs, and that needn't be the song's. After that it's tried with each later save, without waiting, and this often at most.
+const WAITS: Duration = Duration::from_secs(1);
+
+/// What somebody did with the folder since this was last taken.
+#[derive(Default)]
+pub(crate) struct InFinder {
+    pub has_moved: bool,
+    /// What it's called, if they gave it another name.
+    pub name: Option<String>,
+}
+
+struct Hears {
+    known: Arc<Known>,
+    /// The song's place there.
+    open: usize,
+    taken: Arc<Mutex<Taken>>,
+    places: Arc<Mutex<Places>>,
+    /// Without it the folder's name and the song's have nothing to do with each other.
+    follows: bool,
+    in_finder: Arc<Mutex<InFinder>>,
+    /// It isn't written down where the song is, and the person is told.
+    not_remembered: Arc<AtomicBool>,
+    /// When that was last tried, if it's still to be done.
+    tried: Mutex<Option<Instant>>,
+}
+
+impl Shelf {
+    /// From here on everything follows the open song's folder. `not_remembered`: what that song tells a person.
+    pub(crate) fn keeps_up(&mut self, not_remembered: Arc<AtomicBool>) {
+        self.in_finder = Arc::default();
+        if let Some(place) = self.known.place(self.open) {
+            place.is_kept_up_by(Hears {
+                known: self.known.clone(),
+                open: self.open,
+                taken: self.taken.clone(),
+                places: self.places.clone(),
+                follows: self.follows.is_some(),
+                in_finder: self.in_finder.clone(),
+                not_remembered,
+                tried: Mutex::default(),
+            });
+        }
+    }
+
+    /// What's new of the open song's folder, once. It doesn't wait for a disk.
+    pub(crate) fn in_finder(&self) -> InFinder {
+        std::mem::take(&mut *lock(&self.in_finder))
+    }
+}
+
+impl Hears {
+    /// `places`: nothing if somebody else has them. `from`: where it was, if that was written down.
+    fn remembers(&self, places: Option<MutexGuard<'_, Places>>, from: Option<&Path>) {
+        let went = places.is_some_and(|places| {
+            // Otherwise another song was open last.
+            let is_last = from.map_or(Ok(true), |from| is_last(&places.kept, from));
+            let went = is_last.and_then(|is_last| match is_last {
+                true => remember(&places.kept, &self.known.at(self.open)),
+                false => Ok(()),
+            });
+            went.is_ok()
+        });
+        *lock(&self.tried) = (!went).then(Instant::now);
+        self.not_remembered.store(!went, Ordering::Relaxed);
+    }
+}
+
+impl KeepsUp for Hears {
+    fn where_is(&self, file: &File) -> io::Result<PathBuf> {
+        mac::where_is(file)
+    }
+
+    fn has_moved(&self, from: &Path, to: &Path) {
+        self.known.has_moved(self.open);
+        // Before the song's thread hears of the name: only what's beside the new place can have it.
+        if self.follows {
+            looks_beside(&self.taken, self.open, to);
+        }
+        let is_named = self.follows
+            && to.extension().is_some_and(|ends| ends == ENDS)
+            && !is_called(to, &folder_name(from));
+        {
+            let mut in_finder = lock(&self.in_finder);
+            in_finder.has_moved = true;
+            if is_named {
+                in_finder.name = Some(folder_name(to));
+            }
+        }
+        let is_known = !self.not_remembered.load(Ordering::Relaxed);
+        let places = lock_by(&self.places, Instant::now() + WAITS);
+        self.remembers(places, is_known.then_some(from));
+        self.known.save();
+    }
+
+    fn writes(&self) {
+        let tried = *lock(&self.tried);
+        if tried.is_some_and(|tried| tried.elapsed() >= WAITS) {
+            self.remembers(lock_by(&self.places, Instant::now()), None);
+        }
+    }
+}

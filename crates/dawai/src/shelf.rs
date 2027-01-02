@@ -8,6 +8,8 @@
 //! A song is called what its folder is called. Only the open one can have another name for a while: its folder gets that once it's
 //! closed. See `follows.rs`.
 //!
+//! Somebody can also move the open song's folder in Finder, or rename it. See `shelf/in_finder.rs`.
+//!
 //! [`OpenSong::opens`]: crate::OpenSong::opens
 use crate::bring_in::reason;
 use crate::browser::Browser;
@@ -16,7 +18,9 @@ use crate::follows::Follows;
 use crate::known::{At, KeepsIn, Known};
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
-use crate::songs::{ENDS, LAST, Then, folder_name, is_partly_online, only_online, remember, why};
+use crate::songs::{
+    ENDS, LAST, Then, folder_name, is_last, is_partly_online, only_online, remember, why,
+};
 use crate::{Kept, PERSON, picked, you};
 use link::{CantPick, InFolder, RecentSong};
 use song::saving::{self, Note, Opened, Place, Samples, Trouble};
@@ -29,6 +33,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 use tools::{Because, Cant, Listed, No, Other, Songs, check_name, check_new_name};
+
+mod in_finder;
+
+pub(crate) use in_finder::InFinder;
 
 /// What a new song is called until the person says.
 const NEW: &str = "New song";
@@ -53,6 +61,8 @@ pub struct Shelf {
     /// Says whether the person has changed their name.
     person: Kept,
     places: Arc<Mutex<Places>>,
+    /// What somebody did with the open song's folder in Finder, until the song's thread takes it.
+    in_finder: Arc<Mutex<InFinder>>,
 }
 
 /// The names that the song that's open can't have, because something beside its folder has them. So the song's thread can tell
@@ -107,6 +117,7 @@ impl Shelf {
                 kept: own.keeps(LAST),
                 newest: 0,
             })),
+            in_finder: Arc::default(),
         }
     }
 
@@ -171,6 +182,7 @@ impl Shelf {
     ) -> impl FnOnce(bool) -> Closed + Send + use<> {
         let before = self.open;
         self.known.closes(before, name);
+        let was = self.known.place(before);
         let (was_at, at) = (self.known.at(before), open.at());
         let number = self.known.opens(At::Open(open.clone()), instead);
         self.open = number;
@@ -190,8 +202,8 @@ impl Shelf {
         let name = name.to_string();
         move |is_closed| {
             let mut places = lock(&places);
-            // Where they are by now.
-            let (was_at, at) = (known.at(before), open.at());
+            // Where it is by now.
+            let at = open.at();
             // Yet another can have been opened since.
             let remembered = match places.newest < run {
                 true => remember(&places.kept, &at).map_err(|why| {
@@ -202,9 +214,9 @@ impl Shelf {
             if remembered.is_ok() {
                 places.newest = places.newest.max(run);
             }
-            let went = match &follows {
-                Some(follows) if is_closed => follows.closed(&was_at, &name),
-                _ => Ok(was_at),
+            let went = match (&follows, &was) {
+                (Some(follows), Some(was)) if is_closed => follows.closed(was, &name),
+                _ => Ok(known.at(before)),
             };
             known.closed(before, went.as_deref().ok());
             known.save();
@@ -221,22 +233,36 @@ impl Shelf {
     /// dawai is quitting, and the song is closed well: its folder gets its name. If something has hung since long before, such as a
     /// disk that's gone, it's left at that after this moment, and the folder follows when the song is next opened.
     pub(crate) fn quits(&self, name: &str, until: Instant) {
+        let Some(places) = lock_by(&self.places, until) else {
+            return;
+        };
+        let Some(place) = self.known.place(self.open) else {
+            return;
+        };
+        let at = place.at();
+        // Somebody moved it, and that couldn't be written down yet.
+        if place.is_here() && !is_last(&places.kept, &at).unwrap_or(true) {
+            let _ = remember(&places.kept, &at);
+        }
         let Some(follows) = &self.follows else {
             return;
         };
-        let _places = loop {
-            match self.places.try_lock() {
-                Ok(places) => break places,
-                Err(TryLockError::Poisoned(places)) => break places.into_inner(),
-                Err(TryLockError::WouldBlock) if Instant::now() >= until => return,
-                Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(2)),
-            }
-        };
         // Nobody is left to tell why it couldn't. The next opening does.
-        let at = self.known.at(self.open);
-        if let Ok(now) = follows.closed(&at, name) {
-            self.known.moved(&at, &now);
+        if let Ok(now) = follows.closed(&place, name) {
+            self.known.closed(self.open, Some(&now));
             self.known.save();
+        }
+    }
+}
+
+/// Nothing if somebody else still has it then.
+fn lock_by<T>(what: &Mutex<T>, until: Instant) -> Option<MutexGuard<'_, T>> {
+    loop {
+        match what.try_lock() {
+            Ok(locked) => return Some(locked),
+            Err(TryLockError::Poisoned(locked)) => return Some(locked.into_inner()),
+            Err(TryLockError::WouldBlock) if Instant::now() >= until => return None,
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(2)),
         }
     }
 }

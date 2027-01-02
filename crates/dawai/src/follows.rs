@@ -9,7 +9,7 @@
 use crate::kept::Kept;
 use crate::songs::{ENDS, folder_name, last, remember, remember_both};
 use crate::you;
-use song::saving::{self, CantOpen, Note, Opened, Trouble};
+use song::saving::{self, CantOpen, Note, Opened, Place, Trouble};
 use song::{By, Id, Step};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -102,9 +102,14 @@ impl Follows {
 
     /// The song that was here is closed, and was called this. Gives where its folder is now. If it couldn't follow, why, in a
     /// sentence for a person: it's tried again when the song is next opened.
-    pub(crate) fn closed(&self, at: &Path, name: &str) -> Result<PathBuf, String> {
-        // Somebody has taken it away, or put something else there.
-        if !saving::is_song(at) {
+    pub(crate) fn closed(&self, place: &Place, name: &str) -> Result<PathBuf, String> {
+        let at = &*place.at();
+        // Somebody has taken it away, or put something else there, such as another song.
+        if !place.is_here() || !saving::is_song(at) {
+            return Ok(at.into());
+        }
+        // Somebody has renamed it in Finder since, and the song hasn't got that name: there was no time, or dawai doesn't allow it.
+        if saving::agreed_name(at).is_some_and(|was| !is_called(at, &was)) {
             return Ok(at.into());
         }
         let folder = folder_name(at);
@@ -211,7 +216,7 @@ fn which(path: &Path) -> Option<(u64, u64)> {
 
 /// Whether this is the folder's name. A disk can write an é in another way than it was given, and take both for the same: then
 /// they are. In other capitals it's another name.
-fn is_called(at: &Path, name: &str) -> bool {
+pub(crate) fn is_called(at: &Path, name: &str) -> bool {
     let folder = folder_name(at);
     if folder == name {
         return true;
