@@ -6,9 +6,9 @@ use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::{ForAgents, Ready};
 use crate::{OpenSong, Owner, Render, Rendering, What};
-use song::saving::{CantVersion, MadeVersion, Versions};
+use song::saving::{CantVersion, MadeVersion, ReadVersion, Versions};
 use song::{By, Id, Records, Song, Step, Who};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
+use stage::{Act, Ask, Asked, Cancelled, Opening, Refused, Stage, ToRun};
 use std::io;
 use std::net::TcpListener;
 use std::sync::Arc;
@@ -294,6 +294,25 @@ impl tools::Dawai for OpenSong {
 
     fn song_versions(&self) -> Option<Arc<Versions>> {
         self.saved_versions()
+    }
+
+    fn versions_are_behind(&self) -> bool {
+        self.versions_are_behind()
+    }
+
+    fn reads_version(&mut self, number: u64) -> Option<Receiver<Result<ReadVersion, CantVersion>>> {
+        self.reads_version(number)
+    }
+
+    fn opens_version_for(
+        &mut self,
+        version: &ReadVersion,
+        made: MadeVersion,
+        upto: u64,
+        ask: Ask,
+        called: &str,
+    ) -> Option<Result<Option<Opening>, Refused>> {
+        self.opens_version(version, made, upto, ask, Some(called))
     }
 
     fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {

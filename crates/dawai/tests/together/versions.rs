@@ -223,7 +223,7 @@ fn an_agent_makes_versions_and_look_says_which_the_song_is_on() {
     let said = fern.does("look", json!({}));
     assert!(!said.contains("Versions:"), "{said}");
 
-    let made = "is made: it has the song as it is now. Only the person can open a version.";
+    let made = "is made: it has the song as it is now.";
     let said = version(named(" Before the drop "));
     assert!(
         said.ends_with(&format!("Version 1, \"Before the drop\", {made}")),
@@ -252,4 +252,135 @@ fn an_agent_makes_versions_and_look_says_which_the_song_is_on() {
 
     let said = fern.refused("project", named("two\nlines"));
     assert!(said.contains("A name is one line of plain text."), "{said}");
+}
+
+/// Back, forward and back to what was there before, while it plays, with a person's window and a second agent there.
+#[test]
+fn an_agent_opens_versions_and_nobody_loses_anything() {
+    let place = Place::new();
+    let mut dawai = opened(&place);
+    let fern = Agent::joins(&place, &dawai);
+    let moss = Agent::joins(&place, &dawai);
+    let mut window = comes(&dawai, &place);
+    let version = |name: &str| json!({"do": "version", "name": name});
+    let open = |name: &str| json!({"do": "open version", "name": name});
+    let said = fern.does("project", json!({"do": "open version"}));
+    assert!(said.contains("This song has no versions yet."), "{said}");
+    fern.does("project", version("First"));
+    let first = song(&dawai, &place);
+    fern.does("edit", tempo(91));
+    fern.does("project", version("Faster"));
+    let second = song(&dawai, &place);
+    fern.does("edit", tempo(92));
+    moss.does("look", json!({}));
+
+    let plays_to = |dawai: &mut Dawai, samples: u32| {
+        dawai.does(&json!({"do": "go on", "samples": samples}).to_string());
+    };
+    dawai.does(r#"{"do":"play"}"#);
+    plays_to(&mut dawai, 1_000);
+    // Each has an edit that waits for its bar.
+    fern.does("edit", tempo(125));
+    let softer = json!({"steps": [{"set": {"bass.level": "-20 dB"}}]});
+    moss.does("edit", softer);
+    let third = song(&dawai, &place);
+
+    let said = fern.does("project", open("fIRST"));
+    for says in [
+        " lands at bar 2, in ",
+        " s: the song is as in version 1, \"First\", then. What was there before is version 3: open that, or `undo`, to go back. 1 of your edits that still waited is in version 3 and not in the song, also after `undo`. Call `look` before you go on.",
+    ] {
+        assert!(said.contains(says), "{said}");
+    }
+    assert_eq!(song(&dawai, &place), first);
+    let kept = fs::read_to_string(dawai.song().join("versions/3/song.jsonl")).unwrap();
+    assert!(
+        kept.contains("\"bpm\":125") && kept.contains("-20"),
+        "{kept}"
+    );
+    // The person's window hears whose it is, and it's one line in what waits.
+    let told = loop {
+        let next = window.hear().expect("it's open");
+        if next["is"] == "version_opened" {
+            break next;
+        }
+    };
+    assert_eq!(
+        (&told["version"], &told["made_version"]),
+        (&json!(1), &json!(3))
+    );
+    assert_eq!(told["name"], "First");
+    let number = told["change"].as_u64().unwrap();
+    assert!(said.contains(&format!("#{number} lands")), "{said}");
+    let news = moss.does("look", json!({}));
+    let its = format!(
+        "{} opened another version of the song, and Version 3 has it",
+        fern.name
+    );
+    assert!(news.contains(&its), "{news}");
+    // Its own isn't told once more.
+    let news = fern.does("look", json!({}));
+    assert!(
+        !news.contains("won't happen") && !news.contains("taken out"),
+        "{news}"
+    );
+
+    // Before that has landed, on to a newer one, and back to what was there at first: nothing new has to be kept.
+    let said = fern.does("project", open("2"));
+    assert!(
+        said.contains("as in version 2, \"Faster\", then."),
+        "{said}"
+    );
+    assert!(
+        said.contains("What was there before is version 1:"),
+        "{said}"
+    );
+    assert_eq!(song(&dawai, &place), second);
+    plays_to(&mut dawai, 200_000);
+    let said = moss.does("project", open("3"));
+    assert!(said.contains("as in version 3 then."), "{said}");
+    assert!(!dawai.song().join("versions/4").exists());
+    assert_eq!(song(&dawai, &place), third);
+    let said = moss.does("project", open("3"));
+    assert!(
+        said.contains("The song is the same as version 3 already"),
+        "{said}"
+    );
+    // Whoever did it takes it back, as any change.
+    moss.does("undo", json!({}));
+    assert_eq!(song(&dawai, &place), second);
+    moss.does("project", open("3"));
+    // With only its own waiting edit in between, taking that out is all there is to do, and that's dawai's change.
+    plays_to(&mut dawai, 200_000);
+    moss.does("edit", tempo(130));
+    let said = moss.does("project", open("3"));
+    for says in [
+        " is in the song now: it's as in version 3. What was there before is version 4: open that to go back. ",
+        "1 of your edits that still waited is in version 4 and not in the song. Call",
+    ] {
+        assert!(said.contains(says), "{said}");
+    }
+
+    let said = fern.refused("project", open("9"));
+    assert!(said.contains("This song has no version 9."), "{said}");
+    let damaged = dawai.song().join("versions/1/song.jsonl");
+    fs::write(&damaged, "nothing").unwrap();
+    let said = fern.refused("project", open("1"));
+    assert!(
+        said.contains("its file is damaged. The song is as it was."),
+        "{said}"
+    );
+    let list = fern.does("project", json!({"do": "open version"}));
+    let on = "\n3, just now, by you (the song is on it, unchanged)\n2 \"Faster\", ";
+    assert!(list.contains(on), "{list}");
+    assert!(list.contains("(damaged, can't be opened)"), "{list}");
+
+    dawai.stops("TERM");
+    let dawai = opened(&place);
+    assert_eq!(song(&dawai, &place), third);
+    let moss = Agent::again(&place, &dawai, &moss.name);
+    until("look says which one it's on", || {
+        let said = moss.does("look", json!({}));
+        said.contains(" The song is on 3, unchanged.\n")
+    });
 }

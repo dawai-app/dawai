@@ -1,5 +1,5 @@
 See which songs there are, open, make, copy or rename one, keep a version of this one, and export it
-also: folder album rename song file save saving version variation keep as it is before changing a lot change snapshot checkpoint backup go back start over blank switch list export wav bounce mixdown render stems separate tracks
+also: folder album rename song file save saving version variation keep as it is before changing a lot change snapshot checkpoint backup go back restore older newer earlier forward open a version start over blank switch list export wav bounce mixdown render stems separate tracks
 
 project {"me": "your name", "do": "list"}
 
@@ -7,7 +7,15 @@ A version keeps the song as it is now, inside the song. Make one before you chan
 
 project {"me": "your name", "do": "version", "name": "Before the drop"}
 
-`name` can be left out: then it goes by its number. Your edits that still wait for their bar are in it too. What's in a private try isn't. If nothing has changed since the version the song is on, no new one is made. `look` says which one that is and what they're all called. Only the person can open one. To work on another song beside this one, use `copy`.
+`name` can be left out: then it goes by its number. Your edits that still wait for their bar are in it too. What's in a private try isn't. If nothing has changed since the version the song is on, no new one is made. `look` says which one that is and what they're all called.
+
+Open any of them, older or newer, by its name or number. The music plays on, and it's heard from the next bar on. That needs nobody's yes:
+
+project {"me": "your name", "do": "open version", "name": "Before the drop"}
+
+Nothing is lost by it. Work that's in no version yet is made one first, and the reply says which: open that to go forward again. `undo` takes the opening back too. From an older version you go on as from any other, and your next one gets the next number. All agents' edits that still wait for their bar are taken out, and they're in that version too. Cues, players and private tries stay. Without `name` it opens nothing and lists them: who made each, how long ago, and which one the song is on.
+
+To work on another song beside this one, use `copy`.
 
 A copy is the way to try something very different without touching the song as it is. It's "Save as": the copy has everything, history and versions too, everyone goes on in it, and the music plays on:
 

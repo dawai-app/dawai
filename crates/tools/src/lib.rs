@@ -84,7 +84,7 @@ pub use volume::Volume;
 
 use serde_json::{Map, Value};
 use slow::Turn;
-use song::saving::{CantVersion, MadeVersion, Versions};
+use song::saving::{CantVersion, MadeVersion, ReadVersion, Versions};
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
@@ -279,6 +279,30 @@ pub trait Dawai {
     }
     /// The song's versions, as far as they're known yet.
     fn song_versions(&self) -> Option<Arc<Versions>> {
+        None
+    }
+    /// Whether [`song_versions`](Self::song_versions) will soon say something else.
+    fn versions_are_behind(&self) -> bool {
+        false
+    }
+    /// Reads the song in this version, to be opened. It never waits for the disk. Nothing if the song isn't kept in a folder.
+    fn reads_version(
+        &mut self,
+        _number: u64,
+    ) -> Option<Receiver<Result<ReadVersion, CantVersion>>> {
+        None
+    }
+    /// The song becomes what's in this version, all but its name, in one change. `made` has the song as it was after the change
+    /// `upto`. Nothing happens if it has changed since, and that's what `None` says: then `made` may not have all of it. In it, it's
+    /// what came of it, and nothing if the song was the same as that version already. `called`: what the agent is called.
+    fn opens_version_for(
+        &mut self,
+        _version: &ReadVersion,
+        _made: MadeVersion,
+        _upto: u64,
+        _ask: stage::Ask,
+        _called: &str,
+    ) -> Option<Result<Option<stage::Opening>, stage::Refused>> {
         None
     }
     /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
