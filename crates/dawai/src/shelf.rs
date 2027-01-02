@@ -293,10 +293,15 @@ fn last_part(folder: &Path) -> String {
     name.to_string_lossy().into()
 }
 
-/// What goes to a window, an agent or the log has no path in it.
+/// What goes to a window, an agent or the log has no path in it. Neither one of something else in the same folder: a song's own
+/// folder can just have got another name.
 fn without_path(text: &str, at: &Path) -> String {
     let name = format!("“{}”", folder_name(at));
-    text.replace(&*at.to_string_lossy(), &name)
+    let text = text.replace(&*at.to_string_lossy(), &name);
+    match at.parent().filter(|folder| folder.parent().is_some()) {
+        Some(folder) => text.replace(&format!("{}/", folder.to_string_lossy()), ""),
+        None => text,
+    }
 }
 
 /// The system says that there's nothing. After any other error there may be something.
@@ -778,5 +783,13 @@ mod tests {
         let long = "é".repeat(80);
         let next = of(Some(&long), &[long.as_str()]);
         assert_eq!(next, format!("{} 2", "é".repeat(78)));
+    }
+
+    #[test]
+    fn no_error_has_a_path_in_it() {
+        let at = Path::new("/home/Album/Rain.dawai");
+        let without = |text| without_path(text, at);
+        assert_eq!(without("no /home/Album/Rain.dawai"), "no “Rain”");
+        assert_eq!(without("no /home/Album/Snow.dawai"), "no Snow.dawai");
     }
 }

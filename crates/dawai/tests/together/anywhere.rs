@@ -1,10 +1,10 @@
 //! Songs in any folder that a person chose, over the messages a window and the Mac app have with a real dawai. Nothing that a
 //! window, an agent or the app hears says where a folder is, and nothing in a chosen folder but dawai's own songs is touched.
 use super::agent::Agent;
-use super::common::{Dawai, Place, app_secret};
-use super::has;
+use super::common::{Dawai, Place, app_secret, window_secret};
 use super::picks::{comes, goes, new, open, writes};
 use super::window::Window;
+use super::{has, until};
 use serde_json::{Value, json};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
@@ -126,7 +126,7 @@ fn a_song_in_a_chosen_folder_opens_again_after_a_restart() {
     assert!(has(&rains, "Drops"), "{rains}");
     assert_eq!(hello["song"], rain);
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let secret = super::common::window_secret(&place.at("data"));
+    let secret = window_secret(&place.at("data"));
     assert_eq!(window.greet(&secret, None).1["song_in"], "Album");
 
     // An agent knows it by its folder's name, and goes there and back by that.
@@ -196,6 +196,29 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
     let now = ["3 Rain in Moved", "1 First song in songs"];
     assert_eq!(recent(&mut window, &place).0, now);
 
+    // The same while it's open: it stays open, and everything is saved once the folder is back.
+    fs::rename(place.at("Moved"), place.at("Away")).unwrap();
+    writes(&mut window, "Late");
+    let port = dawai.window;
+    let mut how = || dawai.does(r#"{"do":"how are you"}"#);
+    until("it can't be saved", || how()["saving"] != "yes");
+    let said = without_a_path(how(), &place);
+    assert!(
+        said.to_string().contains("isn't in “Moved” any more"),
+        "{said}"
+    );
+    let no = answer(&mut window, &place, numbered(1));
+    assert!(no["wrong"].to_string().contains("stays open"), "{no}");
+    let mut other = Window::at(port, None).expect("it's let in");
+    let whole = other.greet(&window_secret(&place.at("data")), None).1;
+    assert_ne!(without_a_path(whole, &place)["saving"]["saving"], "yes");
+    assert!(!place.at("Moved").exists());
+    fs::rename(place.at("Away"), place.at("Moved")).unwrap();
+    until("it's saved again", || {
+        let how = how();
+        (&how["saved"], &how["saving"]) == (&json!(true), &json!("yes"))
+    });
+
     brings(&dawai, &place, "save_in", "Other");
     let may = |mode| fs::set_permissions(place.at("Other"), Permissions::from_mode(mode)).unwrap();
     may(0o555);
@@ -210,7 +233,7 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
     fs::write(place.at("data/newest-songs.json"), "nonsense").unwrap();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let (mut window, _, rain) = comes(&dawai, &place);
-    assert!(has(&rain, "Drops"), "{rain}");
+    assert!(has(&rain, "Drops") && has(&rain, "Late"), "{rain}");
     let only = vec!["1 Rain in Moved".to_string()];
     assert_eq!(recent(&mut window, &place), (only, json!("songs")));
     let aside = fs::read(place.at("data/newest-songs.json.damaged")).unwrap();
