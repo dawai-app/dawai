@@ -1248,6 +1248,10 @@ test("an opening of a version is heard of by every window but the one that asked
   assert.equal(dawai.known().versionOpened, undefined);
   pretend.opensVersion("a2", { version: 3, name: "Slower" }, []);
   assert.equal(dawai.known().versionOpened?.name, "Slower");
+  pretend.holding = false;
+  pretend.opens("Another");
+  await settled();
+  assert.equal(dawai.known().versionOpened, undefined, "its number is something else in another song");
 });
 
 test("an opening that waits says what’s to come, and any other change keeps its own words", () => {
