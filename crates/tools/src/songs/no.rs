@@ -145,7 +145,7 @@ impl No {
             }
             No::IsOpen(name) => format!("“{name}” is open already"),
             No::NotSaved(why) => not_saved("This song", why),
-            No::Cant(Cant { why, said }) => a_sentence(said.as_ref().unwrap_or(why)),
+            No::Cant(Cant { why, said, .. }) => a_sentence(said.as_ref().unwrap_or(why)),
             No::Changed => {
                 "The original was changed meanwhile, and the copy doesn't have that".into()
             }
