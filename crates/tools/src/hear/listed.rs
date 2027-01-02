@@ -117,7 +117,9 @@ impl Listed {
 pub(super) fn unmeasured(many: usize) -> String {
     match many {
         0 => String::new(),
-        1 => "\nThe track wasn't measured by itself, so nothing is said of it or of clashes.".into(),
+        1 => {
+            "\nThe track wasn't measured by itself, so nothing is said of it or of clashes.".into()
+        }
         many => format!(
             "\nThe {many} tracks weren't measured by themselves, so nothing is said of them or of clashes."
         ),

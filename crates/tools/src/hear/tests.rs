@@ -819,7 +819,8 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     let none = hears(&mut dawai, json!({"bars": "2", "what": ["main"]})).unwrap();
     assert_eq!(asked_of(&dawai), (0, false));
     assert_eq!(lines_of(&none), Vec::<&str>::new(), "{none}");
-    let rest = "\nThe 22 tracks weren't measured by themselves, so nothing is said of them or of clashes.";
+    let rest =
+        "\nThe 22 tracks weren't measured by themselves, so nothing is said of them or of clashes.";
     assert!(none.contains(rest), "{none}");
     let mix = |said: &str| {
         let mut lines = said.lines();
@@ -832,9 +833,7 @@ fn with_main_it_is_the_whole_mix_and_only_what_was_named_has_a_line() {
     let along = |said: &str| {
         let lines = said.lines().skip_while(|line| *line != "Along the bars:");
         let of_a_section = |line: &&str| line.starts_with(|c: char| c.is_ascii_digit());
-        let sections = lines
-            .skip(1)
-            .take_while(of_a_section);
+        let sections = lines.skip(1).take_while(of_a_section);
         sections.map(str::to_string).collect::<Vec<String>>()
     };
     let two = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
