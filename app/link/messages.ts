@@ -274,9 +274,9 @@ export interface Asks {
    *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
   copy_song: { name: string };
   /** "Save as": the person goes on in a new song with everything brought along, and this one stays as it was. The music plays
-   *  on, and there's no new `hello`: the new name comes as a change, and `song_in` if the folder is another. `at` and what's
-   *  refused are as for `new_song`. While recordings are copied, `saving_as` says how far they are. The answer comes at the end:
-   *  `song` is the new one's number, and `left_out` names the recordings that couldn't come along. Only for a dawai that has
+   *  on, and there's no new `hello`: the new name comes as a change, `song_number`, and `song_in` if the folder is another. `at` and what's
+   *  refused are as for `new_song`. While recordings are copied, `saving_as` says how far they are. The answer comes at the end,
+   *  and `left_out` names the recordings that couldn't come along. Only for a dawai that has
    *  `save_as` in `takes`, as the next. */
   save_as: { name: string; at?: InFolder };
   /** Stops a `save_as` that's still copying, and leaves nothing of the new song. Its `save_as` is then refused. */
@@ -605,6 +605,7 @@ export interface Whole {
   racks?: Racks | null;
   your_name?: string;
   song_in?: string | null;
+  song_number?: number | null;
   measuring?: Measuring | FindingPush | null;
   happened?: { change: Past; tracks?: Id[]; together?: string }[];
   gone?: Partial<Record<Id, string>>;
@@ -852,6 +853,8 @@ export interface VersionsNow { is: "versions"; versions: Version[]; on?: { versi
 /** What the folder is called that the open song is in, never where that is. None if it's kept nowhere. It's in `whole`, and comes by
  *  itself whenever it's different. */
 export interface SongInNow { is: "song_in"; song_in: string | null }
+/** The open song's number, as in `hello`. It's in `whole`, and comes by itself when it's another one, after a "Save as". */
+export interface SongNumberNow { is: "song_number"; song_number: number | null }
 /** How far the recordings of a `save_as` are copied, from 0 to 1. Only while they're being copied. */
 export interface SavingAsNow { is: "saving_as"; done: number }
 /** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
@@ -922,7 +925,6 @@ export interface Answer {
   change?: number;
   made_version?: number;
   /** What came of `save_as`. */
-  song?: number;
   left_out?: string[];
 }
 /** Why nobody hears a note that was tried: nothing on its track plays notes, the track or Master is muted, another track is soloed, or none of
@@ -1000,6 +1002,7 @@ export type FromDawai =
   | VersionsNow
   | SavingAsNow
   | SongInNow
+  | SongNumberNow
   | MeasuringNow
   | Answer
   | Refused

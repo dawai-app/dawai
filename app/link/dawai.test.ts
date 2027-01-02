@@ -1210,3 +1210,9 @@ test("here: once as it connects if the person is at the window, then no more tha
   dawai.here();
   assert.equal(pretend.here, 3, "one that doesn't know it would end the connection");
 });
+
+test("after a “Save as” this window didn't ask for, it hears the open song's new number", async () => {
+  const { pretend, dawai } = await start();
+  pretend.say({ is: "song_number", song_number: 41 });
+  assert.equal(dawai.known().song, 41);
+});

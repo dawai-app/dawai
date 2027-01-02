@@ -196,8 +196,9 @@ export class Pretend {
     this.albums.set(m.name, folder);
     this.others.push(was);
     this.by("p1", { set: "song", field: "name", now: m.name } as Step);
+    this.say({ is: "song_number", song_number: this.songNumber(m.name) });
     if (folder !== from) this.say({ is: "song_in", song_in: folder });
-    const answer = { is: "answer" as const, ask: m.ask, song: this.songNumber(m.name), ...(this.leftOut.length && { left_out: this.leftOut }) };
+    const answer = { is: "answer" as const, ask: m.ask, ...(this.leftOut.length && { left_out: this.leftOut }) };
     this.#sent.push(answer);
     this.say(answer);
   }
@@ -517,6 +518,7 @@ export class Pretend {
       recording: this.recording,
       your_name: this.yourName,
       song_in: this.folderOf(this.called),
+      song_number: this.songNumber(this.called),
       song: [...this.song.values()],
       people,
       waiting,

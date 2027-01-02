@@ -563,15 +563,11 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, older, keep, export: begun, measuring, stopped, sample, notes, silent, recorded, saved, name, beside, without, version, same, change, made_version, recent_songs, free_name, song, left_out }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "older" | "keep" | "export" | "measuring" | "stopped" | "sample" | "notes" | "silent" | "recorded" | "saved" | "name" | "beside" | "without" | "version" | "same" | "change" | "made_version" | "recent_songs" | "free_name" | "song" | "left_out"> = {}, address?: Address) {
+  #settle(ask: number, refused?: Refused, { ids = {}, outcome, number, songs, found, more, older, keep, export: begun, measuring, stopped, sample, notes, silent, recorded, saved, name, beside, without, version, same, change, made_version, recent_songs, free_name, left_out }: Pick<Answer, "ids" | "outcome" | "number" | "songs" | "found" | "more" | "older" | "keep" | "export" | "measuring" | "stopped" | "sample" | "notes" | "silent" | "recorded" | "saved" | "name" | "beside" | "without" | "version" | "same" | "change" | "made_version" | "recent_songs" | "free_name" | "left_out"> = {}, address?: Address) {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
-    // The song goes on under another number, and no `hello` says so. A later `whole` takes the number from the one there was.
-    if (p.plain?.is === "save_as") {
-      if (song !== undefined && this.#hello) this.#hello = { ...this.#hello, song };
-      this.#tell({ savingAs: undefined, ...(song !== undefined && { song }) });
-    }
+    if (p.plain?.is === "save_as") this.#tell({ savingAs: undefined });
     if (!refused) {
       const named = Object.keys(ids).length > 0;
       if (named) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
@@ -741,6 +737,7 @@ export class Dawai {
       case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
       case "your_name": return this.#tell({ yourName: m.your_name });
       case "song_in": return this.#tell({ songIn: m.song_in ?? undefined });
+      case "song_number": return this.#tell({ song: m.song_number ?? undefined });
       case "saving_as": return this.#tell({ savingAs: m.done });
       case "next": return this.#tell({ next: m.next });
       case "answer":
@@ -837,7 +834,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, songIn: m.song_in ?? undefined, song: this.#hello?.song, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), beside: paged ? this.#known.beside : [...(m.beside ?? [])].reverse(), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, savingAs: undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, versions: this.#hello?.run === this.#known.run ? this.#known.versions : undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, playMarker: m.play_marker, solo: m.solo, bars: m.bars, playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, started: this.#hello?.started, ...(m.happened && !paged && { ...this.#replaced(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
+    this.#tell({ state: "on", fault: undefined, yourName: m.your_name, songIn: m.song_in ?? undefined, song: m.song_number ?? this.#hello?.song, taken: m.taken, recording: m.recording ?? undefined, tempoTaken: m.tempo_taken ?? undefined, busy: m.busy ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), beside: paged ? this.#known.beside : [...(m.beside ?? [])].reverse(), given: m.given ?? [], notLoaded: m.not_loaded ?? [], failed: m.failed ?? [], players: m.players ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], measuring: m.measuring ?? undefined, savingAs: undefined, louder: m.louder ?? undefined, racks: m.racks ?? undefined, versions: this.#hello?.run === this.#known.run ? this.#known.versions : undefined, people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, playMarker: m.play_marker, solo: m.solo, bars: m.bars, playback: m.playback, saving: m.saving, troubles: m.troubles ?? [], volume: m.volume, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, started: this.#hello?.started, ...(m.happened && !paged && { ...this.#replaced(m.happened), gone: { ...this.#known.gone, ...m.gone } }), ...lost });
     if (!this.#places) this.#watchPlace();
     if (this.isAttended()) this.here();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });

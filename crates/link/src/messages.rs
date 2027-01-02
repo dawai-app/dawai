@@ -4202,8 +4202,13 @@ mod tests {
             include_str!("versions.rs"),
         ]
         .concat();
-        // The second is in tests/players.rs. The third is the window's part of "Save as": #2266 writes it here too.
-        let elsewhere = ["dawai-nodes", "dawai-taken-player", "dawai-saving_as"];
+        // The second is in tests/players.rs. The last two are the window's part of "Save as": #2266 writes them here too.
+        let elsewhere = [
+            "dawai-nodes",
+            "dawai-taken-player",
+            "dawai-saving_as",
+            "dawai-song_number",
+        ];
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");
