@@ -39,6 +39,12 @@ impl Desk {
         told.recv_timeout(Duration::from_secs(20)).unwrap();
     }
 
+    /// Undoes something in the song, and then does what dawai does after each call.
+    fn undoes(&mut self, fields: Json) {
+        self.call(undo, fields).unwrap();
+        self.song().read_soon();
+    }
+
     fn newest(&mut self) -> u64 {
         let song = self.song().stage().song();
         song.since(0).next_back().unwrap().number
@@ -113,15 +119,15 @@ fn a_recording_that_the_song_has_too_stays() {
 
         // Only Undo needs it now, and it stays for that.
         desk.tries("Juniper", json!([add("hits.wav")]));
-        desk.call(undo, json!({})).unwrap();
+        desk.undoes(json!({}));
         let undone = desk.newest();
         desk.drops("Juniper");
         desk.has_let_go();
         desk.is_left(&kept, SECOND);
         assert!(desk.memory.spare(&kept[0]).is_some());
-        desk.call(undo, json!({"change": undone})).unwrap();
+        desk.undoes(json!({"change": undone}));
         assert!(desk.sound("hits") == hits());
-        desk.call(undo, json!({})).unwrap();
+        desk.undoes(json!({}));
     }
 }
 
@@ -162,13 +168,13 @@ fn what_the_song_reads_by_itself_is_the_sound_that_the_try_has() {
     let mut desk = Desk::new();
     desk.wav("hits.wav", &hits());
     desk.does(json!([add("hits.wav")]));
-    desk.call(undo, json!({})).unwrap();
+    desk.undoes(json!({}));
     let undone = desk.newest();
     desk.opens(1 << 30);
     assert_eq!(desk.memory.used(), 0);
     desk.tries("Juniper", json!([add("hits.wav")]));
     let kept = desk.kept();
-    desk.call(undo, json!({"change": undone})).unwrap();
+    desk.undoes(json!({"change": undone}));
     assert!(desk.sound("hits") == hits());
     let songs = desk.song().sound_of(&kept[0]).unwrap().1;
     let theirs = desk.tried("Juniper", &kept[0]).unwrap().sound;

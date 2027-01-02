@@ -7,8 +7,10 @@ use crate::open_song::saves_as;
 use crate::owner::Owner;
 use crate::shelf::ENDS;
 use crate::{Moves, OpenSong, You, test_song};
+use serde_json::{Value, json};
 use song::saving::{self, Ending, Half, Opened, Whole};
 use song::{Id, Kind, Step};
+use sound_files::float_wav;
 use stage::{Ask, When};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -243,4 +245,59 @@ fn a_song_thats_moved_in_finder_while_its_copied_is_whole_in_both() {
     assert!(old.song.since(0).eq(new.song.since(0).take(all)));
     let names = [&old, &new].map(|one| one.song.records().name(Id::SONG));
     assert_eq!(names, [Some("Storm"), Some("Dusk")]);
+}
+
+/// An agent drops its private try right after "Save as" has begun. The sound in it was to come along, so it stays until that's done:
+/// nobody is told that something is missing.
+#[test]
+fn a_sound_in_a_try_thats_dropped_meanwhile_is_missed_by_nobody() {
+    let place = Songs::new();
+    let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}/samples"));
+    let names = |at: &Path| {
+        let all = fs::read_dir(at).unwrap();
+        let all = all.map(|one| one.unwrap().file_name().into_string().unwrap());
+        all.collect::<std::collections::BTreeSet<String>>()
+    };
+    let owner = plays_from(&place, "Rain");
+    let (rain, dusk) = (at("Rain"), at("Dusk"));
+    let before = names(&rain);
+    let hit = place.sounds().join("hit.wav");
+    fs::write(&hit, float_wav(&[[0.5; 2]; 4_800], 48_000).unwrap()).unwrap();
+    let back = owner.back();
+    let edits = |fields: Value| {
+        let went = back.ask(move |song| {
+            let mut call = tools::Call {
+                by: &song::Who::new("Juniper"),
+                name: "Juniper",
+                is_new: true,
+                fields: fields.as_object().unwrap(),
+                here: &[],
+                dawai: song,
+            };
+            tools::edit(&mut call).map_err(|no| no.to_string())
+        });
+        went.unwrap().unwrap();
+    };
+    edits(json!({"try": "a", "steps": [{"add": "sample", "file": hit.to_str().unwrap()}]}));
+    let tried = names(&rain).difference(&before).next().unwrap().clone();
+
+    let saving = SavingAs::new("Dusk", |_| {});
+    let went = saves_as(&back, 0, Arc::new(saving), |there, _| {
+        edits(json!({"drop": "a"}));
+        // Until everything that was let go of by now is done with.
+        let (tell, told) = channel();
+        let works = back.ask(|song| song.works().unwrap()).unwrap();
+        works.ask(move || tell.send(()).unwrap());
+        told.recv_timeout(LONG).unwrap();
+        assert!(names(&rain).contains(&tried), "it went too soon");
+        there.saves_as_in("Dusk", None, None)
+    });
+    let went = went.unwrap_or_else(|no| panic!("{}", no.for_a_person()));
+    assert_eq!(went.left_out, [""; 0]);
+    let since = Instant::now();
+    while names(&dusk) != before {
+        assert!(since.elapsed() < LONG, "{:?}", names(&dusk));
+        thread::sleep(Duration::from_millis(5));
+    }
+    owner.stop().unwrap();
 }
