@@ -5,7 +5,8 @@ use crate::common::{all_nodes, by, set};
 use crate::{is_same, open, rename};
 use song::saving::testing::Steps;
 use song::saving::{
-    CantUse, CantVersion, Ending, MadeVersion, NewVersion, OnVersion, Opened, make, version_name,
+    BesideLine, CantUse, CantVersion, Did, Ending, MadeVersion, NewVersion, OnVersion, Opened,
+    make, version_name,
 };
 use song::*;
 use std::path::Path;
@@ -233,6 +234,96 @@ fn another_is_only_made_if_something_has_changed() {
         .map(|one| one.about.as_ref().unwrap().from)
         .collect();
     assert_eq!(from, [Some(2), Some(1), None]);
+}
+
+/// The song becomes this version, and the line that says so is written, as dawai does it. The change's number.
+fn opens(song: &mut Song, steps: &mut Steps<Pretend>, number: u64) -> u64 {
+    let version = steps.read_version(number).unwrap();
+    let change = song.becomes(&version.song, "opened it", by("person"));
+    let change = change.unwrap().unwrap();
+    // It's that version, all but the name.
+    let mut same = song.clone();
+    rename(&mut same, "Dusk");
+    assert!(*same.records() == version.song);
+    steps.add(song).unwrap();
+    steps.beside.add(BesideLine {
+        after: change,
+        date: 1_798_453_200_000,
+        who: Who::new("p1"),
+        name: None,
+        did: Did::OpenedVersion {
+            version: number,
+            change,
+        },
+    });
+    steps.write_beside().unwrap();
+    change
+}
+
+/// The song is on the one that was opened last, also after a restart, and that goes along with Undo.
+#[test]
+fn the_song_is_on_the_version_that_was_opened() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    rename(&mut song, "Dusk");
+    let scene = song.new_id(Kind::Section);
+    let step = crate::common::make(scene, "name=Intro at=0q");
+    song.edit(vec![step], by("person")).unwrap();
+    steps.add(&song).unwrap();
+    assert_eq!(steps.make_version(&new(Some("First"))), made(1, false));
+    song.edit(vec![Step::Remove(scene)], by("person")).unwrap();
+    tempo(&mut song, "90.0");
+    steps.add(&song).unwrap();
+    assert_eq!(steps.make_version(&new(None)), made(2, false));
+    rename(&mut song, "Evening");
+    assert_eq!(on_again(&song, &mut steps), Some((2, false)));
+    let both = [1, 2].map(|n| files(steps.disk(), n).unwrap());
+
+    // What's gone comes back with the id it had, and nothing new gets that one.
+    let before = song.records().clone();
+    let opened = opens(&mut song, &mut steps, 1);
+    assert!(song.records().get(scene).is_some());
+    assert!(song.new_id(Kind::Section).number() > scene.number());
+    let name = song.records().get(Id::SONG).unwrap().get("name").cloned();
+    assert_eq!(name, Some("Evening".into()));
+    assert_eq!(on_again(&song, &mut steps), Some((1, false)));
+    assert_eq!(steps.make_version(&new(None)), made(1, true));
+    let change = tempo(&mut song, "70.0");
+    assert_eq!(on_again(&song, &mut steps), Some((1, true)));
+    song.undo(change, by("person")).unwrap();
+    assert_eq!(on_again(&song, &mut steps), Some((1, false)));
+
+    let undone = song.undo(opened, by("person")).unwrap();
+    assert!(*song.records() == before);
+    assert_eq!(on_again(&song, &mut steps), Some((2, false)));
+    song.undo(undone, by("person")).unwrap();
+    assert_eq!(on_again(&song, &mut steps), Some((1, false)));
+
+    // Without the line it's the one that was made last, and no work is taken for saved.
+    let mut lost = steps.disk().clone();
+    lost.remove("beside.jsonl");
+    assert_eq!(on(&mut open(lost).unwrap().1), Some((2, true)));
+
+    // The next one grew from the one that was opened, and then the song is on that.
+    tempo(&mut song, "80.0");
+    steps.add(&song).unwrap();
+    assert_eq!(steps.make_version(&new(None)), made(3, false));
+    assert_eq!(on_again(&song, &mut steps), Some((3, false)));
+    let all = steps.versions().unwrap().all;
+    assert_eq!(all[0].about.as_ref().unwrap().from, Some(1));
+    assert_eq!([1, 2].map(|n| files(steps.disk(), n).unwrap()), both);
+}
+
+#[test]
+fn a_version_that_cant_be_read_isnt_opened() {
+    let (_, mut steps) = with_one();
+    let no = |steps: &mut Steps<Pretend>, number| steps.read_version(number).err();
+    assert_eq!(no(&mut steps, 2), Some(CantVersion::NotThere));
+    assert_eq!(no(&mut steps, 1), None);
+    steps.disk().file("versions/1/song.jsonl")[40] ^= 1;
+    let damaged = CantUse::Damaged;
+    assert_eq!(no(&mut steps, 1), Some(CantVersion::Cant(damaged)));
+    assert_eq!(steps.versions().unwrap().all[0].cant, Some(damaged));
 }
 
 #[test]

@@ -1,10 +1,11 @@
 //! Versions of a song in a real dawai: a window makes and names them while an agent works on the song, and they're there after a
 //! restart and after a crash.
-use super::agent::{Agent, person};
+use super::agent::{Agent, person, song};
 use super::common::{Dawai, Place};
 use super::window::Window;
 use serde_json::{Value, json};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 
 fn opened(place: &Place) -> Dawai {
     Dawai::keeps(place, "data", &["--songs", "songs"])
@@ -126,4 +127,68 @@ fn a_window_makes_versions_and_they_are_there_after_a_crash() {
         newer.as_bytes()
     );
     assert_eq!(fs::read(folder.join("1/song.jsonl")).unwrap(), first);
+}
+
+/// While the song plays and an agent's edit waits for its bar.
+#[test]
+fn a_person_opens_a_version_and_takes_it_back() {
+    let place = Place::new();
+    let mut dawai = opened(&place);
+    let fern = Agent::joins(&place, &dawai);
+    let mut window = comes(&dawai, &place);
+    asks(&mut window, json!({"is": "new_version", "name": "First"}));
+    let first = song(&dawai, &place);
+    fern.does("edit", tempo(91));
+    let before = song(&dawai, &place);
+    dawai.does(r#"{"do":"play"}"#);
+    dawai.does(r#"{"do":"go on","samples":1000}"#);
+    fern.does("edit", tempo(125));
+
+    let open = |number: u64| json!({"is": "open_version", "version": number});
+    // Where the work can't be kept, nothing is opened.
+    let folder = dawai.song().join("versions");
+    let may_write = |may: bool| {
+        let mode = if may { 0o755 } else { 0o555 };
+        fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    may_write(false);
+    // Root may write anywhere, so there it can't be tried.
+    if fs::write(folder.join("try"), "").is_err() {
+        let (answer, _) = asks(&mut window, open(1));
+        assert_eq!(answer["is"], "refused", "{answer}");
+        assert_ne!(song(&dawai, &place), first);
+    }
+    may_write(true);
+    let _ = fs::remove_file(folder.join("try"));
+
+    let (answer, _) = asks(&mut window, open(1));
+    assert_eq!(answer["made_version"], 2, "{answer}");
+    assert_eq!(song(&dawai, &place), first);
+    hears(&mut window, (1, false));
+    let kept = fs::read_to_string(folder.join("2/song.jsonl")).unwrap();
+    assert!(kept.contains("\"bpm\":125"), "{kept}");
+    let told = fern.does("look", json!({}));
+    let news = "opened another version of the song, and Version 2 has it";
+    assert!(told.contains(news), "{told}");
+
+    let undo = json!({"is": "undo", "number": answer["change"]});
+    let (answer, _) = asks(&mut window, undo);
+    assert_ne!(answer["is"], "refused", "{answer}");
+    assert_eq!(song(&dawai, &place), before);
+    hears(&mut window, (2, true));
+
+    let (answer, _) = asks(&mut window, open(9));
+    assert_eq!(answer["is"], "refused", "{answer}");
+    let (answer, _) = asks(&mut window, open(1));
+    assert_eq!(answer["made_version"], 3, "{answer}");
+    dawai.stops("TERM");
+    let dawai = opened(&place);
+    let mut window = comes(&dawai, &place);
+    hears(&mut window, (1, false));
+    assert_eq!(song(&dawai, &place), first);
+    let (answer, _) = asks(&mut window, json!({"is": "new_version"}));
+    assert_eq!(
+        (&answer["version"], &answer["same"]),
+        (&json!(1), &json!(true))
+    );
 }

@@ -84,7 +84,7 @@ impl OpenSong {
     /// The song becomes what's in `version`, all but its name, in one change that one undo takes back. `made` is the version that
     /// has the work until then, as the song was after the change `upto`. Nothing if something has changed since: then it may be in
     /// no version.
-    fn opens_version(
+    pub(super) fn opens_version(
         &mut self,
         version: &ReadVersion,
         made: MadeVersion,

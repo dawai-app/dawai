@@ -281,7 +281,7 @@ A song is a folder, `Name.dawai`. **A song's name is its folder's name** ([below
 | `numbers.json` | How far the counts are taken, for changes and for ids |
 | `name.json` | What the folder was called when that was last the song's own name too: `{"folder":"Rain"}`. An older dawai doesn't look at it, and a song from before it has none |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
-| `beside.jsonl` | Lines for History that are no change to the song, such as that an agent saved a rack to the browser: after which change, when, who, and what the agent was called then. The newest 200. It's only there once there has been one |
+| `beside.jsonl` | Lines for History that are no change to the song, such as that an agent saved a rack to the browser, or which change opened which version: after which change, when, who, and what the agent was called then. The newest 200. It's only there once there has been one |
 | `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once. The ending says what's in the file, such as `.wav` or `.flac`, so other programs can open it |
 
 - Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in. That's once a minute at most, and when the song is closed: the history keeps the edits safe, and `song.jsonl` only makes opening quick.
@@ -363,7 +363,9 @@ versions/3/version.json   {"dawai":"version","version":1,"change":412,"date":179
 - **The thread that saves makes it,** so neither the song nor the sound waits. Whoever asked hears when it's on the disk, or why it couldn't be. Edits that come after the asking aren't in it. Closing the song finishes what was asked.
 - **The order is:** every change up to then is in the history, on disk; both files are written in `versions/new` and synced, and so are their names; that folder gets its number; the names in `versions/` are synced. Only then is anyone told. After a crash it's there whole or not at all, and what's left in `versions/new` goes at the next opening. A failed step leaves the song and the other versions as they were.
 - **It shares the song's recordings.** Each is on disk before the edit that uses it, and so before the version. **A recording that any version uses is never cleared away** ([#619](https://github.com/dawai-app/dawai/issues/619)).
-- **Which version the song is on** isn't written down. It's the one with the newest change, of those the song has. So it's the same after a restart.
+- **Opening one is one ordinary change,** with one line in History and one Undo. It brings back everything but the song's name, with the ids it had. Work that's in no version yet is made one first. If that can't be written, nothing is opened. Undo never touches a version.
+- **Agents' edits that still wait are taken out first,** in a change of dawai's own, and the agents are told. They're in the version that was just made, and Undo doesn't bring them back. Agents' cues and running players stay.
+- **Which version the song is on** is told by the newest change that made or opened one, of those the song has. Opening one leaves a line in `beside.jsonl`, such as `{"after":431,"date":1798453260000,"who":"p3","opened_version":2,"change":431}`, so an older dawai can still open the song. An opening that's undone doesn't count, and brought back it does again. Without that line it's the version that was made last. So it's the same after a restart.
 - **Whether it has changed since** is told by comparing, record by record, with the song in that version. The thread that saves keeps that up as changes are saved, and looks only at the records they touch. So an edit and its undo is no change. The song's own name doesn't count. If that version can't be read, the song counts as changed.
 - **With nothing changed, none is made,** and the answer says which version has it. That one is read and compared first. If it turns out to be damaged, a new one is made.
 - **An older dawai** opens a song that has versions, and leaves them alone.
@@ -372,12 +374,6 @@ versions/3/version.json   {"dawai":"version","version":1,"change":412,"date":179
 ### Coming: songs as projects
 
 Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). Until then it's as above, and whoever builds a part moves its lines there. Nothing in the files above changes for it.
-
-**Opening a version** ([#2260](https://github.com/dawai-app/dawai/issues/2260)). [Versions](#versions) are made already.
-- **Opening one is one ordinary change,** with one line in History and one Undo. It brings back everything but the song's name. Work that's in no version yet is made one first. If that can't be written, nothing is opened.
-- Agents' changes that still wait are taken out first, and the agents are told. They're in the version that was just made, and Undo doesn't bring them back.
-- Undo never touches a version. Which version the song is on goes back with it.
-- Which version was opened is a line in `beside.jsonl`, so an older dawai can still open the song.
 
 **Save as** ([#2266](https://github.com/dawai-app/dawai/issues/2266)) makes a song of its own and brings everything along: History, Undo, people, versions, and every recording that one of them or a private try needs. It takes the place of the copy that starts with an empty history.
 - The recordings are copied first, while everybody goes on. Then the thread that saves stops at one change, copies the song's own files, gives the new folder its name, locks it and goes on there. Only then does it let go of the old one. So no change is ever in neither, and the music plays on.
