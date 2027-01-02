@@ -7,12 +7,13 @@
 //!   keeps its number. Where anything is stays in the library.
 //! - A search copies the list of what there is, which takes no time, and then goes through it with nothing locked. So reading
 //!   goes on meanwhile.
+//! - What's right in one folder is noted while it's read, so asking for that neither searches nor copies the list.
 use self::brings::Brings;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Why, Within, order};
 use crate::picked::{ForExports, Picked, Trouble};
 use link::{
-    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundSound, FoundSounds, Has, Listed,
-    ListedFolder, PickFor, ROWS, WantsSounds,
+    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundRows, FoundSound, FoundSounds, Has,
+    InnerFolder, Listed, ListedFolder, PickFor, ROWS, WantsRows, WantsSounds,
 };
 use sound_files::SoundFile;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -76,8 +77,8 @@ struct Going {
     found: Found,
     /// What was found the time before, to keep its numbers.
     known: Known,
-    /// The folder that the last sounds came from.
-    last: Option<(Arc<Within>, Option<Arc<Place>>)>,
+    /// The folder that the last sound came from, and before it those it's in, without the picked one.
+    at: Vec<(Arc<Within>, Arc<Place>)>,
 }
 
 /// In the order it's shown.
@@ -86,6 +87,27 @@ struct Found {
     /// A piece never changes once it's here.
     pieces: Vec<Arc<Vec<Row>>>,
     has: Has,
+    /// What's right in the picked folder.
+    top: Inside,
+    /// Those in it that have sounds, or have folders with some, by their numbers.
+    inner: HashMap<u64, Inner>,
+}
+
+struct Inner {
+    place: Arc<Place>,
+    /// With all that's in the folders in it.
+    sounds: usize,
+    inside: Inside,
+}
+
+/// What's right in one folder.
+#[derive(Default)]
+struct Inside {
+    /// The numbers of the folders in it, by name.
+    folders: Vec<u64>,
+    /// Its own sounds stand together. Where the first one is: in which piece, and how far in that.
+    first: (usize, usize),
+    own: usize,
 }
 
 struct Row {
@@ -122,13 +144,12 @@ struct Screen {
 impl Known {
     fn of(found: Option<&Found>) -> Known {
         let mut known = Known::default();
+        for inner in found.into_iter().flat_map(|found| found.inner.values()) {
+            let place = &inner.place;
+            known.places.insert(place.way.clone(), place.number);
+        }
         for row in found.into_iter().flat_map(Found::rows) {
             let place = row.place.as_ref();
-            if let Some(place) = place
-                && !known.places.contains_key(&place.way)
-            {
-                known.places.insert(place.way.clone(), place.number);
-            }
             let its = (place.map(|place| place.number), row.sound.name());
             known.sounds.insert(its, row.number);
         }
@@ -139,6 +160,51 @@ impl Known {
 impl Found {
     fn rows(&self) -> impl Iterator<Item = &Row> {
         self.pieces.iter().flat_map(|piece| piece.iter())
+    }
+
+    /// Of the picked folder, or of this one in it. Nothing if there's none with this number.
+    fn inside(&self, folder: Option<u64>) -> Option<&Inside> {
+        match folder {
+            Some(number) => Some(&self.inner.get(&number)?.inside),
+            None => Some(&self.top),
+        }
+    }
+
+    fn inside_mut(&mut self, folder: Option<u64>) -> Option<&mut Inside> {
+        match folder {
+            Some(number) => Some(&mut self.inner.get_mut(&number)?.inside),
+            None => Some(&mut self.top),
+        }
+    }
+
+    /// The sounds right in that folder. It doesn't go through those before them.
+    fn own(&self, inside: &Inside) -> impl Iterator<Item = &Row> {
+        let (piece, nth) = inside.first;
+        let pieces = self.pieces.iter().skip(piece);
+        let rows = pieces.flat_map(|piece| piece.iter());
+        rows.skip(nth).take(inside.own)
+    }
+}
+
+impl Row {
+    fn found(&self, folder: u64, length: Option<f64>) -> FoundSound {
+        let lies_in = self.place.as_ref();
+        FoundSound {
+            number: self.number,
+            name: self.sound.name(),
+            folder,
+            lies_in: lies_in.map(|place| (place.number, place.name.clone())),
+            is_only_online: self.sound.is_only_online,
+            length,
+        }
+    }
+}
+
+impl Read {
+    /// What's there to see. While it's looked at again, what was there before stays.
+    fn shown(&self) -> Option<&Found> {
+        let going = self.going.as_ref().map(|going| &going.found);
+        self.found.as_ref().or(going)
     }
 }
 
@@ -156,41 +222,67 @@ impl All {
 }
 
 impl Going {
-    fn place_of(&mut self, folder: &Arc<Within>, last: &mut u64) -> Option<Arc<Place>> {
-        if let Some((its, place)) = &self.last
-            && Arc::ptr_eq(its, folder)
-        {
-            return place.clone();
-        }
-        let mut way = vec![];
-        let mut at = folder;
-        while let Some(up) = at.is_in() {
-            way.push(at.name());
+    /// Goes on to the folder that the next sound lies in. Folder by folder they come, each with all that's in it, so one that's
+    /// left behind never comes again.
+    fn goes_to(&mut self, folder: &Arc<Within>, last: &mut u64) {
+        let (mut new, mut at) = (vec![], folder);
+        let stays = loop {
+            let Some(up) = at.is_in() else { break 0 };
+            let mut those = self.at.iter();
+            if let Some(nth) = those.rposition(|(its, _)| Arc::ptr_eq(its, at)) {
+                break nth + 1;
+            }
+            new.push(at.clone());
             at = up;
-        }
-        way.reverse();
-        let place = (!way.is_empty()).then(|| {
+        };
+        self.at.truncate(stays);
+        for folder in new.into_iter().rev() {
+            let up = self.at.last().map(|(_, place)| place);
+            let name = folder.name();
+            let mut way = up.map_or(vec![], |up| up.way.clone());
+            way.push(name.clone());
             // Taken out, so no two ever have the same.
             let number = self.known.places.remove(&way).unwrap_or_else(|| {
                 *last += 1;
                 *last
             });
-            let name = folder.name();
-            Arc::new(Place { number, name, way })
-        });
-        self.last = Some((folder.clone(), place.clone()));
-        place
+            if let Some(inside) = self.found.inside_mut(up.map(|up| up.number)) {
+                inside.folders.push(number);
+            }
+            let place = Arc::new(Place { number, name, way });
+            let inner = Inner {
+                place: place.clone(),
+                sounds: 0,
+                inside: Inside::default(),
+            };
+            self.found.inner.insert(number, inner);
+            self.at.push((folder, place));
+        }
     }
 
     fn adds(&mut self, sounds: Vec<Sound>, last: &mut u64) {
         let mut rows = Vec::with_capacity(sounds.len());
         for sound in sounds {
-            let place = self.place_of(sound.folder(), last);
-            let its = (place.as_ref().map(|place| place.number), sound.name());
-            let number = self.known.sounds.remove(&its).unwrap_or_else(|| {
+            self.goes_to(sound.folder(), last);
+            let place = self.at.last().map(|(_, place)| place.clone());
+            let lies_in = place.as_ref().map(|place| place.number);
+            let number = self.known.sounds.remove(&(lies_in, sound.name()));
+            let number = number.unwrap_or_else(|| {
                 *last += 1;
                 *last
             });
+            let here = (self.found.pieces.len(), rows.len());
+            if let Some(inside) = self.found.inside_mut(lies_in) {
+                if inside.own == 0 {
+                    inside.first = here;
+                }
+                inside.own += 1;
+            }
+            for (_, place) in &self.at {
+                if let Some(inner) = self.found.inner.get_mut(&place.number) {
+                    inner.sounds += 1;
+                }
+            }
             rows.push(Row {
                 number,
                 place,
@@ -329,9 +421,7 @@ impl Browser {
                 not_read += 1;
                 continue;
             };
-            // While it's looked at again, what was there before stays.
-            let going = read.going.as_ref().map(|going| &going.found);
-            if let Some(found) = read.found.as_ref().or(going) {
+            if let Some(found) = read.shown() {
                 pieces.push((number, found.pieces.clone()));
             }
         }
@@ -353,15 +443,7 @@ impl Browser {
                 if all <= wants.from || sounds.len() == ROWS {
                     continue;
                 }
-                let lies_in = row.place.as_ref();
-                sounds.push(FoundSound {
-                    number: row.number,
-                    name: row.sound.name(),
-                    folder: *folder,
-                    lies_in: lies_in.map(|place| (place.number, place.name.clone())),
-                    is_only_online: row.sound.is_only_online,
-                    length: None,
-                });
+                sounds.push(row.found(*folder, None));
             }
         }
         let known = self.all();
@@ -493,7 +575,7 @@ impl Browses for Browser {
                 asked,
                 found: Found::default(),
                 known: Known::of(read.found.as_ref()),
-                last: None,
+                at: vec![],
             });
         }
         self.has_news(all);
@@ -517,6 +599,40 @@ impl Browses for Browser {
     fn finds(&self, wants: &WantsSounds) -> Option<FoundSounds> {
         let _ = mac::gives_way(); // if it's refused it only gives way less
         self.looks_for(wants)
+    }
+
+    fn rows(&self, wants: &WantsRows) -> Option<FoundRows> {
+        let all = self.all();
+        let picked = self.picked.all_to_browse();
+        if !picked.iter().any(|(number, _)| *number == wants.folder) {
+            return None;
+        }
+        let Some(found) = all.folders.get(&wants.folder).and_then(Read::shown) else {
+            // Nothing in it is known, or not yet.
+            return wants.within.is_none().then(FoundRows::default);
+        };
+        let inside = found.inside(wants.within)?;
+        let folders = inside.folders.iter().skip(wants.from).take(ROWS);
+        let folders = folders.filter_map(|number| {
+            let inner = found.inner.get(number)?;
+            Some(InnerFolder {
+                number: *number,
+                name: inner.place.name.clone(),
+                sounds: inner.sounds,
+            })
+        });
+        let folders: Vec<InnerFolder> = folders.collect();
+        let from = wants.from.saturating_sub(inside.folders.len());
+        let sounds = found.own(inside).skip(from).take(ROWS - folders.len());
+        let sounds = sounds.map(|row| {
+            let length = all.lengths.get(&row.number).copied().flatten();
+            row.found(wants.folder, length)
+        });
+        Some(FoundRows {
+            sounds: sounds.collect(),
+            folders,
+            all: inside.folders.len() + inside.own,
+        })
     }
 
     fn shows(&self, line: u64, sounds: Vec<u64>) {
