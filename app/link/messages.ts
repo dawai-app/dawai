@@ -1174,7 +1174,7 @@ export interface AsksOfFolders {
   rename_song: { song: number; name: string };
   /** Puts a song that's closed into the Mac's Bin, whole. It's put back from there in Finder. Not the open one, nor one that
    *  another dawai has open. The answer has nothing in it, and comes once it's there; `folders` then says what's left.
-   *  If it's `refused`, nothing was moved. Only for a dawai that has `bin_songs` in `takes`, as the next. */
+   *  If it's `refused`, nothing was moved, and it has `why` as `rename_song` has it. Only for a dawai that has `bin_songs` in `takes`, as the next. */
   bin_song: { song: number };
   /** "Show in Finder": the song's folder, selected in a Finder window on the Mac that dawai runs on. The open one too. */
   show_song: { song: number };

@@ -501,7 +501,8 @@ export function SoundsPanel({ song, playing = false, selected, act, search: [{ t
   };
   const own = (
     <List label="Files">
-      {heading("song", song.name, undefined, { icon: "song", says: "Open now", now: true })}
+      {heading("song", song.name, undefined, { icon: "song", says: "Open now", now: true, rowId: songRows.first.id })}
+      {songRows.first.refusal && <li key="song refused" className="under"><Refusal {...songRows.first.refusal} /></li>}
       {open("song") && heading("sounds", "Sounds", samples.length, { depth: 1, says: open("sounds") ? "Now" : undefined })}
       {soundsOpen && samples.slice(0, every ? undefined : FIRST).map((i) => row(i))}
       {soundsOpen && !every && samples.length > FIRST && <li key="more" className="show-more"><button type="button" data-item onClick={() => setEvery(true)}>Show {samples.length - FIRST} more</button></li>}
