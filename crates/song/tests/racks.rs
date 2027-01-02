@@ -622,7 +622,7 @@ fn a_rack_with_an_instrument_is_copied_beside_it() {
     }
     let onto_master = copy_of(rack, Place::In(Id::MAIN));
     let no = line.desk.refuses(|draft| draft.copy_rack(onto_master));
-    assert!(no.wrong.contains("the final mix"), "{no}");
+    assert!(no.wrong.contains("Master"), "{no}");
 }
 
 #[test]

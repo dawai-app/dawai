@@ -212,7 +212,7 @@ fn its_samples_come_along_and_are_not_added_twice() {
 
     let onto_master = |draft: &mut SongDraft| draft.put_rack(&saved, Place::In(Id::MAIN), "Kit");
     let no = other.refuses(onto_master);
-    assert!(no.wrong.contains("the final mix"), "{no}");
+    assert!(no.wrong.contains("Master"), "{no}");
 }
 
 /// Sound for one device in the rack and not for the other would come at both anywhere else.

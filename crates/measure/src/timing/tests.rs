@@ -74,6 +74,22 @@ fn one_that_is_left_out_at_the_very_start_is_only_silent_from_silence() {
 }
 
 #[test]
+fn a_note_after_where_the_sound_ends_early_isnt_counted() {
+    let [one, two, ..] = starts();
+    // It was to be 72,000 long, and stops before the third note.
+    let mut meter = TimingMeter::new(RATE, &starts(), 72_000, true).unwrap();
+    meter.ends_at(3 * APART);
+    meter.add(&bursts(3 * APART as usize, &[one, two]));
+    assert_eq!(
+        meter.finish(),
+        Timing {
+            notes: 2,
+            ..Timing::default()
+        }
+    );
+}
+
+#[test]
 fn right_before_the_end_nothing_is_said_of_one_that_is_not_there() {
     let starts = [APART, 2 * APART];
     let sound = bursts(2 * APART as usize + 4_000, &starts[..1]);

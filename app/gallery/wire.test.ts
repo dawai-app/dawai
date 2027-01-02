@@ -99,11 +99,11 @@ test("where it can't go it's red and says why, and letting go there, beside ever
 
 test("a control: to a knob it's done, to a box it asks which setting, also when zoomed in or out", async () => {
   const { page } = await opened();
-  await pull(page, "lfo", "filter", "Reso");
+  await pull(page, "lfo", "filter", "Resonance");
   const knob = (name: string) => box(page, "phaser").locator(".knob", { hasText: name }).getAttribute("data-pick");
-  assert.deepEqual([await box(page, "filter").locator(".knob", { hasText: "Reso" }).getAttribute("data-pick"), await knob("Depth"), await knob("Centre")], ["over", "can", "cannot"]);
+  assert.deepEqual([await box(page, "filter").locator(".knob", { hasText: "Resonance" }).getAttribute("data-pick"), await knob("Depth"), await knob("Centre")], ["over", "can", "cannot"]);
   await page.mouse.up();
-  await page.locator('[data-grip][aria-label="LFO moves Reso, +25 %"]').waitFor();
+  await page.locator('[data-grip][aria-label="LFO moves Resonance, +25 %"]').waitFor();
   await pull(page, "envelope", "echo", "Mix"); // out of its frame, which sound can't do
   await page.mouse.up();
   await page.locator('[data-grip][aria-label="Envelope moves Mix, +25 %"]').waitFor();

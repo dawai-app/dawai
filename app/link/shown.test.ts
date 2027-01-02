@@ -7,7 +7,7 @@ import { NODES, Writing, large, mastered, recordings, sampled, unjoined } from "
 import { Held } from "./held.ts";
 import type { NodeList, Taken, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
-import { Shown } from "./shown.ts";
+import { Shown, inSentence } from "./shown.ts";
 
 function shown(song: readonly Thing[], nodes = NODES) {
   const held = new Held();
@@ -15,6 +15,10 @@ function shown(song: readonly Thing[], nodes = NODES) {
   const views = new Shown(held, nodes);
   return { held, now: () => views.music(), did: (...did: Fact[]) => { held.change({ did }); return views.music(); } };
 }
+
+test("a setting's name starts small in a sentence, unless it starts with an abbreviation", () => {
+  assert.deepEqual(["Cutoff", "Pre-delay", "FM amount", "set"].map(inSentence), ["cutoff", "pre-delay", "FM amount", "set"]);
+});
 
 test("the example song, as the views get it", () => {
   const { now } = shown(example<Whole>("dawai-whole").song, example<NodeList>("dawai-nodes").nodes), song = now(), bass = song.tracks[0]!;

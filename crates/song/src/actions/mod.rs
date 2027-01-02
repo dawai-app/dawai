@@ -415,7 +415,7 @@ impl SongDraft<'_> {
             if !can_move || draft.records().get(id).is_none() {
                 return refuse(
                     format!("{id} isn't a track or a scene that can be moved"),
-                    "Name a track or a scene that's there. The final mix is always last",
+                    "Name a track or a scene that's there. Master is always last",
                     Why::NotAllowed,
                     id,
                 );

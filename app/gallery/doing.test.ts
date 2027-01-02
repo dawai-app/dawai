@@ -43,7 +43,7 @@ test("Capture: two presses capture, and the box changes it, by keyboard alone", 
   await onKeep(page);
 
   // From its line too, and Esc and Cancel leave the keyboard on Keep.
-  const change = page.getByRole("button", { name: "Change: kept the last 4 bars" });
+  const change = page.getByRole("button", { name: "Change: captured the last 4 bars" });
   for (const leave of [() => page.keyboard.press("Escape"), () => box.getByRole("button", { name: "Cancel" }).press("Enter")]) {
     await change.press("Enter");
     await box.waitFor();
@@ -52,7 +52,7 @@ test("Capture: two presses capture, and the box changes it, by keyboard alone", 
     await onKeep(page);
     assert.equal(await page.locator(":popover-open").count(), 0);
   }
-  await page.getByRole("button", { name: "Undo: kept the last 4 bars" }).press("Enter");
+  await page.getByRole("button", { name: "Undo: captured the last 4 bars" }).press("Enter");
   assert.equal(await change.count(), 0, "undone, it can't be changed");
   assert.deepEqual(faults, []);
 });

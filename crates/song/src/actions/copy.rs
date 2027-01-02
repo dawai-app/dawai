@@ -158,7 +158,7 @@ impl SongDraft<'_> {
             }
             if track == Id::MAIN {
                 return refuse(
-                    "there's only one final mix",
+                    "there's only one Master",
                     "Copy another track, or what's on this one",
                     Why::NotAllowed,
                     track,
