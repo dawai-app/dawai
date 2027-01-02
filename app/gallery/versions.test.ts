@@ -33,6 +33,9 @@ test("the list: newest first, the open one and whether it has changed, when each
 
 test("Cmd S and New version make one, and with nothing changed say which has it", async () => {
   const { page, faults } = await open();
+  await show(page); // the song is there, and so is dawai
+  await page.keyboard.press("Escape");
+  await panel(page).waitFor({ state: "detached" });
   await page.keyboard.press("Meta+s");
   await says(page, "Made Version 5.");
   await page.keyboard.press("Meta+s");
@@ -52,8 +55,9 @@ test("by keyboard: back from the songs to the versions, and Enter opens one, wit
   const { page, faults } = await open();
   await page.keyboard.press("Control+o");
   await page.waitForFunction(() => document.activeElement!.textContent === "Night bus");
+  // Past "Make a copy" of the open song to the versions' one place for Tab, the newest row with its buttons.
   await page.keyboard.press("Shift+Tab");
-  // The list's one place for Tab is the newest row, with its buttons.
+  await page.keyboard.press("Shift+Tab");
   await page.waitForFunction(() => !!document.activeElement!.closest(".version"));
   await row(page, "Chorus with strings").focus();
   await page.keyboard.press("ArrowDown");

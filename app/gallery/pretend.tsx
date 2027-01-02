@@ -159,6 +159,7 @@ export function Pretending({ as }: { as?: Parameters<typeof Live>[0]["as"] } = {
     // A dawai with versions says so when the window comes, and sends them after the song.
     if (scene?.startsWith("versions")) {
       p.takes = [...p.takes, "versions", "open_versions"];
+      p.saving = { saving: "yes" }; // a version is only made of a song that can be saved
       if (scene === "versions") Object.assign(p, { versions: VERSIONS.map((v) => (v.by === "a2" ? { ...v, by: AGENTS[0]! } : v)), versionOn: { version: 4, changed: true } });
       if (scene === "versions-many") Object.assign(p, { versions: MANY, versionOn: { version: 30, changed: false } });
     }

@@ -72,6 +72,7 @@
 .songs-panel .version.on > .name { font-weight: var(--weight-strong); }
 .songs-panel .version > .when { text-align: right; }
 .songs-panel .version > .more { display: flex; justify-content: center; }
+.songs-panel .version > .more .button:not(:hover) { background: none; }
 /* "Open" shows on the row that's in hand. It's still there for the keyboard. */
 .songs-panel .version > .does .button { opacity: 0; }
 .songs-panel .version:is(:hover, :focus-within) > .does .button { opacity: 1; }
