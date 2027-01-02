@@ -253,7 +253,7 @@ mod tests {
         assert!(its.there().opens_number(again, None, None).is_ok());
     }
 
-    /// As right after a "Save as", or when another song was opened.
+    /// As right after another one was opened.
     #[test]
     fn a_song_thats_still_being_closed_is_waited_for() {
         let its = Try::new();
