@@ -1579,7 +1579,7 @@ impl Answer {
             SongsWent::OpenedVersion { change, made } => {
                 let mut answer = json!({"is": "answer", "ask": ask, "change": change});
                 if let Some(made) = made {
-                    answer["made"] = (*made).into();
+                    answer["made_version"] = (*made).into();
                 }
                 answer
             }
