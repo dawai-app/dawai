@@ -8,7 +8,7 @@ use crate::owner::Owner;
 use crate::shelf::ENDS;
 use crate::{Moves, OpenSong, You, test_song};
 use song::saving::{self, Ending, Half, Opened, Whole};
-use song::{Kind, Step};
+use song::{Id, Kind, Step};
 use stage::{Ask, When};
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -95,7 +95,11 @@ fn a_song_of_an_older_dawai_is_the_same_in_its_new_folder() {
 /// A song that's open from a folder, as dawai has it, on a thread of its own.
 fn plays_from(place: &Songs, name: &str) -> Owner {
     let at = place.sounds().join(format!("{name}.{ENDS}"));
-    let made = saving::make_from(&at, test_song(1).unwrap()).unwrap();
+    let mut song = test_song(1).unwrap();
+    let by = song::By::new(&song::Who::new("a1"), 0, 1);
+    let called = vec![Step::set(Id::SONG, "name", name)];
+    song.edit(called, by).unwrap();
+    let made = saving::make_from(&at, song).unwrap();
     // Something to copy, so that it isn't done in between two pieces of sound.
     let sound = vec![1; 20_000_000];
     made.samples.add(&*sound, Ending::Flac).unwrap();

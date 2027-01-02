@@ -182,6 +182,9 @@ impl OpenSong {
         let mut old = std::mem::replace(self, next);
 
         self.run = old.run + 1;
+        self.back = old.back.clone();
+        // There's no other "Save as" before nothing is left of that one, and quitting waits for it too.
+        self.saving_as = std::mem::take(&mut old.saving_as);
         // Goes on, so that nothing late about the last song fits this one.
         self.turn = old.turn + 1;
         self.runs = old.runs.for_another_song();

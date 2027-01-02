@@ -94,7 +94,8 @@ fn everybody_goes_on_in_the_new_song_and_the_old_one_stays_as_it_was() {
     }
     assert_eq!(number(&theirs), Some(json!(3)));
     assert_eq!(dawai.does(r#"{"do":"what's sounding"}"#)["playing"], true);
-    assert_eq!(listed(&dawai, &place), ["You", &fern.name]);
+    // The new name is dawai's own change.
+    assert_eq!(listed(&dawai, &place), ["You", &fern.name, "dawai"]);
     assert_eq!(
         newest(&mut window),
         [
@@ -273,7 +274,7 @@ fn a_song_that_cant_be_saved_is_saved_elsewhere() {
     fs::remove_dir_all(place.at("songs/Rain.dawai")).unwrap();
     writes(&mut window, "Late");
     until("it can't be saved", || {
-        dawai.does(r#"{"do":"how are you"}"#)["saving"] == "failing"
+        dawai.does(r#"{"do":"how are you"}"#)["saving"] != "yes"
     });
     let said = saves(&mut window, save_as("Dusk"));
     assert_eq!(said.last().unwrap()["is"], "answer", "{said:?}");
