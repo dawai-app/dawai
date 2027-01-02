@@ -544,9 +544,9 @@ fn a_note_without_a_recording_says_so() {
     assert!(said.contains(left_out), "{said}");
     // It has one for this note, so that isn't why.
     let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
-    let missing = "Kit: silent. The recording \"break\", which its notes play, is missing";
+    let missing = "Kit: silent. The sample \"break\", which its notes play, is missing";
     assert_eq!(line(&said, "Kit"), missing);
-    assert!(said.contains("\n\nThe recording \"break\" is missing, so it's silent here.\n\n"));
+    assert!(said.contains("\n\nThe sample \"break\" is missing, so it's silent here.\n\n"));
     // Its box is asked first: there's a recording for this one, and the box doesn't play it.
     let steps = json!({"steps": [{"set": {"kit/hits.lowest": "D3"}}]});
     desk.with_call(steps, edit).unwrap();
@@ -752,6 +752,20 @@ fn steps_are_measured_and_nothing_changes() {
         let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
         assert_eq!(numbers(&made), numbers(&tried));
     }
+}
+
+/// `main` alone measures only the final mix (#2165), and says the same of it.
+#[test]
+fn main_alone_gives_the_numbers_of_the_mix() {
+    let mut desk = Desk::new();
+    let all = desk.hears(json!({"bars": "1-2"}));
+    let alone = desk.hears(json!({"bars": "1-2", "what": ["main"]}));
+    assert_eq!(line(&alone, "Together"), line(&all, "Together"));
+    assert!(
+        alone.contains(" weren't measured by themselves,"),
+        "{alone}"
+    );
+    assert!(!alone.contains("Each track by itself"), "{alone}");
 }
 
 #[test]

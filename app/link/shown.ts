@@ -24,6 +24,9 @@ export interface Made { id: string; name: string; master?: true; what: string; w
 /** `since`: whose ramp or player took it, if that was someone else's. `file`: see `Taken`. */
 interface TakenHere { node: Ref; setting: string; curve: boolean; file?: "curve" | "song"; since?: string; comes?: { at?: number } }
 
+/** A setting's name inside a sentence, as dawai's own sentences have it: “pre-delay”, but “FM amount”. */
+export const inSentence = (name: string) => (/^.\p{Lu}/u.test(name) ? name : name.slice(0, 1).toLowerCase() + name.slice(1));
+
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 const WRONG = { missing: "Sample missing", cant_be_read: "Sample can’t be read", doesnt_fit: "Not enough memory" };
 const megabytes = (bytes: number) => `${Math.ceil(bytes / 1e6)} MB`;
@@ -177,7 +180,7 @@ export class Shown {
       const name = to && this.#held.is(to.to, "track")?.name; // its cable can be gone
       return `${track} ${name ? `${name} ` : ""}send`;
     }
-    return `${track} ${(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting).toLowerCase()}`;
+    return `${track} ${inSentence(this.#nodes.get(n.is)?.settings.find((s) => s.id === setting)?.name ?? setting)}`;
   }
 
   /** The track a device is on, also from inside a Notes box, and what it's called. */
@@ -199,7 +202,7 @@ export class Shown {
       return [`${track}: ${(to && this.#held.is(to.to, "track")?.name) ?? ""} send`];
     }
     const s = info?.settings.find((x) => x.id === setting)?.name ?? setting;
-    return [`${track}: ${s}`, n.own ? undefined : `${track}: ${nameOf(n, info)} ${s.toLowerCase()}`];
+    return [`${track}: ${s}`, n.own ? undefined : `${track}: ${nameOf(n, info)} ${inSentence(s)}`];
   }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
@@ -514,7 +517,7 @@ export class Shown {
         const also = [...new Set(more.map((x) => x.node))].filter((x) => x !== moves.node);
         return { ...this.#node(n), moves, links, ...(also.length && { also }) };
       }
-      const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${one.says.toLowerCase()}` : one.says);
+      const [one] = links, what = links.length > 1 ? `${links.length} things` : one && (one.to === t.id ? `the ${inSentence(one.says)}` : one.says);
       const state = what === undefined ? (n.on ? "Not mapped" : "Off, not mapped") : n.on ? `Moves ${what}` : `Off, moves ${what}`;
       return this.#node(n, undefined, { state, links, ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) } as Partial<Control>);
     });
@@ -806,13 +809,13 @@ export class Shown {
     if (n.is === "macro") return { ...link, says: n.name, macro: n.id };
     const at = this.#trackOf(n), track = at === "main" ? "Master" : (this.#held.is(at, "track")?.name ?? "Track");
     const on = at === own ? "" : `${track}: `;
-    if (n.own) return { ...link, says: on ? on + s.name.toLowerCase() : s.name };
+    if (n.own) return { ...link, says: on ? on + inSentence(s.name) : s.name };
     if (n.is === "feed") return { ...link, says: on + this.named(n.id, s.id).slice(track.length + 1) };
     // A box goes by the name it has in Sound. Where two there have the same, the Notes box they're in says which.
     const there = this.#tracks.get(at), boxes = on === "" ? here! : there ? [...there.nodes, ...there.controls] : [];
     const called = (id: string) => boxes.find((x) => x.id === id)?.name, name = called(n.id) ?? nameOf(n, this.#nodes.get(n.is));
     const within = boxes.filter((x) => x.name === name).length > 1 ? called(n.in) : undefined;
-    return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${s.name.toLowerCase()}` };
+    return { ...link, says: `${on}${within ? `${within}, ` : ""}${name} ${inSentence(s.name)}` };
   }
 
   /** The tempo, last, if this macro moves it. What moves the macro by itself doesn't, and that's said there. */

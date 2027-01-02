@@ -244,8 +244,9 @@ pub struct OpenSong {
     shelf: Option<Shelf>,
     /// Who opened this one in place of another.
     opened_by: Option<OpenedBy>,
-    /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
-    knows: HashMap<Who, String>,
+    /// Which song each agent thinks is open, by its number on the shelf, for those that were here when another was opened. Kept
+    /// from song to song.
+    knows: HashMap<Who, usize>,
     /// Whether there's a window.
     is_seen: bool,
     /// What the person has chosen in the window that said so last, and since when. It's never written anywhere.
@@ -817,6 +818,7 @@ impl OpenSong {
     }
 
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.may_name_it(&steps, &ask)?;
         let is_person = ask.person;
         let under = if is_person {
             self.hands.under(&steps)
@@ -947,6 +949,7 @@ impl OpenSong {
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.may_undo_its_name(number, &ask)?;
         let is_person = ask.person;
         let tempo = self.stage.tempo();
         let spares = self.spares_stay();
@@ -1095,6 +1098,13 @@ impl OpenSong {
             fix: "Ask the person to look at the Mac's sound, and then try again".into(),
         };
         if !was_playing && acts.iter().any(|act| matches!(act, Act::Play { .. })) {
+            if self.still_opens().is_some() {
+                // There's nothing for the person to look at.
+                return Err(Refused::Stage {
+                    wrong: "It can't play yet: the sound device is still being opened".into(),
+                    fix: "Try again in a moment".into(),
+                });
+            }
             self.can_play().map_err(cant)?;
         }
         let asked = self.stage.cue(title, acts, ask)?;
@@ -1751,6 +1761,11 @@ impl OpenSong {
         while self.closing.strong_count() > 0 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(2));
         }
+        if went.is_ok()
+            && let Some(shelf) = &self.shelf
+        {
+            shelf.quits(self.calls_itself(), until);
+        }
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);
         went
@@ -1991,6 +2006,14 @@ impl OpenSong {
     /// Why nothing comes out of the speakers, whoever starts the song.
     pub(crate) fn no_sound(&self) -> Option<String> {
         self.moves.silent_because()
+    }
+
+    /// See [`Speakers::still_opens`].
+    pub(crate) fn still_opens(&self) -> Option<tools::StillOpens> {
+        match &self.moves {
+            Moves::Speakers(speakers) => speakers.still_opens(),
+            Moves::Steps | Moves::Nothing => None,
+        }
     }
 
     fn can_play(&self) -> Result<(), String> {

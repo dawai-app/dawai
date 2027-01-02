@@ -252,8 +252,10 @@ fn the_first_time_it_makes_our_first_song_and_then_opens_the_last_one() {
 
     // It's theirs now, so it's opened as they left it, and never made again.
     assert_eq!(opens(&place, &SONGS), "Mine");
+    // Its folder is called that too. So another first song is beside it, for someone who asks for one.
     let first = [&SONGS[..], &["--first-song"]].concat();
-    assert_eq!(opens(&place, &first), "Mine");
+    assert_eq!(opens(&place, &first), FIRST);
+    assert!(place.at("songs/Mine.dawai").is_dir() && there.is_dir());
 
     // With another one open, that's the last one.
     let mut dawai = Dawai::keeps(&place, "data", &["--song", "elsewhere/Other.dawai"]);

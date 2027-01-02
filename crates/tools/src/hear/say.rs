@@ -322,16 +322,16 @@ pub fn missing(not_loaded: &[NotLoaded]) -> String {
     silent_in(not_loaded, "here").map_or(String::new(), |says| format!("\n\n{says}."))
 }
 
-/// `The recording "break" is missing, so it's silent here`
+/// `The sample "break" is missing, so it's silent here`
 pub(crate) fn silent_in(not_loaded: &[NotLoaded], here: &str) -> Option<String> {
     Some(match not_loaded {
         [] => return None,
         [one] => format!(
-            "The recording \"{}\" {}, so it's silent {here}",
+            "The sample \"{}\" {}, so it's silent {here}",
             one.name,
             one.is()
         ),
-        some => format!("These recordings are silent {here}: {}", with_why(some)),
+        some => format!("These samples are silent {here}: {}", with_why(some)),
     })
 }
 
@@ -1133,13 +1133,13 @@ mod tests {
             shown + 1
         );
         assert!(said.contains(&next), "{said}");
-        assert!(said.contains("\n\nThe recording \"break\" is missing, so it's silent here.\n\n"));
+        assert!(said.contains("\n\nThe sample \"break\" is missing, so it's silent here.\n\n"));
         let two = [
             lacks("break", NotHere::CantBeRead("This file is damaged.".into())),
             lacks("my kick", NotHere::Loading),
         ];
         let said = reply(first, "Master", &DRUMS, (&some, ""), "", "", &missing(&two));
-        let says = "\n\nThese recordings are silent here: \"break\" (can't be read) and \"my kick\" (still loading).\n\n";
+        let says = "\n\nThese samples are silent here: \"break\" (can't be read) and \"my kick\" (still loading).\n\n";
         assert!(said.contains(says), "{said}");
     }
 

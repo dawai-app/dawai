@@ -1,11 +1,38 @@
-/* The browser's categories under the search, its rows with an icon each, and what stands at its foot. */
+/* The browser's two halves under the search, its headings that fold, its rows with an icon each, and what stands at its foot. */
 /* A press on a row may carry it into the song, so it selects no words. */
 .sounds li[id^="sound-"] { user-select: none; touch-action: none; }
 
-/* Each on a ground of its own, and in the narrow browser on two lines. */
-.sounds .choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 0 0 6px; background: none; }
-.sounds .choices button { flex: none; min-height: 24px; padding: 0 7px; background: var(--well); font-size: var(--text-small); }
-.sounds .choices button[data-chosen="true"] { background: var(--lifted); }
+/* Rows of one height with no lines between them. Names are in ordinary weight, so the headings and the open song stand out,
+   and what a row says of itself stands at its right edge. A search's row has that under its name. */
+.browser .sounds .list > li { box-sizing: border-box; min-height: 28px; }
+.browser .sounds .list > li.line { padding-block: 2px; border-bottom: 0; border-image: none; }
+.sounds .line .what .name { font-weight: var(--weight-normal); }
+.sounds .line .what > :is(.dim, .says) { margin-left: auto; }
+.sounds .found .line .what > :is(.dim, .says) { margin-left: 0; }
+.sounds li[id^="folder-"] .what > .count { justify-self: end; }
+.sounds li[id^="sound-rack-"] .rest > .holds { text-align: right; }
+.sounds .found li[id^="sound-rack-"] .rest > .holds { text-align: left; }
+
+/* Devices and Files, half the width each. */
+.sounds .choices { display: flex; gap: 2px; margin: 0 0 6px; padding: 0; background: none; }
+.sounds .choices button { flex: 1; min-height: var(--size-control); }
+
+/* A heading that folds, the whole width of the list, and the rows that stand under a deeper one. */
+.browser .sounds .list > li.day.fold { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-block: 10px 0; color: var(--ink); }
+.browser .sounds .list > li.day.fold:first-child { padding-top: 0; }
+.browser .sounds .list > li.day.fold[style*="--depth: 1"] { padding-block: 0; padding-left: 21px; font-weight: var(--weight-normal); }
+.browser .sounds .list > li.day.fold.is-song { padding-block: 0; }
+.sounds .fold > button { flex: 1 1 0; min-width: 0; min-height: 28px; display: flex; align-items: center; gap: 7px; padding: 0; background: none; text-align: left; font-weight: inherit; }
+.sounds .fold .icon { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sounds .fold .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sounds .fold .at-end { flex: none; margin-left: auto; color: var(--dim); font-size: var(--text-small); font-weight: var(--weight-normal); font-variant-numeric: tabular-nums; }
+.sounds .fold .where { flex-basis: 100%; padding-left: 22px; color: var(--dim); font-size: var(--text-small); }
+.browser .sounds .list > li.line:has([data-under]), .browser .sounds .list > li.dim.under { padding-left: 34px; }
+.browser .sounds .list > li.dim.none:not(.under) { padding-left: 27px; }
+.sounds .list > li.dim.none { padding-block: 5px; font-size: var(--text-small); }
+.sounds .list > li.show-more { padding-left: 34px; }
+.sounds .show-more button { min-height: var(--size-small); padding: 0; background: none; color: var(--dim); }
+.sounds .show-more button:hover { color: var(--ink); }
 
 /* A few pixels between a row's edge and what's on it, and the headings start where the rows do. */
 .browser .sounds .list > li.line, .browser .sounds .list > li.day { padding-inline: 5px; }
@@ -31,7 +58,6 @@
 .sounds-foot:not(.shows) p { flex: 1 1 0; min-width: 0; }
 /* A sentence wraps as a whole. Two lines of one text over a list that scrolls can't be checked for contrast. */
 .sounds .goes .wide > span, .sounds-foot p > span { display: inline-block; }
-.sounds-foot .import { margin-left: auto; }
 /* Where a sound can be listened to, it's as high before anything was as after, so the list never jumps. */
 .sounds.auditions .sounds-foot { flex: none; height: 75px; box-sizing: border-box; align-content: center; }
 .sounds-foot.shows { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; }

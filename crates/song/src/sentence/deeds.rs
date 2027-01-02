@@ -12,6 +12,15 @@ use time::Ticks;
 /// More tracks than this are only counted.
 const MOST_TRACKS: usize = 3;
 
+/// The first half of a cut fill ends one tick early, so that the switch is pressed again for the second: see
+/// `SongDraft::cut_held`. It keeps that length when it's moved away from there. To a person it's the whole length, so this is
+/// where it ends with that tick. Any length counts that's a tick short of a whole number of 24ths of a beat, whatever made it
+/// so: said a thousandth of a beat longer than it is, it misleads nobody.
+fn without_the_gap(from: Ticks, until: Ticks) -> Ticks {
+    let is_short = (until.0 + 1 - from.0) % (time::TICKS_PER_QUARTER / 24) == 0;
+    Ticks(until.0 + i64::from(is_short))
+}
+
 impl Items<'_> {
     /// Nothing if what changed doesn't agree. Then the title is made from that alone.
     pub(super) fn title_of_deed(&self, deed: &Deed) -> Option<String> {
@@ -113,16 +122,17 @@ impl Items<'_> {
                 format!("moved the held {} from {from} to {to}", self.held(of))
             }),
             Deed::ResizedHeld { of, was, is } => {
-                let long = |(from, until): &(Ticks, Ticks)| until.0 - from.0;
+                let agrees = self.is(of, is.0) && self.is(of, Ticks(is.1.0 - 1));
+                let [was, is] =
+                    [was, is].map(|(from, until)| (*from, without_the_gap(*from, *until)));
+                let long = |(from, until): (Ticks, Ticks)| until.0 - from.0;
                 let how = match long(is).cmp(&long(was)) {
                     Ordering::Less => "shorter",
                     Ordering::Greater => "longer",
                     Ordering::Equal => return None,
                 };
-                let agrees = self.is(of, is.0) && self.is(of, Ticks(is.1.0 - 1));
                 agrees.then(|| {
-                    let [was, is] =
-                        [was, is].map(|(from, until)| sides.length(After, *from, *until));
+                    let [was, is] = [was, is].map(|(from, until)| sides.length(After, from, until));
                     format!("made the held {} {how}, from {was} to {is}", self.held(of))
                 })
             }
@@ -231,6 +241,7 @@ impl Items<'_> {
 
     /// `in bars 7–8`, or `from bar 8, beat 3 to bar 9`.
     fn in_bars(&self, from: Ticks, until: Ticks) -> String {
+        let until = without_the_gap(from, until);
         let (bars, is_whole) = self.sides.bars(After, from, until);
         format!("{} {bars}", if is_whole { "in" } else { "from" })
     }

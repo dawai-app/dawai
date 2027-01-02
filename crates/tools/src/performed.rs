@@ -128,7 +128,7 @@ pub fn loading(stage: &Stage, clip: Id) -> Vec<String> {
     files.iter().map(|file| file.to_string()).collect()
 }
 
-/// `the recording "Vocal"`, as the song calls it. What it has in `file` is a fingerprint, and would tell nobody anything.
+/// `the sample "Vocal"`, as the song calls it. What it has in `file` is a fingerprint, and would tell nobody anything.
 pub fn recording(records: &Records, file: &str) -> String {
     let is_it = |id: &Id| {
         let sample = records.get(*id);
@@ -136,9 +136,9 @@ pub fn recording(records: &Records, file: &str) -> String {
     };
     let sample = records.of(Kind::Sample).map(|(id, _)| id).find(is_it);
     match sample {
-        Some(id) => format!("the recording \"{}\"", shown_name(records, id)),
+        Some(id) => format!("the sample \"{}\"", shown_name(records, id)),
         // Its sample is out of the song already, such as when that was undone and still sounds.
-        None => "a recording".into(),
+        None => "a sample".into(),
     }
 }
 

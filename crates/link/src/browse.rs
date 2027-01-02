@@ -132,6 +132,35 @@ pub struct FoundSound {
     pub length: Option<f64>,
 }
 
+/// Which folder's own rows are asked for: the folders right in it, and then its own sounds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WantsRows {
+    /// One of the picked folders.
+    pub folder: u64,
+    /// The one in it that's meant. Without it, it's the picked one itself.
+    pub within: Option<u64>,
+    /// How many to leave out at the start.
+    pub from: usize,
+}
+
+/// [`ROWS`] of them at most, in this order.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FoundRows {
+    pub folders: Vec<InnerFolder>,
+    pub sounds: Vec<FoundSound>,
+    /// How many there are in all.
+    pub all: usize,
+}
+
+/// A folder in a picked one. There's none without any sound.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InnerFolder {
+    pub number: u64,
+    pub name: String,
+    /// With all that's in the folders in it. While it's being read, those that were found so far.
+    pub sounds: usize,
+}
+
 /// Whoever has the folders. Nothing here waits for a disk with sounds on it. `line` is the number of a window's connection.
 pub trait Browses: Send + Sync {
     fn folders(&self) -> Listed;
@@ -142,6 +171,8 @@ pub trait Browses: Send + Sync {
     fn takes_out(&self, folder: u64) -> bool;
     /// Nothing if there's no such folder.
     fn finds(&self, wants: &WantsSounds) -> Option<FoundSounds>;
+    /// Nothing if there's no such folder, or none like that in it.
+    fn rows(&self, wants: &WantsRows) -> Option<FoundRows>;
     /// These are on that window's screen now, in place of those before, and it wants to know how long they are.
     fn shows(&self, line: u64, sounds: Vec<u64>);
     /// What that window doesn't know yet of how long they are, in seconds. Each is given once.
@@ -304,6 +335,29 @@ fn answers(
                 None => gone(),
             }
         }
+        "rows" => {
+            let Some(folder) = folder else {
+                return Ok(Some(gone()));
+            };
+            let within = ask.get("in");
+            let from = ask.get("from").and_then(Value::as_u64).unwrap_or(0);
+            let wants = WantsRows {
+                folder,
+                within: within.and_then(Value::as_u64),
+                from: usize::try_from(from).unwrap_or(usize::MAX),
+            };
+            let makes_sense = within.is_none() || wants.within.is_some();
+            let found = makes_sense.then(|| browses.rows(&wants)).flatten();
+            match found {
+                Some(found) => rows(number, &found),
+                None if within.is_none() => gone(),
+                None => {
+                    let mut no = no("That folder isn't there now", "Look again");
+                    no["why"] = "not_there".into();
+                    no
+                }
+            }
+        }
         _ => no(
             "dawai doesn't know that request about folders",
             "Quit dawai and open it again",
@@ -353,21 +407,30 @@ fn folders(listed: &Listed) -> Value {
 }
 
 fn sounds(ask: u64, found: &FoundSounds) -> Value {
-    let each = found.sounds.iter().map(|one| {
-        let mut sound = json!({"sound": one.number, "name": one.name, "folder": one.folder});
-        if let Some((number, name)) = &one.lies_in {
-            sound["in"] = json!({"id": number, "name": name});
-        }
-        if one.is_only_online {
-            sound["only_online"] = true.into();
-        }
-        if let Some(length) = one.length {
-            sound["length"] = length.into();
-        }
-        sound
-    });
-    let each: Vec<Value> = each.collect();
+    let each: Vec<Value> = found.sounds.iter().map(sound).collect();
     json!({"is": "sounds", "ask": ask, "sounds": each, "all": found.all, "not_read": found.not_read})
+}
+
+fn rows(ask: u64, found: &FoundRows) -> Value {
+    let folders = found.folders.iter();
+    let folders =
+        folders.map(|one| json!({"inner": one.number, "name": one.name, "sounds": one.sounds}));
+    let each: Vec<Value> = folders.chain(found.sounds.iter().map(sound)).collect();
+    json!({"is": "rows", "ask": ask, "rows": each, "all": found.all})
+}
+
+fn sound(one: &FoundSound) -> Value {
+    let mut sound = json!({"sound": one.number, "name": one.name, "folder": one.folder});
+    if let Some((number, name)) = &one.lies_in {
+        sound["in"] = json!({"id": number, "name": name});
+    }
+    if one.is_only_online {
+        sound["only_online"] = true.into();
+    }
+    if let Some(length) = one.length {
+        sound["length"] = length.into();
+    }
+    sound
 }
 
 fn lengths(known: &[(u64, f64)]) -> Value {
@@ -461,6 +524,25 @@ mod tests {
                 not_read: 2,
             })
         }
+        fn rows(&self, wants: &WantsRows) -> Option<FoundRows> {
+            self.hears(format!("{wants:?}"));
+            Some(FoundRows {
+                folders: vec![InnerFolder {
+                    number: 44,
+                    name: "Soft".into(),
+                    sounds: 36,
+                }],
+                sounds: vec![FoundSound {
+                    number: 42,
+                    name: "Kick 2 soft.wav".into(),
+                    folder: 1,
+                    lies_in: Some((40, "Kicks".into())),
+                    is_only_online: false,
+                    length: None,
+                }],
+                all: 2,
+            })
+        }
         fn shows(&self, line: u64, sounds: Vec<u64>) {
             self.hears(format!("{line} shows {sounds:?}"));
         }
@@ -502,6 +584,8 @@ mod tests {
         assert!(asks("window-sounds").is_some());
         let found = Some(example("dawai-sounds"));
         assert_eq!(asks("window-sounds-search"), found);
+        assert!(asks("window-rows").is_some());
+        assert_eq!(asks("window-rows-in"), Some(example("dawai-rows")));
         assert_eq!(asks("window-on_screen"), None);
         let heard = [
             "reads 3 false",
@@ -509,6 +593,8 @@ mod tests {
             "takes out 4",
             r#"WantsSounds { text: "", folder: Some(3), from: 200 }"#,
             r#"WantsSounds { text: "kick 2", folder: None, from: 0 }"#,
+            "WantsRows { folder: 1, within: None, from: 200 }",
+            "WantsRows { folder: 1, within: Some(40), from: 0 }",
             "9 shows [41, 42, 57]",
         ];
         assert_eq!(*pretend.0.lock().unwrap(), heard);
@@ -521,6 +607,8 @@ mod tests {
         for unknown in [
             json!({"is": "sounds", "ask": 1, "for": "x".repeat(81)}),
             json!({"is": "sounds", "ask": 1, "folder": "3"}),
+            json!({"is": "rows", "ask": 1}),
+            json!({"is": "rows", "ask": 1, "folder": 1, "in": "Kicks"}),
             json!({"is": "open_folder", "ask": 1, "folder": "/x"}),
             json!({"is": "play", "ask": 1}),
         ] {

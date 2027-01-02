@@ -83,7 +83,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 
 **`look` with `at: ["now"]`** is for an agent that only needs what's changed, what's playing and what's waiting. It's points 1 to 3 above, with a line for each track that doesn't play the timeline: no macros, sections, rows, samples, tracks or clips. It has the text about the song neither, only a line when there's one the agent hasn't read as it is now, and it doesn't count as having read it. What others changed counts as seen as in the outline, only for what's listed, and nothing else does. It goes with `wait`, and with other names, such as `["now", "bass"]`: then it comes first, and the rest is as without it, the text about the song too. `bars` changes nothing for it. A `try` isn't playing, so it's refused there.
 
-**Recordings that can't be heard have a line near the top,** for as long as that's so: "These recordings can't be heard: break (missing) and pad (can't be read)." It names five at most. If one is missing, it says to ask the person where the file is and to bring it in again: the same file is heard again wherever the missing one was used. Those that are still loading have a line of their own. `look` at a sample says what's wrong with it, with the reader's reason or how much memory it needs, and that what plays it is silent.
+**Recordings that can't be heard have a line near the top,** for as long as that's so: "These samples can't be heard: break (missing) and pad (can't be read)." It names five at most. If one is missing, it says to ask the person where the file is and to bring it in again: the same file is heard again wherever the missing one was used. Those that are still loading have a line of their own. `look` at a sample says what's wrong with it, with the reader's reason or how much memory it needs, and that what plays it is silent.
 
 **It also says what the person has chosen in the window,** in one line after who's soloed, so that an agent knows what they mean by "this": `The person has Bass@17 chosen. If they say "this" or "here", it's probably that. By itself it doesn't ask you to change anything.`
 
@@ -346,6 +346,7 @@ Anything else is refused.
 - **The reply to `play` says the bar it begins at.** While nothing plays, `look` says where `play` would begin, and that it's the person's play marker if the song stands elsewhere. Agents can't move the marker.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already does nothing, and the reply says so. **`stop` while nothing plays does nothing,** and the reply says that nothing was playing, and what ends something that still rings: turning down or switching off what makes it, which is heard at once. It says so each time, because nobody looks whether anything rings. Neither is a refusal.
 - **What `play` starts is heard, at once.** The reply says so. If no sound comes out, because dawai was started muted, there's no sound device or Volume is off, it says that instead. After a person's Pause an agent can start the music again, but only does if the person asks: the instructions for agents say so.
+- **`play` right after dawai has opened waits for the sound device,** for 3 seconds at most, if that's still being opened (#2146). Everybody else goes on meanwhile. If it isn't open by then, the refusal only says to try again in a moment. Any other reason why it can't play sends the person to the Mac's sound.
 - **If a person presses Play or Stop, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **A moved tempo is beside the song:** see [core.md](core.md#performing).
@@ -369,10 +370,10 @@ Anything else is refused.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: with the same `what` the lines and their order are the same.
 
-**Which tracks get a line.** Everything is played and measured the same either way, so the mix's figures and the clashes don't change.
-- With `main` in `what`, only the other tracks named there. `["main"]` alone is the whole mix without any. It goes with `bars`, with what's playing now and with `aim`, and not with `note`, a row or clips of the grid, a sample or a player.
+**Which tracks get a line.** Everything is played and measured the same either way, so the mix's figures and the clashes don't change, unless `main` stands alone.
+- With `main` in `what`, only the other tracks named there. `["main"]` alone measures only the mix (#2165). That takes less time, so more bars fit in one call: it's for the shape of a long song. Nothing is then said of any track, not even of one that's silent, goes nowhere or clashes, and a line says so. What's said of the sections is still of all the tracks. `main` goes with `bars`, with what's playing now and with `aim`, and not with `note`, a row or clips of the grid, a sample or a player.
 - With `steps` or `try` and no `what`, those with something of their own that they change, those a changed cable goes to or comes from, those a changed macro moves, and those their sound goes into or triggers. If the tempo, a signature, the song's end or anything else that isn't plainly one track's changes, all of them. If in doubt, a track is listed. If only Master changes, none, unless something on Master moves or triggers a track: that one is listed. The last line says how many aren't listed, and gives the call for the song without the steps.
-- Either way a track that's silent or goes nowhere has its line, unless it simply has no clip in those bars.
+- Either way a track that's silent or goes nowhere has its line, unless it simply has no clip in those bars, or `main` stands alone.
 
 **What devices did** (#2162). Any number that a node has in [`shows`](node-files.md) gets a line: what it usually was, the least and the most. "Usually" is the middle value, and only the time counts in which sound over -60 dB comes into the node or goes out of it, or a voice of its Notes box plays: `Drum bus/Glue, turned down: usually 3.2 dB, from 0 to 7.1 dB`. One that hardly moved is `3 dB throughout`.
 - It's told of the tracks that are named, or that a try touches, also inside their Notes boxes, and of Master whenever the whole mix is heard. Without `what`, a sentence says that naming a track shows its devices.
@@ -413,7 +414,7 @@ Anything else is refused.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
 - **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
-- **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
+- **Some bars that would take over 45 seconds end early,** at the last bar line there's time for (#2165). The first line says so, and with which `bars` to go on. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed, and a call that would take nearly all the time ends early too. With an `aim`, one note, a row or a player it's refused as soon as that's clear, because part of those says nothing. So are bars when not even one fits. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
 ## `undo`
 
@@ -445,8 +446,17 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 - **`save rack` puts a copy of a rack in the browser,** for every song, by the same code as "Save to browser" in the window ([song-format.md](song-format.md#a-saved-rack)). It isn't an edit: the song doesn't change, and `undo` doesn't take it back. So an agent does it only if the person asked for it or agreed. A name that's taken gets a number, and the reply says which name it got and what stayed behind.
 - **The rack is saved first, then its line in History.** Without a rack there's no line. If another song was opened meanwhile, the rack stays without a line, and the reply says so. If only the line can't be written, it shows all the same and is tried again, and the person sees that the disk has trouble. A person's own save gets no line.
 - **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.
-- **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
+- **Nothing is ever written over.** A name that's taken is refused, also when an edit or an undo would give it to the open song (there only within its own folder), and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
 - **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
+
+### Coming: versions, and songs in folders
+
+Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161)). The words aren't settled: they're tried with a fresh agent first, and something else gets shorter to make room.
+
+- **Versions** ([#2268](https://github.com/dawai-app/dawai/issues/2268)): an agent can make a version, and `look` says which one the song is on and what they're called. It can't open one: that changes everybody's work at once, so it's the person's.
+- **Songs in folders** ([#2269](https://github.com/dawai-app/dawai/issues/2269)): `list` has the songs in the open song's folder and in those under "Folders" in the browser, and any other that has been open since dawai started, written `Album/Rain` and never as a path. Nothing is read for an agent that a person hasn't opened in the browser: if a folder isn't read yet, the reply says so. An agent opens one by the rules above, and can rename any. It makes a new one only in the open song's folder, or in one under "Folders" that has a song in it already.
+- It can't put a song in the Bin or show it in Finder.
+- **`copy` becomes "Save as"** ([#2266](https://github.com/dawai-app/dawai/issues/2266)): everything comes along, and the work goes on in the new song.
 
 ## A player's code
 

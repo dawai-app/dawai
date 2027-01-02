@@ -320,8 +320,8 @@ fn a_recording_that_is_not_loaded_is_said_in_full() {
     // For a moment it's still looked for.
     until("it's known to be missing", || {
         let why = fern.refused("project", json!({"do": "export"}));
-        assert!(why.starts_with("The recording \"Chop\" is "), "{why}");
-        why.starts_with("The recording \"Chop\" is missing, so it would be silent in the file.")
+        assert!(why.starts_with("The sample \"Chop\" is "), "{why}");
+        why.starts_with("The sample \"Chop\" is missing, so it would be silent in the file.")
     });
     assert_eq!(files(&place), Vec::<String>::new());
 }

@@ -139,7 +139,7 @@ impl Recordings {
         ))
     }
 
-    /// `silent. The recording "break", which its notes play, is missing`, if all that these notes play can't be heard now.
+    /// `silent. The sample "break", which its notes play, is missing`, if all that these notes play can't be heard now.
     pub fn none_is_loaded(&self, pitches: &[i64], not_loaded: &[NotLoaded]) -> Option<String> {
         let plays = |(low, high): (i64, i64)| pitches.iter().any(|at| (low..=high).contains(at));
         let played = self.samples.iter().filter(|(_, range)| plays(*range));
@@ -151,11 +151,11 @@ impl Recordings {
             [one] => {
                 let (name, is) = (&one.name, one.is());
                 Some(format!(
-                    "silent. The recording \"{name}\", which its notes play, {is}"
+                    "silent. The sample \"{name}\", which its notes play, {is}"
                 ))
             }
             some => Some(format!(
-                "silent. Its notes play recordings that can't be heard: {}",
+                "silent. Its notes play samples that can't be heard: {}",
                 with_why(some)
             )),
         }

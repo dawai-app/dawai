@@ -382,6 +382,46 @@ fn a_held_switch_is_told_as_what_was_done() {
     assert_eq!(split, "split the held Stutter on Bass at bar 8, beat 3");
 }
 
+/// A cut lets the switch go for one tick. That's how it's pressed again, and no length to tell a person.
+#[test]
+fn half_of_a_cut_one_is_as_long_as_it_looks() {
+    let (mut desk, of) = held();
+    let mut draft = desk.song.draft();
+    draft.hold_switch(hold(desk.bass, 8.0, 10.0)).unwrap();
+    draft.cut_held(&of, bar(9.0)).unwrap();
+    let steps = draft.done().0;
+    desk.song.edit(steps, by("anna")).unwrap();
+    let song = &desk.song;
+    let (from, until) = (bar(8.0), Ticks(bar(9.0).0 - 1));
+    let resized = |to| title(song, |d| d.resize_held(&of, (from, until), to));
+    assert_eq!(
+        resized((from, bar(10.0))),
+        "made the held Stutter on Bass longer, from 1 bar to 2 bars"
+    );
+    // The end it keeps is the early one.
+    assert_eq!(
+        resized((bar(8.5), until)),
+        "made the held Stutter on Bass shorter, from 1 bar to 2 beats"
+    );
+    let joined = resized((from, bar(9.0)));
+    assert!(!joined.contains("1 bar to 1 bar"), "{joined}");
+    let gone = title(song, |d| d.let_go(&of, from, until));
+    assert_eq!(gone, "cleared the held Stutter on Bass in bar 8");
+    // Somewhere else there's no second half beside it, and it's as long as it was.
+    let mut draft = desk.song.draft();
+    draft.move_held(&of, from, until, bar(12.0)).unwrap();
+    let steps = draft.done().0;
+    desk.song.edit(steps, by("anna")).unwrap();
+    let there = (bar(12.0), Ticks(bar(13.0).0 - 1));
+    let longer = title(&desk.song, |d| {
+        d.resize_held(&of, there, (bar(12.0), bar(14.0)))
+    });
+    assert_eq!(
+        longer,
+        "made the held Stutter on Bass longer, from 1 bar to 2 bars"
+    );
+}
+
 /// A row and its Notes box are one drum.
 #[test]
 fn a_drum_is_told_once_however_many_things_have_its_note() {
