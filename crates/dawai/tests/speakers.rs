@@ -1963,7 +1963,7 @@ fn a_play_while_a_note_is_tried_plays_beside_it() {
         let (device, mut open) = open(LOUD);
         presses(&mut open, 1);
         assert!(!silent(&ask_often(&device, 4_800)));
-        open.wake();
+        until_it_plays(&mut open);
         match is_agent {
             Some(true) => agent_cues(&mut open, Act::Play { from: None }),
             Some(false) => link::Dawai::play(&mut open, true, by()).unwrap(),
