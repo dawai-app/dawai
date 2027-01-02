@@ -61,9 +61,10 @@ test("Enter opens a song, and so does a double-click, and one that's gone says w
   await page.waitForFunction(() => document.activeElement?.id === "fold-song");
   // Its row says what opening it changes, once that's so.
   const row = song(page, "Harbour lights");
-  assert.equal(await row.getAttribute("data-hint"), "Double-click or Enter opens “Harbour lights”.");
+  assert.equal(await row.locator(".name").getAttribute("data-hint"), "Double-click or Enter opens “Harbour lights”.");
+  assert.equal(await song(page, first).locator(".name").getAttribute("data-hint"), `“${first}” is open now. A click goes to the top.`);
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.waitForFunction(() => [...document.querySelectorAll("li[id^='song-']")].some((li) => li.getAttribute("data-hint") === "Double-click or Enter opens “Harbour lights”. Playback stops."));
+  await page.waitForFunction(() => [...document.querySelectorAll("li[id^='song-']")].some((li) => li.querySelector(".name")!.getAttribute("data-hint") === "Double-click or Enter opens “Harbour lights”. Playback stops."));
   await pretend(page, (p) => { p.missing.add("Harbour lights"); });
   await song(page, "Harbour lights").dblclick();
   await song(page, "Harbour lights").getByText("That song can’t be found.").waitFor();

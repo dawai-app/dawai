@@ -67,11 +67,13 @@ export function useSongRows(song: Song, act: Act, folders: FoldersHere | undefin
     const open = isOpen(file), name = called(file), of = { id, file };
     const side = going === id && long ? "Opening…" : open ? "Open" : "";
     const about = found === undefined ? side : [side, found].filter(Boolean).join(" · ");
+    // On the name too, whose own hint would hide the row's.
+    const hint = open ? `“${name}” is open now. A click goes to the top.` : [`Double-click or Enter opens “${name}”.`, ...warns].join(" ");
     return (
-      <Row key={id} id={id} depth={depth} flat title="" hint={open ? "Open now. A click goes to the top." : [`Double-click or Enter opens “${name}”.`, ...warns].join(" ")}
+      <Row key={id} id={id} depth={depth} flat title="" hint={hint}
         what={<><Icon name="song" />{renaming === id
           ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? renamed(file, to) : undefined, () => setRenaming(undefined))} />
-          : <span className="name" data-hint={name}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}</>}
+          : <span className="name" data-hint={hint}>{name}</span>}{about && <span className="dim">{about}</span>}{open && <i data-on hidden />}</>}
         refusal={no?.row === id ? { text: no.text, onClose: () => refuse(undefined) } : undefined}
         actions={renaming === id || !items(of).length ? [] : [{ name: "⋯", label: `${name} menu`, onPress: () => opens(of) }]} />
     );
