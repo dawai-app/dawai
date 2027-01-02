@@ -200,7 +200,10 @@ fn an_agent_renames_any_closed_song_and_only_the_one_it_means() {
         fern.does(renames(one, "Ice"));
     }
     assert_eq!(names(place.at("Other/Album")), ["Ice.dawai"]);
+    // What's wrong with the name or the folder comes first.
     let said = fern.refused(goes("new", "Album/Fog"));
+    assert!(said.contains("one folder with songs is called"), "{said}");
+    let said = fern.refused(goes("new", "Fog"));
     assert!(said.contains("This song is playing"), "{said}");
 
     // Whatever can't be done changes nothing.

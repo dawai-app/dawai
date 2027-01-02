@@ -70,7 +70,11 @@ mod tests {
 
     #[test]
     fn both_are_as_their_examples() {
-        let example = |text: &str| serde_json::from_str::<Json>(text).expect("it's JSON");
+        let example = |name: &str| {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
+            let text = std::fs::read_to_string(format!("{folder}/{name}.json"));
+            serde_json::from_str::<Json>(&text.expect(name)).expect(name)
+        };
         let saved = Once::SavedAs {
             by: Who::new("a7"),
             name: "Dusk".into(),
@@ -84,15 +88,9 @@ mod tests {
             name: Some("Warmer bass".into()),
             made: Some(5),
         };
-        for (once, written) in [
-            (saved, include_str!("../messages/dawai-saved_as.json")),
-            (
-                opened,
-                include_str!("../messages/dawai-version_opened.json"),
-            ),
-        ] {
+        for (once, name) in [(saved, "dawai-saved_as"), (opened, "dawai-version_opened")] {
             let said: Json = serde_json::from_slice(&told(&once)).expect("it's JSON");
-            assert_eq!(said, example(written));
+            assert_eq!(said, example(name));
         }
     }
 }

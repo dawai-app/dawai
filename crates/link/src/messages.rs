@@ -4300,6 +4300,7 @@ mod tests {
             include_str!("browse.rs"),
             include_str!("inside.rs"),
             include_str!("older.rs"),
+            include_str!("once.rs"),
             include_str!("racks.rs"),
             include_str!("versions.rs"),
         ]
