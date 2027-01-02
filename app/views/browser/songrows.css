@@ -30,7 +30,7 @@
 .sounds .line[id^="in-"] .what > .dim { flex: none; }
 .sounds .line[id^="in-"]:not(:focus-within) > .top > .button { display: none; }
 @media (width < 1200px) { .sounds .line[id^="in-"] > .top > .button { display: none; } }
-.sounds .line .what:has(> .arrow) { align-items: center; } /* the arrow has no line to stand on, and the words stay level with it */
+.sounds .line.flat > .top > .what:has(> .arrow) { align-items: center; } /* the arrow has no line to stand on, and the words stay level with it */
 /* What's inside a song stands three levels in, which leaves a narrow browser little room for names: the steps are smaller. */
 @media (width < 1200px) {
   .browser .sounds .list > li.day.fold.tree.group { padding-left: calc(5px + var(--depth) * 8px); }
