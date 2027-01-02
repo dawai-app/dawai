@@ -778,7 +778,7 @@ test("“Save as” says where you are now and what couldn't come along, and sto
   assert.deepEqual([asked().at(-1), said.at(-1)!.text, said.at(-1)!.stays], [{ is: "save_as", name: "Dusk" }, `You’re in “Dusk” now. “${name}” is as it was.`, undefined]);
   pretend.leftOut = ["rain.wav", "Snare", "Kick"];
   await act.saveAs!("Dawn", { save_in: 1 });
-  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.stays], ["Saved as “Dawn”. These recordings couldn’t be brought along: rain.wav, Snare and Kick.", true]);
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.stays], ["Saved as “Dawn”. Couldn’t be brought along: rain.wav, Snare and Kick.", true]);
   assert.deepEqual(await act.saveAs!("Night bus"), { wrong: "There’s already a song called “Night bus”.", field: true });
   pretend.copying = 0.2;
   const going = act.saveAs!("Later"), told = said.length;

@@ -622,7 +622,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
             if (o.is === "refused") return { wrong: reason(o.why), ...(o.why.field === "name" && { field: true }) };
             if (o.is !== "done") return { wrong: "The connection to dawai broke, so that may not have happened." };
             const left = o.left_out;
-            say({ id: "save as", ...(left?.length ? { stays: true, text: `Saved as “${name.trim()}”. These recordings couldn’t be brought along: ${left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0]}.` } : { text: `You’re in “${name.trim()}” now.${was === undefined ? "" : ` “${was}” is as it was.`}` }) });
+            say({ id: "save as", ...(left?.length ? { stays: true, text: `Saved as “${name.trim()}”. Couldn’t be brought along: ${left.length > 1 ? `${left.slice(0, -1).join(", ")} and ${left.at(-1)}` : left[0]}.` } : { text: `You’re in “${name.trim()}” now.${was === undefined ? "" : ` “${was}” is as it was.`}` }) });
           });
         },
         stopSaveAs: () => void ask("stop_save_as", {}),

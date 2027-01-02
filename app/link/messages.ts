@@ -276,7 +276,7 @@ export interface Asks {
   /** "Save as": the person goes on in a new song with everything brought along, and this one stays as it was. The music plays
    *  on, and there's no new `hello`: the new name comes as a change, `song_number`, and `song_in` if the folder is another. `at` and what's
    *  refused are as for `new_song`. While recordings are copied, `saving_as` says how far they are. The answer comes at the end,
-   *  and `left_out` names the recordings that couldn't come along. Only for a dawai that has
+   *  and `left_out` names the recordings and versions that couldn't come along. Only for a dawai that has
    *  `save_as` in `takes`, as the next. */
   save_as: { name: string; at?: InFolder };
   /** Stops a `save_as` that's still copying, and leaves nothing of the new song. Its `save_as` is then refused. */

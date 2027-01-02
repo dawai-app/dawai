@@ -308,7 +308,7 @@ test("while recordings are copied the form has a bar, shutting the panel doesn�
   await name(page).click();
   await shut(page);
   await pretend(page, (p) => p.savedAs());
-  await says(page, `Saved as “${was} 2”. These recordings couldn’t be brought along: rain.wav.`);
+  await says(page, `Saved as “${was} 2”. Couldn’t be brought along: rain.wav.`);
   await page.waitForFunction((now) => document.title === now, `${was} 2`);
   assert.deepEqual((await saved(page)).map((s) => (s === "stop" ? s : s[0])), [`${was} 2`, "stop", `${was} 2`]);
   assert.deepEqual(faults, []);
