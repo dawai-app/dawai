@@ -124,6 +124,7 @@ mod tests {
     use crate::folder;
     use crate::known::News;
     use crate::library::tests::Place;
+    use crate::shelf::{Ready, There};
     use song::saving::{self, BesideLine, Did, Ending, Found, NewVersion};
     use song::{By, Id, Song, Step, Who};
     use std::collections::BTreeSet;
@@ -172,45 +173,94 @@ mod tests {
         open.saver.close(&open.song).unwrap();
     }
 
-    /// The open song is in the Bin, and a closed one gets the name it had. Each keeps its own number, also once the open one is out again.
+    /// The open song is in the Bin, and a closed one gets its old place. If dawai hears of that, each keeps its own number, also once the
+    /// open one is out again, and after a restart both are found.
     #[test]
     fn another_song_that_took_its_place_stays_there_when_its_out_of_the_bin() {
-        for comes_out in [true, false] {
-            let place = Place::new();
-            let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
-            let [rain, snow, hail] = ["Rain", "Snow", "Hail"].map(at);
-            let makes = |at: &Path| saving::make_from(at, Song::new(translator::nodes())).unwrap();
-            let (open, other) = (makes(&rain), makes(&snow));
-            other.saver.close(&other.song).unwrap();
-            let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
-            let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
-            shelf.keeps_up(Arc::default());
-            let known = shelf.known();
-            assert_eq!(known.numbers([rain.clone(), snow.clone()]), [1, 2]);
-            let is_gone = |number| known.song(number).unwrap().1.is_gone;
+        let place = Place::new();
+        let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+        let [rain, snow, hail] = ["Rain", "Snow", "Hail"].map(at);
+        let makes = |at: &Path| saving::make_from(at, Song::new(translator::nodes())).unwrap();
+        let (open, other) = (makes(&rain), makes(&snow));
+        other.saver.close(&other.song).unwrap();
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        shelf.keeps_up(Arc::default());
+        let known = shelf.known();
+        assert_eq!(known.numbers([rain.clone(), snow.clone()]), [1, 2]);
+        let is_gone = |number| known.song(number).unwrap().1.is_gone;
 
-            let bin = place.sounds().join(".Trash");
-            fs::create_dir(&bin).unwrap();
-            fs::rename(&rain, bin.join("Rain")).unwrap();
-            open.samples.add(&b"a take"[..], Ending::Flac).unwrap_err();
-            shelf.there("Rain", None).renames(2, "Rain").unwrap_err();
-            fs::rename(&snow, &rain).unwrap();
-            known.moved(&snow, &rain);
-            assert!(!is_gone(1) && !is_gone(2));
-            assert_eq!(known.numbers([rain.clone()]), [2]);
+        let bin = place.sounds().join(".Trash");
+        fs::create_dir(&bin).unwrap();
+        fs::rename(&rain, bin.join("Rain")).unwrap();
+        open.samples.add(&b"a take"[..], Ending::Flac).unwrap_err();
+        fs::rename(&snow, &rain).unwrap();
+        known.moved(&snow, &rain);
+        assert!(!is_gone(1) && !is_gone(2));
+        assert_eq!(known.numbers([rain.clone()]), [2]);
 
-            if comes_out {
-                fs::rename(bin.join("Rain"), &hail).unwrap();
-                open.samples.add(&b"a take"[..], Ending::Flac).unwrap();
-                assert_eq!(known.numbers([hail.clone(), rain.clone()]), [1, 2]);
-            }
-            open.saver.close(&open.song).unwrap();
-            let now = open.place.at();
-            known.closed(0, Some(&now));
-            assert_eq!((is_gone(1), is_gone(2)), (!comes_out, false));
-            assert_eq!(known.at(1), rain);
-            assert_eq!(known.at(0), if comes_out { hail } else { rain });
-        }
+        fs::rename(bin.join("Rain"), &hail).unwrap();
+        open.samples.add(&b"a take"[..], Ending::Flac).unwrap();
+        assert!(!is_gone(1) && !is_gone(2));
+        assert_eq!(known.numbers([hail.clone(), rain.clone()]), [1, 2]);
+
+        // Each number opens its own song.
+        let opens = |there: There, number| {
+            let other = there.opens_number(number, None);
+            let other = other.unwrap_or_else(|_| panic!("{number} opens"));
+            *other.song.downcast::<Ready>().expect("a song")
+        };
+        let second = opens(shelf.there("Hail", None), 2);
+        assert_eq!(second.opened.place.at(), rain);
+        let after = shelf.opens(second.opened.place.clone(), None, "Hail", 1);
+        open.saver.close(&open.song).unwrap();
+        assert!(after(true).followed.is_ok());
+        let first = opens(shelf.there("Rain", None), 1);
+        assert_eq!(first.opened.place.at(), hail);
+
+        let list = |known: &Known, open| {
+            let all = known.recent(open, "Rain").0.into_iter();
+            all.map(|one| (one.number, one.name)).collect::<Vec<_>>()
+        };
+        let named = |number: u64, name: &str| (number, name.to_string());
+        assert_eq!(list(&known, 1), [named(2, "Rain"), named(1, "Hail")]);
+        // By their places in the list after a restart.
+        let again = Known::kept(Some(place.sounds()), &own);
+        assert_eq!(list(&again, 0), [named(1, "Rain"), named(2, "Hail")]);
+        assert_eq!((again.at(0), again.at(1)), (rain, hail));
+    }
+
+    /// The same, but dawai doesn't hear of the other one before that's opened or gets another name.
+    #[test]
+    fn what_somebody_put_in_its_old_place_isnt_taken_for_the_open_song() {
+        let place = Place::new();
+        let at = |name: &str| place.sounds().join(format!("{name}.{ENDS}"));
+        let [rain, snow, hail] = ["Rain", "Snow", "Hail"].map(at);
+        let makes = |at: &Path| saving::make_from(at, Song::new(translator::nodes())).unwrap();
+        let open = makes(&rain);
+        let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
+        let mut shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+        shelf.keeps_up(Arc::default());
+        let known = shelf.known();
+        let bin = place.sounds().join(".Trash");
+        fs::create_dir(&bin).unwrap();
+        fs::rename(&rain, bin.join("Rain")).unwrap();
+
+        // Its folder gets its name as it's opened.
+        let other = makes(&rain);
+        known.moved(&rain, &snow);
+        assert!(known.place(0).is_some() && known.at(0) == rain);
+
+        let after = shelf.opens(other.place.clone(), None, "Rain", 1);
+        assert_eq!(shelf.open(), 1);
+        open.saver.close(&open.song).unwrap();
+        assert!(after(true).followed.is_ok());
+        assert!(known.place(1).is_some() && known.place(0).is_none());
+        assert!(known.song(1).unwrap().1.is_gone && !known.song(2).unwrap().1.is_gone);
+        shelf.keeps_up(Arc::default());
+        fs::rename(&rain, &hail).unwrap();
+        other.samples.add(&b"a take"[..], Ending::Flac).unwrap();
+        assert_eq!(known.numbers([hail]), [2]);
     }
 
     /// Somebody can move it between any two things that are done there. None of them fails or takes its files for gone, and

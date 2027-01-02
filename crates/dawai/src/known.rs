@@ -103,6 +103,11 @@ pub(crate) enum KeepsIn {
 }
 
 impl One {
+    /// Not any more once it's being closed.
+    fn is_open(&self) -> bool {
+        matches!(self.at, At::Open(_)) && self.closing_as.is_none()
+    }
+
     pub fn at(&self) -> PathBuf {
         match &self.at {
             At::Closed(at) => at.clone(),
@@ -336,11 +341,17 @@ impl Known {
     /// written before [`save`](Self::save).
     pub(crate) fn opens(&self, at: impl Into<At>, instead: Option<usize>) -> usize {
         let at = at.into();
-        let mut all = self.all();
-        let place = all.has(match &at {
+        let here = match &at {
             At::Closed(at) => at.clone(),
             At::Open(place) => place.at(),
-        });
+        };
+        let mut all = self.all();
+        // The song before is open until this one is, so it's in the Bin or so, and not here any more.
+        let was_here = all.places.get(&here);
+        if was_here.is_some_and(|one| matches!(all.songs[*one].at, At::Open(_))) {
+            all.places.remove(&here);
+        }
+        let place = all.has(here);
         all.songs[place].at = at;
         all.songs[place].was_open = true;
         all.newest
@@ -478,9 +489,11 @@ impl All {
         place
     }
 
-    /// The song that was at `from` is found at `to` from now on. Gives its place.
+    /// The closed song that was at `from` is found at `to` from now on. Gives its place. If that's the open one's as far as is known, it
+    /// was another song that somebody had put there: nobody knows that one yet.
     fn moves(&mut self, from: &Path, to: &Path) -> Option<usize> {
         let goes = self.places.get(from).copied();
+        let goes = goes.filter(|place| !self.songs[*place].is_open());
         match goes {
             Some(place) => self.goes(place, from, to),
             None => {
