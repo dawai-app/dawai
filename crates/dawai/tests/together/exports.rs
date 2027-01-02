@@ -466,7 +466,10 @@ fn a_person_exports_into_a_folder_they_picked_and_nobody_hears_where_it_is() {
         said.ends_with(" It's in a folder the person chose."),
         "{said}"
     );
-    assert!(!list.contains("Bounces"), "{list}");
+    // That folder is under Folders too, where an agent hears its name. But not that the file is in there, nor where it is.
+    let others = list.replace("\"Bounces\" isn't read yet", "");
+    assert!(!others.contains("Bounces"), "{list}");
+    assert!(!list.contains(&at), "{list}");
     // An agent's goes where it always did, and takes no number from the person's.
     let theirs = fern.does("project", exports("Hook"));
     assert!(theirs.contains("songs/Exports/Hook.wav"), "{theirs}");

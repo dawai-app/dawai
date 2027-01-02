@@ -137,7 +137,8 @@ fn an_agent_finds_opens_and_makes_songs_in_folders() {
     for gone in ["Hail", "Storm"] {
         fs::remove_dir_all(place.at(&format!("Kicks/Old/{gone}.dawai"))).unwrap();
     }
-    fern.refused(goes("new", "Old/Mist"));
+    let said = fern.refused(goes("new", "Old/Mist"));
+    assert!(said.contains("There's no song in \"Old\" any more"), "{said}");
     assert!(names(place.at("Kicks/Old")).is_empty());
     assert_eq!(fs::read(place.at("Kicks/1.wav")).unwrap(), b"mine");
 }
