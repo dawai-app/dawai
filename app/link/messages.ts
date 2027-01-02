@@ -166,7 +166,8 @@ export interface Asks {
   /** It begins at the play marker, and clips that are launched begin at their top with it. If the song would stop right there,
    *  because the marker is at its end or after it, it begins at its start. Bars that go round there or a launched clip keep it
    *  going. `going_on`: from where it stands instead, and launched clips where they were. If it would stop right there again, it
-   *  begins at the play marker. While the song plays, neither does anything. */
+   *  begins at the play marker. While the song plays, neither does anything. Right after dawai has opened, this and a `launch` are
+   *  answered only once the sound device is open, or after 3 seconds. A `pause` meanwhile takes them back. */
   play: { going_on?: true };
   /** The play marker goes here, in quarter notes. It never moves the playhead or the music, also while the song stands still: for
    *  that, `jump` too. It's no edit. A `loop` with bars moves it by itself. */

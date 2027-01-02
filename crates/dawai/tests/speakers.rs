@@ -1103,13 +1103,150 @@ fn only_a_device_that_cant_play_sends_the_person_to_the_macs_sound() {
     let refuses = Pretend::with(1, RATE);
     refuses.world().refuses = Some("It's in use");
     for device in [refuses, Pretend::default()] {
-        let mut open = OpenSong::new(test_song(1).unwrap(), speakers(&device, LOUD));
+        let (song, clip) = with_a_clip_to_launch();
+        let mut open = OpenSong::new(song, speakers(&device, LOUD));
+        let launch = open.performs("launch", vec![Act::Launch { clip }], None, by());
+        let no = launch.unwrap_err().to_string();
+        assert!(no.contains("Look at the Mac's sound"), "{no}");
         let no = plays(&mut open).unwrap_err();
         assert!(
             no.contains("Ask the person to look at the Mac's sound"),
             "{no}"
         );
     }
+}
+
+/// dawai with a window, a clip to launch, and a device that opens once the sender is dropped.
+struct OpensSlowly {
+    device: Pretend,
+    opens: std::sync::mpsc::Sender<()>,
+    owner: Owner,
+    window: window::Window,
+    clip: Id,
+}
+
+fn opens_slowly(waits: Duration) -> OpensSlowly {
+    let (song, clip) = with_a_clip_to_launch();
+    let device = Pretend::with(1, RATE);
+    let (opens, hangs) = std::sync::mpsc::channel();
+    device.world().hangs = Some(hangs);
+    let slow = Speakers::open_within(device.clone(), LOUD, None, Duration::ZERO).unwrap();
+    let make = move || OpenSong::new(song, Moves::Speakers(slow));
+    let windows = dawai::windows("run".into(), &dawai::You::nobody());
+    let windows = windows.waits_for_the_device(waits);
+    let owner = Owner::start(windows, make).unwrap();
+    let (window, _) = window_to(&owner);
+    OpensSlowly {
+        device,
+        opens,
+        owner,
+        window,
+        clip,
+    }
+}
+
+/// Longer than any test takes, so only the device ends the wait.
+const WAITS: Duration = Duration::from_secs(600);
+
+/// The answer to this among what a window heard, if it has come.
+fn answer_to(ask: u64, heard: &[serde_json::Value]) -> Option<&serde_json::Value> {
+    heard.iter().find(|one| one["ask"] == ask)
+}
+
+#[test]
+fn a_persons_play_and_launch_wait_for_a_device_thats_still_being_opened() {
+    for is_launch in [false, true] {
+        let mut it = opens_slowly(WAITS);
+        let asked = it.window.asks(match is_launch {
+            true => json!({"is": "launch", "clip": it.clip.to_string()}),
+            false => json!({"is": "play"}),
+        });
+        // The song's thread does what others ask meanwhile.
+        let other = it.window.asks(json!({"is": "find", "for": "filter"}));
+        let heard = it.window.until(other);
+        assert_eq!(answer_to(asked, &heard), None, "it waits");
+        let is_playing = |open: &mut OpenSong| open.stage().is_playing();
+        assert_eq!(it.owner.ask(is_playing), Ok(false));
+
+        drop(it.opens);
+        let answer = it.window.until(asked).pop().unwrap();
+        assert_ne!(answer["is"], "refused", "{answer}");
+        let now = it.owner.ask(|open| open.sounding()).unwrap();
+        assert!(now.is_playing && now.is_heard, "{now:?}");
+        assert_eq!(now.clips.contains(&it.clip), is_launch);
+        assert!(!silent(&ask(&it.device, 20_000)));
+    }
+}
+
+/// Each asked while it waits, then the device opens. `plays`: whether there's music then.
+#[test]
+fn what_a_person_asks_for_last_counts_while_the_device_is_opened() {
+    let play = |_| json!({"is": "play"});
+    let pause = |_| json!({"is": "pause"});
+    let launch = |clip: Id| json!({"is": "launch", "clip": clip.to_string()});
+    let stop = |_| json!({"is": "stop", "all": true});
+    let jump = |_| json!({"is": "jump", "at": 4});
+    let all: [(&[&dyn Fn(Id) -> serde_json::Value], bool); 5] = [
+        (&[&play, &pause], false),
+        (&[&launch, &pause], false),
+        (&[&launch, &stop], false),
+        (&[&play, &pause, &play], true),
+        (&[&play, &jump], true),
+    ];
+    for (asks, plays) in all {
+        let mut it = opens_slowly(WAITS);
+        let asks: Vec<_> = asks.iter().map(|one| one(it.clip)).collect();
+        let has_jumped = asks.iter().any(|one| one["is"] == "jump");
+        let last = asks.len() as u64;
+        for one in asks.clone() {
+            it.window.asks(one);
+        }
+        let other = it.window.asks(json!({"is": "find", "for": "filter"}));
+        let mut heard = it.window.until(other);
+        drop(it.opens);
+        until("it's open", || {
+            let opens = |open: &mut OpenSong| tools::Dawai::still_opens(open).is_some();
+            !it.owner.ask(opens).unwrap()
+        });
+        // What waited has begun before this is answered.
+        let other = it.window.asks(json!({"is": "find", "for": "filter"}));
+        heard.extend(it.window.until(other));
+        for ask in 1..=last {
+            let answer = answer_to(ask, &heard).expect("each is answered");
+            assert_ne!(answer["is"], "refused", "{asks:?}: {answer}");
+        }
+        let now = it.owner.ask(|open| open.sounding()).unwrap();
+        assert_eq!(now.is_playing, plays, "{asks:?}");
+        if has_jumped {
+            assert!(now.at >= Ticks::from_quarters(4.0), "{now:?}");
+        }
+    }
+}
+
+#[test]
+fn a_device_that_takes_too_long_only_has_the_person_try_again() {
+    let mut it = opens_slowly(Duration::ZERO);
+    for what in [
+        json!({"is": "play"}),
+        json!({"is": "launch", "clip": it.clip.to_string()}),
+    ] {
+        let asked = it.window.asks(what);
+        let answer = it.window.until(asked).pop().unwrap();
+        assert_eq!(answer["is"], "refused", "{answer}");
+        let says = answer.to_string();
+        assert!(says.contains("still being opened"), "{says}");
+        assert!(says.contains("Try again in a moment"), "{says}");
+        assert!(!says.contains("Mac's sound"), "{says}");
+    }
+    // Nothing of it is left for when it opens.
+    drop(it.opens);
+    until("it's open", || {
+        let opens = |open: &mut OpenSong| tools::Dawai::still_opens(open).is_some();
+        !it.owner.ask(opens).unwrap()
+    });
+    does(&mut it.window, json!({"is": "find", "for": "filter"}));
+    let now = it.owner.ask(|open| open.sounding()).unwrap();
+    assert!(!now.is_playing && now.clips.is_empty(), "{now:?}");
 }
 
 /// Nothing looks at the song any more, but what plays goes on until dawai stops.

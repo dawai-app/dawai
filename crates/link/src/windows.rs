@@ -41,6 +41,8 @@ const DISK: Duration = Duration::from_secs(1);
 const GONE: usize = 20;
 /// How long a person waits at most, from the press, until a new sound and the one it replaces are measured.
 const MEASURES: Duration = Duration::from_secs(2);
+/// How long a person's Play waits at most for a sound device that's still being opened. An agent's waits as long.
+const OPENS: Duration = Duration::from_secs(3);
 
 const UNKEPT: &str = "this song isn't kept in a folder, so it's gone when dawai stops";
 const SLOW: &str =
@@ -324,6 +326,19 @@ pub struct Windows {
     naming: Weak<()>,
     /// How long a window waits for either.
     waits: Duration,
+    /// What's to start the music once the sound device is open, in the order it was asked for.
+    starts: Vec<Starts>,
+    /// How long that waits at most.
+    opens: Duration,
+}
+
+/// A Play or a launch that waits for the sound device.
+struct Starts {
+    window: String,
+    number: u64,
+    /// Without its number, so the same press twice is the same.
+    ask: Map<String, Json>,
+    since: Instant,
 }
 
 struct Window {
@@ -409,6 +424,8 @@ enum Said {
     },
     /// The two sounds are being measured first: see [`Uses`].
     Uses,
+    /// The sound device is still being opened: see [`Starts`].
+    Starts,
     /// Any of these was answered after later requests. So a window that comes back can't say with one number whether it has had this,
     /// and gets it again. The second time it means nothing to it.
     Late(Answer),
@@ -432,7 +449,11 @@ impl Given {
     fn waits(&self) -> bool {
         matches!(
             self.answer,
-            Said::Waits { .. } | Said::Songs { .. } | Said::Reads { .. } | Said::Uses
+            Said::Waits { .. }
+                | Said::Songs { .. }
+                | Said::Reads { .. }
+                | Said::Uses
+                | Said::Starts
         )
     }
 
@@ -441,7 +462,11 @@ impl Given {
         match &self.answer {
             Said::Now(answer) => Some(answer).filter(|_| self.ask >= first),
             Said::Late(answer) => Some(answer),
-            Said::Waits { .. } | Said::Songs { .. } | Said::Reads { .. } | Said::Uses => None,
+            Said::Waits { .. }
+            | Said::Songs { .. }
+            | Said::Reads { .. }
+            | Said::Uses
+            | Said::Starts => None,
         }
     }
 }
@@ -505,6 +530,8 @@ impl Windows {
             making_a_key: Weak::new(),
             naming: Weak::new(),
             waits: songs::MOST,
+            starts: vec![],
+            opens: OPENS,
         }
     }
 
@@ -512,6 +539,11 @@ impl Windows {
     /// asked about other songs.
     pub fn waits_for_songs(self, waits: Duration) -> Windows {
         Windows { waits, ..self }
+    }
+
+    /// The same for how long a Play waits for a sound device that's still being opened.
+    pub fn waits_for_the_device(self, opens: Duration) -> Windows {
+        Windows { opens, ..self }
     }
 
     /// New for each song that's open. Whoever comes back with an older one is told everything afresh.
@@ -539,6 +571,7 @@ impl Windows {
             // A name is never given to two windows.
             names: self.names,
             waits: self.waits,
+            opens: self.opens,
             nodes: self.nodes.clone(),
             ..Windows::new(self.started.clone(), self.you.clone(), vec![])
         };
@@ -1210,7 +1243,7 @@ impl Windows {
         }
     }
 
-    fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
+    fn asked(&mut self, window: usize, mut ask: Map<String, Json>, dawai: &mut impl Dawai) {
         // Three things have no number, because nothing comes of them that a window would want to know.
         match ask.get("is").and_then(Json::as_str) {
             Some("chosen") => {
@@ -1267,6 +1300,8 @@ impl Windows {
         // Whatever changes the song comes after what this window asked before.
         let changes = ["edit", "undo", "cancel", "keep"];
         let is = ask.get("is").and_then(Json::as_str).unwrap_or_default();
+        let is = is.to_string();
+        let is = is.as_str();
         if changes.contains(&is)
             && let Some(uses) = self.windows[window].uses.take()
         {
@@ -1286,6 +1321,33 @@ impl Windows {
                 is_second: false,
             });
             self.keep(window, number, Said::Uses);
+            return self.tell(dawai, None);
+        }
+        match is {
+            // No music begins after that because of something asked before. A track's stop leaves their Play.
+            "pause" => self.starts_nothing(|_| true, dawai),
+            "stop" => self.starts_nothing(|one| one.ask["is"] == "launch", dawai),
+            // What waited was asked first, and the device can be open by now.
+            _ => {
+                self.starts_what_waited(dawai);
+            }
+        }
+        if is == "jump" {
+            // Play would go to the marker, and they went elsewhere since.
+            for one in self.starts.iter_mut().filter(|one| one.ask["is"] == "play") {
+                one.ask.insert("going_on".into(), true.into());
+            }
+        }
+        if matches!(is, "play" | "launch") && dawai.still_opens() {
+            ask.remove("ask");
+            self.starts_nothing(|one| one.ask == ask, dawai);
+            self.starts.push(Starts {
+                window: self.windows[window].name.clone(),
+                number,
+                ask,
+                since: Instant::now(),
+            });
+            self.keep(window, number, Said::Starts);
             return self.tell(dawai, None);
         }
         let answer = match OfSongs::read(&ask) {
@@ -1627,6 +1689,41 @@ impl Windows {
             did = true;
         }
         did
+    }
+
+    /// Does every Play and launch that waited for the sound device, if that's open by now, can't be opened, or has taken too long:
+    /// then they're refused. Gives whether there was one. It never waits, so call it again while
+    /// [`wait_for_the_disk`](Self::wait_for_the_disk) says so.
+    pub fn starts_what_waited(&mut self, dawai: &mut impl Dawai) -> bool {
+        self.is_about(dawai);
+        let Some(first) = self.starts.first() else {
+            return false;
+        };
+        if dawai.still_opens() && first.since.elapsed() < self.opens {
+            return false;
+        }
+        for one in std::mem::take(&mut self.starts) {
+            if let Some(window) = self.windows.iter().position(|w| w.name == one.window) {
+                let fits = HowItFits::Reckoned;
+                let answer = self.carry_out(window, one.number, one.ask, fits, dawai);
+                self.answers_late(window, one.number, answer, dawai);
+            }
+        }
+        true
+    }
+
+    /// These don't wait any more and start nothing, because the person asked for something else since. So there's nothing to say
+    /// about them.
+    fn starts_nothing(&mut self, which: impl Fn(&Starts) -> bool, dawai: &impl Dawai) {
+        let all = std::mem::take(&mut self.starts);
+        let (gone, stay) = all.into_iter().partition::<Vec<_>, _>(which);
+        self.starts = stay;
+        for one in gone {
+            if let Some(window) = self.windows.iter().position(|w| w.name == one.window) {
+                let answer = Answer::done(one.number, None, &MadeUp::new());
+                self.answers_late(window, one.number, answer, dawai);
+            }
+        }
     }
 
     fn does_use(&mut self, window: usize, uses: Uses, fits: HowItFits, dawai: &mut impl Dawai) {
