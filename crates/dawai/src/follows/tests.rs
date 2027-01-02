@@ -279,3 +279,93 @@ fn a_new_first_song_has_nothing_to_settle() {
         assert_eq!(found.opened.song.since(0).count(), 0);
     }
 }
+
+/// What the small file says, the song's own name, its folder's and the new one, and then what it's called if dawai stops before the
+/// folder has that.
+#[test]
+fn a_closed_song_that_gets_another_name_has_one_name_wherever_it_stops() {
+    for (was, own, folder, new, before) in [
+        (Some("Rain"), "Rain", "Rain", "Snow", "Rain"),
+        // Renamed in Finder since, also from the name that it gets back now.
+        (Some("Rain"), "Rain", "Hail", "Snow", "Hail"),
+        (Some("Rain"), "Rain", "Hail", "Rain", "Rain"),
+        // Renamed in dawai, which was killed then.
+        (Some("Rain"), "Hail", "Rain", "Snow", "Hail"),
+        (Some("Rain"), "Rain", "Rain", "rain", "Rain"),
+        // From before there was such a file.
+        (None, "Rain", "Rain", "Snow", "Rain"),
+        (None, "Rain", "Rain", "rain", "Rain"),
+    ] {
+        for stops_at in ["before", "after", "nowhere"] {
+            let case = format!("{was:?} {own} {folder} {new} {stops_at}");
+            let place = Place::new();
+            let (at, to) = (place.song(folder), place.song(new));
+            let first = place.song(was.unwrap_or(folder));
+            makes(&first, own);
+            if was.is_none() {
+                is_from_before_this(&first);
+            }
+            if first != at {
+                fs::rename(&first, &at).unwrap();
+            }
+            let goes = || {
+                saving::rename_folder(&at, &to, |at, to| {
+                    assert!(stops_at != "before", "it stops here, for a test");
+                    mac::rename_onto_nothing(at, to)?;
+                    assert!(stops_at != "after", "it stops here, for a test");
+                    Ok(())
+                })
+            };
+            let went = catch_unwind(AssertUnwindSafe(goes));
+            assert_eq!(went.is_err(), stops_at != "nowhere", "{case}");
+
+            let (mut at, left) = match stops_at {
+                "before" => (at, before),
+                _ => (to, new),
+            };
+            // The second time nothing is left to do.
+            for _ in 0..2 {
+                let (opened, now) = place.opens(&at);
+                assert_eq!(own_name(&opened), left, "{case}");
+                assert_eq!(now, place.song(left), "{case}");
+                assert_eq!(opened.agreed.name(), Some(left), "{case}");
+                assert_eq!(opened.notes, [], "{case}");
+                at = now;
+            }
+            assert_eq!(place.all(), [format!("{left}.dawai")], "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_song_that_cant_get_another_name_stays_as_it_was() {
+    for what in ["is open", "has no room", "is taken"] {
+        let place = Place::new();
+        let (rain, snow) = (place.song("Rain"), place.song("Snow"));
+        makes(&rain, "Rain");
+        let keeps = (what == "is open").then(|| place.opens(&rain));
+        let in_the_way = rain.join("name.json.new");
+        if what == "has no room" {
+            is_from_before_this(&rain);
+            fs::create_dir(&in_the_way).unwrap();
+        }
+        if what == "is taken" {
+            fs::create_dir(&snow).unwrap();
+        }
+        let now = || (place.all(), fs::read_dir(&rain).unwrap().count());
+        let before = now();
+        let mut is_tried = false;
+        let went = saving::rename_folder(&rain, &snow, |at, to| {
+            is_tried = true;
+            mac::rename_onto_nothing(at, to)
+        });
+        let kind = went.unwrap_err().kind();
+        assert_eq!(kind == ErrorKind::ResourceBusy, what == "is open");
+        assert_eq!(kind == ErrorKind::AlreadyExists, what == "is taken");
+        assert_eq!(is_tried, what == "is taken");
+        assert_eq!(now(), before);
+        drop(keeps);
+        let _ = fs::remove_dir(&in_the_way);
+        assert_eq!(own_name(&place.opens(&rain).0), "Rain");
+    }
+}

@@ -40,6 +40,8 @@ export function entriesOf(folders: Pick<FoldersHere, "list" | "tree">, inside: r
     };
     for (let at = 0; at < node.all; at++) {
       const r = node.rows[at];
+      // This window doesn't ask for songs yet, so none comes (#2253).
+      if (r && "song" in r) { gap(at); continue; }
       const id = r && ("inner" in r ? `inner-${r.inner}` : `sound-file-${r.sound}`);
       if (!r || had.has(id!)) { from ??= at; continue; }
       gap(at);
