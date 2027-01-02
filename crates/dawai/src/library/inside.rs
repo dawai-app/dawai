@@ -92,6 +92,15 @@ pub struct Inside<'a> {
     at: PathBuf,
 }
 
+impl Inside<'_> {
+    /// Whether the song is where it was, after it was read. If it went meanwhile, such as into the Bin, what was read isn't all of it,
+    /// and it would seem to be damaged.
+    pub fn is_still_here(&self) -> Result<(), Why> {
+        let found = self.here.finds_song(&self.at);
+        found.map(drop).map_err(|fault| self.here.not_inside(fault))
+    }
+}
+
 impl<'a> Looks for Inside<'a> {
     type No = Why;
     type File = Reads<'a>;

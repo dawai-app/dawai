@@ -7,12 +7,19 @@ use crate::known::{Known, News};
 use crate::library::{self, order};
 use crate::owner::{Back, Owner};
 use crate::picked::ForSongs;
-use link::{Browses, FoundSong, FoundSongs, NotRenamed, ROWS};
+use crate::shelf::There;
+use link::{Browses, FoundSong, FoundSongs, NotDone, ROWS};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::sync::Arc;
 use std::thread;
+use std::time::{Duration, Instant};
 use tools::{FolderIs, No};
+
+/// Finder mustn't come up long after somebody asked, such as once a slow disk answers.
+const SHOWS_WITHIN: Duration = Duration::from_secs(10);
+
+type Then = Box<dyn FnOnce(Result<(), NotDone>) + Send>;
 
 pub(super) struct OfSongs {
     pub(super) known: Arc<Known>,
@@ -119,8 +126,8 @@ impl Browser {
 
     /// Only a folder that was read already is read again.
     fn hears_of_a_song(&self, news: &News) {
-        let (at, is_new) = match news {
-            News::Made(at) => (Some(at), true),
+        let (at, is_read_again) = match news {
+            News::Made(at) | News::Binned(at) => (Some(at), true),
             // It can have been found under the old name after it had got the new one.
             News::Moved(at) => {
                 let mut songs = self.songs.get().into_iter();
@@ -140,7 +147,7 @@ impl Browser {
             };
             if read.going.is_some() {
                 read.again = true;
-            } else if is_new && read.found.is_some() {
+            } else if is_read_again && read.found.is_some() {
                 self.begins(all, number);
             }
         }
@@ -191,14 +198,43 @@ impl Browser {
         went
     }
 
-    pub(super) fn gives_name(
+    pub(super) fn gives_name(&self, song: u64, name: String, then: Then) {
+        const OPEN: &str = "Use “Rename…” under its name";
+        self.does("renames a song", OPEN, then, move |there| {
+            there.renames(song, &name)
+        });
+    }
+
+    pub(super) fn puts_in_the_bin(&self, song: u64, then: Then) {
+        self.does(
+            "bins a song",
+            "Open another one first",
+            then,
+            move |there| there.bins(song, mac::move_to_bin),
+        );
+    }
+
+    pub(super) fn shows_in_finder(&self, song: u64, then: Then) {
+        let asked = Instant::now();
+        // It's never refused for being the open one.
+        self.does("shows a song", "Try again", then, move |there| {
+            there.shows(song, |at| match asked.elapsed() < SHOWS_WITHIN {
+                true => mac::show_in_finder(at),
+                false => Err("the disk took too long".into()),
+            })
+        });
+    }
+
+    /// Does something with a song on a thread of its own. `open`: what a person can do if it's the one that's open.
+    fn does(
         &self,
-        song: u64,
-        name: String,
-        then: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>,
+        thread: &str,
+        open: &'static str,
+        then: Then,
+        does: impl FnOnce(There) -> Result<(), No> + Send + 'static,
     ) {
         let Some(songs) = self.songs.get() else {
-            return then(Err(NotRenamed {
+            return then(Err(NotDone {
                 wrong: "That song isn't in the list any more".into(),
                 fix: Some("Look again in its folder"),
                 why: Some("not_there"),
@@ -206,34 +242,33 @@ impl Browser {
             }));
         };
         let back = songs.back.clone();
-        let thread = thread::Builder::new().name("renames a song".into());
+        let thread = thread::Builder::new().name(thread.into());
         // Without a thread `then` is let go, and answers by itself.
         let _ = thread.spawn(move || {
             // So that nothing that's only online is fetched.
             let _ = mac::only_reads();
             let there = back.ask(|open| open.there(false)).and_then(|there| there);
             let went = match there {
-                Ok(there) => there.renames(song, &name),
+                Ok(there) => does(there),
                 Err(why) => Err(No::Cant(why.into())),
             };
-            then(went.map_err(|no| not_renamed(&no)));
+            then(went.map_err(|no| not_done(&no, open)));
         });
     }
 }
 
-fn not_renamed(no: &No) -> NotRenamed {
-    // That one is renamed by an edit.
+fn not_done(no: &No, open: &'static str) -> NotDone {
     if let No::IsOpen(name) = no {
-        return NotRenamed {
+        return NotDone {
             wrong: format!("“{name}” is the song that's open now"),
-            fix: Some("Use “Rename…” under its name"),
+            fix: Some(open),
             why: Some("open"),
             field: None,
         };
     }
     says_exactly(no);
     let is_about_the_name = no.is_about_the_name();
-    NotRenamed {
+    NotDone {
         wrong: no.for_a_person(),
         fix: None,
         why: (!is_about_the_name).then(|| in_a_word(no)),

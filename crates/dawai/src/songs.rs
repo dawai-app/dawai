@@ -81,6 +81,8 @@ pub(crate) enum Then {
     Open,
     /// The same, and it stays closed.
     Rename,
+    /// It goes in the Bin.
+    Bin,
     /// A person only looks at what's in it.
     Look,
 }
@@ -91,6 +93,7 @@ impl Then {
             Then::Start => "try again",
             Then::Open => "open it again",
             Then::Rename => "rename it again",
+            Then::Bin => "move it to the Bin again",
             Then::Look => "look again",
         }
     }

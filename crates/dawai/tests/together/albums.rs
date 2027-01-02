@@ -5,6 +5,7 @@ use super::window::Window;
 use super::{has, until};
 use serde_json::{Value, json};
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
@@ -224,4 +225,57 @@ fn a_song_that_cant_get_the_name_is_left_as_it_is_and_says_why() {
     assert_eq!(list.renames(2, "Mist")["why"], "not_there");
     assert!(!place.at("songs/Mist.dawai").exists());
     assert!(place.at("songs/Away.dawai/song.jsonl").is_file());
+}
+
+/// What goes in a real Bin, and what Finder really shows, was tried on one of GitHub's Macs: here it would be a person's own. So on a
+/// Mac only what's refused is asked for.
+#[test]
+fn a_song_that_cant_go_in_the_bin_stays_and_a_link_is_neither_binned_nor_shown() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let (mut window, _, _) = comes(&dawai, &place);
+    for name in ["Rain", "Snow", "Hail"] {
+        window = goes(window, new(name), &dawai, &place).0;
+    }
+    let mut list = Files::comes(&dawai, &place);
+    list.reads(OWN);
+    let all = ["1 First song", "4 Hail", "2 Rain", "3 Snow"];
+    assert_eq!(list.songs(OWN), all);
+    let other = Dawai::keeps(&place, "other", &["--song", "songs/Snow.dawai"]);
+    fs::rename(place.at("songs/Rain.dawai"), place.at("Rain.dawai")).unwrap();
+    symlink(place.at("Rain.dawai"), place.at("songs/Rain.dawai")).unwrap();
+
+    let first = || files(place.at("songs/First song.dawai"));
+    let before = (
+        first(),
+        names(place.at("songs")),
+        files(place.at("Rain.dawai")),
+    );
+    let at = place.at("").display().to_string();
+    let mut asks = vec![
+        ("bin_song", 4, "open"),
+        ("bin_song", 3, "in_use"),
+        ("bin_song", 2, "not_there"),
+        ("bin_song", 9, "not_there"),
+        ("show_song", 2, "not_there"),
+        ("show_song", 9, "not_there"),
+    ];
+    if !cfg!(target_os = "macos") {
+        // There's no Bin here, and no Finder.
+        asks.extend([("bin_song", 1, "failed"), ("show_song", 4, "failed")]);
+    }
+    for (is, song, why) in asks {
+        let no = list.asks(json!({"is": is, "song": song}));
+        let said = (no["is"].as_str(), no["why"].as_str());
+        assert_eq!(said, (Some("refused"), Some(why)), "{is} {song}: {no}");
+        assert!(!no.to_string().contains(&at), "{no}");
+    }
+    let after = (
+        first(),
+        names(place.at("songs")),
+        files(place.at("Rain.dawai")),
+    );
+    assert_eq!(after, before);
+    assert_eq!(list.songs(OWN), all);
+    drop(other);
 }

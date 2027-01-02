@@ -5,10 +5,14 @@ use crate::folder;
 use crate::library::Library;
 use crate::library::tests::{Place, until};
 use crate::picked::{Picked, SONGS_FOLDER};
+use crate::shelf::{ForAgents, Shelf};
 use link::{Browses, FolderIs, FoundRows, PickFor, WantsRows};
+use song::Song;
+use song::saving;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use tools::Songs;
 
 fn known(place: &Place, songs: Option<PathBuf>) -> Arc<Known> {
     let own = folder::open(&place.sounds().with_file_name("data")).unwrap();
@@ -103,6 +107,16 @@ fn songs_are_listed_by_their_names_alone_and_keep_their_numbers() {
     known.made(&at("Only/New.dawai"));
     until("the new one is there", || finds("").len() == 5);
     assert_eq!(rows(&browser, 1, None, 0).songs, top.songs);
+
+    // One in the Bin is gone at once, and soon it isn't counted any more.
+    let gone = at("Only/New.dawai");
+    fs::remove_dir_all(&gone).unwrap();
+    let number = known.numbers([gone.clone()])[0];
+    known.binned(number as usize - 1, &gone);
+    assert_eq!(finds("").len(), 4);
+    until("it isn't counted", || {
+        browser.folders().folders[0].has.unwrap().songs == 4
+    });
 }
 
 #[test]
@@ -190,4 +204,52 @@ fn a_folder_is_read_once_more_if_a_song_was_made_or_renamed_meanwhile() {
     known.made(Path::new("/top/Hail.dawai"));
     until("it's read again", || is_read(&browser, 1));
     assert_eq!(twice, 2 * (tries.disk.asked() - twice));
+}
+
+/// What was read of a folder stays listed until it's read again, and agents have their lists from that.
+#[test]
+fn an_agent_hears_no_more_of_a_binned_song_and_makes_none_in_dawais_own_folder() {
+    let place = Place::new();
+    let data = place.sounds().with_file_name("data");
+    let own = folder::open(&data).unwrap();
+    let [album, kept] = [place.sounds().join("Album"), data.join("Kept")];
+    let makes = |folder: &Path, name: &str| {
+        fs::create_dir_all(folder).unwrap();
+        let at = folder.join(format!("{name}.dawai"));
+        saving::make_from(&at, Song::new(translator::nodes())).unwrap()
+    };
+    for (folder, name) in [(&album, "Hail"), (&album, "Snow"), (&kept, "Fog")] {
+        let closed = makes(folder, name);
+        closed.saver.close(&closed.song).unwrap();
+    }
+    let open = makes(&place.sounds(), "Rain");
+    let shelf = Shelf::new(Some(place.sounds()), open.place.clone(), &own, 0);
+    let browser = Browser::new(Picked::holds(&[&album, &kept]), Library::start().unwrap());
+    browser.lists(shelf.known(), Back::to_nobody());
+    for folder in [1, 2] {
+        assert_eq!(reads(&browser, folder), FolderIs::Read);
+    }
+    let there = || shelf.there("Rain", None);
+    let agents = ForAgents::new(there(), Some(browser), "Fern");
+    let names = || {
+        let all = agents.all().unwrap().into_iter();
+        all.map(|one| one.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(), ["Album/Hail", "Album/Snow", "Kept/Fog", "Rain"]);
+
+    let snow = album.join("Snow.dawai");
+    let number = shelf.known().numbers([snow])[0];
+    let went = there().bins(number, |from| {
+        fs::rename(from, place.sounds().join("binned")).unwrap();
+        Ok(())
+    });
+    assert!(went.is_ok());
+    assert_eq!(names(), ["Album/Hail", "Kept/Fog", "Rain"]);
+
+    assert!(agents.makes("Album/Mist").is_ok());
+    let Err(No::Cant(no)) = agents.makes("Kept/Mist").map(drop) else {
+        panic!("it's made in dawai's own folder")
+    };
+    assert!(no.why.contains("where dawai keeps its own"), "{}", no.why);
+    assert!(!kept.join("Mist.dawai").exists());
 }
