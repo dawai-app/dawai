@@ -14,6 +14,8 @@ use time::Ticks;
 mod common;
 #[path = "stop_agents/opening.rs"]
 mod opening;
+#[path = "stop_agents/rests.rs"]
+mod rests;
 
 fn agent(who: &str, when: When) -> Ask {
     Ask::agent(by(who)).at(when)

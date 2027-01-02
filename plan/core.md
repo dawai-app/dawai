@@ -308,6 +308,17 @@ Each says who did it. If a player did, it also says who started that player, so 
 - Windows get the folder's name with the export, and never where it is. Agents only hear that it's in a folder the person chose, and theirs always go to `Exports`.
 - The number is good until dawai stops. Nothing of it is saved.
 
+## Another song and back
+
+**What was played in a song and not kept is still there when the song is opened again** ([#2368](https://github.com/dawai-app/dawai/issues/2368)), for the last three songs that were open and as long as dawai runs. So "Keep" can still put the last ten minutes into the song. Settings that are held over their automation, launched clips, solo, a moved tempo and where the song stood are as they were left. It's the same whoever opens the other song.
+
+- **Nothing that comes back moves by itself,** perhaps an hour later (`Stage::rests`). When the other song is opened, cues that wait are taken out, running players end and a ramp ends where it is. Recording is off and so are all hands. Edits that wait stay, and land by the usual rules. It comes back paused, and nothing rings.
+- **Each agent is told in its next reply,** about the song that's open then: its waiting cues won't happen, and its ramps and players have ended.
+- **The whole stage is put aside,** with the song's private tries (`aside.rs`). It's used again only if the song in the folder is the same: where its history starts, its newest change with all that's in it, and every record (`Song::goes_on_as`). Otherwise it opens as it's saved. So it does after somebody has renamed or changed it while it was closed.
+- **The song that comes back takes over the counts of the one that was just read,** or a number could be given out that was never [set aside on the disk](song-format.md).
+- **Recordings aren't kept.** They count as not loaded until they've been read again.
+- "Save as" puts nothing aside: what was played goes on in the copy.
+
 ## Private tries
 
 A try is a list of edits on top of the current song, not a copy. It belongs to whoever made it. When the song moves on, the try is worked out again on the new one, and any edit that no longer fits is reported. Applying it is one change, and one undo.

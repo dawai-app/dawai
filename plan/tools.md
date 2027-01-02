@@ -447,10 +447,10 @@ Takes `change` or `try`, and `when`. An agent can undo only its own.
 | `save rack` | `name`, the rack, such as `bass/growl` | A new saved rack, with the agent's name on it |
 
 - **The song that's opened is open for everyone,** and paused. Every window comes back to the new song by itself.
-- **Others being here doesn't keep an agent from it** ([#2366](https://github.com/dawai-app/dawai/issues/2366), the owner's decision). It may do so on its own judgement, also without the person having asked for it. Until [#2368](https://github.com/dawai-app/dawai/issues/2368) is built, its words say that `open` and `new` end what was only played and not kept. `copy` keeps it all. `anyway`, which once said so, is taken and does nothing.
+- **Others being here doesn't keep an agent from it** ([#2366](https://github.com/dawai-app/dawai/issues/2366), the owner's decision). It may do so on its own judgement, also without the person having asked for it. `anyway`, which once said so, is taken and does nothing.
 - **While the song plays, `open` and `new` are refused,** whoever started it: the music would stop on whoever is listening. The refusal says to ask the person first, and then to stop it with `cue`. A person in the window always may.
 - **What's wrong with the name or the folder comes first,** also if several songs are meant, and only then that the song plays. Nothing is opened, saved or stopped before that.
-- **Nobody loses anything by it.** Edits, also those that wait for their bar, undo and history are saved with the song before. Everybody's private tries wait there. Cues that wait, running players and what only a hand moved end, as when a person opens another song: they were never in the song.
+- **Nobody loses anything by it.** Edits, also those that wait for their bar, undo and history are saved with the song before. Everybody's private tries wait there. What was played and not kept is [still there](core.md#another-song-and-back) when that song is opened again. Only cues that wait, ramps and running players end, as when a person opens another song.
 - **The person can do the same in the window,** by the same rules, but for the one that keeps an agent from it: they may always.
 - **The song before is saved first.** If it can't be, it stays open, and the reply says why.
 - **`copy` waits no longer than any other call.** If the recordings take longer, such as gigabytes on a slow disk, it's refused, nothing is left of the copy, and the song stays where it was. In the window it can take as long as it takes.

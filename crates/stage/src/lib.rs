@@ -52,6 +52,7 @@ mod played;
 mod players;
 mod playing_now;
 mod recording;
+mod rests;
 mod said;
 mod settle;
 mod shape;

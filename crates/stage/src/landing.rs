@@ -645,6 +645,11 @@ impl Landing {
         self.changes();
     }
 
+    pub fn loses_all(&mut self) {
+        self.loaded.clear();
+        self.changes();
+    }
+
     /// A change the song has just made. They come in the order they were made. `song` is with it.
     pub fn add(&mut self, song: &Records, change: &Change) {
         self.changes();

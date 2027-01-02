@@ -15,6 +15,8 @@ mod agent;
 mod albums;
 #[path = "together/anywhere.rs"]
 mod anywhere;
+#[path = "together/back_again.rs"]
+mod back_again;
 #[path = "together/became.rs"]
 mod became;
 #[path = "together/chosen.rs"]

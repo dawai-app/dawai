@@ -45,7 +45,7 @@ impl OtherSong {
     fn is_open(&self) -> String {
         let OtherSong { by, before, now } = self;
         format!(
-            "{by} has opened another song, {now:?}, for everyone. Your edits are all in {before:?}, your private tries wait there too, and any cue you had waiting there won't happen"
+            "{by} has opened another song, {now:?}, for everyone. Your edits are all in {before:?}, your private tries wait there too, and nothing goes on by itself there: any cue you had waiting won't happen, and any ramp or player of yours has ended"
         )
     }
 
@@ -124,7 +124,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         _ => format!("{name:?} is made, and it's open now. It's empty."),
     };
     let mut said = format!(
-        "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved, and any private tries of yours wait there."
+        "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved, and any private tries of yours wait there. Cues that waited, ramps and players have ended."
     );
     if went.others.iter().any(|one| one != PERSON) {
         said += "\nAgents that were here are told in their next reply.";

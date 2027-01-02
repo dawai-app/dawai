@@ -148,6 +148,24 @@ fn main() {
             "{} records, made as one edit in {made:.0} ms",
             song.records().len()
         );
+        // Made once more, so that nothing of it is shared.
+        let opened = big(clips, points);
+        let mut all = [vec![], vec![]];
+        for _ in 0..40 {
+            let start = Instant::now();
+            let mut copy = black_box(song.clone());
+            all[0].push(start.elapsed().as_secs_f64() * 1e3);
+            let start = Instant::now();
+            assert!(copy.goes_on_as(&opened));
+            all[1].push(start.elapsed().as_secs_f64() * 1e3);
+        }
+        for (name, mut rounds) in ["a copy of the song", "goes on as the one that's opened"]
+            .into_iter()
+            .zip(all)
+        {
+            rounds.sort_by(f64::total_cmp);
+            println!("  {name:34} {:8.2} ms", rounds[20]);
+        }
         let middle = |song: &Song, kind| {
             let all: Vec<Id> = song.records().of(kind).map(|(id, _)| id).collect();
             all[all.len() / 2]

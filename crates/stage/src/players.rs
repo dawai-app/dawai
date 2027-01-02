@@ -386,6 +386,13 @@ impl Stage {
         all.copied().filter(|id| is_on_the_song(self.sound(), *id))
     }
 
+    /// Whoever ran them is gone, and every loop that was asked for goes unanswered. Call it once none runs any more.
+    pub(crate) fn forgets_the_runner(&mut self) {
+        self.players.line = Line::default();
+        self.players.asked.clear();
+        self.players.to_run.clear();
+    }
+
     /// Every player that's in the sounding copy, and how it is.
     pub fn players(&self) -> Vec<(Id, PlayerIs)> {
         let all = self.sound().of(Kind::Player);

@@ -648,6 +648,22 @@ fn numbers_are_on_disk_before_theyre_given_out() {
     assert!(opened.song.new_id(Kind::Note).number() > last);
 }
 
+/// The song from before counts by what's set aside for the one that was opened, so a crash gives nothing out twice.
+#[test]
+fn so_are_those_of_a_song_that_goes_on_once_its_opened_again() {
+    let place = Place::new();
+    let Opened {
+        mut song, saver, ..
+    } = make(&place.song(), all_nodes()).unwrap();
+    saver.close(&song).unwrap();
+    let again = open(&place.song(), all_nodes()).unwrap();
+    assert!(song.goes_on_as(&again.song));
+    let last = (0..250_000).map(|_| song.new_id(Kind::Note)).last();
+    drop(again.saver);
+    let mut opened = open(&place.song(), all_nodes()).unwrap();
+    assert!(opened.song.new_id(Kind::Note) > last.unwrap());
+}
+
 const FOLDER: &str = "SAVING_WORKS_IN";
 
 /// What's killed in the test below. Change 5 names the song `5`.
