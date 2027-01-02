@@ -10,23 +10,28 @@ use std::io::Write;
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
 /// A new window, with `hello` and the song.
-fn comes(dawai: &Dawai, place: &Place) -> (Window, Value, Value) {
+pub(super) fn comes(dawai: &Dawai, place: &Place) -> (Window, Value, Value) {
     let mut window = Window::at(dawai.window, None).expect("it's let in");
     let (hello, whole) = window.greet(&window_secret(&place.at("data")), None);
     (window, hello, whole["song"].clone())
 }
 
-fn open(name: &str) -> Value {
+pub(super) fn open(name: &str) -> Value {
     json!({"is": "open_song", "name": name})
 }
 
-fn new(name: &str) -> Value {
+pub(super) fn new(name: &str) -> Value {
     json!({"is": "new_song", "name": name})
 }
 
 /// Asks for another song, and comes back to it. It's asked once, also right after the one before: the song that's still being
 /// closed is waited for.
-fn goes(mut window: Window, what: Value, dawai: &Dawai, place: &Place) -> (Window, Value, Value) {
+pub(super) fn goes(
+    mut window: Window,
+    what: Value,
+    dawai: &Dawai,
+    place: &Place,
+) -> (Window, Value, Value) {
     let ask = window.asks(what);
     while let Some(said) = window.hear() {
         assert_ne!(said["ask"], ask, "{said}");
@@ -47,7 +52,7 @@ fn songs(window: &mut Window) -> Value {
 }
 
 /// A track, which stands for a bar that was written.
-fn writes(window: &mut Window, name: &str) {
+pub(super) fn writes(window: &mut Window, name: &str) {
     let step = json!({"do": "add_track", "name": name});
     let ask = window.asks(json!({"is": "edit", "steps": [step]}));
     let said = window.until(ask).pop().unwrap();

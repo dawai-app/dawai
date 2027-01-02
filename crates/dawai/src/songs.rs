@@ -7,10 +7,12 @@ use crate::first_song::{FIRST, first_song};
 use crate::folder::Folder;
 use crate::follows::Follows;
 use crate::kept::Kept;
+use crate::known::{NEWEST, has_moved};
 use crate::{PERSON, you};
 use serde_json::{Value, json};
 use song::saving::{self, Because, CantOpen, Note, Opened, Trouble};
 use song::{Song, folders};
+use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -127,20 +129,63 @@ pub(crate) fn why(folder: &Path, cant: CantOpen, then: Then) -> Why {
     }
 }
 
+/// Words for a person when [`is_partly_online`].
+pub(crate) fn only_online(folder: &Path, then: Then) -> String {
+    let name = folder_name(folder);
+    let then = match then {
+        Then::Start => "try again",
+        Then::Open => "open it again",
+    };
+    format!(
+        "“{name}” isn't all on this Mac: some of it is only in iCloud. Download it in Finder, then {then}."
+    )
+}
+
+/// Whether the Mac has only the name of something in this song's folder, and the rest of it is in iCloud. Opening the song would
+/// fetch it, or the song would seem to have lost it. Looking at names and marks fetches nothing. What can't be looked at is left
+/// for the opening to say. `is_online`: [`folders::is_only_online`].
+pub(crate) fn is_partly_online(folder: &Path, is_online: fn(&Metadata) -> bool) -> bool {
+    let Ok(its) = fs::symlink_metadata(folder) else {
+        return false;
+    };
+    // Before a folder is read, because that would fetch what's in it.
+    if is_online(&its) {
+        return true;
+    }
+    if !its.is_dir() {
+        // What macOS put there before 14, in the place of each such file.
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
+        return name.starts_with('.') && name.ends_with(".icloud");
+    }
+    let Ok(files) = fs::read_dir(folder) else {
+        return false;
+    };
+    let mut files = files.filter_map(Result::ok);
+    files.any(|file| is_partly_online(&file.path(), is_online))
+}
+
 /// How to open one. `person`: where [`PERSON`] is kept.
 struct How {
     person: Kept,
+    newest: Kept,
     follows: Option<Follows>,
 }
 
 impl How {
     /// Also gives where it is then: its folder may have got the song's name.
     fn opens(&self, folder: &Path) -> Result<(Opened, PathBuf), Why> {
+        if is_partly_online(folder, folders::is_only_online) {
+            return Err(only_online(folder, Then::Start).into());
+        }
         let opened = match &self.follows {
             Some(follows) => follows.opens(folder.into(), &self.person),
             None => you::open_song(folder, &self.person).map(|opened| (opened, folder.into())),
         };
-        opened.map_err(|cant| why(folder, cant, Then::Start))
+        let (opened, now) = opened.map_err(|cant| why(folder, cant, Then::Start))?;
+        if now != folder {
+            has_moved(&self.newest, folder, &now);
+        }
+        Ok((opened, now))
     }
 }
 
@@ -168,6 +213,7 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
     let kept = own.keeps(LAST);
     let how = How {
         person: own.keeps(PERSON),
+        newest: own.keeps(NEWEST),
         follows: asked
             .songs()?
             .map(|songs| Follows::new(songs, kept.clone())),
@@ -281,6 +327,28 @@ fn first_that_opens(songs: &Path, how: &How) -> Result<(Opened, PathBuf), Why> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mark is given by the test: nothing here can make such a file.
+    #[test]
+    fn a_song_thats_partly_online_isnt_opened_and_says_so() {
+        let name = format!("dawai-partly-online-{}", std::process::id());
+        let song = std::env::temp_dir().join(name).join("Rain song.dawai");
+        let samples = song.join("samples");
+        fs::create_dir_all(&samples).unwrap();
+        fs::write(samples.join("kick.wav"), "online").unwrap();
+        let marked = |its: &Metadata| its.is_file() && its.len() == 6;
+        assert!(is_partly_online(&song, marked));
+        assert!(is_partly_online(&song, |its| its.is_dir()));
+        assert!(!is_partly_online(&song, |_| false));
+        fs::write(samples.join(".snare.wav.icloud"), "").unwrap();
+        assert!(is_partly_online(&song, |_| false));
+        fs::remove_dir_all(song.parent().unwrap()).unwrap();
+        assert!(!is_partly_online(&song, |_| true), "it's gone");
+        let words = include_str!("../cant-open.json");
+        let words: Value = serde_json::from_str(words).unwrap();
+        let said = only_online(&song, Then::Start);
+        assert_eq!(said, words["only_online"].as_str().unwrap());
+    }
 
     /// What a test can't make happen everywhere: whoever runs it may be allowed to read everything.
     #[test]

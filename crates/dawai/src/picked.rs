@@ -4,13 +4,17 @@
 //! What a folder was picked for is its type. So one to look through can't be written to by mistake, nor the other way round,
 //! and a number that's good for one is good for nothing at the other.
 //!
+//! Folders to keep songs in, and songs to open, are picked the same way: see `known.rs`.
+//!
 //! Those to look through are kept in [`FOLDERS`], in dawai's own folder: the number, name and path of each. It's never in a song.
 //! Nothing on their disks is touched when dawai starts. Each is looked at again whenever it's read.
 use crate::folder::Folder;
 use crate::kept::Kept;
+use crate::songs::ENDS;
 use link::{CantPick, PickFor};
 use serde_json::{Value, json};
 use song::folders;
+use song::saving::is_song;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -20,7 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 /// The folders to look through, in dawai's own folder.
 pub const FOLDERS: &str = "folders.json";
 
-/// A folder that dawai may read the sounds in, and never write to.
+/// A folder that dawai may read the sounds in. Nothing in it is changed but dawai's own songs: see [`ForSongs`].
 pub struct ToBrowse {
     name: String,
     path: PathBuf,
@@ -80,6 +84,73 @@ impl ToBrowse {
             }
         }
         Ok(real)
+    }
+}
+
+/// A folder that the person keeps songs in. dawai puts new songs in it, each whole in a folder of its own, and nothing else.
+pub(crate) struct ForSongs(ForExports);
+
+impl ForSongs {
+    /// As it was picked at some time. It's only looked at once something is to go in it.
+    pub fn at(path: PathBuf, home: &Path) -> ForSongs {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        ForSongs(ForExports {
+            name: name.into(),
+            path,
+            home: home.into(),
+        })
+    }
+
+    /// One that was picked just now, by the same rules as for exports.
+    pub fn picked(asked: &Path, home: &Path) -> Result<ForSongs, CantPick> {
+        let real = may_be_read(asked, home, PickFor::SaveIn)?;
+        let real = folders::ours(&real).map_err(|_| CantPick::AnotherApp)?;
+        if is_in_a_song(&real) {
+            return Err(CantPick::IsASong);
+        }
+        // It's told and kept as text.
+        match real.to_str() {
+            Some(_) => Ok(ForSongs::at(real, home)),
+            None => Err(CantPick::NotThere),
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        self.0.name()
+    }
+
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+
+    /// See [`ForExports::may_be_written`].
+    pub fn may_be_written(&self) -> Result<PathBuf, Cant> {
+        let real = self.0.may_be_written()?;
+        match is_in_a_song(&real) {
+            true => Err(Cant::May(CantPick::IsASong)),
+            false => Ok(real),
+        }
+    }
+}
+
+/// Whoever throws that song away would lose what's in it too, and wouldn't know.
+fn is_in_a_song(real: &Path) -> bool {
+    real.ancestors().any(is_song)
+}
+
+/// Where a picked song really is. Only its folder's name and marks are looked at, so nothing is fetched.
+pub(crate) fn picked_song(asked: &Path, home: &Path) -> Result<PathBuf, CantPick> {
+    let real = may_be_read(asked, home, PickFor::Song)?;
+    let real = folders::ours(&real).map_err(|_| CantPick::AnotherApp)?;
+    if real.to_str().is_none() {
+        return Err(CantPick::NotThere);
+    }
+    // A damaged one is opened all the same, because then the person is told what's wrong with it.
+    let is_called_so = real.extension().is_some_and(|ends| ends == ENDS);
+    let is_here = || fs::metadata(&real).is_ok_and(|its| !folders::is_only_online(&its));
+    match is_called_so || (is_here() && is_song(&real)) {
+        true => Ok(real),
+        false => Err(CantPick::NotASong),
     }
 }
 
@@ -243,6 +314,8 @@ impl Picked {
                 };
                 self.with(|all| number(&mut all.last, &mut all.exports, folder))
             }
+            // Those are in `known.rs`.
+            PickFor::SaveIn | PickFor::Song => return Err(CantPick::NotThere),
         };
         // Also for exports, so their numbers aren't given again later.
         self.save();
@@ -255,6 +328,15 @@ impl Picked {
             let each = all.browse.iter();
             each.map(|(number, one)| (*number, one.clone())).collect()
         })
+    }
+
+    /// One of those to look through, or a folder in it, to put a new song in. `way`: the names of the folders from that one on.
+    pub(crate) fn for_songs(&self, number: u64, way: &[String]) -> Option<ForSongs> {
+        let folder = self.with(|all| all.browse.get(&number).cloned())?;
+        let path = way
+            .iter()
+            .fold(folder.path.clone(), |at, name| at.join(name));
+        Some(ForSongs::at(path, &folder.home))
     }
 
     /// Takes it out of the list of those to look through. Nothing on its disk is touched. The list is only on the disk after
@@ -376,7 +458,7 @@ fn may_be_read(asked: &Path, home: &Path, what: PickFor) -> Result<PathBuf, Cant
     let library = home.join("Library");
     let fine: &[&str] = match what {
         PickFor::Browse => &TO_BROWSE,
-        PickFor::Exports => &FOR_EXPORTS,
+        PickFor::Exports | PickFor::SaveIn | PickFor::Song => &FOR_EXPORTS,
     };
     if is_in(&library) && !fine.iter().any(|folder| is_in(&library.join(folder))) {
         return Err(Cant::May(CantPick::Library));
