@@ -152,7 +152,7 @@ impl Browser {
     ) {
         let Some(songs) = self.songs.get() else {
             return then(Err(NotRenamed {
-                wrong: "dawai doesn't know that song any more".into(),
+                wrong: "That song isn't in the list any more".into(),
                 fix: Some("Look again in its folder"),
                 why: Some("not_there"),
                 field: None,

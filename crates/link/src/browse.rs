@@ -436,8 +436,8 @@ fn answers(
         "open_folder" => went(folder.is_some_and(|folder| browses.reads(folder, false))),
         "look_again" => went(folder.is_some_and(|folder| browses.reads(folder, true))),
         "remove_folder" if folder.is_some_and(|folder| is_own(browses, folder)) => no(
-            "Your songs folder is always in the list",
-            "Only folders that you added can be taken out",
+            "Your songs folder always stays in the list",
+            "Only folders you added can be removed",
         ),
         "remove_folder" => went(folder.is_some_and(|folder| browses.takes_out(folder))),
         "sounds" => {

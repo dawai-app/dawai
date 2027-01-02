@@ -74,8 +74,11 @@ impl There {
         if let Some(songs) = &self.songs
             && leads_to(songs, &at).map_err(|e| couldnt(&at, &e))?
         {
-            let wrong = "A link in your songs folder leads to this song, and would lead nowhere";
-            return Err(No::Cant(Cant::because(Because::Failed, wrong)));
+            let wrong = format!(
+                "“{}” can't be renamed: a link in your songs folder leads to it, and would stop working. Remove the link in Finder first.",
+                folder_name(&at)
+            );
+            return Err(No::Cant(Cant::because(Because::Failed, &wrong)));
         }
 
         let to = folder.join(format!("{name}.{ENDS}"));
