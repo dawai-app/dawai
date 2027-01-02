@@ -8,7 +8,6 @@ use super::window::Window;
 use serde_json::{Value, json};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::process::Command;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
@@ -218,18 +217,45 @@ fn a_folder_thats_gone_renamed_a_link_or_not_to_be_written_in_says_so_and_nothin
     assert_eq!(aside, b"nonsense");
 }
 
-/// A pipe that nobody writes to stands for a disk that never answers.
+/// Holds a lease on a file until it's killed. Until then, or for the 45 seconds that Linux gives it, whoever opens the file waits,
+/// as on a disk that doesn't answer.
+#[cfg(target_os = "linux")]
+const HOLDS: &str = "
+import fcntl, signal, sys, time
+signal.signal(signal.SIGIO, signal.SIG_IGN)
+file = open(sys.argv[1], 'r+')
+while True:
+    try:
+        fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+        break
+    except BlockingIOError:
+        time.sleep(0.01)
+print('held', flush=True)
+time.sleep(60)
+";
+
+#[cfg(target_os = "linux")]
 #[test]
-fn a_song_whose_disk_hangs_holds_up_nobody_else() {
+fn a_song_whose_disk_hangs_holds_up_nobody_else_and_opens_once_it_answers() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let (window, _, _) = comes(&dawai, &place);
-    let (window, _, _) = goes(window, new("Rain"), &dawai, &place);
+    let (mut window, _, _) = goes(window, new("Rain"), &dawai, &place);
+    writes(&mut window, "Drops");
     let (mut window, _, _) = goes(window, open("First song"), &dawai, &place);
-    let history = place.at("songs/Rain.dawai/history.jsonl");
-    fs::remove_file(&history).unwrap();
-    let made = Command::new("mkfifo").arg(&history).status().unwrap();
-    assert!(made.success());
+    let mut holds = Command::new("python3")
+        .args(["-I", "-c", HOLDS])
+        .arg(place.at("songs/Rain.dawai/history.jsonl"))
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("python3");
+    let mut said = String::new();
+    let out = holds.stdout.take().unwrap();
+    BufReader::new(out).read_line(&mut said).unwrap();
+    assert_eq!(said, "held\n");
 
     window.asks(numbered(2));
     let (mut other, _, _) = comes(&dawai, &place);
@@ -244,4 +270,12 @@ fn a_song_whose_disk_hangs_holds_up_nobody_else() {
     let no = answer(&mut other, &place, new("Snow"));
     assert!(no["wrong"].to_string().contains("already"), "{no}");
     assert!(!place.at("songs/Snow.dawai").exists());
+
+    holds.kill().unwrap();
+    holds.wait().unwrap();
+    while other.hear().is_some() {}
+    let (window, _, rain) = comes(&dawai, &place);
+    assert!(has(&rain, "Drops") && !has(&rain, "Bells"), "{rain}");
+    let (_, _, first) = goes(window, numbered(1), &dawai, &place);
+    assert!(has(&first, "Lead") && has(&first, "Bells"), "{first}");
 }
