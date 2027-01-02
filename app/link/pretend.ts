@@ -537,7 +537,7 @@ export class Pretend {
       if (this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
       const kept = !this.versionOn || this.versionOn.changed ? this.#version().version : undefined;
       this.versioned(this.versions, { version: m.version, changed: false });
-      return this.say(done({ is: "answer", ask: m.ask, change: ++this.number, ...(kept !== undefined && { made: kept }) }));
+      return this.say(done({ is: "answer", ask: m.ask, change: ++this.number, ...(kept !== undefined && { made_version: kept }) }));
     }
     if (m.is === "songs") return this.say(done({ is: "answer", ask: m.ask, songs: [...this.others, this.called].sort().map((name) => ({ name, ...(name === this.called && { open: true as const }) })) }));
     if (m.is === "export") { // it's taken on, and waits until the test says how it goes

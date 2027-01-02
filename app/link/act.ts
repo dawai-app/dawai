@@ -613,7 +613,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       openVersion: (version) => {
         const name = dawai.known().versions?.versions.find((v) => v.version === version);
         return ask("open_version", { version }).then((o) => {
-          if (o.is === "done" && o.made !== undefined) say({ id: "version", text: opened(dawai, versionName(name ?? { version }), o.made) });
+          if (o.is === "done" && o.made_version !== undefined) say({ id: "version", text: opened(dawai, versionName(name ?? { version }), o.made_version) });
           return notDone(o);
         });
       },
