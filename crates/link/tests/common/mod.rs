@@ -506,6 +506,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.does_what_was_measured(&mut program);
+                    windows.starts_what_waited(&mut program);
                     windows.look(&program);
                     windows.tell_who_waits(&mut program);
                     program.songs.extend(windows.wants_songs());
