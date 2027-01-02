@@ -76,6 +76,8 @@ pub struct Program {
     pub measurement: Option<link::Measurement>,
     /// The saved racks, by how often they have changed.
     pub racks: (u64, link::RacksNow),
+    /// The song's versions, in the same way. Nothing until they're known.
+    pub versions: Option<(u64, link::VersionsNow)>,
     pub your_name: String,
     pub beside: song::saving::Beside,
     /// What takes in the next file that a window brings.
@@ -371,6 +373,11 @@ impl Dawai for Program {
     fn racks(&self, known: u64) -> Option<(u64, link::RacksNow)> {
         (self.racks.0 != known).then(|| self.racks.clone())
     }
+    fn versions(&self, known: u64) -> Option<(u64, link::VersionsNow)> {
+        self.versions
+            .clone()
+            .filter(|(edition, _)| *edition != known)
+    }
     fn takes_file(&mut self, _: u64, _: &str) -> Result<Box<dyn link::TakesFile>, link::NotTaken> {
         let no = || link::NotTaken::new(link::Cant::NoFolder, "It can't", "Don't");
         self.takes.take().ok_or_else(no)
@@ -452,6 +459,7 @@ impl Desk {
                 failed: vec![],
                 measurement: None,
                 racks: (1, link::RacksNow::Reading),
+                versions: None,
                 your_name: "Sam".into(),
                 beside: song::saving::Beside::default(),
                 takes: None,

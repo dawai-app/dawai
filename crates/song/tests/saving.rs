@@ -7,6 +7,8 @@
 //! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
 //! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole, and
 //! every part also has the two crashes that leave an end of a file empty, or only its second half.
+//! `SAVING_VERSIONS=1` also makes versions of the songs, and looks after each crash whether they're there and as they were.
+//! `SAVING_VERSIONS=2` does that with half of the songs.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, nodes_with_a_macro, set};
 use song::random::{Dice, allowed};
@@ -23,6 +25,8 @@ mod beside;
 mod common;
 #[path = "saving/real.rs"]
 mod real;
+#[path = "saving/versions.rs"]
+mod versions;
 
 fn asked(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
@@ -94,6 +98,9 @@ struct Work {
     states: Vec<(u64, Song)>,
     /// What nobody can make again, although nothing says any more that it was there: given out before the history.
     gone: Vec<Id>,
+    /// The song's file in each version that was made, by its number less one.
+    versions: Vec<Vec<u8>>,
+    makes_versions: bool,
 }
 
 impl Work {
@@ -107,6 +114,8 @@ impl Work {
             states: vec![(0, song.clone())],
             song,
             gone: vec![],
+            versions: vec![],
+            makes_versions: with_versions(seed),
         }
     }
 
@@ -135,6 +144,8 @@ impl Work {
             states: vec![(last, song.clone())],
             song,
             gone,
+            versions: vec![],
+            makes_versions: work.makes_versions,
         }
     }
 
@@ -226,6 +237,7 @@ impl Work {
                     saved: 0,
                     handed,
                     given: steps.aside(),
+                    versions: self.versions.len(),
                 };
                 steps.disk().says.saved = steps.saved();
                 name_everyone(&self.song, &mut steps.people);
@@ -241,6 +253,39 @@ impl Work {
                 Err(e) => assert!(tries < 8, "{e}"),
             }
         }
+        // Without the dice, so a song is the same with versions and without. Three are enough: with more of them each opening
+        // takes longer, and nothing else happens.
+        if self.makes_versions && self.versions.len() < 3 && handed % 3 == 0 {
+            self.makes_a_version(steps);
+        }
+    }
+
+    fn makes_a_version(&mut self, steps: &mut Steps<Pretend>) {
+        for tries in 0.. {
+            steps.disk().says.saved = steps.saved();
+            match steps.make_version(&versions::new(None)) {
+                // It can be there although the last step failed, and then asking again says so.
+                Ok(made) if made.same && made.version <= self.versions.len() as u64 => break,
+                Ok(made) => {
+                    assert!(!made.same || tries > 0, "{made:?}");
+                    assert_eq!(made.version, self.versions.len() as u64 + 1);
+                    self.has_a_version(steps);
+                    break;
+                }
+                Err(e) => assert!(tries < 8, "{e:?}"),
+            }
+        }
+        steps.disk().says.versions = self.versions.len();
+    }
+
+    /// The newest one on the disk is the song as it is now.
+    fn has_a_version(&mut self, steps: &mut Steps<Pretend>) {
+        let number = self.versions.len() + 1;
+        let file = steps.disk().file(&format!("versions/{number}/song.jsonl"));
+        let file = file.clone();
+        let nodes = self.song.records().nodes().clone();
+        assert!(versions::song_in(&file, nodes) == *self.song.records());
+        self.versions.push(file);
     }
 }
 
@@ -284,6 +329,15 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     is_same(work.after(last), &song);
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
+    // Every version that it's said to have, and perhaps one more, each just as it was made.
+    let all = steps.versions().unwrap().all;
+    let fits = (says.versions..=work.versions.len()).contains(&all.len());
+    assert!(fits, "{} versions: {says:?}", all.len());
+    for (one, number) in all.iter().rev().zip(1..) {
+        assert_eq!((one.number, one.cant), (number, None));
+        let file = steps.disk().file(&format!("versions/{number}/song.jsonl"));
+        assert!(*file == work.versions[number as usize - 1], "{number}");
+    }
     // Nobody's change is there without their name.
     for change in song.since(0) {
         let person = steps.people.get(&change.by.who).unwrap();
@@ -361,6 +415,17 @@ fn stops(unsure: usize, every: usize, from: usize, ends: &BTreeSet<usize>) -> BT
         stops.extend(end.saturating_sub(8)..=(end + 8).min(unsure));
     }
     stops
+}
+
+/// Whether versions are made of this song: of none, of each, or of four in every eight, so that a song of each sort is there
+/// with them and without.
+fn with_versions(seed: u64) -> bool {
+    match asked("SAVING_VERSIONS", 0) {
+        0 => false,
+        1 => true,
+        2 => seed / 4 % 2 == 1,
+        other => panic!("SAVING_VERSIONS can't be {other}"),
+    }
 }
 
 fn near_ends() -> bool {
@@ -472,6 +537,7 @@ fn round(
         saved: newest,
         handed: newest,
         given: (newest, 0),
+        versions: work.versions.len(),
     };
     let nodes = work.song.records().nodes().clone();
     let (song, mut steps, notes) = Steps::open(std::mem::take(disk), nodes).unwrap();
@@ -498,6 +564,7 @@ fn round(
         saved: steps.saved(),
         handed: work.newest(),
         given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
+        versions: work.versions.len(),
     };
     *disk = steps.close(&work.song).unwrap();
     Count {
@@ -545,6 +612,7 @@ fn again(seed: u64, every: usize) -> String {
             all += &format!(" {name}=1");
         }
     }
+    all += &format!(" SAVING_VERSIONS={}", u8::from(with_versions(seed)));
     all
 }
 

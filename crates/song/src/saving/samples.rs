@@ -325,7 +325,7 @@ fn fingerprint_in(name: &str) -> Option<&str> {
     (ours && known).then_some(its)
 }
 
-fn in_letters(sha: Sha256) -> String {
+pub(super) fn in_letters(sha: Sha256) -> String {
     sha.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
