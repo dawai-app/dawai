@@ -11,10 +11,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+mod known_as;
 mod no;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use known_as::missing_lines;
+use known_as::named;
+pub use known_as::{KnownAs, Listed, Missing, as_listed};
 pub use no::{Because, Cant, No};
 pub(crate) use no::{a_sentence, capital, listed};
 
@@ -33,20 +37,29 @@ pub trait Songs: Send {
     /// By name, which is its folder's. The open one's is its own, which its folder gets once it's closed. Every song that has
     /// been open since dawai started is in it too, wherever it is.
     fn all(&self) -> Result<Vec<Listed>, String>;
+    /// The same, and the folders that can have more songs than it says.
+    fn all_and_missing(&self) -> Result<(Vec<Listed>, Vec<Missing>), String> {
+        Ok((self.all()?, vec![]))
+    }
     /// `at`: from [`all`](Self::all).
-    fn opens(&self, at: &Path) -> Result<Other, Cant>;
+    fn opens(&self, at: &Path) -> Result<Other, No>;
+    /// Whether a new one could be called this at all. No disk is asked.
+    fn may_be_called(&self, name: &str) -> Result<(), No> {
+        check_new_name(name, [])
+    }
+    /// Whether a new one can have this name beside the others. Gives what it's called in the list then.
+    fn may_make(&self, name: &str, all: &[Listed]) -> Result<String, No> {
+        check_new_name(name, all.iter().map(|one| &*one.name))?;
+        Ok(name.into())
+    }
     /// An empty one. It's refused if there's anything with that name.
-    fn makes(&self, name: &str) -> Result<Other, String>;
+    fn makes(&self, name: &str) -> Result<Other, No>;
     /// A copy of the one that's open. Asks `goes_on` now and then, and leaves nothing behind if that says no.
-    fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, String>;
-}
-
-/// A song in the list.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Listed {
-    pub name: String,
-    pub at: PathBuf,
-    pub is_open: bool,
+    fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, No>;
+    /// Gives a closed song this name. Gives what it's called in the list then.
+    fn renames(&self, _one: &Listed, _to: &str) -> Result<String, No> {
+        Err(cant("this dawai can't rename other songs".to_string()))
+    }
 }
 
 /// A song that's ready to be put in place of the one that's open. Dropping it closes it again.
@@ -86,10 +99,15 @@ pub trait Asks {
     /// Whether they may have another song opened now. It's asked first, and again in the turn that does it. Gives who else is
     /// here.
     fn may(call: &Call) -> Result<Vec<String>, Refusal>;
+    /// The songs there are for them. An error says why this one is the only one.
+    fn songs(call: &Call, copies: bool) -> Result<Box<dyn Songs>, String> {
+        call.dawai.songs(copies)
+    }
 }
 
 /// As a pointer, `may` can go to the song's thread without the asker.
 type May = fn(&Call) -> Result<Vec<String>, Refusal>;
+type Gives = fn(&Call, bool) -> Result<Box<dyn Songs>, String>;
 
 /// Which song is to be open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +121,10 @@ pub enum Which {
 /// Another song is open.
 #[derive(Debug)]
 pub struct Went {
+    /// What the one that's open now is called in the list.
+    pub now: String,
+    /// Others that the name could have meant.
+    pub also: Vec<String>,
     /// The one that was open.
     pub before: String,
     /// Who else was here.
@@ -146,24 +168,8 @@ pub fn check_new_name<'a>(name: &str, others: impl IntoIterator<Item = &'a str>)
     }
 }
 
-/// The one with this name. Capitals only matter if that tells two apart.
-fn named<'a>(all: &'a [Listed], name: &str) -> Result<&'a Listed, No> {
-    let exactly = all.iter().filter(|one| one.name == name);
-    // In Finder another can have got the name that the open one's folder gets later. That one can still be opened.
-    if let Some(one) = exactly.min_by_key(|one| one.is_open) {
-        return Ok(one);
-    }
-    let same: Vec<&Listed> = all.iter().filter(|one| is_same(&one.name, name)).collect();
-    match same[..] {
-        [one] => Ok(one),
-        [] => Err(No::NoSong(name.into())),
-        _ => Err(No::Several(
-            same.iter().map(|one| one.name.clone()).collect(),
-        )),
-    }
-}
-
-fn is_same(a: &str, b: &str) -> bool {
+/// Whether these names only differ by their capitals.
+pub fn is_same(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
@@ -173,54 +179,90 @@ fn cant(why: impl Into<Cant>) -> No {
 
 /// The songs there are.
 pub fn list_songs(asks: &impl Asks) -> Result<Vec<Listed>, No> {
-    let songs = asks.turn(|call| call.dawai.songs(false))?.map_err(cant)?;
-    songs.all().map_err(cant)
+    all_songs(asks).map(|(all, _)| all)
+}
+
+/// The same, and the folders that can have more songs than it says.
+pub(crate) fn all_songs<A: Asks>(asks: &A) -> Result<(Vec<Listed>, Vec<Missing>), No> {
+    let gives: Gives = A::songs;
+    let songs = asks.turn(move |call| gives(call, false))?.map_err(cant)?;
+    songs.all_and_missing().map_err(cant)
+}
+
+/// Gives a closed song another name. Gives what it was called in the list, and what it's called now. `name`: of the one that's meant.
+/// Nobody hears anything of it, so it may be done whoever is here.
+pub(crate) fn rename_song<A: Asks>(asks: &A, name: &str, to: &str) -> Result<(String, String), No> {
+    // Before any disk is asked. With a folder in it it's refused too: no song goes to another folder.
+    check_new_name(to, [])?;
+    let gives: Gives = A::songs;
+    let songs = asks.turn(move |call| gives(call, false))?.map_err(cant)?;
+    let (all, missing) = songs.all_and_missing().map_err(cant)?;
+    let (one, others) = named(&all, name, &missing)?;
+    if !others.is_empty() {
+        // Nobody would notice that it was the wrong one.
+        let all = [one].into_iter().chain(others);
+        return Err(No::Several(all.map(Listed::told_apart).collect()));
+    }
+    if one.is_open {
+        let fix = serde_json::json!({"steps": [{"set": {"song.name": to}}]});
+        let refusal = Refusal::new(
+            format!("{:?} is the song that's open now", one.name),
+            format!("Rename it with `edit`: {fix}"),
+        );
+        return Err(No::Theirs(refusal));
+    }
+    let now = songs.renames(one, to)?;
+    Ok((one.name.clone(), now))
 }
 
 /// Has another song open in place of this one, and comes back once the one before is closed. `name`: of the one to open, or of
 /// the new one. After a refusal the song that was open still is.
 pub fn open_another<A: Asks>(asks: &A, which: Which, name: &str) -> Result<Went, No> {
-    if which != Which::Open {
-        // Before the disk is asked which others there are.
-        check_new_name(name, [])?;
-    }
-
     // First whether it may be done at all, so that nothing is made for nothing.
-    let may: May = A::may;
+    let (may, gives): (May, Gives) = (A::may, A::songs);
     let songs = asks.turn(move |call| {
         may(call)?;
-        call.dawai.songs(which == Which::Copy).map_err(cant)
+        gives(call, which == Which::Copy).map_err(cant)
     })??;
-    // What's open then, and where the one to open is.
+    if which != Which::Open {
+        // Before the disk is asked which others there are.
+        songs.may_be_called(name)?;
+    }
+    // What's open then, and which one is to be open and where that is.
     let looks = || {
-        let all = songs.all().map_err(cant)?;
+        let (all, missing) = songs.all_and_missing().map_err(cant)?;
         let before = all.iter().find(|one| one.is_open);
         let before = before.map_or(String::new(), |one| one.name.clone());
         if which != Which::Open {
-            check_new_name(name, all.iter().map(|one| &*one.name))?;
-            return Ok((before, PathBuf::new()));
+            let now = songs.may_make(name, &all)?;
+            return Ok((before, now, vec![], PathBuf::new()));
         }
-        let one = named(&all, name)?;
-        match one.is_open {
-            true => Err(No::IsOpen(one.name.clone())),
-            false => Ok((before, one.at.clone())),
+        let (one, others) = named(&all, name, &missing)?;
+        if one.is_open {
+            // Whoever named the open one perhaps meant another.
+            let is_clear = others.is_empty();
+            let all = [one].into_iter().chain(others);
+            return Err(match is_clear {
+                true => No::IsOpen(one.name.clone()),
+                false => No::Several(all.map(Listed::told_apart).collect()),
+            });
         }
+        let others = others.into_iter().map(|one| one.name.clone());
+        Ok((before, one.name.clone(), others.collect(), one.at.clone()))
     };
     // A wrong name is refused before anything is waited for.
     looks()?;
     until_saved(asks)?;
     // The one before this may only have closed now, and then its folder got its name.
-    let (before, at) = looks()?;
+    let (before, now, also, at) = looks()?;
 
     let made = match which {
         Which::Open => songs.opens(&at),
-        Which::New => songs.makes(name).map_err(Cant::from),
-        Which::Copy => {
-            let copied = songs.copies(name, &|| has_time(asks).is_ok());
-            copied.map_err(Cant::from)
-        }
+        Which::New => songs.makes(name),
+        Which::Copy => songs.copies(name, &|| has_time(asks).is_ok()),
     };
-    puts_in_place(asks, which, name, before, made.map_err(cant)?)
+    let went = puts_in_place(asks, which, &now, before, made?)?;
+    Ok(Went { also, ..went })
 }
 
 /// The same for a song that whoever asks finds or makes itself, such as one that isn't in the list. `looks` says whether it can be
@@ -258,6 +300,8 @@ fn puts_in_place<A: Asks>(
         },
     })?;
     Ok(Went {
+        now: name.into(),
+        also: vec![],
         before,
         others,
         notes,

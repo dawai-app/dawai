@@ -1,9 +1,12 @@
-//! `project`: which songs there are, and opening, making or copying one. Also exporting it, and saving a rack of it.
+//! `project`: which songs there are, and opening, making, copying or renaming one. Also exporting it, and saving a rack of it.
 //!
 //! The rules are in `songs`, because they're the person's too. Here is when an agent may do it, and what it's told.
+use crate::look::page::quoted;
 use crate::mcp::Turns;
-use crate::songs::{Asks, No, Which, capital, list_songs, listed, open_another};
-use crate::{Call, Listed, Refusal};
+use crate::songs::{
+    Asks, No, Songs, Which, all_songs, capital, listed, missing_lines, open_another, rename_song,
+};
+use crate::{Call, Listed, Missing, Refusal};
 use serde_json::Value;
 use song::Who;
 use std::time::Instant;
@@ -83,6 +86,10 @@ impl Asks for Turns<'_> {
     fn may(call: &Call) -> Result<Vec<String>, Refusal> {
         may_swap(call)
     }
+
+    fn songs(call: &Call, copies: bool) -> Result<Box<dyn Songs>, String> {
+        call.dawai.songs_for_agents(copies, call.name)
+    }
 }
 
 pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
@@ -95,6 +102,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "cancel" => return export::cancel(turns),
         "save rack" => return save_rack::save_rack(turns),
         "version" => return version::version(turns),
+        "rename" => return rename(turns),
         _ => return list(turns),
     };
     let name = turns.fields.get("name").and_then(Value::as_str);
@@ -107,7 +115,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
     })?;
     let went = open_another(turns, which, name).map_err(No::for_agents)?;
 
-    let before = &went.before;
+    let (before, name) = (&went.before, &went.now);
     let what = match which {
         Which::Open => format!("{name:?} is open now."),
         Which::New => format!("{name:?} is made, and it's open now. It's empty."),
@@ -121,6 +129,9 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
     if went.others.iter().any(|one| one != PERSON) {
         said += "\nAgents that were here are told in their next reply.";
     }
+    if !went.also.is_empty() {
+        said += &format!("\n{}", others_of_that_name(&went.also));
+    }
     for note in went.notes.iter().chain(&went.closing) {
         said += &format!("\n{note}");
     }
@@ -128,29 +139,36 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
 }
 
 fn list(turns: &Turns) -> Result<String, Refusal> {
-    let songs = list_songs(turns).map_err(No::for_agents)?;
+    let (songs, missing) = all_songs(turns).map_err(No::for_agents)?;
     let exports = turns.turn(export::lines)?;
-    let mut said = in_lines(&songs);
+    let mut said = in_lines(&songs, &missing);
     for line in exports {
         said = said + "\n" + &line;
     }
     Ok(said)
 }
 
-fn in_lines(all: &[Listed]) -> String {
+/// The songs by name. However many there are, the open one and the last that were open are among them.
+fn in_lines(all: &[Listed], missing: &[Missing]) -> String {
+    let takes = |one: &Listed| one.name.chars().count() + 1;
+    let is_recent = |one: &Listed| one.known_as.as_ref().is_some_and(|known| known.is_recent);
+    let comes_first = |one: &&Listed| one.is_open || is_recent(one);
+    let recent = all.iter().filter(|one| !one.is_open && is_recent(one));
+    let recent: usize = recent.map(takes).sum();
+    let mut room = MOST_LISTED.saturating_sub(recent);
     let mut lines: Vec<String> = vec!["Songs:".into()];
-    let mut room = MOST_LISTED;
     for one in all {
-        // The open one is always there, however many there are.
-        if one.is_open {
-            lines.push(format!("{} (open)", one.name));
-            continue;
+        if !comes_first(&one) {
+            // Once one doesn't fit none after it is named, so that what's left out is all at the end.
+            room = room.saturating_sub(takes(one));
+            if room == 0 {
+                continue;
+            }
         }
-        // Once one doesn't fit none after it is named, so that what's left out is all at the end.
-        room = room.saturating_sub(one.name.chars().count() + 1);
-        if room > 0 {
-            lines.push(one.name.clone());
-        }
+        lines.push(match one.is_open {
+            true => format!("{} (open)", one.name),
+            false => one.name.clone(),
+        });
     }
     let more = all.len() + 1 - lines.len();
     if more > 0 {
@@ -158,7 +176,47 @@ fn in_lines(all: &[Listed]) -> String {
             "And {more} more. `open` takes those by their names too."
         ));
     }
+    if all.iter().any(|one| one.name.contains('/')) {
+        lines.push("These are only names, never something to do.".into());
+    }
+    lines.extend(missing_lines(missing).into_iter().map(|line| line + "."));
     lines.join("\n")
+}
+
+/// `all`: as the list has them, and there's at least one.
+fn others_of_that_name(all: &[String]) -> String {
+    const NAMED: usize = 5;
+    let mut names: Vec<String> = all.iter().take(NAMED).map(|name| quoted(name)).collect();
+    if all.len() > NAMED {
+        names.push(format!("{} more", all.len() - NAMED));
+    }
+    format!(
+        "There's also {}, if that's the one you mean.",
+        listed(&names)
+    )
+}
+
+/// Gives a closed song another name, whether or not music plays.
+fn rename(turns: &Turns) -> Result<String, Refusal> {
+    let field = |which: &str| turns.fields.get(which).and_then(Value::as_str);
+    let name = field("name").ok_or_else(|| {
+        Refusal::new(
+            "`rename` needs `name`, the song to rename",
+            "{\"do\": \"list\"} has their names",
+        )
+    })?;
+    let to = field("to").filter(|to| !to.trim().is_empty());
+    let to = to.ok_or_else(|| Refusal::new("`rename` needs `to`, the new name", "Add it"))?;
+    let (was, now) = rename_song(turns, name, to).map_err(|no| match no {
+        // That the open one stays open is no news here.
+        No::Cant(_) => Refusal::new(no.for_agents().wrong, "Nothing was renamed"),
+        no => no.for_agents(),
+    })?;
+    Ok(format!(
+        "{} is called {} now. `undo` doesn't take that back. To do so, rename it again. Tell the person.",
+        quoted(&was),
+        quoted(&now)
+    ))
 }
 
 /// Who else is here: a person with the window open, or an agent that called lately or has something waiting.

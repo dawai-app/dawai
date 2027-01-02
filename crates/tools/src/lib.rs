@@ -76,8 +76,8 @@ pub use saved::{BringsRack, CantUse, InPlaceOf, RackHere, Saved as SavedOne, Sav
 pub use seen::{Seen, Shown};
 pub use skill::{SKILL, instructions};
 pub use songs::{
-    Asks, Because, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name,
-    check_new_name, list_songs, open_another, open_this,
+    Asks, Because, Cant, Closing, KnownAs, Listed, Missing, No, Other, Saved, Songs, Went, Which,
+    as_listed, check_name, check_new_name, is_same, list_songs, open_another, open_this,
 };
 pub use undo::undo;
 pub use volume::Volume;
@@ -333,6 +333,10 @@ pub trait Dawai {
     /// is the only one.
     fn songs(&self, _copies: bool) -> Result<Box<dyn Songs>, String> {
         Err("this dawai has only this song".into())
+    }
+    /// The same for the agent that's called `_name`: it also hears of songs in folders, and can rename one.
+    fn songs_for_agents(&self, copies: bool, _name: &str) -> Result<Box<dyn Songs>, String> {
+        self.songs(copies)
     }
     /// Whether everything that was done to the song is on the disk. It doesn't wait.
     fn saved(&mut self) -> Saved {

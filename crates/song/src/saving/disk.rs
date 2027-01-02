@@ -73,6 +73,8 @@ struct Where {
     at: Mutex<PathBuf>,
     /// The disk's numbers for its `in-use`.
     its: Option<Which>,
+    /// The file whose lock says that nobody else is saving here. Without it, nothing is ever written.
+    in_use: Option<Weak<File>>,
     keeps_up: OnceLock<Box<dyn KeepsUp>>,
     /// One at a time looks where it is, and everybody has heard before the next does.
     looks: Mutex<()>,
@@ -106,10 +108,11 @@ impl std::fmt::Debug for Place {
 }
 
 impl Place {
-    fn new(path: PathBuf, in_use: Option<&File>) -> Place {
+    fn new(path: PathBuf, in_use: Option<&Arc<File>>) -> Place {
         Place(Arc::new(Where {
             at: Mutex::new(path),
             its: in_use.and_then(|file| file.metadata().ok().map(|its| which(&its))),
+            in_use: in_use.map(Arc::downgrade),
             keeps_up: OnceLock::new(),
             looks: Mutex::default(),
         }))
@@ -129,6 +132,41 @@ impl Place {
     /// Whether the song's folder is still where it was last, and not another song's. Also once it's closed. It asks the disk.
     pub fn is_here(&self) -> bool {
         self.0.its.is_some_and(|its| is_it(&self.at(), its))
+    }
+
+    /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
+    /// this, and its song would be written over.
+    ///
+    /// It's told by the number the disk gives `in-use`. Nothing may ever be written in that file: on exFAT an empty file
+    /// gets another number once something is. Nor is the number kept for the next opening.
+    ///
+    /// Gives where the folder is, also if somebody has moved it, and an error if it's nowhere or the song is closed. It asks the disk,
+    /// and can tell others of a move, so never on the song's thread, nor with anything locked.
+    pub fn finds(&self) -> io::Result<PathBuf> {
+        let Some(in_use) = &self.0.in_use else {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "dawai isn't allowed to write in the song's folder",
+            ));
+        };
+        let Some(in_use) = in_use.upgrade() else {
+            return Err(io::Error::other("the song is closed"));
+        };
+        let its = which(&in_use.metadata()?);
+        let at = self.at();
+        if is_it(&at, its) {
+            return Ok(at);
+        }
+        if let Some(now) = self.looks(&in_use, its) {
+            return Ok(now);
+        }
+        // Windows and agents are told this, and neither ever gets a path.
+        let lay_in = at.parent().and_then(Path::file_name);
+        let lay_in = lay_in.unwrap_or_default().to_string_lossy();
+        Err(io::Error::new(
+            ErrorKind::NotFound,
+            format!("the song's folder isn't in “{lay_in}” any more"),
+        ))
     }
 
     fn is_now(&self, path: PathBuf) {
@@ -183,9 +221,7 @@ fn is_in_a_bin(folder: &Path) -> bool {
 #[derive(Debug)]
 pub(super) struct Folder {
     place: Place,
-    /// The file whose lock says that nobody else is saving here. Without it, nothing is ever written.
-    in_use: Option<Weak<File>>,
-    /// The same, for the one that keeps it. Once that goes, the song is closed.
+    /// Its lock, for the one that keeps it. Once that goes, the song is closed.
     keeps: Option<Arc<File>>,
     /// What was written last, still open: syncing it then also reports what went wrong while writing.
     written: Option<(String, File)>,
@@ -195,8 +231,7 @@ impl Folder {
     pub fn new(path: PathBuf, in_use: Option<File>) -> Folder {
         let keeps = in_use.map(Arc::new);
         Folder {
-            place: Place::new(path, keeps.as_deref()),
-            in_use: keeps.as_ref().map(Arc::downgrade),
+            place: Place::new(path, keeps.as_ref()),
             keeps,
             written: None,
         }
@@ -206,7 +241,6 @@ impl Folder {
     pub fn another(&self) -> Folder {
         Folder {
             place: self.place.clone(),
-            in_use: self.in_use.clone(),
             keeps: None,
             written: None,
         }
@@ -222,7 +256,7 @@ impl Folder {
     }
 
     fn may_read(&self) -> PathBuf {
-        self.finds().unwrap_or_else(|_| self.place.at())
+        self.place.finds().unwrap_or_else(|_| self.place.at())
     }
 
     /// Reads something in the folder, which is here. See [`once_it_rests`].
@@ -241,45 +275,11 @@ impl Folder {
 
     /// Before anything is written. Gives where the folder is.
     fn may_write(&self) -> io::Result<PathBuf> {
-        let at = self.finds()?;
+        let at = self.place.finds()?;
         if let Some(keeps_up) = self.place.0.keeps_up.get() {
             keeps_up.writes();
         }
         Ok(at)
-    }
-
-    /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
-    /// this, and its song would be written over.
-    ///
-    /// It's told by the number the disk gives `in-use`. Nothing may ever be written in that file: on exFAT an empty file
-    /// gets another number once something is. Nor is the number kept for the next opening.
-    ///
-    /// Gives where the folder is, also if somebody has moved it.
-    fn finds(&self) -> io::Result<PathBuf> {
-        let Some(in_use) = &self.in_use else {
-            return Err(io::Error::new(
-                ErrorKind::PermissionDenied,
-                "dawai isn't allowed to write in the song's folder",
-            ));
-        };
-        let Some(in_use) = in_use.upgrade() else {
-            return Err(io::Error::other("the song is closed"));
-        };
-        let its = which(&in_use.metadata()?);
-        let at = self.place.at();
-        if is_it(&at, its) {
-            return Ok(at);
-        }
-        if let Some(now) = self.place.looks(&in_use, its) {
-            return Ok(now);
-        }
-        // Windows and agents are told this, and neither ever gets a path.
-        let lay_in = at.parent().and_then(Path::file_name);
-        let lay_in = lay_in.unwrap_or_default().to_string_lossy();
-        Err(io::Error::new(
-            ErrorKind::NotFound,
-            format!("the song's folder isn't in “{lay_in}” any more"),
-        ))
     }
 }
 
