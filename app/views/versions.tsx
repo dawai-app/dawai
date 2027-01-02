@@ -42,7 +42,7 @@ export function Versions({ song, act, onRename }: { song: Song; act: Act; onRena
             show({ version: v.version, x: r.left, y: r.bottom });
           };
           return (
-            <div key={v.version} className={"version" + (is ? " on" : "")} data-item data-version={v.version} tabIndex={-1} {...hinted(v.by === "You" ? undefined : `by ${v.by}`)}
+            <div key={v.version} className={"version" + (is ? " on" : "")} data-item data-version={v.version} tabIndex={-1} {...hinted(v.by && v.by !== "You" ? `by ${v.by}` : undefined)}
               onDoubleClick={() => void start(v)} onContextMenu={more}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || e.target !== e.currentTarget) return;
@@ -50,14 +50,14 @@ export function Versions({ song, act, onRename }: { song: Song; act: Act; onRena
                 e.preventDefault();
                 void start(v);
               }}>
-              <span className="name" {...(v.by === "You" && hinted(name, name))}>{name}</span>
+              <span className="name" {...((!v.by || v.by === "You") && hinted(name, name))}>{name}</span>
               <span className="does">
                 {v.cant ? <span className="dim">{v.cant === "newer" ? "Newer dawai" : "Damaged"}</span>
                   : opening === v.version && long ? <span className="dim" role="status">Opening…</span>
                   : is ? <span>{on!.changed ? "Open now, changed" : "Open now"}</span>
                   : act.openVersion && <Button small label={`Open ${name}`} disabled={opening !== undefined} onPress={() => void start(v)}>Open</Button>}
               </span>
-              <span className="when dim">{whenMade(v.date)}</span>
+              <span className="when dim">{v.date ? whenMade(v.date) : ""}</span>
               <span className="more">{!v.cant && <Button small kind="quiet" label={`${name} menu`} onPress={() => { const r = document.querySelector(`.songs-panel [data-version="${v.version}"] .more`)!.getBoundingClientRect(); show({ version: v.version, x: r.left, y: r.bottom }); }}>⋯</Button>}</span>
             </div>
           );
@@ -94,7 +94,7 @@ export function RenameVersion({ version, act, onDone }: { version: Version; act:
       e.stopPropagation();
       onDone();
     }}>
-      <Field label="Name of this version" value={name} problem={no} onChange={(to) => { if (!going) { refuse(undefined); type(to); } }} onEnter={() => void rename()} />
+      <Field label="Name of this version" value={name} maxLength={80} problem={no} onChange={(to) => { if (!going) { refuse(undefined); type(to); } }} onEnter={() => void rename()} />
       <div className="buttons"><Button kind="main" onPress={() => void rename()}>Rename</Button><Button disabled={going} onPress={onDone}>Back</Button></div>
     </div>
   );

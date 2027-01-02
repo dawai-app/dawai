@@ -94,7 +94,7 @@ const VERSIONS: Version[] = [
 ];
 /** `versions-many` has a long list, with ones that can't be read and a long name. */
 const MANY: Version[] = [{ version: 30, name: "A very long name for a version that goes on and on past the end", date: ago(0, 0, 10), by: "You" },
-  ...Array.from({ length: 27 }, (_, i): Version => ({ version: 29 - i, date: ago(i + 1, 12, 0), by: "You", ...(i === 1 ? { cant: "newer" } : i === 2 && { cant: "damaged" }) }))];
+  ...Array.from({ length: 27 }, (_, i): Version => ({ version: 29 - i, date: ago(i + 1, 12, 0), by: "You", ...(i === 1 ? { cant: "newer" } : i === 2 && { cant: "damaged", date: 0, by: "" }) }))];
 
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
