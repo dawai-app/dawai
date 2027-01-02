@@ -8,6 +8,7 @@ import type { Ask, Asks, Changed, Fault, FromDawai, Playing, Step, Whole, Window
 import type { Edit, Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
 import { removedBy } from "./who.ts";
+import { comingOf } from "./now.ts";
 
 /** Everything that's to happen without time going by. */
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -1237,4 +1238,20 @@ test("this person’s “Save as” from another window is heard of too", async 
   pretend.goesOn("p1", "Rain 2");
   await settled();
   assert.equal(dawai.known().savedAs?.name, "Rain 2");
+});
+
+test("an opening of a version is heard of by every window but the one that asked for it", async () => {
+  const { pretend, dawai } = await start({ holding: true });
+  void dawai.ask("open_version", { version: 2 });
+  await settled();
+  pretend.opensVersion("p1", { version: 2 }, []);
+  assert.equal(dawai.known().versionOpened, undefined);
+  pretend.opensVersion("a2", { version: 3, name: "Slower" }, []);
+  assert.equal(dawai.known().versionOpened?.name, "Slower");
+});
+
+test("an opening that waits says what’s to come, and any other change keeps its own words", () => {
+  const waiting = { number: 7, who: "a2", title: "opened “Slower”", tracks: [], cue: false, asked: "bar", held: true, needs: [], loading: [] };
+  const lines = comingOf([waiting, { ...waiting, number: 8, title: "added Rain" }], new Map(), { time: [] as never }, 0, 0, [], undefined, { is: "version_opened", change: 7, by: "a2", version: 3, name: "Slower" });
+  assert.deepEqual(lines.map((c) => c.text), ["Open “Slower”", "added Rain"]);
 });

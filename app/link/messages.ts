@@ -870,6 +870,10 @@ export interface SavingAsNow { is: "saving_as"; done: number }
  *  whoever asked. `before`: the song as `songs` lists it, so `open_song` with its number opens it. `left_out`: what couldn't come
  *  along, as in that answer. Only as it happens: it's never in `whole`. */
 export interface SavedAs { is: "saved_as"; by: string; name: string; before: { song: number; name: string }; left_out?: string[] }
+/** Somebody's opening of a version is in the song, which may not be heard until its bar: after the change it's about, and before
+ *  the answer to whoever asked. `change` is the one to undo, `name` the version's if it has one, and `made_version` what the work
+ *  until then was made, if it was in none. Only as it happens: it's never in `whole`. */
+export interface VersionOpened { is: "version_opened"; change: number; by: string; version: number; name?: string; made_version?: number }
 /** The name others see for the person at this Mac, in songs they're sent. In `people` they're "You". Agents never get it. */
 export interface YourNameNow { is: "your_name"; your_name: string }
 export interface PeopleNow { is: "people"; people: Someone[] }
@@ -1017,6 +1021,7 @@ export type FromDawai =
   | SongInNow
   | SongNumberNow
   | SavedAs
+  | VersionOpened
   | MeasuringNow
   | Answer
   | Refused

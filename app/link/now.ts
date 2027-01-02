@@ -1,7 +1,7 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Here, type InSong, type Leaving, type LeftOut, type Lingering, type Looping, type Module, type MovedTempo, type Paged, type Player, type Song, type Track, type Way } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Changed, type Event, type Hand, type Here, type InSong, type Leaving, type LeftOut, versionCalled, type Lingering, type Looping, type Module, type MovedTempo, type Paged, type Player, type Song, type Track, type Way } from "../views/model.ts";
 import type { On, Person } from "../look/index.ts";
 import type { Lately } from "./changed.ts";
 import type { Dawai, Known } from "./dawai.ts";
@@ -10,7 +10,7 @@ import { onTheirWay } from "./going.ts";
 import { backOnLine } from "./off.ts";
 import { backOf, playingOf } from "./plays.ts";
 import { turnedIt } from "./shown.ts";
-import type { NextBar, NodeInfo, TempoTaken, Waiting, NotHeard, NotMoving, Ref } from "./messages.ts";
+import type { NextBar, NodeInfo, TempoTaken, Waiting, NotHeard, NotMoving, Ref, VersionOpened } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import type { Made, Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
@@ -99,7 +99,7 @@ export function leftOf(ends: number, music: Pick<Music, "time">, beat: number, r
 
 /** What's waiting, counted in bars from the one the song is in, as they'll be heard: `beat` in it, and `running` in all. The
  *  soonest first, then those nobody can say a bar for, and last those the song doesn't get to. `file`: what a recording is called. */
-export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[] = [], file: (name: string) => string = (name) => name): Change[] {
+export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[] = [], file: (name: string) => string = (name) => name, opened?: VersionOpened): Change[] {
   const coming = new Set(onTheirWay(waiting));
   const all = waiting.map((w): Change => {
     // One that's undone isn't on its way, so nothing says what it waits for.
@@ -107,7 +107,7 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     const undone = w.undone_by && { undone: by(who.get(w.undone_by.who) ?? SOMEONE) };
     // A launch of a row, or a stop of everything, isn't about any track.
     const about = w.cue && w.tracks.length > 1 ? [] : w.tracks;
-    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(about.length && { about }), ...(w.cue && { cue: true }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
+    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: opened && w.number === opened.change ? `Open ${versionCalled(opened)}` : signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(about.length && { about }), ...(w.cue && { cue: true }), ...(waits && { waits }), ...undone, ...(!undone && !coming.has(w) && { undo: true as const }) };
     const never = notReached(w);
     if (never) return { ...change, bar: 0, when: `${w.asked}, ${never}` };
     // Its moment has come and only a recording is missing: it's at the next bar line until that has loaded.
