@@ -66,7 +66,19 @@ fn session(seed: u64, counts: &mut Counts) {
     for _ in 0..80 {
         let (way, landed) = match dice.whole(1, 20) {
             1..=8 => {
-                let steps = open.make_steps(|song| allowed(song, &mut dice));
+                let mut steps = open.make_steps(|song| allowed(song, &mut dice));
+                for step in &mut steps {
+                    // A song's name has rules of dawai's own, which these don't know.
+                    if let Step::Set {
+                        id: Id::SONG,
+                        field,
+                        to,
+                    } = step
+                        && field == "name"
+                    {
+                        *to = Some("Rain".into());
+                    }
+                }
                 let asked = open.edit(steps, ask(&mut dice)).unwrap();
                 ("an edit", asked.and_then(|asked| asked.landed))
             }

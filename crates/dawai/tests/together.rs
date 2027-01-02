@@ -37,6 +37,8 @@ mod picks;
 mod players;
 #[path = "together/ramp.rs"]
 mod ramp;
+#[path = "together/renames.rs"]
+mod renames;
 #[path = "together/restart.rs"]
 mod restart;
 #[path = "together/rewrites.rs"]

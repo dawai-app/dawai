@@ -90,6 +90,14 @@ impl People {
         Ok(())
     }
 
+    /// Puts dawai itself in, and gives its id: it gives a song its folder's name, when somebody has renamed that in Finder. It's
+    /// neither a person nor an agent, so nobody's undo takes it for their own. Its name isn't its id, or it'd count as unknown.
+    pub fn dawai(&mut self) -> Who {
+        let who = Who::new("d1");
+        self.put(&who, "dawai");
+        who
+    }
+
     /// Puts an agent in. What it has seen isn't known until [`People::has_seen`] says so. One that's already there keeps what
     /// it has seen, and gets this name. Refused, with the reason, if someone else
     /// has it.
