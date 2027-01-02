@@ -26,6 +26,9 @@ const TRIES: Duration = Duration::from_millis(1_500);
 
 /// A Mac can become busier than it was, so not everything that would just fit is offered.
 const SPARE: f64 = 0.8;
+/// All the bars are only gone on with past the last good place to stop if they're expected within this much of the time.
+/// There's no stopping in the middle of the last bar, and a song that takes nearly all of it was refused there.
+const SURE: f64 = 0.95;
 /// A sound that hasn't been heard for this long is over. The render counts it the same way.
 const QUIET: f64 = 2.0; // seconds
 
@@ -71,6 +74,8 @@ pub struct Heard {
     /// Which notes start late or make no sound, for each track that's compared for clashes: its place among the tracks,
     /// from 0 for the first one after the final mix. The notes are counted as [`begins`] gives them.
     pub timing: Vec<(usize, Timing)>,
+    /// How many bars were measured, if there was no time for all of them and it ended at a bar line.
+    pub ended: Option<usize>,
     /// What was found for an `aim`, and the nodes that broke while it was tried. It's found after all the rest.
     pub push: Option<(Push, Vec<Broken>)>,
     /// What the nodes that were read showed.
@@ -90,6 +95,9 @@ pub struct Among {
     pub only: Option<Id>,
     /// Where each stretch of the final mix ends, if each is to be measured by itself.
     pub ends: Vec<Ticks>,
+    /// Where it may end early, if there's no time for all of it: the end of each bar but the last, in order. Empty if it's
+    /// all or nothing.
+    pub lines: Vec<Ticks>,
 }
 
 /// What says on which sample a tick is, as the render counts them.
@@ -268,6 +276,18 @@ pub fn all(
         .map_err(|e| Stopped::CantPlay(e.to_string()))?
         .flatten();
     let mut comes_and_goes = ComesAndGoes::default();
+    let mut fade = fade;
+    // The bar lines it may end at, as samples, and the first of them that the sound hasn't reached.
+    let lines: Vec<usize> = among.map_or_else(Vec::new, |among| {
+        let sample = |at| among.counts.sample(at, rate);
+        let first = sample(among.from);
+        let lines = among.lines.iter();
+        lines
+            .map(|&at| (sample(at) - first).max(0) as usize)
+            .collect()
+    });
+    let (mut line, mut ended) = (0, None);
+    let seconds = |at: usize| at as f64 / f64::from(rate);
     let note = held.map(|held| {
         let samples = (held * f64::from(rate)).round() as u64;
         Ok(NoteMeter::new(rate)?.held(samples))
@@ -285,7 +305,11 @@ pub fn all(
     let swings = notes.map(|notes| SwingMeter::new(rate, &notes)).transpose();
     let mut swings = swings.map_err(|e| Stopped::CantPlay(e.to_string()))?;
     let (mut done, mut faded) = (0, vec![]);
-    while let Some(pieces) = sound.piece() {
+    loop {
+        let said = sound.took();
+        let Some(pieces) = sound.piece() else {
+            break;
+        };
         while meters.len() < pieces.len() {
             meters.push(new()?);
         }
@@ -293,11 +317,40 @@ pub fn all(
         while sides.len() + 1 < pieces.len() {
             sides.push(SideMeter::new(rate).map_err(|e| Stopped::CantPlay(e.to_string()))?);
         }
-        let long = pieces.first().map_or(0, Vec::len);
+        let mut long = pieces.first().map_or(0, Vec::len);
+        // Whether to end at a bar line is settled before anything of the fade into it is measured.
+        while ended.is_none()
+            && let Some(&here) = lines.get(line)
+            && here < done + long + fade.long
+        {
+            let next = lines.get(line + 1).copied().unwrap_or(fade.samples);
+            let pace = Pace {
+                done: seconds(done + long),
+                all: seconds(fade.samples),
+                took: said.unwrap_or_else(|| began.elapsed()),
+                times,
+            };
+            if !pace.ends_here(seconds(next), waited, most) {
+                line += 1;
+                continue;
+            }
+            ended = Some(line);
+            fade.samples = here;
+            if let Some(along) = &mut along {
+                along.ends_at(here);
+            }
+            for (_, meter) in &mut timing {
+                meter.ends_at(here as u64);
+            }
+        }
+        if ended.is_some() {
+            long = long.min(fade.samples - done);
+        }
         if let (Some(along), Some(mix)) = (&mut along, pieces.first()) {
-            along.add(done, mix, fade.long);
+            along.add(done, &mix[..long], fade.long);
         }
         for (place, (meter, piece)) in meters.iter_mut().zip(pieces).enumerate() {
+            let piece = &piece[..long.min(piece.len())];
             let heard = match fade.reaches(done, long) {
                 false => piece,
                 true => {
@@ -322,7 +375,7 @@ pub fn all(
                 }
             }
         }
-        if let Some(last) = pieces.last() {
+        if let Some(last) = pieces.last().map(|last| &last[..long.min(last.len())]) {
             comes_and_goes.add(done, last);
             // The first is the final mix, so with two there's one track.
             if let Some(gaps) = gaps.as_mut().filter(|_| pieces.len() == 2) {
@@ -336,10 +389,18 @@ pub fn all(
             }
         }
         done += long;
+        if ended.is_some() {
+            if done >= fade.samples {
+                break;
+            }
+            continue;
+        }
+        // With a bar line ahead that it could end at, it only has to get that far.
+        let next = lines.get(line).copied();
         let pace = Pace {
-            done: done as f64 / f64::from(rate),
-            all: sound.samples() as f64 / f64::from(rate),
-            took: began.elapsed(),
+            done: seconds(done),
+            all: seconds(next.unwrap_or_else(|| sound.samples())),
+            took: said.unwrap_or_else(|| began.elapsed()),
             times,
         };
         pace.is_in_time(waited, most)?;
@@ -351,12 +412,26 @@ pub fn all(
     }
     let one_track = meters.len() == 2;
     let broken = sound.broken();
-    let seconds = |at: usize| at as f64 / f64::from(rate);
     let over = comes_and_goes.over;
     // The render stops once nothing at all is heard for a while. Something else, such as a hiss on Master, can go on longer.
     let quiet = (f64::from(rate) * QUIET).ceil() as usize;
     let still_sounds = over > 0 && done - over < quiet && sound.still_sounding();
+    // What's after the end isn't in it, so its notes aren't counted.
+    let (mut pitches, mut starts) = (pitches, starts);
+    if let (Some(at), Some(among)) = (ended, among) {
+        let to = among.lines[at];
+        for (_, notes) in &mut starts {
+            notes.retain(|(at, _)| *at < to);
+        }
+        for (its, track) in pitches.iter_mut().zip(&among.all) {
+            let notes = starts.iter().filter(|(of, _)| of == track);
+            *its = notes
+                .flat_map(|(_, notes)| notes.iter().map(|&(_, pitch)| pitch))
+                .collect();
+        }
+    }
     Ok(Heard {
+        ended: ended.map(|at| at + 1),
         numbers: meters.into_iter().map(Meter::finish).collect(),
         sides: sides.into_iter().map(SideMeter::finish).collect(),
         along: along.map_or(vec![], Along::finish),
@@ -467,6 +542,21 @@ pub(crate) struct Pace {
 }
 
 impl Pace {
+    /// Whether to end at the bar line that's just ahead: all of it takes too long, or nearly so, and going on to the next
+    /// line, `next` seconds in, would leave nothing to spare.
+    fn ends_here(&self, next: f64, waited: Duration, most: Duration) -> bool {
+        if self.took < TRIES {
+            return false;
+        }
+        let (took, waited, most) = (
+            self.took.as_secs_f64(),
+            waited.as_secs_f64(),
+            most.as_secs_f64(),
+        );
+        let until = |at: f64| waited + took * at / self.done * self.times;
+        until(self.all) > most * SURE && until(next) > most * SPARE
+    }
+
     pub fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
         if self.took < TRIES || self.done >= self.all {
             return Ok(());
@@ -602,6 +692,7 @@ mod tests {
                 to: Ticks(1),
                 only: None,
                 ends: vec![],
+                lines: vec![],
             });
             let most = Duration::from_secs(45);
             let went = all(
@@ -781,6 +872,7 @@ mod tests {
                 to: bar(2.65),
                 only: None,
                 ends: ends.clone(),
+                lines: vec![],
             };
             let most = Duration::from_secs(45);
             let now = Instant::now();

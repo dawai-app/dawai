@@ -145,6 +145,10 @@ pub trait Dawai {
     fn no_sound(&self) -> Option<String> {
         None
     }
+    /// Only while the sound device is being opened for the first time, for whoever waits for that.
+    fn still_opens(&self) -> Option<StillOpens> {
+        None
+    }
     /// How loud the person has dawai on this Mac. It's only to be read. `None` if nobody can tell.
     fn volume(&self) -> Option<Volume> {
         None
@@ -705,11 +709,9 @@ impl Call<'_> {
 enum Tool {
     /// Needs to know who's asking, and has the song.
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
-    /// The same, but it only has the song to begin with. Its answer takes a while.
-    TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
-    /// As `TakesLong`, and it can need the song once more after something slow.
+    /// Its answer can take a while, without the song, and it can need the song once more after something slow.
     Halfway(fn(&mut Call) -> Result<hear::Halfway, Refusal>),
     /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
     Between(fn(&mcp::Turns) -> Result<String, Refusal>),
@@ -726,6 +728,9 @@ type ForAnyone = fn(
     &Map<String, Value>,
 ) -> Result<String, Refusal>;
 
+/// Whether the sound device is still being opened. It's asked without the song.
+pub type StillOpens = Box<dyn Fn() -> bool + Send>;
+
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
 pub type Later = Box<dyn FnOnce(GoesOn) -> Result<String, Refusal> + Send>;
 
@@ -739,7 +744,7 @@ const MOST: usize = 8_000;
 const TOOLS: [(&str, Tool); 7] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::InTurns(edit::in_turns)),
-    ("cue", Tool::TakesLong(cue::in_time)),
+    ("cue", Tool::Halfway(cue::in_turns)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find_beside)),
     ("hear", Tool::Halfway(hear::in_turns)),

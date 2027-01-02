@@ -517,7 +517,7 @@ fn track(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Re
     only(fields, "copy", &["copy", "name"])?;
     if source == Id::MAIN {
         return Err(Refusal::new(
-            "The final mix can't be copied",
+            "Master can't be copied",
             "Copy another track, or what's on this one",
         ));
     }
