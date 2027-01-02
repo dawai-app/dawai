@@ -74,19 +74,19 @@ fn asks(window: &mut Window, what: Value) -> Value {
     window.until(ask).pop().unwrap()
 }
 
-/// Songs 1, `First song`, and 2, `Rain`, which has the sample Kick and a version from before its track Drops. The first one is open.
+/// Songs 1, `First song`, and 2, `Rain`, which has the sample Thud and a version from before its track Drops. The first one is open.
 fn two_songs(dawai: &Dawai, place: &Place) -> (Window, Value, Value) {
     fs::create_dir(place.at("Loops")).unwrap();
-    fs::write(place.at("Loops/Kick.wav"), tone(24_000)).unwrap();
+    fs::write(place.at("Loops/Thud.wav"), tone(24_000)).unwrap();
     let loops = adds(dawai, place, "Loops");
     let mut files = Files::comes(dawai, place);
     files.reads(loops);
-    let kick = files.asks(json!({"is": "sounds", "for": "kick"}))["sounds"][0]["sound"].take();
+    let thud = files.asks(json!({"is": "sounds", "for": "thud"}))["sounds"][0]["sound"].take();
     let (window, _, _) = comes(dawai, place);
     let (mut window, hello, _) = goes(window, new("Rain"), dawai, place);
     assert_eq!(hello["song"], 2);
-    let name = brings(dawai, place, (&mut window, &hello), &kick);
-    assert_eq!(name, "Kick");
+    let name = brings(dawai, place, (&mut window, &hello), &thud);
+    assert_eq!(name, "Thud");
     let made = asks(&mut window, json!({"is": "new_version", "name": "First"}));
     assert_eq!(made["version"], 1, "{made}");
     writes(&mut window, "Drops");
@@ -118,8 +118,8 @@ fn a_window_hears_and_brings_in_a_sound_of_a_closed_song_and_changes_nothing_the
 
     let mut files = Files::comes(&dawai, &place);
     let found = files.asks(json!({"is": "inside", "song": 2}));
-    let kick = &found["sounds"][0];
-    let right = json!([{"sound": kick["sound"], "name": "Kick", "length": 0.5}]);
+    let thud = &found["sounds"][0];
+    let right = json!([{"sound": thud["sound"], "name": "Thud", "length": 0.5}]);
     assert_eq!((&found["sounds"], &found["all"]), (&right, &json!(1)));
     let version = &found["versions"][0];
     assert_eq!(
@@ -131,19 +131,19 @@ fn a_window_hears_and_brings_in_a_sound_of_a_closed_song_and_changes_nothing_the
     let none = files.asks(json!({"is": "inside", "song": 1}));
     assert_eq!(none["sounds"], json!([]), "{none}");
 
-    let press = json!({"is": "try_sound", "in_folder": kick["sound"], "velocity": 100, "note": 1});
+    let press = json!({"is": "try_sound", "in_folder": thud["sound"], "velocity": 100, "note": 1});
     assert_eq!(asks(&mut window, press)["is"], "answer");
     let went = dawai.does(r#"{"do":"go on","samples":12000}"#);
     let loudest = went["loudest"].as_f64().unwrap();
     assert!(loudest > 0.05 && loudest < 1.0, "{loudest}");
     asks(&mut window, json!({"is": "let_go_note", "note": 1}));
 
-    let name = brings(&dawai, &place, (&mut window, &hello), &kick["sound"]);
-    assert_eq!(name, "Kick");
+    let name = brings(&dawai, &place, (&mut window, &hello), &thud["sound"]);
+    assert_eq!(name, "Thud");
     let samples = || fs::read_dir(place.at("songs/First song.dawai/samples")).unwrap();
     assert_eq!(samples().count(), 1);
     // It's in the song already, so there's no second one.
-    let (file, read) = reads(&dawai, &place, &hello, &kick["sound"]);
+    let (file, read) = reads(&dawai, &place, &hello, &thud["sound"]);
     assert!(read.get("same").is_some(), "{read}");
     drop(file);
     assert_eq!(samples().count(), 1);
@@ -154,7 +154,7 @@ fn a_window_hears_and_brings_in_a_sound_of_a_closed_song_and_changes_nothing_the
     for one in samples {
         fs::write(one.unwrap().path(), tone(23_999)).unwrap();
     }
-    let (_file, no) = reads(&dawai, &place, &hello, &kick["sound"]);
+    let (_file, no) = reads(&dawai, &place, &hello, &thud["sound"]);
     assert_eq!((&no["is"], &no["why"]), (&json!("no"), &json!("damaged")));
     let found = files.asks(json!({"is": "inside", "song": 2}));
     assert_eq!(found["sounds"][0]["missing"], true, "{found}");

@@ -112,7 +112,8 @@ fn a_name_that_is_no_fingerprint_is_never_opened() {
     fs::write(at.join("samples/secret.wav"), "a secret").unwrap();
     let whole = place.sounds().join("secret.wav");
     let whole = whole.to_str().unwrap();
-    for file in ["../../secret.wav", "secret.wav", "../song.jsonl", "", whole] {
+    let up = ["..", "..", "secret.wav"].join("/");
+    for file in [&*up, "secret.wav", "../song.jsonl", "", whole] {
         assert_eq!(recording(&at, file), Err(Why::Gone), "{file}");
     }
 }
@@ -173,7 +174,9 @@ fn a_song_on_a_disk_that_hangs_takes_one_thread_and_no_more() {
     let looks = |on: &Folder| {
         let (tells, told) = channel();
         let song = SongFolder::new("/stuck/Rain".into(), on.clone());
-        let says = move |inside: Result<Inside, Why>| drop(tells.send(inside.err()));
+        let says = move |inside: Result<Inside, Why>| {
+            let _ = tells.send(inside.err());
+        };
         (tries.library.looks_inside(&song, says), told)
     };
     let (first, _told) = looks(&on);

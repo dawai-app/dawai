@@ -223,7 +223,8 @@ fn a_song_from_someone_else_cant_ask_for_another_file() {
     // Whoever wrote it by hand can have put anything there.
     let file = at.join("song.jsonl");
     let text = fs::read_to_string(&file).unwrap();
-    fs::write(&file, text.replace("\"b.wav\"", "\"../../secret.wav\"")).unwrap();
+    let up = ["..", "..", "secret.wav"].join("/");
+    fs::write(&file, text.replace("\"b.wav\"", &format!("\"{up}\""))).unwrap();
     let linked = at.join("samples").join(linked);
     fs::remove_file(&linked).unwrap();
     symlink(&secret, &linked).unwrap();

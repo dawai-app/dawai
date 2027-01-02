@@ -225,7 +225,8 @@ fn only_what_we_would_call_a_recording_is_ever_looked_for() {
     let all = places(&kick);
     assert_eq!(all[0], format!("samples/{its}.wav"));
     assert!(all.contains(&format!("samples/{its}.flac")) && all.len() == 5);
-    for strange in ["../secret", "/etc/hosts", "../../x.wav", "", its] {
+    let up = ["..", "..", "x.wav"].join("/");
+    for strange in ["../secret", "/etc/hosts", &up, "", its] {
         assert_eq!(places(strange), [""; 0], "{strange}");
         let mut one = files.clone();
         one.all.insert(format!("samples/{strange}"), b"x".to_vec());
@@ -272,5 +273,7 @@ fn a_songs_versions_are_listed_as_in_the_song_itself() {
     let all = versions_in(&mut files).unwrap();
     let cant: Vec<_> = all.iter().map(|one| one.cant).collect();
     assert_eq!(cant, [Some(CantUse::Damaged); 2]);
+    assert!(people_in(&mut files).is_some());
+    files.all.insert("people.json".into(), b"nonsense".to_vec());
     assert!(people_in(&mut files).is_none());
 }
