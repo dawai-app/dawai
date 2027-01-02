@@ -22,6 +22,7 @@ impl There {
         number: u64,
         goes: impl FnOnce(&Path) -> Result<(), NotBinned>,
     ) -> Result<(), No> {
+        self.is_let_go(number)?;
         let at = self.numbered(number)?;
         // Before anything is locked, so a disk that hangs here holds up nobody else.
         is_as_it_was(&at)?;
@@ -166,6 +167,8 @@ mod tests {
     use std::os::unix::fs::symlink;
     use std::path::PathBuf;
     use std::sync::Arc;
+    use std::thread;
+    use std::time::Duration;
 
     /// Rain is open, and Hail and Snow are closed.
     struct Try {
@@ -248,6 +251,36 @@ mod tests {
         let again = its.number("Snow");
         assert_eq!(its.known().names(&[again]), [(again, "Snow".into())]);
         assert!(its.there().opens_number(again, None, None).is_ok());
+    }
+
+    /// As right after a "Save as", or when another song was opened.
+    #[test]
+    fn a_song_thats_still_being_closed_is_waited_for() {
+        let its = Try::new();
+        let (snow, at) = (its.number("Snow"), its.at("Snow"));
+        let closes = || {
+            let open = saving::open(&at, translator::nodes()).unwrap();
+            its.known().closes(snow as usize - 1, "Snow");
+            let known = its.known();
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(100));
+                open.saver.close(&open.song).unwrap();
+                known.closed(snow as usize - 1, None);
+            })
+        };
+        let closing = closes();
+        let went = its.there().renames(snow, "Mist");
+        assert!(went.is_ok(), "{}", went.unwrap_err().for_a_person());
+        closing.join().unwrap();
+        its.there().renames(snow, "Snow").map_err(drop).unwrap();
+
+        let closing = closes();
+        let went = its.there().bins(snow, |from| {
+            fs::rename(from, its.at("binned")).unwrap();
+            Ok(())
+        });
+        assert!(went.is_ok(), "{}", went.unwrap_err().for_a_person());
+        closing.join().unwrap();
     }
 
     #[test]

@@ -455,6 +455,18 @@ impl Known {
         self.all().songs[place].closing_as = Some(name.into());
     }
 
+    /// Another has just taken its place, and it isn't closed yet.
+    pub(crate) fn is_closing(&self, number: u64) -> bool {
+        let Some(place) = number.checked_sub(1) else {
+            return false;
+        };
+        let all = self.all();
+        let one = usize::try_from(place)
+            .ok()
+            .and_then(|place| all.songs.get(place));
+        one.is_some_and(|one| one.closing_as.is_some())
+    }
+
     /// It's closed, and its folder is here now, if that's known.
     pub(crate) fn closed(&self, place: usize, now: Option<&Path>) {
         let was = {
