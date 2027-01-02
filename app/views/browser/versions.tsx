@@ -22,8 +22,10 @@ export function useVersionRows(song: Song, act: Act, shown: boolean, open: boole
   /** The menu, under `at` or where the pointer is. It closes onto what had the keyboard, and so does the name field: so
    *  that's the row, however it was opened. */
   const opens = (v: Version, at?: { x: number; y: number }) => {
-    const row = document.getElementById(`version-${v.version}`)!, r = (row.querySelector(".top")!.lastElementChild ?? row).getBoundingClientRect();
+    const row = document.getElementById(`version-${v.version}`)!;
     row.focus();
+    // A narrow window doesn't show the button, and then it's under the row.
+    const button = row.querySelector(".top > button"), r = (button?.getClientRects().length ? button : row).getBoundingClientRect();
     setMenu({ version: v.version, ...(at ?? { x: r.left, y: r.bottom + 4 }) });
   };
   const row = (v: Version) => {
@@ -36,7 +38,7 @@ export function useVersionRows(song: Song, act: Act, shown: boolean, open: boole
       <Row key={`version ${v.version}`} id={`version-${v.version}`} flat title="" past={!!v.cant} hint={said || name}
         what={<>{renaming === v.version
           ? <Rename label={`Name of ${name}`} name={name} onDone={(to) => closes(to && to !== name ? act.nameVersion!(v.version, to) : undefined, () => setRenaming(undefined))} />
-          : <span className="name" data-hint={name}>{name}</span>}<span className="dim">{side}</span>{is && <i data-on hidden />}</>}
+          : <span className="name" data-hint={said ? `${name}: ${said}` : name}>{name}</span>}<span className="dim">{side}</span>{is && <i data-on hidden />}</>}
         refusal={no?.version === v.version ? { text: no.wrong, onClose: () => refuse(undefined) } : undefined}
         actions={v.cant || renaming === v.version ? [] : [{ name: "⋯", label: `${name} menu`, onPress: () => opens(v) }]} />
     );

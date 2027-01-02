@@ -33,6 +33,7 @@ test("under the song's sounds: newest first, the open one says Now, and the othe
   await side(page, 2, "Yesterday");
   assert.match((await row(page, 4).getAttribute("data-hint"))!, /^Open now, changed, Today 00:05$/);
   assert.match((await row(page, 2).getAttribute("data-hint"))!, /^Yesterday 21:16, by Moss$/);
+  assert.equal(await row(page, 2).locator(".name").getAttribute("data-hint"), "Warmer bass: Yesterday 21:16, by Moss"); // also on the name
   await settled(page);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
@@ -107,6 +108,11 @@ test("at both widths: none yet, and the five newest of a long list with the rest
         // Chosen, a row has the button of its menu only where there's room beside the name.
         await row(page, 29).click();
         assert.equal(await row(page, 29).getByRole("button", { name: "Version 29 menu" }).isVisible(), width >= 1200);
+        // With or without the button, Cmd Enter opens the menu by its row.
+        await page.keyboard.press("Control+Enter");
+        const [menu, at] = [(await page.getByRole("menu").boundingBox())!, (await row(page, 29).boundingBox())!];
+        assert.ok(menu.y >= at.y && menu.y <= at.y + at.height + 8 && menu.x >= at.x, `the menu is by its row at ${width}`);
+        await page.keyboard.press("Escape");
         assert.equal((await names(page)).length, 5);
         await panel(page).getByRole("button", { name: "Show 23 more" }).press("Enter");
         await focused(page, "version-25");
