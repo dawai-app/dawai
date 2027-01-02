@@ -1,6 +1,9 @@
 //! A Stutter that began in silence repeats silence, and nothing in the song says so. It shows in the sound: what goes into
 //! the Stutter is heard, and what it gives isn't. A Stutter passes its sound on, or repeats a piece of it just as loud, so
 //! then the piece it caught had nothing in it.
+//!
+//! Both are rendered from the song's start. `hear` itself starts a few seconds early, and a Stutter that's held there would
+//! catch another piece than when the song plays.
 use super::in_time::Heard;
 use super::silence::{Silence, Why, is_moved};
 use super::{MOST, Sound};
@@ -29,7 +32,9 @@ struct Stutter {
 /// What to look at again, if one of these tracks is silent and nothing in the song says why.
 #[derive(Default)]
 pub(super) struct Stutters {
-    stretch: (Ticks, Ticks),
+    /// Where the bars begin, in seconds after the song's start, and where they end.
+    begins: f64,
+    to: Ticks,
     all: Vec<(Stutter, Why)>,
 }
 
@@ -69,13 +74,14 @@ impl Stutters {
             all.push((stutter, Why::new(names, track, Some((from, to)))));
         }
         Stutters {
-            stretch: (from, to),
+            begins: stage::time_map(records).seconds(from).0,
+            to,
             all,
         }
     }
 
-    /// The tracks that are silent because of this, each with its Stutter's name. It renders the bars again up to twice for
-    /// each, so only while there's time, and a track that isn't certain is left out. `called` is when an agent asked.
+    /// The tracks that are silent because of this, each with its Stutter's name. It renders the song up to the end of
+    /// the bars a few times for each, so only while there's time, and a track that isn't certain is left out. `called` is when an agent asked.
     pub fn repeating(
         &self,
         sound: &mut dyn Sound,
@@ -101,11 +107,15 @@ impl Stutters {
                 if called.elapsed() > MOST / 3 {
                     return None;
                 }
-                let (from, to) = self.stretch;
-                let mut played = sound.leaves(from, to, node)?;
+                let mut played = sound.leaves(self.to, node)?;
+                // Only what's in the bars counts.
+                let mut before = (self.begins * f64::from(played.rate())).round() as usize;
                 while let Some(pieces) = played.piece() {
                     // The final mix, and then what the node gives.
-                    let mut its = pieces.get(1)?.iter().flatten();
+                    let its = pieces.get(1)?;
+                    let skipped = before.min(its.len());
+                    before -= skipped;
+                    let mut its = its[skipped..].iter().flatten();
                     if its.any(|sample| sample.abs() > level) {
                         return Some(true);
                     }

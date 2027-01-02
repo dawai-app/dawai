@@ -150,9 +150,9 @@ pub trait Sound {
     }
     /// From the next piece on, it also keeps what these nodes show. The sound stays the same.
     fn reads(&mut self, _: &[Id]) {}
-    /// The same bars rendered again, with what this node gives after the final mix, as [`ToHear::Leaving`] has it. Nothing
-    /// if it can't be done.
-    fn leaves(&mut self, _from: Ticks, _to: Ticks, _node: Id) -> Option<Box<dyn Sound>> {
+    /// The song rendered again from its start to here, with what this node gives after the final mix, as
+    /// [`ToHear::Leaving`] has it. Nothing if it can't be done.
+    fn leaves(&mut self, _to: Ticks, _node: Id) -> Option<Box<dyn Sound>> {
         None
     }
     /// For each number of those nodes, what it did up to now.
