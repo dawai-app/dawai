@@ -1,4 +1,5 @@
-//! `project`: which songs there are, and opening, making, copying or renaming one. Also exporting it, and saving a rack of it.
+//! `project`: which songs there are, and opening, making, copying or renaming one. Also its versions, exporting it, and saving a
+//! rack of it.
 //!
 //! The rules are in `songs`, because they're the person's too. Here is when an agent may do it, and what it's told.
 use crate::look::page::quoted;
@@ -12,6 +13,7 @@ use song::Who;
 use std::time::Instant;
 
 mod export;
+mod open_version;
 mod save_rack;
 mod stems;
 #[cfg(test)]
@@ -102,6 +104,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "cancel" => return export::cancel(turns),
         "save rack" => return save_rack::save_rack(turns),
         "version" => return version::version(turns),
+        "open version" => return open_version::open_version(turns),
         "rename" => return rename(turns),
         _ => return list(turns),
     };

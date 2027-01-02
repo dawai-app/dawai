@@ -50,7 +50,7 @@ A fairly standard DAW that agents can play as well as a person can.
   - Versions of a song: you keep one whenever you like, open any of them and work on from there. None is lost or rewound. The owner: "a version is just a version".
   - Save as makes a song of its own and brings everything along.
   - A File menu, with Open Recent.
-  - Agents may rename any song and make versions.
+  - Agents may rename any song, make versions and open them ([the owner's words](https://github.com/dawai-app/dawai/issues/2365)).
 
 ## Not building
 
