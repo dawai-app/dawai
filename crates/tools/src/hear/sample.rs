@@ -157,7 +157,7 @@ fn not_here(name: &str, why: NotHere) -> Refusal {
         ),
         NotHere::DoesntFit { .. } => (
             format!("There isn't enough memory to read {name}, {cant}"),
-            "Use a shorter recording",
+            "Use a shorter sample",
         ),
     };
     Refusal::new(wrong, fix)

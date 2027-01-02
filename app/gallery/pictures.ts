@@ -35,7 +35,7 @@ await page.waitForTimeout(400);
 await page.locator(".board").screenshot({ path: `${folder}patch.png` });
 // Halfway through connecting its LFO to a knob.
 await page.locator("[data-place=lfo] .node > button").first().hover();
-for (const [i, at] of ["[data-place=lfo] > [data-out]", "[data-place=filter] [aria-label=Reso]"].entries()) {
+for (const [i, at] of ["[data-place=lfo] > [data-out]", "[data-place=filter] [aria-label=Resonance]"].entries()) {
   const r = (await page.locator(at).boundingBox())!;
   await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 4 });
   if (!i) await page.mouse.down();

@@ -19,8 +19,8 @@ const choose = async (page: Page, name: string) => {
 
 test("open lanes are chosen from the menu, added and closed, and are the same after a visit to Clips", async () => {
   const { page, faults } = await gallery.open("view=Song&open=bass&tab=automation");
-  assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Filter: Reso", "Energy"]);
-  await menu(page, "Filter: Reso");
+  assert.deepEqual(await lanes(page), ["Filter: Cutoff", "Filter: Resonance", "Energy"]);
+  await menu(page, "Filter: Resonance");
   await choose(page, "Level");
   await page.getByRole("button", { name: "Hide Energy" }).click();
   await settled(page);
@@ -43,10 +43,10 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   await settled(page);
   assert.deepEqual(await lanes(page), ["Filter: Cutoff"], "one lane below Clips, the first of them");
   await menu(page, "Filter: Cutoff");
-  await choose(page, "Filter: Reso");
+  await choose(page, "Filter: Resonance");
   await page.getByRole("tab", { name: "Song" }).click();
   await settled(page);
-  assert.deepEqual(await lanes(page), ["Filter: Reso", "Level", "Dirt"], "only that one changed");
+  assert.deepEqual(await lanes(page), ["Filter: Resonance", "Level", "Dirt"], "only that one changed");
   assert.deepEqual(faults, []);
 });
 
