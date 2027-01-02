@@ -139,8 +139,9 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 
 /** Why the song that was open still is. `field`: it's the new name that's wrong. */
 export interface NotOpened { wrong: string; field?: boolean; why?: Why }
-/** A song to open: one by its name in the songs folder, or by its number. `instead`, for "Find it…": it takes that one's place. */
-export type WhichSong = string | { song: number; instead?: number };
+/** A song to open: one by its name in the songs folder, or by its number. `instead`, for "Find it…": it takes that one's place.
+ *  `version`: at that one of its versions. */
+export type WhichSong = string | { song: number; instead?: number; version?: number };
 /** One of the songs that were open last. `in`: what the folder is called that it's in. Without a number it's opened by name. */
 export interface RecentSong { name: string; song?: number; in?: string }
 /** What the Mac's own dialog came to: what was chosen, why it isn't taken, or nothing if nothing was. */

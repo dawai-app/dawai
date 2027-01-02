@@ -2,6 +2,7 @@
 import { versionName, type Said } from "../views/model.ts";
 import { curly, reason } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
+import type { AtVersion } from "./messages.ts";
 
 const NO_ANSWER = "dawai didn’t answer, so this window can’t tell whether the version was made.";
 /** The one on its way, for each window, and whether it's been asked again since. */
@@ -12,6 +13,15 @@ const called = (dawai: Dawai, version: number) => {
   const name = dawai.known().versions?.versions.find((v) => v.version === version)?.name;
   return name === undefined ? `Version ${version}` : `“${name}”`;
 };
+
+const WHY: Record<Extract<AtVersion, { why: string }>["why"], string> = { not_there: "It isn’t there now.", newer: "It’s from a newer dawai.", damaged: "It’s damaged.", failed: "It couldn’t be read." };
+/** What's said after a song was opened at one of its versions. */
+export function openedAt(dawai: Dawai, at: AtVersion): Said {
+  const name = called(dawai, at.version);
+  if ("why" in at) return { id: "version", stays: true, text: `${name} can’t be opened. This is the latest work. ${WHY[at.why]}` };
+  return { id: "version", text: `Opened ${name}.${at.made_version === undefined ? "" : ` The latest work is “${versionLabel(dawai, at.made_version)}”.`}` };
+}
+const versionLabel = (dawai: Dawai, version: number) => versionName(dawai.known().versions?.versions.find((v) => v.version === version) ?? { version });
 
 /** Makes a version of the song as it is now, and says what came of it. Asked again meanwhile, it asks once more after,
  *  for what's changed since. `failing`: the song can't be saved, and that's shown instead of the notice here. */

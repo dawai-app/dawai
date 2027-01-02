@@ -2,7 +2,7 @@ import type { Place } from "../graph/places.ts";
 // What can be given to a track, and recordings: those in the song and those on their way in.
 import type { Wave } from "../../link/listen.ts";
 import type { Setting } from "./graph.ts";
-import type { PickedFolder, RowInFolder, SongInFolder, SoundInFolder } from "../../link/messages.ts";
+import type { PickedFolder, RowInFolder, SongInFolder, SoundInFolder, SoundInSong, Version } from "../../link/messages.ts";
 import type { Wrong } from "./song.ts";
 
 /** One line of a Sampler's list. `plays`: the recording's name. `sample`: its id, or a slice's. `low` and `high` are keys.
@@ -81,6 +81,10 @@ export interface Picking { folder?: number; song?: number; name?: string; wrong?
 export interface FolderRows { rows: readonly (RowInFolder | undefined)[]; all: number }
 /** What's shown of the folders: what's found for `for`, or those that stand open, and of which pages rows are in sight. */
 export type FoldersWant = { for: string; open?: undefined; pages?: undefined } | { for?: undefined; open: readonly string[]; pages: readonly (readonly [string, number])[] };
+/** What's been read of a song, or of one of its versions. `why`: why its sounds couldn't be, in words, and then `versions` are
+ *  there if those could. `reading`: it's asked for, and what was read before stays meanwhile. */
+export interface InsideNow { reading?: boolean; sounds?: readonly SoundInSong[]; versions?: readonly Version[]; why?: string }
+export const insideKey = (song: number, version?: number) => (version === undefined ? `${song}` : `${song} ${version}`);
 /** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
  *  with it. `tree`: what's in each folder that stands open, by its key, see link/folder-keys.ts. `found`: the rows a search
  *  found. `unpicked`: why a folder wasn't taken. */
@@ -95,6 +99,9 @@ export interface FoldersState {
   refused?: { folder: number; text: string };
   picking?: boolean;
   unpicked?: string;
+  /** What's opened up of the songs in them, and what's been read of those, by `insideKey`. */
+  unfolded: ReadonlySet<string>;
+  inside: ReadonlyMap<string, InsideNow>;
 }
 export interface FoldersActs {
   canPick: boolean;
@@ -109,6 +116,12 @@ export interface FoldersActs {
   remove: (folder: number) => Promise<boolean>;
   /** A song that's closed, by its number. It gives back why it couldn't, if it couldn't. */
   renameSong: (song: number, name: string) => Promise<string | void>;
+  /** Opens or folds something in a song that's shown, by a name of the row's own. */
+  unfold: (key: string, open: boolean) => void;
+  /** Reads what's in a song, or the sounds that one of its versions uses. Only for a dawai that has `takesInside`. */
+  look: (song: number, version?: number) => void;
+  /** dawai can tell what's in a song. */
+  takesInside?: boolean;
   pick: () => void;
   unpickedClosed: () => void;
   refusedClosed: () => void;
