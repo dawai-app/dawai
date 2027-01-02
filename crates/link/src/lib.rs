@@ -300,6 +300,11 @@ pub trait Dawai {
     fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep>;
     /// Makes clips of what was heard, and gives what it did.
     fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept>;
+    /// The sound device is being opened for the first time, so nothing can play yet. A Play and a launch wait for that in
+    /// [`Windows`], and the song's thread doesn't.
+    fn still_opens(&self) -> bool {
+        false
+    }
     /// From the play marker, or if it `goes_on`, from where it stopped. What plays already goes on.
     fn play(&mut self, goes_on: bool, by: song::By) -> Result<(), String>;
     /// A person says where Play begins from now on. The song stays where it is.
