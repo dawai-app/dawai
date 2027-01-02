@@ -109,7 +109,7 @@ impl<const V: usize> Node<V> for State<V> {
                 }
                 let newest = fill.done.min(self.longest - 1);
                 let quieter = 1.0 - set.fade.at(i) / 100.0;
-                let quieter = quieter.map(|x| x.powi(fill.repeats));
+                let quieter = quieter.map(|x| x.powi(fill.repeats)).unless_tiny();
                 io.sound[i] = self.line.ago(newest.saturating_sub(fill.place)) * quieter;
                 fill.done += 1;
                 fill.place += 1;

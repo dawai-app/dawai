@@ -188,6 +188,7 @@ const CASES: &[Case] = &[
     ("phaser", &[("feedback", -60.0), ("dips", 6.0)]),
     ("filter", &[]),
     ("filter", &[("resonance", 100.0), ("cutoff", 50.0)]),
+    ("filter", &[("resonance", 100.0), ("cutoff", 20.0)]),
     ("filter", &[("kind", 1.0), ("resonance", 60.0)]),
     ("filter", &[("kind", 2.0), ("cutoff", 8000.0)]),
     ("eq", &[]),
@@ -210,7 +211,7 @@ const CASES: &[Case] = &[
     ("gate", &[]),
     ("follow", &[]),
     ("stutter", &[]),
-    ("stutter", &[("fade", 10.0), ("slice", 0.125)]),
+    ("stutter", &[("fade", 10.0), ("slice", 0.03125)]),
     ("stutter", &[("fade", 60.0)]),
     ("pluck", &[]),
     ("pluck", &[("decay", 20_000.0)]),
@@ -286,6 +287,12 @@ fn tail(seconds: usize, repeats: usize) {
                 .into_iter()
                 .filter(|s| *s < seconds);
             let some: Vec<_> = some.map(|s| format!("{}:{:.2}", s + 1, times[s])).collect();
+            let some = if times[most] > 1.3 {
+                let all = times.iter().enumerate().filter(|(_, x)| **x > 1.3);
+                all.map(|(s, x)| format!("{}:{x:.2}", s + 1)).collect()
+            } else {
+                some
+            };
             let ends = (0..seconds)
                 .rev()
                 .find(|s| loudest[*s] != 0.0)
@@ -351,9 +358,9 @@ fn put(out: &mut impl Write, name: &str, numbers: &[f32]) {
 }
 
 /// Every node with random settings that move, and sounds of every loudness that come and go.
-fn sound(out: &mut impl Write) {
+fn sound(part: u32, parts: u32, out: &mut impl Write) {
     for def in nodes().into_iter().filter(|def| !def.holds_nodes) {
-        for seed in 0..12u32 {
+        for seed in (0..12u32).filter(|seed| seed % parts == part) {
             fn play<const V: usize>(
                 def: &'static Def,
                 runner: Box<dyn Runner<V>>,
@@ -507,10 +514,11 @@ fn main() {
     match words[..] {
         ["tail", seconds, repeats] => tail(seconds.parse().unwrap(), repeats.parse().unwrap()),
         ["steady"] => steady(),
-        ["sound"] => sound(&mut BufWriter::with_capacity(
-            1 << 20,
-            std::io::stdout().lock(),
-        )),
+        ["sound", part, parts] => sound(
+            part.parse().unwrap(),
+            parts.parse().unwrap(),
+            &mut BufWriter::with_capacity(1 << 20, std::io::stdout().lock()),
+        ),
         ["compare", one, other] => compare(one, other),
         _ => panic!("tail <seconds> <repeats>, steady, sound, or compare <command> <command>"),
     }

@@ -3,7 +3,7 @@ BASE=221569b7a1a857c3b547b03329fc017edce1764e
 export PATH="$HOME/.cargo/bin:$PATH" CARGO_TARGET_DIR="$PWD/target"
 uname -m; nproc; lscpu | grep -E "Model name|MHz|L2|L1d"; rustc -vV
 mkdir -p bin trees
-for tree in old c; do
+for tree in old c d; do
   mkdir "trees/$tree"
   # m: dated now. cargo takes older files for ones it has already built.
   git archive HEAD | tar -xm -C "trees/$tree"
@@ -11,9 +11,11 @@ done
 for file in $(git diff --name-only "$BASE" HEAD -- crates | grep -v examples/); do
   if git cat-file -e "$BASE:$file" 2>/dev/null; then git show "$BASE:$file" > "trees/old/$file"; else rm "trees/old/$file"; fi
 done
+sed -i "s/const TINY: f32 = 1e-20;/const TINY: f32 = 1e-18;/" trees/d/crates/kit/src/wide.rs
 diff -rq trees/old/crates trees/c/crates || true
+diff -r trees/c/crates trees/d/crates || true
 if [ "$(uname -m)" = aarch64 ]; then song=1; else song=; fi
-for tree in old c; do
+for tree in old c d; do
   find "trees/$tree/crates" -name '*.rs' -exec touch {} +
   (cd "trees/$tree"; cargo build --quiet --locked --release -p nodes --example tail ${song:+-p dawai --example song_tail})
   cp target/release/examples/tail "bin/$tree-tail"
@@ -22,16 +24,26 @@ for tree in old c; do
 done
 cmp bin/old-tail bin/c-tail && { echo "FAILED: the same program twice"; exit 1; }
 bad=0
-echo "=== the sound, old against c"
-bin/old-tail compare "bin/old-tail sound" "bin/c-tail sound" || bad=1
-[ -z "$song" ] || bin/old-tail compare "bin/old-song sound" "bin/c-song sound" || bad=1
+cmp bin/c-tail bin/d-tail && { echo "FAILED: the same program twice"; exit 1; }
+# Nothing is timed here, so two at a time.
+for tree in c d; do
+  echo "=== the sound, old against $tree"
+  for part in 0 1; do
+    bin/old-tail compare "bin/old-tail sound $part 2" "bin/$tree-tail sound $part 2" > "said-$part" 2>&1 &
+    going[part]=$!
+  done
+  for part in 0 1; do wait "${going[part]}" || bad=1; done
+  cat said-0 said-1
+  [ -z "$song" ] || bin/old-tail compare "bin/old-song sound" "bin/$tree-song sound" || bad=1
+  echo "at $SECONDS s"
+done
+# From here on one thing at a time, because it's timed.
+for tree in old c d; do echo "=== after a sound: $tree"; timeout 300 "bin/$tree-tail" tail 30 3 || bad=1; echo "at $SECONDS s"; done
+echo "=== while music plays, ns a sample, in turns"; timeout 300 python3 try/turns.py 9 steady tail old c d || bad=1
 echo "at $SECONDS s"
 if [ -n "$song" ]; then
-  echo "=== First song, in turns"; python3 try/turns.py 15 time song old c || bad=1
+  echo "=== First song, in turns"; python3 try/turns.py 5 time song old c d || bad=1
   echo "at $SECONDS s"
-  echo "=== while music plays, ns a sample, in turns"; python3 try/turns.py 25 steady tail old c || bad=1
-  echo "at $SECONDS s"
-  echo "=== after a sound: c"; timeout 300 bin/c-tail tail 60 1 || bad=1
   echo "=== the lasting test"
   cd trees/c
   try() { echo "--- $1"; cargo test --quiet --locked -p nodes --test beyond_try 2>&1 | grep -vE '^\s*$|stack backtrace|RUST_BACKTRACE' | tail -25 || true; }
@@ -51,9 +63,6 @@ P
   one crates/nodes/src/all/room.rs "            line.settle();
             *low = low.unless_tiny();" "            let _ = (line, low);"
   try "no settle for the lines of room"
-else
-  for tree in old c; do echo "=== after a sound: $tree"; timeout 900 "bin/$tree-tail" tail 60 3 || bad=1; echo "at $SECONDS s"; done
-  echo "=== while music plays, ns a sample, in turns"; timeout 300 python3 try/turns.py 9 steady tail old c || bad=1
 fi
 echo "done at $SECONDS s, bad=$bad"
 exit $bad
