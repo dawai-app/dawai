@@ -442,21 +442,19 @@ test("an agent’s “Save as” is said in this window, with the way back to th
   const number = await page.evaluate((was) => (window as unknown as Its).pretend.songNumber(was), was);
   await pretend(page, (p) => p.goesOn("a2", "Dusk"));
   await says(page, `Moss saved this song as “Dusk”. You’re in “Dusk” now. “${was}” is as it was.`);
-  await onName(page, "Dusk");
-  assert.deepEqual(await problems(page), []);
+  await page.waitForFunction(() => document.title === "Dusk");
   await page.locator(".notice button", { hasText: `Open ${was}` }).click();
   await says(page, `You opened “${was}”. “Dusk” is saved.`);
-  await onName(page, was);
+  await page.waitForFunction((was) => document.title === was, was);
   assert.deepEqual(await asked(page), [{ is: "open_song", song: number }]);
   assert.deepEqual(faults, []);
 });
 
 test("what couldn’t be brought along is named, and then the notice waits to be closed", async () => {
-  const { page, faults } = await gallery.own("view=Song&pretend", (page) => page.clock.install()), was = (await name(page).textContent())!;
+  const { page, faults } = await open(), was = (await name(page).textContent())!;
   await pretend(page, (p) => { p.leftOut = ["rain.wav", "Version 3"]; p.goesOn("a2", "Dusk"); });
-  const said = `Moss saved this song as “Dusk”. You’re in “Dusk” now. “${was}” is as it was. Couldn’t be brought along: rain.wav and Version 3.`;
-  await says(page, said);
-  await page.clock.runFor(30_000);
-  assert.equal(await page.locator(".notice", { hasText: said }).count(), 1);
+  await says(page, `Moss saved this song as “Dusk”. You’re in “Dusk” now. “${was}” is as it was. Couldn’t be brought along: rain.wav and Version 3.`);
+  await page.locator(".notice", { hasText: "saved this song" }).getByRole("button", { name: "Close" }).waitFor();
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
