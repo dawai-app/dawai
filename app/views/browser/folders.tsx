@@ -1,9 +1,10 @@
-// The browser's folders: the folders of sounds that a person picked, what each one says, and what stands round the sounds of
-// the one that's open. A sound's row is a row like any other: see sounds.tsx.
+// The browser's folders: the folders of sounds that a person picked and what each one says. A sound's row is a row like any
+// other, see sounds.tsx, and what stands where in the list is in tree.tsx.
 import { useEffect, type RefObject } from "react";
-import { Button, Icon, Refusal, Row } from "../../look/index.ts";
+import { Button, Refusal } from "../../look/index.ts";
 import type { PickedFolder } from "../../link/messages.ts";
 import type { FoldersHere } from "../model.ts";
+import { Fold } from "./fold.tsx";
 
 export const counted = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
@@ -29,53 +30,37 @@ export function folderSays(f: PickedFolder): { words?: string; again?: boolean }
   }
 }
 
-function Says({ folder }: { folder: PickedFolder }) {
-  const { words } = folderSays(folder);
-  return words ? <span className="state dim" role="status">{words}</span> : null;
-}
-
 const full = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-/** A row for each folder that was picked, and what's wrong with the list itself. */
-export function folderRows(folders: FoldersHere) {
-  const { list, canPick, refused } = folders;
+/** What's said over the folders' rows: what's wrong with the list itself, or that it has none. */
+export function listSays(folders: FoldersHere) {
+  const { list, canPick } = folders;
   if (!list) return []; // dawai hasn't said yet
   return [
     ...(folders.wrong ? [<li key="wrong" className="list-wrong"><span role="status">{[folders.wrong, folders.fix].flatMap((t) => (t ? [full(t).replaceAll("'", "’")] : [])).join(" ")}</span></li>] : []),
     ...(list.length === 0 ? [<li key="none" className="dim none">{canPick ? "Your own sounds, from any folder on this Mac." : "Folders can be added in the Mac app."}</li>] : []),
-    ...list.map((f) => (
-      <Row key={`folder ${f.folder}`} id={`folder-${f.folder}`} flat title="" hint={f.name}
-        refusal={refused?.folder === f.folder ? { text: refused.text, onClose: folders.refusedClosed } : undefined}
-        actions={folderSays(f).again ? [{ name: "Look again", label: `Look again in ${f.name}`, onPress: () => folders.lookAgain(f.folder) }] : []}
-        what={<><Icon name="folder" /><span className="name">{f.name}</span>{f.sounds !== undefined && f.how !== "not_read" && f.how !== "reading" && <span className="dim count">{counted(f.sounds, "sound")}</span>}<Says folder={f} /></>} />
-    )),
   ];
 }
 
-/** Over the sounds of the folder that's open. */
-export function FolderTop({ folders, folder, onBack }: { folders: FoldersHere; folder: PickedFolder; onBack: () => void }) {
+/** A picked folder's row, with what's wrong under its name. */
+export function PickedRow({ folders, folder: f, open, onFold }: { folders: FoldersHere; folder: PickedFolder; open: boolean; onFold: (open: boolean) => void }) {
+  const { words, again } = folderSays(f), known = f.sounds !== undefined && f.how !== "not_read" && f.how !== "reading";
   return (
-    <div className="folder-top">
-      <div className="of">
-        <Button small kind="quiet" title="Back to the folders (Esc)" onPress={onBack}>‹ Folders</Button>
-        <span className="name" data-hint={folder.name}>{folder.name}</span>
-        <Button small kind="quiet" label="Look again" onPress={() => folders.lookAgain(folder.folder)}>Look again</Button>
-      </div>
-      <Says folder={folder} />
-      {folders.refused?.folder === folder.folder && <Refusal text={folders.refused.text} onClose={folders.refusedClosed} />}
-    </div>
+    <Fold id={`folder-btn-${f.folder}`} rowId={`folder-${f.folder}`} kind="tree picked" name={f.name} icon="folder" open={open} onFold={onFold} holds={known ? counted(f.sounds!, "sound") : undefined}>
+      {words && <span className="state dim" role="status">{words}</span>}
+      {again && <Button small kind="quiet" label={`Look again in ${f.name}`} onPress={() => folders.lookAgain(f.folder)}>Look again</Button>}
+      {folders.refused?.folder === f.folder && <Refusal text={folders.refused.text} onClose={folders.refusedClosed} />}
+    </Fold>
   );
 }
 
-/** At the end of a folder's list, each only if it's so. */
-export function FolderEnd({ folder: f }: { folder: PickedFolder }) {
-  return (
-    <>
-      {f.only_the_first && <p className="dim end">Only the first 50,000 are shown.</p>}
-      {!!f.links && <p className="dim end">{counted(f.links, "link")} {f.links === 1 ? "was" : "were"} left out.</p>}
-      {!!f.left_out && <p className="dim end">{counted(f.left_out, "folder")} in it couldn’t be read.</p>}
-    </>
-  );
+/** At the end of what's in an open picked folder, each only if it's so. */
+export function endNotes(f: PickedFolder) {
+  return [
+    ...(f.only_the_first ? ["Only the first 50,000 are shown."] : []),
+    ...(f.links ? [`${counted(f.links, "link")} ${f.links === 1 ? "was" : "were"} left out.`] : []),
+    ...(f.left_out ? [`${counted(f.left_out, "folder")} in it couldn’t be read.`] : []),
+  ];
 }
 
 /** "2 folders aren’t read yet." and what reads them. */
