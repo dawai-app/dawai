@@ -10,7 +10,7 @@
 //! - What's right in one folder is noted while it's read, so asking for that neither searches nor copies the list.
 use self::brings::Brings;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Why, Within, order};
-use crate::picked::{ForExports, Picked, Trouble};
+use crate::picked::{ForExports, ForSongs, Picked, Trouble};
 use link::{
     BringsSound, Browses, CantPick, CantRead, FolderIs, FoundRows, FoundSound, FoundSounds, Has,
     InnerFolder, Listed, ListedFolder, PickFor, ROWS, WantsRows, WantsSounds,
@@ -318,6 +318,19 @@ impl Browser {
     /// One that was picked for exports, by its number. No disk is touched.
     pub(crate) fn for_exports(&self, number: u64) -> Option<Arc<ForExports>> {
         self.picked.for_exports(number)
+    }
+
+    /// A picked folder, or one in it by its number, to put a new song in. No disk is touched.
+    pub(crate) fn for_songs(&self, folder: u64, inner: Option<u64>) -> Option<ForSongs> {
+        let way = match inner {
+            Some(number) => {
+                let all = self.all();
+                let found = all.folders.get(&folder)?.shown()?;
+                found.inner.get(&number)?.place.way.clone()
+            }
+            None => vec![],
+        };
+        self.picked.for_songs(folder, &way)
     }
 
     fn all(&self) -> MutexGuard<'_, All> {

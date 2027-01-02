@@ -1,4 +1,4 @@
-//! A folder that a person picked in the Mac's own dialog. Only the Mac app brings one, on a connection of its own: its first
+//! A folder or a song that a person picked in the Mac's own dialog. Only the Mac app brings one, on a connection of its own: its first
 //! message has the app's secret and the folder, dawai answers with a number and the folder's name, and then it's
 //! closed. So that secret opens nothing else, and neither a window's nor an agent's brings a folder.
 //!
@@ -7,11 +7,15 @@ use crate::messages;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// What a folder was picked for. It stays that: one to look through is never written to.
+/// What a folder was picked for. It stays that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickFor {
     Browse,
     Exports,
+    /// To keep songs in.
+    SaveIn,
+    /// It's a song, to be opened. On the disk that's a folder too.
+    Song,
 }
 
 /// Why a picked folder isn't taken. There's no room in it for the folder's path, so none gets into what's said.
@@ -25,6 +29,8 @@ pub enum CantPick {
     Library,
     /// It's the other app's, and nothing of ours may be written there.
     AnotherApp,
+    /// It was picked as a song, and it's an ordinary folder.
+    NotASong,
 }
 
 impl CantPick {
@@ -36,11 +42,12 @@ impl CantPick {
             CantPick::Home => "home",
             CantPick::Library => "library",
             CantPick::AnotherApp => "another_app",
+            CantPick::NotASong => "not_a_song",
         }
     }
 
     /// What's wrong and what to do, for a person.
-    pub(crate) fn says(self) -> (&'static str, &'static str) {
+    pub fn says(self) -> (&'static str, &'static str) {
         match self {
             CantPick::NotThere => (
                 "dawai can't find that folder",
@@ -62,6 +69,10 @@ impl CantPick {
                 "That folder belongs to another app on this Mac",
                 "Choose another folder",
             ),
+            CantPick::NotASong => (
+                "There's no song in that folder",
+                "Choose the song's own folder. Its name ends in .dawai",
+            ),
         }
     }
 }
@@ -72,7 +83,7 @@ type Takes = dyn Fn(PickFor, &Path) -> Result<(u64, String), CantPick> + Send + 
 pub struct App {
     /// New each time dawai starts. It's only in the folder's `running.json`, and never given to a page.
     pub secret: String,
-    /// Takes a folder, and gives its number and what it's called. It's called on the connection's own thread.
+    /// Takes a folder or a song, and gives its number and what it's called. It's called on the connection's own thread.
     pub takes: Box<Takes>,
 }
 
@@ -83,11 +94,13 @@ impl App {
         let what = match picked.get("for")?.as_str()? {
             "browse" => PickFor::Browse,
             "exports" => PickFor::Exports,
+            "save_in" => PickFor::SaveIn,
+            "song" => PickFor::Song,
             _ => return None,
         };
         let path = Path::new(picked.get("path")?.as_str()?);
         Some(match (self.takes)(what, path) {
-            Ok((folder, name)) => messages::picked(folder, &name),
+            Ok((number, name)) => messages::picked(what, number, &name),
             Err(why) => messages::not_picked(why),
         })
     }

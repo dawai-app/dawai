@@ -8,11 +8,44 @@ pub struct Cant {
     pub why: String,
     /// What a person is told, if there are better words for them.
     pub said: Option<String>,
+    /// Which sort of thing it is, if that's known.
+    pub because: Option<Because>,
+}
+
+/// What's in the way of a song, or of a folder for one. A window can offer something for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Because {
+    NotThere,
+    /// The Mac has only a part of it, and the rest is in iCloud.
+    OnlyOnline,
+    /// Another dawai has it open.
+    InUse,
+    /// It's from a newer dawai.
+    Newer,
+    Damaged,
+    /// The Mac doesn't let dawai in, or it's no place for songs.
+    NotAllowed,
+    Failed,
+}
+
+impl Cant {
+    /// The same words for everybody.
+    pub fn because(because: Because, why: &str) -> Cant {
+        Cant {
+            why: why.into(),
+            said: None,
+            because: Some(because),
+        }
+    }
 }
 
 impl From<String> for Cant {
     fn from(why: String) -> Cant {
-        Cant { why, said: None }
+        Cant {
+            why,
+            said: None,
+            because: None,
+        }
     }
 }
 
@@ -126,6 +159,14 @@ impl No {
             }
         };
         format!("{}.", wrong.trim_end_matches('.'))
+    }
+
+    /// What's in the way, if it's the disk and that's known.
+    pub fn because(&self) -> Option<Because> {
+        match self {
+            No::Cant(cant) => cant.because,
+            _ => None,
+        }
     }
 
     /// Whether another name would help.

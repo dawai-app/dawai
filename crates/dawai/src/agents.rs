@@ -375,7 +375,8 @@ impl tools::Dawai for OpenSong {
     }
 
     fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
-        self.songs(copies)
+        let there = self.there(copies)?;
+        Ok(Box::new(there))
     }
 
     fn exporter(
