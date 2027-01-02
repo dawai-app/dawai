@@ -273,6 +273,11 @@ impl Song {
         self.aside = Some(aside);
     }
 
+    /// The last change before its history.
+    pub(crate) fn starts_after(&self) -> u64 {
+        self.history.starts_after()
+    }
+
     /// The last numbers given out.
     pub(crate) fn given(&self) -> Numbers {
         Numbers {

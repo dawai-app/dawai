@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// What a recording is called until it's all there. Only then is its fingerprint known.
 const HALF: &str = "coming-in.new";
@@ -114,6 +114,37 @@ impl Samples {
 
     fn folder(&self) -> PathBuf {
         self.reads.to_read(SAMPLES)
+    }
+
+    /// The same folder, to read anything else in it.
+    pub(super) fn another(&self) -> Folder {
+        self.reads.another()
+    }
+
+    /// None comes in, goes or is put back while somebody has this. What's on its way in is finished first.
+    pub(super) fn holds(&self) -> MutexGuard<'_, Folder> {
+        self.disk.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the recordings that are here are called. Nothing else is one of ours.
+    pub(super) fn names(&self) -> io::Result<Vec<String>> {
+        let mut all = self.another().names(SAMPLES)?;
+        all.retain(|name| fingerprint_in(name).is_some());
+        Ok(all)
+    }
+
+    pub(super) fn size(&self, name: &str) -> Option<u64> {
+        let size = self.another().size(&format!("{SAMPLES}/{name}"));
+        size.ok().flatten()
+    }
+
+    /// Reads one of them, which is here.
+    pub(super) fn reads_one<T>(
+        &self,
+        name: &str,
+        mut reads: impl FnMut(&Path) -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.reads.reads(|at| reads(&at.join(SAMPLES).join(name)))
     }
 
     /// Puts a recording in, and gives what the song calls it: a sample's `file`. Once this returns it's on disk, so do it
@@ -311,7 +342,7 @@ fn copy(disk: &mut impl Disk, contents: impl Read, to: &str) -> io::Result<Strin
 }
 
 /// Gives the fingerprint of it all, and hands over each piece on the way.
-fn read_through(
+pub(super) fn read_through(
     mut contents: impl Read,
     mut each: impl FnMut(&[u8]) -> io::Result<()>,
 ) -> io::Result<String> {
@@ -339,7 +370,7 @@ pub fn is_a_recording(file: &str) -> bool {
 }
 
 /// The fingerprint in a recording's name. Nothing, if we wouldn't call one that.
-fn fingerprint_in(name: &str) -> Option<&str> {
+pub(super) fn fingerprint_in(name: &str) -> Option<&str> {
     let (its, ending) = name.split_once('.')?;
     let ours = its.len() == 64 && its.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let known = Ending::ALL.iter().any(|known| known.text() == ending);
