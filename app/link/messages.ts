@@ -1104,8 +1104,8 @@ export type PickFor = "browse" | "exports" | "save_in" | "song";
  *  `song`: a song's number, for `open_song`. `name`: what it's called. */
 export type Picked = { is: "picked"; name: string } & ({ folder: number; song?: never } | { song: number; folder?: never });
 /** Why a folder isn't taken. `not_there`: gone, or no folder. `whole_disk`, `home`, `library`: macOS would ask about one place after
- *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's for all but `browse`. `not_a_song`: only for `song`. */
-export type CantPick = "not_a_song" | "not_there" | "whole_disk" | "home" | "library" | "another_app";
+ *  another. iCloud Drive is fine, and to look through also other clouds and the Mac's own loops. `another_app`: nothing of ours may be written there. It's for all but `browse`. `not_a_song`: only for `song`. `is_a_song`: only for `save_in`, a folder that is a song or in one. */
+export type CantPick = "is_a_song" | "not_a_song" | "not_there" | "whole_disk" | "home" | "library" | "another_app";
 /** Instead of `picked`. `wrong` and `fix` are for a person, and don't say where the folder is. */
 export interface NotPicked extends No { why: CantPick }
 /** With the wrong secret, or from another version, it's a `No` without `why`. */

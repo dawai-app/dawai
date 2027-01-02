@@ -74,8 +74,8 @@ export interface BrowserActs {
 /** A sound from a folder on its way into the song. `done`: how much dawai has of it, from 0 to 1. `landing`: the edit that
  *  adds it is on its way, so it can't be cancelled. `wrong`: why it didn't come. */
 export interface FromAFolder { name: string; done?: number; waits?: boolean; landing?: boolean; wrong?: string }
-/** What the Mac's dialog came to: the folder's number and what it's called, or why not, or nothing if nothing was chosen. */
-export interface Picking { folder?: number; name?: string; wrong?: string; fix?: string }
+/** What the Mac's dialog came to: the number of the folder or the song and what it's called, or why not, or nothing if nothing was chosen. */
+export interface Picking { folder?: number; song?: number; name?: string; wrong?: string; fix?: string }
 
 /** The folders of sounds that a person picked. `list` is missing until dawai has said it, and `wrong` and `fix` are what's wrong
  *  with it. `opened`: the folder whose sounds are shown. `found`: the rows of what was asked for, by folder and search.

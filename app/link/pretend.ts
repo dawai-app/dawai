@@ -56,7 +56,7 @@ import type {
   WindowHello,
   Whole,
   Silent,
- Racks, SavedRack, SavedWithout, Version, VersionsNow } from "./messages.ts";
+ Racks, SavedRack, SavedWithout, Version, VersionsNow, InFolder } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
@@ -104,6 +104,7 @@ const TAKES = [
   "open_song",
   "new_song",
   "copy_song",
+  "songs_anywhere",
   "export",
   "cancel_export",
   "show_export",
@@ -152,6 +153,31 @@ export class Pretend {
   notes: string[] = [];
   /** The other songs there are. */
   others = ["Night bus", "Rain 2"];
+  /** What the folder is called that a song is in, by its name. One that isn't here is in "dawai", the songs folder. */
+  readonly albums = new Map<string, string>();
+  /** The songs that can't be found where they were. */
+  readonly missing = new Set<string>();
+  /** The folders that were picked for songs, the first one's number 1. */
+  saveFolders = ["dawai"];
+  /** The folder that a new song was last made in, by its number. */
+  savedIn = 1;
+  /** Every song's number is its place here: the same for as long as it runs. */
+  readonly #numbered: string[] = [];
+  songNumber(name: string) { const at = this.#numbered.indexOf(name); return (at < 0 ? this.#numbered.push(name) : at + 1); }
+  folderOf(name: string) { return this.albums.get(name) ?? "dawai"; }
+  /** What the Mac's dialog does next for a song to open, and for a folder for songs. Nothing: it's cancelled. */
+  chooses: { song?: { name: string; in?: string } | { wrong: string; fix?: string }; folder?: { name: string } | { wrong: string; fix?: string } } = {};
+  pickSong() {
+    const c = this.chooses.song;
+    if (!c || "wrong" in c) return c ?? {};
+    if (c.in) this.albums.set(c.name, c.in);
+    this.missing.delete(c.name);
+    return { song: this.songNumber(c.name), name: c.name };
+  }
+  pickSaveFolder() {
+    const c = this.chooses.folder;
+    return !c || "wrong" in c ? (c ?? {}) : { folder: this.saveFolders.push(c.name), name: c.name };
+  }
   /** In the address for agents. */
   key = "k3y-nobody-sees";
   /** The old one was damaged. */
@@ -435,7 +461,7 @@ export class Pretend {
   #greet({ back, secret }: WindowHello) {
     if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
-    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), ...(this.before && { before: this.before }), ...(this.notes.length && { notes: this.notes }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
+    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), ...(this.before && { before: this.before }), ...(this.notes.length && { notes: this.notes }), song: this.songNumber(this.called), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes], note_tools: [...this.noteTools], sounds: [...this.sounds] });
     if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
@@ -467,6 +493,7 @@ export class Pretend {
       number,
       recording: this.recording,
       your_name: this.yourName,
+      song_in: this.folderOf(this.called),
       song: [...this.song.values()],
       people,
       waiting,
@@ -634,9 +661,29 @@ export class Pretend {
     }
     if (m.is === "older") return this.say(done({ is: "answer", ask: m.ask, older: this.#older(m) }));
     if (m.is === "find") return this.say(done({ is: "answer", ask: m.ask, found: this.#find(m.for, m.kind), more: 0 }));
-    if ((m.is === "new_song" || m.is === "copy_song") && [...this.others, this.called].some((o) => o.toLowerCase() === m.name.toLowerCase())) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
-    if (m.is === "open_song" && "song" in m) return this.say(done({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" })); // it has no numbers yet
-    if (m.is === "new_song" || m.is === "copy_song" || m.is === "open_song") return this.opens(m.name);
+    // A name is taken only within its own folder. Only numbered folders that were picked are known.
+    const inFolder = (at?: InFolder) => (at && "save_in" in at ? at.save_in : this.savedIn), all = () => [...this.others, this.called];
+    const taken = (name: string, folder: string) => all().some((o) => o.toLowerCase() === name.toLowerCase() && this.folderOf(o) === folder);
+    if (m.is === "free_name") {
+      const folder = this.saveFolders[inFolder(m.at) - 1]!;
+      let name = "New song";
+      for (let n = 2; taken(name, folder); n++) name = `New song ${n}`;
+      return this.say(done({ is: "answer", ask: m.ask, free_name: { name, in: folder } }));
+    }
+    if (m.is === "recent_songs") return this.say(done({ is: "answer", ask: m.ask, recent_songs: { songs: [this.called, ...this.others].map((name) => ({ song: this.songNumber(name), name, in: this.folderOf(name) })), save_in: { save_in: this.savedIn, name: this.saveFolders[this.savedIn - 1]! } } }));
+    if (m.is === "new_song" || m.is === "copy_song") {
+      const folder = m.is === "new_song" ? this.saveFolders[inFolder(m.at) - 1]! : this.folderOf(this.called);
+      if (taken(m.name, folder)) return this.say(done({ is: "refused", ask: m.ask, wrong: `There's already a song called “${m.name}”.`, field: "name" }));
+      if (m.is === "new_song") this.savedIn = inFolder(m.at);
+      this.albums.set(m.name, folder);
+      return this.opens(m.name);
+    }
+    if (m.is === "open_song") {
+      const name = "name" in m ? m.name : this.#numbered[m.song - 1];
+      if (name === undefined || this.missing.has(name)) return this.say(done({ is: "refused", ask: m.ask, wrong: "That song can't be found.", why: "not_there" }));
+      if ("song" in m && m.instead !== undefined) this.others = this.others.filter((o) => this.songNumber(o) !== m.instead);
+      return this.opens(name);
+    }
     // A new name for the song is checked as dawai does. The one it has already is no change.
     const named = m.is === "edit" ? m.steps.find((s) => "set" in s && s.set === "song" && s.field === "name") as { now: string } | undefined : undefined;
     if (named) {

@@ -8,14 +8,14 @@ import { answered, pretend, says } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = (scene = "versions") => gallery.open(`view=Song&pretend=${scene}`);
-const panel = (page: Page) => page.getByRole("dialog", { name: "Songs" });
+const panel = (page: Page) => page.getByRole("dialog", { name: "Song", exact: true });
 const row = (page: Page, name: string) => panel(page).locator(".version").filter({ has: page.locator(".name", { hasText: new RegExp(`^${name}$`) }) });
 const state = (page: Page, name: string, is: string) => row(page, name).locator(".does", { hasText: new RegExp(`^${is}$`) }).waitFor();
 const asked = (page: Page) => pretend(page, (p) => p.heard.filter((m) => m.is === "new_version" || m.is === "open_version" || m.is === "name_version").map(({ ask, ...m }) => m));
 const show = async (page: Page) => {
   await page.locator(".song-name > .button").click();
   await panel(page).getByRole("heading", { name: "Versions" }).waitFor();
-  await panel(page).getByRole("button", { name: "Night bus" }).waitFor();
+  await panel(page).getByRole("button", { name: "Open Recent" }).waitFor();
 };
 
 test("the list: newest first, the open one and whether it has changed, when each was made and who made it", async () => {
@@ -51,12 +51,11 @@ test("Cmd S and New version make one, and with nothing changed say which has it"
   assert.deepEqual(faults, []);
 });
 
-test("by keyboard: back from the songs to the versions, and Enter opens one, with what became of the latest work", async () => {
+test("by keyboard: back from the menu to the versions, and Enter opens one, with what became of the latest work", async () => {
   const { page, faults } = await open();
   await page.keyboard.press("Control+o");
-  await page.waitForFunction(() => document.activeElement!.textContent === "Night bus");
-  // Past "Make a copy" of the open song to the versions' one place for Tab, the newest row with its buttons.
-  await page.keyboard.press("Shift+Tab");
+  await page.waitForFunction(() => document.activeElement!.textContent === "New song…");
+  // The versions have one place for Tab, the newest row with its buttons.
   await page.keyboard.press("Shift+Tab");
   await page.waitForFunction(() => !!document.activeElement!.closest(".version"));
   await row(page, "Chorus with strings").focus();

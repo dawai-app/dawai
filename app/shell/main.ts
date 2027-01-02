@@ -41,6 +41,9 @@ function show(): BrowserWindow {
   window = opens("/", { width: 1440, height: 900, minWidth: 1080, minHeight: 600 });
   window.once("closed", () => { window = undefined; menus(); });
   const w = window;
+  // The page's title is the song's name, so it changes with another song.
+  w.webContents.on("page-title-updated", () => void looksForRecent());
+  w.on("focus", () => void looksForRecent());
   w.on("close", (e) => {
     e.preventDefault();
     void mayGo(w, "Close without it").then((go) => { if (go) w.destroy(); }).catch(console.error);
@@ -96,16 +99,31 @@ async function answer(asked: Request): Promise<Response> {
   return file ? net.fetch(pathToFileURL(file).href) : nothing(404);
 }
 
+/** The songs that were open last, as the page has them from dawai, for "Open Recent". The one that's open isn't among them.
+ *  A window that's shut keeps the last list, since the music goes on. */
+let recent: Recent[] = [];
+interface Recent { name: string; song?: number; in?: string }
+async function looksForRecent() {
+  const to = window?.webContents;
+  if (!to || to.isDestroyed() || to.isLoading()) return;
+  const got = await (to.executeJavaScript("window.dawaiRecent?.() ?? null") as Promise<Recent[] | null>).catch(() => null);
+  if (!got || JSON.stringify(got) === JSON.stringify(recent)) return;
+  recent = got;
+  menus();
+}
+
 /** Presses a key in the page, as a person would. False if the page does nothing with it. */
 const press = (to: WebContents, key: string, shift = false) => to.executeJavaScript(`!(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(key)}, metaKey: true, shiftKey: ${shift}, bubbles: true, cancelable: true }))`) as Promise<boolean>;
 /** Opens the page with all the keys. Not by pressing "?", which shuts it again and isn't heard while somebody types. */
 const shortcuts = (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event("dawai-shortcuts", { cancelable: true }))`) as Promise<boolean>;
 /** Tells the page what was chosen here, where no key does it. False if the page does nothing with it. */
-const tells = (what: string) => (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new Event(${JSON.stringify(what)}, { cancelable: true }))`) as Promise<boolean>;
+const tells = (what: string, detail?: unknown) => (to: WebContents) => to.executeJavaScript(`!window.dispatchEvent(new CustomEvent(${JSON.stringify(what)}, { cancelable: true, detail: ${JSON.stringify(detail ?? null)} }))`) as Promise<boolean>;
 /** Master's devices, and back, as Shift M does. */
 const master = tells("dawai-master");
 /** The form for the song's new name. */
 const rename = tells("dawai-rename");
+/** The dialog for an export of the song. */
+const exports = tells("dawai-export");
 const types = (to: WebContents) => to.executeJavaScript(`!!document.activeElement?.matches("input, textarea, [contenteditable=true]")`) as Promise<boolean>;
 
 /** In Edit. It's about the text while somebody types, and else about the song. The page hears the keys before the menu does, so a
@@ -139,11 +157,17 @@ function menus() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: NAME, submenu: [{ label: "About dawai", click: showAbout }, { type: "separator" }, { role: "hide", label: "Hide dawai" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: "Quit dawai" }] },
     { label: "File", submenu: [
+      { label: "New song…", accelerator: "Cmd+N", click: () => void asks((to) => press(to, "n")) },
       { label: "Open…", accelerator: "Cmd+O", click: () => void asks((to) => press(to, "o")) },
-      { label: "New version", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
+      { label: "Open Recent", enabled: recent.length > 0, submenu: recent.map((one) => ({
+        // An "&" is a mark of its own in a menu's words.
+        label: (one.in ? `${one.name} — ${one.in}` : one.name).replaceAll("&", "&&"), click: () => void asks(tells("dawai-recent", one)),
+      })) },
       { type: "separator" },
+      { label: "New version", accelerator: "Cmd+S", click: () => void asks((to) => press(to, "s")) },
       { label: "Rename…", click: () => void asks(rename) },
       { label: "Show in Finder", click: () => { const is = song(); if (is) shell.showItemInFolder(is); } },
+      { label: "Export…", click: () => void asks(exports) },
     ] },
     { label: "Edit", submenu: [
       edits("Undo", "Z", (to) => to.undo(), there), edits("Redo", "Shift+Z", (to) => to.redo(), there),

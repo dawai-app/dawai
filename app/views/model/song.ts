@@ -1,6 +1,6 @@
 // The whole song, what moves on every frame, what a person can do, and how it’s going.
 import type { Message, Meter, Person } from "../../look/index.ts";
-import type { Exporting, Found, Racks, SongName, Version, VersionsNow } from "../../link/messages.ts";
+import type { Exporting, Found, InFolder, Racks, SongName, Version, VersionsNow, Why } from "../../link/messages.ts";
 import type { TimeMap } from "../../time/map.ts";
 import type { NoteActs } from "../notes.ts";
 import type { ClipActs, Put } from "../picked.ts";
@@ -14,7 +14,7 @@ import type { Here, Change, Event, Way, InSong, Player, Connection, Paged } from
 import type { Apart, LeftOut, Exports, Measurements, Measures } from "./master.ts";
 import type { Place } from "../graph/places.ts";
 
-export type { SongName, Version };
+export type { InFolder, SongName, Version };
 /** The song's versions, newest first, and the one that's open now. */
 export type Versions = Pick<VersionsNow, "versions" | "on">;
 /** "Version 4", or the name it's been given. */
@@ -87,6 +87,7 @@ export interface Song {
   playerWaits?: readonly string[]; // ids of those that wait to start: they're in what's about to land and not in `players`
   people: Here[];
   yourName?: string; // the name that goes with the person's songs: see `your_name`
+  songIn?: string; // what the folder is called that this song is in
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
@@ -136,7 +137,13 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 };
 
 /** Why the song that was open still is. `field`: it's the new name that's wrong. */
-export interface NotOpened { wrong: string; field?: boolean }
+export interface NotOpened { wrong: string; field?: boolean; why?: Why }
+/** A song to open: one by its name in the songs folder, or by its number. `instead`, for "Find it…": it takes that one's place. */
+export type WhichSong = string | { song: number; instead?: number };
+/** One of the songs that were open last. `in`: what the folder is called that it's in. Without a number it's opened by name. */
+export interface RecentSong { name: string; song?: number; in?: string }
+/** What the Mac's own dialog came to: what was chosen, why it isn't taken, or nothing if nothing was. */
+export type Chosen<K extends "song" | "folder"> = ({ name: string } & Record<K, number>) | { wrong: string } | undefined;
 
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
@@ -243,8 +250,16 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   /** The songs there are, or why they can't be listed. Nothing if dawai doesn't answer. Without these three there's only this song. */
   songs?: () => Promise<readonly SongName[] | { wrong: string } | undefined>;
   /** Another song in place of this one: one by its name in the list, or a new, empty one. It only comes back if this one stays open. */
-  openSong?: (name: string) => Promise<NotOpened | undefined>;
-  newSong?: (name: string) => Promise<NotOpened | undefined>;
+  openSong?: (which: WhichSong) => Promise<NotOpened | undefined>;
+  /** `at`: the folder for it, without which it's the one used last. */
+  newSong?: (name: string, at?: InFolder) => Promise<NotOpened | undefined>;
+  /** A free name for the new song, in the folder used last or in `at`, and what that folder is called, empty if that isn't known. */
+  freeName?: (at?: InFolder) => Promise<{ name: string; in: string } | { wrong: string } | undefined>;
+  /** The songs that were open last, the newest first, but not this one. */
+  recentSongs?: () => Promise<readonly RecentSong[] | { wrong: string } | undefined>;
+  /** The Mac's own dialogs, only in the Mac app. */
+  chooseSong?: () => Promise<Chosen<"song">>;
+  chooseFolder?: () => Promise<Chosen<"folder">>;
   /** A copy of this song under another name, which opens. Without it the panel offers none. */
   copySong?: (name: string) => Promise<NotOpened | undefined>;
   /** Says so in a notice, for when nothing else is there to say it. */
