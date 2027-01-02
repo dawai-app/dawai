@@ -118,6 +118,7 @@ fn whats_missing_is_told_and_what_the_person_can_do() {
     let missing = |folder: &str, is| Missing {
         folder: folder.into(),
         is,
+        is_looked_in: false,
     };
     let few = [missing("Music", NotRead), missing("Tape", NotAnswering)];
     let no = No::NoSong("Rain".into(), few.into()).for_agents();
@@ -125,6 +126,12 @@ fn whats_missing_is_told_and_what_the_person_can_do() {
                 can have it read: by opening it under Folders in the browser of dawai's window. Songs in \"Tape\" may be \
                 missing: its disk isn't answering. {\"do\": \"list\"} has the names of all others.";
     assert_eq!(no.to_string(), said);
+    let gone = Missing {
+        is_looked_in: true,
+        ..missing("Tape", crate::FolderIs::Gone)
+    };
+    let says = "Songs in \"Tape\" may be missing: it isn't there now";
+    assert_eq!(missing_lines(&[gone]), [says]);
     let long = "é".repeat(200);
     let many: Vec<Missing> = [NotRead, NotAnswering]
         .into_iter()

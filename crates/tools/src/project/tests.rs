@@ -45,6 +45,7 @@ fn the_last_that_were_open_are_in_the_list_too() {
     let missing = Missing {
         folder: "Tape".into(),
         is: FolderIs::NotRead,
+        is_looked_in: false,
     };
     let said = in_lines(&songs, &[missing]);
     assert!(

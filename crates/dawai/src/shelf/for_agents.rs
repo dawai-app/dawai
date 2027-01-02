@@ -100,6 +100,7 @@ impl ForAgents {
     /// Looks in the songs folder and in the open song's.
     fn looks(&self) -> Looked {
         let open = self.there.open_at();
+        let songs = self.there.songs.as_deref();
         let mut folders: Vec<PathBuf> = self.there.songs.iter().cloned().collect();
         folders.extend(open.parent().map(PathBuf::from));
         folders.dedup();
@@ -112,7 +113,9 @@ impl ForAgents {
                     let open = open.clone();
                     move || looks_beside(&taken, number, &open)
                 });
-                let told = looks_in(&folder, move || {
+                // The songs folder is made with the first song in it.
+                let may_be_gone = songs == Some(&*folder);
+                let told = looks_in(&folder, may_be_gone, move || {
                     if let Some(looks) = then {
                         looks();
                     }
@@ -193,7 +196,11 @@ impl ForAgents {
         for (folder, inside) in &looked {
             if let Err(is) = inside {
                 let folder = last_part(folder);
-                missing.push(Missing { folder, is: *is });
+                missing.push(Missing {
+                    folder,
+                    is: *is,
+                    is_looked_in: true,
+                });
             }
         }
         for (folder, is) in added.folders {
@@ -205,7 +212,11 @@ impl ForAgents {
             };
             if is_missing {
                 let folder = folder.name().into();
-                missing.push(Missing { folder, is });
+                missing.push(Missing {
+                    folder,
+                    is,
+                    is_looked_in: false,
+                });
             }
         }
         (all, missing)
@@ -376,6 +387,7 @@ impl Songs for ForAgents {
 /// Looks in this folder on a thread of its own, and then does the rest there. Nothing if its disk has hung since before.
 fn looks_in(
     folder: &Path,
+    may_be_gone: bool,
     then: impl FnOnce() + Send + 'static,
 ) -> Option<Receiver<Result<Inside, FolderIs>>> {
     let folder = folder.to_path_buf();
@@ -392,7 +404,13 @@ fn looks_in(
     let begun = thread.spawn(move || {
         // So that nothing that's only online is fetched.
         let _ = mac::only_reads();
-        let inside = inside(&at);
+        let inside = match inside(&at) {
+            Err(FolderIs::Gone) if may_be_gone => Ok(Inside {
+                songs: vec![],
+                has_folders: false,
+            }),
+            inside => inside,
+        };
         then();
         lock(&LOOKS).remove(&at);
         let _ = tell.send(inside);
@@ -406,13 +424,7 @@ fn looks_in(
 fn inside(folder: &Path) -> Result<Inside, FolderIs> {
     let files = match fs::read_dir(folder) {
         Ok(files) => files,
-        // The songs folder, before there's a song in it.
-        Err(e) if e.kind() == ErrorKind::NotFound => {
-            return Ok(Inside {
-                songs: vec![],
-                has_folders: false,
-            });
-        }
+        Err(e) if e.kind() == ErrorKind::NotFound => return Err(FolderIs::Gone),
         Err(e) if e.kind() == ErrorKind::PermissionDenied => return Err(FolderIs::NotAllowed),
         Err(_) => return Err(FolderIs::CantBeRead),
     };

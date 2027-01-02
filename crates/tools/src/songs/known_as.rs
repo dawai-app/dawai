@@ -40,6 +40,8 @@ pub struct KnownAs {
 pub struct Missing {
     pub folder: String,
     pub is: FolderIs,
+    /// dawai looks in it itself whenever it lists the songs, so nobody has to press anything in the browser.
+    pub is_looked_in: bool,
 }
 
 impl Listed {
@@ -151,7 +153,18 @@ pub(crate) fn missing_lines(all: &[Missing]) -> Vec<String> {
         ));
     }
     for one in others.iter().take(NAMED) {
-        let how = whats_wrong(one.is).unwrap_or_else(|| match one.is {
+        let by_itself = match one.is {
+            _ if !one.is_looked_in => None,
+            FolderIs::Gone => Some("it isn't there now"),
+            FolderIs::NotAnswering => Some("its disk isn't answering"),
+            FolderIs::NotAllowed => Some(
+                "the Mac doesn't let dawai read it. The person can allow it in System Settings, under Privacy & Security, \
+                 Files & Folders",
+            ),
+            _ => Some("it couldn't be read"),
+        };
+        let how = by_itself.map(String::from).or_else(|| whats_wrong(one.is));
+        let how = how.unwrap_or_else(|| match one.is {
             FolderIs::Quiet => "it's being read. The Mac may be asking the person something".into(),
             _ => "it's being read".into(),
         });

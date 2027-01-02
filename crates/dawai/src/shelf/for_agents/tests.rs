@@ -35,6 +35,7 @@ fn a_disk_that_hangs_is_told_and_the_rest_is_listed() {
     let hung = |folder: &str| Missing {
         folder: folder.into(),
         is: FolderIs::NotAnswering,
+        is_looked_in: true,
     };
     let tape = place.sounds().join("Tape");
     hangs(&tape);
@@ -47,4 +48,15 @@ fn a_disk_that_hangs_is_told_and_the_rest_is_listed() {
     assert_eq!(missing, [hung("Sounds")]);
     lock(&LOOKS).remove(&place.sounds());
     assert_eq!(names().0.len(), 2);
+
+    // One that's gone isn't the same as an empty one.
+    fs::rename(&tape, place.sounds().join("Away")).unwrap();
+    let gone = Missing {
+        is: FolderIs::Gone,
+        ..hung("Tape")
+    };
+    assert_eq!(
+        names(),
+        (["Rain", "Tape/Hail"].map(String::from).to_vec(), vec![gone])
+    );
 }
