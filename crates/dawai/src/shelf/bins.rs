@@ -245,7 +245,7 @@ mod tests {
         }
 
         fn there(&self) -> There {
-            self.shelf.there("Rain", None)
+            self.shelf.there("Rain")
         }
 
         fn known(&self) -> Arc<Known> {

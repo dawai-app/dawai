@@ -250,7 +250,6 @@ fn a_song_that_came_too_late_isnt_closed_on_the_songs_thread() {
     let (tell, told) = std::sync::mpsc::channel();
     let other = Other {
         notes: vec![],
-        made_after: None,
         song: Box::new(Held(tell)),
     };
     assert!(swap(&Refused, other, Which::Open).is_err());

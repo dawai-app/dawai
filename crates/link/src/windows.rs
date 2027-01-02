@@ -88,7 +88,6 @@ const TAKES: &[&str] = &[
     "songs",
     "open_song",
     "new_song",
-    "copy_song",
     "songs_anywhere",
     "find",
     "older",
@@ -1447,10 +1446,7 @@ impl Windows {
                 &mut self.naming,
                 "Your name is being changed already. Try again in a moment.",
             ),
-            OfSongs::Open(_)
-            | OfSongs::OpenNumber { .. }
-            | OfSongs::New { .. }
-            | OfSongs::Copy(_) => (
+            OfSongs::Open(_) | OfSongs::OpenNumber { .. } | OfSongs::New { .. } => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
             ),

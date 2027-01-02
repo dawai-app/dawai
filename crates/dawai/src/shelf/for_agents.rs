@@ -406,13 +406,6 @@ impl Songs for ForAgents {
         make().map_err(No::Cant)
     }
 
-    fn copies(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Other, No> {
-        let (folder, song) = apart(name);
-        let real = self.looks_at(&self.place_for(folder)?)?;
-        let copied = self.there.copies_to(&real, song, goes_on);
-        copied.map_err(|why| No::Cant(why.into()))
-    }
-
     /// Here too the folder that the person used last stays that.
     fn saves_as(&self, name: &str, goes_on: &dyn Fn() -> bool) -> Result<Vec<String>, No> {
         let (folder, song) = apart(name);

@@ -12,7 +12,7 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `copy_song`, `recent_songs`, `free_name` and `your_name`, for
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song`, `new_song`, `recent_songs`, `free_name` and `your_name`, for
 //   30 at most. Later requests are answered before them. A window that comes back can get such an answer again. `export` is one
 //   of these: it looks at the disk. So is `make_sample`, which records first, and
 //   so are the three about saved racks.
@@ -275,10 +275,7 @@ export interface Asks {
    *  the field at once, and never put the answer over what somebody has typed. Refused with `why` as `open_song` is, if the folder
    *  can't be read. */
   free_name: { for: "new" | "save_as"; at?: InFolder };
-  /** A copy of this song under another name, as agents' `copy` makes it, with what's waiting to land and the recordings.
-   *  It opens as the two above do, and nothing from before can be undone in it. This one stays as it is. */
-  copy_song: { name: string };
-  /** "Save as": the person goes on in a new song with everything brought along, and this one stays as it was. The music plays
+  /** "Save as", as agents' `copy` does it: the person goes on in a new song with everything brought along, and this one stays as it was. The music plays
    *  on, and there's no new `hello`: the new name comes as a change, `song_number`, and `song_in` if the folder is another. `at` and what's
    *  refused are as for `new_song`. While recordings are copied, `saving_as` says how far they are. The answer comes at the end,
    *  and `left_out` names the recordings and versions that couldn't come along. Only for a dawai that has
