@@ -8,15 +8,17 @@
 //! - A search copies the list of what there is, which takes no time, and then goes through it with nothing locked. So reading
 //!   goes on meanwhile.
 //! - What's right in one folder is noted while it's read, so asking for that neither searches nor copies the list.
+//! - The sounds in a song have numbers of the same sort: see [`inside`].
 //! - Songs go by the numbers they have everywhere, and by the names they have when somebody asks: see [`songs`].
 use self::brings::Brings;
+use self::inside::InSongs;
 use self::songs::OfSongs;
 use crate::library::{Asked, Folder, Library, News, Open, Sound, State, Whole, Why, Within, order};
 use crate::picked::{ForExports, ForSongs, Picked, SONGS_FOLDER, Trouble};
 use link::{
-    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundRows, FoundSong, FoundSongs,
-    FoundSound, FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotRenamed, PickFor, ROWS,
-    WantsRows, WantsSounds,
+    BringsSound, Browses, CantPick, CantRead, FolderIs, FoundInside, FoundRows, FoundSong,
+    FoundSongs, FoundSound, FoundSounds, Has, InnerFolder, Listed, ListedFolder, NotInside,
+    NotRenamed, PickFor, ROWS, WantsInside, WantsRows, WantsSounds,
 };
 use sound_files::SoundFile;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -28,6 +30,7 @@ use std::time::Duration;
 mod brings;
 mod for_agents;
 mod hears;
+mod inside;
 mod songs;
 
 pub(crate) use hears::{Beginning, CantHear, Kept, Reading, Rests};
@@ -69,6 +72,8 @@ struct All {
     asked: Vec<(u64, Asked)>,
     /// What's on each window's screen, by the number of its connection.
     screens: HashMap<u64, Screen>,
+    /// The sounds in songs.
+    inside: InSongs,
 }
 
 struct Read {
@@ -748,6 +753,14 @@ impl Browses for Browser {
         self.gives_name(song, name, then);
     }
 
+    fn looks_inside(
+        &self,
+        wants: WantsInside,
+        then: Box<dyn FnOnce(Result<FoundInside, NotInside>) + Send>,
+    ) {
+        self.looks(wants, then);
+    }
+
     fn shows(&self, line: u64, sounds: Vec<u64>) {
         let shows: HashSet<u64> = sounds.iter().copied().collect();
         let mut found: HashMap<u64, Sound> = HashMap::new();
@@ -802,8 +815,8 @@ impl Browses for Browser {
     }
 
     fn sound(&self, number: u64) -> Option<Box<dyn BringsSound>> {
-        let (folder, sound) = self.sound_of(number)?;
-        Some(Box::new(Brings::new(self.me.clone(), folder, sound)))
+        let wanted = self.wanted(number)?;
+        Some(Box::new(Brings::new(self.me.clone(), number, wanted)))
     }
 }
 
@@ -825,7 +838,7 @@ fn how(read: &Read) -> FolderIs {
             Why::OnlyOnline => CantRead::OnlyOnline,
             Why::NotAnswering => CantRead::NotAnswering,
             Why::MayNot(why) => CantRead::MayNot(why),
-            Why::NotSafe | Why::Failed => CantRead::Failed,
+            Why::NotSafe | Why::Changed | Why::Failed => CantRead::Failed,
         }),
         None if read.found.is_some() => FolderIs::Read,
         None => FolderIs::NotRead,
@@ -841,6 +854,7 @@ fn what_helps(why: Why) -> &'static str {
         }
         Why::OnlyOnline => "Download it in Finder, and then try again",
         Why::NotAnswering => "Look whether it's connected, and then try again",
+        Why::Changed => "Use another one",
         Why::NotSafe | Why::MayNot(_) | Why::Failed => {
             "Look whether it opens in Finder, and then try again"
         }

@@ -27,6 +27,8 @@ mod exports;
 mod files;
 #[path = "together/folders.rs"]
 mod folders;
+#[path = "together/inside.rs"]
+mod inside;
 #[path = "together/instrument.rs"]
 mod instrument;
 #[path = "together/jam.rs"]

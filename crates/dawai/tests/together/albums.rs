@@ -13,7 +13,7 @@ pub(super) const OWN: u64 = 1 << 32;
 
 /// A window's connection for folders, and the list as it heard it last.
 pub(super) struct Files {
-    window: Window,
+    pub(super) window: Window,
     list: Value,
 }
 
@@ -35,7 +35,7 @@ impl Files {
         }
     }
 
-    fn asks(&mut self, what: Value) -> Value {
+    pub(super) fn asks(&mut self, what: Value) -> Value {
         let ask = self.window.asks(what);
         let mut said = self.window.until(ask);
         let answer = said.pop().unwrap();

@@ -257,8 +257,12 @@ export interface Asks {
    *  (the Mac doesn't have all of it, and dawai fetches nothing), `in_use` (another dawai has it open), `newer`, `damaged`,
    *  `not_allowed` or `failed`. `at`: the folder for a new one. Without it, it's the one a person last made a song in, or the
    *  songs folder if that isn't there. One that's named and isn't there is refused with `why`, as above, and never made. If
-   *  it's about the name, `field` is "name" and there's no `why`. */
-  open_song: { name: string } | { song: number; instead?: number };
+   *  it's about the name, `field` is "name" and there's no `why`.
+   *
+   *  `version`: opens it at that one of its versions. The song is opened first, as any, and then the version, as `open_version` does.
+   *  `at_version` in the new `hello` says how that went: if the version can't be opened, the song is open as it was last. For the song
+   *  that's open it's `open_version`. Only for a dawai that has `inside_songs` in `takes`. */
+  open_song: { name: string } | { song: number; instead?: number; version?: number };
   new_song: { name: string; at?: InFolder };
   /** The songs that were open last, the newest first, 10 at most, with the open one, and the folder that a person last made a song
    *  in. The answer has both in `recent_songs`. Nothing of it was looked up on a disk, so a song in it may be gone. */
@@ -421,7 +425,12 @@ export interface Watches { is: "watches"; nodes: Id[] }
  *  `song`: this song's number. Every song has one, wherever it's listed, and it's the same until dawai stops. Left out by a dawai
  *  from before `songs_anywhere`. `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; started: string; song?: number; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; song?: number; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number }; at_version?: AtVersion }
+/** How opening this song at one of its versions went. It's only there after such an `open_song`, and like `notes` it's the same each
+ *  time a window comes to this `run`. `change` is the one to undo, and it's left out if the song was the same as that version already.
+ *  `made_version`: what the work until then became, if it was in no version. With `why` the song is open as it was last, and
+ *  nothing in it has changed. */
+export type AtVersion = { version: number; change?: number; made_version?: number } | { version: number; why: "not_there" | "newer" | "damaged" | "failed" };
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
@@ -939,8 +948,8 @@ export type Why = "only_online" | "newer" | "damaged" | "failed" | "not_allowed"
  *  `would_keep` and `keep`: `field` is "bars" or "at" if it's about one of them, `needs_place`: it has to be said where the bars
  *  go, and `moment`: the press, in every refusal of one that came without `of`. For an `undo` of the person's own change:
  *  `before`, the number their undo would have if that change weren't there, so that the next one can try it. For `rename_rack`:
- *  `beside`, the one that has the name. */
-export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number; before?: number; beside?: number }
+ *  `beside`, the one that has the name. For `inside`: `versions`, if those can be read. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number; needs_place?: true; moment?: number; before?: number; beside?: number; versions?: Version[] }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
@@ -1127,7 +1136,8 @@ export type AboutFolder =
 // A window that shows songs in these folders says `songs` in its hello, if dawai has `songs_in_folders` in `takes`. Only then is
 // there anything about songs in `folders` and `rows`, and then the songs folder is in the list as well. Without it all of it is as
 // it was before there were any. A song goes by its `song`, the same number as in `hello`, `recent_songs` and `open_song`, whatever
-// folder it's listed in. So the open one is the one with the number from `hello`. Only its name was looked at: nothing in a song is read.
+// folder it's listed in. So the open one is the one with the number from `hello`. Only its name was looked at: nothing in a song is
+// read before somebody asks what's `inside` it.
 
 export interface HelloFolders { is: "hello"; version: number; secret: string; folders: true; songs?: true }
 /** What can be asked for here. `ask` is as on the first connection, with numbers of its own. */
@@ -1162,6 +1172,14 @@ export interface AsksOfFolders {
    *  no `why` then. Otherwise `why` is `open` (it's the open one by now), `in_use` (another dawai has it open), `not_there`,
    *  `only_online`, `not_allowed` or `failed`. One at a time for all windows, and a second one waits for its turn. Only for a dawai that has `songs_in_folders` in `takes`. */
   rename_song: { song: number; name: string };
+  /** What's in a song: its sounds and its versions, or only the sounds of one `version`. The song isn't opened, and nothing in it is
+   *  changed. It takes as long as its disk does, and what's asked after it is answered meanwhile. The answer is `inside`, with 200
+   *  sounds at most, and `from` is how many there are already. For the open one it's what was last written of it, which can be a
+   *  minute old, so show its sounds from `whole`.
+   *
+   *  If its sounds can't be read it's `refused`, with `why`: `not_there`, `only_online`, `newer`, `damaged`, `not_allowed` or `failed`,
+   *  and `versions` if those can be read. Only for a dawai that has `inside_songs` in `takes`. */
+  inside: { song: number; version?: number; from?: number };
 }
 export type AskOfFolders = { [A in keyof AsksOfFolders]: { is: A; ask: number } & AsksOfFolders[A] }[keyof AsksOfFolders];
 /** The sounds whose rows are on the screen now, 200 at most, in place of the last ones. dawai looks up how long those are, and
@@ -1200,6 +1218,13 @@ export interface SongInFolder { song: number; name: string; folder: number; in?:
 /** The answer to `find_songs`, 200 at most, and each song once. `all`: how many there are. `not_read`: how many of the folders weren't
  *  read since dawai started, with the songs folder. That one isn't counted in the `not_read` of `sounds`. */
 export interface SongsFound { is: "songs_found"; ask: number; songs: SongInFolder[]; all: number; not_read: number }
+/** The answer to `inside`. `all`: how many sounds there are. `versions`: newest first, and none if one version was asked for. */
+export interface InsideSong { is: "inside"; ask: number; sounds: SoundInSong[]; all: number; versions: Version[] }
+/** A recording in a song, by the name it has there. `sound`: its number, as good as one in a folder, so it's heard with `try_sound`
+ *  (`in_folder`) and brought in with a `HelloSound` the same way. It's the same whenever that song is asked, in each of its
+ *  versions too. `length`: in seconds. `missing`: its file isn't there, or isn't the one it was, so it can't be used. The second is
+ *  only found out by reading it, so it can also turn out once somebody wants to hear it: that's refused, and it's `missing` from then on. */
+export interface SoundInSong { sound: number; name: string; length: number; missing?: true }
 /** A folder in a picked one. `inner`: its number, good as long as a sound's, and the same as `in.id` of the sounds in it. `sounds`:
  *  how many there are in it and in all the folders below it. `songs`: the same of songs, for a window that said `songs`. One without any of
  *  either isn't listed. */
@@ -1216,6 +1241,7 @@ export type OfFolders =
   | SoundsFound
   | RowsFound
   | SongsFound
+  | InsideSong
   | LengthsNow
   | Answer
   | Refused

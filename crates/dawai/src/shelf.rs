@@ -15,8 +15,10 @@ use crate::folder::Folder;
 use crate::follows::Follows;
 use crate::known::{KeepsIn, Known};
 use crate::memory::Memory;
+use crate::open_song::{ToVersion, gets_ready};
 use crate::recordings::{Reader, find_in};
 use crate::songs::{ENDS, LAST, Then, folder_name, is_partly_online, only_online, remember, why};
+use crate::you::You;
 use crate::{Kept, PERSON, picked, you};
 use link::{CantPick, InFolder, RecentSong};
 use song::saving::{self, Note, Opened, Samples, Trouble};
@@ -255,6 +257,8 @@ pub struct Ready {
     pub is_told: bool,
     /// The place of the one that it takes the place of among the newest songs: the same song, which somebody had moved.
     pub instead: Option<usize>,
+    /// The version of it that it's to be opened at.
+    pub(crate) at_version: Option<ToVersion>,
 }
 
 /// The songs as they were when it was asked for, on any thread but the song's.
@@ -477,16 +481,27 @@ impl There {
         }
     }
 
-    /// Opens the song with this number. `instead`: the number of one, see [`Ready`].
-    pub(crate) fn opens_number(&self, number: u64, instead: Option<u64>) -> Result<Other, No> {
+    /// Opens the song with this number. `instead`: the number of one, see [`Ready`]. `version`: the one that it's to be opened at, and
+    /// who wants that. If that one can't be, the song is opened all the same.
+    pub(crate) fn opens_number(
+        &self,
+        number: u64,
+        instead: Option<u64>,
+        version: Option<(u64, &You)>,
+    ) -> Result<Other, No> {
         let at = self.numbered(number)?;
         is_no_link(&at).map_err(No::Cant)?;
         let instead = instead.and_then(|number| self.known.song(number));
         let instead = instead.map(|(place, _)| place);
-        self.opens_at(&at, instead).map_err(No::Cant)
+        self.opens_at(&at, instead, version).map_err(No::Cant)
     }
 
-    fn opens_at(&self, asked: &Path, instead: Option<usize>) -> Result<Other, Cant> {
+    fn opens_at(
+        &self,
+        asked: &Path,
+        instead: Option<usize>,
+        version: Option<(u64, &You)>,
+    ) -> Result<Other, Cant> {
         let was_at = folders::ours(asked).map_err(|why| without_path(&why, asked))?;
         // Before anything is locked, so a disk that hangs here holds up nobody else.
         if is_partly_online(&was_at, folders::is_only_online) {
@@ -500,14 +515,15 @@ impl There {
             }
             None => you::open_song(&was_at, &self.person).map(|opened| (opened, was_at.clone())),
         };
-        let (opened, at) = opened.map_err(|cant| Cant {
+        let (mut opened, at) = opened.map_err(|cant| Cant {
             why: without_path(&cant.details, &was_at),
             because: Some(because(cant.because)),
             said: Some(without_path(&why(&was_at, cant, Then::Open).said, &was_at)),
         })?;
         // It's the same song, also if its folder has just got its name.
         self.known.moved(&was_at, &at);
-        Ok(self.ready(opened, at, None, instead)?)
+        let at_version = version.map(|(number, you)| gets_ready(&mut opened, number, you));
+        Ok(self.ready(opened, at, None, instead, at_version)?)
     }
 
     /// The folder that a new song is to go in, and where that really is. Nothing is made. `at`: None for the one used last, or for
@@ -609,7 +625,7 @@ impl There {
             }
         })?;
         self.known.made(&at);
-        Ok(self.ready(opened, at, None, None)?)
+        Ok(self.ready(opened, at, None, None, None)?)
     }
 
     /// A copy of the open song, in this folder.
@@ -625,7 +641,7 @@ impl There {
         let opened = saving::copy(&at, song, samples, goes_on);
         let opened = opened.map_err(|why| without_path(&why, &at))?;
         self.known.made(&at);
-        self.ready(opened, at, Some(*newest), None)
+        self.ready(opened, at, Some(*newest), None, None)
     }
 
     /// A name that's free in this folder, and what the folder is called. `save_as`: for another one of the open song.
@@ -679,6 +695,7 @@ impl There {
         at: PathBuf,
         made_after: Option<u64>,
         instead: Option<usize>,
+        at_version: Option<ToVersion>,
     ) -> Result<Other, String> {
         let wont = self.follows.as_ref();
         let wont = wont.and_then(|follows| follows.wont(&self.open_at(), &self.name));
@@ -696,6 +713,7 @@ impl There {
                 at,
                 is_told,
                 instead,
+                at_version,
             }),
         })
     }
@@ -740,7 +758,7 @@ impl Songs for There {
     }
 
     fn opens(&self, at: &Path) -> Result<Other, No> {
-        self.opens_at(at, None).map_err(No::Cant)
+        self.opens_at(at, None, None).map_err(No::Cant)
     }
 
     fn makes(&self, name: &str) -> Result<Other, No> {

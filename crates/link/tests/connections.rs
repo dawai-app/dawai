@@ -4,7 +4,10 @@ use link::{
     App, Beside, BringsRack, BringsSound, Browses, CantPick, Coming, Door, Heard, NotTaken,
     PickFor, TakesFile,
 };
-use link::{FoundRows, FoundSongs, FoundSounds, Listed, NotRenamed, WantsRows, WantsSounds};
+use link::{
+    FoundInside, FoundRows, FoundSongs, FoundSounds, Listed, NotInside, NotRenamed, WantsInside,
+    WantsRows, WantsSounds,
+};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::Write;
@@ -296,6 +299,12 @@ impl Browses for Nobodys {
         FoundSongs::default()
     }
     fn renames(&self, _: u64, _: String, _: Box<dyn FnOnce(Result<(), NotRenamed>) + Send>) {}
+    fn looks_inside(
+        &self,
+        _: WantsInside,
+        _: Box<dyn FnOnce(Result<FoundInside, NotInside>) + Send>,
+    ) {
+    }
     fn shows(&self, _: u64, _: Vec<u64>) {}
     fn lengths(&self, _: u64) -> Vec<(u64, f64)> {
         vec![]

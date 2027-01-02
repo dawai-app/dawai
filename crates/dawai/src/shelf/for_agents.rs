@@ -335,7 +335,7 @@ impl Songs for ForAgents {
 
     fn opens(&self, at: &Path) -> Result<Other, No> {
         let numbers = self.there.known.numbers([at.to_path_buf()]);
-        self.there.opens_number(numbers[0], None)
+        self.there.opens_number(numbers[0], None, None)
     }
 
     fn may_be_called(&self, name: &str) -> Result<(), No> {
