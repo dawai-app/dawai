@@ -176,14 +176,14 @@ impl ForAgents {
             // What was read earlier can be gone by now.
             let is_old = known
                 .song(*number)
-                .is_none_or(|(_, one)| was_looked_in(&one.at));
+                .is_none_or(|(_, one)| was_looked_in(&one.at()));
             if !is_old {
                 found.push(*number);
             }
         }
         // One that somebody has renamed in Finder is there by its new name. If it can't be told, it stays, and opening it says so.
         for (place, one) in known.were_open() {
-            if place == *open || !was_looked_in(&one.at) || !is_gone(&one.at) {
+            if place == *open || !was_looked_in(&one.at()) || !is_gone(&one.at()) {
                 found.push(place as u64 + 1);
             }
         }
@@ -247,8 +247,30 @@ impl ForAgents {
         Ok(all)
     }
 
+    /// Has the open song found, if somebody has just moved it and nothing was saved since. Refused if it's nowhere, and a Bin is
+    /// nowhere, or if its disk doesn't answer in time. `folder`: the one it was in.
+    fn finds_open(&self, folder: &Path) -> Result<(), No> {
+        let Some(open) = self.there.known.place(self.there.open) else {
+            return Ok(());
+        };
+        let told = asks_a_disk(folder, move || open.finds());
+        let went = match told.and_then(|told| told.recv_timeout(WAITS).ok()) {
+            // It can't be saved there at all, so nobody could find it.
+            Some(Err(e)) if e.kind() == ErrorKind::PermissionDenied => return Ok(()),
+            Some(went) => went.map(drop).map_err(|e| e.to_string()),
+            None => Err("the disk that the open song is on isn't answering".into()),
+        };
+        went.map_err(|why| No::Cant(why.into()))
+    }
+
     /// The one that's called this, or the open song's.
     fn place_for(&self, folder: Option<&str>) -> Result<Goes, No> {
+        // Beside the open one is where that is now. If it's nowhere, there's no such place, and the song goes in no other either.
+        let open = self.there.open_at();
+        let beside = open.parent().map(|folder| as_listed(&last_part(folder)));
+        if folder.is_none_or(|asked| beside.is_some_and(|beside| is_same(&beside, asked))) {
+            self.finds_open(open.parent().unwrap_or(&open))?;
+        }
         let mut all = self.all_places()?;
         let Some(asked) = folder else {
             return Ok(all.swap_remove(0));
@@ -390,6 +412,25 @@ fn looks_in(
     may_be_gone: bool,
     then: impl FnOnce() + Send + 'static,
 ) -> Option<Receiver<Result<Inside, FolderIs>>> {
+    let at = folder.to_path_buf();
+    asks_a_disk(folder, move || {
+        let inside = match inside(&at) {
+            Err(FolderIs::Gone) if may_be_gone => Ok(Inside {
+                songs: vec![],
+                has_folders: false,
+            }),
+            inside => inside,
+        };
+        then();
+        inside
+    })
+}
+
+/// Does this on a thread of its own, because this folder's disk may hang. Nothing if it has hung since before.
+fn asks_a_disk<T: Send + 'static>(
+    folder: &Path,
+    asks: impl FnOnce() -> T + Send + 'static,
+) -> Option<Receiver<T>> {
     let folder = folder.to_path_buf();
     {
         let mut looks = lock(&LOOKS);
@@ -404,16 +445,9 @@ fn looks_in(
     let begun = thread.spawn(move || {
         // So that nothing that's only online is fetched.
         let _ = mac::only_reads();
-        let inside = match inside(&at) {
-            Err(FolderIs::Gone) if may_be_gone => Ok(Inside {
-                songs: vec![],
-                has_folders: false,
-            }),
-            inside => inside,
-        };
-        then();
+        let said = asks();
         lock(&LOOKS).remove(&at);
-        let _ = tell.send(inside);
+        let _ = tell.send(said);
     });
     if begun.is_err() {
         lock(&LOOKS).remove(&folder);

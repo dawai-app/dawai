@@ -162,7 +162,7 @@ impl Browser {
         let known = &self.songs.get()?.known;
         let (_, one) = known.song(song).filter(|(_, one)| !one.is_gone)?;
         let (_, name) = known.names(&[song]).pop()?;
-        Some((one.at, name))
+        Some((one.at(), name))
     }
 
     fn folder_of(&self, song: PathBuf) -> SongFolder {

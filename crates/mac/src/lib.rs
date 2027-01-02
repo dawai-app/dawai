@@ -5,8 +5,8 @@
 //! Mac has slept, the same player goes on. Only for another sample rate does it need a new one. Without a sound device it
 //! waits for one.
 //!
-//! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way` and
-//! `only_reads` have the other calls to the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
+//! Only `core_audio` touches the Mac's sound, so only that is left out anywhere else. `gives_way`,
+//! `only_reads` and `where_is` have the other calls to the Mac, and `finder` starts a program of the Mac's. Everything that decides anything knows a sound device
 //! as [`Devices`], and the tests hand it a pretend one.
 //!
 //! **Nothing here changes the Mac's settings:** not its volume, its device, nor that device's rate or format. That's why
@@ -30,6 +30,7 @@ mod renames;
 mod speakers;
 mod voice;
 mod volume;
+mod where_is;
 
 pub use callback::{Callback, Out};
 #[cfg(target_os = "macos")]
@@ -46,3 +47,4 @@ pub use person::account_name;
 pub use renames::rename_onto_nothing;
 pub use speakers::Speakers;
 pub use voice::{Cut, Hands, Heard};
+pub use where_is::where_is;

@@ -510,8 +510,6 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 Not built yet ([#2161](https://github.com/dawai-app/dawai/issues/2161), [#2251](https://github.com/dawai-app/dawai/issues/2251)). Until then songs are as above. [Versions](song-format.md#versions) can be made, listed, named and opened. "Save as" is in [song-format.md](song-format.md#coming-songs-as-projects). The messages with the window are [on the ticket](https://github.com/dawai-app/dawai/issues/2161#issuecomment-8293742539) until they're in `messages.ts`.
 
-- **Moved in Finder while it's open** ([#2265](https://github.com/dawai-app/dawai/issues/2265), to be tried on a Mac first): dawai asks the Mac where the folder is that it holds the lock on, and goes on saving there. What has come in its place is never written to. In the Bin, on another disk or nowhere, the song stays open and says that it can't be saved.
-
 ## Not proven yet
 
 - Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
