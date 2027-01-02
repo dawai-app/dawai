@@ -1,9 +1,8 @@
 //! Only in builds for tests: whether a [`Line`](crate::Line) or a [`Filter`](crate::Filter) still held what's left of a sound
 //! when its node was done. Nobody can hear that, and a node can give exactly 0 and still be slow from it.
-use crate::wide::TINY;
 use std::cell::Cell;
 
-/// How many this thread is done with, and how many of them still held something nearer to 0 than 1e-20, but for 0 itself.
+/// How many this thread is done with, and how many of them still held something that their `settle` puts away.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Left {
     pub done: usize,
@@ -19,11 +18,11 @@ impl Left {
         LEFT.take()
     }
 
-    /// One is done with, and held these.
-    pub(super) fn done(mut holds: impl Iterator<Item = f32>) {
+    /// One is done with. `held`: with something left in it.
+    pub(super) fn done(held: bool) {
         let mut left = LEFT.get();
         left.done += 1;
-        left.held += holds.any(|x| x != 0.0 && x.abs() < TINY) as usize;
+        left.held += held as usize;
         LEFT.set(left);
     }
 }

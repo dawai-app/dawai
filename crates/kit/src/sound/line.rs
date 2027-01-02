@@ -191,7 +191,8 @@ impl<const V: usize> Line<V> {
 impl<const V: usize> Drop for Line<V> {
     fn drop(&mut self) {
         let newest = self.newest().into_iter().flat_map(|part| &self.kept[part]);
-        super::Left::done(newest.flat_map(|x| x.left.0.into_iter().chain(x.right.0)));
+        let mut all = newest.flat_map(|x| x.left.0.into_iter().chain(x.right.0));
+        super::Left::done(all.any(|x| x != 0.0 && x.abs() < crate::wide::TINY));
     }
 }
 

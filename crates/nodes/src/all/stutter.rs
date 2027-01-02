@@ -32,6 +32,24 @@ struct Fill {
     repeats: i32,
 }
 
+/// What's left after so many repeats, when each leaves this much of the one before. It's `powi`, but it stops at 0 once
+/// nothing can be heard (-370 dB): some processors take many times as long for the tiny numbers that `powi` would go on with.
+fn after(mut repeats: i32, mut each: f32) -> f32 {
+    let mut left = 1.0;
+    while repeats > 0 {
+        // `left` is never less than `each` here, so neither of the two products below gets too small.
+        if each < 2e-19 {
+            return 0.0;
+        }
+        if repeats % 2 == 1 {
+            left *= each;
+        }
+        each *= each;
+        repeats /= 2;
+    }
+    left
+}
+
 pub struct State<const V: usize> {
     longest: usize,
     /// Everything since the fill began, up to the longest slice.
@@ -109,7 +127,7 @@ impl<const V: usize> Node<V> for State<V> {
                 }
                 let newest = fill.done.min(self.longest - 1);
                 let quieter = 1.0 - set.fade.at(i) / 100.0;
-                let quieter = quieter.map(|x| x.powi(fill.repeats)).unless_tiny();
+                let quieter = quieter.map(|x| after(fill.repeats, x));
                 io.sound[i] = self.line.ago(newest.saturating_sub(fill.place)) * quieter;
                 fill.done += 1;
                 fill.place += 1;
@@ -235,6 +253,20 @@ fn fade_makes_each_repeat_quieter() {
     for repeat in 0..8 {
         let ratio = heard[repeat * 6_000 + 3_000] / 0.8;
         assert_near(ratio * 2f32.powi(repeat as i32), 1.0);
+    }
+}
+
+#[test]
+fn what_is_left_is_the_power_until_nobody_can_hear_it() {
+    for each in [0.0, 0.01, 0.4, 0.9, 0.999, 1.0f32] {
+        for repeats in 0..3_000 {
+            let (left, power) = (after(repeats, each), each.powi(repeats));
+            assert!(
+                left == power || left == 0.0 && power < 1e-18,
+                "{each} after {repeats}: {left}, not {power}"
+            );
+            assert!(left == 0.0 || left.is_normal());
+        }
     }
 }
 

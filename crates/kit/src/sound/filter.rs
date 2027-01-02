@@ -3,6 +3,10 @@ use crate::{SampleRate, Stereo, Which, Wide};
 use std::array::from_fn;
 use std::f32::consts::PI;
 
+/// A filter with less than this in both its memories has nothing left: -360 dB. A low one that rings takes seconds to get
+/// from here to 1e-20, and is already slow on the way.
+const GONE: f32 = 1e-18;
+
 /// Splits a sound at a pitch, 12 dB an octave to either side.
 ///
 /// The pitch may be anywhere else at every sample. Whatever it does, what the filter remembers never grows by itself:
@@ -86,11 +90,16 @@ impl<const V: usize> Filter<V> {
         }
     }
 
-    /// Puts away what's left of a sound that has died away: see [`Wide::unless_tiny`]. Call it once, at the end of every
+    /// Puts away what's left of a sound that has died away, as [`Wide::unless_tiny`] does. Call it once, at the end of every
     /// block. Looking at every sample made some nodes take nearly twice as long.
+    ///
+    /// What rings goes back and forth between the two memories, so one of them is often near 0. Only when both are is the
+    /// sound gone. Putting one away by itself would stop the ringing halfway, and the other would stay for seconds.
     pub fn settle(&mut self) {
-        for memory in self.band.iter_mut().chain(&mut self.low) {
-            *memory = memory.unless_tiny();
+        for (band, low) in self.band.iter_mut().zip(&mut self.low) {
+            let gone = band.abs().max(low.abs()).below(GONE);
+            band.clear(gone);
+            low.clear(gone);
         }
     }
 
@@ -116,6 +125,11 @@ impl<const V: usize> Filter<V> {
 #[cfg(debug_assertions)]
 impl<const V: usize> Drop for Filter<V> {
     fn drop(&mut self) {
-        super::Left::done(self.band.iter().chain(&self.low).flat_map(|x| x.0));
+        let held = |band: f32, low: f32| {
+            let most = band.abs().max(low.abs());
+            most > 0.0 && most < GONE
+        };
+        let mut sides = self.band.iter().zip(&self.low);
+        super::Left::done(sides.any(|(band, low)| (0..V).any(|v| held(band.0[v], low.0[v]))));
     }
 }
